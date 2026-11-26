@@ -19,7 +19,7 @@ use nsh_core::{element::AnyElement, prelude::*};
 use super::section_frame;
 use crate::{
     features::downloads::rows::{caption, label_value, list_card, row_frame, row_label},
-    services::{files, transport::NshTransport},
+    services::transport::NshTransport,
     shell::routes::SettingsSection,
     stores::locale::{t, tr},
     ui::{
@@ -100,8 +100,12 @@ pub fn check_now() {
 type CheckOutcome = (String, String, Option<(String, String)>);
 
 async fn run_check() -> Option<CheckOutcome> {
-    let raw = match files::read_asset(nsh_updater::CONFIG_ASSET).await {
-        Ok(raw) => raw,
+    let raw = match nsh_core::prelude::fetch(format!("asset:/{}", nsh_updater::CONFIG_ASSET)).await {
+        Ok(raw) if raw.ok() => raw.body,
+        Ok(raw) => {
+            log::info!("update check: no updater config (HTTP {})", raw.status());
+            return None;
+        }
         Err(e) => {
             log::info!("update check: no updater config ({e})");
             return None;

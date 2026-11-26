@@ -49,6 +49,10 @@ fn dev_template() -> Option<String> {
     if !cfg!(debug_assertions) {
         return None;
     }
+    #[cfg(test)]
+    if let Some(template) = media_tests::DEV_TEMPLATE.get() {
+        return Some((*template).into());
+    }
     std::env::var(DEV_TEMPLATE_ENV)
         .ok()
         .filter(|t| !t.trim().is_empty())
@@ -1144,6 +1148,79 @@ impl AudioStore {
 #[cfg(test)]
 mod media_tests {
     use super::*;
+    use nsh_engine::{EngineConfig, Root};
+    use nsh_testing::Headless;
+
+    pub(super) static DEV_TEMPLATE: OnceLock<&str> = OnceLock::new();
+
+    #[component]
+    fn MediaProbe() -> impl IntoElement {
+        let audio = audio_store();
+        audio.install();
+        view()
+            .child(crate::ui::button::button("Start queue", move || {
+                assert!(audio.play_queue("dev", &[QueueSegment { surah: 1, from: 1, to: 2 }]));
+            }))
+            .child(crate::ui::button::button("Start repeat", move || {
+                assert!(audio.start_repeat(
+                    "dev",
+                    RepeatPlanInput {
+                        surah: 1,
+                        from: 1.0,
+                        to: 1.0,
+                        ayah_repeat: 2.0,
+                        set_repeat: 1.0,
+                        delay_ms: 0.0,
+                    },
+                    7,
+                ));
+            }))
+            .child(text(move || {
+                let verse = audio.playing_verse().map_or(0, |(_, ayah)| ayah);
+                format!("{:?}:{verse}", audio.status())
+            }))
+            .child(text(move || format!("repeat-awake:{}", state().with(|s| s.awake))))
+    }
+
+    #[test]
+    fn queue_repeat_and_media_commands_drive_the_player() -> Result<(), String> {
+        DEV_TEMPLATE.set("https://audio.parity.test/{surah}{ayah}.mp3").unwrap();
+        let mut app = Headless::start(EngineConfig::new(Root::of::<MediaProbe>()))
+            .map_err(|e| e.to_string())?;
+        app.wait_for("role:button[Start queue]")?;
+        app.press("role:button[Start queue]")?;
+        app.wait_for("text:Playing:1")?;
+        send_command(Command::Pause);
+        app.wait_for("text:Paused:1")?;
+        send_command(Command::Play);
+        app.wait_for("text:Playing:1")?;
+        app.end_audio()?;
+        app.wait_for("text:Playing:2")?;
+        assert!(app.audio_calls().iter().any(|call| {
+            call.command == "open" && call.src == "https://audio.parity.test/001002.mp3"
+        }));
+        app.press("role:button[Start repeat]")?;
+        app.wait_for("text:Playing:1")?;
+        app.wait_for("text:repeat-awake:true")?;
+        let opened = |app: &Headless| {
+            app.audio_calls().iter().filter(|call| {
+                call.command == "open" && call.src == "https://audio.parity.test/001001.mp3"
+            }).count()
+        };
+        let first = opened(&app);
+        app.end_audio()?;
+        for _ in 0..40 {
+            if opened(&app) == first + 1 {
+                break;
+            }
+            app.run_for(Duration::from_millis(50))?;
+        }
+        assert_eq!(opened(&app), first + 1);
+        app.end_audio()?;
+        app.wait_for("text:repeat-awake:false")?;
+        app.wait_for("text:Idle:0")?;
+        Ok(())
+    }
 
     #[test]
     fn interruption_only_resumes_playback_once_and_an_explicit_pause_revokes_it() {

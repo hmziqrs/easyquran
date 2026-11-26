@@ -8,7 +8,7 @@ use std::sync::{
 };
 
 use futures_channel::{mpsc, oneshot};
-use nsh_core::JsonValue;
+use nsh_core::{JsonValue, notifications::NotificationPermission};
 use nsh_extra::push::{ForegroundPresentation, PushEvent};
 
 #[cfg(all(feature = "fcm", target_os = "android"))]
@@ -58,6 +58,36 @@ static DELETING: Mutex<Deleting> = Mutex::new(Deleting {
     waiting: Vec::new(),
 });
 
+#[cfg(debug_assertions)]
+pub struct DebugPush {
+    pub token: fn() -> Option<String>,
+    pub permission: fn() -> NotificationPermission,
+    pub delivery: fn(),
+    pub deleted: fn(bool),
+}
+
+#[cfg(debug_assertions)]
+fn debug_push() -> Option<Arc<DebugPush>> {
+    nsh_core::element::engine_context()
+}
+
+pub async fn permission() -> NotificationPermission {
+    #[cfg(debug_assertions)]
+    if let Some(debug) = debug_push() {
+        return (debug.permission)();
+    }
+    nsh_core::prelude::notification_permission().await
+}
+
+pub async fn show_hint() {
+    #[cfg(debug_assertions)]
+    if let Some(debug) = debug_push() {
+        (debug.delivery)();
+        return;
+    }
+    let _ = crate::services::notifications::show_push_hint().await;
+}
+
 struct Queue {
     sink: Option<mpsc::UnboundedSender<Event>>,
     pending: Vec<Event>,
@@ -70,6 +100,10 @@ fn lock<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
 /// Whether this build can receive push: its platform, the `fcm` feature, the
 /// Firebase SDK and its configuration.
 pub fn configured() -> bool {
+    #[cfg(debug_assertions)]
+    if debug_push().is_some() {
+        return true;
+    }
     CONFIGURED.load(Ordering::Acquire)
 }
 
@@ -162,6 +196,10 @@ pub async fn request_token(permit: Permit) -> Option<String> {
     if !permit.load(Ordering::Acquire) {
         return None;
     }
+    #[cfg(debug_assertions)]
+    if let Some(debug) = debug_push() {
+        return (debug.token)().filter(|token| is_fcm_token(token));
+    }
     let token = binding::request_token(permit).await?;
     is_fcm_token(&token).then_some(token)
 }
@@ -178,6 +216,11 @@ pub fn is_fcm_token(token: &str) -> bool {
 /// Drops the FCM token at the service (web `deleteFcmToken`), after the
 /// server deleted it. Best effort; a later [`request_token`] waits for it.
 pub fn delete_token(known_token: bool) {
+    #[cfg(debug_assertions)]
+    if let Some(debug) = debug_push() {
+        (debug.deleted)(known_token);
+        return;
+    }
     if !configured() {
         return;
     }

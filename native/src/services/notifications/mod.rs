@@ -60,6 +60,12 @@ pub struct DailyReminder {
     pub quiet: Option<(u16, u16)>,
 }
 
+#[cfg(debug_assertions)]
+pub struct DebugReminderScheduler {
+    pub schedule: fn(&DailyReminder),
+    pub cancel: fn(&str),
+}
+
 impl DailyReminder {
     #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
     fn clock(&self) -> (u8, u8) {
@@ -84,6 +90,11 @@ fn press_link() -> String {
 /// the system shows it from here on, the app closed or not; `false` where
 /// the caller keeps its in-app timer.
 pub async fn schedule_daily_reminder(reminder: &DailyReminder) -> bool {
+    #[cfg(debug_assertions)]
+    if let Some(scheduler) = nsh_core::element::engine_context::<DebugReminderScheduler>() {
+        (scheduler.schedule)(reminder);
+        return true;
+    }
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
         apple::schedule_daily(reminder).await
@@ -110,6 +121,11 @@ pub async fn schedule_daily_reminder(reminder: &DailyReminder) -> bool {
 
 /// Removes the daily reminder `id`, waiting or shown.
 pub fn cancel_daily_reminder(id: &str) {
+    #[cfg(debug_assertions)]
+    if let Some(scheduler) = nsh_core::element::engine_context::<DebugReminderScheduler>() {
+        (scheduler.cancel)(id);
+        return;
+    }
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     apple::cancel(id);
     #[cfg(target_os = "android")]

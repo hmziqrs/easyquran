@@ -10,7 +10,7 @@ use eq_core::device::register::{forget_registered_token, registered_token};
 use nsh_core::{
     notifications::NotificationPermission,
     platform::Lifecycle,
-    prelude::{cleanup, effect, lifecycle, notification_permission, spawn, untracked},
+    prelude::{cleanup, effect, lifecycle, spawn, untracked},
 };
 
 use crate::{
@@ -190,7 +190,7 @@ fn open_push_press(auth: AuthStore) {
         return;
     }
     spawn(async move {
-        if notification_permission().await == NotificationPermission::Granted
+        if push::permission().await == NotificationPermission::Granted
             && allowed(auth, generation, user.id)
         {
             nav::open(Route::Account);
@@ -254,12 +254,12 @@ fn show_hint(auth: AuthStore) {
         return;
     };
     spawn(async move {
-        if notification_permission().await == NotificationPermission::Granted
+        if push::permission().await == NotificationPermission::Granted
             && allowed(auth, generation, account)
             && current_token().is_some()
             && lifecycle() == Lifecycle::Active
         {
-            let _ = crate::services::notifications::show_push_hint().await;
+            push::show_hint().await;
         }
     });
 }
@@ -338,7 +338,7 @@ async fn refresh_token(
     minor: bool,
     permit: push::Permit,
 ) {
-    let permission = notification_permission().await;
+    let permission = push::permission().await;
     if !state(|s| !s.signing_out && s.gate.generation == generation)
         || !auth.user().is_some_and(|user| user.id == account)
     {
@@ -354,7 +354,7 @@ async fn refresh_token(
     let Some(token) = push::request_token(permit).await else {
         return;
     };
-    let permission = notification_permission().await;
+    let permission = push::permission().await;
     if !allowed(auth, generation, account) {
         return;
     }
@@ -379,7 +379,7 @@ async fn refresh_token(
         })
         .await;
     if registered {
-        let permission = notification_permission().await;
+        let permission = push::permission().await;
         if allowed(auth, generation, account) {
             if permission == NotificationPermission::Granted {
                 publish(Some(token));

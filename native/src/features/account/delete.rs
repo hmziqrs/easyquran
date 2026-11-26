@@ -96,6 +96,7 @@ pub(super) fn delete_account() -> AnyElement {
         .child(field(
             t(keys::ACCOUNT_DELETE_FIELD_EMAIL),
             text_field(typed, "")
+                .label(t(keys::ACCOUNT_DELETE_FIELD_EMAIL))
                 .keyboard_type(KeyboardType::Email)
                 .auto_capitalize(AutoCapitalize::None)
                 .auto_correct(false)

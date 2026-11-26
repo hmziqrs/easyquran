@@ -64,6 +64,7 @@ impl Shared {
 /// The app's Quran data store.
 #[derive(Clone, Copy)]
 pub struct QuranStore {
+    owner: Owner,
     installed: Signal<Vec<String>>,
     downloads: Signal<BTreeMap<String, DownloadStatus>>,
     usage: Signal<Usage>,
@@ -95,6 +96,7 @@ impl QuranStore {
         base: ArtifactBase,
     ) -> Self {
         let store = Self {
+            owner: Owner::current(),
             installed: signal(Vec::new()),
             downloads: signal(BTreeMap::new()),
             usage: signal(Usage::default()),
@@ -109,6 +111,12 @@ impl QuranStore {
         };
         store.seed_bundled();
         store
+    }
+
+    fn spawn_owned(&self, future: impl std::future::Future<Output = ()> + 'static) {
+        self.owner.run(|| {
+            spawn(future);
+        });
     }
 
     fn shared(&self) -> Rc<Shared> {
@@ -139,7 +147,7 @@ impl QuranStore {
     pub fn refresh(&self) {
         let this = *self;
         let shared = self.shared();
-        spawn(async move {
+        self.spawn_owned(async move {
             let store = shared.store.clone();
             let result = blocking(move || {
                 let mut ids = store.installed();
@@ -222,7 +230,7 @@ impl QuranStore {
                 total: 0,
             })),
         );
-        spawn(async move {
+        self.spawn_owned(async move {
             let result = this.run_download(&id).await;
             match result {
                 Ok(()) => this.set_status(&id, None),
@@ -292,7 +300,7 @@ impl QuranStore {
         let shared = self.shared();
         let id = id.to_owned();
         shared.sources.forget(&id);
-        spawn(async move {
+        self.spawn_owned(async move {
             shared.wait_for_seed(&id).await;
             let store = shared.store.clone();
             let target = id.clone();

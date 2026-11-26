@@ -31,6 +31,12 @@ use unsupported as platform;
 
 use eq_core::passkey::{Assertion, Attestation, CreationOptions, RequestOptions};
 
+#[cfg(debug_assertions)]
+pub struct DebugAuthenticator {
+    pub register: fn(CreationOptions) -> Result<Attestation, PasskeyError>,
+    pub assert: fn(RequestOptions) -> Result<Assertion, PasskeyError>,
+}
+
 /// Why the authenticator gave no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasskeyError {
@@ -45,11 +51,19 @@ pub enum PasskeyError {
 /// Whether this device can use passkeys for the app; the UI hides them when
 /// it cannot (the web's `passkey.supported`).
 pub async fn available() -> bool {
+    #[cfg(debug_assertions)]
+    if nsh_core::element::engine_context::<DebugAuthenticator>().is_some() {
+        return true;
+    }
     platform::available()
 }
 
 /// Makes a passkey, over the system's sheet.
 pub async fn register(options: CreationOptions) -> Result<Attestation, PasskeyError> {
+    #[cfg(debug_assertions)]
+    if let Some(authenticator) = nsh_core::element::engine_context::<DebugAuthenticator>() {
+        return (authenticator.register)(options);
+    }
     if !platform::available() {
         return Err(PasskeyError::Unsupported);
     }
@@ -58,6 +72,10 @@ pub async fn register(options: CreationOptions) -> Result<Attestation, PasskeyEr
 
 /// Signs a sign-in with a passkey, over the system's sheet.
 pub async fn assert(options: RequestOptions) -> Result<Assertion, PasskeyError> {
+    #[cfg(debug_assertions)]
+    if let Some(authenticator) = nsh_core::element::engine_context::<DebugAuthenticator>() {
+        return (authenticator.assert)(options);
+    }
     if !platform::available() {
         return Err(PasskeyError::Unsupported);
     }

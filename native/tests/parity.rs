@@ -8,8 +8,8 @@ use std::{
     path::PathBuf,
     rc::Rc,
     sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::{Duration, SystemTime},
 };
@@ -28,27 +28,54 @@ use eq_core::{
     device::{DeviceEnv, FormFactor, Platform},
     i18n::Locale,
     kv::{KeyStoreKind, KeyValue, KvError, MemoryKv, SecretStore},
-    net::{NetFuture, Request, Response, Transport},
-    quran::store::ArtifactBase,
-    store::{bookmarks, preferences},
+    net::{NetError, NetFuture, Request, Response, Transport},
+    quran::{
+        meta::meta,
+        store::{ArtifactBase, ArtifactState, ArtifactStore, CHUNK_BYTES},
+        types::SurahNormalization,
+    },
+    store::{account_file, bookmarks, preferences, sessions},
 };
 use nsh_core::{
     geometry::{Points, Size},
     prelude::*,
     time::Clock,
 };
-use nsh_engine::{EngineConfig, Root};
-use nsh_testing::Headless;
+use nsh_engine::{Assets, EngineConfig, Root};
+use nsh_testing::{Headless, StubNetwork, StubResponse};
 use serde_json::{Value, json};
 
 const BASE: &str = "https://api.parity.test";
 const SESSION: &str = "sess-parity";
 const CSRF: &str = "csrf-parity";
+const CHALLENGE: &str = "AAECAwQFBgcICQoLDA0ODw";
 
 static SENT: Mutex<Vec<Request>> = Mutex::new(Vec::new());
 static SECRETS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 static REQUIRE_TOTP: AtomicBool = AtomicBool::new(false);
 static FRESH_AUTH_READY: AtomicBool = AtomicBool::new(false);
+static SUITE: Mutex<()> = Mutex::new(());
+static DOWNLOAD_STAGE: AtomicU8 = AtomicU8::new(0);
+static PASSKEY_SAVED: AtomicBool = AtomicBool::new(false);
+#[cfg(debug_assertions)]
+static REMINDER_CALLS: Mutex<Vec<Option<easyquran::services::notifications::DailyReminder>>> =
+    Mutex::new(Vec::new());
+#[cfg(debug_assertions)]
+static PUSH_DELIVERIES: AtomicU8 = AtomicU8::new(0);
+#[cfg(debug_assertions)]
+static PUSH_DELETIONS: AtomicU8 = AtomicU8::new(0);
+
+const ARTIFACT: &str = "simple-clean";
+const ARTIFACT_PATH: &str = "/tanzil/arabic/quran-simple-clean.sqlite";
+const UPDATE_FEED: &str = "https://github.com/example/parity/releases/latest/download/latest.json";
+
+fn suite() -> MutexGuard<'static, ()> {
+    let guard = SUITE.lock().unwrap_or_else(|e| e.into_inner());
+    clear_harness();
+    DOWNLOAD_STAGE.store(0, Ordering::SeqCst);
+    PASSKEY_SAVED.store(false, Ordering::SeqCst);
+    guard
+}
 
 fn clear_harness() {
     SENT.lock().unwrap().clear();
@@ -142,12 +169,42 @@ fn sync_reply(p: &str, sent: &Value) -> Value {
     page
 }
 
+fn translation_range(from: u32, to: u32) -> Value {
+    let mut surahs = Vec::new();
+    let ayahs: Vec<_> = (from..=to)
+        .map(|index| {
+            let (surah, ayah) = meta().verse_at_global(index).unwrap();
+            if surahs.last() != Some(&surah) {
+                surahs.push(surah);
+            }
+            json!({
+                "key": format!("{surah}:{ayah}"),
+                "surah": surah,
+                "ayah": ayah,
+                "globalIndex": index,
+                "text": format!("Translation fixture {index}"),
+            })
+        })
+        .collect();
+    let normalizations: Vec<_> = surahs
+        .into_iter()
+        .map(|surah| SurahNormalization::translation("en.sahih", surah))
+        .collect();
+    json!({ "data": { "ayahs": ayahs, "normalizations": normalizations } })
+}
+
 struct FakeServer;
 
 impl FakeServer {
     fn answer(req: &Request) -> Response {
         let p = path(req);
         match p {
+            "/quran/sources/en.sahih/range?from=1&to=300" => {
+                reply(200, &[], translation_range(1, 300))
+            }
+            "/quran/sources/en.sahih/range?from=301&to=301" => {
+                reply(200, &[], translation_range(301, 301))
+            }
             "/csrf/v1/generate" => reply(200, &[], json!({ "token": CSRF })),
             "/auth/v1/log_in" => {
                 if REQUIRE_TOTP.load(Ordering::SeqCst) {
@@ -170,6 +227,40 @@ impl FakeServer {
                 user_json(),
             ),
             "/auth/v1/log_out" => reply(200, &[("x-eq-session", "")], json!({})),
+            "/passkey/v1/login/begin" => reply(200, &[], json!({
+                "state_handle": "login-fixture",
+                "challenge": {"publicKey": {
+                    "challenge": CHALLENGE, "rpId": "easyquran.fyi", "userVerification": "required"
+                }}
+            })),
+            "/passkey/v1/login/finish" => reply(
+                200,
+                &[("x-eq-session", SESSION), ("x-eq-session-rotated", "1")],
+                user_json(),
+            ),
+            "/passkey/v1/register/begin" => reply(200, &[], json!({
+                "state_handle": "register-fixture",
+                "challenge": {"publicKey": {
+                    "challenge": CHALLENGE,
+                    "rp": {"id": "easyquran.fyi", "name": "EasyQuran"},
+                    "user": {"id": "Bw", "name": "fixture", "displayName": "Parity Reader"},
+                    "pubKeyCredParams": [{"type": "public-key", "alg": -7}],
+                    "authenticatorSelection": {"userVerification": "required"}
+                }}
+            })),
+            "/passkey/v1/register/finish" => {
+                PASSKEY_SAVED.store(true, Ordering::SeqCst);
+                reply(200, &[], passkey_fixture())
+            }
+            "/passkey/v1/list" => {
+                let data = PASSKEY_SAVED.load(Ordering::SeqCst)
+                    .then(passkey_fixture).into_iter().collect::<Vec<_>>();
+                reply(200, &[], json!({"data": data}))
+            }
+            "/passkey/v1/remove" => {
+                PASSKEY_SAVED.store(false, Ordering::SeqCst);
+                reply(200, &[], json!({}))
+            }
             "/user/v1/get" => reply(200, &[], user_json()),
             "/user/v1/update" => {
                 let mut u = user_json();
@@ -283,6 +374,7 @@ impl FakeServer {
             ),
             "/device/v1/rename" => reply(200, &[], json!({ "renamed": true })),
             "/device/v1/delete" => reply(200, &[], json!({ "revoked": true })),
+            "/device/v1/token/delete" => reply(200, &[], json!({ "removed": true })),
             "/user/v1/delete" => reply(
                 200,
                 &[("x-eq-session", "")],
@@ -333,8 +425,35 @@ impl FakeServer {
     }
 }
 
+fn passkey_fixture() -> Value {
+    json!({"id": 1, "credential_id": "-_8", "device_type": "Parity passkey"})
+}
+
 impl Transport for FakeServer {
     fn send(&self, request: Request) -> NetFuture<'_, Response> {
+        if path(&request) == ARTIFACT_PATH {
+            let initial = request
+                .headers
+                .iter()
+                .any(|(key, value)| key == "range" && value == "bytes=0-524287");
+            SENT.lock().unwrap().push(request);
+            return Box::pin(async move {
+                if initial {
+                    return Ok(Response {
+                        status: 206,
+                        headers: Vec::new(),
+                        body: vec![0; CHUNK_BYTES as usize],
+                    });
+                }
+                while DOWNLOAD_STAGE.load(Ordering::SeqCst) == 0 {
+                    timer(Duration::from_millis(20)).await;
+                }
+                if DOWNLOAD_STAGE.load(Ordering::SeqCst) == 1 {
+                    return Err(NetError::Offline("fixture disconnected".into()));
+                }
+                Ok(reply(200, &[], Value::Null))
+            });
+        }
         let response = Self::answer(&request);
         SENT.lock().unwrap().push(request);
         Box::pin(async move { Ok(response) })
@@ -388,17 +507,28 @@ struct Drive {
     minor_gate: Option<bool>,
     send_report: bool,
     fetch_insights: bool,
+    download: bool,
+    read_range: bool,
+    sign_out_with_push: bool,
+    move_cursor: Option<(u16, u16)>,
+    #[cfg(debug_assertions)]
+    online: Option<bool>,
 }
 
 static PENDING_DRIVE: Mutex<Option<Drive>> = Mutex::new(None);
 
 #[component]
-fn ParityApp() -> impl IntoElement {
+fn ParityApp(props: ParityProps) -> impl IntoElement {
     locale::install();
-    let stores = app::provide(make_services("suite"));
+    let mut services = make_services(&props.tag);
+    if props.remote {
+        services.artifact_base = ArtifactBase::Remote(BASE.into());
+    }
+    let stores = app::provide(services);
     shell::install();
     let auth = stores.auth;
     let sync = stores.sync;
+    let range = signal(None);
     let run_pending = move || {
         let Some(cmd) = PENDING_DRIVE.lock().unwrap().take() else {
             return;
@@ -458,6 +588,38 @@ fn ParityApp() -> impl IntoElement {
                 let _ = easyquran::stores::insights::fetch_summary().await;
             });
         }
+        if cmd.download {
+            stores.quran.download(ARTIFACT);
+        }
+        if cmd.read_range {
+            spawn(async move {
+                let result = stores.quran.read_source("en.sahih", 1, 301).await;
+                range.set(Some(match result {
+                    Ok((read, by)) => format!(
+                        "{by:?}:{}:{}",
+                        read.ayahs.len(),
+                        read.ayahs.last().unwrap().text
+                    ),
+                    Err(error) => error.to_string(),
+                }));
+            });
+        }
+        if cmd.sign_out_with_push {
+            spawn(async move {
+                let _ = auth.sign_out(Some("fixture:fcm-token".into())).await;
+            });
+        }
+        if let Some((surah, ayah)) = cmd.move_cursor {
+            sync.write(
+                easyquran::stores::sync::Area::Sessions,
+                move |s| sessions::cursor(s, i64::from(surah), i64::from(ayah), None),
+                |_| {},
+            );
+        }
+        #[cfg(debug_assertions)]
+        if let Some(online) = cmd.online {
+            easyquran::stores::connectivity::debug_publish(sync, online);
+        }
     };
     view()
         .flex_1()
@@ -487,15 +649,42 @@ fn ParityApp() -> impl IntoElement {
                 }))
                 .child(text(move || {
                     SharedString::from(format!("locale-now:{:?}", locale::locale()))
-                })),
+                }))
+                .child(text(move || range.get().unwrap_or_default())),
         )
 }
 
-fn start_desktop() -> Headless {
-    let mut config = EngineConfig::new(Root::of::<ParityApp>());
+#[derive(Clone, PartialEq, Props)]
+struct ParityProps {
+    tag: String,
+    remote: bool,
+}
+
+fn desktop_config(tag: &str, remote: bool) -> EngineConfig {
+    let tag = tag.to_owned();
+    let mut config = EngineConfig::new(Root::new::<ParityApp>(move || ParityProps {
+        tag: tag.clone(),
+        remote,
+    }));
     config.viewport = Size::new(Points(1280.0), Points(800.0));
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
-    Headless::start(config).unwrap()
+    config
+}
+
+struct TestDir(PathBuf);
+
+impl TestDir {
+    fn new(tag: &str) -> Self {
+        let dir = Self(test_data_dir(tag));
+        let _ = std::fs::remove_dir_all(&dir.0);
+        dir
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 fn send_drive(app: &mut Headless, f: impl FnOnce(&mut Drive)) {
@@ -505,11 +694,343 @@ fn send_drive(app: &mut Headless, f: impl FnOnce(&mut Drive)) {
     app.press("role:button[drive-step]").unwrap();
 }
 
+fn start_headless(config: EngineConfig) -> Result<Headless, String> {
+    let mut app = Headless::start(config).map_err(|e| e.to_string())?;
+    app.wait_for("role:button[drive-step]")?;
+    Ok(app)
+}
+
+#[test]
+fn quran_fallback_and_interrupted_download() -> Result<(), String> {
+    let _suite = suite();
+    let dir = TestDir::new("artifacts");
+    let mut app = start_headless(desktop_config("artifacts", true))?;
+    send_drive(&mut app, |d| d.read_range = true);
+    app.wait_for("text:Api:301:Translation fixture 301")?;
+    let requests = sent();
+    let ranges: Vec<_> = requests
+        .iter()
+        .map(path)
+        .filter(|path| path.starts_with("/quran/sources/"))
+        .collect();
+    assert_eq!(
+        ranges,
+        [
+            "/quran/sources/en.sahih/range?from=1&to=300",
+            "/quran/sources/en.sahih/range?from=301&to=301",
+        ]
+    );
+
+    let artifact = ArtifactStore::new(dir.0.join("quran"), ArtifactBase::Remote(BASE.into()));
+    send_drive(&mut app, |d| d.download = true);
+    app.wait_for("text:48%")?;
+    app.press("label:Hide download progress")?;
+    app.wait_for_gone("label:Hide download progress", Duration::from_secs(5))?;
+    send_drive(&mut app, |d| d.route = Some(Route::Downloads));
+    app.wait_for("text:/56%.*512/")?;
+    assert_eq!(
+        artifact.state(ARTIFACT),
+        ArtifactState::Partial { bytes: CHUNK_BYTES }
+    );
+    DOWNLOAD_STAGE.store(1, Ordering::SeqCst);
+    app.wait_for("role:button[Retry]")?;
+    DOWNLOAD_STAGE.store(2, Ordering::SeqCst);
+    app.press("role:button[Retry]")?;
+    app.wait_until("wrong-size response discarded", Duration::from_secs(5), |_| {
+        artifact.state(ARTIFACT) == ArtifactState::Absent
+    })?;
+    assert_eq!(artifact.state(ARTIFACT), ArtifactState::Absent);
+    let requests = sent();
+    let ranges: Vec<_> = requests
+        .iter()
+        .filter(|request| path(request) == ARTIFACT_PATH)
+        .filter_map(|request| {
+            request.headers.iter().find(|(key, _)| key == "range").map(|(_, value)| value)
+        })
+        .collect();
+    assert_eq!(ranges.len(), 3);
+    assert_eq!(ranges[1], ranges[2]);
+    assert!(ranges[2].starts_with("bytes=524288-"));
+    Ok(())
+}
+
+struct UpdateConfigAsset;
+
+impl Assets for UpdateConfigAsset {
+    fn read(&self, uri: &str) -> Result<Vec<u8>, String> {
+        if uri != "asset:/nsh-updater.json" {
+            return Err(format!("unknown fixture: {uri}"));
+        }
+        Ok(br#"{"id":"fyi.easyquran.app","version":"1.0.0","github":"example/parity"}"#.to_vec())
+    }
+}
+
+#[test]
+fn app_update_check_shows_new_manifest_version() -> Result<(), String> {
+    let _suite = suite();
+    let _dir = TestDir::new("update");
+    let mut config = desktop_config("update", false);
+    config.assets = Some(Arc::new(UpdateConfigAsset));
+    let mut response = StubResponse::default();
+    response.status = 200;
+    response.body = serde_json::to_vec(&json!({
+        "id": "fyi.easyquran.app",
+        "version": "2.0.0",
+        "platforms": {
+            (nsh_updater::platform()): { "url": "app.zip" }
+        },
+    }))
+    .unwrap();
+    config.network = Some(Arc::new(StubNetwork::new([(UPDATE_FEED.to_owned(), response)])));
+    let mut app = start_headless(config)?;
+    send_drive(&mut app, |d| d.route = Some(Route::Settings(SettingsSection::App)));
+    app.press("role:button[Check for updates]")?;
+    app.wait_for("text:2.0.0")?;
+    app.wait_for("text:A new version is ready")?;
+    app.press("label:Dismiss update notification")?;
+    app.wait_for_gone("text:A new version is ready", Duration::from_secs(5))?;
+    assert!(app.shows("2.0.0"));
+    Ok(())
+}
+
+#[test]
+fn account_sign_out_quarantines_and_deletion_purges_local_data() -> Result<(), String> {
+    let _suite = suite();
+    let dir = TestDir::new("account");
+    let config = desktop_config("account", false);
+    #[cfg(debug_assertions)]
+    let config = {
+        use easyquran::services::notifications::DebugReminderScheduler;
+        let mut config = config;
+        REMINDER_CALLS.lock().unwrap().clear();
+        config.context = config.context.with(DebugReminderScheduler {
+            schedule: |reminder| REMINDER_CALLS.lock().unwrap().push(Some(reminder.clone())),
+            cancel: |_| REMINDER_CALLS.lock().unwrap().push(None),
+        });
+        config
+    };
+    let mut app = start_headless(config)?;
+    app.wait_for("text:auth-phase:signed-out")?;
+    let account = account_file(&dir.0.join("sync"), 42);
+    let sign_in = |app: &mut Headless| -> Result<(), String> {
+        send_drive(app, |d| d.sign_in_totp = true);
+        app.wait_for("text:auth-phase:signed-in")?;
+        app.wait_until("account DB attached", Duration::from_secs(5), |_| account.is_file())
+    };
+
+    sign_in(&mut app)?;
+    #[cfg(debug_assertions)]
+    {
+        send_drive(&mut app, |d| d.route = Some(Route::Bookmarks));
+        send_drive(&mut app, |d| d.online = Some(false));
+        let offline = "text:Offline — changes sync when you're back online.";
+        app.wait_for(offline)?;
+        send_drive(&mut app, |d| d.online = Some(true));
+        app.wait_for_gone(offline, Duration::from_secs(5))?;
+    }
+    send_drive(&mut app, |d| d.route = Some(Route::Settings(SettingsSection::Privacy)));
+    app.wait_for("label:Goal reminders")?;
+    app.wait_for("text:on")?;
+    #[cfg(debug_assertions)]
+    app.wait_until("synced daily reminder scheduled at 08:00 UTC", Duration::from_secs(5), |_| {
+        REMINDER_CALLS.lock().unwrap().iter().flatten().any(|reminder| {
+            reminder.minute == 480 && reminder.zone == "UTC" && reminder.quiet == Some((1320, 420))
+        })
+    })?;
+    app.press("label:Goal reminders")?;
+    app.wait_until("reminder disabled on server", Duration::from_secs(5), |_| {
+        sent().iter().any(|r| {
+            path(r) == "/notification/v1/reminder/set"
+                && body(r)["enabled"] == false
+                && body(r)["reminder_minute"] == 480
+        })
+    })?;
+    #[cfg(debug_assertions)]
+    app.wait_until("local reminder cancelled", Duration::from_secs(5), |_| {
+        REMINDER_CALLS.lock().unwrap().last() == Some(&None)
+    })?;
+    send_drive(&mut app, |d| d.sign_out_with_push = true);
+    app.wait_for("text:auth-phase:signed-out")?;
+    assert!(account.is_file(), "ordinary sign-out must keep quarantined rows");
+    let requests = sent();
+    let remove = requests.iter().position(|r| path(r) == "/device/v1/token/delete").unwrap();
+    let logout = requests.iter().position(|r| path(r) == "/auth/v1/log_out").unwrap();
+    assert!(remove < logout);
+    assert_eq!(body(&requests[remove]), json!({"expected_user_id": 42, "token": "fixture:fcm-token"}));
+    assert!(!SECRETS.lock().unwrap().values().any(|value| value == SESSION));
+
+    sign_in(&mut app)?;
+    send_drive(&mut app, |d| d.route = Some(Route::Account));
+    app.wait_for("label:Type your email to confirm")?;
+    app.type_text("label:Type your email to confirm", "parity@example.com")?;
+    app.press("role:button[Delete account]")?;
+    app.wait_for("text:auth-phase:signed-out")?;
+    app.wait_until("erased account DB removed", Duration::from_secs(5), |_| !account.exists())?;
+    let requests = sent();
+    let delete = requests.iter().find(|r| path(r) == "/user/v1/delete").unwrap();
+    assert_eq!(body(delete)["confirmEmail"], "parity@example.com");
+    assert!(!SECRETS.lock().unwrap().values().any(|value| value == SESSION));
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn push_registers_delivers_opens_and_withdraws_before_logout() -> Result<(), String> {
+    use easyquran::services::push::{self, DebugPush, Event};
+    use nsh_core::notifications::NotificationPermission;
+
+    let _suite = suite();
+    let _dir = TestDir::new("push");
+    PUSH_DELIVERIES.store(0, Ordering::SeqCst);
+    PUSH_DELETIONS.store(0, Ordering::SeqCst);
+    let mut config = desktop_config("push", false);
+    config.context = config.context.with(DebugPush {
+        token: || Some("fixture:fcm-token".into()),
+        permission: || NotificationPermission::Granted,
+        delivery: || { PUSH_DELIVERIES.fetch_add(1, Ordering::SeqCst); },
+        deleted: |known| {
+            if known {
+                PUSH_DELETIONS.fetch_add(1, Ordering::SeqCst);
+            }
+        },
+    });
+    let mut app = start_headless(config)?;
+    app.wait_for("text:auth-phase:signed-out")?;
+    send_drive(&mut app, |d| d.sign_in_totp = true);
+    app.wait_for("text:auth-phase:signed-in")?;
+    app.wait_until("FCM token sent to device registration", Duration::from_secs(5), |_| {
+        sent().iter().any(|r| {
+            path(r) == "/device/v1/register" && body(r)["token"] == "fixture:fcm-token"
+        })
+    })?;
+    push::emit(Event::Message);
+    app.wait_until("foreground public notification requested", Duration::from_secs(5), |_| {
+        PUSH_DELIVERIES.load(Ordering::SeqCst) == 1
+    })?;
+    push::emit(Event::PushPress);
+    app.wait_for("text:Parity Reader")?;
+    app.press("role:button[Sign out] >> nth=0")?;
+    app.wait_for("text:auth-phase:signed-out")?;
+    app.wait_until("provider token deleted", Duration::from_secs(5), |_| {
+        PUSH_DELETIONS.load(Ordering::SeqCst) == 1
+    })?;
+    let requests = sent();
+    let drop = requests.iter().position(|r| path(r) == "/device/v1/token/delete").unwrap();
+    let logout = requests.iter().position(|r| path(r) == "/auth/v1/log_out").unwrap();
+    assert!(drop < logout);
+    assert_eq!(body(&requests[drop])["token"], "fixture:fcm-token");
+    push::emit(Event::Message);
+    push::emit(Event::PushPress);
+    app.run_for(Duration::from_millis(100))?;
+    assert_eq!(PUSH_DELIVERIES.load(Ordering::SeqCst), 1);
+    assert!(!app.shows("Parity Reader"));
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn passkey_sign_in_register_list_and_remove() -> Result<(), String> {
+    use easyquran::services::passkeys::DebugAuthenticator;
+    use eq_core::passkey::{Assertion, Attestation, Bytes, UserVerification};
+
+    let _suite = suite();
+    let _dir = TestDir::new("passkeys");
+    fn client_data(kind: &str) -> Bytes {
+        json!({
+            "type": kind,
+            "challenge": CHALLENGE,
+            "origin": "https://easyquran.fyi",
+        }).to_string().into_bytes().into()
+    }
+    let mut config = desktop_config("passkeys", false);
+    config.context = config.context.with(DebugAuthenticator {
+        assert: |options| {
+            assert_eq!(options.rp_id, "easyquran.fyi");
+            assert_eq!(options.user_verification, UserVerification::Required);
+            Ok(Assertion {
+                credential_id: vec![251, 255].into(),
+                client_data_json: client_data("webauthn.get"),
+                authenticator_data: vec![1, 2].into(),
+                signature: vec![3, 4].into(),
+                user_handle: Some(vec![7; 16].into()),
+            })
+        },
+        register: |options| {
+            assert_eq!(options.rp_id, "easyquran.fyi");
+            assert_eq!(options.algorithms, [-7]);
+            Ok(Attestation {
+                credential_id: vec![251, 255].into(),
+                client_data_json: client_data("webauthn.create"),
+                attestation_object: vec![5, 6].into(),
+                transports: vec!["internal".into()],
+            })
+        },
+    });
+    let mut app = start_headless(config)?;
+    app.wait_for("text:auth-phase:signed-out")?;
+    send_drive(&mut app, |d| d.route = Some(Route::Login));
+    app.press("role:button[Continue with passkey]")?;
+    app.wait_for("text:auth-phase:signed-in")?;
+
+    send_drive(&mut app, |d| d.route = Some(Route::Account));
+    app.press("role:button[Add a passkey]")?;
+    app.wait_for("text:Parity passkey")?;
+    send_drive(&mut app, |d| d.route = Some(Route::Home));
+    send_drive(&mut app, |d| d.route = Some(Route::Account));
+    app.wait_for("text:Parity passkey")?;
+    app.press("role:button[Remove]")?;
+    app.wait_for_gone("text:Parity passkey", Duration::from_secs(5))?;
+
+    let requests = sent();
+    let finish = |route| body(requests.iter().find(|r| path(r) == route).unwrap());
+    let login = finish("/passkey/v1/login/finish");
+    assert_eq!(login["state_handle"], "login-fixture");
+    assert_eq!(login["credential"]["response"]["signature"], "AwQ");
+    let register = finish("/passkey/v1/register/finish");
+    assert_eq!(register["state_handle"], "register-fixture");
+    assert_eq!(register["credential"]["response"]["attestationObject"], "BQY");
+    assert_eq!(register["transports"], json!(["internal"]));
+    assert_eq!(finish("/passkey/v1/remove")["credential_id"], "-_8");
+    assert!(!PASSKEY_SAVED.load(Ordering::SeqCst));
+    Ok(())
+}
+
+#[test]
+fn search_suggestions_recents_and_note_library_follow_reader() -> Result<(), String> {
+    let _suite = suite();
+    let _dir = TestDir::new("search");
+    let mut app = start_headless(desktop_config("search", false))?;
+    send_drive(&mut app, |d| d.route = Some(Route::Search));
+    let query = "label:Search query";
+    app.type_text(query, "amma")?;
+    app.wait_for("role:button[Juz 30]")?;
+    app.clear(query)?;
+    app.press("role:button[amma]")?;
+    app.wait_for("role:button[Juz 30]")?;
+    app.clear(query)?;
+    app.type_text(query, "fatiha")?;
+    app.wait_for("text:1. Al-Fatihah")?;
+    app.clear(query)?;
+    app.type_text(query, "1:1")?;
+    app.wait_for("role:button[Al-Fatihah 1:1]")?;
+    app.press("role:button[Al-Fatihah 1:1]")?;
+    app.wait_for("label:Your note >> nth=0")?;
+    app.press("label:Your note >> nth=0")?;
+    app.wait_for("text:Write a reflection…")?;
+    app.type_text("text:Write a reflection…", "Reflection saved through the verse editor")?;
+    app.back()?;
+    send_drive(&mut app, |d| d.route = Some(Route::Yours));
+    app.wait_for("role:button[View all notes]")?;
+    app.press("role:button[View all notes]")?;
+    app.wait_for("text:Reflection saved through the verse editor")?;
+    Ok(())
+}
+
 #[test]
 fn parity_full_app_exercise() -> Result<(), String> {
-    clear_harness();
-    let _ = std::fs::remove_dir_all(test_data_dir("suite"));
-    let mut app = start_desktop();
+    let _suite = suite();
+    let _dir = TestDir::new("suite");
+    let mut app = start_headless(desktop_config("suite", false))?;
     app.wait_for("text:auth-phase:signed-out")?;
 
     // --- A4: Marketing / static pages (About, FAQ, Contact, Privacy, Terms) ---
@@ -608,6 +1129,22 @@ fn parity_full_app_exercise() -> Result<(), String> {
     let _ = std::fs::remove_file(&card_path);
     app.back()?;
     app.wait_for_gone("text:Share verses", Duration::from_secs(5))?;
+
+    // --- C11: Moved cursor -> resume pill -> Start over ---
+    send_drive(&mut app, |d| d.move_cursor = Some((1, 5)));
+    app.run_for(Duration::from_millis(100))?;
+    let baqarah = ReaderLink::new(ReaderTarget::arabic(ReaderScope::Surah(2)));
+    send_drive(&mut app, move |d| d.route = Some(Route::Reader(baqarah)));
+    app.wait_for("text:Al-Baqarah")?;
+    send_drive(&mut app, |d| d.route = Some(Route::Home));
+    app.run_for(Duration::from_millis(50))?;
+    let fatiha_resume = ReaderLink::new(ReaderTarget::arabic(ReaderScope::Surah(1)));
+    send_drive(&mut app, move |d| {
+        d.route = Some(Route::Reader(fatiha_resume));
+    });
+    app.wait_for("text:Picked up where you left off")?;
+    app.press("role:button[Start over]")?;
+    app.wait_for_gone("text:Picked up where you left off", Duration::from_secs(5))?;
 
     // --- E2 / E4: Search page ---
     send_drive(&mut app, |d| d.route = Some(Route::Search));
@@ -709,6 +1246,5 @@ fn parity_full_app_exercise() -> Result<(), String> {
         sent().iter().any(|r| path(r) == "/newsletter/v1/confirm")
     })?;
 
-    let _ = std::fs::remove_dir_all(test_data_dir("suite"));
     Ok(())
 }

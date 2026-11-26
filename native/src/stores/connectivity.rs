@@ -53,6 +53,11 @@ fn publish(sync: SyncStore, now: bool) {
     sync.set_online(now);
 }
 
+#[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
+pub fn debug_publish(sync: SyncStore, online: bool) {
+    publish(sync, online);
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 async fn watch(sync: SyncStore) {
     let connectivity = Connectivity::new();
