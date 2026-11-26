@@ -47,9 +47,7 @@ impl Passkeys {
         spawn(async move {
             let supported = platform::available().await;
             let _ = this.supported.try_set(Some(supported));
-            if supported {
-                this.load().await;
-            }
+            this.load().await;
         });
         this
     }
@@ -197,18 +195,24 @@ fn controls(p: Passkeys) -> AnyElement {
                 .into_element()
         }))
         .child(error_line(p.error))
-        .child(start(button_with(
-            busy_label(
-                move || p.adding.get(),
-                t(keys::ACCOUNT_PASSKEY_ADDING),
-                t(keys::ACCOUNT_PASSKEY_ADD),
-            ),
-            ButtonVariant::Primary,
-            ButtonSize::Medium,
-            move || p.busy(),
-            None,
-            move || p.add(),
-        )))
+        .child(when(
+            move || p.supported.get() == Some(true),
+            move || {
+                start(button_with(
+                    busy_label(
+                        move || p.adding.get(),
+                        t(keys::ACCOUNT_PASSKEY_ADDING),
+                        t(keys::ACCOUNT_PASSKEY_ADD),
+                    ),
+                    ButtonVariant::Primary,
+                    ButtonSize::Medium,
+                    move || p.busy(),
+                    None,
+                    move || p.add(),
+                ))
+                .into_element()
+            },
+        ))
         .into_element()
 }
 
@@ -225,7 +229,11 @@ pub(super) fn passkeys_card(p: Passkeys) -> AnyElement {
         )
         .child(dynamic(move || match p.supported.get() {
             Some(true) => controls(p),
-            Some(false) => muted(t(keys::ACCOUNT_PASSKEYS_UNSUPPORTED)).into_element(),
+            Some(false) => view()
+                .gap_4()
+                .child(controls(p))
+                .child(muted(t(keys::ACCOUNT_PASSKEYS_UNSUPPORTED)))
+                .into_element(),
             None => view().into_element(),
         }))
         .into_element()

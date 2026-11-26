@@ -61,12 +61,29 @@ pub struct AuthStore {
     ready: Signal<bool>,
     deleted: Signal<Option<i32>>,
     machine: Stored<Option<Rc<AuthMachine>>>,
-    registering: Stored<bool>,
-    /// A registration was asked for while one ran (a push token arrived):
-    /// run once more when it ends.
-    register_again: Stored<bool>,
+    registering: Stored<Registration>,
+    owner: Owner,
     kv: Stored<Rc<dyn KeyValue>>,
     device: Stored<DeviceEnv>,
+}
+
+#[derive(Default)]
+struct Registration {
+    running: bool,
+    waiters: Vec<futures_channel::oneshot::Sender<()>>,
+}
+
+struct RegistrationGuard(Stored<Registration>);
+
+impl Drop for RegistrationGuard {
+    fn drop(&mut self) {
+        let _ = self.0.try_with(|state| {
+            state.running = false;
+            for waiter in state.waiters.drain(..) {
+                let _ = waiter.send(());
+            }
+        });
+    }
 }
 
 impl AuthStore {
@@ -91,8 +108,8 @@ impl AuthStore {
             ready: signal(false),
             deleted: signal(None),
             machine: stored(None),
-            registering: stored(false),
-            register_again: stored(false),
+            registering: stored(Registration::default()),
+            owner: Owner::current(),
             kv: stored(kv),
             device: stored(device),
         };
@@ -118,16 +135,14 @@ impl AuthStore {
         });
         machine.on_transition(move |t: Transition| {
             if t.kind.is_sign_in() {
-                self.register_device(None);
-                crate::stores::push::on_signed_in();
+                self.register_device();
             }
         });
         self.machine.with(|m| *m = Some(machine.clone()));
         machine.hydrate().await;
         let _ = self.ready.try_set(true);
         if machine.user().is_some() {
-            self.register_device(None);
-            crate::stores::push::on_signed_in();
+            self.register_device();
         }
     }
 
@@ -192,9 +207,14 @@ impl AuthStore {
     /// deleted on the server first (devices.md "Sign-out on a shared
     /// phone").
     pub async fn sign_out(self, push_token: Option<String>) -> Result<(), ApiError> {
-        let push_token = push_token.or_else(crate::stores::push::current_token);
-        let result = self.require()?.log_out(push_token.as_deref()).await;
-        crate::stores::push::forget();
+        let machine = self.require()?;
+        let account = machine.user().map(|user| user.id);
+        let push_sign_out = crate::stores::push::begin_sign_out();
+        self.wait_registration().await;
+        let push_token = push_token
+            .or_else(|| account.and_then(|id| crate::stores::push::token_to_remove(self, id)));
+        let result = machine.log_out(push_token.as_deref()).await;
+        push_sign_out.finish(result.is_ok(), push_token.is_some());
         result
     }
 
@@ -233,46 +253,77 @@ impl AuthStore {
         self.kv.get()
     }
 
-    /// Registers this device when due (sign-in, push token change). One at a
-    /// time (a call during a run runs once more after it); failures never
-    /// block reading or sync. `None` sends this install's FCM token, if any.
-    pub fn register_device(self, push_token: Option<String>) {
-        if self.registering.get() {
-            self.register_again.with(|a| *a = true);
-            return;
+    async fn wait_registration(self) {
+        loop {
+            let waiting = self.registering.with(|state| {
+                if !state.running {
+                    return None;
+                }
+                let (done, waiting) = futures_channel::oneshot::channel();
+                state.waiters.push(done);
+                Some(waiting)
+            });
+            let Some(waiting) = waiting else {
+                return;
+            };
+            let _ = waiting.await;
         }
-        let push_token = push_token.or_else(crate::stores::push::current_token);
-        let Some(machine) = self.machine() else {
-            return;
-        };
-        self.registering.with(|r| *r = true);
-        let kv = self.kv.get();
-        let env = self.device.get();
-        spawn(async move {
-            // Runs after the transition publishes the new user.
-            if let Some(user) = machine.user() {
-                let outcome = ensure_device_registered(
-                    machine.client(),
-                    kv.as_ref(),
-                    &SystemClock,
-                    &env,
-                    &user,
-                    push_token.as_deref(),
-                )
-                .await;
-                if let Err(e) = outcome.as_ref() {
-                    log::warn!("device registration failed: status {}", e.status());
+    }
+
+    fn register_device(self) {
+        self.owner.run(|| {
+            spawn(async move {
+                self.wait_registration().await;
+                if let Some(user) = self.machine().and_then(|machine| machine.user()) {
+                    self.register_now(&user, None).await;
                 }
-                if let Ok(RegisterOutcome::Registered { keyed, .. }) = outcome {
-                    log::debug!("device registered (keyed: {keyed})");
-                }
-            }
-            self.registering.with(|r| *r = false);
-            if self.register_again.get() {
-                self.register_again.with(|a| *a = false);
-                self.register_device(None);
-            }
+            })
         });
+    }
+
+    pub(super) async fn register_push_token(
+        self,
+        account: i32,
+        token: &str,
+        allowed: impl FnOnce() -> bool,
+    ) -> bool {
+        self.wait_registration().await;
+        let Some(user) = self.machine().and_then(|machine| machine.user()) else {
+            return false;
+        };
+        if user.id != account || user.is_minor || !allowed() {
+            return false;
+        }
+        self.register_now(&user, Some(token)).await
+    }
+
+    async fn register_now(self, user: &UserProfile, token: Option<&str>) -> bool {
+        let Some(machine) = self.machine() else {
+            return false;
+        };
+        self.registering.with(|state| state.running = true);
+        let _guard = RegistrationGuard(self.registering);
+        let outcome = ensure_device_registered(
+            machine.client(),
+            self.kv.get().as_ref(),
+            &SystemClock,
+            &self.device.get(),
+            user,
+            token,
+        )
+        .await;
+        match outcome {
+            Ok(RegisterOutcome::Registered { keyed, .. }) => {
+                log::debug!("device registered (keyed: {keyed})");
+                true
+            }
+            Ok(RegisterOutcome::NotDue) => true,
+            Ok(RegisterOutcome::Minor) => false,
+            Err(error) => {
+                log::warn!("device registration failed: status {}", error.status());
+                false
+            }
+        }
     }
 }
 

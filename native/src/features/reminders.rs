@@ -16,7 +16,7 @@ use eq_core::{
     api::{AuthPhase, types::ReminderSchedule},
     home::schedule::{
         DEFAULT_REMINDER_MINUTE, REMINDER_KIND, ReminderDelivery, clock_from_minutes,
-        in_quiet_hours, minutes_from_clock, minutes_until_reminder, reminder_delivery,
+        minutes_from_clock, next_reminder_fire, reminder_can_fire, reminder_delivery,
         reminder_problem,
     },
     i18n::keys,
@@ -34,7 +34,7 @@ use crate::{
     services::notifications::{self as local, DailyReminder},
     shell::{nav, routes::Route},
     stores::{
-        home::now_minute,
+        home::now_ms,
         locale::{t, t_args, tr},
         push,
     },
@@ -49,43 +49,44 @@ pub fn device_time_zone() -> String {
     if zone.is_empty() { "UTC".into() } else { zone }
 }
 
-/// The schedule the in-app timer follows (the last one loaded or saved).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Clone, Default)]
 struct Armed {
     schedule: Option<ReminderSchedule>,
     generation: u64,
+    revision: u64,
+    owner: Option<Owner>,
+    account: Option<i32>,
 }
 
-fn fire_at_next(generation: u64) {
-    let Some(s) = global::<Armed>().with_untracked(|a| a.schedule.clone()) else {
-        return;
-    };
-    let ReminderDelivery::Local(minute) = delivery(&s) else {
-        return;
-    };
-    let minutes = minutes_until_reminder(i64::from(minute), now_minute());
-    let delay = std::time::Duration::from_secs(u64::try_from(minutes * 60).unwrap_or(60));
-    set_timeout(delay, move || {
-        if global::<Armed>().with_untracked(|a| a.generation) != generation {
+fn generation() -> u64 {
+    global::<Armed>().with_untracked(|a| a.generation)
+}
+
+async fn fire_at_next(reminder: DailyReminder, armed: u64) {
+    loop {
+        let now = now_ms();
+        let Some(at) = next_reminder_fire(reminder.minute, &reminder.zone, now) else {
+            return;
+        };
+        loop {
+            let now = now_ms();
+            if now >= at {
+                break;
+            }
+            let delay = (at - now).min(60_000) as u64;
+            timer(std::time::Duration::from_millis(delay)).await;
+            if generation() != armed {
+                return;
+            }
+        }
+        if reminder_can_fire(&reminder.zone, reminder.quiet, at, now_ms()) {
+            let note = Notification::new(reminder.id, &reminder.title, &reminder.body);
+            let _ = show_notification(note).await;
+        }
+        if generation() != armed {
             return;
         }
-        let quiet = in_quiet_hours(
-            now_minute(),
-            s.quiet_start_minute.map(i64::from),
-            s.quiet_end_minute.map(i64::from),
-        );
-        if !quiet {
-            let note = Notification::new(
-                NOTIFICATION_ID,
-                tr(keys::SETTINGS_PRIVACY_REMINDERS),
-                tr(keys::SETTINGS_PRIVACY_REMINDERS_INTRO),
-            );
-            spawn(async move {
-                let _ = show_notification(note).await;
-            });
-        }
-        fire_at_next(generation);
-    });
+    }
 }
 
 /// Who shows `schedule`'s reminder, as this install's push token stands.
@@ -106,23 +107,36 @@ fn daily(schedule: &ReminderSchedule, minute: u16) -> DailyReminder {
 }
 
 fn arm(schedule: Option<ReminderSchedule>) {
+    global::<Armed>().update(|a| a.revision += 1);
+    schedule_delivery(schedule);
+}
+
+fn schedule_delivery(schedule: Option<ReminderSchedule>) {
     let slot = global::<Armed>();
-    let generation = slot.with_untracked(|a| a.generation) + 1;
     let wanted = schedule.as_ref().and_then(|s| match delivery(s) {
         ReminderDelivery::Local(minute) => Some(daily(s, minute)),
         ReminderDelivery::None | ReminderDelivery::Server => None,
     });
-    slot.set(Armed {
-        schedule,
-        generation,
+    let armed = generation() + 1;
+    slot.update(|a| {
+        a.schedule = schedule;
+        a.generation = armed;
     });
-    match wanted {
-        Some(reminder) => {
-            if !local::schedule_daily_reminder(&reminder) {
-                fire_at_next(generation);
-            }
-        }
-        None => local::cancel_daily_reminder(NOTIFICATION_ID),
+    let Some(reminder) = wanted else {
+        local::cancel_daily_reminder(NOTIFICATION_ID);
+        return;
+    };
+    if let Some(owner) = slot.with_untracked(|a| a.owner) {
+        owner.run(|| {
+            spawn(async move {
+                if generation() != armed {
+                    return;
+                }
+                if !local::schedule_daily_reminder(&reminder).await && generation() == armed {
+                    fire_at_next(reminder, armed).await;
+                }
+            })
+        });
     }
 }
 
@@ -132,7 +146,7 @@ fn arm(schedule: Option<ReminderSchedule>) {
 pub fn push_token_changed() {
     let schedule = global::<Armed>().with_untracked(|a| a.schedule.clone());
     if schedule.is_some() || push::current_token().is_some() {
-        arm(schedule);
+        schedule_delivery(schedule);
     }
 }
 
@@ -142,23 +156,33 @@ pub fn push_token_changed() {
 pub fn start() {
     local::listen_for_presses(|| nav::open(Route::Account));
     let auth = auth_store();
+    let owner = Owner::current();
+    global::<Armed>().update(|a| a.owner = Some(owner));
     effect(move || {
         // Not known yet (boot): the system keeps the schedule of the last run.
         if auth.phase() == AuthPhase::Unknown {
             return;
         }
-        let signed_in = auth.user().is_some();
+        let account = auth.user().map(|user| user.id);
         let client = auth.client();
         untracked(move || {
-            let Some(client) = client.filter(|_| signed_in) else {
+            let previous = global::<Armed>().with_untracked(|a| a.account);
+            if previous.is_some() && account.is_some() && account != previous {
+                arm(None);
+            }
+            global::<Armed>().update(|a| a.account = account);
+            let Some(client) = client.filter(|_| account.is_some()) else {
                 arm(None);
                 return;
             };
+            let loading = global::<Armed>().with_untracked(|a| a.revision);
             spawn(async move {
-                // Offline the system keeps the schedule of the last run too.
                 if let Ok(found) = client.reminder_get(REMINDER_KIND).await {
                     register_app().await;
-                    arm(found);
+                    let current = global::<Armed>().with_untracked(|a| a.revision);
+                    if current == loading && auth.user().map(|user| user.id) == account {
+                        arm(found);
+                    }
                 }
             });
         });
@@ -208,7 +232,24 @@ pub(crate) fn time_select(
     let (h0, m0) = initial.split_once(':').unwrap_or(("", ""));
     let hour = signal((!h0.is_empty()).then(|| SharedString::from(h0.to_owned())));
     let minute = signal((!m0.is_empty()).then(|| SharedString::from(m0.to_owned())));
-    let minute_items = minutes(m0);
+    let synced = stored(initial);
+    effect(move || {
+        let next = value.get();
+        if synced.get() == next {
+            return;
+        }
+        let (h, m) = next.split_once(':').unwrap_or(("", ""));
+        hour.set((!h.is_empty()).then(|| SharedString::from(h.to_owned())));
+        minute.set((!m.is_empty()).then(|| SharedString::from(m.to_owned())));
+        synced.replace(next);
+    });
+    let off_grid = computed(move || {
+        value.with(|value| {
+            let (_, part) = value.split_once(':')?;
+            let minute = part.parse::<u8>().ok()?;
+            (minute < 60 && minute % 5 != 0).then(|| part.to_owned())
+        })
+    });
     effect(move || {
         let (Some(h), Some(m)) = (hour.get(), minute.get()) else {
             return;
@@ -216,6 +257,7 @@ pub(crate) fn time_select(
         let next = format!("{h}:{m}");
         untracked(move || {
             if value.get_untracked() != next {
+                synced.replace(next.clone());
                 value.set(next);
                 on_change();
             }
@@ -231,11 +273,11 @@ pub(crate) fn time_select(
                 .child(select_field(hour_name, hours(), hour, "--")),
         )
         .child(text(":").text_color(tokens::muted_text))
-        .child(
-            view()
-                .w(px(84.0))
-                .child(select_field(minute_name, minute_items, minute, "--")),
-        )
+        .child(view().w(px(84.0)).child(dynamic(move || {
+            let extra = off_grid.get();
+            let items = minutes(extra.as_deref().unwrap_or(""));
+            Some(select_field(minute_name, items, minute, "--").into_element())
+        })))
 }
 
 /// The settings row (`GoalReminders.svelte`).
@@ -244,6 +286,9 @@ pub fn goal_reminders() -> AnyElement {
     let saved = signal::<Option<ReminderSchedule>>(None);
     let load_failed = signal(false);
     let busy = signal(false);
+    let saving = stored(false);
+    let queued = stored(None::<ReminderSchedule>);
+    let save_revision = stored(0_u64);
     let problem = signal::<Option<eq_core::i18n::Key>>(None);
     let clock = signal(clock_from_minutes(DEFAULT_REMINDER_MINUTE));
     let quiet_on = signal(false);
@@ -272,7 +317,8 @@ pub fn goal_reminders() -> AnyElement {
     };
 
     effect(move || {
-        let client = auth.client().filter(|_| auth.user().is_some());
+        let account = auth.user().map(|user| user.id);
+        let client = auth.client().filter(|_| account.is_some());
         untracked(move || {
             let Some(client) = client else {
                 return;
@@ -281,8 +327,13 @@ pub fn goal_reminders() -> AnyElement {
                 return;
             }
             requested.set(true);
+            let reading = save_revision.get();
             spawn(async move {
-                match client.reminder_get(REMINDER_KIND).await {
+                let result = client.reminder_get(REMINDER_KIND).await;
+                if auth.user().map(|user| user.id) != account || save_revision.get() != reading {
+                    return;
+                }
+                match result {
                     Ok(Some(s)) => apply(s),
                     Ok(None) => {}
                     Err(_) => load_failed.set(true),
@@ -310,6 +361,9 @@ pub fn goal_reminders() -> AnyElement {
             problem.set(Some(keys::SETTINGS_PRIVACY_REMINDERS_INVALID));
             return;
         }
+        let Some(account) = auth.user().map(|user| user.id) else {
+            return;
+        };
         let Some(client) = auth.client() else {
             return;
         };
@@ -323,12 +377,29 @@ pub fn goal_reminders() -> AnyElement {
             quiet_end_minute: end.map(to_i32),
             updated_at: None,
         };
+        save_revision.with(|revision| *revision += 1);
+        queued.replace(Some(schedule));
+        if saving.replace(true) {
+            return;
+        }
         busy.set(true);
         spawn(async move {
-            match client.reminder_set(&schedule).await {
-                Ok(stored) => apply(stored),
-                Err(_) => problem.set(Some(keys::SETTINGS_PRIVACY_REMINDERS_ERROR)),
+            while let Some(schedule) = queued.replace(None) {
+                let result = client.reminder_set(&schedule).await;
+                if auth.user().map(|user| user.id) != Some(account) {
+                    queued.replace(None);
+                    break;
+                }
+                match result {
+                    Ok(stored) => {
+                        arm(Some(stored.clone()));
+                        saved.set(Some(stored));
+                        problem.set(None);
+                    }
+                    Err(_) => problem.set(Some(keys::SETTINGS_PRIVACY_REMINDERS_ERROR)),
+                }
             }
+            saving.replace(false);
             busy.set(false);
         });
     };
@@ -351,6 +422,7 @@ pub fn goal_reminders() -> AnyElement {
                 problem.set(Some(keys::SETTINGS_PRIVACY_REMINDERS_NEEDS_PUSH));
                 return;
             }
+            push::permissions_changed();
             persist(true);
         });
     };

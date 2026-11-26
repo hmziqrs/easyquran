@@ -59,7 +59,6 @@ pub fn App() -> impl IntoElement {
     // in its direction (NSH's own surface direction follows the system
     // language).
     stores::locale::install();
-    stores::push::listen();
     app_window().id("main").title(APP_NAME).content(|| {
         // Inside the window: keystrokes and the title bar are its own.
         view()

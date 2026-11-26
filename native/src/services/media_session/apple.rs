@@ -2,15 +2,10 @@
 //! audio session. Loaded and messaged dynamically, as `notifications` does.
 //! Everything runs on the main queue, in the order it was asked.
 
-use std::{
-    ffi::CStr,
-    sync::{
-        OnceLock,
-        atomic::{AtomicBool, Ordering},
-    },
-};
+use std::{cell::RefCell, ffi::CStr, sync::OnceLock};
 
 use block2::RcBlock;
+use dispatch2::DispatchQueue;
 use objc2::{
     msg_send,
     rc::Retained,
@@ -21,8 +16,25 @@ use objc2_foundation::{NSArray, NSString};
 use super::{Command, Labels, NowPlaying, Sink};
 
 static SINK: OnceLock<Sink> = OnceLock::new();
-/// What was last shown plays (the interruption observer's question).
-static PLAYING: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static TARGETS: RefCell<Vec<Target>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Target {
+    command: Command,
+    remote: Retained<AnyObject>,
+    token: Retained<AnyObject>,
+}
+
+impl Drop for Target {
+    fn drop(&mut self) {
+        // SAFETY: token was registered on this command on the main queue.
+        unsafe {
+            let () = msg_send![&*self.remote, removeTarget: &*self.token];
+        }
+    }
+}
 
 /// The seconds of the web's `seekbackward` and `seekforward`.
 const SEEK_SECONDS: f64 = 10.0;
@@ -55,20 +67,6 @@ fn constant(name: &CStr) -> Option<Retained<NSString>> {
     }
 }
 
-/// Runs `work` on the main queue.
-fn on_main(work: impl Fn() + Send + 'static) {
-    let Some(class) = AnyClass::get(c"NSOperationQueue") else {
-        return;
-    };
-    let block = RcBlock::new(work);
-    // SAFETY: documented Foundation API, callable from any thread; the
-    // queue copies the block, whose captures are `Send`.
-    unsafe {
-        let queue: Retained<AnyObject> = msg_send![class, mainQueue];
-        let () = msg_send![&*queue, addOperationWithBlock: &*block];
-    }
-}
-
 fn info_center() -> Option<Retained<AnyObject>> {
     framework()?;
     let class = AnyClass::get(c"MPNowPlayingInfoCenter")?;
@@ -84,26 +82,32 @@ fn command_center() -> Option<Retained<AnyObject>> {
 }
 
 /// Answers `remote` (an `MPRemoteCommand`) with `command`.
-fn handle(remote: &AnyObject, command: Command) {
+fn handle(remote: Retained<AnyObject>, command: Command) {
     let handler = RcBlock::new(move |_: *mut AnyObject| -> isize {
         send(command);
-        // MPRemoteCommandHandlerStatusSuccess.
         0
     });
-    // SAFETY: documented method; the command keeps the block and the target
-    // it answers for the app's life.
-    unsafe {
-        let _: Option<Retained<AnyObject>> = msg_send![remote, addTargetWithHandler: &*handler];
+    // SAFETY: documented method; the remote copies the block.
+    let token: Option<Retained<AnyObject>> =
+        unsafe { msg_send![&*remote, addTargetWithHandler: &*handler] };
+    if let Some(token) = token {
+        TARGETS.with_borrow_mut(|targets| {
+            targets.push(Target {
+                command,
+                remote,
+                token,
+            })
+        });
     }
 }
 
 /// A skip command with the web's interval.
-fn handle_skip(remote: &AnyObject, command: Command) {
+fn handle_skip(remote: Retained<AnyObject>, command: Command) {
     let seconds = number(SEEK_SECONDS);
     if let Some(seconds) = seconds {
         let intervals = NSArray::from_retained_slice(&[seconds]);
         // SAFETY: documented property of MPSkipIntervalCommand.
-        let () = unsafe { msg_send![remote, setPreferredIntervals: &*intervals] };
+        let () = unsafe { msg_send![&*remote, setPreferredIntervals: &*intervals] };
     }
     handle(remote, command);
 }
@@ -115,43 +119,74 @@ fn number(value: f64) -> Option<Retained<AnyObject>> {
 }
 
 pub fn install(sink: Sink, _: &Labels) {
-    if SINK.set(sink).is_err() {
-        return;
+    if SINK.set(sink).is_ok() {
+        #[cfg(target_os = "ios")]
+        DispatchQueue::main().exec_async(session::observe);
     }
-    on_main(|| {
-        let Some(center) = command_center() else {
-            return;
-        };
+}
+
+fn update_targets(now: Option<&NowPlaying>) {
+    let Some(now) = now else {
+        TARGETS.with_borrow_mut(Vec::clear);
+        return;
+    };
+    if TARGETS.with_borrow(Vec::is_empty)
+        && let Some(center) = command_center()
+    {
         // SAFETY: documented properties of MPRemoteCommandCenter.
         unsafe {
-            let play: Retained<AnyObject> = msg_send![&*center, playCommand];
-            handle(&play, Command::Play);
-            let pause: Retained<AnyObject> = msg_send![&*center, pauseCommand];
-            handle(&pause, Command::Pause);
-            let toggle: Retained<AnyObject> = msg_send![&*center, togglePlayPauseCommand];
-            handle(&toggle, Command::Toggle);
-            let previous: Retained<AnyObject> = msg_send![&*center, previousTrackCommand];
-            handle(&previous, Command::Previous);
-            let next: Retained<AnyObject> = msg_send![&*center, nextTrackCommand];
-            handle(&next, Command::Next);
-            let backward: Retained<AnyObject> = msg_send![&*center, skipBackwardCommand];
-            handle_skip(&backward, Command::SeekBackward);
-            let forward: Retained<AnyObject> = msg_send![&*center, skipForwardCommand];
-            handle_skip(&forward, Command::SeekForward);
+            handle(msg_send![&*center, playCommand], Command::Play);
+            handle(msg_send![&*center, pauseCommand], Command::Pause);
+            handle(msg_send![&*center, togglePlayPauseCommand], Command::Toggle);
+            handle(msg_send![&*center, stopCommand], Command::Stop);
+            handle(msg_send![&*center, previousTrackCommand], Command::Previous);
+            handle(msg_send![&*center, nextTrackCommand], Command::Next);
+            handle_skip(
+                msg_send![&*center, skipBackwardCommand],
+                Command::SeekBackward,
+            );
+            handle_skip(
+                msg_send![&*center, skipForwardCommand],
+                Command::SeekForward,
+            );
         }
-        #[cfg(target_os = "ios")]
-        session::observe();
+    }
+    TARGETS.with_borrow(|targets| {
+        for target in targets {
+            let enabled = match target.command {
+                Command::Previous => now.can_previous,
+                Command::Next => now.can_next,
+                _ => true,
+            };
+            // SAFETY: documented MPRemoteCommand setter.
+            unsafe {
+                let () = msg_send![&*target.remote, setEnabled: objc2::runtime::Bool::new(enabled)];
+            }
+        }
     });
 }
 
 pub fn update(now: Option<&NowPlaying>) {
-    PLAYING.store(now.is_some_and(|n| n.playing), Ordering::Relaxed);
     let now = now.cloned();
-    on_main(move || {
+    DispatchQueue::main().exec_async(move || {
+        update_targets(now.as_ref());
         #[cfg(target_os = "ios")]
-        session::follow(now.as_ref());
+        if now.is_none() {
+            session::give_back();
+        }
         show(now.as_ref());
     });
+}
+
+#[cfg(target_os = "ios")]
+pub async fn activate() -> bool {
+    let (send, receive) = futures_channel::oneshot::channel();
+    DispatchQueue::main().exec_async(move || {
+        if !send.is_canceled() {
+            let _ = send.send(session::take());
+        }
+    });
+    receive.await.unwrap_or(false)
 }
 
 fn show(now: Option<&NowPlaying>) {
@@ -159,7 +194,7 @@ fn show(now: Option<&NowPlaying>) {
         return;
     };
     let info = now.and_then(dictionary);
-    // MPNowPlayingPlaybackState: playing 1, paused 2, stopped 3.
+    #[cfg(target_os = "macos")]
     let state: usize = match now {
         Some(n) if n.playing => 1,
         Some(_) => 2,
@@ -169,6 +204,7 @@ fn show(now: Option<&NowPlaying>) {
     // the info.
     unsafe {
         let () = msg_send![&*center, setNowPlayingInfo: info.as_deref()];
+        #[cfg(target_os = "macos")]
         let () = msg_send![&*center, setPlaybackState: state];
     }
 }
@@ -223,14 +259,14 @@ fn dictionary(now: &NowPlaying) -> Option<Retained<AnyObject>> {
 /// at each play and left alone when it is no longer ours.
 #[cfg(target_os = "ios")]
 mod session {
-    use std::{cell::RefCell, ptr, sync::atomic::Ordering};
+    use std::{
+        cell::{Cell, RefCell},
+        ptr,
+    };
 
     use objc2::runtime::Bool;
 
-    use super::{
-        AnyClass, AnyObject, AtomicBool, Command, NSString, NowPlaying, PLAYING, RcBlock, Retained,
-        msg_send, send,
-    };
+    use super::{AnyClass, AnyObject, Command, NSString, RcBlock, Retained, msg_send, send};
 
     const PLAYBACK: &str = "AVAudioSessionCategoryPlayback";
     const SPOKEN: &str = "AVAudioSessionModeSpokenAudio";
@@ -242,10 +278,8 @@ mod session {
     thread_local! {
         /// The session before the player took it, on the main thread.
         static BEFORE: RefCell<Option<Category>> = const { RefCell::new(None) };
+        static ACTIVE: Cell<bool> = const { Cell::new(false) };
     }
-
-    /// A pause an interruption (a call) asked for, to undo at its end.
-    static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
     fn shared() -> Option<Retained<AnyObject>> {
         // AVFoundation is loaded by the player (nsh-platform-apple).
@@ -284,23 +318,19 @@ mod session {
         category.to_string() == PLAYBACK && mode.to_string() == SPOKEN && *options == 0
     }
 
-    pub(super) fn follow(now: Option<&NowPlaying>) {
-        match now {
-            Some(now) if now.playing => take(),
-            // Paused: kept, or the lock screen's controls would go.
-            Some(_) => {}
-            None => give_back(),
-        }
-    }
-
-    fn take() {
+    pub(super) fn take() -> bool {
         let Some(shared) = shared() else {
-            return;
+            return false;
         };
         let current = category(&shared);
         let ours = is_ours(&current);
+        if ours && ACTIVE.get() {
+            return true;
+        }
         BEFORE.with(|b| {
-            b.borrow_mut().get_or_insert(current);
+            if !ours || b.borrow().is_none() {
+                *b.borrow_mut() = Some(current);
+            }
         });
         let wanted = (NSString::from_str(PLAYBACK), NSString::from_str(SPOKEN), 0);
         let mut error: *mut AnyObject = ptr::null_mut();
@@ -309,16 +339,21 @@ mod session {
             let set = ours || set_category(&shared, &wanted);
             if !set {
                 log::warn!("audio: cannot set the audio session");
+                return false;
             }
             msg_send![&*shared, setActive: Bool::YES, error: &mut error]
         };
         if !active.as_bool() {
             log::warn!("audio: cannot activate the audio session");
+            give_back();
+            return false;
         }
+        ACTIVE.set(true);
+        true
     }
 
-    fn give_back() {
-        INTERRUPTED.store(false, Ordering::Relaxed);
+    pub(super) fn give_back() {
+        ACTIVE.set(false);
         let Some(before) = BEFORE.with(|b| b.borrow_mut().take()) else {
             return;
         };
@@ -350,15 +385,17 @@ mod session {
             // AVAudioSessionInterruptionTypeBegan is 1, ...Ended 0.
             match user_info(note, "AVAudioSessionInterruptionTypeKey") {
                 Some(1) => {
-                    INTERRUPTED.store(PLAYING.load(Ordering::Relaxed), Ordering::Relaxed);
-                    send(Command::Pause);
+                    ACTIVE.set(false);
+                    send(Command::Interrupt);
                 }
                 Some(0) => {
                     // AVAudioSessionInterruptionOptionShouldResume.
                     let resume =
                         user_info(note, "AVAudioSessionInterruptionOptionKey").unwrap_or(0) & 1;
-                    if INTERRUPTED.swap(false, Ordering::Relaxed) && resume == 1 {
-                        send(Command::Play);
+                    if resume == 1 {
+                        send(Command::ResumeInterruption);
+                    } else {
+                        send(Command::Pause);
                     }
                 }
                 _ => {}
@@ -372,7 +409,7 @@ mod session {
         });
     }
 
-    fn add_observer(name: &str, handler: impl Fn(&AnyObject) + 'static) {
+    fn add_observer(name: &str, handler: impl Fn(&AnyObject) + Send + Sync + 'static) {
         let (Some(centers), Some(queues)) = (
             AnyClass::get(c"NSNotificationCenter"),
             AnyClass::get(c"NSOperationQueue"),

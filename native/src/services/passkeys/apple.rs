@@ -2,7 +2,12 @@
 //! runs at a time: a new one cancels the one showing, whose answer then
 //! goes to the caller still waiting for it.
 
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+use dispatch2::DispatchQueue;
 
 use eq_core::passkey::{
     Assertion, Attestation, CreationOptions, Descriptor, ES256, RequestOptions, UserVerification,
@@ -144,8 +149,11 @@ pub async fn assert(options: RequestOptions) -> Result<Assertion, PasskeyError> 
 }
 
 async fn perform(ask: Ask) -> Reply {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let _request = RequestGuard(id);
     let (reply, answer) = oneshot::channel();
-    run_on_main_thread(move || start(&ask, reply))
+    run_on_main_thread(move || start(id, &ask, reply))
         .await
         .map_err(|_| PasskeyError::Failed)??;
     answer.await.map_err(|_| PasskeyError::Failed)?
@@ -153,13 +161,41 @@ async fn perform(ask: Ask) -> Reply {
 
 /// The request showing and its delegate, which the controller holds weakly.
 struct Running {
+    id: u64,
     controller: Retained<ASAuthorizationController>,
-    _delegate: Retained<Delegate>,
+    delegate: Retained<Delegate>,
 }
 
 thread_local! {
     /// The request showing (main thread).
     static RUNNING: RefCell<Option<Running>> = const { RefCell::new(None) };
+}
+
+struct RequestGuard(u64);
+
+impl Drop for RequestGuard {
+    fn drop(&mut self) {
+        let id = self.0;
+        DispatchQueue::main().exec_async(move || {
+            let request = RUNNING.with_borrow_mut(|running| running.take_if(|r| r.id == id));
+            if let Some(request) = request {
+                request.cancel();
+            }
+        });
+    }
+}
+
+impl Running {
+    fn cancel(self) {
+        self.delegate.answer(Err(PasskeyError::Cancelled));
+        // SAFETY: the controller was created on this thread and the delegate
+        // stays alive until cancel returns.
+        unsafe {
+            self.controller.setDelegate(None);
+            self.controller.setPresentationContextProvider(None);
+            self.controller.cancel();
+        }
+    }
 }
 
 /// Forgets `controller` once it answered; another one showing stays.
@@ -396,16 +432,17 @@ fn assertion(options: &RequestOptions) -> Retained<ASAuthorizationRequest> {
 }
 
 /// Shows the system's sheet for `ask`; `reply` hears its answer.
-fn start(ask: &Ask, reply: oneshot::Sender<Reply>) -> Result<(), PasskeyError> {
+fn start(id: u64, ask: &Ask, reply: oneshot::Sender<Reply>) -> Result<(), PasskeyError> {
+    if reply.is_canceled() {
+        return Err(PasskeyError::Cancelled);
+    }
     let mtm = MainThreadMarker::new().ok_or(PasskeyError::Failed)?;
     let Some(anchor) = anchor(mtm) else {
         log::warn!("passkeys: no window to show the system's sheet over");
         return Err(PasskeyError::Failed);
     };
     if let Some(earlier) = RUNNING.take() {
-        // SAFETY: a controller this module performed, on the main thread.
-        // Dropping it and its delegate ends the earlier caller's wait.
-        unsafe { earlier.controller.cancel() };
+        earlier.cancel();
     }
     let requests = NSArray::from_retained_slice(&[request_of(ask)]);
     let delegate = Delegate::new(mtm, anchor, reply);
@@ -421,8 +458,9 @@ fn start(ask: &Ask, reply: oneshot::Sender<Reply>) -> Result<(), PasskeyError> {
         controller
     };
     RUNNING.set(Some(Running {
+        id,
         controller: controller.clone(),
-        _delegate: delegate,
+        delegate: delegate,
     }));
     // SAFETY: on the main thread, with its delegate and window set.
     unsafe { controller.performRequests() };

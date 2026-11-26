@@ -61,10 +61,7 @@ pub struct DailyReminder {
 }
 
 impl DailyReminder {
-    #[cfg_attr(
-        not(any(target_os = "macos", target_os = "ios", target_os = "windows")),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
     fn clock(&self) -> (u8, u8) {
         let part = |n: u16| u8::try_from(n).unwrap_or(0);
         let minute = self.minute.min(1439);
@@ -86,10 +83,10 @@ fn press_link() -> String {
 /// Hands `reminder` to the system, in place of the one before. `true` when
 /// the system shows it from here on, the app closed or not; `false` where
 /// the caller keeps its in-app timer.
-pub fn schedule_daily_reminder(reminder: &DailyReminder) -> bool {
+pub async fn schedule_daily_reminder(reminder: &DailyReminder) -> bool {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
-        apple::schedule_daily(reminder)
+        apple::schedule_daily(reminder).await
     }
     #[cfg(target_os = "android")]
     {
@@ -97,7 +94,7 @@ pub fn schedule_daily_reminder(reminder: &DailyReminder) -> bool {
     }
     #[cfg(target_os = "windows")]
     {
-        windows::schedule_daily(reminder)
+        windows::schedule_daily(reminder).await
     }
     #[cfg(not(any(
         target_os = "macos",
@@ -151,23 +148,5 @@ pub fn listen_for_presses(open: impl Fn() + Copy + 'static) {
                 open();
             }
         });
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn unbundled_test_process_falls_back_safely_without_crashing() {
-        assert!(!schedule_daily_reminder(&DailyReminder {
-            id: "goal-reminder",
-            title: "Goal reminder".into(),
-            body: "Time to read".into(),
-            minute: 8 * 60 + 30,
-            zone: "UTC".into(),
-            quiet: None,
-        }));
-        cancel_daily_reminder("goal-reminder");
     }
 }

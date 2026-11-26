@@ -124,6 +124,7 @@ pub fn provide(services: Services) -> Stores {
     wiring::connect(auth, sync, kv);
     crate::stores::settings::install();
     crate::features::reminders::start();
+    crate::stores::push::listen(auth);
     Stores { auth, quran, sync }
 }
 

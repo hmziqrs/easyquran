@@ -5,13 +5,11 @@
 use std::sync::OnceLock;
 
 use nsh::{
-    jni::{
-        JNIEnv,
-        errors::Result as JniResult,
-        objects::{GlobalRef, JClass, JObject, JValue},
-    },
+    jni::objects::{GlobalRef, JClass, JObject, JValue},
     proxy::{self, Proxy},
 };
+
+use crate::services::android_jni::{context, load_class, with_env};
 
 use super::{Command, Labels, NowPlaying, Sink};
 
@@ -25,39 +23,11 @@ struct Bridge {
 
 static BRIDGE: OnceLock<Bridge> = OnceLock::new();
 
-/// The application `Context`.
-pub(in crate::services) fn context() -> JObject<'static> {
-    // SAFETY: NSH sets the process's application context, a global
-    // reference it never deletes, when the first `NshView` is made, before
-    // an app's code runs.
-    unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) }
-}
-
-/// The app's class `name`: native threads' own lookup sees the system's only.
-fn load_class<'local>(env: &mut JNIEnv<'local>, name: &str) -> JniResult<JObject<'local>> {
-    let loader = env
-        .call_method(
-            context(),
-            "getClassLoader",
-            "()Ljava/lang/ClassLoader;",
-            &[],
-        )?
-        .l()?;
-    let name = env.new_string(name)?;
-    env.call_method(
-        &loader,
-        "loadClass",
-        "(Ljava/lang/String;)Ljava/lang/Class;",
-        &[JValue::Object(&name)],
-    )?
-    .l()
-}
-
 pub fn install(sink: Sink, labels: &Labels) {
     if BRIDGE.get().is_some() {
         return;
     }
-    let made = nsh::with_env(|env| {
+    let made = with_env(|env| {
         let class = load_class(env, CLASS)?;
         let commands = proxy::implement(
             env,
@@ -84,7 +54,6 @@ pub fn install(sink: Sink, labels: &Labels) {
             let text = env.new_string(text)?;
             env.set_object_array_element(&array, i as i32, text)?;
         }
-        let class = JClass::from(class);
         env.call_static_method(
             &class,
             "install",
@@ -108,7 +77,7 @@ pub fn update(now: Option<&NowPlaying>) {
     let Some(bridge) = BRIDGE.get() else {
         return;
     };
-    let shown = nsh::with_env(|env| {
+    let shown = with_env(|env| {
         let class = <&JClass<'_>>::from(bridge.class.as_obj());
         let Some(now) = now else {
             env.call_static_method(
@@ -125,13 +94,17 @@ pub fn update(now: Option<&NowPlaying>) {
         env.call_static_method(
             class,
             "update",
-            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJJF)V",
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZZJJF)V",
             &[
                 JValue::Object(&context()),
                 JValue::Object(&title),
                 JValue::Object(&artist),
                 JValue::Object(&album),
                 JValue::Bool(u8::from(now.playing)),
+                JValue::Bool(u8::from(now.loading)),
+                JValue::Bool(u8::from(now.interrupted)),
+                JValue::Bool(u8::from(now.can_previous)),
+                JValue::Bool(u8::from(now.can_next)),
                 JValue::Long(millis(now.position)),
                 JValue::Long(millis(now.duration)),
                 JValue::Float(now.rate),

@@ -1,45 +1,66 @@
-//! Remote push (PARITY M2, M1 push part): the FCM token, mirroring the
-//! web's `lib/firebase/messaging.ts` and `push-privacy.ts`.
-//!
-//! - Signed in, with notifications granted (the reminders screen asks for
-//!   the permission; nothing here prompts), `services::push` gives the FCM
-//!   token, asked again each time the app comes to the front (the web does
-//!   on `visibilitychange`) and when the service changes it. The token goes
-//!   to device registration (`AuthStore::register_device`).
-//! - Sign-out deletes the token on the server first (devices.md "Sign-out
-//!   on a shared phone"): `AuthStore::sign_out` falls back to
-//!   [`current_token`], then [`forget`] drops it here and at FCM. The
-//!   permission taken away deletes it too (web `syncPermission`).
-//! - A push in front shows only the fixed public text (`publicPushPayload`),
-//!   and a press opens the account page (`service-worker.ts`).
-//! - Desktop has no push (devices.md "Push matrix"): no token, local
-//!   notifications only. So has a build without Firebase: every call here
-//!   does nothing.
+use std::{
+    cell::RefCell,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
-use std::cell::RefCell;
-
+use eq_core::device::register::{forget_registered_token, registered_token};
 use nsh_core::{
     notifications::NotificationPermission,
     platform::Lifecycle,
-    prelude::{effect, lifecycle, notification_permission, spawn, untracked, use_context},
+    prelude::{cleanup, effect, lifecycle, notification_permission, spawn, untracked},
 };
 
 use crate::{
+    features::reminders::push_token_changed,
     services::push::{self, Event},
     shell::{nav, routes::Route},
     stores::auth::AuthStore,
 };
 
 #[derive(Default)]
-struct State {
-    /// The signed-in account's store, from the sign-in to [`forget`].
-    auth: Option<AuthStore>,
-    token: Option<String>,
-    /// Counts sign-ins and sign-outs: a token asked for before one is not
-    /// the one after it's.
+struct Gate {
+    account: Option<i32>,
     generation: u64,
-    /// The generation a request runs for.
-    asking: Option<u64>,
+}
+
+impl Gate {
+    fn set(&mut self, account: Option<i32>) -> bool {
+        if self.account == account {
+            return false;
+        }
+        self.account = account;
+        self.generation += 1;
+        true
+    }
+
+    fn allows(&self, generation: u64, account: i32) -> bool {
+        self.account == Some(account) && self.generation == generation
+    }
+}
+
+#[derive(Default)]
+struct State {
+    gate: Gate,
+    registered: Option<String>,
+    attempted: Option<(i32, String)>,
+    permit: Option<push::Permit>,
+    again: bool,
+    delete_when_idle: Option<bool>,
+    signing_out: bool,
+    pending_press: bool,
+}
+
+impl State {
+    fn set_account(&mut self, account: Option<i32>) -> bool {
+        let changed = self.gate.set(account);
+        if changed && let Some(permit) = &self.permit {
+            permit.store(false, Ordering::Release);
+        }
+        changed
+    }
 }
 
 thread_local! {
@@ -50,154 +71,343 @@ fn state<R>(f: impl FnOnce(&mut State) -> R) -> R {
     STATE.with_borrow_mut(f)
 }
 
-/// Whether this build has remote push at all: its platform, and Firebase
-/// with its configuration.
-pub fn supported() -> bool {
-    push::configured()
-}
-
-/// The FCM token this install registered, if any.
 pub fn current_token() -> Option<String> {
-    state(|s| s.token.clone())
+    state(|s| s.registered.clone())
 }
 
-/// Forgets the token after sign-out deleted it on the server.
-pub fn forget() {
-    let had = state(|s| {
-        s.auth = None;
-        s.generation += 1;
-        s.token.take().is_some()
-    });
-    push::delete_token();
-    if had {
-        crate::features::reminders::push_token_changed();
+pub fn permissions_changed() {
+    if push::configured() {
+        push::emit(Event::Refresh);
     }
 }
 
-/// After a sign-in (or a restored session): fetches the token when push is
-/// granted and registers it. Never prompts; failures leave push off.
-pub fn on_signed_in() {
-    if !supported() {
-        return;
+pub(super) struct SignOut {
+    finished: bool,
+}
+
+impl SignOut {
+    pub(super) fn finish(mut self, success: bool, known_token: bool) {
+        self.finished = true;
+        end_sign_out(success, known_token);
     }
-    let Some(auth) = use_context::<AuthStore>() else {
-        return;
-    };
+}
+
+impl Drop for SignOut {
+    fn drop(&mut self) {
+        if !self.finished {
+            end_sign_out(false, false);
+        }
+    }
+}
+
+pub(super) fn begin_sign_out() -> SignOut {
     state(|s| {
-        s.auth = Some(auth);
-        s.generation += 1;
+        s.signing_out = true;
+        s.set_account(None);
     });
-    // Not from here: the caller may be a sign-in page about to go, and its
-    // tasks with it. [`listen`] lives with the app.
-    push::emit(Event::Refresh);
+    publish(None);
+    SignOut { finished: false }
 }
 
-/// Follows push for the life of the app. Once, from its root.
-pub fn listen() {
+fn end_sign_out(success: bool, known_token: bool) {
+    state(|s| {
+        s.signing_out = false;
+        if success {
+            s.attempted = None;
+        }
+    });
+    if success {
+        delete_provider_token(known_token);
+    }
+    permissions_changed();
+}
+
+pub(super) fn token_to_remove(auth: AuthStore, account: i32) -> Option<String> {
+    registered_token(auth.kv().as_ref(), account)
+        .filter(|token| push::is_fcm_token(token))
+        .or_else(|| {
+            state(|s| {
+                s.attempted
+                    .as_ref()
+                    .filter(|(owner, _)| *owner == account)
+                    .map(|(_, token)| token.clone())
+            })
+        })
+}
+
+pub fn listen(auth: AuthStore) {
+    push::configure();
     let mut events = push::events();
     spawn(async move {
         while let Ok(event) = events.recv().await {
-            handle(event);
+            match event {
+                Event::Refresh => refresh(auth),
+                Event::Message => show_hint(auth),
+                Event::PushPress => {
+                    state(|s| s.pending_press = true);
+                    open_push_press(auth);
+                }
+                Event::Press => nav::open(Route::Account),
+            }
         }
     });
-    if !supported() {
+    cleanup(|| {
+        state(|s| {
+            if let Some(permit) = s.permit.take() {
+                permit.store(false, Ordering::Release);
+            }
+            *s = State::default();
+        })
+    });
+    if push::configured() {
+        effect(move || {
+            auth.ready();
+            let active = lifecycle() == Lifecycle::Active;
+            let account = auth
+                .user()
+                .filter(|user| !user.is_minor)
+                .map(|user| user.id);
+            untracked(move || {
+                update_account(account);
+                open_push_press(auth);
+                if active {
+                    refresh(auth);
+                }
+            });
+        });
+    }
+}
+
+fn open_push_press(auth: AuthStore) {
+    if !push::configured() || !auth.ready() || !state(|s| std::mem::take(&mut s.pending_press)) {
         return;
     }
-    effect(move || {
-        if lifecycle() == Lifecycle::Active {
-            untracked(refresh);
-        }
-    });
-}
-
-fn handle(event: Event) {
-    match event {
-        Event::Refresh => refresh(),
-        Event::Token(token) => adopt(token),
-        Event::Message => hint(),
-        Event::Press => nav::open(Route::Account),
-    }
-}
-
-/// Shows the fixed text for a push that arrived in front; only to a
-/// subscribed account, as the web does.
-fn hint() {
-    if !state(|s| s.auth.is_some() && s.token.is_some()) {
+    let Some(user) = auth.user().filter(|user| !user.is_minor) else {
+        return;
+    };
+    let generation = state(|s| s.gate.generation);
+    if registered_token(auth.kv().as_ref(), user.id).is_none() {
         return;
     }
-    spawn(async {
-        let _ = crate::services::notifications::show_push_hint().await;
+    spawn(async move {
+        if notification_permission().await == NotificationPermission::Granted
+            && allowed(auth, generation, user.id)
+        {
+            nav::open(Route::Account);
+        }
     });
 }
 
-/// Asks for the token, if an account is signed in and the user allows
-/// notifications. One at a time for each sign-in.
-fn refresh() {
-    let generation = state(|s| {
-        let asked = s.asking == Some(s.generation);
-        if asked || s.auth.is_none() {
-            return None;
-        }
-        s.asking = Some(s.generation);
-        Some(s.generation)
+fn update_account(account: Option<i32>) {
+    let (changed, had_account) = state(|s| {
+        let had_account = s.gate.account.is_some();
+        let account = account.filter(|_| !s.signing_out);
+        (s.set_account(account), had_account)
     });
-    let Some(generation) = generation else {
+    if changed {
+        let known_token = current_token().is_some();
+        publish(None);
+        if had_account {
+            delete_provider_token(known_token);
+        }
+    }
+}
+
+fn publish(token: Option<String>) {
+    let changed = state(|s| {
+        let changed = s.registered.is_some() != token.is_some();
+        s.registered = token;
+        changed
+    });
+    if changed {
+        push_token_changed();
+    }
+}
+
+fn delete_provider_token(known_token: bool) {
+    let deferred = state(|s| {
+        if s.permit.is_none() {
+            return false;
+        }
+        s.delete_when_idle = Some(known_token || s.delete_when_idle.unwrap_or(false));
+        true
+    });
+    if !deferred {
+        push::delete_token(known_token);
+    }
+}
+
+fn allowed(auth: AuthStore, generation: u64, account: i32) -> bool {
+    state(|s| s.gate.allows(generation, account))
+        && auth
+            .user()
+            .is_some_and(|user| user.id == account && !user.is_minor)
+}
+
+fn show_hint(auth: AuthStore) {
+    let Some((generation, account)) = state(|s| {
+        s.registered
+            .as_ref()
+            .and(s.gate.account)
+            .map(|id| (s.gate.generation, id))
+    }) else {
         return;
     };
     spawn(async move {
-        match notification_permission().await {
-            NotificationPermission::Granted => {
-                let token = push::request_token().await;
-                let same = state(|s| s.generation == generation);
-                if let Some(token) = token.filter(|_| same) {
-                    adopt(token);
-                }
-            }
-            NotificationPermission::Denied => withdraw(generation).await,
-            _ => {}
+        if notification_permission().await == NotificationPermission::Granted
+            && allowed(auth, generation, account)
+            && current_token().is_some()
+            && lifecycle() == Lifecycle::Active
+        {
+            let _ = crate::services::notifications::show_push_hint().await;
         }
-        state(|s| {
-            if s.asking == Some(generation) {
-                s.asking = None;
-            }
-        });
     });
 }
 
-/// Registers `token` when it is a new one of the signed-in account.
-fn adopt(token: String) {
-    if !push::is_fcm_token(&token) {
+fn refresh(auth: AuthStore) {
+    let Some(user) = auth.user() else {
+        return;
+    };
+    if !push::configured() {
         return;
     }
-    let auth = state(|s| {
-        if s.token.as_deref() == Some(token.as_str()) {
+    update_account((!user.is_minor).then_some(user.id));
+    let run = state(|s| {
+        if s.signing_out {
             return None;
         }
-        let auth = s.auth?;
-        s.token = Some(token.clone());
-        Some(auth)
+        if s.permit.is_some() {
+            s.again = true;
+            return None;
+        }
+        let permit = Arc::new(AtomicBool::new(true));
+        s.permit = Some(permit.clone());
+        Some((s.gate.generation, permit))
     });
-    let Some(auth) = auth else {
+    let Some((generation, permit)) = run else {
         return;
     };
-    auth.register_device(Some(token));
-    crate::features::reminders::push_token_changed();
+    spawn(async move {
+        refresh_token(auth, generation, user.id, user.is_minor, permit).await;
+        let (delete, again) = state(|s| {
+            s.permit = None;
+            (
+                std::mem::take(&mut s.delete_when_idle),
+                std::mem::take(&mut s.again),
+            )
+        });
+        if let Some(known_token) = delete {
+            push::delete_token(known_token);
+        }
+        if again {
+            refresh(auth);
+        }
+    });
 }
 
-/// The user took the permission away: the server must stop sending here.
-async fn withdraw(generation: u64) {
-    let (auth, token) = state(|s| {
-        let here = s.generation == generation;
-        (s.auth.filter(|_| here), s.token.take_if(|_| here))
+async fn remove_token(auth: AuthStore, account: i32, token: &str) -> bool {
+    let Some(client) = auth.client() else {
+        return false;
+    };
+    if client.device_token_delete(account, token).await.is_err() {
+        return false;
+    }
+    let kv = auth.kv();
+    if registered_token(kv.as_ref(), account).as_deref() == Some(token) {
+        forget_registered_token(kv.as_ref(), account);
+    }
+    state(|s| {
+        s.attempted
+            .take_if(|(owner, attempted)| *owner == account && attempted == token);
     });
-    let (Some(auth), Some(token)) = (auth, token) else {
+    true
+}
+
+async fn withdraw(auth: AuthStore, account: i32) {
+    publish(None);
+    if let Some(token) = token_to_remove(auth, account) {
+        let _ = remove_token(auth, account, &token).await;
+        delete_provider_token(true);
+    }
+}
+
+async fn refresh_token(
+    auth: AuthStore,
+    generation: u64,
+    account: i32,
+    minor: bool,
+    permit: push::Permit,
+) {
+    let permission = notification_permission().await;
+    if !state(|s| !s.signing_out && s.gate.generation == generation)
+        || !auth.user().is_some_and(|user| user.id == account)
+    {
+        return;
+    }
+    if minor || permission != NotificationPermission::Granted {
+        withdraw(auth, account).await;
+        return;
+    }
+    if !allowed(auth, generation, account) {
+        return;
+    }
+    let Some(token) = push::request_token(permit).await else {
         return;
     };
-    crate::features::reminders::push_token_changed();
-    if let Some(machine) = auth.machine()
-        && let Some(user) = machine.user()
-    {
-        let _ = machine.client().device_token_delete(user.id, &token).await;
+    let permission = notification_permission().await;
+    if !allowed(auth, generation, account) {
+        return;
     }
-    push::delete_token();
+    if permission != NotificationPermission::Granted {
+        withdraw(auth, account).await;
+        delete_provider_token(true);
+        return;
+    }
+    if let Some(old) = token_to_remove(auth, account).filter(|old| old != &token) {
+        publish(None);
+        if !remove_token(auth, account, &old).await || !allowed(auth, generation, account) {
+            return;
+        }
+    }
+    let registered = auth
+        .register_push_token(account, &token, || {
+            if !allowed(auth, generation, account) {
+                return false;
+            }
+            state(|s| s.attempted = Some((account, token.clone())));
+            true
+        })
+        .await;
+    if registered {
+        let permission = notification_permission().await;
+        if allowed(auth, generation, account) {
+            if permission == NotificationPermission::Granted {
+                publish(Some(token));
+            } else {
+                withdraw(auth, account).await;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_callback_from_before_logout_cannot_register_even_for_the_same_account() {
+        let mut state = State::default();
+        state.set_account(Some(7));
+        let request = Arc::new(AtomicBool::new(true));
+        state.permit = Some(request.clone());
+        let generation = state.gate.generation;
+        assert!(state.gate.allows(generation, 7));
+
+        state.set_account(None);
+        assert!(!request.load(Ordering::Acquire));
+        state.set_account(Some(7));
+        assert!(!state.gate.allows(generation, 7));
+        assert!(state.gate.allows(state.gate.generation, 7));
+        assert!(!state.gate.allows(state.gate.generation, 9));
+    }
 }

@@ -48,6 +48,6 @@ fn main() -> impl std::process::Termination {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-compile_error!(
-    "Run this binary on macOS, Windows or Linux; use the TSX entry with nsh run for iOS and Android."
-);
+fn main() {
+    panic!("Run EasyQuran through the NSH host on this platform");
+}

@@ -14,8 +14,12 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.util.Log;
 
-import java.util.Calendar;
-import java.util.TimeZone;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 /**
  * The daily goal reminder while the app is closed (PARITY G7, M1). The app's Rust code
@@ -32,6 +36,8 @@ import java.util.TimeZone;
 public final class ReminderReceiver extends BroadcastReceiver {
     private static final String TAG = "easyquran";
     private static final String FIRE = "fyi.easyquran.reminders.FIRE";
+    private static final String FIRE_AT = "fireAt";
+    private static final String SHOWN_DAY = "shownDay";
     private static final String PREFERENCES = "fyi.easyquran.reminders";
     /** The number of every reminder notification, the reminder's id being its tag. */
     private static final int NOTIFICATION = 1;
@@ -42,7 +48,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
      * hours {@code [quietStart, quietEnd)} (-1: none); a press opens {@code link}. False when the package does not
      * declare this receiver (the shared development host): nothing would fire.
      */
-    public static boolean schedule(Context context, String id, String title, String body, String link, int minute,
+    public static synchronized boolean schedule(Context context, String id, String title, String body, String link, int minute,
             String zone, int quietStart, int quietEnd) {
         try {
             context.getPackageManager().getReceiverInfo(new ComponentName(context, ReminderReceiver.class), 0);
@@ -55,7 +61,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 && minute == saved.getInt("minute", -1) && zone.equals(saved.getString("zone", null))
                 && quietStart == saved.getInt("quietStart", -1) && quietEnd == saved.getInt("quietEnd", -1);
         // An alarm already waiting for this schedule stays: one due now and not yet delivered is not put off a day.
-        if (same && pending(context, PendingIntent.FLAG_NO_CREATE) != null) return true;
+        long scheduled = saved.getLong(FIRE_AT, 0);
+        if (same && scheduled > 0 && pending(context, scheduled, PendingIntent.FLAG_NO_CREATE) != null) return true;
         saved.edit().putString("id", id).putString("title", title).putString("body", body).putString("link", link)
                 .putInt("minute", minute).putString("zone", zone).putInt("quietStart", quietStart)
                 .putInt("quietEnd", quietEnd).apply();
@@ -63,21 +70,33 @@ public final class ReminderReceiver extends BroadcastReceiver {
     }
 
     /** Drops the schedule, its alarm and the notification it showed. */
-    public static void cancel(Context context, String id) {
-        preferences(context).edit().clear().apply();
-        PendingIntent pending = pending(context, PendingIntent.FLAG_NO_CREATE);
-        if (pending != null) {
-            alarms(context).cancel(pending);
-            pending.cancel();
-        }
+    public static synchronized void cancel(Context context, String id) {
+        SharedPreferences saved = preferences(context);
+        cancelAlarm(context, saved.getLong(FIRE_AT, 0));
+        saved.edit().clear().apply();
         notifications(context).cancel(id, NOTIFICATION);
     }
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        // The alarm, or a broadcast that cleared or moved it: the next one either way.
-        setNext(context);
-        if (FIRE.equals(intent.getAction())) show(context);
+        synchronized (ReminderReceiver.class) {
+            if (!FIRE.equals(intent.getAction())) {
+                setNext(context);
+                return;
+            }
+            SharedPreferences saved = preferences(context);
+            long scheduled = saved.getLong(FIRE_AT, 0);
+            if (scheduled == 0 || intent.getLongExtra(FIRE_AT, 0) != scheduled) return;
+            ZoneId zone = zone(saved);
+            ZonedDateTime now = ZonedDateTime.now(zone);
+            LocalDate day = now.toLocalDate();
+            LocalDate due = Instant.ofEpochMilli(scheduled).atZone(zone).toLocalDate();
+            if (now.toInstant().toEpochMilli() >= scheduled && day.equals(due)
+                    && !day.toString().equals(saved.getString(SHOWN_DAY, null)) && show(context, now.toLocalTime())) {
+                saved.edit().putString(SHOWN_DAY, day.toString()).apply();
+            }
+            setNext(context);
+        }
     }
 
     private static SharedPreferences preferences(Context context) {
@@ -92,51 +111,71 @@ public final class ReminderReceiver extends BroadcastReceiver {
         return (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
     }
 
-    private static PendingIntent pending(Context context, int flag) {
-        Intent intent = new Intent(context, ReminderReceiver.class).setAction(FIRE);
-        return PendingIntent.getBroadcast(context, 0, intent, flag | PendingIntent.FLAG_IMMUTABLE);
+    private static PendingIntent pending(Context context, long at, int flags) {
+        Intent intent = new Intent(context, ReminderReceiver.class).setAction(FIRE)
+                .setData(Uri.parse("easyquran-reminder:" + at)).putExtra(FIRE_AT, at);
+        return PendingIntent.getBroadcast(context, 0, intent,
+                flags | PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static TimeZone zone(SharedPreferences saved) {
-        String id = saved.getString("zone", "");
-        TimeZone zone = TimeZone.getTimeZone(id);
-        // An id the system does not know reads as GMT.
-        return zone.getID().equals(id) ? zone : TimeZone.getDefault();
+    private static void cancelAlarm(Context context, long at) {
+        if (at == 0) return;
+        PendingIntent intent = pending(context, at, PendingIntent.FLAG_NO_CREATE);
+        if (intent == null) return;
+        alarms(context).cancel(intent);
+        intent.cancel();
     }
 
-    /** Sets the alarm of the next occurrence of the saved schedule; false without one. */
+    private static ZoneId zone(SharedPreferences saved) {
+        try {
+            return ZoneId.of(saved.getString("zone", ""));
+        } catch (DateTimeException e) {
+            return ZoneId.systemDefault();
+        }
+    }
+
     private static boolean setNext(Context context) {
         SharedPreferences saved = preferences(context);
         int minute = saved.getInt("minute", -1);
         if (minute < 0 || minute >= MINUTES_PER_DAY) return false;
-        Calendar next = Calendar.getInstance(zone(saved));
-        long now = next.getTimeInMillis();
-        next.set(Calendar.HOUR_OF_DAY, minute / 60);
-        next.set(Calendar.MINUTE, minute % 60);
-        next.set(Calendar.SECOND, 0);
-        next.set(Calendar.MILLISECOND, 0);
-        if (next.getTimeInMillis() <= now) next.add(Calendar.DAY_OF_MONTH, 1);
-        alarms(context).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(),
-                pending(context, PendingIntent.FLAG_UPDATE_CURRENT));
-        return true;
+        ZoneId zone = zone(saved);
+        ZonedDateTime now = ZonedDateTime.now(zone);
+        LocalDate date = now.toLocalDate();
+        LocalTime time = LocalTime.of(minute / 60, minute % 60);
+        ZonedDateTime next = date.atTime(time).atZone(zone);
+        if (!next.isAfter(now) || date.toString().equals(saved.getString(SHOWN_DAY, null))) {
+            next = date.plusDays(1).atTime(time).atZone(zone);
+        }
+        long at = next.toInstant().toEpochMilli();
+        cancelAlarm(context, saved.getLong(FIRE_AT, 0));
+        PendingIntent pending = pending(context, at, PendingIntent.FLAG_UPDATE_CURRENT);
+        try {
+            alarms(context).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending);
+            saved.edit().putLong(FIRE_AT, at).apply();
+            return true;
+        } catch (SecurityException e) {
+            pending.cancel();
+            saved.edit().remove(FIRE_AT).apply();
+            Log.w(TAG, "Could not schedule reminder");
+            return false;
+        }
     }
 
-    private static boolean quiet(SharedPreferences saved) {
+    private static boolean quiet(SharedPreferences saved, LocalTime time) {
         int start = saved.getInt("quietStart", -1);
         int end = saved.getInt("quietEnd", -1);
         if (start < 0 || end < 0 || start == end) return false;
-        Calendar now = Calendar.getInstance(zone(saved));
-        int minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        int minute = time.getHour() * 60 + time.getMinute();
         if (start < end) return minute >= start && minute < end;
         return minute >= start || minute < end;
     }
 
-    private static void show(Context context) {
+    private static boolean show(Context context, LocalTime now) {
         SharedPreferences saved = preferences(context);
         String id = saved.getString("id", null);
-        if (id == null || quiet(saved)) return;
+        if (id == null || quiet(saved, now)) return false;
         NotificationManager manager = notifications(context);
-        if (!manager.areNotificationsEnabled()) return;
+        if (!manager.areNotificationsEnabled()) return false;
         String title = saved.getString("title", "");
         // Named again on each show: the app's language may have changed.
         manager.createNotificationChannel(new NotificationChannel(id, title, NotificationManager.IMPORTANCE_DEFAULT));
@@ -159,8 +198,10 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
         try {
             manager.notify(id, NOTIFICATION, builder.build());
+            return true;
         } catch (RuntimeException e) {
-            Log.w(TAG, "cannot show the reminder", e);
+            Log.w(TAG, "Could not show reminder");
+            return false;
         }
     }
 }

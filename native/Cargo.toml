@@ -28,11 +28,13 @@ fcm = []
 [package.metadata.nsh.features.fcm.ios.infoPlist]
 FirebaseAppDelegateProxyEnabled = false
 FirebaseMessagingAutoInitEnabled = false
+FirebaseDataCollectionDefaultEnabled = false
 
 [package.metadata.nsh.features.fcm.android]
 application = [
   '<service android:name="fyi.easyquran.push.FcmService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>',
   '<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/>',
+  '<meta-data android:name="firebase_data_collection_default_enabled" android:value="false"/>',
   '<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="com.longbridge.nsh.notifications"/>',
 ]
 libraries = ["src/services/push/android/fcm.jar"]
@@ -64,7 +66,6 @@ futures-channel = "0.3"
 # Push, analytics, crash reporting (PARITY M2, N2, N3).
 nsh-firebase-core = { git = "https://github.com/SuperNSH/firebase", rev = "d10f2f96101e5232c62726134874c8c7c820e31b" }
 nsh-firebase-analytics = { git = "https://github.com/SuperNSH/firebase", rev = "d10f2f96101e5232c62726134874c8c7c820e31b" }
-nsh-firebase-messaging = { git = "https://github.com/SuperNSH/firebase", rev = "d10f2f96101e5232c62726134874c8c7c820e31b" }
 # OAuth PKCE and state for the relayed providers (Apple, GitHub) on every
 # platform: already in the graph via eq-core.
 sha2 = "0.10"
@@ -89,6 +90,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 # Passkeys (PARITY I5, `services::passkeys`), the version NSH uses on iOS.
 objc2-authentication-services = { version = "0.3.2", default-features = false, features = ["std", "ASAuthorization", "ASAuthorizationController", "ASAuthorizationCredential", "ASAuthorizationError", "ASAuthorizationPlatformPublicKeyCredentialAssertion", "ASAuthorizationPlatformPublicKeyCredentialAssertionRequest", "ASAuthorizationPlatformPublicKeyCredentialDescriptor", "ASAuthorizationPlatformPublicKeyCredentialProvider", "ASAuthorizationPlatformPublicKeyCredentialRegistration", "ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest", "ASAuthorizationPublicKeyCredentialAssertion", "ASAuthorizationPublicKeyCredentialAssertionRequest", "ASAuthorizationPublicKeyCredentialConstants", "ASAuthorizationPublicKeyCredentialRegistration", "ASAuthorizationPublicKeyCredentialRegistrationRequest", "ASAuthorizationRequest", "ASPublicKeyCredential"] }
 block2 = "0.6"
+dispatch2 = "0.3.1"
 libc = "0.2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
@@ -100,6 +102,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 nsh-platform-linux = { version = "0.7.1", default-features = false }
 # MPRIS and the screen saver's inhibition, the version nsh-secure-storage uses.
 zbus = "5.19.0"
+async-io = "2.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nsh-platform-macos = { version = "0.7.1", default-features = false }

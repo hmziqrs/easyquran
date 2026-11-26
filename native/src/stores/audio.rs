@@ -9,7 +9,7 @@
 //! in a thread-local, cancelled as a whole by a generation bump.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     sync::{Mutex, OnceLock, PoisonError},
     time::{Duration, Instant},
 };
@@ -24,7 +24,7 @@ use eq_core::audio::{
     url::{AyahRef, is_allowed_audio_url, resolve_ayah_audio},
 };
 use eq_core::i18n::keys;
-use futures_channel::mpsc;
+use futures_channel::{mpsc, oneshot};
 use nsh_core::{platform::Lifecycle, prelude::*};
 
 use crate::{
@@ -134,11 +134,10 @@ struct State {
     attempt: u32,
     panel_open: bool,
     repeat_request: Option<RepeatRequest>,
-    /// What the system's media controls show: the queue's ayah, as the web
-    /// sets it (a repeat leaves it as it was).
     metadata: Option<Metadata>,
     /// A repeat holds the screen on.
     awake: bool,
+    interruption: Interruption,
 }
 
 impl Default for State {
@@ -154,6 +153,7 @@ impl Default for State {
             repeat_request: None,
             metadata: None,
             awake: false,
+            interruption: Interruption::default(),
         }
     }
 }
@@ -182,6 +182,7 @@ struct Runtime {
     generation: u64,
     task: Option<Spawned<()>>,
     player: Option<SharedPlayer>,
+    resume_loading: Option<oneshot::Sender<()>>,
     start_sec: f64,
     hydrated: bool,
     /// The media controls are wired: they follow the player.
@@ -189,6 +190,29 @@ struct Runtime {
     /// What they show, and since when.
     shown: Option<(NowPlaying, Instant)>,
     wake: Option<WakeLock>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Interruption(bool);
+
+impl Interruption {
+    fn begin(&mut self, status: AudioStatus) -> bool {
+        if status.wants_playback() {
+            self.0 = true;
+            return true;
+        }
+        false
+    }
+
+    fn clear(&mut self) -> bool {
+        std::mem::take(&mut self.0)
+    }
+}
+
+impl AudioStatus {
+    fn wants_playback(self) -> bool {
+        matches!(self, Self::Playing | Self::Loading)
+    }
 }
 
 /// Where the system's commands go, from any thread: the dock's latest mount.
@@ -236,6 +260,12 @@ fn wire_media_session() {
 fn set_metadata(recording: &AudioRecording, item: AyahRef) {
     let artist = catalogue().reciter_by_id(&recording.reciter_id);
     let metadata = Metadata {
+        #[cfg(target_os = "linux")]
+        track_id: {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static NEXT: AtomicU64 = AtomicU64::new(1);
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        },
         title: format!("{}:{}", item.surah, item.ayah),
         artist: artist.map(|r| r.name.clone()).unwrap_or_default(),
         album: recording.label.clone(),
@@ -243,23 +273,28 @@ fn set_metadata(recording: &AudioRecording, item: AyahRef) {
     state().update(|s| s.metadata = Some(metadata));
 }
 
-/// What the system shows now, if anything (tracked). A run without
-/// metadata is named after the app, as the browser names one after its page.
+/// What the system shows now, if anything (tracked).
 fn now_playing() -> Option<NowPlaying> {
     let p = progress().get();
     state().with(|s| {
-        if s.status == AudioStatus::Idle {
+        if matches!(s.status, AudioStatus::Idle | AudioStatus::Error) {
             return None;
         }
         Some(NowPlaying {
-            metadata: s.metadata.clone().unwrap_or_else(|| Metadata {
-                title: crate::APP_NAME.to_owned(),
-                ..Metadata::default()
-            }),
-            playing: matches!(s.status, AudioStatus::Playing | AudioStatus::Loading),
+            metadata: s.metadata.clone()?,
+            playing: s.status == AudioStatus::Playing,
+            #[cfg(target_os = "android")]
+            loading: s.status == AudioStatus::Loading,
+            #[cfg(target_os = "android")]
+            interrupted: s.interruption.0,
             position: p.position,
             duration: p.duration,
             rate: s.rate,
+            can_previous: s.repeat_step.is_none() && s.queue.as_ref().is_some_and(|q| q.index > 0),
+            can_next: s.repeat_step.is_none()
+                && s.queue
+                    .as_ref()
+                    .is_some_and(|q| q.index + 1 < q.items.len()),
         })
     })
 }
@@ -311,7 +346,7 @@ fn sync_wake_lock(held: bool) {
         if held == rt.wake.is_some() {
             return None;
         }
-        std::mem::replace(&mut rt.wake, held.then(WakeLock::acquire))
+        std::mem::replace(&mut rt.wake, held.then(WakeLock::acquire).flatten())
     });
     drop(released);
 }
@@ -321,6 +356,7 @@ fn cancel() {
     let (task, player) = RT.with(|rt| {
         let mut rt = rt.borrow_mut();
         rt.generation += 1;
+        rt.resume_loading.take();
         (rt.task.take(), rt.player.take())
     });
     if let Some(player) = player {
@@ -329,11 +365,23 @@ fn cancel() {
     if let Some(task) = task {
         task.cancel();
     }
+    clear_interruption();
     release_wake_lock();
+}
+
+fn clear_interruption() -> bool {
+    let interrupted = state().with_untracked(|s| s.interruption.0);
+    if interrupted {
+        state().update(|s| {
+            s.interruption.clear();
+        });
+    }
+    interrupted
 }
 
 /// The web's `#releaseWakeLock`.
 fn release_wake_lock() {
+    sync_wake_lock(false);
     if state().with_untracked(|s| s.awake) {
         state().update(|s| s.awake = false);
     }
@@ -343,6 +391,9 @@ fn release_wake_lock() {
 /// the row or button that started it.
 fn start(run: impl FnOnce(u64) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>) {
     cancel();
+    wire_media_session();
+    progress().set(Progress::default());
+    set_status(AudioStatus::Loading);
     let (generation, owner) = RT.with(|rt| {
         let rt = rt.borrow();
         (rt.generation, rt.owner)
@@ -360,13 +411,22 @@ fn start(run: impl FnOnce(u64) -> std::pin::Pin<Box<dyn std::future::Future<Outp
     });
 }
 
+fn close_player() {
+    if let Some(player) = RT.with(|rt| rt.borrow_mut().player.take()) {
+        player.borrow().close();
+    }
+}
+
 fn finish(generation: u64) {
-    RT.with(|rt| {
-        let mut rt = rt.borrow_mut();
-        if rt.generation == generation {
-            rt.task = None;
-        }
-    });
+    if !live(generation) {
+        return;
+    }
+    RT.with(|rt| rt.borrow_mut().task = None);
+    close_player();
+    release_wake_lock();
+    if status_now().wants_playback() {
+        set_status(AudioStatus::Error);
+    }
 }
 
 fn persist() {
@@ -383,10 +443,13 @@ fn persist() {
     }
 }
 
-struct Observer;
+struct Observer(Cell<bool>);
 
 impl PlayObserver for Observer {
     fn playing(&self) {
+        if status_now() == AudioStatus::Paused {
+            return;
+        }
         state().update(|s| {
             s.status = AudioStatus::Playing;
             s.attempt = 0;
@@ -401,8 +464,14 @@ impl PlayObserver for Observer {
 
     fn buffering(&self, waiting: bool) {
         match (waiting, status_now()) {
-            (true, AudioStatus::Playing) => set_status(AudioStatus::Loading),
-            (false, AudioStatus::Loading) => set_status(AudioStatus::Playing),
+            (true, AudioStatus::Playing) => {
+                self.0.set(true);
+                set_status(AudioStatus::Loading);
+            }
+            (false, AudioStatus::Loading) if self.0.replace(false) => {
+                set_status(AudioStatus::Playing)
+            }
+            (false, _) => self.0.set(false),
             _ => {}
         }
     }
@@ -420,6 +489,17 @@ impl PlayObserver for Observer {
 /// Thrown by the web when an ayah still fails after every retry.
 struct LoadError;
 
+async fn wait_for_play(generation: u64) -> bool {
+    while live(generation) && status_now() == AudioStatus::Paused {
+        let (resume, resumed) = oneshot::channel();
+        RT.with(|rt| rt.borrow_mut().resume_loading = Some(resume));
+        if resumed.await.is_err() {
+            return false;
+        }
+    }
+    live(generation)
+}
+
 /// `#playItem`: one ayah with retries.
 async fn play_item(
     generation: u64,
@@ -435,14 +515,30 @@ async fn play_item(
         if !playable(&resolved.url) {
             return Err(LoadError);
         }
-        wire_media_session();
-        set_status(AudioStatus::Loading);
+        if status_now().wants_playback() {
+            set_status(AudioStatus::Loading);
+        }
+        progress().set(Progress::default());
+        set_metadata(recording, item);
         let local = player::local_file(&resolved.url).await;
-        if !live(generation) {
+        if !wait_for_play(generation).await {
             return Ok(Outcome::Aborted);
         }
+        #[cfg(target_os = "ios")]
+        {
+            let active = media_session::activate().await;
+            if !live(generation) {
+                return Ok(Outcome::Aborted);
+            }
+            if !active {
+                set_status(AudioStatus::Paused);
+                return Ok(Outcome::Blocked);
+            }
+            if status_now() == AudioStatus::Paused {
+                continue;
+            }
+        }
         let rate = state().with_untracked(|s| s.rate);
-        progress().set(Progress::default());
         let src = local.unwrap_or_else(|| resolved.url.clone());
         log::info!("audio: playing {}:{}", item.surah, item.ayah);
         let shared = player::open_player(&src, rate);
@@ -451,8 +547,17 @@ async fn play_item(
             rt.player = Some(shared.clone());
             rt.start_sec = resolved.start_sec;
         });
-        let outcome =
-            player::play_span(&shared, resolved.start_sec, resolved.end_sec, &Observer).await;
+        let outcome = player::play_span(
+            &shared,
+            resolved.start_sec,
+            resolved.end_sec,
+            &Observer(Cell::new(false)),
+        )
+        .await;
+        if !live(generation) {
+            return Ok(Outcome::Aborted);
+        }
+        close_player();
         match outcome {
             Outcome::Ended | Outcome::Aborted => return Ok(outcome),
             Outcome::Blocked => {
@@ -465,7 +570,9 @@ async fn play_item(
         let wait = retry_delay_ms(attempt).ok_or(LoadError)?;
         state().update(|s| {
             s.attempt = attempt;
-            s.status = AudioStatus::Loading;
+            if s.status.wants_playback() {
+                s.status = AudioStatus::Loading;
+            }
         });
         timer(Duration::from_millis(wait)).await;
     }
@@ -496,7 +603,6 @@ async fn drive(generation: u64) {
             surah: item.surah,
             ayah: item.ayah,
         };
-        set_metadata(&recording, at);
         match play_item(generation, &recording, at).await {
             Ok(Outcome::Ended) => {}
             Ok(_) => return,
@@ -580,6 +686,34 @@ impl AudioStore {
                 self.run_command(command);
             }
         });
+        cleanup(|| {
+            COMMANDS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            let (task, player, wake, shown) = RT.with(|rt| {
+                let mut rt = rt.borrow_mut();
+                rt.generation += 1;
+                rt.resume_loading.take();
+                rt.owner = None;
+                (
+                    rt.task.take(),
+                    rt.player.take(),
+                    rt.wake.take(),
+                    rt.shown.take(),
+                )
+            });
+            if let Some(task) = task {
+                task.cancel();
+            }
+            if let Some(player) = player {
+                player.borrow().close();
+            }
+            drop(wake);
+            if shown.is_some() {
+                media_session::update(None);
+            }
+        });
         effect(move || sync_media_session(now_playing()));
         // The browser drops its lock while the page is hidden, and the web
         // takes it again when it shows.
@@ -605,6 +739,32 @@ impl AudioStore {
             Command::Next => self.next(),
             Command::SeekBackward => self.seek_by(-SEEK_STEP_SEC),
             Command::SeekForward => self.seek_by(SEEK_STEP_SEC),
+            Command::Stop => self.stop(),
+            Command::Interrupt => {
+                if status_now().wants_playback() {
+                    state().update(|s| {
+                        s.interruption.begin(s.status);
+                    });
+                    self.pause_playback();
+                }
+            }
+            Command::ResumeInterruption => {
+                if clear_interruption() {
+                    self.play();
+                }
+            }
+            #[cfg(target_os = "linux")]
+            Command::Seek(offset) => self.seek_by(offset),
+            #[cfg(target_os = "linux")]
+            Command::SetPosition { track_id, seconds } => {
+                if state()
+                    .with_untracked(|s| s.metadata.as_ref().is_some_and(|m| m.track_id == track_id))
+                {
+                    self.seek(seconds);
+                }
+            }
+            #[cfg(target_os = "linux")]
+            Command::Rate(rate) => self.set_rate(rate),
         }
     }
 
@@ -742,14 +902,41 @@ impl AudioStore {
     }
 
     pub fn play(self) {
-        let resumable = RT.with(|rt| {
-            let rt = rt.borrow();
-            rt.task.is_some().then(|| rt.player.clone()).flatten()
+        if status_now().wants_playback() {
+            return;
+        }
+        clear_interruption();
+        let (running, player, loading) = RT.with(|rt| {
+            let mut rt = rt.borrow_mut();
+            (
+                rt.task.is_some(),
+                rt.player.clone(),
+                rt.resume_loading.take(),
+            )
         });
-        if let Some(shared) = resumable
-            && status_now() == AudioStatus::Paused
-        {
-            shared.borrow().play();
+        if running {
+            set_status(AudioStatus::Loading);
+            if let Some(resume) = loading {
+                let _ = resume.send(());
+            }
+            if let Some(shared) = player {
+                #[cfg(not(target_os = "ios"))]
+                shared.borrow().play();
+                #[cfg(target_os = "ios")]
+                {
+                    let generation = RT.with(|rt| rt.borrow().generation);
+                    spawn(async move {
+                        let active = media_session::activate().await;
+                        if live(generation) && status_now() == AudioStatus::Loading {
+                            if active {
+                                shared.borrow().play();
+                            } else {
+                                set_status(AudioStatus::Paused);
+                            }
+                        }
+                    });
+                }
+            }
             return;
         }
         if state().with_untracked(|s| s.queue.is_some()) {
@@ -758,6 +945,11 @@ impl AudioStore {
     }
 
     pub fn pause(self) {
+        clear_interruption();
+        self.pause_playback();
+    }
+
+    fn pause_playback(self) {
         let shared = RT.with(|rt| rt.borrow().player.clone());
         if let Some(shared) = shared {
             shared.borrow().pause();
@@ -874,8 +1066,10 @@ impl AudioStore {
     /// Stops playback and any repeat run; keeps the queue.
     pub fn stop(self) {
         cancel();
+        progress().set(Progress::default());
         state().update(|s| {
             s.repeat_step = None;
+            s.metadata = None;
             s.status = if s.queue.is_some() {
                 AudioStatus::Paused
             } else {
@@ -944,5 +1138,26 @@ impl AudioStore {
         }
         global::<Caching>().set(Caching(false));
         result
+    }
+}
+
+#[cfg(test)]
+mod media_tests {
+    use super::*;
+
+    #[test]
+    fn interruption_only_resumes_playback_once_and_an_explicit_pause_revokes_it() {
+        let mut interruption = Interruption::default();
+        assert!(!interruption.begin(AudioStatus::Paused));
+        assert!(!interruption.clear());
+
+        assert!(interruption.begin(AudioStatus::Loading));
+        assert!(!interruption.begin(AudioStatus::Paused));
+        assert!(interruption.clear());
+        assert!(!interruption.clear());
+
+        assert!(interruption.begin(AudioStatus::Playing));
+        interruption.clear();
+        assert!(!interruption.clear());
     }
 }

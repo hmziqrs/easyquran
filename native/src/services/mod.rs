@@ -5,6 +5,9 @@
 //! their doc.
 
 pub mod analytics;
+#[cfg(target_os = "android")]
+mod android_jni;
+
 pub mod audio;
 pub mod auth;
 pub mod files;

@@ -28,6 +28,7 @@ fn command(button: Button) -> Option<Command> {
     match button {
         Button::Play => Some(Command::Play),
         Button::Pause => Some(Command::Pause),
+        Button::Stop => Some(Command::Stop),
         Button::Previous => Some(Command::Previous),
         Button::Next => Some(Command::Next),
         Button::Rewind => Some(Command::SeekBackward),
@@ -41,10 +42,10 @@ fn make(sink: Sink) -> Result<Controls> {
     // Its own handling of the buttons would answer them first.
     player.CommandManager()?.SetIsEnabled(false)?;
     let controls = player.SystemMediaTransportControls()?;
+    controls.SetIsEnabled(false)?;
     controls.SetIsPlayEnabled(true)?;
+    controls.SetIsStopEnabled(true)?;
     controls.SetIsPauseEnabled(true)?;
-    controls.SetIsPreviousEnabled(true)?;
-    controls.SetIsNextEnabled(true)?;
     controls.SetIsRewindEnabled(true)?;
     controls.SetIsFastForwardEnabled(true)?;
     controls.ButtonPressed(&TypedEventHandler::new(
@@ -83,10 +84,12 @@ pub fn update(now: Option<&NowPlaying>) {
 
 fn show(controls: &SystemMediaTransportControls, now: Option<&NowPlaying>) -> Result<()> {
     let Some(now) = now else {
-        controls.SetPlaybackStatus(MediaPlaybackStatus::Closed)?;
-        return controls.SetIsEnabled(false);
+        controls.SetIsEnabled(false)?;
+        return controls.SetPlaybackStatus(MediaPlaybackStatus::Closed);
     };
     controls.SetIsEnabled(true)?;
+    controls.SetIsPreviousEnabled(now.can_previous)?;
+    controls.SetIsNextEnabled(now.can_next)?;
     controls.SetPlaybackStatus(status(now))?;
     controls.SetPlaybackRate(f64::from(now.rate))?;
     let updater = controls.DisplayUpdater()?;
@@ -99,7 +102,7 @@ fn show(controls: &SystemMediaTransportControls, now: Option<&NowPlaying>) -> Re
     let timeline = SystemMediaTransportControlsTimelineProperties::new()?;
     timeline.SetStartTime(time(0.0))?;
     timeline.SetEndTime(time(now.duration))?;
-    timeline.SetPosition(time(now.position))?;
+    timeline.SetPosition(time(now.position.clamp(0.0, now.duration)))?;
     controls.UpdateTimelineProperties(&timeline)
 }
 

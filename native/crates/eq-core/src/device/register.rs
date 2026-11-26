@@ -93,12 +93,18 @@ fn registered_key(owner: i32) -> String {
     format!("{REGISTERED_PREFIX}{owner}")
 }
 
+fn registered_record(kv: &dyn KeyValue, owner: i32) -> Option<RegisteredRecord> {
+    kv.get(&registered_key(owner))
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+}
+
+pub fn registered_token(kv: &dyn KeyValue, owner: i32) -> Option<String> {
+    registered_record(kv, owner)?.token
+}
+
 /// Due when never registered, when the push token changed, or after 24 h.
 pub fn registration_due(kv: &dyn KeyValue, owner: i32, token: Option<&str>, now_ms: i64) -> bool {
-    let Some(last) = kv
-        .get(&registered_key(owner))
-        .and_then(|raw| serde_json::from_str::<RegisteredRecord>(&raw).ok())
-    else {
+    let Some(last) = registered_record(kv, owner) else {
         return true;
     };
     if token.is_some() && token != last.token.as_deref() {
@@ -335,7 +341,9 @@ pub async fn ensure_device_registered(
     }
     let record = RegisteredRecord {
         at: clock.unix_ms(),
-        token: token.map(str::to_owned),
+        token: token
+            .map(str::to_owned)
+            .or_else(|| registered_token(kv, owner)),
     };
     if let Ok(text) = serde_json::to_string(&record) {
         let _ = kv.set(&registered_key(owner), &text);

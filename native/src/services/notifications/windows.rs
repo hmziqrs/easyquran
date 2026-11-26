@@ -18,12 +18,15 @@ use std::sync::{
 
 use windows::{
     Data::Xml::Dom::XmlDocument,
-    Globalization::{Calendar, ClockIdentifiers},
+    Foundation::DateTime,
     UI::Notifications::{
         NotificationSetting, ScheduledToastNotification, ToastNotificationManager, ToastNotifier,
     },
     Win32::{
-        Foundation::{APPMODEL_ERROR_NO_PACKAGE, ERROR_NOT_FOUND, ERROR_SUCCESS},
+        Foundation::{
+            APPMODEL_ERROR_NO_PACKAGE, E_ACCESSDENIED, E_INVALIDARG, ERROR_INSUFFICIENT_BUFFER,
+            ERROR_NOT_FOUND, ERROR_SUCCESS,
+        },
         Storage::Packaging::Appx::GetCurrentPackageFullName,
         System::{
             Com::CoTaskMemFree,
@@ -33,6 +36,9 @@ use windows::{
     },
     core::{HSTRING, Result, w},
 };
+
+use eq_core::home::schedule::{next_reminder_fire, reminder_can_fire};
+use futures_channel::oneshot;
 
 use super::{DailyReminder, press_link};
 
@@ -58,8 +64,10 @@ impl Identity {
         let mut length = 0;
         // SAFETY: asks for the length only.
         let packaged = unsafe { GetCurrentPackageFullName(&mut length, None) };
-        if packaged != APPMODEL_ERROR_NO_PACKAGE {
-            return Some(Self::Package);
+        match packaged {
+            ERROR_INSUFFICIENT_BUFFER => return Some(Self::Package),
+            APPMODEL_ERROR_NO_PACKAGE => {}
+            _ => return None,
         }
         // SAFETY: the string is the caller's, freed after it is copied.
         let id = unsafe {
@@ -131,27 +139,10 @@ fn toast_xml(reminder: &DailyReminder, identity: &Identity) -> String {
     )
 }
 
-/// Today at the reminder's minute, in its zone (the device's when Windows
-/// does not know it).
-fn today(reminder: &DailyReminder) -> Result<Calendar> {
-    let at = Calendar::new()?;
-    at.ChangeClock(&ClockIdentifiers::TwentyFourHour()?)?;
-    if at.ChangeTimeZone(&HSTRING::from(&reminder.zone)).is_err() {
-        log::info!("notifications: a reminder zone Windows does not know");
-    }
-    at.SetToNow()?;
-    let (hour, minute) = reminder.clock();
-    at.SetHour(hour.into())?;
-    at.SetMinute(minute.into())?;
-    at.SetSecond(0)?;
-    at.SetNanosecond(0)?;
-    Ok(at)
-}
-
 fn remove_all(notifier: &ToastNotifier, id: &str) -> Result<()> {
     let id = HSTRING::from(id);
     for toast in notifier.GetScheduledToastNotifications()? {
-        if toast.Id()? == id {
+        if toast.Id()? == id || toast.Tag()? == id {
             notifier.RemoveFromSchedule(&toast)?;
         }
     }
@@ -162,20 +153,21 @@ fn schedule(notifier: &ToastNotifier, reminder: &DailyReminder, identity: &Ident
     remove_all(notifier, reminder.id)?;
     let document = XmlDocument::new()?;
     document.LoadXml(&HSTRING::from(toast_xml(reminder, identity)))?;
-    let now = Calendar::new()?;
-    now.SetToNow()?;
-    let first = today(reminder)?;
-    let first_day = if first.Compare(&now)? > 0 { 0 } else { 1 };
-    for day in first_day..first_day + DAYS {
-        // From today each time: a day whose clock skips the minute moves
-        // only itself.
-        let at = first.Clone()?;
-        at.AddDays(day)?;
-        let toast = ScheduledToastNotification::CreateScheduledToastNotification(
-            &document,
-            at.GetDateTime()?,
-        )?;
-        toast.SetId(&HSTRING::from(reminder.id))?;
+    let mut at = chrono::Utc::now().timestamp_millis();
+    for day in 0..DAYS {
+        let Some(next) = next_reminder_fire(reminder.minute, &reminder.zone, at) else {
+            return Err(windows::core::Error::from_hresult(E_INVALIDARG));
+        };
+        at = next;
+        if !reminder_can_fire(&reminder.zone, reminder.quiet, at, at) {
+            continue;
+        }
+        let delivery = DateTime {
+            UniversalTime: (at + 11_644_473_600_000) * 10_000,
+        };
+        let toast =
+            ScheduledToastNotification::CreateScheduledToastNotification(&document, delivery)?;
+        toast.SetId(&HSTRING::from(format!("{}-{day:02}", reminder.id)))?;
         toast.SetTag(&HSTRING::from(reminder.id))?;
         toast.SetGroup(&HSTRING::from(GROUP))?;
         notifier.AddToSchedule(&toast)?;
@@ -185,37 +177,47 @@ fn schedule(notifier: &ToastNotifier, reminder: &DailyReminder, identity: &Ident
 
 /// Runs `change` off the engine's thread (each toast is a call to the
 /// system), unless a later change was asked for before its turn.
-fn later(change: impl FnOnce() -> Result<()> + Send + 'static) {
+fn later(change: impl FnOnce() -> Result<()> + Send + 'static) -> oneshot::Receiver<bool> {
     let turn = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
-    std::thread::spawn(move || {
-        let _one = SCHEDULE.lock().unwrap_or_else(PoisonError::into_inner);
-        if LATEST.load(Ordering::SeqCst) != turn {
-            return;
-        }
-        if let Err(error) = change() {
-            log::warn!("notifications: daily reminder schedule failed: {error}");
-        }
-    });
+    let (answer, done) = oneshot::channel();
+    let _ = std::thread::Builder::new()
+        .name("eq-reminders".into())
+        .spawn(move || {
+            let _one = SCHEDULE.lock().unwrap_or_else(PoisonError::into_inner);
+            if LATEST.load(Ordering::SeqCst) != turn {
+                return;
+            }
+            let changed = change().inspect_err(|error| {
+                log::warn!("notifications: daily reminder schedule failed: {error}");
+            });
+            let _ = answer.send(changed.is_ok());
+        });
+    done
 }
 
-pub(super) fn schedule_daily(reminder: &DailyReminder) -> bool {
+pub(super) async fn schedule_daily(reminder: &DailyReminder) -> bool {
     let Some(identity) = Identity::current() else {
         return false;
     };
-    let Ok(notifier) = identity.notifier() else {
-        return false;
-    };
-    let on = match notifier.Setting() {
-        Ok(setting) => setting == NotificationSetting::Enabled,
-        // No toast of the app's has shown yet: nothing is turned off.
-        Err(error) => error.code() == ERROR_NOT_FOUND.to_hresult(),
-    };
-    if !on {
-        return false;
-    }
     let reminder = reminder.clone();
-    later(move || schedule(&identity.notifier()?, &reminder, &identity));
-    true
+    later(move || {
+        let notifier = identity.notifier()?;
+        let on = match notifier.Setting() {
+            Ok(setting) => setting == NotificationSetting::Enabled,
+            Err(error) if error.code() == ERROR_NOT_FOUND.to_hresult() => true,
+            Err(error) => return Err(error),
+        };
+        if !on {
+            return Err(windows::core::Error::from_hresult(E_ACCESSDENIED));
+        }
+        let result = schedule(&notifier, &reminder, &identity);
+        if result.is_err() {
+            let _ = remove_all(&notifier, reminder.id);
+        }
+        result
+    })
+    .await
+    .unwrap_or(false)
 }
 
 pub(super) fn cancel(id: &str) {
@@ -223,7 +225,7 @@ pub(super) fn cancel(id: &str) {
         return;
     };
     let id = id.to_owned();
-    later(move || {
+    drop(later(move || {
         remove_all(&identity.notifier()?, &id)?;
         let history = ToastNotificationManager::History()?;
         let (tag, group) = (HSTRING::from(&id), HSTRING::from(GROUP));
@@ -231,5 +233,5 @@ pub(super) fn cancel(id: &str) {
             Identity::Package => history.RemoveGroupedTag(&tag, &group),
             Identity::AppId(app) => history.RemoveGroupedTagWithId(&tag, &group, app),
         }
-    });
+    }));
 }

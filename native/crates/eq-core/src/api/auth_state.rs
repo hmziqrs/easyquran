@@ -435,8 +435,13 @@ impl AuthMachine {
     /// on the device (quarantined by the stores), never destroyed.
     pub async fn log_out(&self, push_token: Option<&str>) -> Result<(), ApiError> {
         let previous = self.phase.borrow().user().map(|u| u.id);
-        if let (Some(user_id), Some(token)) = (previous, push_token) {
-            let _ = self.client.device_token_delete(user_id, token).await;
+        if let (Some(user_id), Some(token)) = (previous, push_token)
+            && self
+                .client
+                .device_token_delete(user_id, token)
+                .await
+                .is_ok()
+        {
             crate::device::register::forget_registered_token(self.kv.as_ref(), user_id);
         }
         self.client.log_out().await?;

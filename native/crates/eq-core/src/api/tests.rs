@@ -583,3 +583,150 @@ fn native_oauth_link_endpoints_send_session_and_csrf_and_decode_identities() {
         );
     }
 }
+
+#[test]
+fn passkey_login_sends_opaque_handle_and_signed_response_on_the_native_session() {
+    use crate::passkey::{Assertion, RequestOptions};
+
+    let (script, _, client) = setup(KeyStoreKind::File);
+    script.reply(
+        "/csrf/v1/generate",
+        200,
+        &[(SESSION_HEADER, "anon-passkey")],
+        json!({"token": "csrf"}),
+    );
+    script.reply(
+        "/passkey/v1/login/begin",
+        200,
+        &[],
+        json!({
+            "state_handle": "opaque-server-state",
+            "challenge": {"publicKey": {
+                "challenge": "AAECAwQFBgcICQoLDA0ODw",
+                "rpId": "easyquran.fyi",
+                "allowCredentials": [],
+                "userVerification": "required"
+            }}
+        }),
+    );
+    let totp = "a".repeat(64);
+    script.reply(
+        "/passkey/v1/login/finish",
+        200,
+        &[],
+        json!({
+            "status": "totp_required",
+            "totp_token": totp
+        }),
+    );
+
+    let begin = block_on(client.passkey_login_begin()).unwrap();
+    let options = RequestOptions::decode(&begin.challenge).unwrap();
+    let data = json!({
+        "type": "webauthn.get",
+        "challenge": "AAECAwQFBgcICQoLDA0ODw",
+        "origin": "https://easyquran.fyi"
+    });
+    let assertion = Assertion {
+        credential_id: vec![251, 255].into(),
+        client_data_json: data.to_string().into_bytes().into(),
+        authenticator_data: vec![1, 2].into(),
+        signature: vec![3, 4].into(),
+        user_handle: Some(vec![7; 16].into()),
+    };
+    assertion.validate(&options.challenge).unwrap();
+    let outcome =
+        block_on(client.passkey_login_finish(assertion.credential(), &begin.state_handle));
+    assert!(matches!(
+        outcome,
+        Ok(crate::api::types::SignInOutcome::TotpRequired(_))
+    ));
+    let sent = script.sent();
+    let finish: Value = serde_json::from_slice(&sent[2].body).unwrap();
+    assert_eq!(header(&sent[2], SESSION_HEADER), Some("anon-passkey"));
+    assert_eq!(finish["state_handle"], "opaque-server-state");
+    assert_eq!(finish["credential"]["id"], "-_8");
+    assert_eq!(finish["credential"]["rawId"], "-_8");
+    assert_eq!(finish["credential"]["response"]["authenticatorData"], "AQI");
+    assert_eq!(finish["credential"]["response"]["signature"], "AwQ");
+    assert_eq!(
+        finish["credential"]["response"]["userHandle"],
+        "BwcHBwcHBwcHBwcHBwcHBw"
+    );
+    assert_eq!(finish.as_object().unwrap().len(), 2);
+}
+
+#[test]
+fn tokenless_device_refresh_keeps_the_token_needed_for_sign_out() {
+    use crate::device::register::{REGISTER_INTERVAL_MS, registered_token};
+
+    let (script, secrets, client) = setup(KeyStoreKind::None);
+    secrets.set(SESSION_KEY, "signed-in").unwrap();
+    let kv = Rc::new(MemoryKv::new());
+    let machine = AuthMachine::new(client.clone(), kv.clone());
+    script.reply(
+        "/auth/v1/login/totp/pending",
+        200,
+        &[],
+        json!({"status":"none"}),
+    );
+    script.reply("/user/v1/get", 200, &[], user(7));
+    block_on(machine.hydrate());
+    let profile = machine.user().unwrap();
+
+    let env = DeviceEnv {
+        platform: Platform::Ios,
+        form_factor: FormFactor::Phone,
+        os_major: None,
+        app_version: None,
+        os_id: None,
+    };
+    let clock = ManualClock::new(1000);
+    script.reply("/csrf/v1/generate", 200, &[], json!({"token":"csrf"}));
+    for _ in 0..2 {
+        script.reply(
+            "/device/v1/register",
+            200,
+            &[],
+            json!({"registered":true,"device_id":"server-device"}),
+        );
+    }
+    let token = "fcm:token-1";
+    block_on(ensure_device_registered(
+        &client,
+        kv.as_ref(),
+        &clock,
+        &env,
+        &profile,
+        Some(token),
+    ))
+    .unwrap();
+    clock.advance(REGISTER_INTERVAL_MS);
+    block_on(ensure_device_registered(
+        &client,
+        kv.as_ref(),
+        &clock,
+        &env,
+        &profile,
+        None,
+    ))
+    .unwrap();
+    assert_eq!(registered_token(kv.as_ref(), 7).as_deref(), Some(token));
+
+    script.reply("/device/v1/token/delete", 200, &[], json!({"removed":true}));
+    script.reply(
+        "/auth/v1/log_out",
+        200,
+        &[],
+        json!({"message":"Logged out"}),
+    );
+    let stored = registered_token(kv.as_ref(), 7);
+    block_on(machine.log_out(stored.as_deref())).unwrap();
+    assert_eq!(registered_token(kv.as_ref(), 7), None);
+
+    let sent = script.sent();
+    let body = |index: usize| serde_json::from_slice::<Value>(&sent[index].body).unwrap();
+    assert_eq!(body(3)["token"], token);
+    assert!(body(4).get("token").is_none());
+    assert_eq!(body(5), json!({"expected_user_id":7,"token":token}));
+}

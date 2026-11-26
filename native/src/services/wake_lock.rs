@@ -13,18 +13,35 @@ use apple as platform;
 )))]
 use unsupported as platform;
 
-/// The screen stays on while this lives.
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+};
+
+thread_local! {
+    static HELD: RefCell<Weak<platform::Held>> = const { RefCell::new(Weak::new()) };
+}
+
+fn share<T>(slot: &RefCell<Weak<T>>, acquire: impl FnOnce() -> Option<T>) -> Option<Rc<T>> {
+    let mut slot = slot.borrow_mut();
+    if let Some(held) = slot.upgrade() {
+        return Some(held);
+    }
+    let held = Rc::new(acquire()?);
+    *slot = Rc::downgrade(&held);
+    Some(held)
+}
+
+/// The screen stays on until the last guard on this thread drops.
 #[must_use = "dropping the guard lets the screen sleep"]
 pub struct WakeLock {
-    _held: Option<platform::Held>,
+    _held: Rc<platform::Held>,
 }
 
 impl WakeLock {
-    /// Takes the lock, where the platform gives one.
-    pub fn acquire() -> Self {
-        Self {
-            _held: platform::acquire(),
-        }
+    pub fn acquire() -> Option<Self> {
+        let held = HELD.with(|slot| share(slot, platform::acquire))?;
+        Some(Self { _held: held })
     }
 }
 
@@ -68,7 +85,7 @@ mod apple {
                 &raw mut id,
             )
         };
-        (result == 0).then_some(Held(id))
+        (result == 0).then(|| Held(id))
     }
 
     impl Drop for Held {
@@ -83,48 +100,59 @@ mod apple {
 mod apple {
     //! The application's idle timer, on the main queue.
 
-    use block2::RcBlock;
+    use std::cell::Cell;
+
+    use dispatch2::DispatchQueue;
     use objc2::{
         msg_send,
         rc::Retained,
         runtime::{AnyClass, AnyObject, Bool},
     };
 
+    thread_local! {
+        static IDLE_TIMER: Cell<(usize, Bool)> = const { Cell::new((0, Bool::NO)) };
+    }
+
     pub struct Held(());
 
     pub fn acquire() -> Option<Held> {
-        idle_timer(false);
+        idle_timer(true);
         Some(Held(()))
     }
 
     impl Drop for Held {
         fn drop(&mut self) {
-            idle_timer(true);
+            idle_timer(false);
         }
     }
 
-    fn idle_timer(on: bool) {
-        let Some(queues) = AnyClass::get(c"NSOperationQueue") else {
-            return;
-        };
-        let block = RcBlock::new(move || {
+    fn idle_timer(hold: bool) {
+        DispatchQueue::main().exec_async(move || {
             let Some(class) = AnyClass::get(c"UIApplication") else {
                 return;
             };
             // SAFETY: UIApplication's documented API, on the main thread.
             unsafe {
                 let app: Option<Retained<AnyObject>> = msg_send![class, sharedApplication];
-                if let Some(app) = app {
-                    let () = msg_send![&*app, setIdleTimerDisabled: Bool::new(!on)];
-                }
+                let Some(app) = app else { return };
+                IDLE_TIMER.with(|state| {
+                    let (count, previous) = state.get();
+                    match (hold, count) {
+                        (true, 0) => {
+                            let previous: Bool = msg_send![&*app, isIdleTimerDisabled];
+                            let () = msg_send![&*app, setIdleTimerDisabled: Bool::YES];
+                            state.set((1, previous));
+                        }
+                        (true, count) => state.set((count + 1, previous)),
+                        (false, 1) => {
+                            let () = msg_send![&*app, setIdleTimerDisabled: previous];
+                            state.set((0, Bool::NO));
+                        }
+                        (false, count) => state.set((count.saturating_sub(1), previous)),
+                    }
+                });
             }
         });
-        // SAFETY: documented Foundation API, callable from any thread; the
-        // queue copies the block.
-        unsafe {
-            let queue: Retained<AnyObject> = msg_send![queues, mainQueue];
-            let () = msg_send![&*queue, addOperationWithBlock: &*block];
-        }
     }
 }
 
@@ -135,7 +163,7 @@ mod platform {
 
     use nsh::jni::objects::{GlobalRef, JValue};
 
-    use crate::services::media_session::android_context;
+    use crate::services::android_jni::{context, with_env};
 
     /// `PowerManager.SCREEN_BRIGHT_WAKE_LOCK`.
     const SCREEN_BRIGHT: i32 = 0xa;
@@ -143,11 +171,11 @@ mod platform {
     pub struct Held(GlobalRef);
 
     pub fn acquire() -> Option<Held> {
-        let taken = nsh::with_env(|env| {
+        let taken = with_env(|env| {
             let service = env.new_string("power")?;
             let manager = env
                 .call_method(
-                    android_context(),
+                    context(),
                     "getSystemService",
                     "(Ljava/lang/String;)Ljava/lang/Object;",
                     &[JValue::Object(&service)],
@@ -162,8 +190,9 @@ mod platform {
                     &[JValue::Int(SCREEN_BRIGHT), JValue::Object(&tag)],
                 )?
                 .l()?;
+            let lock = env.new_global_ref(lock)?;
             env.call_method(&lock, "acquire", "()V", &[])?;
-            Ok(Held(env.new_global_ref(lock)?))
+            Ok(Held(lock))
         });
         taken
             .inspect_err(|e| log::info!("audio: no wake lock: {e}"))
@@ -172,7 +201,7 @@ mod platform {
 
     impl Drop for Held {
         fn drop(&mut self) {
-            let released = nsh::with_env(|env| {
+            let released = with_env(|env| {
                 env.call_method(&self.0, "release", "()V", &[])?;
                 Ok(())
             });
@@ -195,21 +224,29 @@ mod platform {
     }
 
     const ES_CONTINUOUS: u32 = 0x8000_0000;
+    const ES_SYSTEM_REQUIRED: u32 = 0x1;
     const ES_DISPLAY_REQUIRED: u32 = 0x2;
+    const ES_AWAYMODE_REQUIRED: u32 = 0x40;
 
     /// Not `Send`: the state is its thread's.
-    pub struct Held(PhantomData<*const ()>);
+    pub struct Held(u32, PhantomData<*const ()>);
 
     pub fn acquire() -> Option<Held> {
         // SAFETY: a Win32 call without pointers; 0 is a failure.
         let before = unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED) };
-        (before != 0).then_some(Held(PhantomData))
+        (before != 0).then(|| Held(before, PhantomData))
     }
 
     impl Drop for Held {
         fn drop(&mut self) {
             // SAFETY: as above.
-            unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+            unsafe {
+                SetThreadExecutionState(
+                    ES_CONTINUOUS
+                        | (self.0
+                            & (ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED | ES_AWAYMODE_REQUIRED)),
+                )
+            };
         }
     }
 }
@@ -276,5 +313,31 @@ mod unsupported {
 
     pub fn acquire() -> Option<Held> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    #[test]
+    fn overlapping_guards_release_the_platform_once_after_the_last_drop() {
+        struct Held<'a>(&'a Cell<u32>);
+        impl Drop for Held<'_> {
+            fn drop(&mut self) {
+                self.0.set(self.0.get() + 1);
+            }
+        }
+        let released = Cell::new(0);
+        let slot = RefCell::new(Weak::new());
+        assert!(share(&slot, || None).is_none());
+        let first = share(&slot, || Some(Held(&released))).unwrap();
+        let second = share(&slot, || panic!("already held")).unwrap();
+        drop(first);
+        assert_eq!(released.get(), 0);
+        drop(second);
+        assert_eq!(released.get(), 1);
     }
 }

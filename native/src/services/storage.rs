@@ -251,7 +251,7 @@ mod worker {
     use eq_core::kv::KeyStoreKind;
     use nsh_secure_storage::{SecureStorage, SecureStorageOptions};
 
-    use super::{Command, FileBackend, parse_blob, redact};
+    use super::{Command, FileBackend, redact};
 
     /// The store name of every item.
     const STORE: &str = "fyi.easyquran.app.secrets";
@@ -433,7 +433,7 @@ mod worker {
                     return;
                 }
             };
-            let entries = super::parse_blob(&blob);
+            let entries = crate::services::storage::parse_blob(&blob);
             if super::migrate(store, entries, cache).await
                 && let Err(e) = old.delete("secrets", &Default::default()).await
             {
@@ -457,7 +457,7 @@ mod worker {
             let Ok((entry, Ok(blob))) = read else {
                 return;
             };
-            let entries = super::parse_blob(&blob);
+            let entries = crate::services::storage::parse_blob(&blob);
             if super::migrate(store, entries, cache).await {
                 let _ = nsh_core::prelude::blocking(move || entry.delete_credential()).await;
             }

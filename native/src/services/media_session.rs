@@ -32,27 +32,35 @@
 )]
 mod platform;
 
-#[cfg(target_os = "android")]
-pub(in crate::services) use platform::context as android_context;
-
 /// What the system asks for: the actions the web sets handlers for, and the
 /// toggle a headset's one button sends (the browser resolves that itself).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(i32)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Command {
-    Play = 0,
-    Pause = 1,
-    Toggle = 2,
-    Previous = 3,
-    Next = 4,
-    SeekBackward = 5,
-    SeekForward = 6,
+    Play,
+    Pause,
+    Toggle,
+    Previous,
+    Next,
+    SeekBackward,
+    SeekForward,
+    Stop,
+    Interrupt,
+    ResumeInterruption,
+    #[cfg(target_os = "linux")]
+    Seek(f64),
+    #[cfg(target_os = "linux")]
+    SetPosition {
+        track_id: u64,
+        seconds: f64,
+    },
+    #[cfg(target_os = "linux")]
+    Rate(f64),
 }
 
 impl Command {
-    /// The command numbered `n` (`Playback.java`).
+    #[cfg(target_os = "android")]
     pub fn from_number(n: i32) -> Option<Self> {
-        use Command::{Next, Pause, Play, Previous, SeekBackward, SeekForward, Toggle};
+        use Command::*;
         [
             Play,
             Pause,
@@ -61,9 +69,12 @@ impl Command {
             Next,
             SeekBackward,
             SeekForward,
+            Stop,
+            Interrupt,
+            ResumeInterruption,
         ]
-        .into_iter()
-        .find(|c| *c as i32 == n)
+        .get(usize::try_from(n).ok()?)
+        .copied()
     }
 }
 
@@ -73,6 +84,8 @@ pub type Sink = Box<dyn Fn(Command) + Send + Sync>;
 /// The web's `MediaMetadata`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Metadata {
+    #[cfg(target_os = "linux")]
+    pub track_id: u64,
     pub title: String,
     pub artist: String,
     pub album: String,
@@ -84,11 +97,17 @@ pub struct Metadata {
 pub struct NowPlaying {
     pub metadata: Metadata,
     pub playing: bool,
+    #[cfg(target_os = "android")]
+    pub loading: bool,
+    #[cfg(target_os = "android")]
+    pub interrupted: bool,
     /// Seconds into the ayah.
     pub position: f64,
     /// Its length, 0 while unknown.
     pub duration: f64,
     pub rate: f32,
+    pub can_previous: bool,
+    pub can_next: bool,
 }
 
 /// Texts of the controls Android draws from the app's own.
@@ -110,3 +129,6 @@ pub fn install(sink: Sink, labels: &Labels) {
 pub fn update(now: Option<&NowPlaying>) {
     platform::update(now);
 }
+
+#[cfg(target_os = "ios")]
+pub use platform::activate;

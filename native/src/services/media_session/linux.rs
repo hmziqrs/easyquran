@@ -22,7 +22,10 @@ use super::{Command, Labels, NowPlaying, Sink};
 
 const NAME: &str = "org.mpris.MediaPlayer2.easyquran";
 const PATH: &str = "/org/mpris/MediaPlayer2";
-const TRACK: &str = "/fyi/easyquran/track";
+fn track(now: &NowPlaying) -> ObjectPath<'static> {
+    let id = format!("/fyi/easyquran/track/{}", now.metadata.track_id);
+    ObjectPath::try_from(id).expect("numeric track id")
+}
 
 static UPDATES: OnceLock<Sender<Option<NowPlaying>>> = OnceLock::new();
 
@@ -76,7 +79,13 @@ impl Player {
     fn position_now(&self) -> f64 {
         match &self.now {
             Some(now) if now.playing => {
-                now.position + self.since.elapsed().as_secs_f64() * f64::from(now.rate)
+                let position =
+                    now.position + self.since.elapsed().as_secs_f64() * f64::from(now.rate);
+                if now.duration > 0.0 {
+                    position.min(now.duration)
+                } else {
+                    position
+                }
             }
             Some(now) => now.position,
             None => 0.0,
@@ -87,39 +96,59 @@ impl Player {
 #[interface(name = "org.mpris.MediaPlayer2.Player")]
 impl Player {
     fn play(&self) {
-        (self.sink)(Command::Play);
+        if self.can_play() {
+            (self.sink)(Command::Play);
+        }
     }
 
     fn pause(&self) {
-        (self.sink)(Command::Pause);
+        if self.can_pause() {
+            (self.sink)(Command::Pause);
+        }
     }
 
     fn play_pause(&self) {
-        (self.sink)(Command::Toggle);
+        if self.can_play() {
+            (self.sink)(Command::Toggle);
+        }
     }
 
     fn stop(&self) {
-        (self.sink)(Command::Pause);
+        if self.can_control() {
+            (self.sink)(Command::Stop);
+        }
     }
 
     fn previous(&self) {
-        (self.sink)(Command::Previous);
+        if self.can_go_previous() {
+            (self.sink)(Command::Previous);
+        }
     }
 
     fn next(&self) {
-        (self.sink)(Command::Next);
-    }
-
-    /// `offset` is in microseconds; the player's step is its own.
-    fn seek(&self, offset: i64) {
-        if offset < 0 {
-            (self.sink)(Command::SeekBackward);
-            return;
+        if self.can_go_next() {
+            (self.sink)(Command::Next);
         }
-        (self.sink)(Command::SeekForward);
     }
 
-    fn set_position(&self, _track: ObjectPath<'_>, _position: i64) {}
+    fn seek(&self, offset: i64) {
+        if self.can_seek() && offset != 0 {
+            (self.sink)(Command::Seek(offset as f64 / 1_000_000.0));
+        }
+    }
+
+    fn set_position(&self, track_id: ObjectPath<'_>, position: i64) {
+        if let Some(now) = &self.now
+            && track(now) == track_id
+            && (0..=micros(now.duration)).contains(&position)
+            && self.can_seek()
+        {
+            (self.sink)(Command::SetPosition {
+                track_id: now.metadata.track_id,
+                seconds: position as f64 / 1_000_000.0,
+            });
+        }
+    }
 
     fn open_uri(&self, _uri: &str) {}
 
@@ -138,13 +167,29 @@ impl Player {
     }
 
     #[zbus(property)]
+    fn set_rate(&self, rate: f64) -> zbus::fdo::Result<()> {
+        if !rate.is_finite() || !(self.minimum_rate()..=self.maximum_rate()).contains(&rate) {
+            return Err(zbus::fdo::Error::InvalidArgs(
+                "Unsupported playback rate".into(),
+            ));
+        }
+        (self.sink)(Command::Rate(rate));
+        Ok(())
+    }
+
+    #[zbus(property)]
     fn minimum_rate(&self) -> f64 {
-        1.0
+        f64::from(eq_core::audio::policy::PLAYBACK_RATES[0])
     }
 
     #[zbus(property)]
     fn maximum_rate(&self) -> f64 {
-        1.0
+        f64::from(
+            eq_core::audio::policy::PLAYBACK_RATES
+                .last()
+                .copied()
+                .unwrap_or(1.0),
+        )
     }
 
     #[zbus(property)]
@@ -154,10 +199,7 @@ impl Player {
         };
         let data = &now.metadata;
         let mut map = HashMap::from([
-            (
-                "mpris:trackid".to_owned(),
-                Value::from(ObjectPath::from_static_str_unchecked(TRACK)),
-            ),
+            ("mpris:trackid".to_owned(), Value::from(track(now))),
             ("xesam:title".to_owned(), Value::from(data.title.clone())),
             (
                 "xesam:artist".to_owned(),
@@ -183,30 +225,30 @@ impl Player {
 
     #[zbus(property)]
     fn can_go_next(&self) -> bool {
-        true
+        self.now.as_ref().is_some_and(|n| n.can_next)
     }
 
     #[zbus(property)]
     fn can_go_previous(&self) -> bool {
-        true
+        self.now.as_ref().is_some_and(|n| n.can_previous)
     }
 
     #[zbus(property)]
     fn can_play(&self) -> bool {
-        true
+        self.now.is_some()
     }
 
     #[zbus(property)]
     fn can_pause(&self) -> bool {
-        true
+        self.now.is_some()
     }
 
     #[zbus(property)]
     fn can_seek(&self) -> bool {
-        true
+        self.now.as_ref().is_some_and(|n| n.duration > 0.0)
     }
 
-    #[zbus(property)]
+    #[zbus(property(emits_changed_signal = "false"))]
     fn can_control(&self) -> bool {
         true
     }
@@ -268,19 +310,36 @@ fn serve(sink: Arc<Sink>, updates: &Receiver<Option<NowPlaying>>) -> zbus::Resul
 
 fn show(connection: &Connection, now: Option<NowPlaying>) -> zbus::Result<()> {
     let player = connection.object_server().interface::<_, Player>(PATH)?;
-    let position = now.as_ref().map_or(0, |now| micros(now.position));
-    {
+    let seeked = {
         let mut player = player.get_mut();
+        let seeked = player
+            .now
+            .as_ref()
+            .zip(now.as_ref())
+            .and_then(|(old, new)| {
+                (old.metadata.track_id == new.metadata.track_id
+                    && (player.position_now() - new.position).abs() >= 1.0)
+                    .then(|| micros(new.position))
+            });
         player.now = now;
         player.since = Instant::now();
-    }
+        seeked
+    };
     let emitter = player.signal_emitter();
     let player = player.get();
-    zbus::block_on(async {
+    async_io::block_on(async {
         player.playback_status_changed(emitter).await?;
         player.rate_changed(emitter).await?;
         player.metadata_changed(emitter).await?;
-        Player::seeked(emitter, position).await
+        player.can_go_next_changed(emitter).await?;
+        player.can_go_previous_changed(emitter).await?;
+        player.can_play_changed(emitter).await?;
+        player.can_pause_changed(emitter).await?;
+        player.can_seek_changed(emitter).await?;
+        if let Some(position) = seeked {
+            Player::seeked(emitter, position).await?;
+        }
+        Ok(())
     })
 }
 

@@ -8,18 +8,12 @@
 
 use std::sync::{Mutex, Once, PoisonError};
 
-use block2::RcBlock;
+use super::apple;
+use dispatch2::DispatchQueue;
 use futures_channel::oneshot;
 use nsh_platform_apple::notifications::{
     ForeignNotification, ForeignNotificationHandler, set_foreign_handler,
 };
-use objc2::{
-    msg_send,
-    rc::Retained,
-    runtime::{AnyClass, AnyObject},
-};
-
-use super::apple;
 
 /// The presses the handler heard (on the main thread), for
 /// [`next_press`] (on the engine's).
@@ -56,16 +50,7 @@ pub(super) fn install() {
         return;
     }
     INSTALLED.call_once(|| {
-        let Some(class) = AnyClass::get(c"NSOperationQueue") else {
-            return;
-        };
-        let set = RcBlock::new(|| set_foreign_handler(Handler));
-        // SAFETY: documented: the main queue copies the block and runs it
-        // on the main thread.
-        unsafe {
-            let queue: Retained<AnyObject> = msg_send![class, mainQueue];
-            let () = msg_send![&*queue, addOperationWithBlock: &*set];
-        }
+        DispatchQueue::main().exec_async(|| set_foreign_handler(Handler));
     });
 }
 

@@ -5,6 +5,7 @@
 use std::{ffi::CStr, sync::OnceLock};
 
 use block2::RcBlock;
+use futures_channel::oneshot;
 use objc2::{
     msg_send,
     rc::Retained,
@@ -35,7 +36,7 @@ pub(super) fn center() -> Option<Retained<AnyObject>> {
     Some(unsafe { msg_send![class, currentNotificationCenter] })
 }
 
-pub(super) fn schedule_daily(reminder: &DailyReminder) -> bool {
+pub(super) async fn schedule_daily(reminder: &DailyReminder) -> bool {
     let Some(center) = center() else {
         return false;
     };
@@ -64,6 +65,8 @@ pub(super) fn schedule_daily(reminder: &DailyReminder) -> bool {
         }
     }
 
+    let (answer, accepted) = oneshot::channel();
+    let answer = std::sync::Mutex::new(Some(answer));
     // SAFETY: documented UserNotifications classes, properties, and factory methods.
     unsafe {
         let content: Retained<AnyObject> = msg_send![content_cls, new];
@@ -84,12 +87,8 @@ pub(super) fn schedule_daily(reminder: &DailyReminder) -> bool {
             trigger: &*trigger
         ];
         let done = RcBlock::new(move |error: *mut NSError| {
-            // SAFETY: framework passes either a valid NSError or nil.
-            if let Some(error) = error.as_ref() {
-                log::warn!(
-                    "notifications: daily reminder schedule failed: {}",
-                    error.localizedDescription()
-                );
+            if let Some(answer) = answer.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                let _ = answer.send(error.is_null());
             }
         });
         let () = msg_send![
@@ -98,7 +97,11 @@ pub(super) fn schedule_daily(reminder: &DailyReminder) -> bool {
             withCompletionHandler: &*done
         ];
     }
-    true
+    let scheduled = accepted.await.unwrap_or(false);
+    if !scheduled {
+        log::warn!("notifications: Apple declined the reminder schedule");
+    }
+    scheduled
 }
 
 pub(super) fn cancel(id: &str) {

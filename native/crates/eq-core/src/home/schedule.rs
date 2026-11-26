@@ -205,13 +205,15 @@ pub enum ReminderDelivery {
 /// push token. An install that registered one is among them, so its own
 /// notification yields: the user is told once.
 pub fn reminder_delivery(schedule: &ReminderSchedule, push_token: bool) -> ReminderDelivery {
-    let minute = schedule.reminder_minute.clamp(0, 1439);
-    let quiet = in_quiet_hours(
-        i64::from(minute),
-        schedule.quiet_start_minute.map(i64::from),
-        schedule.quiet_end_minute.map(i64::from),
-    );
-    if !schedule.enabled || quiet {
+    let minute = i64::from(schedule.reminder_minute);
+    if !schedule.enabled
+        || reminder_problem(
+            minute,
+            schedule.quiet_start_minute.map(i64::from),
+            schedule.quiet_end_minute.map(i64::from),
+        )
+        .is_some()
+    {
         return ReminderDelivery::None;
     }
     if push_token {
@@ -220,13 +222,47 @@ pub fn reminder_delivery(schedule: &ReminderSchedule, push_token: bool) -> Remin
     ReminderDelivery::Local(u16::try_from(minute).unwrap_or(0))
 }
 
-/// Minutes from `now_minute` to the reminder's next occurrence (1..=1440:
-/// a reminder due this very minute fires tomorrow).
-pub fn minutes_until_reminder(reminder_minute: i64, now_minute: i64) -> i64 {
-    match (reminder_minute - now_minute).rem_euclid(MINUTES_PER_DAY) {
-        0 => MINUTES_PER_DAY,
-        n => n,
+fn reminder_zone(zone: &str) -> jiff::tz::TimeZone {
+    jiff::tz::TimeZone::get(zone).unwrap_or_else(|_| jiff::tz::TimeZone::system())
+}
+
+/// Next daily fire time in epoch milliseconds. Missing wall times move
+/// forward across the DST gap; an overlapping wall time fires once.
+pub fn next_reminder_fire(minute: u16, zone: &str, now_ms: i64) -> Option<i64> {
+    let tz = reminder_zone(zone);
+    let now = jiff::Timestamp::from_millisecond(now_ms).ok()?;
+    let local = now.to_zoned(tz.clone());
+    let hour = i8::try_from(minute / 60).ok()?;
+    let minute = i8::try_from(minute % 60).ok()?;
+    let time = jiff::civil::Time::new(hour, minute, 0, 0).ok()?;
+    let date = local.date();
+    let today = tz.to_timestamp(date.to_datetime(time)).ok()?;
+    if today > now {
+        return Some(today.as_millisecond());
     }
+    let tomorrow = date.tomorrow().ok()?;
+    tz.to_timestamp(tomorrow.to_datetime(time))
+        .ok()
+        .map(|at| at.as_millisecond())
+}
+
+/// Allows a delivery only on its scheduled day and outside quiet hours.
+pub fn reminder_can_fire(zone: &str, quiet: Option<(u16, u16)>, at_ms: i64, now_ms: i64) -> bool {
+    if now_ms < at_ms {
+        return false;
+    }
+    let tz = reminder_zone(zone);
+    let local = |ms| {
+        jiff::Timestamp::from_millisecond(ms)
+            .ok()
+            .map(|at| at.to_zoned(tz.clone()))
+    };
+    let (Some(at), Some(now)) = (local(at_ms), local(now_ms)) else {
+        return false;
+    };
+    let now_minute = i64::from(now.hour()) * 60 + i64::from(now.minute());
+    let (start, end) = quiet.unzip();
+    at.date() == now.date() && !in_quiet_hours(now_minute, start.map(i64::from), end.map(i64::from))
 }
 
 #[cfg(test)]
@@ -278,6 +314,34 @@ mod tests {
     }
 
     #[test]
+    fn daily_fire_uses_the_schedule_zone_across_dst_and_midnight() {
+        fn ms(iso: &str) -> i64 {
+            iso.parse::<jiff::Timestamp>().unwrap().as_millisecond()
+        }
+        let zone = "America/New_York";
+        let now = ms("2026-03-07T07:30:15Z");
+        let next = next_reminder_fire(150, zone, now).unwrap();
+        assert_eq!(next, ms("2026-03-08T07:30:00Z"));
+        assert_eq!(
+            next_reminder_fire(150, zone, next),
+            Some(ms("2026-03-09T06:30:00Z"))
+        );
+
+        let first = ms("2026-11-01T05:30:00Z");
+        assert_eq!(
+            next_reminder_fire(90, zone, first),
+            Some(ms("2026-11-02T06:30:00Z"))
+        );
+        assert!(!reminder_can_fire(zone, Some((210, 240)), next, next));
+        assert!(!reminder_can_fire(
+            zone,
+            None,
+            next,
+            ms("2026-03-09T04:00:00Z")
+        ));
+    }
+
+    #[test]
     fn reminder_rules() {
         assert_eq!(minutes_from_clock("07:05"), Some(425));
         assert_eq!(minutes_from_clock("24:00"), None);
@@ -293,7 +357,5 @@ mod tests {
             Some(ReminderProblem::QuietIncomplete)
         );
         assert_eq!(reminder_problem(1200, None, None), None);
-        assert_eq!(minutes_until_reminder(600, 600), MINUTES_PER_DAY);
-        assert_eq!(minutes_until_reminder(600, 1380), 660);
     }
 }

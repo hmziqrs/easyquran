@@ -9,6 +9,7 @@ description = "EasyQuran native domain logic: no NSH dependency, cargo-testable 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+jiff = "0.2.43"
 # Device key (contracts/devices.md D3): P-256 ECDSA, RFC 7638 thumbprint,
 # continuity hint HMAC, base64url, per-install ids.
 p256 = { version = "0.13", default-features = false, features = ["std", "ecdsa", "arithmetic"] }

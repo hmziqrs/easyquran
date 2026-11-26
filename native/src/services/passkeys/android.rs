@@ -8,17 +8,22 @@
 //! (`delegate_permission/common.get_login_creds`). The origin the server sees
 //! is `android:apk-key-hash:<hash>` (`WEBAUTHN_ANDROID_APK_KEY_HASHES`).
 
-use std::sync::Mutex;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, AtomicU64, Ordering},
+};
 
 use eq_core::passkey::{Assertion, Attestation, CreationOptions, RequestOptions};
 use futures_channel::oneshot;
 use jni::{
     JNIEnv,
     errors::Result as JniResult,
-    objects::{JObject, JObjectArray, JString, JValue},
+    objects::{GlobalRef, JObject, JObjectArray, JString, JValue},
 };
 use nsh::proxy::{self, Proxy};
 use nsh_core::prelude::run_on_main_thread;
+
+use crate::services::android_jni::{context, front_activity, with_env};
 
 use super::PasskeyError;
 
@@ -52,7 +57,7 @@ const CANCELLED: [&str; 3] = [
 const REQUEST_SIGNATURE: &str = "(Ljava/lang/String;Landroid/os/Bundle;Landroid/os/Bundle;)V";
 
 pub fn available() -> bool {
-    nsh::with_env(|env| {
+    with_env(|env| {
         let sdk = env
             .get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?
             .i()?;
@@ -87,35 +92,84 @@ enum Ask {
 
 type Reply = Result<String, PasskeyError>;
 
-/// The receiver of the request showing: a proxy answers only while held.
-static RUNNING: Mutex<Option<Proxy>> = Mutex::new(None);
+struct Running {
+    id: u64,
+    _receiver: Proxy,
+    cancellation: GlobalRef,
+}
 
-fn running() -> std::sync::MutexGuard<'static, Option<Proxy>> {
+static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+
+fn running() -> std::sync::MutexGuard<'static, Option<Running>> {
     RUNNING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-async fn perform(ask: Ask) -> Reply {
-    let (reply, answer) = oneshot::channel();
-    run_on_main_thread(move || start(&ask, reply))
-        .await
-        .map_err(|_| PasskeyError::Failed)??;
-    answer.await.map_err(|_| PasskeyError::Failed)?
+impl Running {
+    fn cancel(self) {
+        let _ = with_env(|env| {
+            env.call_method(&self.cancellation, "cancel", "()V", &[])
+                .and_then(|value| value.v())
+        });
+    }
 }
 
-/// Shows the system's sheet for `ask` (UI thread). A request showing already
-/// loses its receiver, which ends its caller's wait.
-fn start(ask: &Ask, reply: oneshot::Sender<Reply>) -> Result<(), PasskeyError> {
+struct RequestGuard {
+    id: u64,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl Drop for RequestGuard {
+    fn drop(&mut self) {
+        self.cancelled.store(true, Ordering::Release);
+        let current = running().take_if(|r| r.id == self.id);
+        if let Some(current) = current {
+            current.cancel();
+        }
+    }
+}
+
+async fn perform(ask: Ask) -> Reply {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let _request = RequestGuard {
+        id,
+        cancelled: cancelled.clone(),
+    };
+    let (reply, answer) = oneshot::channel();
+    run_on_main_thread(move || start(id, &ask, reply, &cancelled))
+        .await
+        .map_err(|_| PasskeyError::Failed)??;
+    answer.await.unwrap_or(Err(PasskeyError::Cancelled))
+}
+
+fn start(
+    id: u64,
+    ask: &Ask,
+    reply: oneshot::Sender<Reply>,
+    cancelled: &AtomicBool,
+) -> Result<(), PasskeyError> {
+    if reply.is_canceled() {
+        return Err(PasskeyError::Cancelled);
+    }
     let earlier = running().take();
-    drop(earlier);
-    nsh::with_env(|env| {
+    if let Some(earlier) = earlier {
+        earlier.cancel();
+    }
+    with_env(|env| {
         let Some(manager) = manager(env)? else {
             return Ok(Err(PasskeyError::Unsupported));
         };
-        let receiver = receiver(env, reply)?;
-        let context = activity(env);
+        let activity = front_activity(env)?;
+        if activity.is_null() {
+            return Ok(Err(PasskeyError::Failed));
+        }
+        let cancellation = env.new_object("android/os/CancellationSignal", "()V", &[])?;
+        let cancellation = env.new_global_ref(cancellation)?;
+        let receiver = receiver(env, id, reply)?;
         let executor = env
             .call_method(
-                application(),
+                context(),
                 "getMainExecutor",
                 "()Ljava/util/concurrent/Executor;",
                 &[],
@@ -138,15 +192,22 @@ fn start(ask: &Ask, reply: oneshot::Sender<Reply>) -> Result<(), PasskeyError> {
             method,
             signature,
             &[
-                JValue::Object(&context),
+                JValue::Object(&activity),
                 JValue::Object(&request),
-                JValue::Object(&JObject::null()),
+                JValue::Object(cancellation.as_obj()),
                 JValue::Object(&executor),
                 JValue::Object(receiver.as_obj()),
             ],
         )?;
         // The answer is posted to this thread, so it comes after this.
-        *running() = Some(receiver);
+        let request = Running { id, _receiver: receiver, cancellation };
+        let mut slot = running();
+        if cancelled.load(Ordering::Acquire) {
+            drop(slot);
+            request.cancel();
+            return Ok(Err(PasskeyError::Cancelled));
+        }
+        *slot = Some(request);
         Ok(Ok(()))
     })
     .unwrap_or_else(|error| {
@@ -155,64 +216,12 @@ fn start(ask: &Ask, reply: oneshot::Sender<Reply>) -> Result<(), PasskeyError> {
     })
 }
 
-/// The application `Context`.
-fn application() -> JObject<'static> {
-    // SAFETY: NSH sets the process's application context, a global reference
-    // it never deletes, when the first view is made, before an app's code
-    // runs.
-    unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) }
-}
-
-/// The activity in front, which the sheet opens over, as the framework asks.
-/// NSH gives it to Rust nowhere, so it is read from the runtime's own class;
-/// without it the application starts the sheet in a task of its own.
-fn activity<'local>(env: &mut JNIEnv<'local>) -> JObject<'local> {
-    match front(env) {
-        Ok(activity) if !activity.is_null() => activity,
-        _ => {
-            let _ = env.exception_clear();
-            log::debug!("passkeys: no activity in front; using the application");
-            env.new_local_ref(application())
-                .unwrap_or_else(|_| JObject::null())
-        }
-    }
-}
-
-/// `com.longbridge.nsh.Permissions.front()` (UI thread), by the app's class
-/// loader: a native thread's own finds framework classes only.
-fn front<'local>(env: &mut JNIEnv<'local>) -> JniResult<JObject<'local>> {
-    let loader = env
-        .call_method(
-            application(),
-            "getClassLoader",
-            "()Ljava/lang/ClassLoader;",
-            &[],
-        )?
-        .l()?;
-    let name = env.new_string("com.longbridge.nsh.Permissions")?;
-    let class = env
-        .call_method(
-            &loader,
-            "loadClass",
-            "(Ljava/lang/String;)Ljava/lang/Class;",
-            &[JValue::Object(&name)],
-        )?
-        .l()?;
-    env.call_static_method(
-        jni::objects::JClass::from(class),
-        "front",
-        "()Landroid/app/Activity;",
-        &[],
-    )?
-    .l()
-}
-
 /// `CredentialManager`, or `None` on a device without it.
 fn manager<'local>(env: &mut JNIEnv<'local>) -> JniResult<Option<JObject<'local>>> {
     let name = env.new_string(CREDENTIAL_SERVICE)?;
     let manager = env
         .call_method(
-            application(),
+            context(),
             "getSystemService",
             "(Ljava/lang/String;)Ljava/lang/Object;",
             &[JValue::Object(&name)],
@@ -335,20 +344,22 @@ fn get_request<'local>(
 }
 
 /// The `OutcomeReceiver` that answers `reply` once.
-fn receiver(env: &mut JNIEnv<'_>, reply: oneshot::Sender<Reply>) -> JniResult<Proxy> {
+fn receiver(env: &mut JNIEnv<'_>, id: u64, reply: oneshot::Sender<Reply>) -> JniResult<Proxy> {
     let reply = Mutex::new(Some(reply));
     proxy::implement(
         env,
         &["android.os.OutcomeReceiver"],
         move |env, method, args| {
+            if !matches!(method, "onResult" | "onError") {
+                return Ok(None);
+            }
+            let done = running().take_if(|r| r.id == id);
+            if done.is_none() {
+                return Ok(None);
+            }
             let outcome = outcome(env, method, args);
             let sender = reply.lock().unwrap_or_else(|e| e.into_inner()).take();
             if let Some(sender) = sender {
-                // A request started since has replaced this proxy already and
-                // ended its calls, so the one held is this one.
-                let done = running().take();
-                drop(done);
-                // The caller may have stopped waiting.
                 let _ = sender.send(outcome);
             }
             Ok(None)
@@ -376,7 +387,10 @@ fn error_of(kind: &str) -> PasskeyError {
     if CANCELLED.iter().any(|end| kind.ends_with(end)) {
         return PasskeyError::Cancelled;
     }
-    log::warn!("passkeys: request failed with {kind}");
+    if kind.ends_with("TYPE_UNSUPPORTED") {
+        return PasskeyError::Unsupported;
+    }
+    log::warn!("passkeys: credential provider rejected the request");
     PasskeyError::Failed
 }
 

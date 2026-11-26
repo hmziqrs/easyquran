@@ -40,7 +40,7 @@ impl From<PasskeyError> for PasskeyFailure {
 impl From<CodecError> for PasskeyFailure {
     /// The error names the field, never its value.
     fn from(error: CodecError) -> Self {
-        log::warn!("passkeys: the server's options: {error}");
+        log::warn!("passkeys: malformed options or response: {error}");
         Self::Broken
     }
 }
@@ -79,8 +79,11 @@ pub(crate) async fn sign_in() -> Result<SignInStep, PasskeyFailure> {
                 .await?);
         }
     };
+    validate_handle(&begin.state_handle)?;
     let options = RequestOptions::decode(&begin.challenge)?;
+    let challenge = options.challenge.clone();
     let assertion = passkeys::assert(options).await?;
+    assertion.validate(&challenge)?;
     let result = client
         .passkey_login_finish(assertion.credential(), &begin.state_handle)
         .await;
@@ -93,8 +96,11 @@ pub(crate) async fn sign_in() -> Result<SignInStep, PasskeyFailure> {
 pub(crate) async fn register() -> Result<PasskeyView, PasskeyFailure> {
     let client = auth_store().client().ok_or(PasskeyFailure::Broken)?;
     let begin = client.passkey_register_begin().await?;
+    validate_handle(&begin.state_handle)?;
     let options = CreationOptions::decode(&begin.challenge)?;
+    let challenge = options.challenge.clone();
     let attestation = passkeys::register(options).await?;
+    attestation.validate(&challenge)?;
     let made = client
         .passkey_register_finish(
             attestation.credential(),
@@ -104,4 +110,11 @@ pub(crate) async fn register() -> Result<PasskeyView, PasskeyFailure> {
         )
         .await?;
     Ok(made)
+}
+
+fn validate_handle(handle: &eq_core::api::Secret) -> Result<(), CodecError> {
+    if (1..=128).contains(&handle.expose().len()) {
+        return Ok(());
+    }
+    Err(CodecError("state_handle"))
 }

@@ -379,7 +379,27 @@ fn credential_json(text: &str) -> Result<(Bytes, Value), CodecError> {
     }
 }
 
+fn validate_client_data(data: &Bytes, kind: &str, expected: &Bytes) -> Result<(), CodecError> {
+    let data: Value =
+        serde_json::from_slice(data.as_slice()).map_err(|_| CodecError("clientDataJSON"))?;
+    if data.get("type").and_then(Value::as_str) != Some(kind) {
+        return Err(CodecError("clientDataJSON.type"));
+    }
+    let challenge = Bytes::decode(data.get("challenge"), "clientDataJSON.challenge")?;
+    if challenge != *expected {
+        return Err(CodecError("clientDataJSON.challenge"));
+    }
+    Ok(())
+}
+
 impl Attestation {
+    pub fn validate(&self, challenge: &Bytes) -> Result<(), CodecError> {
+        if self.credential_id.0.is_empty() || self.attestation_object.0.is_empty() {
+            return Err(CodecError("attestation"));
+        }
+        validate_client_data(&self.client_data_json, "webauthn.create", challenge)
+    }
+
     /// A `RegistrationResponseJSON`.
     pub fn from_json(text: &str) -> Result<Self, CodecError> {
         let (credential_id, response) = credential_json(text)?;
@@ -422,6 +442,20 @@ impl Attestation {
 }
 
 impl Assertion {
+    pub fn validate(&self, challenge: &Bytes) -> Result<(), CodecError> {
+        // The discoverable login identifies the account by a UUID user handle.
+        if !self.user_handle.as_ref().is_some_and(|id| id.0.len() == 16) {
+            return Err(CodecError("userHandle"));
+        }
+        if self.credential_id.0.is_empty()
+            || self.authenticator_data.0.is_empty()
+            || self.signature.0.is_empty()
+        {
+            return Err(CodecError("assertion"));
+        }
+        validate_client_data(&self.client_data_json, "webauthn.get", challenge)
+    }
+
     /// An `AuthenticationResponseJSON`.
     pub fn from_json(text: &str) -> Result<Self, CodecError> {
         let (credential_id, response) = credential_json(text)?;
@@ -616,6 +650,33 @@ mod tests {
         let read = Attestation::from_json(&answer.to_string()).expect("decodes");
         assert_eq!(read.transports(), Some(json!(["internal", "hybrid"])));
         assert_eq!(read.credential_id, attestation.credential_id);
+    }
+
+    #[test]
+    fn discoverable_login_only_finishes_the_matching_challenge_with_a_user_uuid() {
+        let challenge = Bytes::from(vec![7; 32]);
+        let client_data = json!({
+            "type": "webauthn.get",
+            "challenge": challenge.encode(),
+            "origin": "https://easyquran.fyi",
+        });
+        let mut assertion = Assertion {
+            credential_id: vec![1].into(),
+            client_data_json: client_data.to_string().into_bytes().into(),
+            authenticator_data: vec![2].into(),
+            signature: vec![3].into(),
+            user_handle: Some(vec![4; 16].into()),
+        };
+        assert_eq!(assertion.validate(&challenge), Ok(()));
+        assert_eq!(
+            assertion.validate(&Bytes::from(vec![8; 32])),
+            Err(CodecError("clientDataJSON.challenge"))
+        );
+        assertion.user_handle = None;
+        assert_eq!(
+            assertion.validate(&challenge),
+            Err(CodecError("userHandle"))
+        );
     }
 
     #[test]
