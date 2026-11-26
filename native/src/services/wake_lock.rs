@@ -1,8 +1,6 @@
-//! Keeps the screen on while a repeat runs (the web's `holdScreenAwake`,
-//! `repeat.ts`). NSH 0.7.1 has no such API, and `nsh-wake-lock` 0.1.0 does
-//! not resolve beside it (its `wasm-bindgen` 0.2.130 against nsh-extra's
-//! `=0.2.129`), so each platform's is called here. A refusal is silent, as
-//! on the web.
+//! Keeps the screen on while a repeat runs (the web's `holdScreenAwake`).
+//! `nsh-wake-lock` at d13f6c9 requires `wasm-bindgen ^0.2.130`.
+//! `nsh-extra` 0.7.1 and `nsh-secure-storage` both pin `=0.2.129`.
 
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use apple as platform;

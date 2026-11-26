@@ -10,12 +10,18 @@
 //! opens the not-found page (web `+error.svelte` 404).
 //! A desktop launch argument (`easyquran easyquran://surah/al-fatiha`) is
 //! read by `main` too, for `cargo run` and hosts that pass the URL on the
-//! command line; the same URL coming again through the platform is skipped
-//! once.
+//! command line. Launch and platform delivery share a duplicate window.
+//! On Apple, both the delegate inbox and NSH core can deliver one link.
 
-use std::sync::OnceLock;
+use std::{
+    collections::HashMap,
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 
+#[cfg(not(target_arch = "wasm32"))]
 use eq_core::routes::HOSTS;
+#[cfg(not(target_arch = "wasm32"))]
 use nsh_core::prelude::*;
 #[cfg(not(target_arch = "wasm32"))]
 use nsh_deep_links::{DeepLinks, ErrorKind, RouteTable};
@@ -31,35 +37,53 @@ pub const SCHEME: &str = "easyquran://";
 /// A deep link from the desktop launch arguments, read once at startup.
 static PENDING: OnceLock<String> = OnceLock::new();
 
+const DUPLICATE_WINDOW: Duration = Duration::from_secs(1);
+
+#[derive(Default)]
+struct LinkDelivery {
+    recent: HashMap<String, Instant>,
+}
+
+impl LinkDelivery {
+    fn route(&mut self, url: &str, now: Instant) -> Option<Route> {
+        self.recent
+            .retain(|_, opened| now.duration_since(*opened) < DUPLICATE_WINDOW);
+        if self.recent.contains_key(url) {
+            return None;
+        }
+        let route = route_from_url(url)?;
+        self.recent.insert(url.to_owned(), now);
+        Some(route)
+    }
+
+    fn open(&mut self, url: &str) {
+        if let Some(route) = self.route(url, Instant::now()) {
+            nav::open(route);
+        }
+    }
+}
+
 /// Stages `url` from the launch arguments (`main`, before the engine ran).
 pub fn from_launch(url: impl Into<String>) {
     let _ = PENDING.set(url.into());
 }
 
-/// Opens `url`: the route it names; an app link whose path names no page
-/// (or a target that does not exist) opens the not-found page, as the web
-/// answers 404. `None` when the link is not the app's.
-pub fn open(url: &str) -> Option<Route> {
-    let route = route_from_url(url)?;
-    nav::open(route.clone());
-    Some(route)
-}
-
 /// Opens the launch argument, once, then listens for the platform's links
 /// for the rest of the run (called from the shell's install).
 pub fn open_pending() {
+    let mut delivery = LinkDelivery::default();
     if let Some(url) = PENDING.get() {
-        open(url);
+        delivery.open(url);
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        spawn(listen());
+        spawn(listen(delivery));
     }
 }
 
 /// The library's table: the app's prefixes (its scheme, and the hosts as
 /// the verified-link allowlist), with one catch-all screen, so every link
-/// of the app reaches [`open`], which routes by `eq_core`.
+/// of the app reaches [`LinkDelivery::open`], which routes by `eq_core`.
 #[cfg(not(target_arch = "wasm32"))]
 fn table() -> Option<RouteTable> {
     let mut prefixes: Vec<String> = HOSTS.iter().map(|h| format!("https://{h}")).collect();
@@ -94,37 +118,50 @@ fn ends_delivery(kind: ErrorKind) -> bool {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-async fn listen() {
+async fn listen(mut delivery: LinkDelivery) {
     let Some(table) = table() else {
         return;
     };
     let links = DeepLinks::platform(table);
-    let mut skip = PENDING.get().cloned();
     match links.initial().await {
-        Ok(Some(link)) => {
-            if skip.as_deref() == Some(link.url.as_str()) {
-                skip = None;
-            } else {
-                open(&link.url);
-            }
-        }
+        Ok(Some(link)) => delivery.open(&link.url),
         Ok(None) => {}
         Err(e) => log::info!("deep links: launch link refused ({})", e.code()),
     }
     loop {
         match links.next().await {
-            Ok(link) => {
-                if skip.as_deref() == Some(link.url.as_str()) {
-                    skip = None;
-                    continue;
-                }
-                open(&link.url);
-            }
+            Ok(link) => delivery.open(&link.url),
             Err(e) if ends_delivery(e.kind()) => {
                 log::info!("deep links: delivery ended ({})", e.code());
                 return;
             }
             Err(e) => log::info!("deep links: link refused ({})", e.code()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeated_universal_links_route_once_per_window() {
+        let mut delivery = LinkDelivery::default();
+        let now = Instant::now();
+        let link = "https://easyquran.fyi/page/3";
+
+        assert!(matches!(delivery.route(link, now), Some(Route::Reader(_))));
+        assert!(delivery.route(link, now).is_none());
+        assert!(
+            delivery
+                .route("https://easyquran.fyi/page/4", now)
+                .is_some()
+        );
+        assert!(
+            delivery
+                .route(link, now + Duration::from_millis(500))
+                .is_none()
+        );
+        assert!(delivery.route(link, now + DUPLICATE_WINDOW).is_some());
     }
 }

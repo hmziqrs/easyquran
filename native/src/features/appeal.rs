@@ -8,15 +8,16 @@
 
 use eq_core::{api::Secret, i18n::keys};
 use nsh_core::{element::AnyElement, prelude::*};
+use nsh_form::{BindField, SubmitError, field as form_field, use_form};
 
 use crate::{
     app::auth_store,
     features::auth::form::auth_screen,
     shell::{nav, routes::Route},
-    stores::locale::t,
+    stores::locale::{t, tr},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        field::{field, field_message, invalid_when, multiline_field, text_field},
+        field::{field, field_message, invalid_when, multiline_field_frame, text_field},
         text::{body, muted, page_heading},
         tokens,
     },
@@ -103,12 +104,9 @@ fn entry_form() -> AnyElement {
         .into_element()
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Phase {
-    Idle,
-    Sending,
-    Received,
-    Error,
+#[derive(Clone, Default, PartialEq)]
+struct AppealDraft {
+    statement: String,
 }
 
 fn statement_form(token: String) -> AnyElement {
@@ -116,80 +114,63 @@ fn statement_form(token: String) -> AnyElement {
         return alert(keys::APPEAL_INVALID_LINK).into_element();
     }
     let token = Secret::new(token);
-    let statement = signal(String::new());
-    let invalid = signal(false);
-    let phase = signal(Phase::Idle);
-    let send = move || {
-        if phase.get_untracked() == Phase::Sending {
-            return;
-        }
-        let text = statement.get_untracked().trim().to_owned();
-        let length = text.chars().count();
-        if length == 0 || length > MAX_STATEMENT_CHARS {
-            invalid.set(true);
-            return;
-        }
-        invalid.set(false);
-        phase.set(Phase::Sending);
-        let token = token.clone();
-        spawn(async move {
-            let Some(client) = auth_store().client() else {
-                phase.set(Phase::Error);
-                return;
-            };
-            match client.appeal_submit(&token, &text).await {
-                Ok(_) => {
-                    statement.set(String::new());
-                    phase.set(Phase::Received);
-                }
-                Err(err) if err.status() == 400 => {
-                    invalid.set(true);
-                    phase.set(Phase::Idle);
-                }
-                Err(_) => phase.set(Phase::Error),
-            }
-        });
-    };
-    let send = std::rc::Rc::new(send);
-    let form = {
-        let send = send.clone();
-        move || {
-            let send = send.clone();
-            view()
-                .flex_col()
-                .gap_3()
-                .child(field(
-                    t(keys::APPEAL_STATEMENT_LABEL),
-                    invalid_when(multiline_field(statement, ""), move || invalid.get()),
-                ))
-                .child(field_message(t(keys::APPEAL_STATEMENT_HELP), || false))
-                .child(when(
-                    move || invalid.get(),
-                    || alert(keys::APPEAL_STATEMENT_INVALID),
-                ))
-                .child(when(
-                    move || phase.get() == Phase::Error,
-                    || alert(keys::APPEAL_ERROR),
-                ))
-                .child(view().flex_row().child(button_with(
-                    move || {
-                        if phase.get() == Phase::Sending {
-                            return t(keys::APPEAL_SENDING)();
-                        }
-                        t(keys::APPEAL_SUBMIT)()
-                    },
-                    ButtonVariant::Primary,
-                    ButtonSize::Medium,
-                    move || phase.get() == Phase::Sending,
-                    None,
-                    move || send(),
-                )))
-        }
-    };
+    let auth = auth_store();
+    let form = use_form(AppealDraft::default());
+    let statement = form_field!(form, statement).on_submit(|value, _| {
+        let length = value.trim().chars().count();
+        (length == 0 || length > MAX_STATEMENT_CHARS)
+            .then(|| tr(keys::APPEAL_STATEMENT_INVALID).to_owned())
+    });
+    let invalid = move || statement.error().is_some();
     when(
-        move || phase.get() == Phase::Received,
+        move || form.is_submit_successful(),
         || body(t(keys::APPEAL_RECEIVED)),
     )
-    .otherwise(form)
+    .otherwise(move || {
+        let token = token.clone();
+        view()
+            .flex_col()
+            .gap_3()
+            .child(field(
+                t(keys::APPEAL_STATEMENT_LABEL),
+                invalid_when(statement.bind(multiline_field_frame("")), invalid),
+            ))
+            .child(field_message(t(keys::APPEAL_STATEMENT_HELP), || false))
+            .child(when(invalid, || alert(keys::APPEAL_STATEMENT_INVALID)))
+            .child(when(
+                move || form.error().is_some(),
+                || alert(keys::APPEAL_ERROR),
+            ))
+            .child(view().flex_row().child(button_with(
+                move || {
+                    if form.is_submitting() {
+                        return t(keys::APPEAL_SENDING)();
+                    }
+                    t(keys::APPEAL_SUBMIT)()
+                },
+                ButtonVariant::Primary,
+                ButtonSize::Medium,
+                move || form.is_submitting(),
+                None,
+                move || {
+                    let token = token.clone();
+                    form.handle_submit(move |draft: AppealDraft| async move {
+                        let failed = || SubmitError::form(tr(keys::APPEAL_ERROR));
+                        let client = auth.client().ok_or_else(failed)?;
+                        match client.appeal_submit(&token, draft.statement.trim()).await {
+                            Ok(_) => {
+                                statement.set(String::new());
+                                Ok(())
+                            }
+                            Err(err) if err.status() == 400 => Err(SubmitError::field(
+                                "statement",
+                                tr(keys::APPEAL_STATEMENT_INVALID),
+                            )),
+                            Err(_) => Err(failed()),
+                        }
+                    });
+                },
+            )))
+    })
     .into_element()
 }

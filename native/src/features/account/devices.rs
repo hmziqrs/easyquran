@@ -3,8 +3,11 @@
 //! device owns, with revoke. Labels come only from fixed tables
 //! (`eq_core::api::account`), never from the wire.
 
+use std::time::Duration;
+
 use eq_core::{
     api::{
+        ApiError,
         account::{
             device_name_stamp, device_title, device_type_label, is_handheld,
             normalise_device_name_draft, session_device_label, unbound_sessions,
@@ -18,11 +21,15 @@ use nsh_core::{
     element::{AnyElement, ImageSrc},
     prelude::*,
 };
+use nsh_query::{
+    Query, QueryKey, QueryOptions, RefetchTrigger, RetryPolicy, query_client, use_query_with,
+};
 
 use super::{generic, go_sign_in, is_anonymous, section_heading, sign_out};
 use crate::{
     app::{auth_store, sync_store},
     features::auth::form::{Msg, error_line},
+    shell::{nav, routes::Route},
     stores::locale::{locale, t, t_args, tr},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
@@ -43,15 +50,22 @@ const MONITOR_ICON: &str = lucide!(
     r#"<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>"#
 );
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LoadError {
+    Anonymous,
+    Failed,
+}
+
+fn account_key(account_id: i32) -> QueryKey {
+    QueryKey::new(["account-devices", &account_id.to_string()])
+}
+
 /// The section's state, one owner (the section).
 #[derive(Clone, Copy)]
 struct Devices {
-    devices: Signal<Vec<DeviceView>>,
-    devices_loading: Signal<bool>,
-    devices_error: Signal<bool>,
-    sessions: Signal<Vec<SessionInfo>>,
-    sessions_loading: Signal<bool>,
-    sessions_error: Signal<bool>,
+    account_id: i32,
+    devices: Query<Vec<DeviceView>, LoadError>,
+    sessions: Query<Vec<SessionInfo>, LoadError>,
     device_pending: Signal<Option<String>>,
     rename_id: Signal<Option<String>>,
     rename_draft: Signal<String>,
@@ -63,14 +77,41 @@ struct Devices {
 }
 
 impl Devices {
-    fn new(logout: Signal<bool>) -> Self {
+    fn new(account_id: i32, logout: Signal<bool>) -> Self {
+        let key = account_key(account_id);
+        let options = QueryOptions::new()
+            .gc_time(Duration::ZERO)
+            .refetch_on_mount(RefetchTrigger::Always)
+            .refetch_on_foreground(RefetchTrigger::Never)
+            .refetch_on_reconnect(RefetchTrigger::Never)
+            .retry(RetryPolicy::no_retries());
+        let auth = auth_store();
+        let client = move || {
+            if !auth.user().is_some_and(|user| user.id == account_id) {
+                return Err(LoadError::Failed);
+            }
+            auth.client().ok_or(LoadError::Failed)
+        };
+        let owner = Owner::current();
+        let load_error = move |error: ApiError| {
+            if !is_anonymous(&error) {
+                return LoadError::Failed;
+            }
+            if owner.is_live() && nav::current() == Route::Account {
+                go_sign_in();
+            }
+            LoadError::Anonymous
+        };
         Self {
-            devices: signal(Vec::new()),
-            devices_loading: signal(false),
-            devices_error: signal(false),
-            sessions: signal(Vec::new()),
-            sessions_loading: signal(false),
-            sessions_error: signal(false),
+            account_id,
+            devices: use_query_with(
+                key.join("registered"),
+                options.clone(),
+                move |_| async move { client()?.devices().await.map_err(load_error) },
+            ),
+            sessions: use_query_with(key.join("sessions"), options, move |_| async move {
+                client()?.sessions_list().await.map_err(load_error)
+            }),
             device_pending: signal(None),
             rename_id: signal(None),
             rename_draft: signal(String::new()),
@@ -82,53 +123,8 @@ impl Devices {
         }
     }
 
-    fn load_devices(self) {
-        let Some(client) = auth_store().client() else {
-            self.devices_error.set(true);
-            return;
-        };
-        self.devices_loading.set(true);
-        self.devices_error.set(false);
-        spawn(async move {
-            let result = client.devices().await;
-            let _ = self.devices_loading.try_set(false);
-            match result {
-                Ok(list) => {
-                    let _ = self.devices.try_set(list);
-                }
-                Err(err) if is_anonymous(&err) => go_sign_in(),
-                Err(_) => {
-                    let _ = self.devices_error.try_set(true);
-                }
-            }
-        });
-    }
-
-    fn load_sessions(self) {
-        let Some(client) = auth_store().client() else {
-            self.sessions_error.set(true);
-            return;
-        };
-        self.sessions_loading.set(true);
-        self.sessions_error.set(false);
-        spawn(async move {
-            let result = client.sessions_list().await;
-            let _ = self.sessions_loading.try_set(false);
-            match result {
-                Ok(list) => {
-                    let _ = self.sessions.try_set(list);
-                }
-                Err(err) if is_anonymous(&err) => go_sign_in(),
-                Err(_) => {
-                    let _ = self.sessions_error.try_set(true);
-                }
-            }
-        });
-    }
-
     fn refresh_all(self) {
-        self.load_devices();
-        self.load_sessions();
+        query_client().invalidate(account_key(self.account_id));
     }
 
     fn terminate(self, id: i64, is_current: bool) {
@@ -226,7 +222,7 @@ impl Devices {
                 match result {
                     Ok(_) => {
                         let _ = self.rename_id.try_set(None);
-                        self.load_devices();
+                        query_client().invalidate(account_key(self.account_id).join("registered"));
                     }
                     Err(err) if is_anonymous(&err) => go_sign_in(),
                     Err(_) => {
@@ -497,9 +493,12 @@ fn session_row(s: Devices, session: SessionInfo) -> AnyElement {
         .into_element()
 }
 
-fn retry_line(error: Signal<bool>, on_retry: impl Fn() + Copy + 'static) -> impl IntoElement {
+fn retry_line<T: 'static>(
+    query: Query<T, LoadError>,
+    on_retry: impl Fn() + Copy + 'static,
+) -> impl IntoElement {
     when(
-        move || error.get(),
+        move || !query.is_fetching() && query.error() == Some(LoadError::Failed),
         move || {
             view()
                 .flex_col()
@@ -520,13 +519,19 @@ fn retry_line(error: Signal<bool>, on_retry: impl Fn() + Copy + 'static) -> impl
 
 fn rows(s: Devices) -> AnyElement {
     dynamic(move || {
-        let devices = s.devices.get();
-        let sessions = s.sessions.with(|list| unbound_sessions(list, &devices));
+        let devices = s.devices.data().unwrap_or_default();
+        let sessions = s
+            .sessions
+            .with(|list| list.map_or_else(Vec::new, |list| unbound_sessions(list, &devices)));
         if devices.is_empty() && sessions.is_empty() {
-            if s.devices_loading.get() || s.sessions_loading.get() {
+            if s.devices.is_pending()
+                || s.sessions.is_pending()
+                || s.devices.is_fetching()
+                || s.sessions.is_fetching()
+            {
                 return muted(t(keys::ACCOUNT_DEVICES_LOADING)).into_element();
             }
-            if s.devices_error.get() || s.sessions_error.get() {
+            if s.devices.is_error() || s.sessions.is_error() {
                 return view().into_element();
             }
             return muted(t(keys::ACCOUNT_SESSIONS_EMPTY)).into_element();
@@ -546,9 +551,8 @@ fn rows(s: Devices) -> AnyElement {
     .into_element()
 }
 
-pub(super) fn devices_section(logout: Signal<bool>) -> AnyElement {
-    let s = Devices::new(logout);
-    s.refresh_all();
+pub(super) fn devices_section(account_id: i32, logout: Signal<bool>) -> AnyElement {
+    let s = Devices::new(account_id, logout);
     view()
         .w_full()
         .flex_col()
@@ -560,8 +564,8 @@ pub(super) fn devices_section(logout: Signal<bool>) -> AnyElement {
                 .child(section_heading(t(keys::ACCOUNT_DEVICES_HEADING)))
                 .child(muted(t(keys::ACCOUNT_DEVICES_DESCRIPTION))),
         )
-        .child(retry_line(s.devices_error, move || s.refresh_all()))
-        .child(retry_line(s.sessions_error, move || s.load_sessions()))
+        .child(retry_line(s.devices, move || s.refresh_all()))
+        .child(retry_line(s.sessions, move || s.sessions.refetch()))
         .child(rows(s))
         .into_element()
 }

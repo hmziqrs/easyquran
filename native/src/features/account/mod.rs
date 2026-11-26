@@ -41,12 +41,12 @@ use crate::{
 enum AccountView {
     Loading,
     Anonymous,
-    Authenticated,
+    Authenticated(i32),
 }
 
 fn resolve_view(ready: bool, phase: &AuthPhase) -> AccountView {
-    if phase.user().is_some() {
-        return AccountView::Authenticated;
+    if let Some(user) = phase.user() {
+        return AccountView::Authenticated(user.id);
     }
     if !ready {
         return AccountView::Loading;
@@ -221,7 +221,7 @@ fn header(logout: Signal<bool>) -> impl IntoElement {
         ))
 }
 
-fn signed_in_view() -> AnyElement {
+fn signed_in_view(account_id: i32) -> AnyElement {
     let logout = signal(false);
     let passkeys = passkeys::Passkeys::new();
     view()
@@ -231,7 +231,7 @@ fn signed_in_view() -> AnyElement {
         .child(header(logout))
         .child(profile::profile_section())
         .child(profile::age_declaration())
-        .child(devices::devices_section(logout))
+        .child(devices::devices_section(account_id, logout))
         .child(
             view()
                 .w_full()
@@ -260,7 +260,7 @@ pub fn page() -> impl IntoElement {
                     .child(dynamic(move || match current.get() {
                         AccountView::Loading => loading_view(),
                         AccountView::Anonymous => anonymous_view(),
-                        AccountView::Authenticated => signed_in_view(),
+                        AccountView::Authenticated(account_id) => signed_in_view(account_id),
                     })),
             ),
     )

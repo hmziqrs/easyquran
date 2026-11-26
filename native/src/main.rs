@@ -13,8 +13,7 @@ use nsh_platform_windows as platform;
 fn main() -> impl std::process::Termination {
     env_logger::init();
     // A link on the command line (`easyquran easyquran://al-fatiha`) opens
-    // once the shell is up; the platform's own delivery (nsh-deep-links)
-    // skips the same URL once.
+    // once the shell is up, sharing the platform listener's duplicate window.
     for arg in std::env::args().skip(1) {
         if arg.starts_with(easyquran::shell::deep_link::SCHEME) {
             easyquran::shell::deep_link::from_launch(arg);
