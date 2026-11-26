@@ -19,7 +19,17 @@ nsh run --target ios            # iOS simulator
 nsh run --target android        # first adb device
 ```
 
-Quran databases are provisioned into `assets/quran/` out of band and are never committed.
+### Offline Quran
+
+From a fresh clone, run `just quran-fetch` at the repo root to provision the Arabic
+databases from R2. From `native/`, run `just quran-bundle` before `nsh run`. Set
+`EQ_QURAN_DIR` to use an already provisioned `db/quran` tree elsewhere.
+
+`just package` runs `quran-bundle` before packaging. It copies
+`quran-uthmani-annotated.sqlite` into gitignored `assets/quran/`. NSH ships it
+as an asset, and first launch installs it by source ID for offline reading.
+For direct desktop development, `EQ_QURAN_DIR=../db/quran cargo run` reads the
+provisioned databases in place.
 
 ## Provisioning: sign-in, push, analytics
 

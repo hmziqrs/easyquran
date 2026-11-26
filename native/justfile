@@ -34,7 +34,7 @@ run-android:
     nsh run --target android
 
 # Installable builds into .nsh/out: macOS .app, iOS simulator .app, Android .apk.
-package:
+package: quran-bundle
     nsh package --target macos
     nsh package --target ios-simulator
     nsh package --target android

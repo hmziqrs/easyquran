@@ -4,11 +4,12 @@
 //! `Bismillah.svelte`), filled with `currentColor` so the caller's text
 //! color tints them.
 
+use eq_core::i18n::keys;
 use nsh_base::theme;
 use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 
-// nsh_core's prelude has a `t!` of its own; the app translates with rust-i18n.
+use crate::stores::locale::t;
 
 /// The open-pages mark (64×64).
 pub const BRAND_MARK_SVG: &str = include_str!("../../assets/brand/open-pages.svg");
@@ -65,7 +66,7 @@ pub fn brand(on_accent: bool) -> View {
         .items_center()
         .gap(px(10.0))
         .accessible(true)
-        .label(t!("app.name").to_string())
+        .label(t(keys::READER_SHARE_CARD_BRAND))
         .child(
             view()
                 .size_8()

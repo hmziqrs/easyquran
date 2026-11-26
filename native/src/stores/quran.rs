@@ -20,6 +20,7 @@ use eq_core::{
     },
     routes::ReaderScope,
 };
+use futures_channel::oneshot;
 use nsh_core::prelude::*;
 
 use crate::services::files;
@@ -41,6 +42,23 @@ struct Shared {
     transport: Rc<dyn Transport>,
     api: QuranApi,
     availability: RefCell<ApiAvailability>,
+    seed_waiters: RefCell<Option<Vec<oneshot::Sender<()>>>>,
+}
+
+impl Shared {
+    async fn wait_for_seed(&self, id: &str) {
+        if id != DEFAULT_READER_SOURCE.id() {
+            return;
+        }
+        let receiver = self.seed_waiters.borrow_mut().as_mut().map(|waiters| {
+            let (sender, receiver) = oneshot::channel();
+            waiters.push(sender);
+            receiver
+        });
+        if let Some(receiver) = receiver {
+            let _ = receiver.await;
+        }
+    }
 }
 
 /// The app's Quran data store.
@@ -86,6 +104,7 @@ impl QuranStore {
                 transport,
                 api,
                 availability: RefCell::new(ApiAvailability::default()),
+                seed_waiters: RefCell::new(Some(Vec::new())),
             })),
         };
         store.seed_bundled();
@@ -142,29 +161,35 @@ impl QuranStore {
 
     /// Installs the bundled default script (`just quran-bundle`) when the
     /// device has none, then refreshes the inventory.
-    pub fn seed_bundled(&self) {
+    fn seed_bundled(&self) {
         let this = *self;
         let shared = self.shared();
         spawn(async move {
             let id = DEFAULT_READER_SOURCE.id();
             let artifact = catalogue::arabic_profile(DEFAULT_READER_SOURCE);
-            let present = shared.store.path_for(id).is_some();
-            if !present {
+            let store = shared.store.clone();
+            let present = blocking(move || store.path_for(id).is_some()).await;
+            if matches!(present, Ok(false)) {
                 let file = artifact
                     .r2_path
-                    .rsplit('/')
-                    .next()
+                    .rsplit_once('/')
+                    .map(|(_, file)| file)
                     .unwrap_or(artifact.r2_path);
                 match files::read_asset(&format!("quran/{file}")).await {
                     Ok(bytes) => {
                         let store = shared.store.clone();
-                        let seeded = blocking(move || store.seed(id, &bytes)).await;
-                        if let Ok(Err(e)) = seeded {
-                            log::warn!("quran seed {id}: {e}");
+                        match blocking(move || store.seed(id, &bytes)).await {
+                            Ok(Ok(_)) => {}
+                            Ok(Err(e)) => log::warn!("quran seed {id}: {e}"),
+                            Err(e) => log::warn!("quran seed {id}: {}", join_error(e)),
                         }
                     }
                     Err(e) => log::info!("quran seed {id}: no bundled asset ({e})"),
                 }
+            }
+            // First reads and downloads of the bundled id wait for its install attempt.
+            for waiter in shared.seed_waiters.take().into_iter().flatten() {
+                let _ = waiter.send(());
             }
             this.refresh();
         });
@@ -215,6 +240,7 @@ impl QuranStore {
 
     async fn run_download(&self, id: &str) -> Result<(), StoreError> {
         let shared = self.shared();
+        shared.wait_for_seed(id).await;
         let store = shared.store.clone();
         let owned = id.to_owned();
         let job = blocking(move || store.begin(&owned))
@@ -267,6 +293,7 @@ impl QuranStore {
         let id = id.to_owned();
         shared.sources.forget(&id);
         spawn(async move {
+            shared.wait_for_seed(&id).await;
             let store = shared.store.clone();
             let target = id.clone();
             if let Ok(Err(e)) = blocking(move || store.delete(&target)).await {
@@ -286,6 +313,7 @@ impl QuranStore {
         to: u32,
     ) -> Result<(RangeText, ServedBy), ReadError> {
         let shared = self.shared();
+        shared.wait_for_seed(source_id).await;
         let (store, sources, id) = (
             shared.store.clone(),
             shared.sources.clone(),
