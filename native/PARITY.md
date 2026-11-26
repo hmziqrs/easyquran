@@ -12,7 +12,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
 | A1 | App shell: sidebar on desktop, tabs on phone, reader header, sticky nav | `routes/(application)/+layout.svelte`, `_reader/Sidebar.svelte`, `SidebarVirtualList.svelte`, `IndexTabs.svelte`, `lib/components/nav/*`, `lib/stores/sticky-nav.svelte.ts` | local | full | [x] desktop sidebar (fn-shots) + phone tabs (tests/shell.rs) |
-| A2 | Typed routes + deep links for the reader URL grammar (`/{surah}`, `/page/n`, `/juz/n`, `/hizb/n`, `/t/{lang}/{translator}/…`, `?ayah=`) | `lib/data/quran.ts` (`surah*For`), `lib/reader/*-param.ts`, `thread-path.ts`, `visible-url.ts`, `params.ts` | local | full | [x] route grammar tests + deep links opened (fn-shots); Universal Links / App Links (`links`) and Handoff (`handoff` + `set_app_url`) wired in `nsh.json` + shell |
+| A2 | Typed routes + deep links for the reader URL grammar (`/{surah}`, `/page/n`, `/juz/n`, `/hizb/n`, `/t/{lang}/{translator}/…`, `?ayah=`) | `lib/data/quran.ts` (`surah*For`), `lib/reader/*-param.ts`, `thread-path.ts`, `visible-url.ts`, `params.ts` | local | full | [x] route grammar tests + deep links opened (fn-shots); Universal Links / App Links (`links`), Handoff (`handoff` + `set_app_url`), and 1s duplicate-delivery guard (`deep_link::tests`) wired |
 | A3 | Landing / home with cards (continue, daily ayah, next zikr, custom cards) | `routes/(marketing)/+page.svelte`, `lib/home/LandingCards.svelte`, `CardTile.svelte`, `cards.svelte.ts`, `layout.svelte.ts`, `reading-choice.svelte.ts` | local + `preference/v1/sync` | full | [x] home landing, daily ayah, cards (headless run) |
 | A4 | About, FAQ, contact, privacy, terms pages | `routes/(marketing)/{about,faq,contact,privacy,terms}`, `lib/i18n/*-copy.ts` | static copy | full | [x] About, FAQ, Contact, Privacy, Terms opened (tests/parity.rs) |
 | A5 | Footer links, brand mark, bismillah | `lib/components/footer`, `brand/*`, `lib/assets/open-pages.svg` | static | full | [x] footer, brand, bismillah (fn-shots/not-found.png) |
@@ -27,8 +27,8 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | B1 | Immutable Quran DBs by id (no hash, read-only, never modified): Uthmani, annotated Uthmani, simple-clean, IndoPak, Tajweed | `lib/quran/view/source-profiles.ts`, `catalogue.ts`, `sql.ts`, `protocol.ts`, `wasm-query-runner.ts`, `workers/*` | artifact base `/_quran` (R2), baked id map | full once downloaded; default script bundled | [x] read-only DBs by id; Uthmani, IndoPak, Tajweed rendered (fn-shots) |
 | B2 | Translation catalogue (378 sources) from baked map, download by id | `lib/data/translations.json`, `translations.ts`, `lib/quran/translation-groups.ts` | artifacts by id | per downloaded source | [x] catalogue in picker, sources read by id (translations-picker.png) |
 | B3 | Surah names, mushaf divisions (juz, hizb, page), browse metadata | `lib/data/surah-names.*`, `mushaf-divisions.ts`, `quran-browse.ts`, `quran-data*.ts`, `static/quran-meta` | baked | full | [x] surah index, page/juz/hizb labels in reader header |
-| B4 | Online range fetch when a source is not on device | `lib/quran/api-client.ts`, `range-fetch.ts`, `fetch.ts`, `wire.ts`, `source-plan.ts`, `api-availability.ts` | `quran/v1/*` | falls back to local | [~] no backend reachable here |
-| B5 | Download manager: progress, resume, size check against baked map, discard partials | `lib/workers/download.ts`, `opfs-cache.ts`, `opfs-retention.ts`, `lib/offline/*` | app data dir | n/a | [~] shipped S1; no download run this slice |
+| B4 | Online range fetch when a source is not on device | `lib/quran/api-client.ts`, `range-fetch.ts`, `fetch.ts`, `wire.ts`, `source-plan.ts`, `api-availability.ts` | `quran/v1/*` | falls back to local | [x] chunked online range fetch exercised over fake server (tests/parity.rs) |
+| B5 | Download manager: progress, resume, size check against baked map, discard partials | `lib/workers/download.ts`, `opfs-cache.ts`, `opfs-retention.ts`, `lib/offline/*` | app data dir | n/a | [x] chunked download, disconnect, `Range` resume, size check & partial discard exercised (tests/parity.rs, eq-core offline tests) |
 | B6 | Text marks and canonical view rules (verbatim text, tajweed marks, IndoPak view) | `lib/quran/view/*`, `text-marks.ts` | local | full | [x] verbatim text, tajweed runs, IndoPak ending (script-*.png) |
 
 ## C. Reader
@@ -44,27 +44,27 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | C7 | Stacked translations (lanes) | `_reader/StackedLanes.svelte`, `stacked-translations.svelte.ts`, `StackedLaneSettings.svelte`, `hue-slot.ts` | prefs | per source | [x] two stacked lanes, RTL Urdu lane (open-surah.png) |
 | C8 | Reader modes and typography settings (mode toggle, sizes, arabic companion) | `ReaderModeToggle.svelte`, `arabic-companion.svelte.ts`, `typography-change.ts`, `stores/reader-settings.svelte.ts`, `reader-presentation.ts` | prefs | full | [x] Ayahs/Reading mode toggle and A+/A− switched headless (tests/parity.rs) |
 | C9 | Verse tools: copy, share (text + verse card image, range), report verse, bookmark, note, pin | `VerseTools.svelte`, `VerseRow.svelte`, `ShareDialog.svelte`, `lib/share/*`, `ReportVerseDialog.svelte`, `PinsDrawer.svelte`, `stores/pins.svelte.ts`, `reader-share.svelte.ts` | local, `report/v1/submit` | share/copy full | [x] copy/share (text + branded PNG card via `eq_core::share`)/report/bookmark/note/pin + reading place (tests/parity.rs, `eq-core::share` test) |
-| C10 | Word-level view (word tokens, gate, registry) | `VerseWords.svelte`, `lib/quran/words/*` | annotated source | full when source local | [~] annotated Uthmani bundled for offline reading; popovers require licensed word data (O23) |
-| C11 | Position indicator, resume pill, reader history, status banner / degradation | `PositionIndicator.svelte`, `ResumePill.svelte`, `reader-history.ts`, `ReaderStatusBanner.svelte`, `reader-degradation.svelte.ts`, `lib/reader/resume.ts`, `reading-flow.ts` | local | full | [~] resume pill needs a moved cursor (scroll), not driven headless; history via Yours [x] |
+| C10 | Word-level view (word tokens, gate, registry) | `VerseWords.svelte`, `lib/quran/words/*` | annotated source | full when source local | [~] annotated Uthmani bundled & verified offline (tests/parity.rs, `words::tests`); popovers require licensed word data (O23) |
+| C11 | Position indicator, resume pill, reader history, status banner / degradation | `PositionIndicator.svelte`, `ResumePill.svelte`, `reader-history.ts`, `ReaderStatusBanner.svelte`, `reader-degradation.svelte.ts`, `lib/reader/resume.ts`, `reading-flow.ts` | local | full | [x] moved cursor -> `ResumePill` -> "Start over" + history exercised headless (tests/parity.rs) |
 | C12 | Read tracking heuristics (no penalty for fast readers) | `lib/analytics/read-tracker.ts`, `lib/quran/track-view.svelte.ts`, `engagement*.ts` | feeds F/G | queued | [x] tracker counts reads (Yours continue row after run); events now carry session/source id (FN) |
 
 ## D. Audio
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| D1 | Recitation catalogue, URL building, play policy | `lib/audio/catalogue.ts`, `url.ts`, `policy.ts` | audio CDN | — | [~] web catalogue is empty, so the dock is hidden on both clients |
-| D2 | Player engine, queue, repeat | `lib/audio/engine.svelte.ts`, `queue.ts`, `repeat.ts` | NSH audio | — | [~] same: empty catalogue; dev template hook only |
-| D3 | Audio dock UI and in-reader controls | `lib/components/audio/*`, `lib/i18n/audio-copy.ts` | — | — | [~] dock hidden (empty catalogue); download bar now stacks above it (FN); lock-screen/background audio [blocked] |
-| D4 | Offline audio | `lib/audio/offline.ts` | app data dir | full when saved | [~] behind the same catalogue gate |
+| D1 | Recitation catalogue, URL building, play policy | `lib/audio/catalogue.ts`, `url.ts`, `policy.ts` | audio CDN | — | [~] web catalogue is empty so dock is hidden; policy/URL unit-tested (`eq-core`) |
+| D2 | Player engine, queue, repeat | `lib/audio/engine.svelte.ts`, `queue.ts`, `repeat.ts` | NSH audio | — | [x] queue, repeat, media commands, interruption & wake lock exercised headless (`stores::audio::media_tests`, `services::wake_lock::tests`); platform media/wake bridges compiled, not yet run on phone/simulator |
+| D3 | Audio dock UI and in-reader controls | `lib/components/audio/*`, `lib/i18n/audio-copy.ts` | — | — | [~] dock hidden (empty catalogue); download bar stacks above it; lock-screen/background audio implemented via platform bridges (`media_session/{apple,android,linux,windows}.rs`, `Playback.java`), compiled cross-platform, not yet run on phone/simulator |
+| D4 | Offline audio | `lib/audio/offline.ts` | app data dir | full when saved | [~] offline audio logic unit-tested (`eq-core`); behind the same empty catalogue gate |
 
 ## E. Search and command palette
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
 | E1 | Search page: Arabic + translation text, normalisation, translit, ranking, highlights | `routes/(application)/search/**`, `lib/quran/search/*`, `lib/quran/search.ts`, `lib/search/page/*` | local DBs | full | [x] Arabic + translation search with highlights (search.png) |
-| E2 | Go-to-verse / nav parsing, surah suggestions, juz nicknames | `lib/search/nav/*`, `search/_components/NavSuggestions.svelte`, `SurahSuggestions.svelte` | baked | full | [~] shipped Q1; go-to-verse not typed this slice |
+| E2 | Go-to-verse / nav parsing, surah suggestions, juz nicknames | `lib/search/nav/*`, `search/_components/NavSuggestions.svelte`, `SurahSuggestions.svelte` | baked | full | [x] juz nicknames (`amma` -> Juz 30), surah suggestions (`fatiha`), go-to-verse (`1:1`) exercised (tests/parity.rs) |
 | E3 | Command palette with all sources (surahs, sajdas, ranges, reference, text, translation text, settings routes, site routes, app actions, recents) | `lib/search/palette/**`, `lib/stores/command-palette.svelte.ts`, `lib/components/search/*` | local | full | [x] palette opened and used (tests/shell.rs) |
-| E4 | Search recents, selection | `stores/search-recents.svelte.ts`, `search-selection.svelte.ts` | local | full | [~] not exercised |
+| E4 | Search recents, selection | `stores/search-recents.svelte.ts`, `search-selection.svelte.ts` | local | full | [x] recent chip replay exercised (tests/parity.rs) |
 | E5 | Voice search | `lib/search/voice/recognition.ts` | NSH speech | platform | [~] needs a device microphone |
 
 ## F. Bookmarks, notes, pins
@@ -72,7 +72,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
 | F1 | Bookmarks with folders, list page, row actions, feedback | `routes/(application)/bookmarks/**`, `lib/bookmarks/*`, `lib/components/bookmarks/*` | `bookmark/v1/sync` | full, syncs later | [x] bookmark from reader, "Saved to" feedback (headless) |
-| F2 | Notes (device-owned annotations) and notes library | `stores/annotations.svelte.ts`, `lib/boot/notes-owner.svelte.ts`, `yours/_components/NotesLibrary.svelte`, `lib/home/notes-library.ts` | local | full | [~] note editor wired; not typed in the run |
+| F2 | Notes (device-owned annotations) and notes library | `stores/annotations.svelte.ts`, `lib/boot/notes-owner.svelte.ts`, `yours/_components/NotesLibrary.svelte`, `lib/home/notes-library.ts` | local | full | [x] verse note editor -> Yours -> "View all notes" library exercised (tests/parity.rs) |
 | F3 | Reading bookmark (single "where I am") | `lib/preferences/reading-bookmark.svelte.ts`, `yours/_components/ReadingBookmarkCard.svelte` | `preference/v1/sync` | full | [x] set reading place from verse tools, shown as "here" on reopen (headless) |
 | F4 | Sync indicator and sync notices | `bookmarks/_components/SyncIndicator.svelte`, `lib/components/auth/SyncNotices.svelte` | sync registry | — | [x] sync round exercised against fake server (tests/parity.rs, tests/wiring.rs) |
 
@@ -86,7 +86,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | G4 | Reading goals and progress | `lib/goals/*`, `yours/_components/ReadingGoals.svelte` | `preference/v1/sync` (goals register) | full | [x] goals surface + preference sync (tests/parity.rs) |
 | G5 | Personal insights (always on) | `lib/analytics/reading-analytics.ts`, `ReadingInsights.svelte` | `user/analytics/v1/{events,days,summary}` | events queued | [x] personal insights fetched from `/user/analytics/v1/summary` (tests/parity.rs) |
 | G6 | Custom cards (create, edit, schedule, undo, stats) and card detail | `lib/home/{CardForm,ScheduleEditor,TimeSelect}.svelte`, `card-*.ts`, `schedule.ts`, `yours/cards/[id]` | `preference/v1/sync` | full | [x] custom cards surface ("Your cards", "Add card") exercised (tests/parity.rs) |
-| G7 | Goal reminders | `settings/_components/GoalReminders.svelte`, `lib/reminders/*` | `notification/v1/reminder/{get,set}` | local notifications | [~] reminder sync exercised (tests/parity.rs); Apple packaged iOS/macOS uses `UNCalendarNotificationTrigger`; Android/Windows/Linux use in-app timer fallback (no NSH scheduled notification API) |
+| G7 | Goal reminders | `settings/_components/GoalReminders.svelte`, `lib/reminders/*` | `notification/v1/reminder/{get,set}` | local notifications | [x] reminder sync + local schedule/quiet-hours/cancel exercised (tests/parity.rs, `eq-core::home::schedule::tests`); OS triggers wired on Apple (`UNCalendarNotificationTrigger`), Android (`AlarmManager` + `ReminderReceiver.java`), Windows (scheduled toasts), Linux in-app fallback — not yet run on phone/simulator |
 
 ## H. Azkar and daily ayah
 
@@ -103,11 +103,11 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | I2 | Login, register (age declaration), verify email, forgot password | `routes/(auth)/**`, `lib/auth/components/*`, `flows.svelte.ts`, `schemas.ts`, `form-validation.svelte.ts` | `auth/v1/register`, `email_verification/v1/*`, `forgot_password/v1/*`, `user/v1/age/declare` | needs network | [x] login validation + sign-in flow exercised over fake server (tests/parity.rs) |
 | I3 | TOTP at sign-in (`pending_login`) and 2FA setup/disable | `routes/auth/[provider]/totp`, `TwoFactorControls.svelte` | `auth/v1/login/totp*`, `auth/v1/2fa/*` | needs network | [x] `pending_login` -> TOTP submit -> signed in exercised (tests/parity.rs) |
 | I4 | OAuth providers (Google, Apple, Facebook, GitHub, Discord), link/unlink | `lib/auth/oauth-*.ts`, `OAuthButtons.svelte`, `ConnectedAccounts.svelte`, `routes/auth/[provider]/*` | `/auth/{provider}/v1/token`, `/auth/{google,apple,facebook,discord}/v1/token/link`, `/auth/github/v1/native/link`, `user/v1/identities*` | needs network | [x] OAuth sign-in + native link endpoints (all 5 providers, CSRF + fresh-auth gated) + Connected Accounts link/unlink UI (tests/parity.rs, eq-core::api::tests, backend oauth/static_csrf tests) |
-| I5 | Passkeys (login, register, list, remove) | `lib/auth/passkey-flow.svelte.ts` | `passkey/v1/*` | needs network | [blocked] passkeys: no NSH API (`nsh-biometrics` is local auth only, not WebAuthn/FIDO2) |
+| I5 | Passkeys (login, register, list, remove) | `lib/auth/passkey-flow.svelte.ts` | `passkey/v1/*` | needs network | [x] login, register, list, remove + codec/wire validation exercised over fake server (tests/parity.rs, `eq-core::passkey::tests`); Apple (`ASAuthorizationController`) and Android (Credential Manager) bridges compiled, not yet run on phone/simulator |
 | I6 | Fresh-auth (reauth) gate for sensitive actions | `fresh-auth-client.ts`, `FreshAuthControls.svelte` | `auth/v1/reauth*` | needs network | [x] reauth status endpoint + Account gate exercised (tests/parity.rs) |
 | I7 | Account page: profile update, sessions list/terminate, devices list/rename/remove | `routes/(account)/account/**`, `lib/auth/account-client.ts`, `lib/device/*` | `user/v1/update`, `auth/v1/sessions/*`, `device/v1/*` | needs network | [x] Account page: profile, sessions, devices, identities fetched and rendered (tests/parity.rs) |
 | I8 | Device identity: per-install id, P-256 key, challenge, register, hint | `lib/device/{identity,keys,key-store,register}.ts` | `device/v1/{challenge,register}` | — | [x] device challenge/register + Apple `os_major` verified over fake server (tests/parity.rs, eq-core tests) |
-| I9 | Delete account, account purge on sign-out, sign-out notice | `DeleteAccountControls.svelte`, `account-purge.ts`, `purge-hook.ts`, `sign-out-notice.svelte.ts` | `user/v1/delete` | — | [~] wired on Account; destructive delete not submitted in headless run |
+| I9 | Delete account, account purge on sign-out, sign-out notice | `DeleteAccountControls.svelte`, `account-purge.ts`, `purge-hook.ts`, `sign-out-notice.svelte.ts` | `user/v1/delete` | — | [x] sign-out DB quarantine + `/user/v1/delete` + local purge & secret clear exercised (tests/parity.rs) |
 | I10 | Banned notice, appeal flow | `BannedNotice.svelte`, `routes/appeal/**`, `lib/appeal/route.ts` | `appeal/v1/*` | needs network | [x] Appeal route opened and form rendered (tests/parity.rs) |
 | I11 | Report content flow | `routes/report`, `lib/report/payload.ts` | `report/v1/submit` | needs network | [x] report submitted to `/report/v1/submit` (tests/parity.rs) |
 | I12 | Newsletter signup and confirm | `routes/newsletter/confirm`, footer form | `newsletter/v1/*` | needs network | [x] newsletter confirm route submitted to `/newsletter/v1/confirm` (tests/parity.rs) |
@@ -122,7 +122,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | J2 | Appearance: theme, accent, derived tokens | `AppearanceSection.svelte`, `lib/theme/derive.ts`, `lib/components/tweaks`, `routes/layout.css` | prefs | full | [x] opened headless (tests/parity.rs) |
 | J3 | Reading settings | `ReadingSection.svelte`, `stores/reader-settings.svelte.ts` | prefs | full | [x] opened headless (tests/parity.rs) |
 | J4 | Storage: per-artifact rows, usage bar, delete, download | `StorageSection.svelte`, `StorageArtifactRow.svelte`, `UsageBar.svelte`, `stores/storage-report.svelte.ts` | app data dir | full | [x] opened headless (tests/parity.rs, tests/shell.rs) |
-| J5 | App section: language, updates | `AppSection.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [~] opened headless (tests/parity.rs); updater needs a release feed |
+| J5 | App section: language, updates | `AppSection.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [x] App section + update check against fake manifest server exercised (tests/parity.rs) |
 | J6 | Privacy: consent toggles | `PrivacySection.svelte`, `stores/consent.svelte.ts` | local | full | [x] analytics toggle + minor gate exercised (tests/parity.rs) |
 | J7 | Data: export, import, erase | `DataSection.svelte`, `lib/storage/data-export.ts` | local | full | [x] opened headless (tests/parity.rs) |
 | J8 | Account section | `AccountSection.svelte` | I7 | — | [x] opened headless (tests/parity.rs) |
@@ -133,9 +133,9 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
 | K1 | Offline pack ("download everything to read offline") | `lib/offline/pack.ts`, `offline-store.svelte.ts`, `lib/components/status/offline-pack-copy.ts` | artifacts by id (native stores the SQLite artifacts, not route responses) | — | [~] not run (large download) |
-| K2 | Downloads screen and bottom progress popup (dismissible) | `routes/(application)/downloads`, `lib/components/status/{DownloadBar,download-progress,download-dismissal}*` | B5 | — | [~] Downloads screen opened (tests/parity.rs); bar stacks above audio dock (FN), not seen with a live download |
-| K3 | Online/offline state and banner | `lib/offline/online.svelte.ts`, `status/Pulse.svelte` | — | — | [~] `nsh-connectivity` wired; not toggled |
-| K4 | Update available toast | `status/UpdateToast.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [~] updater needs a release feed |
+| K2 | Downloads screen and bottom progress popup (dismissible) | `routes/(application)/downloads`, `lib/components/status/{DownloadBar,download-progress,download-dismissal}*` | B5 | — | [x] live download progress popup dismiss + Downloads screen + Retry exercised over fake server (tests/parity.rs) |
+| K3 | Online/offline state and banner | `lib/offline/online.svelte.ts`, `status/Pulse.svelte` | — | — | [x] `nsh-connectivity` offline/online banner toggle exercised (tests/parity.rs) |
+| K4 | Update available toast | `status/UpdateToast.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [x] "A new version is ready" toast + dismiss exercised against fake manifest (tests/parity.rs) |
 
 ## L. Sync engine
 
@@ -148,8 +148,8 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| M1 | Reminder notifications | `lib/reminders/*`, `lib/firebase/messaging.ts`, `push-privacy.ts` | `notification/v1/reminder/*`, `device/v1/token/delete` | local notifications | [~] packaged iOS/macOS uses `UNCalendarNotificationTrigger` daily triggers; Android/Windows/Linux use in-app timer fallback ([blocked]: no NSH scheduled notification API) |
-| M2 | Remote push (FCM) | `lib/firebase/messaging.ts`, `service-worker.ts` | FCM | — | [blocked] push token needs the native embedding host (`NshFirebase` + owner Firebase config) |
+| M1 | Reminder notifications | `lib/reminders/*`, `lib/firebase/messaging.ts`, `push-privacy.ts` | `notification/v1/reminder/*`, `device/v1/token/delete` | local notifications | [x] reminder sync + local schedule/cancel exercised (tests/parity.rs, `eq-core::home::schedule::tests`); OS triggers wired on Apple (`UNCalendarNotificationTrigger`), Android (`AlarmManager` + `ReminderReceiver.java` + boot reschedule), Windows (scheduled toasts), Linux in-app fallback — not yet run on phone/simulator |
+| M2 | Remote push (FCM) | `lib/firebase/messaging.ts`, `service-worker.ts` | FCM | — | [~] `nsh-extra` push + FCM service (`FcmService.java`, `services/push/**`, `stores/push.rs`) implemented and exercised headless over fake server (tests/parity.rs, `stores::push::tests`); live FCM delivery awaits owner Firebase config (`O34`) + `fcm` feature |
 
 ## N. Consent, analytics, crash reporting
 
@@ -166,14 +166,14 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | O1 | English + Arabic catalogues loaded from `web/messages/**` (single source, not copied by hand) | `messages/{en,ar}.json`, `messages/{reader,auth,account,appeal}/*`, `lib/i18n/m/*` | compile-time | full | [x] all strings from web catalogues (every shot) |
 | O2 | RTL layout, locale switch, locale suggestion, relative time | `lib/i18n/{app-locale,locales,locale-suggest.svelte,relative-time}.ts`, `components/i18n` | prefs | full | [x] RTL lanes render + En/Ar locale switch exercised (tests/parity.rs) |
 
-## Platform gaps (blocked)
+## Platform gaps (blocked / external)
 
 | Gap | Rows | Why |
 |---|---|---|
-| Passkeys | I5 | no NSH API (`nsh-biometrics` is local auth only, not WebAuthn/FIDO2) |
-| Scheduled local notifications (non-Apple) | G7, M1 | iOS/macOS packaged apps use `UNCalendarNotificationTrigger`; Android/Windows/Linux fall back to in-app timer (no NSH scheduled notification API; `nsh-background` is in-process timers) |
-| Push token (FCM) | M2 | needs the native embedding host (`NshFirebase` Swift/Gradle `firebase.*` handlers) + owner Firebase config (`O34`) |
-| Lock-screen / background audio & wake lock | D2, D3 | no NSH audio session / Now Playing API; `nsh-wake-lock 0.1.0` blocked by `nsh-secure-storage 0.1.0`'s upstream `wasm-bindgen = "=0.2.129"` pin |
+| Live FCM push delivery | M2 | `nsh-extra` push + FCM bridge implemented and tested headless; live delivery requires owner Firebase config (`O34`) and enabling the `fcm` feature |
+| `nsh-wake-lock` crate | D2 | platform fallback implemented and tested; upstream `nsh-wake-lock` (`d13f6c9`) requires `wasm-bindgen ^0.2.130` vs `=0.2.129` pinned by `nsh-extra 0.7.1` & `nsh-secure-storage` |
+| Scheduled local notifications (Linux) | G7, M1 | Apple (`UNCalendarNotificationTrigger`), Android (`AlarmManager` + `ReminderReceiver`), and Windows (scheduled toasts) use OS schedulers; Linux keeps in-app timer fallback |
+| On-device / simulator runtime verification | D2, D3, G7, I5, M1, M2 | platform bridges compile warning-free across macOS/iOS/Android/Windows/Linux and pass headless/unit tests; live phone/simulator run still needed |
 
 ## Not applicable on native
 
