@@ -24,37 +24,34 @@ use crate::{
     },
 };
 
-/// Copy the web writes as English literals in `auth-copy.ts` and the auth
-/// pages (no catalogue key exists, so both locales show it, as on web).
-// i18n: none (web literals in lib/auth/auth-copy.ts and routes/(auth)/**)
+/// The auth copy the web's `auth-copy.ts` and `flows.svelte.ts` name, as
+/// keys of the shared catalogue (`web/messages/auth`).
 pub mod copy {
-    pub const CREDENTIAL_FAILURE: &str = "Email or password is incorrect.";
-    pub const RESET_CODE_SENT: &str =
-        "If an account exists for that email, a reset code is on its way.";
-    pub const ALREADY_SIGNED_IN_RESET: &str =
-        "You're already signed in. Sign out first to reset your password.";
-    pub const ACCOUNT_EXISTS_RESEND: &str =
-        "If that account exists and is unverified, a new verification code has been sent.";
-    pub const VERIFY_EMAIL_NEXT: &str =
-        "Verify your email to continue. Check your inbox for the code we just sent.";
-    pub const TWO_FA_NEXT: &str =
-        "Enter the 6-digit code from your authenticator app to finish signing in.";
-    pub const GENERIC_TRY_AGAIN: &str = "Something went wrong. Please try again.";
-    pub const NETWORK_ERROR: &str = "Network error. Check your connection and try again.";
-    pub const RATE_LIMIT: &str = "Too many attempts. Please wait a moment and try again.";
-    pub const SIGN_IN_EXPIRED: &str = "Your sign-in session expired. Please start again.";
-    pub const INVALID_TOTP: &str = "Invalid authentication code.";
-    pub const SESSION_EXPIRED: &str = "Your session expired. Please log in again.";
-    pub const RESET_EXPIRED: &str = "Your reset session expired. Please start again.";
-    pub const CONFIRM_MISMATCH_SERVER: &str = "Password and confirm password do not match";
+    use eq_core::i18n::{Key, keys};
+
+    pub const CREDENTIAL_FAILURE: Key = keys::AUTH_CREDENTIAL_FAILURE;
+    pub const RESET_CODE_SENT: Key = keys::AUTH_RESET_CODE_SENT;
+    pub const ALREADY_SIGNED_IN_RESET: Key = keys::AUTH_ALREADY_SIGNED_IN_RESET;
+    pub const ACCOUNT_EXISTS_RESEND: Key = keys::AUTH_ACCOUNT_EXISTS_RESEND;
+    pub const VERIFY_EMAIL_NEXT: Key = keys::AUTH_VERIFY_EMAIL_NEXT;
+    pub const TWO_FA_NEXT: Key = keys::AUTH_TOTP_SUBHEADING;
+    pub const GENERIC_TRY_AGAIN: Key = keys::AUTH_GENERIC_TRY_AGAIN;
+    pub const NETWORK_ERROR: Key = keys::AUTH_NETWORK_ERROR;
+    pub const RATE_LIMIT: Key = keys::AUTH_RATE_LIMIT;
+    pub const RATE_LIMIT_SECONDS: Key = keys::AUTH_RATE_LIMIT_SECONDS;
+    pub const SIGN_IN_EXPIRED: Key = keys::AUTH_SIGN_IN_EXPIRED;
+    pub const INVALID_TOTP: Key = keys::AUTH_INVALID_TOTP;
+    pub const SESSION_EXPIRED: Key = keys::AUTH_SESSION_EXPIRED;
+    pub const RESET_EXPIRED: Key = keys::AUTH_RESET_EXPIRED;
+    pub const CONFIRM_MISMATCH_SERVER: Key = keys::AUTH_CONFIRM_MISMATCH_SERVER;
 }
 
-/// A message on screen: a catalogue key (follows the locale), a web
-/// literal, or text the server sent for a field.
+/// A message on screen: a catalogue key (follows the locale), the same
+/// with `{param}`s, or text the server sent for a field.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
     Key(Key),
-    Lit(&'static str),
+    KeyArgs(Key, Vec<(&'static str, String)>),
     Text(String),
 }
 
@@ -63,7 +60,13 @@ impl Msg {
     pub fn show(&self) -> SharedString {
         match self {
             Msg::Key(key) => SharedString::from(i18n::tr(locale(), *key)),
-            Msg::Lit(text) => SharedString::from(*text),
+            Msg::KeyArgs(key, args) => {
+                let args: Vec<(&str, i18n::Arg<'_>)> = args
+                    .iter()
+                    .map(|(name, value)| (*name, value.as_str().into()))
+                    .collect();
+                SharedString::from(i18n::tr_args(locale(), *key, &args))
+            }
             Msg::Text(text) => SharedString::from(text.clone()),
         }
     }
@@ -81,21 +84,22 @@ pub fn failure(error: &ApiError, fields: &[&str]) -> Failure {
     match error.classify(fields) {
         ErrorKind::Banned(notice) => Failure::Banned(notice),
         ErrorKind::Field(map) => Failure::Fields(map),
-        ErrorKind::Transport => Failure::Message(Msg::Lit(copy::NETWORK_ERROR)),
+        ErrorKind::Transport => Failure::Message(Msg::Key(copy::NETWORK_ERROR)),
         ErrorKind::RateLimited {
             retry_after: Some(secs),
-        } if secs > 0 => Failure::Message(Msg::Text(format!(
-            "Too many attempts. Please try again in {secs}s."
-        ))),
-        ErrorKind::RateLimited { .. } => Failure::Message(Msg::Lit(copy::RATE_LIMIT)),
-        ErrorKind::Server => Failure::Message(Msg::Lit(copy::GENERIC_TRY_AGAIN)),
-        ErrorKind::VerifiedOnly => Failure::Message(Msg::Lit(copy::VERIFY_EMAIL_NEXT)),
-        ErrorKind::Credential => Failure::Message(Msg::Lit(copy::CREDENTIAL_FAILURE)),
+        } if secs > 0 => Failure::Message(Msg::KeyArgs(
+            copy::RATE_LIMIT_SECONDS,
+            vec![("seconds", secs.to_string())],
+        )),
+        ErrorKind::RateLimited { .. } => Failure::Message(Msg::Key(copy::RATE_LIMIT)),
+        ErrorKind::Server => Failure::Message(Msg::Key(copy::GENERIC_TRY_AGAIN)),
+        ErrorKind::VerifiedOnly => Failure::Message(Msg::Key(copy::VERIFY_EMAIL_NEXT)),
+        ErrorKind::Credential => Failure::Message(Msg::Key(copy::CREDENTIAL_FAILURE)),
         ErrorKind::Other => Failure::Message(
             error
                 .http()
                 .and_then(|e| e.message.clone())
-                .map_or(Msg::Lit(copy::GENERIC_TRY_AGAIN), Msg::Text),
+                .map_or(Msg::Key(copy::GENERIC_TRY_AGAIN), Msg::Text),
         ),
     }
 }
@@ -149,7 +153,7 @@ impl FormState {
         match failure {
             Failure::Fields(map) => self.server.set(map),
             Failure::Message(msg) => self.error.set(Some(msg)),
-            Failure::Banned(_) => self.error.set(Some(Msg::Lit(copy::GENERIC_TRY_AGAIN))),
+            Failure::Banned(_) => self.error.set(Some(Msg::Key(copy::GENERIC_TRY_AGAIN))),
         }
     }
 

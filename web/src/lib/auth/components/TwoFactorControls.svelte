@@ -1,4 +1,25 @@
 <script lang="ts">
+  import {
+    auth_field_authentication_code,
+    auth_two_fa_backup_warning,
+    auth_two_fa_confirm_enable,
+    auth_two_fa_disable,
+    auth_two_fa_disable_hint,
+    auth_two_fa_disabling,
+    auth_two_fa_off_body,
+    auth_two_fa_off_heading,
+    auth_two_fa_on_body,
+    auth_two_fa_on_heading,
+    auth_two_fa_secret_label,
+    auth_two_fa_set_up,
+    auth_two_fa_setup_body,
+    auth_two_fa_setup_heading,
+    auth_two_fa_show_backup,
+    auth_two_fa_starting,
+    auth_two_fa_verify_body,
+    auth_two_fa_verify_heading,
+    auth_two_fa_verifying,
+  } from "#lib/i18n/m/auth.js";
   import { createForm, revalidateLogic } from "@tanstack/svelte-form";
   import { Button } from "#lib/components/ui/button/index.js";
   import AuthField from "#lib/auth/components/AuthField.svelte";
@@ -10,7 +31,7 @@
   } from "#lib/auth/form-validation.svelte.js";
   import { twoFactorDisableSchema, twoFactorVerifySchema } from "#lib/auth/schemas.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
-  import { VERIFY_EMAIL_NEXT } from "#lib/auth/auth-copy.js";
+  import { verifyEmailNext } from "#lib/auth/auth-copy.js";
 
   const flow = createTwoFactorFlow();
 
@@ -54,17 +75,17 @@
 </script>
 
 {#if !verified}
-  <p class="text-sm text-foreground-secondary">{VERIFY_EMAIL_NEXT}</p>
+  <p class="text-sm text-foreground-secondary">{verifyEmailNext()}</p>
 {:else if showVerifyPanel && flow.setupData}
   <section class="flex flex-col gap-4 rounded-xl border border-border-strong bg-background-subtle p-5">
     <div class="flex flex-col gap-1">
-      <h3 class="text-base font-medium">Enter your authenticator code</h3>
+      <h3 class="text-base font-medium">{auth_two_fa_verify_heading()}</h3>
       <p class="text-sm text-foreground-secondary">
-        Add this secret to your authenticator app, then enter the 6-digit code it generates.
+        {auth_two_fa_verify_body()}
       </p>
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-xs font-medium text-muted">Secret (keep private)</span>
+      <span class="text-xs font-medium text-muted">{auth_two_fa_secret_label()}</span>
       <code class="break-all rounded-md bg-surface px-3 py-2 font-mono text-sm">{flow.setupData.secret}</code>
     </div>
     {#if flow.setupData.backupCodes.length > 0}
@@ -73,10 +94,10 @@
              hashes of these codes, so they can never be re-displayed after this
              dialog — a user who never expands the group must still see that. -->
         <p class="text-xs font-medium text-muted">
-          Save these somewhere safe — each code works once and they cannot be shown again.
+          {auth_two_fa_backup_warning()}
         </p>
         <details class="flex flex-col gap-1.5">
-          <summary class="cursor-pointer text-sm font-medium text-foreground-secondary">Show backup codes</summary>
+          <summary class="cursor-pointer text-sm font-medium text-foreground-secondary">{auth_two_fa_show_backup()}</summary>
           <ul class="grid grid-cols-2 gap-1 font-mono text-sm">
             {#each flow.setupData.backupCodes as code (code)}
               <li>{code}</li>
@@ -98,7 +119,7 @@
           <AuthField
             id="twofa-code"
             name={field.name}
-            label="Authentication code"
+            label={auth_field_authentication_code()}
             inputmode="numeric"
             autocomplete="one-time-code"
             maxlength={6}
@@ -116,29 +137,29 @@
         <span role="alert" class="text-xs text-destructive">{flow.genericError}</span>
       {/if}
       <Button type="submit" variant="accent" disabled={flow.pending}>
-        {flow.pending ? "Verifying…" : "Confirm and enable"}
+        {flow.pending ? auth_two_fa_verifying() : auth_two_fa_confirm_enable()}
       </Button>
     </form>
   </section>
 {:else if showSetupCta}
   <section class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
-      <h3 class="text-base font-medium">Two-factor authentication</h3>
-      <p class="text-sm text-foreground-secondary">Add a second step at sign-in using an authenticator app.</p>
+      <h3 class="text-base font-medium">{auth_two_fa_setup_heading()}</h3>
+      <p class="text-sm text-foreground-secondary">{auth_two_fa_setup_body()}</p>
     </div>
     {#if flow.genericError}
       <p role="alert" class="text-sm text-destructive">{flow.genericError}</p>
     {/if}
     <Button variant="accent" class="self-start" disabled={flow.pending} onclick={() => flow.setup()}>
-      {flow.pending ? "Starting…" : "Set up 2FA"}
+      {flow.pending ? auth_two_fa_starting() : auth_two_fa_set_up()}
     </Button>
   </section>
 {:else if showEnabledPanel}
   <section class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
-      <h3 class="text-base font-medium">Two-factor authentication is on</h3>
+      <h3 class="text-base font-medium">{auth_two_fa_on_heading()}</h3>
       <p class="text-sm text-foreground-secondary">
-        Confirm your identity in Security confirmation first. If you used your authenticator there, wait for its next code before entering it here to disable two-factor authentication.
+        {auth_two_fa_on_body()}
       </p>
     </div>
     <form
@@ -154,10 +175,10 @@
           <AuthField
             id="twofa-disable-code"
             name={field.name}
-            label="Authentication code"
+            label={auth_field_authentication_code()}
             autocomplete="one-time-code"
             maxlength={64}
-            hint="Your 6-digit code or a backup code."
+            hint={auth_two_fa_disable_hint()}
             value={field.state.value}
             error={fieldError(field.state.meta.errors) ?? disableErrors.current.code ?? null}
             oninput={(next) => {
@@ -172,21 +193,21 @@
         <span role="alert" class="text-xs text-destructive">{flow.genericError}</span>
       {/if}
       <Button type="submit" variant="ghost" class="self-start" disabled={flow.pending}>
-        {flow.pending ? "Disabling…" : "Disable 2FA"}
+        {flow.pending ? auth_two_fa_disabling() : auth_two_fa_disable()}
       </Button>
     </form>
   </section>
 {:else if showDisabledNotice}
   <section class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
-      <h3 class="text-base font-medium">Two-factor authentication is off</h3>
-      <p class="text-sm text-foreground-secondary">Two-factor authentication has been disabled.</p>
+      <h3 class="text-base font-medium">{auth_two_fa_off_heading()}</h3>
+      <p class="text-sm text-foreground-secondary">{auth_two_fa_off_body()}</p>
     </div>
     {#if flow.genericError}
       <p role="alert" class="text-sm text-destructive">{flow.genericError}</p>
     {/if}
     <Button variant="accent" class="self-start" disabled={flow.pending} onclick={() => flow.setup()}>
-      {flow.pending ? "Starting…" : "Set up 2FA"}
+      {flow.pending ? auth_two_fa_starting() : auth_two_fa_set_up()}
     </Button>
   </section>
 {/if}

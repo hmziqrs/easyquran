@@ -184,8 +184,11 @@ pub(super) fn voice_button(on_transcript: impl Fn(String) + 'static) -> AnyEleme
                 .flex_row()
                 .items_center()
                 .gap_2()
-                // i18n: search.voice_start / search.voice_stop
-                .child(icon_svg_button(MIC, "Search by voice", toggle))
+                .child(icon_svg_button(
+                    MIC,
+                    crate::stores::locale::tr(keys::SEARCH_VOICE_START),
+                    toggle,
+                ))
                 .child(dynamic(move || {
                     status_key(status.get()).map(|key| muted(t(key)).into_element())
                 }))

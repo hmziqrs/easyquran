@@ -15,6 +15,7 @@
     reader_cards_target_done,
     reader_cards_kind_surah,
     reader_widget_daily_ayah_open,
+    reader_zikr_of_target,
   } from "#lib/i18n/m/reader.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import { homeCards, type HomeCard } from "#lib/home/cards.svelte.js";
@@ -238,7 +239,7 @@
         >{card.count}</span
       >
       {#if card.target !== undefined && done === false}
-        <span class="text-[13px] text-muted">of {card.target}</span>
+        <span class="text-[13px] text-muted">{reader_zikr_of_target({ target: card.target }, msgOptions)}</span>
       {/if}
     </span>
     {#if done}

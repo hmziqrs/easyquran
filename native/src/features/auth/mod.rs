@@ -25,7 +25,7 @@ use eq_core::{
         ApiError, AuthPhase, BanNotice, Secret, SignInStep, TransitionKind,
         types::{OAuthProvider, RegisterRequest, SignInOutcome},
     },
-    i18n::keys,
+    i18n::{Key, keys},
 };
 use nsh_core::{element::AnyElement, prelude::*};
 
@@ -55,10 +55,6 @@ const REGISTER_FIELDS: &[&str] = &[
     "confirm_password",
     "date_of_birth",
 ];
-
-fn static_text(s: &'static str) -> impl Fn() -> SharedString + Copy + 'static {
-    move || SharedString::from(s)
-}
 
 fn email_input(value: Signal<String>) -> Input {
     text_field(value, tr(keys::AUTH_EMAIL_PLACEHOLDER))
@@ -102,7 +98,7 @@ impl TotpStep {
     fn enter(self) {
         self.form.reset();
         self.code.set(String::new());
-        self.form.error.set(Some(Msg::Lit(copy::TWO_FA_NEXT)));
+        self.form.error.set(Some(Msg::Key(copy::TWO_FA_NEXT)));
     }
 
     /// `submitTotp`. `on_done` gets the account; `on_expired` runs when no
@@ -142,8 +138,9 @@ impl TotpStep {
                             form.server.set(map);
                         }
                         _ if matches!(status, 400 | 401 | 403 | 422) => {
-                            form.server
-                                .set([("code".to_owned(), copy::INVALID_TOTP.to_owned())].into());
+                            form.server.set(
+                                [("code".to_owned(), tr(copy::INVALID_TOTP).to_owned())].into(),
+                            );
                         }
                         other => form.fail(other),
                     }
@@ -290,7 +287,7 @@ fn sign_in_form(at_totp: bool) -> AnyElement {
     let submit_totp = move || {
         totp.submit(banned, after_sign_in, move || {
             cancel_totp();
-            creds.error.set(Some(Msg::Lit(copy::SIGN_IN_EXPIRED)));
+            creds.error.set(Some(Msg::Key(copy::SIGN_IN_EXPIRED)));
         });
     };
 
@@ -535,7 +532,7 @@ pub fn register_page() -> impl IntoElement {
             let store = auth_store();
             let Some(client) = store.client() else {
                 form.pending.set(false);
-                form.error.set(Some(Msg::Lit(copy::GENERIC_TRY_AGAIN)));
+                form.error.set(Some(Msg::Key(copy::GENERIC_TRY_AGAIN)));
                 return;
             };
             let registered = client.register(&request).await;
@@ -572,7 +569,7 @@ pub fn register_page() -> impl IntoElement {
     let submit_totp = move || {
         totp.submit(banned, after_register, move || {
             cancel_totp();
-            form.error.set(Some(Msg::Lit(copy::SIGN_IN_EXPIRED)));
+            form.error.set(Some(Msg::Key(copy::SIGN_IN_EXPIRED)));
         });
     };
 
@@ -668,12 +665,12 @@ enum VerifyView {
 /// The verify-email reply mapping (`VerifyEmailFlow.verify` / `resend`).
 fn verify_failure(err: &ApiError, fields: &[&str], form: FormState, already: Signal<bool>) {
     if matches!(err, ApiError::Net(_)) {
-        form.error.set(Some(Msg::Lit(copy::NETWORK_ERROR)));
+        form.error.set(Some(Msg::Key(copy::NETWORK_ERROR)));
         return;
     }
     if err.status() == 401 {
         form.server.set(Default::default());
-        form.error.set(Some(Msg::Lit(copy::SESSION_EXPIRED)));
+        form.error.set(Some(Msg::Key(copy::SESSION_EXPIRED)));
         return;
     }
     let verified_only = err
@@ -688,12 +685,12 @@ fn verify_failure(err: &ApiError, fields: &[&str], form: FormState, already: Sig
 }
 
 /// A finished state: heading, summary and the one way on.
-fn done_view(title: &'static str, summary: &'static str, action: &'static str) -> AnyElement {
+fn done_view(title: Key, summary: Key, action: Key) -> AnyElement {
     view()
         .flex_col()
         .gap_4()
-        .child(heading(static_text(title), static_text(summary)))
-        .child(submit_button(static_text(action), signal(false), || {
+        .child(heading(t(title), t(summary)))
+        .child(submit_button(t(action), signal(false), || {
             nav::open(Route::SurahIndex);
         }))
         .into_element()
@@ -730,7 +727,7 @@ pub fn verify_email_page() -> impl IntoElement {
         spawn(async move {
             let Some(client) = auth_store().client() else {
                 form.pending.set(false);
-                form.error.set(Some(Msg::Lit(copy::GENERIC_TRY_AGAIN)));
+                form.error.set(Some(Msg::Key(copy::GENERIC_TRY_AGAIN)));
                 return;
             };
             let result = client.verify_email(&secret).await;
@@ -754,13 +751,13 @@ pub fn verify_email_page() -> impl IntoElement {
         spawn(async move {
             let Some(client) = auth_store().client() else {
                 resend_pending.set(false);
-                form.error.set(Some(Msg::Lit(copy::GENERIC_TRY_AGAIN)));
+                form.error.set(Some(Msg::Key(copy::GENERIC_TRY_AGAIN)));
                 return;
             };
             let result = client.resend_verification().await;
             resend_pending.set(false);
             match result {
-                Ok(()) => form.notice.set(Some(Msg::Lit(copy::ACCOUNT_EXISTS_RESEND))),
+                Ok(()) => form.notice.set(Some(Msg::Key(copy::ACCOUNT_EXISTS_RESEND))),
                 Err(err) => verify_failure(&err, &[], form, already),
             }
         });
@@ -780,29 +777,28 @@ pub fn verify_email_page() -> impl IntoElement {
         });
     };
 
-    // i18n: none (web literals in routes/(auth)/verify-email/+page.svelte)
     let content = dynamic(move || match mode.get() {
         VerifyView::AlreadyVerified => done_view(
-            "You're verified",
-            "Your email is already verified. There's nothing more to do here.",
-            "Go to the reader",
+            keys::AUTH_VERIFY_ALREADY_HEADING,
+            keys::AUTH_VERIFY_ALREADY_BODY,
+            keys::AUTH_VERIFY_GO_TO_READER,
         ),
         VerifyView::Verified => done_view(
-            "Email verified",
-            "Thanks for confirming your email. Your account is ready.",
-            "Continue to the reader",
+            keys::AUTH_VERIFY_DONE_HEADING,
+            keys::AUTH_VERIFY_DONE_BODY,
+            keys::AUTH_VERIFY_CONTINUE_TO_READER,
         ),
         VerifyView::Form => view()
             .flex_col()
             .gap_4()
             .child(heading(
-                static_text("Verify your email"),
-                static_text("Enter the code we sent to your inbox to confirm your account."),
+                t(keys::AUTH_VERIFY_HEADING),
+                t(keys::AUTH_VERIFY_SUBHEADING),
             ))
             .child(auth_field(
                 form,
                 "code",
-                static_text("Verification code"),
+                t(keys::AUTH_VERIFY_CODE_LABEL),
                 None,
                 code,
                 text_field(code, "")
@@ -822,9 +818,9 @@ pub fn verify_email_page() -> impl IntoElement {
                     .child(button_with(
                         move || {
                             if resend_pending.get() {
-                                return SharedString::from("Sending…");
+                                return SharedString::from(tr(keys::AUTH_VERIFY_SENDING));
                             }
-                            SharedString::from("Resend code")
+                            SharedString::from(tr(keys::AUTH_VERIFY_RESEND))
                         },
                         ButtonVariant::Ghost,
                         ButtonSize::Small,
@@ -832,19 +828,19 @@ pub fn verify_email_page() -> impl IntoElement {
                         None,
                         resend,
                     ))
-                    .child(muted(static_text(copy::VERIFY_EMAIL_NEXT))),
+                    .child(muted(t(copy::VERIFY_EMAIL_NEXT))),
             )
             .child(error_line(form.error))
             .child(notice_line(form.notice))
             .child(submit_button(
-                static_text("Confirm email"),
+                t(keys::AUTH_VERIFY_SUBMIT),
                 form.pending,
                 submit,
             ))
             .child(footer_line(
-                static_text("Need to switch accounts?"),
+                t(keys::AUTH_VERIFY_SWITCH_PROMPT),
                 button_with(
-                    static_text("Sign in again"),
+                    t(keys::AUTH_SIGN_IN_AGAIN),
                     ButtonVariant::Ghost,
                     ButtonSize::Small,
                     move || leaving.get(),
@@ -892,14 +888,14 @@ pub fn forgot_password_page() -> impl IntoElement {
         spawn(async move {
             let Some(client) = auth_store().client() else {
                 form.pending.set(false);
-                form.error.set(Some(Msg::Lit(copy::GENERIC_TRY_AGAIN)));
+                form.error.set(Some(Msg::Key(copy::GENERIC_TRY_AGAIN)));
                 return;
             };
             let result = client.forgot_password_request(&address).await;
             form.pending.set(false);
             match result {
                 Ok(()) => {
-                    form.notice.set(Some(Msg::Lit(copy::RESET_CODE_SENT)));
+                    form.notice.set(Some(Msg::Key(copy::RESET_CODE_SENT)));
                     step.set(ForgotView::Verify);
                 }
                 Err(err)
@@ -908,7 +904,7 @@ pub fn forgot_password_page() -> impl IntoElement {
                         .is_some_and(eq_core::api::HttpError::is_already_authenticated) =>
                 {
                     form.error
-                        .set(Some(Msg::Lit(copy::ALREADY_SIGNED_IN_RESET)));
+                        .set(Some(Msg::Key(copy::ALREADY_SIGNED_IN_RESET)));
                 }
                 Err(err) => form.fail(failure(&err, &["email"])),
             }
@@ -929,7 +925,7 @@ pub fn forgot_password_page() -> impl IntoElement {
         spawn(async move {
             let Some(client) = auth_store().client() else {
                 form.pending.set(false);
-                form.error.set(Some(Msg::Lit(copy::GENERIC_TRY_AGAIN)));
+                form.error.set(Some(Msg::Key(copy::GENERIC_TRY_AGAIN)));
                 return;
             };
             let result = client.forgot_password_verify(&address, &secret).await;
@@ -940,7 +936,7 @@ pub fn forgot_password_page() -> impl IntoElement {
                     step.set(ForgotView::Reset);
                 }
                 Ok(_) | Err(ApiError::Decode(_)) => {
-                    form.error.set(Some(Msg::Lit(copy::GENERIC_TRY_AGAIN)));
+                    form.error.set(Some(Msg::Key(copy::GENERIC_TRY_AGAIN)));
                 }
                 Err(err) => form.fail(failure(&err, &["email", "code"])),
             }
@@ -957,7 +953,7 @@ pub fn forgot_password_page() -> impl IntoElement {
         }
         let Some(token) = reset_token.get_untracked() else {
             request_form.reset();
-            request_form.error.set(Some(Msg::Lit(copy::RESET_EXPIRED)));
+            request_form.error.set(Some(Msg::Key(copy::RESET_EXPIRED)));
             step.set(ForgotView::Request);
             return;
         };
@@ -966,7 +962,7 @@ pub fn forgot_password_page() -> impl IntoElement {
         spawn(async move {
             let Some(client) = auth_store().client() else {
                 form.pending.set(false);
-                form.error.set(Some(Msg::Lit(copy::GENERIC_TRY_AGAIN)));
+                form.error.set(Some(Msg::Key(copy::GENERIC_TRY_AGAIN)));
                 return;
             };
             let result = client
@@ -983,14 +979,13 @@ pub fn forgot_password_page() -> impl IntoElement {
         });
     };
 
-    // i18n: none (web literals in routes/(auth)/forgot-password/+page.svelte)
     let content = dynamic(move || match step.get() {
         ForgotView::Request => view()
             .flex_col()
             .gap_4()
             .child(heading(
-                static_text("Reset your password"),
-                static_text("Enter your account email and we'll send a reset code to it."),
+                t(keys::AUTH_FORGOT_HEADING),
+                t(keys::AUTH_FORGOT_SUBHEADING),
             ))
             .child(auth_field(
                 request_form,
@@ -1004,13 +999,13 @@ pub fn forgot_password_page() -> impl IntoElement {
             .child(error_line(request_form.error))
             .child(notice_line(request_form.notice))
             .child(submit_button(
-                static_text("Send reset code"),
+                t(keys::AUTH_FORGOT_SUBMIT),
                 request_form.pending,
                 request,
             ))
             .child(footer_line(
-                static_text("Remembered it?"),
-                quiet_action(static_text("Back to sign in"), || {
+                t(keys::AUTH_FORGOT_REMEMBERED_PROMPT),
+                quiet_action(t(keys::AUTH_BACK_TO_SIGN_IN), || {
                     replace_top(Route::Login);
                 }),
             ))
@@ -1019,13 +1014,13 @@ pub fn forgot_password_page() -> impl IntoElement {
             .flex_col()
             .gap_4()
             .child(heading(
-                static_text("Enter your reset code"),
-                static_text("We sent a 6-digit code to your email."),
+                t(keys::AUTH_FORGOT_CODE_HEADING),
+                t(keys::AUTH_FORGOT_CODE_SUBHEADING),
             ))
             .child(auth_field(
                 verify_form,
                 "code",
-                static_text("Reset code"),
+                t(keys::AUTH_FORGOT_CODE_LABEL),
                 None,
                 code,
                 code_input(code, 6).on_submit(move |_: &str| verify()),
@@ -1033,7 +1028,7 @@ pub fn forgot_password_page() -> impl IntoElement {
             ))
             .child(error_line(verify_form.error))
             .child(submit_button(
-                static_text("Verify code"),
+                t(keys::AUTH_FORGOT_CODE_SUBMIT),
                 verify_form.pending,
                 verify,
             ))
@@ -1042,13 +1037,13 @@ pub fn forgot_password_page() -> impl IntoElement {
             .flex_col()
             .gap_4()
             .child(heading(
-                static_text("Set a new password"),
-                static_text("Choose a strong password of at least 12 characters."),
+                t(keys::AUTH_FORGOT_NEW_HEADING),
+                t(keys::AUTH_FORGOT_NEW_SUBHEADING),
             ))
             .child(auth_field(
                 reset_form,
                 "password",
-                static_text("New password"),
+                t(keys::AUTH_FORGOT_NEW_PASSWORD),
                 None,
                 password,
                 password_field(password, ""),
@@ -1057,7 +1052,7 @@ pub fn forgot_password_page() -> impl IntoElement {
             .child(auth_field(
                 reset_form,
                 "confirm_password",
-                static_text("Confirm new password"),
+                t(keys::AUTH_FORGOT_CONFIRM_NEW_PASSWORD),
                 None,
                 confirm,
                 password_field(confirm, "").on_submit(move |_: &str| reset()),
@@ -1065,7 +1060,7 @@ pub fn forgot_password_page() -> impl IntoElement {
             ))
             .child(error_line(reset_form.error))
             .child(submit_button(
-                static_text("Reset password"),
+                t(keys::AUTH_FORGOT_RESET_SUBMIT),
                 reset_form.pending,
                 reset,
             ))
@@ -1127,18 +1122,17 @@ pub fn totp_page() -> impl IntoElement {
         started.set(true);
         load_pending_proof(state);
     });
-    // i18n: none (web literals in routes/auth/[provider]/totp/+page.svelte)
     auth_screen(dynamic(move || match state.get() {
         ProofView::Ready => sign_in_form(true),
         ProofView::Failed => view()
             .flex_col()
             .gap_3()
             .items_center()
-            .child(text(static_text("Sign-in couldn't continue. Try again.")).text_sm())
-            .child(quiet_action(static_text("Try again"), move || {
+            .child(text(t(keys::AUTH_TOTP_RESUME_FAILED)).text_sm())
+            .child(quiet_action(t(keys::AUTH_TOTP_RETRY), move || {
                 load_pending_proof(state);
             }))
             .into_element(),
-        ProofView::Loading => muted(static_text("Finishing your sign-in…")).into_element(),
+        ProofView::Loading => muted(t(keys::AUTH_TOTP_FINISHING)).into_element(),
     }))
 }

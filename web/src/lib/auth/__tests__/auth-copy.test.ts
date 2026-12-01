@@ -2,14 +2,14 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { AuthErrorEnvelope } from "#lib/auth/auth-client.js";
 import {
-  CREDENTIAL_FAILURE,
+  credentialFailureMessage,
   classifyAuthError,
   extractFieldErrors,
   readBanNotice,
   isRateLimited,
   isTransportFailure,
-  RESET_CODE_SENT,
-  VERIFY_EMAIL_NEXT,
+  resetCodeSent,
+  verifyEmailNext,
 } from "#lib/auth/auth-copy.js";
 
 function env(over: Partial<AuthErrorEnvelope> = {}): AuthErrorEnvelope {
@@ -79,7 +79,7 @@ describe("classifyAuthError", () => {
       "password",
     ]);
     expect(c.kind).toBe("credential");
-    expect(c.message).toBe(CREDENTIAL_FAILURE);
+    expect(c.message).toBe(credentialFailureMessage());
     expect(c.fieldErrors).toEqual({});
   });
 
@@ -96,7 +96,7 @@ describe("classifyAuthError", () => {
   it("verified-only AUTH_008/403 -> next-step copy, not credential loop", () => {
     const c = classifyAuthError(403, env({ type: "AUTH_008" }), []);
     expect(c.kind).toBe("verified-only");
-    expect(c.message).toBe(VERIFY_EMAIL_NEXT);
+    expect(c.message).toBe(verifyEmailNext());
   });
 
   it("AUTH_008 verified-only wins over 403 credential status fallback", () => {
@@ -123,8 +123,8 @@ describe("classifyAuthError", () => {
   });
 
   it("forgot-password copy: one neutral answer for every address (no existence claim)", () => {
-    expect(RESET_CODE_SENT).toMatch(/if an account exists/i);
-    expect(RESET_CODE_SENT).not.toMatch(/no account exists/i);
+    expect(resetCodeSent()).toMatch(/if an account exists/i);
+    expect(resetCodeSent()).not.toMatch(/no account exists/i);
   });
 });
 

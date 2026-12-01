@@ -7,6 +7,9 @@
 //! two files of one locale, a key in a non-base locale that the base lacks,
 //! a missing file, a key that is not a Rust-friendly snake_case name, or a
 //! message shape this generator does not understand stops the build.
+//! Copy only the native app shows lives in `web/messages/native` (mostly
+//! `native_*` keys): one of the pathPattern files, so inlang and the web's
+//! `check-i18n.mjs` validate it, but no web namespace barrel emits it.
 //!
 //! Output `OUT_DIR/i18n_table.rs`, included by `src/i18n/table.rs`:
 //! `KEY_NAMES` (sorted), `EN`, `AR` (`None` where Arabic lacks the key),

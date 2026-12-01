@@ -57,10 +57,10 @@ impl PasskeyFailure {
         match self {
             Self::Cancelled => None,
             Self::Unavailable => Some(Msg::Key(keys::ACCOUNT_PASSKEYS_UNSUPPORTED)),
-            Self::Broken => Some(Msg::Lit(GENERIC_TRY_AGAIN)),
+            Self::Broken => Some(Msg::Key(GENERIC_TRY_AGAIN)),
             Self::Api(error) => match form::failure(error, &[]) {
                 Failure::Message(message) => Some(message),
-                Failure::Banned(_) | Failure::Fields(_) => Some(Msg::Lit(GENERIC_TRY_AGAIN)),
+                Failure::Banned(_) | Failure::Fields(_) => Some(Msg::Key(GENERIC_TRY_AGAIN)),
             },
         }
     }

@@ -13,6 +13,7 @@
 use std::time::Duration;
 
 use eq_core::{
+    i18n::keys,
     quran::{
         catalogue::{self, Direction},
         meta::meta,
@@ -197,8 +198,7 @@ fn rows(q: &str) -> Vec<Entry> {
 fn group_label(group: Group) -> String {
     match group.label_key() {
         Some(key) => tr(key).to_owned(),
-        // i18n: native-only group
-        None => "Go to".to_owned(),
+        None => tr(keys::NATIVE_PALETTE_GROUP_GO_TO).to_owned(),
     }
 }
 
@@ -367,8 +367,7 @@ fn command_list() -> AnyElement {
         .auto_focus(true)
         .separator(true)
         .accessibility_label("Command palette")
-        // i18n: palette placeholder (web: search_placeholder family)
-        .placeholder(SharedString::from("Search verses, surahs, pages…"))
+        .placeholder(SharedString::from(tr(keys::NATIVE_PALETTE_PLACEHOLDER)))
         .search_bar_style(|s| s.p_2().border_b_1().border_color(move || theme().border))
         // Desktops: Spotlight's large query line.
         .search_style(|s| {

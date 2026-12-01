@@ -336,11 +336,7 @@ fn recite_panel(card: Value, arrival: i64, slug: String) -> AnyElement {
                 .flex_row()
                 .items_center()
                 .gap_3()
-                .child(view().flex_1().child(count_line(
-                    count,
-                    target,
-                    keys::READER_ZIKR_OF_TARGET,
-                )))
+                .child(view().flex_1().child(count_line(count, target)))
                 .child(button_with(
                     t(keys::READER_CARDS_OPEN),
                     ButtonVariant::Ghost,

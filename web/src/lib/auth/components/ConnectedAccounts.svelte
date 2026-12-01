@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FRESH_AUTH_REQUIRED, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
+  import { freshAuthRequired, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
   import { tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -11,7 +11,7 @@
     type IdentityProvider,
     type IdentitySummary,
   } from "#lib/auth/account-client.js";
-  import { GENERIC_TRY_AGAIN } from "#lib/auth/auth-copy.js";
+  import { genericTryAgain } from "#lib/auth/auth-copy.js";
   import { rememberLinkProvider } from "#lib/auth/link-attempt.js";
   import { getAuthCopy } from "#lib/i18n/auth-copy.js";
 
@@ -82,7 +82,7 @@
     // thrown response must never overwrite its summary or error.
     if (seq !== loadSeq) return;
     if (res === null) {
-      loadError = GENERIC_TRY_AGAIN;
+      loadError = genericTryAgain();
       return;
     }
     if (res.status === "ok" && res.data) {
@@ -97,7 +97,7 @@
       loadError = copy.connectedSessionExpiredError;
       return;
     }
-    loadError = GENERIC_TRY_AGAIN;
+    loadError = genericTryAgain();
   }
 
   async function link(provider: IdentityProvider): Promise<void> {
@@ -112,12 +112,12 @@
       } else if (result.status === "anonymous" && onAnonymous) {
         await onAnonymous();
       } else if (isFreshAuthenticationRequired(result.error)) {
-        unlinkError = FRESH_AUTH_REQUIRED;
+        unlinkError = freshAuthRequired();
       } else {
-        unlinkError = GENERIC_TRY_AGAIN;
+        unlinkError = genericTryAgain();
       }
     } catch {
-      unlinkError = GENERIC_TRY_AGAIN;
+      unlinkError = genericTryAgain();
     } finally {
       pendingProvider = null;
     }
@@ -168,7 +168,7 @@
       unlinkError = copy.connectedSessionExpiredError;
       return;
     }
-    unlinkError = isFreshAuthenticationRequired(res.error) ? FRESH_AUTH_REQUIRED : res.error?.message ?? copy.connectedUnlinkError;
+    unlinkError = isFreshAuthenticationRequired(res.error) ? freshAuthRequired() : res.error?.message ?? copy.connectedUnlinkError;
   }
 
   async function openConfirm(provider: IdentityProvider): Promise<void> {

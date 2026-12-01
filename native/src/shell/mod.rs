@@ -15,11 +15,13 @@ pub mod routes;
 pub mod soft_edges;
 pub mod undo;
 
+use eq_core::i18n::keys;
 use nsh_base::{nav_stack, theme};
 use nsh_core::{element::ImageSrc, prelude::*};
 
 use crate::{
     shell::routes::Route,
+    stores::locale::{t, tr},
     ui::{
         button::icon_svg_button,
         icons,
@@ -241,7 +243,7 @@ fn sidebar() -> impl IntoElement {
                 .window_drag(true)
                 .child(icon_svg_button(
                     icons::SIDEBAR,
-                    "Hide sidebar",
+                    tr(keys::NATIVE_HIDE_SIDEBAR),
                     chrome::toggle_sidebar,
                 )),
         )
@@ -252,8 +254,7 @@ fn sidebar() -> impl IntoElement {
                     .pb_4()
                     .gap_0p5()
                     .child(
-                        // i18n: nav.pages
-                        text("Pages")
+                        text(t(keys::PALETTE_GROUP_APP_PAGES))
                             .text_xs()
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(crate::ui::tokens::muted_text)
@@ -283,7 +284,7 @@ fn sidebar_row(route: Route) -> AnyElement {
     let target = route.clone();
     nsh_base::button()
         .on_press(move || nav::open(target.clone()))
-        .accessibility_label(route.label_str())
+        .accessibility_label(t(route.label_key()))
         .selected(selected)
         .w_full()
         .min_h(px(32.0))
@@ -313,7 +314,7 @@ fn sidebar_row(route: Route) -> AnyElement {
                         .text_color(tint),
                 )
                 .child(
-                    text(route.label_str())
+                    text(t(route.label_key()))
                         .flex_1()
                         .text_sm()
                         .font_weight(FontWeight::MEDIUM)

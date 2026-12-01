@@ -3,11 +3,13 @@
 //! pages, and only with nothing pushed does it ask before letting the
 //! platform exit the app.
 
+use eq_core::i18n::keys;
 use nsh_base::{dialog, theme};
 use nsh_core::{element::AnyElement, prelude::*};
 
 use crate::{
     shell::{chrome, nav},
+    stores::locale::t,
     ui::button::{ButtonSize, ButtonVariant, button_with},
 };
 
@@ -95,13 +97,13 @@ pub fn exit_prompt_dialog() -> AnyElement {
                         .border_1()
                         .border_color(move || theme().border)
                         .child(
-                            text("Exit EasyQuran?")
+                            text(t(keys::NATIVE_EXIT_TITLE))
                                 .text_sm()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(move || theme().popover_foreground),
                         )
                         .child(
-                            text("This closes the app.")
+                            text(t(keys::NATIVE_EXIT_BODY))
                                 .text_xs()
                                 .text_color(move || theme().muted_foreground),
                         )
@@ -111,7 +113,7 @@ pub fn exit_prompt_dialog() -> AnyElement {
                                 .justify_end()
                                 .gap_2()
                                 .child(button_with(
-                                    "Cancel",
+                                    t(keys::NATIVE_CANCEL),
                                     ButtonVariant::Ghost,
                                     ButtonSize::Medium,
                                     false,
@@ -119,7 +121,7 @@ pub fn exit_prompt_dialog() -> AnyElement {
                                     move || prompt().set(PromptOpen(false)),
                                 ))
                                 .child(button_with(
-                                    "Exit",
+                                    t(keys::NATIVE_EXIT_CONFIRM),
                                     ButtonVariant::Danger,
                                     ButtonSize::Medium,
                                     false,

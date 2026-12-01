@@ -11,16 +11,16 @@ import {
 import type { SessionProbeResult } from "#lib/auth/auth-client.js";
 import type { AuthErrorEnvelope } from "#lib/auth/auth-client.js";
 import {
-  GENERIC_TRY_AGAIN,
-  NETWORK_ERROR,
-  PASSKEY_UNAVAILABLE,
-  VERIFY_EMAIL_NEXT,
+  genericTryAgain,
+  networkError,
+  passkeyUnavailable,
+  verifyEmailNext,
   classifyAuthError,
   isVerifiedOnlyError,
 } from "#lib/auth/auth-copy.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
 import type { AuthTransitionContext } from "#lib/auth/auth-state.svelte.js";
-import { FRESH_AUTH_REQUIRED, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
+import { freshAuthRequired, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
 
 export interface PasskeyInfo {
   readonly id: string;
@@ -124,7 +124,7 @@ function isUserCancellation(cause: unknown): boolean {
  * authenticator support, e.g. headless or hardening-stripped builds) or refuses
  * it outright (SecurityError — permissions policy / embedded-frame block).
  * That is a client-capability failure, not a network one; surfacing
- * NETWORK_ERROR here sent users to check their connection for nothing.
+ * networkError() here sent users to check their connection for nothing.
  */
 function isWebAuthnUnavailable(cause: unknown): boolean {
   if (!(cause instanceof DOMException)) return false;
@@ -195,12 +195,12 @@ export class PasskeyFlow {
 
   private fail(status: number, error: AuthErrorEnvelope | null): void {
     if (isFreshAuthenticationRequired(error)) {
-      this.genericError = FRESH_AUTH_REQUIRED;
+      this.genericError = freshAuthRequired();
       this.fieldErrors = {};
       return;
     }
     if (status === 0) {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       this.fieldErrors = {};
       return;
     }
@@ -212,7 +212,7 @@ export class PasskeyFlow {
   async login(): Promise<boolean> {
     if (this.pending) return false;
     if (!this.#credentials) {
-      this.genericError = PASSKEY_UNAVAILABLE;
+      this.genericError = passkeyUnavailable();
       return false;
     }
     this.pending = true;
@@ -233,11 +233,11 @@ export class PasskeyFlow {
       this.#loginHandle = isString(beginHandle) ? beginHandle : null;
       const options = this.#toRequestOptions(begin.data?.challenge);
       if (!this.#loginHandle) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       if (!options) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       let assertion: PublicKeyCredential | null;
@@ -253,7 +253,7 @@ export class PasskeyFlow {
           return false;
         }
         if (isWebAuthnUnavailable(e)) {
-          this.genericError = PASSKEY_UNAVAILABLE;
+          this.genericError = passkeyUnavailable();
           return false;
         }
         throw e;
@@ -279,7 +279,7 @@ export class PasskeyFlow {
       }
       if (finish.data?.status === "totp_required") {
         if (!finish.data.totp_token || !/^[a-f0-9]{64}$/.test(finish.data.totp_token)) {
-          this.genericError = GENERIC_TRY_AGAIN;
+          this.genericError = genericTryAgain();
           return false;
         }
         this.twoFaPending = true;
@@ -288,7 +288,7 @@ export class PasskeyFlow {
       }
       const user = decodeUserProfile(finish.data?.user);
       if (!user) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       if (!finish.rotated) {
@@ -301,7 +301,7 @@ export class PasskeyFlow {
       this.state.setTwoFaPending(false);
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;
@@ -312,7 +312,7 @@ export class PasskeyFlow {
   async register(label?: string): Promise<boolean> {
     if (this.pending) return false;
     if (!this.#credentials) {
-      this.genericError = PASSKEY_UNAVAILABLE;
+      this.genericError = passkeyUnavailable();
       return false;
     }
     this.pending = true;
@@ -328,7 +328,7 @@ export class PasskeyFlow {
         if (isFreshAuthenticationRequired(begin.error)) {
           this.fail(begin.status, begin.error);
         } else if (begin.status === 403 || isVerifiedOnlyError(begin.error)) {
-          this.genericError = VERIFY_EMAIL_NEXT;
+          this.genericError = verifyEmailNext();
         } else {
           this.fail(begin.status, begin.error);
         }
@@ -338,11 +338,11 @@ export class PasskeyFlow {
       this.#registerHandle = isString(beginHandle) ? beginHandle : null;
       const options = this.#toCreationOptions(begin.data?.challenge);
       if (!this.#registerHandle) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       if (!options) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       let credential: PublicKeyCredential | null;
@@ -359,7 +359,7 @@ export class PasskeyFlow {
           return false;
         }
         if (isWebAuthnUnavailable(e)) {
-          this.genericError = PASSKEY_UNAVAILABLE;
+          this.genericError = passkeyUnavailable();
           return false;
         }
         throw e;
@@ -386,7 +386,7 @@ export class PasskeyFlow {
         if (isFreshAuthenticationRequired(finish.error)) {
           this.fail(finish.status, finish.error);
         } else if (finish.status === 403 || isVerifiedOnlyError(finish.error)) {
-          this.genericError = VERIFY_EMAIL_NEXT;
+          this.genericError = verifyEmailNext();
         } else {
           this.fail(finish.status, finish.error);
         }
@@ -406,7 +406,7 @@ export class PasskeyFlow {
       await this.state.probe();
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;

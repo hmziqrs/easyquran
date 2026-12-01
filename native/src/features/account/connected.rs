@@ -65,7 +65,7 @@ impl Connected {
                 }
                 Err(err) if is_anonymous(&err) => go_sign_in(),
                 Err(_) => {
-                    let _ = self.load_error.try_set(Some(Msg::Lit(GENERIC_TRY_AGAIN)));
+                    let _ = self.load_error.try_set(Some(Msg::Key(GENERIC_TRY_AGAIN)));
                 }
             }
         });
@@ -108,7 +108,7 @@ impl Connected {
                     let message = err.http().and_then(|h| h.message.clone());
                     let _ = self
                         .unlink_error
-                        .try_set(Some(message.map_or(Msg::Lit(GENERIC_TRY_AGAIN), Msg::Text)));
+                        .try_set(Some(message.map_or(Msg::Key(GENERIC_TRY_AGAIN), Msg::Text)));
                 }
             }
         });

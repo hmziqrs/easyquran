@@ -6,6 +6,12 @@ import {
   type AuthClient,
   type AuthErrorEnvelope,
 } from "#lib/auth/auth-client.js";
+import {
+  auth_fresh_check_credentials,
+  auth_fresh_confirm_failed,
+  auth_fresh_required,
+  auth_fresh_too_many,
+} from "#lib/i18n/m/auth.js";
 
 const statusSchema = v.object({
   ready: v.boolean(),
@@ -19,8 +25,7 @@ export function isFreshAuthenticationRequired(error: AuthErrorEnvelope | null): 
   return isWireObject(error?.context) && error.context.reason === "fresh_auth_required";
 }
 
-export const FRESH_AUTH_REQUIRED =
-  "Confirm your identity in Security confirmation, then try again.";
+export const freshAuthRequired = (): string => auth_fresh_required();
 
 export class FreshAuthClient {
   constructor(readonly client: AuthClient = authClient) {}
@@ -38,10 +43,10 @@ export class FreshAuthClient {
       body: { password, code: code || undefined },
     });
     if (result.ok && result.data?.ready === true) return null;
-    if (result.status === 429) return "Too many attempts. Wait, then try again.";
+    if (result.status === 429) return auth_fresh_too_many();
     if (result.status === 400 || result.status === 401)
-      return "Check your password and authentication code.";
-    return "Confirmation failed. Try again.";
+      return auth_fresh_check_credentials();
+    return auth_fresh_confirm_failed();
   }
 }
 

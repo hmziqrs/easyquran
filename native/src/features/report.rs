@@ -4,5 +4,8 @@
 use nsh_core::prelude::*;
 
 pub fn page() -> impl IntoElement {
-    super::placeholder("Report", None)
+    super::placeholder(
+        crate::stores::locale::t(eq_core::i18n::keys::REPORT_HEADING),
+        None,
+    )
 }

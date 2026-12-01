@@ -96,9 +96,11 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
                             .text_color(move || theme().card_foreground),
                     )
                     .child(
-                        text("Swipe to dismiss")
-                            .text_xs()
-                            .text_color(move || theme().muted_foreground),
+                        text(crate::stores::locale::t(
+                            eq_core::i18n::keys::NATIVE_TOAST_SWIPE_DISMISS,
+                        ))
+                        .text_xs()
+                        .text_color(move || theme().muted_foreground),
                     )
             },
         ))

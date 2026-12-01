@@ -1,4 +1,23 @@
 <script lang="ts">
+  import {
+    auth_back_to_sign_in,
+    auth_field_email,
+    auth_forgot_code_heading,
+    auth_forgot_code_label,
+    auth_forgot_code_subheading,
+    auth_forgot_code_submit,
+    auth_forgot_confirm_new_password,
+    auth_forgot_done_body,
+    auth_forgot_done_heading,
+    auth_forgot_heading,
+    auth_forgot_new_heading,
+    auth_forgot_new_password,
+    auth_forgot_new_subheading,
+    auth_forgot_remembered_prompt,
+    auth_forgot_reset_submit,
+    auth_forgot_subheading,
+    auth_forgot_submit,
+  } from "#lib/i18n/m/auth.js";
   import { goto } from "$app/navigation";
   import { createForm, revalidateLogic } from "@tanstack/svelte-form";
   import AuthForm from "#lib/auth/components/AuthForm.svelte";
@@ -62,9 +81,9 @@
 
 {#if flow.step === "request"}
   <AuthForm
-    heading="Reset your password"
-    subheading="Enter your account email and we'll send a reset code to it."
-    submitLabel="Send reset code"
+    heading={auth_forgot_heading()}
+    subheading={auth_forgot_subheading()}
+    submitLabel={auth_forgot_submit()}
     pending={flow.pending}
     serverError={flow.genericError}
     successNotice={flow.successMessage}
@@ -75,7 +94,7 @@
         <AuthField
           id="fp-email"
           name={field.name}
-          label="Email"
+          label={auth_field_email()}
           type="email"
           autocomplete="email"
           value={field.state.value}
@@ -89,14 +108,14 @@
       {/snippet}
     </requestForm.Field>
     {#snippet footer()}
-      <span>Remembered it? <a href="/login" class="text-accent hover:underline">Back to sign in</a></span>
+      <span>{auth_forgot_remembered_prompt()} <a href="/login" class="text-accent hover:underline">{auth_back_to_sign_in()}</a></span>
     {/snippet}
   </AuthForm>
 {:else if flow.step === "verify"}
   <AuthForm
-    heading="Enter your reset code"
-    subheading="We sent a 6-digit code to your email."
-    submitLabel="Verify code"
+    heading={auth_forgot_code_heading()}
+    subheading={auth_forgot_code_subheading()}
+    submitLabel={auth_forgot_code_submit()}
     pending={flow.pending}
     serverError={flow.genericError}
     onsubmit={() => verifyForm.handleSubmit()}
@@ -106,7 +125,7 @@
         <AuthField
           id="fp-code"
           name={field.name}
-          label="Reset code"
+          label={auth_forgot_code_label()}
           type="text"
           inputmode="numeric"
           autocomplete="one-time-code"
@@ -124,9 +143,9 @@
   </AuthForm>
 {:else if flow.step === "reset"}
   <AuthForm
-    heading="Set a new password"
-    subheading="Choose a strong password of at least 12 characters."
-    submitLabel="Reset password"
+    heading={auth_forgot_new_heading()}
+    subheading={auth_forgot_new_subheading()}
+    submitLabel={auth_forgot_reset_submit()}
     pending={flow.pending}
     serverError={flow.genericError}
     onsubmit={() => resetForm.handleSubmit()}
@@ -136,7 +155,7 @@
         <PasswordInput
           id="fp-password"
           name={field.name}
-          label="New password"
+          label={auth_forgot_new_password()}
           autocomplete="new-password"
           minlength={12}
           value={field.state.value}
@@ -154,7 +173,7 @@
         <PasswordInput
           id="fp-confirm"
           name={field.name}
-          label="Confirm new password"
+          label={auth_forgot_confirm_new_password()}
           autocomplete="new-password"
           minlength={12}
           value={field.state.value}
@@ -172,9 +191,9 @@
   </AuthForm>
 {:else}
   <AuthForm
-    heading="Password reset"
-    subheading="Your password has been reset. You can sign in with your new password now."
-    submitLabel="Back to sign in"
+    heading={auth_forgot_done_heading()}
+    subheading={auth_forgot_done_body()}
+    submitLabel={auth_back_to_sign_in()}
     onsubmit={async () => {
       await goto("/login");
     }}

@@ -36,14 +36,19 @@ use crate::ui::{
 /// A stub page: its heading (where the platform shows one), "Not built
 /// yet", and `detail` (the route's arguments) under it. Removed once the
 /// last area lands.
-// i18n: F-i18n
-pub fn placeholder(title: &'static str, detail: Option<String>) -> AnyElement {
+pub fn placeholder(
+    title: impl IntoReactive<SharedString> + 'static,
+    detail: Option<String>,
+) -> AnyElement {
     scroll()
         .flex_1()
         .content_inset(page_insets(0.0))
         .child(
             page_body()
-                .child(page_intro(title, "Not built yet"))
+                .child(page_intro(
+                    title,
+                    crate::stores::locale::t(eq_core::i18n::keys::NATIVE_NOT_BUILT),
+                ))
                 .children(detail.map(|d| muted(d).into_element())),
         )
         .into_element()

@@ -1,21 +1,33 @@
 import type { AuthErrorEnvelope } from "#lib/auth/auth-client.js";
+import {
+  auth_account_exists_resend,
+  auth_already_signed_in_reset,
+  auth_credential_failure,
+  auth_generic_try_again,
+  auth_network_error,
+  auth_passkey_unavailable,
+  auth_rate_limit,
+  auth_rate_limit_seconds,
+  auth_reset_code_sent,
+  auth_reset_success,
+  auth_totp_subheading,
+  auth_verify_email_next,
+} from "#lib/i18n/m/auth.js";
 
-export const CREDENTIAL_FAILURE = "Email or password is incorrect.";
-export const RESET_CODE_SENT = "If an account exists for that email, a reset code is on its way.";
-export const ALREADY_SIGNED_IN_RESET =
-  "You're already signed in. Sign out first to reset your password.";
-export const ACCOUNT_EXISTS_RESEND =
-  "If that account exists and is unverified, a new verification code has been sent.";
-export const VERIFY_EMAIL_NEXT =
-  "Verify your email to continue. Check your inbox for the code we just sent.";
-export const TWO_FA_NEXT =
-  "Enter the 6-digit code from your authenticator app to finish signing in.";
-export const RESET_SUCCESS = "Your password has been reset. You can sign in now.";
-export const GENERIC_TRY_AGAIN = "Something went wrong. Please try again.";
-export const NETWORK_ERROR = "Network error. Check your connection and try again.";
-export const RATE_LIMIT = "Too many attempts. Please wait a moment and try again.";
-/** A client-capability failure (WebAuthn missing/blocked), not a network one — never map these to NETWORK_ERROR. */
-export const PASSKEY_UNAVAILABLE = "Passkeys aren't available or are blocked in this browser.";
+// The auth copy lives in the shared catalogue (messages/auth), which the native app reads too.
+// Functions, not constants: each call reads the current locale.
+export const credentialFailureMessage = (): string => auth_credential_failure();
+export const resetCodeSent = (): string => auth_reset_code_sent();
+export const alreadySignedInReset = (): string => auth_already_signed_in_reset();
+export const accountExistsResend = (): string => auth_account_exists_resend();
+export const verifyEmailNext = (): string => auth_verify_email_next();
+export const twoFaNext = (): string => auth_totp_subheading();
+export const resetSuccess = (): string => auth_reset_success();
+export const genericTryAgain = (): string => auth_generic_try_again();
+export const networkError = (): string => auth_network_error();
+export const rateLimit = (): string => auth_rate_limit();
+/** A client-capability failure (WebAuthn missing/blocked), not a network one — never map these to networkError(). */
+export const passkeyUnavailable = (): string => auth_passkey_unavailable();
 
 export type ErrorKind =
   | "field"
@@ -144,18 +156,18 @@ export function classifyAuthError(
   fields: ReadonlyArray<string>,
 ): ClassifiedError {
   if (status === 0) {
-    return { kind: "transport", fieldErrors: {}, message: NETWORK_ERROR };
+    return { kind: "transport", fieldErrors: {}, message: networkError() };
   }
   if (isRateLimited(error, status)) {
     const seconds = error?.retry_after;
     return {
       kind: "rate-limit",
       fieldErrors: {},
-      message: seconds ? `Too many attempts. Please try again in ${seconds}s.` : RATE_LIMIT,
+      message: seconds ? auth_rate_limit_seconds({ seconds }) : rateLimit(),
     };
   }
   if (status >= 500) {
-    return { kind: "server", fieldErrors: {}, message: GENERIC_TRY_AGAIN };
+    return { kind: "server", fieldErrors: {}, message: genericTryAgain() };
   }
   if (error?.type === BANNED_TYPE) {
     return { kind: "banned", fieldErrors: {}, message: "", banNotice: readBanNotice(error) };
@@ -164,18 +176,18 @@ export function classifyAuthError(
   const isValidationError = status === 400 && Object.keys(fieldErrors).length > 0;
   if (isValidationError) {
     const first = Object.values(fieldErrors)[0];
-    return { kind: "field", fieldErrors, message: first ?? error?.message ?? GENERIC_TRY_AGAIN };
+    return { kind: "field", fieldErrors, message: first ?? error?.message ?? genericTryAgain() };
   }
   const type = error?.type;
   if (type && VERIFIED_ONLY_TYPES.has(type)) {
-    return { kind: "verified-only", fieldErrors: {}, message: VERIFY_EMAIL_NEXT };
+    return { kind: "verified-only", fieldErrors: {}, message: verifyEmailNext() };
   }
   if (CREDENTIAL_STATUSES.has(status) || (type && CREDENTIAL_TYPES.has(type))) {
-    return { kind: "credential", fieldErrors: {}, message: CREDENTIAL_FAILURE };
+    return { kind: "credential", fieldErrors: {}, message: credentialFailureMessage() };
   }
   return {
     kind: "server",
     fieldErrors: {},
-    message: error?.message ?? GENERIC_TRY_AGAIN,
+    message: error?.message ?? genericTryAgain(),
   };
 }

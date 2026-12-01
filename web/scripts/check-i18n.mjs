@@ -1,7 +1,17 @@
 import { readFile } from "node:fs/promises";
 
 const LOCALES = ["en", "ar"];
-const DOMAINS = ["messages", "messages/reader", "messages/auth", "messages/account"];
+// `messages/native` holds copy only the native app shows (native/crates/eq-core reads it
+// through project.inlang); it is validated here but never emitted into a web namespace barrel
+// (scripts/gen-message-namespaces.ts lists only the web catalogs).
+const DOMAINS = [
+  "messages",
+  "messages/reader",
+  "messages/auth",
+  "messages/account",
+  "messages/appeal",
+  "messages/native",
+];
 
 /**
  * @param {string} domain
