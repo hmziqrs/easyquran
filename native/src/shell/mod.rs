@@ -220,21 +220,16 @@ fn pushed() -> AnyElement {
 /// controls and the collapse toggle, then every page, the one on top
 /// selected.
 fn sidebar() -> impl IntoElement {
-    // macOS: a Liquid Glass pane, as Finder's on macOS 26: inset from the
-    // window's edges with rounded corners, the desktop showing through its
-    // clearer material; elsewhere the sidebar fill along the edge.
-    let material = crate::ui::native_kit::native_material("clear");
+    // macOS: the system's translucent source list running edge to edge
+    // under the window controls, no frame of its own (the material itself
+    // sets it apart from the page); elsewhere the sidebar fill.
+    let material = crate::ui::native_kit::native_material("sidebar");
     let native = material.is_some();
     let pane = view()
         .flex_1()
         .flex_col()
         .overflow_hidden()
         .children(material)
-        .when(native, |v| {
-            v.rounded(crate::ui::tokens::radius_xl)
-                .border_1()
-                .border_color(move || theme().border.opacity(0.6))
-        })
         .when(!native, |v| {
             v.bg(move || theme().sidebar)
                 .border_e(px(1.0))
@@ -268,11 +263,7 @@ fn sidebar() -> impl IntoElement {
                     }),
                 )),
         );
-    view()
-        .w(px(if native { 248.0 } else { 240.0 }))
-        .flex_col()
-        .when(native, |v| v.p_2())
-        .child(pane)
+    view().w(px(240.0)).flex_col().child(pane)
 }
 
 /// The settings sections, nested under Settings while it is open (System
@@ -299,8 +290,8 @@ fn settings_rows() -> AnyElement {
                     .items_center()
                     .rounded(crate::ui::tokens::radius_sm)
                     .transition_colors()
-                    .hover(|s| s.bg(move || theme().sidebar_accent.opacity(0.6)))
-                    .selected_style(|s| s.bg(move || theme().sidebar_accent))
+                    .hover(|s| s.bg(move || theme().foreground.opacity(0.06)))
+                    .selected_style(|s| s.bg(move || theme().foreground.opacity(0.12)))
                     .focus(|s| {
                         s.outline(px(2.0))
                             .outline_offset(px(-2.0))
@@ -356,8 +347,8 @@ fn sidebar_row(route: Route) -> AnyElement {
         .gap_2()
         .rounded(crate::ui::tokens::radius_sm)
         .transition_colors()
-        .hover(|s| s.bg(move || theme().sidebar_accent.opacity(0.6)))
-        .selected_style(|s| s.bg(move || theme().sidebar_accent))
+        .hover(|s| s.bg(move || theme().foreground.opacity(0.06)))
+        .selected_style(|s| s.bg(move || theme().foreground.opacity(0.12)))
         .focus(|s| {
             s.outline(px(2.0))
                 .outline_offset(px(-2.0))

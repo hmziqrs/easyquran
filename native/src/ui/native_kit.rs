@@ -1109,9 +1109,12 @@ mod macos {
                             _ => 3,
                         };
                         let _: () = msg_send![view, setMaterial: material];
-                        // Behind the window; following its active state.
+                        // Behind the window. The sidebar stays translucent
+                        // when the window is in the background too
+                        // (NSVisualEffectStateActive); bars follow the window.
                         let _: () = msg_send![view, setBlendingMode: 0_isize];
-                        let _: () = msg_send![view, setState: 0_isize];
+                        let state: isize = isize::from(props.style == "sidebar");
+                        let _: () = msg_send![view, setState: state];
                     }
                     Kind::GlassBar => {
                         if glass() {
