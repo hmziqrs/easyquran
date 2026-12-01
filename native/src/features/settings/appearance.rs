@@ -97,8 +97,15 @@ fn mac() -> bool {
     crate::ui::native_kit::on_macos() && is_desktop()
 }
 
+/// The two- and three-value switches are segmented controls on a Mac
+/// desktop and on phones (UIKit's on iOS, Material's on Android); the other
+/// desktops keep the web's pills.
+fn segmented_rows() -> bool {
+    mac() || !is_desktop()
+}
+
 fn language_row() -> AnyElement {
-    if mac() {
+    if segmented_rows() {
         let control = crate::ui::native::segmented(
             Locale::ALL
                 .into_iter()
@@ -134,7 +141,7 @@ fn language_row() -> AnyElement {
 }
 
 fn mode_row(store: AppearanceStore) -> AnyElement {
-    if mac() {
+    if segmented_rows() {
         let control = dynamic(move || {
             let _ = locale::locale();
             crate::ui::native::segmented(

@@ -71,6 +71,19 @@ pub fn is_native() -> bool {
     (cfg!(target_os = "ios") && os() == Os::Ios) || (cfg!(target_os = "macos") && os() == Os::MacOs)
 }
 
+/// Whether a setting's switch or segmented control is the system's: on a
+/// Mac desktop and on an iPhone (UIKit registers both). The other desktops
+/// keep the app's compact controls; Android phones draw Material ones.
+pub fn native_controls() -> bool {
+    if !is_native() {
+        return false;
+    }
+    if is_desktop() {
+        return os() == nsh_core::platform::Os::MacOs;
+    }
+    true
+}
+
 /// The theme's accent for the current appearance, as `[r, g, b]` from 0
 /// to 1: the native side tints its control with it.
 fn accent() -> JsonValue {
@@ -145,6 +158,11 @@ pub fn switch_control(
     set: impl Fn(bool) + Clone + 'static,
 ) -> AnyElement {
     if !is_native() {
+        // Phones: the row draws the label, so the switch stands alone.
+        if !is_desktop() {
+            return crate::ui::controls::material_switch(name, on, move |next| set(next))
+                .into_element();
+        }
         let value = signal(untracked(on));
         effect(move || value.set(on()));
         let set = set.clone();
@@ -171,10 +189,11 @@ pub fn switch_control(
         .into_element()
 }
 
-/// An on/off setting's control: the system switch on a Mac desktop; the
-/// app's on/off choice button (`label` says On or Off) elsewhere.
-/// `toggle` flips the setting; `disabled` greys the pill (the switch
-/// ignores presses through `toggle`'s own guard).
+/// An on/off setting's control: the system switch on a Mac desktop and an
+/// iPhone; a Material switch on Android phones; the app's on/off choice
+/// button (`label` says On or Off) on the other desktops. `toggle` flips
+/// the setting; `disabled` greys the pill or the Material switch (the
+/// system switch ignores presses through `toggle`'s own guard).
 pub fn on_off(
     name: &'static str,
     label: impl Fn() -> SharedString + 'static,
@@ -182,13 +201,22 @@ pub fn on_off(
     disabled: impl Fn() -> bool + 'static,
     toggle: impl Fn() + 'static,
 ) -> AnyElement {
-    if is_native() && is_desktop() && os() == nsh_core::platform::Os::MacOs {
+    if native_controls() {
         let toggle = std::rc::Rc::new(toggle);
         return switch_control(name, on, move |next| {
             if next != untracked(on) {
                 toggle();
             }
         });
+    }
+    if !is_desktop() {
+        return crate::ui::controls::material_switch(name, on, move |next| {
+            if next != untracked(on) {
+                toggle();
+            }
+        })
+        .disabled(disabled)
+        .into_element();
     }
     choice_button(label, name, on, disabled, toggle).into_element()
 }
@@ -228,17 +256,21 @@ pub fn native_segmented(items: &'static [&'static str], selected: Signal<usize>)
 }
 
 /// A segmented switch between `items` (localized, so made per call): the
-/// system's `NSSegmentedControl` on a Mac desktop, where a page's scope or
-/// mode switch is one; elsewhere the app's chips. `selected` is read
-/// tracked; `on_select` gets the chosen index.
+/// system's `NSSegmentedControl` on a Mac desktop and `UISegmentedControl`
+/// on an iPhone, where a page's scope or mode switch is one; Material
+/// segmented buttons on Android phones; the app's chips on the other
+/// desktops. `selected` is read tracked; `on_select` gets the chosen
+/// index.
 pub fn segmented(
     items: Vec<(SharedString, &'static str)>,
     spoken: &'static str,
     selected: impl Fn() -> usize + Copy + 'static,
     on_select: impl Fn(usize) + Copy + 'static,
 ) -> AnyElement {
-    let on_mac_desktop = is_native() && is_desktop() && os() == nsh_core::platform::Os::MacOs;
-    if !on_mac_desktop {
+    if !native_controls() && !is_desktop() {
+        return crate::ui::controls::material_segmented(items, spoken, selected, on_select);
+    }
+    if !native_controls() {
         return view()
             .flex_row()
             .items_center()
