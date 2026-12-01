@@ -201,6 +201,42 @@ pub struct SubmenuEntry {
     pub destructive: bool,
 }
 
+/// The framed button a [`dropdown_menu`] or [`action_menu`] opens from.
+fn dropdown_trigger(
+    trigger_label: impl IntoReactive<SharedString>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    motion::eased(
+        base_button()
+            .on_press(on_press)
+            // The outline button's medium frame, so the trigger lines
+            // up with the buttons beside it.
+            .min_h(move || px(if is_desktop() { 36.0 } else { 44.0 }))
+            .px_4()
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .gap_1()
+            .rounded(move || theme().radius)
+            .border_1()
+            .border_color(move || theme().input)
+            .bg(move || theme().background),
+    )
+    .hover(|s| s.bg(move || theme().accent))
+    .active(|s| motion::pressed(s.bg(move || theme().accent)))
+    .focus_visible(|s| {
+        s.outline(px(2.0))
+            .outline_offset(px(2.0))
+            .outline_color(move || theme().ring)
+    })
+    .child(
+        text(trigger_label.into_reactive())
+            .text_sm()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(move || theme().foreground),
+    )
+}
+
 /// A menu off a trigger: the overflow for secondary commands.
 pub fn dropdown_menu(
     trigger_label: impl IntoReactive<SharedString>,
@@ -213,40 +249,147 @@ pub fn dropdown_menu(
         .popup_starting_class(POPUP_STARTING)
         .popup_ending_class(POPUP_ENDING)
         .backdrop_style(popup_backdrop)
-        .trigger(
-            base_button()
-                .on_press(|| ())
-                // The outline button's medium frame, so the trigger lines
-                // up with the buttons beside it.
-                .min_h(move || px(if is_desktop() { 36.0 } else { 44.0 }))
-                .px_4()
-                .flex_row()
-                .items_center()
-                .justify_center()
-                .gap_1()
-                .rounded(move || theme().radius)
-                .border_1()
-                .border_color(move || theme().input)
-                .bg(move || theme().background)
-                .transition_colors()
-                .transition_transform()
-                .duration(motion::FAST)
-                .ease_out()
-                .hover(|s| s.bg(move || theme().accent))
-                .active(|s| motion::pressed(s.bg(move || theme().accent)))
-                .focus(|s| {
-                    s.outline(px(2.0))
-                        .outline_offset(px(2.0))
-                        .outline_color(move || theme().ring)
-                })
-                .child(
-                    text(trigger_label.into_reactive())
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || theme().foreground),
-                ),
-        )
+        .trigger(dropdown_trigger(trigger_label, || ()))
         .children(items)
+}
+
+/// One command of an [`action_menu`] / [`action_icon_menu`]: drawn as a
+/// menu row on the desktops, a button of the system's action sheet on
+/// phones (UIAlertController, Android's list dialog).
+#[derive(Clone)]
+pub struct Action {
+    label: SharedString,
+    destructive: bool,
+    checked: bool,
+    run: std::rc::Rc<dyn Fn()>,
+}
+
+impl Action {
+    /// A command saying `label` that runs `run` when chosen.
+    pub fn new(label: impl Into<SharedString>, run: impl Fn() + 'static) -> Self {
+        Self {
+            label: label.into(),
+            destructive: false,
+            checked: false,
+            run: std::rc::Rc::new(run),
+        }
+    }
+
+    /// Drawn in the destructive color (a red button in the action sheet).
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
+        self
+    }
+
+    /// The current choice of a picker-like menu: a check on the row, a
+    /// trailing check in the sheet's label.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
+        self
+    }
+
+    fn sheet_label(&self) -> SharedString {
+        if self.checked {
+            return SharedString::from(format!("{}  ✓", self.label));
+        }
+        self.label.clone()
+    }
+
+    fn into_row(self) -> AnyElement {
+        let run = self.run;
+        if self.destructive {
+            return destructive_menu_entry(self.label, move || run()).into_element();
+        }
+        if self.checked {
+            let on = signal(true);
+            return checkable_menu_entry(self.label, on, move |_| run()).into_element();
+        }
+        menu_entry(self.label, move || run()).into_element()
+    }
+}
+
+/// Phones present menus through the system's action sheet: the drawn menu
+/// is a desktop control (on a phone it lands as a strip under the tab bar).
+fn sheet_menus() -> bool {
+    !is_desktop()
+}
+
+/// Shows `actions` in the system's action sheet, titled `title`, and runs
+/// the chosen one.
+pub fn show_action_sheet(title: Option<SharedString>, actions: Vec<Action>) {
+    if actions.is_empty() {
+        return;
+    }
+    spawn(async move {
+        let mut sheet = nsh_base::alert_dialog().action_sheet();
+        if let Some(title) = title {
+            sheet = sheet.title(title);
+        }
+        for (i, a) in actions.iter().enumerate() {
+            let id = SharedString::from(i.to_string());
+            sheet = if a.destructive {
+                sheet.destructive(id, a.sheet_label())
+            } else {
+                sheet.action(id, a.sheet_label())
+            };
+        }
+        let cancel = crate::stores::locale::tr(eq_core::i18n::keys::NATIVE_CANCEL);
+        let Ok(result) = sheet.cancel("cancel", cancel).show().await else {
+            return;
+        };
+        let chosen = result
+            .action
+            .as_deref()
+            .and_then(|id| id.parse::<usize>().ok())
+            .and_then(|i| actions.get(i));
+        if let Some(action) = chosen {
+            (action.run)();
+        }
+    });
+}
+
+/// A framed button saying `trigger_label` that offers `actions` (made
+/// when it opens): a drawn menu on the desktops, the system's action sheet
+/// on phones.
+pub fn action_menu(
+    trigger_label: impl Fn() -> SharedString + 'static,
+    actions: impl Fn() -> Vec<Action> + 'static,
+) -> AnyElement {
+    if sheet_menus() {
+        return dropdown_trigger(trigger_label, move || show_action_sheet(None, actions()))
+            .into_element();
+    }
+    let label = std::rc::Rc::new(trigger_label);
+    dynamic(move || {
+        let label = label.clone();
+        dropdown_menu(move || label(), rows(actions()))
+    })
+    .into_element()
+}
+
+fn rows(actions: Vec<Action>) -> Vec<AnyElement> {
+    actions.into_iter().map(Action::into_row).collect()
+}
+
+/// A ghost icon button (`svg_markup`, spoken `name`) offering `actions`:
+/// a drawn menu on the desktops, the system's action sheet on phones.
+pub fn action_icon_menu(
+    svg_markup: &'static str,
+    name: &'static str,
+    actions: impl Fn() -> Vec<Action> + 'static,
+) -> AnyElement {
+    use crate::ui::button::{IconButtonSize, IconButtonVariant, icon_button_with};
+    if sheet_menus() {
+        return icon_button_with(
+            svg_markup,
+            name,
+            IconButtonVariant::Ghost,
+            IconButtonSize::Medium,
+            move || show_action_sheet(None, actions()),
+        )
+        .into_element();
+    }
+    dynamic(move || icon_menu(svg_markup, name, rows(actions()))).into_element()
 }
 
 /// A ghost icon button (`svg_markup`, spoken `name`) opening a menu of

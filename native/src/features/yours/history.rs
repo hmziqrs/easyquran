@@ -24,7 +24,7 @@ use crate::{
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
         layout::{BadgeVariant, badge_of, pressable_card},
-        popups::{destructive_menu_entry, dropdown_menu},
+        popups::{Action, action_icon_menu},
         text::muted,
         toast::notify,
         tokens,
@@ -294,14 +294,17 @@ fn history_row(archive: Signal<Archive>, item: ReadSignal<ReadingThread>) -> imp
                 ),
         )
         .child(status_badge(item))
-        .child(dropdown_menu(
-            "⋯",
-            [destructive_menu_entry(
-                t(keys::READER_THREADS_DELETE),
-                move || {
-                    remove(archive, item.get_untracked());
-                },
-            )],
+        .child(action_icon_menu(
+            crate::ui::icons::MORE,
+            "More",
+            move || {
+                vec![
+                    Action::new(tr(keys::READER_THREADS_DELETE), move || {
+                        remove(archive, item.get_untracked());
+                    })
+                    .destructive(),
+                ]
+            },
         ))
 }
 

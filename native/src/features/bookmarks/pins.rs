@@ -22,7 +22,7 @@ use crate::{
             icon_button_with,
         },
         icons::lucide,
-        popups::{dropdown_menu, menu_entry},
+        popups::{Action, action_menu},
         sheet::sheet_of,
         text::{body, muted, section_title},
         tokens,
@@ -270,19 +270,23 @@ fn pins_body(selection: Signal<String>, saved: Signal<Option<usize>>) -> impl In
                         .text_sm()
                         .font_weight(FontWeight::MEDIUM),
                 )
-                .child(dynamic(move || {
-                    let pins = pins_store().list();
-                    let current = selection_label(&selection.get(), &pins);
-                    let entries: Vec<AnyElement> = compare_selections(&pins)
-                        .into_iter()
-                        .map(|id| {
-                            let label = selection_label(&id, &pins);
-                            menu_entry(SharedString::from(label), move || selection.set(id.clone()))
-                                .into_element()
-                        })
-                        .collect();
-                    dropdown_menu(SharedString::from(current), entries)
-                })),
+                .child(action_menu(
+                    move || {
+                        SharedString::from(selection_label(&selection.get(), &pins_store().list()))
+                    },
+                    move || {
+                        let pins = pins_store().list();
+                        let current = selection.get_untracked();
+                        compare_selections(&pins)
+                            .into_iter()
+                            .map(|id| {
+                                let label = selection_label(&id, &pins);
+                                let on = id == current;
+                                Action::new(label, move || selection.set(id.clone())).checked(on)
+                            })
+                            .collect()
+                    },
+                )),
         )
         .child(view().flex_col().gap(px(10.0)).child(each(
             move || pins_store().list(),

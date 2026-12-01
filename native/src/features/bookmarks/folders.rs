@@ -21,7 +21,7 @@ use crate::{
         dialog::dialog_card,
         field::text_field,
         layout::{BadgeVariant, badge_of},
-        popups::{destructive_menu_entry, menu_entry},
+        popups::{Action, action_icon_menu},
         text::section_title,
         tokens,
     },
@@ -89,7 +89,38 @@ fn delete_title(name: &str, count: usize) -> String {
     }
 }
 
-/// The folder's row commands.
+/// Renames on phones: the system's alert with the name in its field, as
+/// Notes and Files rename a folder.
+fn rename_in_alert(id: String, name: String) {
+    spawn(async move {
+        let answer = nsh_base::alert_dialog()
+            .title(tr(keys::READER_BOOKMARKS_RENAME_LABEL))
+            .input(
+                nsh_base::AlertDialogInput::new()
+                    .default_value(name)
+                    .select_text_on_focus(true)
+                    .required(true),
+            )
+            .cancel("cancel", tr(keys::NATIVE_CANCEL))
+            .action("save", tr(keys::READER_BOOKMARKS_SAVE))
+            .show()
+            .await;
+        let Ok(result) = answer else { return };
+        if result.action.as_deref() != Some("save") {
+            return;
+        }
+        let name: String = result
+            .value
+            .map(|v| v.trim().chars().take(NAME_MAX as usize).collect())
+            .unwrap_or_default();
+        if !name.is_empty() {
+            write(move |s| bookmarks::rename_folder(s, &id, &name), |_| ());
+        }
+    });
+}
+
+/// The folder's row commands: a drawn menu on the desktops, the system's
+/// action sheet on phones.
 fn folder_menu(
     shelf: Signal<Shelf>,
     folder: ReadSignal<BookmarkFolder>,
@@ -97,9 +128,9 @@ fn folder_menu(
     rename_value: Signal<String>,
     deleting: Signal<Option<BookmarkFolder>>,
 ) -> impl IntoElement {
-    dynamic(move || {
-        let f = folder.get();
-        let movable: Vec<String> = shelf.with(|s| {
+    action_icon_menu(crate::ui::icons::MORE, "Folder actions", move || {
+        let f = folder.get_untracked();
+        let movable: Vec<String> = shelf.with_untracked(|s| {
             s.folders
                 .iter()
                 .filter(|x| !x.is_default)
@@ -107,15 +138,15 @@ fn folder_menu(
                 .collect()
         });
         let slot = movable.iter().position(|id| *id == f.id);
-        let mut items: Vec<AnyElement> = Vec::new();
         let (id, name) = (f.id.clone(), f.name.clone());
-        items.push(
-            menu_entry(t(keys::READER_BOOKMARKS_RENAME), move || {
+        let mut actions = vec![Action::new(tr(keys::READER_BOOKMARKS_RENAME), move || {
+            if is_desktop() {
                 rename_value.set(name.clone());
                 renaming.set(Some(id.clone()));
-            })
-            .into_element(),
-        );
+            } else {
+                rename_in_alert(id.clone(), name.clone());
+            }
+        })];
         if let Some(slot) = slot {
             if slot > 0 {
                 let id = f.id.clone();
@@ -123,12 +154,7 @@ fn folder_menu(
                     keys::READER_BOOKMARKS_MOVE_UP,
                     &[("name", (&f.name).into())],
                 );
-                items.push(
-                    menu_entry(SharedString::from(label), move || {
-                        reorder(shelf, id.clone(), -1);
-                    })
-                    .into_element(),
-                );
+                actions.push(Action::new(label, move || reorder(shelf, id.clone(), -1)));
             }
             if slot + 1 < movable.len() {
                 let id = f.id.clone();
@@ -136,24 +162,19 @@ fn folder_menu(
                     keys::READER_BOOKMARKS_MOVE_DOWN,
                     &[("name", (&f.name).into())],
                 );
-                items.push(
-                    menu_entry(SharedString::from(label), move || {
-                        reorder(shelf, id.clone(), 1);
-                    })
-                    .into_element(),
-                );
+                actions.push(Action::new(label, move || reorder(shelf, id.clone(), 1)));
             }
         }
         if !f.is_default {
             let target = f.clone();
-            items.push(
-                destructive_menu_entry(t(keys::READER_BOOKMARKS_DELETE_FOLDER), move || {
+            actions.push(
+                Action::new(tr(keys::READER_BOOKMARKS_DELETE_FOLDER), move || {
                     deleting.set(Some(target.clone()));
                 })
-                .into_element(),
+                .destructive(),
             );
         }
-        crate::ui::popups::icon_menu(crate::ui::icons::MORE, "Folder actions", items)
+        actions
     })
 }
 
@@ -262,13 +283,57 @@ fn folder_row(
     )
 }
 
-/// The delete confirmation: title with the count, body, Cancel / Delete.
-/// Confirming deletes, then offers Undo; `on_deleted` gets the id.
+/// Deletes the folder, then offers Undo; `on_deleted` gets the id.
+fn delete_now(id: String, on_deleted: impl Fn(&str)) {
+    on_deleted(&id);
+    write(
+        move |s| bookmarks::delete_folder(s, &id),
+        |deleted| {
+            let Some(deleted) = deleted else {
+                return;
+            };
+            offer(
+                tr(keys::READER_BOOKMARKS_FOLDER_DELETED),
+                tr(keys::READER_BOOKMARKS_UNDO),
+                move || {
+                    let deleted = deleted.clone();
+                    write(move |s| bookmarks::restore_folder(s, &deleted), |_| ());
+                },
+            );
+        },
+    );
+}
+
+/// The delete confirmation: title with the count, body, Cancel / Delete
+/// (the system's alert on phones). Confirming deletes, then offers Undo.
 fn delete_dialog(
     shelf: Signal<Shelf>,
     deleting: Signal<Option<BookmarkFolder>>,
     on_deleted: impl Fn(&str) + Copy + 'static,
 ) -> impl IntoElement {
+    if !is_desktop() {
+        effect(move || {
+            let Some(folder) = deleting.get() else {
+                return;
+            };
+            untracked(|| deleting.set(None));
+            let count = untracked(|| shelf.with(|s| s.count_in(&folder.id)));
+            let title = delete_title(&folder.name, count);
+            spawn(async move {
+                let answer = nsh_base::alert_dialog()
+                    .title(title)
+                    .description(tr(keys::READER_BOOKMARKS_DELETE_FOLDER_BODY))
+                    .cancel("cancel", tr(keys::READER_BOOKMARKS_CANCEL))
+                    .destructive("delete", tr(keys::READER_BOOKMARKS_DELETE_FOLDER))
+                    .show()
+                    .await;
+                if answer.is_ok_and(|r| r.action.as_deref() == Some("delete")) {
+                    delete_now(folder.id, on_deleted);
+                }
+            });
+        });
+        return view().into_element();
+    }
     dynamic(move || {
         let folder = deleting.get()?;
         let open = signal(true);
@@ -310,34 +375,15 @@ fn delete_dialog(
                         false,
                         None,
                         move || {
-                            let id = id.clone();
                             deleting.set(None);
-                            on_deleted(&id);
-                            write(
-                                move |s| bookmarks::delete_folder(s, &id),
-                                |deleted| {
-                                    let Some(deleted) = deleted else {
-                                        return;
-                                    };
-                                    offer(
-                                        tr(keys::READER_BOOKMARKS_FOLDER_DELETED),
-                                        tr(keys::READER_BOOKMARKS_UNDO),
-                                        move || {
-                                            let deleted = deleted.clone();
-                                            write(
-                                                move |s| bookmarks::restore_folder(s, &deleted),
-                                                |_| (),
-                                            );
-                                        },
-                                    );
-                                },
-                            );
+                            delete_now(id.clone(), on_deleted);
                         },
                     ))
                     .into_element()
             },
         ))
     })
+    .into_element()
 }
 
 /// The panel. `on_deleted` runs when a folder goes (the page resets its

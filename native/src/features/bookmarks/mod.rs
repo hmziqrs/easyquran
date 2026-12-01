@@ -53,7 +53,7 @@ use crate::{
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
         layout::{page_body, page_insets, skeleton_of},
-        popups::{dropdown_menu, menu_entry},
+        popups::{Action, action_menu},
         select::{choice, select_field},
         text::{body, muted, page_heading},
         tokens,
@@ -179,21 +179,22 @@ fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> im
             .text_sm()
             .text_color(tokens::foreground_secondary),
         )
-        .child(dynamic(move || {
-            let entries: Vec<AnyElement> = shelf.with(|s| {
-                s.folders
-                    .iter()
-                    .map(|f| {
-                        let (id, name) = (f.id.clone(), f.name.clone());
-                        menu_entry(SharedString::from(f.name.clone()), move || {
-                            move_selected(selected, id.clone(), name.clone());
+        .child(action_menu(
+            || SharedString::from(tr(keys::READER_BOOKMARKS_MOVE_SELECTED_TO)),
+            move || {
+                shelf.with(|s| {
+                    s.folders
+                        .iter()
+                        .map(|f| {
+                            let (id, name) = (f.id.clone(), f.name.clone());
+                            Action::new(f.name.clone(), move || {
+                                move_selected(selected, id.clone(), name.clone());
+                            })
                         })
-                        .into_element()
-                    })
-                    .collect()
-            });
-            dropdown_menu(t(keys::READER_BOOKMARKS_MOVE_SELECTED_TO), entries)
-        }))
+                        .collect()
+                })
+            },
+        ))
         .child(button_with(
             t(keys::READER_BOOKMARKS_REMOVE_SELECTED),
             ButtonVariant::Danger,
@@ -239,29 +240,41 @@ fn filter_menu(
     filter: Signal<Option<String>>,
     selected: Signal<BTreeSet<String>>,
 ) -> impl IntoElement {
-    dynamic(move || {
+    let label = move || {
+        let current = filter.get();
+        shelf
+            .with(|s| {
+                s.folders
+                    .iter()
+                    .find(|f| Some(&f.id) == current.as_ref())
+                    .map(|f| f.name.clone())
+            })
+            .map_or_else(
+                || SharedString::from(tr(keys::READER_BOOKMARKS_FILTER_ALL)),
+                SharedString::from,
+            )
+    };
+    action_menu(label, move || {
         let folders = shelf.with(|s| s.folders.clone());
-        let current = filter
-            .get()
-            .and_then(|id| folders.iter().find(|f| f.id == id).map(|f| f.name.clone()))
-            .unwrap_or_else(|| tr(keys::READER_BOOKMARKS_FILTER_ALL).to_owned());
+        let current = filter.get_untracked();
         // Selection is for the rows on screen: a new filter starts clean.
-        let mut entries: Vec<AnyElement> = vec![
-            menu_entry(t(keys::READER_BOOKMARKS_FILTER_ALL), move || {
+        let mut actions = vec![
+            Action::new(tr(keys::READER_BOOKMARKS_FILTER_ALL), move || {
                 filter.set(None);
                 selected.set(BTreeSet::new());
             })
-            .into_element(),
+            .checked(current.is_none()),
         ];
-        entries.extend(folders.into_iter().map(|f| {
+        actions.extend(folders.into_iter().map(|f| {
             let id = f.id.clone();
-            menu_entry(SharedString::from(f.name), move || {
+            let on = current.as_ref() == Some(&f.id);
+            Action::new(f.name, move || {
                 filter.set(Some(id.clone()));
                 selected.set(BTreeSet::new());
             })
-            .into_element()
+            .checked(on)
         }));
-        dropdown_menu(SharedString::from(current), entries)
+        actions
     })
 }
 

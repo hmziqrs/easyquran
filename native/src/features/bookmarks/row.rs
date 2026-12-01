@@ -17,11 +17,11 @@ use crate::{
     },
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        controls::checkbox_row,
+        controls::{checkbox_mark, checkbox_row},
         icons::lucide,
         layout::pressable_card,
         motion,
-        popups::{dropdown_menu, menu_entry},
+        popups::{Action, action_icon_menu, action_menu, show_action_sheet},
         tokens,
     },
 };
@@ -111,36 +111,36 @@ fn select_box(item: ReadSignal<Bookmark>, selected: Signal<BTreeSet<String>>) ->
             &[("reference", reference(b).into())],
         )
     });
-    checkbox_row(label, checked)
+    if is_desktop() {
+        return checkbox_row(label, checked).into_element();
+    }
+    checkbox_mark(label, checked).into_element()
 }
 
 /// The "Move to…" menu of a row; rebuilt when the folders change.
 fn move_menu(item: ReadSignal<Bookmark>, actions: RowActions) -> impl IntoElement {
-    dynamic(move || {
-        let folders = actions.shelf.with(|s| s.folders.clone());
-        let current = untracked(|| item.with(|b| b.folder_id.clone()));
-        let entries: Vec<AnyElement> = folders
-            .into_iter()
-            .map(|f| {
-                let name = if f.id == current {
-                    format!("✓ {}", f.name)
-                } else {
-                    f.name.clone()
-                };
-                let folder_id = f.id.clone();
-                menu_entry(SharedString::from(name), move || {
-                    let id = item.with_untracked(|b| b.id.clone());
-                    (actions.on_move)(id, folder_id.clone());
+    action_menu(
+        || SharedString::from(tr(keys::READER_BOOKMARKS_MOVE_TO)),
+        move || {
+            let folders = actions.shelf.with(|s| s.folders.clone());
+            let current = untracked(|| item.with(|b| b.folder_id.clone()));
+            folders
+                .into_iter()
+                .map(|f| {
+                    let folder_id = f.id.clone();
+                    Action::new(f.name.clone(), move || {
+                        let id = item.with_untracked(|b| b.id.clone());
+                        (actions.on_move)(id, folder_id.clone());
+                    })
+                    .checked(f.id == current)
                 })
-                .into_element()
-            })
-            .collect();
-        dropdown_menu(t(keys::READER_BOOKMARKS_MOVE_TO), entries)
-    })
+                .collect()
+        },
+    )
 }
 
 /// One bookmark row.
-pub(crate) fn bookmark_row(item: ReadSignal<Bookmark>, actions: RowActions) -> impl IntoElement {
+pub(crate) fn bookmark_row(item: ReadSignal<Bookmark>, actions: RowActions) -> AnyElement {
     let name_line = move || {
         item.with(|b| SharedString::from(format!("{} · {}", surah_name(b.surah), ayah_label(b))))
     };
@@ -213,6 +213,61 @@ pub(crate) fn bookmark_row(item: ReadSignal<Bookmark>, actions: RowActions) -> i
             },
         ));
 
+    // Phones: one "more" button, the system's action sheet: Move to… (a
+    // second sheet of the folders) and Remove.
+    if !is_desktop() {
+        let more = action_icon_menu(crate::ui::icons::MORE, "More", move || {
+            let mut list = Vec::new();
+            if actions.movable {
+                list.push(Action::new(tr(keys::READER_BOOKMARKS_MOVE_TO), move || {
+                    let current = item.with_untracked(|b| b.folder_id.clone());
+                    let folders = actions.shelf.with_untracked(|s| s.folders.clone());
+                    let choices = folders
+                        .into_iter()
+                        .map(|f| {
+                            let folder_id = f.id.clone();
+                            Action::new(f.name.clone(), move || {
+                                let id = item.with_untracked(|b| b.id.clone());
+                                (actions.on_move)(id, folder_id.clone());
+                            })
+                            .checked(f.id == current)
+                        })
+                        .collect();
+                    show_action_sheet(
+                        Some(SharedString::from(tr(keys::READER_BOOKMARKS_MOVE_TO))),
+                        choices,
+                    );
+                }));
+            }
+            list.push(
+                Action::new(tr(keys::READER_BOOKMARKS_REMOVE), move || {
+                    let id = item.with_untracked(|b| b.id.clone());
+                    (actions.on_remove)(id);
+                })
+                .destructive(),
+            );
+            list
+        });
+        return motion::eased(
+            view()
+                .w_full()
+                .min_h(px(56.0))
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .pl_3()
+                .pr_1()
+                .py_2()
+                .border_b_1()
+                .border_color(move || theme().border)
+                .active(|s| s.bg(tokens::background_subtle)),
+        )
+        .child(actions.selected.map(|sel| select_box(item, sel)))
+        .child(link)
+        .child(more)
+        .into_element();
+    }
+
     let remove = button_with(
         t(keys::READER_BOOKMARKS_REMOVE),
         ButtonVariant::Outline,
@@ -254,4 +309,5 @@ pub(crate) fn bookmark_row(item: ReadSignal<Bookmark>, actions: RowActions) -> i
             .child(actions.movable.then(|| move_menu(item, actions)))
             .child(remove),
     )
+    .into_element()
 }

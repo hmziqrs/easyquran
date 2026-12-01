@@ -40,7 +40,7 @@ use crate::{
         field::{field, multiline_field, numeric_field, text_field},
         icons::lucide,
         layout::{card, eyebrow, page_body, page_insets},
-        popups::{destructive_menu_entry, dropdown_menu, menu_divider, menu_entry},
+        popups::{Action, action_icon_menu},
         select::select_field,
         text::{muted, page_heading},
         tokens,
@@ -504,43 +504,33 @@ fn card_menu(card: Value, on_edit: Option<fn(Value)>, full: Signal<bool>) -> imp
     let count = n(&card, "count").unwrap_or(0);
     let (open_id, dup_id, reset_id) = (id.clone(), id.clone(), id);
     let edit_card = card.clone();
-    let mut items: Vec<AnyElement> = Vec::new();
-    items.push(
-        menu_entry(t(keys::READER_CARDS_OPEN), move || {
+    action_icon_menu(crate::ui::icons::MORE, "More", move || {
+        let (open_id, dup_id, reset_id) = (open_id.clone(), dup_id.clone(), reset_id.clone());
+        let (edit_card, card) = (edit_card.clone(), card.clone());
+        let mut actions = vec![Action::new(tr(keys::READER_CARDS_OPEN), move || {
             nav::push(Route::YoursCard(open_id.clone()))
-        })
-        .into_element(),
-    );
-    if let Some(edit) = on_edit {
-        items.push(
-            menu_entry(t(keys::READER_CARDS_EDIT_TITLE), move || {
+        })];
+        if let Some(edit) = on_edit {
+            actions.push(Action::new(tr(keys::READER_CARDS_EDIT_TITLE), move || {
                 edit(edit_card.clone())
-            })
-            .into_element(),
-        );
-    }
-    items.push(
-        menu_entry(t(keys::READER_CARDS_DUPLICATE), move || {
+            }));
+        }
+        actions.push(Action::new(tr(keys::READER_CARDS_DUPLICATE), move || {
             home::duplicate_card(dup_id.clone(), move |ok| full.set(!ok));
-        })
-        .into_element(),
-    );
-    items.push(menu_divider().into_element());
-    if count > 0 {
-        items.push(
-            menu_entry(t(keys::READER_CARDS_RESET), move || {
+        }));
+        if count > 0 {
+            actions.push(Action::new(tr(keys::READER_CARDS_RESET), move || {
                 home::reset_card(reset_id.clone())
+            }));
+        }
+        actions.push(
+            Action::new(tr(keys::READER_CARDS_REMOVE), move || {
+                home::remove_card(card.clone())
             })
-            .into_element(),
+            .destructive(),
         );
-    }
-    items.push(
-        destructive_menu_entry(t(keys::READER_CARDS_REMOVE), move || {
-            home::remove_card(card.clone())
-        })
-        .into_element(),
-    );
-    dropdown_menu("⋯", items)
+        actions
+    })
 }
 
 /// One card tile. `on_edit`: the Yours grid's actions menu (with Edit);

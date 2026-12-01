@@ -274,6 +274,28 @@ pub fn checkbox_row(label: impl Into<SharedString>, checked: Signal<bool>) -> im
         )
 }
 
+/// A checkbox with no visible label (a list row's selection box): `label`
+/// is what assistive technology says.
+pub fn checkbox_mark(label: impl Into<SharedString>, checked: Signal<bool>) -> impl IntoElement {
+    let label: SharedString = label.into();
+    checkbox()
+        .checked(checked)
+        .accessibility_label(label)
+        .on_change(move |next: &bool| checked.set(*next))
+        .p_1()
+        .rounded_sm()
+        .focus_visible(crate::ui::button::focus_ring)
+        .disabled_style(|s| s.opacity(0.5))
+        .group()
+        .indicator_style(box_indicator)
+        .indicator(tick(
+            text("✓")
+                .text_xs()
+                .text_color(move || theme().primary_foreground),
+            move || checked.get(),
+        ))
+}
+
 /// A checkbox's three states for a "select all" over a partial selection.
 pub fn checkbox_tri_state(
     label: impl Into<SharedString>,
