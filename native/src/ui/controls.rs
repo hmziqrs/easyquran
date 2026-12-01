@@ -201,11 +201,15 @@ pub fn checkbox_row(label: impl Into<SharedString>, checked: Signal<bool>) -> im
                         .border_color(move || theme().primary)
                 })
         })
-        .indicator(
-            text("✓")
-                .text_xs()
-                .text_color(move || theme().primary_foreground),
-        )
+        // The mark shows only when checked: the indicator is drawn in both
+        // states, so an unchecked box showed a white tick on the dark page.
+        .indicator(text("✓").text_xs().text_color(move || {
+            if checked.get() {
+                theme().primary_foreground
+            } else {
+                nsh_core::element::AdaptiveColor::TRANSPARENT
+            }
+        }))
         .child(
             text(label.into_reactive())
                 .text_sm()

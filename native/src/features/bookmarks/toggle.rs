@@ -271,11 +271,12 @@ fn save_to_sheet(
                                     ayah,
                                     source_cell.get(),
                                 )))
+                                // Its own box, so the row centres it.
                                 .child(f.is_default.then(|| {
-                                    badge_of(
+                                    view().child(badge_of(
                                         t(keys::READER_BOOKMARKS_DEFAULT_BADGE),
                                         BadgeVariant::Secondary,
-                                    )
+                                    ))
                                 }))
                                 .child(text(count).text_xs().text_color(tokens::muted_text))
                         },

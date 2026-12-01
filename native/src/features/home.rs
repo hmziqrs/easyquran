@@ -194,6 +194,14 @@ fn surah_grid() -> impl IntoElement {
         (keys::LANDING_INDEX_PAGES, Route::PagesIndex),
         (keys::LANDING_INDEX_YOURS, Route::Yours),
     ];
+    // The links are the web's: the desktops' sidebar and the phones' tab
+    // bar (Read's segments, the Yours tab) already reach those pages. Only
+    // other targets (the web-sized windows) keep them.
+    let links = !is_desktop()
+        && !matches!(
+            os(),
+            nsh_core::platform::Os::Ios | nsh_core::platform::Os::Android
+        );
     view()
         .w_full()
         .flex_col()
@@ -214,9 +222,8 @@ fn surah_grid() -> impl IntoElement {
                         .font_weight(FontWeight::MEDIUM)
                         .px_3(),
                 )
-                // The desktops' sidebar already lists these pages.
                 .children(
-                    (!is_desktop())
+                    links
                         .then(|| {
                             tabs.map(|(key, route)| {
                                 button_with(
