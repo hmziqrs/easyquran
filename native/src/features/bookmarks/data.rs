@@ -349,3 +349,33 @@ pub fn feedback_bar() -> impl IntoElement {
             .text_color(move || theme().foreground)
     })
 }
+
+/// The app-level offer: a toast floating over the bottom of the window
+/// (the download popup's place and frame), for pages that do not show the
+/// bar in their own flow (Bookmarks and Yours do).
+pub fn feedback_toast() -> impl IntoElement {
+    use crate::shell::{nav, routes::Route};
+    let inline = move || matches!(nav::current(), Route::Bookmarks | Route::Yours);
+    view()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(move || px(crate::features::audio::dock_top()))
+        .items_center()
+        .px_3()
+        .pb_safe_area_plus(px(12.0))
+        .pointer_events(nsh_core::PointerEvents::BoxNone)
+        .child(when(
+            move || !inline(),
+            || {
+                view()
+                    .w_full()
+                    .max_w(px(420.0))
+                    .shadow_md()
+                    .rounded(tokens::radius_xl)
+                    .bg(tokens::surface_raised)
+                    .child(feedback_bar())
+                    .into_element()
+            },
+        ))
+}

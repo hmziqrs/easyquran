@@ -432,7 +432,11 @@ pub fn palette_dialog() -> AnyElement {
                         // translucent fill (Windows, Linux, Android, web).
                         .glass_effect(nsh_core::GlassEffect::Clear)
                         .backdrop_blur(px(40.0))
-                        .bg(move || theme().popover.opacity(if is_desktop() { 0.94 } else { 0.6 }))
+                        .bg(move || {
+                            theme()
+                                .popover
+                                .opacity(if is_desktop() { 0.94 } else { 0.6 })
+                        })
                         .shadow_lg()
                         .child(command_list()),
                 )

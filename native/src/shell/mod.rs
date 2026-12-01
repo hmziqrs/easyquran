@@ -97,7 +97,7 @@ pub fn shell() -> impl IntoElement {
         .child(toast::toast_host())
         .child(crate::features::audio::dock())
         .child(crate::features::downloads::download_bar())
-        .child(crate::features::bookmarks::feedback_bar())
+        .child(crate::features::bookmarks::feedback_toast())
         .child(crate::features::settings::update_toast())
 }
 
