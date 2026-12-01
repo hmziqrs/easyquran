@@ -104,21 +104,18 @@ fn open_snippet(slug: String) {
 
 fn snippet_row(sn: &'static Snippet) -> impl IntoElement {
     let slug = sn.slug.clone();
-    crate::features::home::tile_feedback(crate::ui::layout::pressable_card(
-        localized(&sn.title),
-        move || open_snippet(slug.clone()),
-    ))
-    .gap_0p5()
-    .child(
-        text(localized(&sn.title))
-            .text_sm()
-            .font_weight(FontWeight::MEDIUM),
-    )
-    .child(
-        text(localized(&sn.description))
-            .text_xs()
-            .text_color(tokens::foreground_secondary),
-    )
+    crate::ui::layout::pressable_card(localized(&sn.title), move || open_snippet(slug.clone()))
+        .gap_0p5()
+        .child(
+            text(localized(&sn.title))
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM),
+        )
+        .child(
+            text(localized(&sn.description))
+                .text_xs()
+                .text_color(tokens::foreground_secondary),
+        )
 }
 
 pub fn page() -> impl IntoElement {
