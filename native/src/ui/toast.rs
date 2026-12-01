@@ -60,10 +60,9 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
             sync();
         }
     });
-    toast_stack()
+    let stack = toast_stack()
         .placement(Anchor::BottomCenter)
         .state(state)
-        .w(px(340.0))
         .child(each(
             shown,
             |(id, _, _)| *id,
@@ -103,5 +102,21 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
                         .text_color(move || theme().muted_foreground),
                     )
             },
-        ))
+        ));
+    if is_desktop() {
+        return stack.w(px(340.0)).into_element();
+    }
+    // Phones: floating over the pages, above the audio dock or the tab bar
+    // and clear of the home indicator, never taking room from the stack.
+    view()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(move || px(crate::features::audio::overlay_floor()))
+        .items_center()
+        .px_3()
+        .pb_safe_area_plus(px(12.0))
+        .pointer_events(nsh_core::PointerEvents::BoxNone)
+        .child(view().w_full().max_w(px(340.0)).child(stack.w_full()))
+        .into_element()
 }
