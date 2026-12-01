@@ -301,15 +301,30 @@ pub fn native_text_field(
     if !(on_macos() || on_ios()) {
         return field::text_field(value, placeholder).into_element();
     }
+    // The field owns its text while the user types: only a change made
+    // elsewhere (a clear, a voice query, a recent) is pushed back to it. An
+    // echo of every keystroke raced the next one and dropped characters.
+    let typed = std::rc::Rc::new(std::cell::RefCell::new(value.get_untracked()));
+    let shown = signal(value.get_untracked());
+    {
+        let typed = typed.clone();
+        effect(move || {
+            let next = value.get();
+            if *typed.borrow() != next {
+                shown.set(next);
+            }
+        });
+    }
     nsh_core::element::native(if search { SEARCH } else { TEXT })
         .prop("placeholder", JsonValue::from(placeholder))
-        .prop("text", move || JsonValue::from(value.get()))
+        .prop("text", move || JsonValue::from(shown.get()))
         .prop("tint", accent)
         .on_native_event(move |e: &NativeEvent| {
-            if let Some(next) = e.data["text"].as_str()
-                && next != value.get()
-            {
-                value.set(next.to_owned());
+            if let Some(next) = e.data["text"].as_str() {
+                *typed.borrow_mut() = next.to_owned();
+                if next != value.get_untracked() {
+                    value.set(next.to_owned());
+                }
             }
         })
         .w_full()
@@ -1417,6 +1432,9 @@ mod ios {
     /// `UIControlEventValueChanged`, `UIControlEventEditingChanged`.
     const VALUE_CHANGED: usize = 1 << 12;
     const EDITING_CHANGED: usize = 1 << 17;
+    /// UIControlEventEditingDidEndOnExit: Return ends editing (a target
+    /// for it is what lets the keyboard close on Return).
+    const EDITING_END_ON_EXIT: usize = 1 << 19;
     /// `UIControlEventPrimaryActionTriggered`.
     const PRIMARY_ACTION: usize = 1 << 13;
 
@@ -1851,9 +1869,13 @@ mod ios {
                 // UITextBorderStyleRoundedRect.
                 let _: () = msg_send![v, setBorderStyle: 3_isize];
             }
+            if kind == Kind::Search {
+                // UIReturnKeySearch.
+                let _: () = msg_send![v, setReturnKeyType: 6_isize];
+            }
             let events = match kind {
                 Kind::GlassButton => PRIMARY_ACTION,
-                Kind::Text | Kind::Search => EDITING_CHANGED,
+                Kind::Text | Kind::Search => EDITING_CHANGED | EDITING_END_ON_EXIT,
                 Kind::Slider | Kind::Stepper | Kind::Date | Kind::Color => VALUE_CHANGED,
                 _ => 0,
             };
