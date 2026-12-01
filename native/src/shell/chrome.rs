@@ -192,12 +192,13 @@ const HELP: [Route; 5] = [
     Route::Terms,
 ];
 
-/// Makes `window` transparent over the system's sidebar material, or
-/// opaque again.
+/// Makes `window` see-through (no background of its own), or opaque again.
 fn set_glass(window: &nsh_core::element::desktop::WindowRef, on: bool) {
     use nsh_core::desktop::{Backdrop, WindowAttributes};
     let mut attributes = WindowAttributes::default();
     attributes.transparent = Some(on);
-    attributes.backdrop = Some(if on { Backdrop::Sidebar } else { Backdrop::None });
+    // No system backdrop: the window is clear, the sidebar's own Liquid
+    // Glass refracts the desktop and the content column paints its page.
+    attributes.backdrop = Some(Backdrop::None);
     window.set(attributes);
 }

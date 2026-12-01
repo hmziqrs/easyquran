@@ -90,7 +90,7 @@ pub fn install() {
 pub fn shell() -> impl IntoElement {
     // A Mac desktop window is glass (chrome::install): nothing paints the
     // root, so the sidebar shows the window's material.
-    let glass = move || desktop() && crate::ui::native_kit::on_macos();
+    let glass = glass_window;
     view()
         .flex_1()
         .bg(move || {
@@ -229,18 +229,19 @@ fn pushed() -> AnyElement {
 /// controls and the collapse toggle, then every page, the one on top
 /// selected.
 fn sidebar() -> impl IntoElement {
-    // macOS: the system's translucent source list running edge to edge
-    // under the window controls, no frame of its own (the material itself
-    // sets it apart from the page); elsewhere the sidebar fill.
-    // macOS: the window's own glass shows through (no material of the
-    // sidebar's own on top of it).
+    // macOS 26: a Liquid Glass pane (NSH's glass effect, an
+    // NSGlassEffectView) floating inside the window as Finder's sidebar
+    // does: inset, rounded, its own refracting edge, no border of ours.
     let native = crate::ui::native_kit::on_macos();
-    let material: Option<AnyElement> = None;
+    // Regular glass: clear glass washed the labels out over bright
+    // wallpapers.
     let pane = view()
         .flex_1()
         .flex_col()
-        .overflow_hidden()
-        .children(material)
+        .when(native, |v| {
+            v.rounded(px(18.0))
+                .glass_effect(nsh_core::GlassEffect::Regular)
+        })
         .when(!native, |v| {
             v.bg(move || theme().sidebar)
                 .border_e(px(1.0))
@@ -274,7 +275,18 @@ fn sidebar() -> impl IntoElement {
                     }),
                 )),
         );
-    view().w(px(240.0)).flex_col().child(pane)
+    view()
+        .w(px(if native { 252.0 } else { 240.0 }))
+        .flex_col()
+        .when(native, |v| v.p_2())
+        .child(pane)
+}
+
+/// Whether the window is see-through glass (a Mac desktop window): its
+/// root and the sidebar paint nothing, so the sidebar's Liquid Glass sees
+/// the desktop.
+pub fn glass_window() -> bool {
+    desktop() && crate::ui::native_kit::on_macos()
 }
 
 /// The settings sections, nested under Settings while it is open (System
@@ -318,7 +330,7 @@ fn settings_rows() -> AnyElement {
                             if selected() {
                                 theme().sidebar_foreground
                             } else {
-                                crate::ui::tokens::foreground_secondary()
+                                theme().foreground
                             }
                         }),
                     )
@@ -342,7 +354,7 @@ fn sidebar_row(route: Route) -> AnyElement {
         if selected() {
             theme().sidebar_foreground
         } else {
-            crate::ui::tokens::foreground_secondary()
+            theme().foreground
         }
     };
     let target = route.clone();

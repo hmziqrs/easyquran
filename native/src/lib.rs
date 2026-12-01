@@ -64,7 +64,15 @@ pub fn App() -> impl IntoElement {
         view()
             .flex_1()
             .direction(stores::locale::layout_direction)
-            .bg(move || theme().background)
+            // A Mac desktop window is see-through glass: the root paints
+            // nothing, only the content column paints the page background.
+            .bg(move || {
+                if shell::glass_window() {
+                    nsh_core::element::AdaptiveColor::TRANSPARENT
+                } else {
+                    theme().background
+                }
+            })
             .text_color(move || theme().foreground)
             .child(app::root())
     })
