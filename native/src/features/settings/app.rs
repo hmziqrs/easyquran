@@ -242,7 +242,9 @@ pub fn update_toast() -> impl IntoElement {
         .right_0()
         .top_0()
         .items_center()
-        .pt_4()
+        // Phones: under the status bar and the notch, not behind them.
+        .when(is_desktop(), |v| v.pt_4())
+        .when(!is_desktop(), |v| v.pt_safe_area_plus(px(16.0)))
         .px_3()
         .pointer_events(nsh_core::PointerEvents::BoxNone)
         .child(when(visible, || {
