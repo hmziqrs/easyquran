@@ -46,7 +46,11 @@ fn frame(input: Input) -> Input {
         .border_1()
         .border_color(move || theme().border)
         .bg(crate::ui::tokens::surface)
-        .transition_colors()
+        // The edge strengthens under the pointer; focus rings it. Both ease.
+        .hover(|s| s.border_color(crate::ui::tokens::border_strong))
+        .transition()
+        .duration(crate::ui::motion::FAST)
+        .ease_out()
         .focus(crate::ui::button::focus_ring)
         .disabled_style(|s| s.opacity(0.5))
         .placeholder_color(move || color(theme().muted_foreground))

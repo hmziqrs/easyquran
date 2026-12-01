@@ -5,6 +5,8 @@ use nsh_base::{ButtonElement, button as base_button, theme};
 use nsh_core::element::{ImageSrc, StyleRefinement};
 use nsh_core::prelude::*;
 
+use crate::ui::{motion, tokens};
+
 /// What a button means. Primary stays scarce: one commitment per area.
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum ButtonVariant {
@@ -70,6 +72,34 @@ pub fn focus_ring(s: StyleRefinement) -> StyleRefinement {
         .outline_color(crate::ui::tokens::focus_ring)
 }
 
+/// The eased state change every pressable control shares: colors, opacity,
+/// shadow and the transform together over [`motion::FAST`], easing out.
+/// (`motion::eased` gives two transition lists, and the later one replaces
+/// the first, so only the transform would ease: this sets one list.)
+pub fn feedback<S: Styled>(el: S) -> S {
+    el.transition().duration(motion::FAST).ease_out()
+}
+
+/// The press shrink of a control, as an `.active` refinement, held still
+/// when the user asked for reduced motion.
+pub fn press_shrink(s: StyleRefinement) -> StyleRefinement {
+    if reduce_motion() {
+        s
+    } else {
+        motion::pressed(s)
+    }
+}
+
+/// The press shrink of an icon-only control (a little deeper: it is
+/// small), held still under reduced motion.
+pub fn press_shrink_icon(s: StyleRefinement) -> StyleRefinement {
+    if reduce_motion() {
+        s
+    } else {
+        motion::pressed_icon(s)
+    }
+}
+
 /// The app's primary action, medium: the default button.
 pub fn button(
     label: impl IntoReactive<SharedString>,
@@ -96,6 +126,31 @@ pub fn button_with(
     name: Option<&'static str>,
     on_press: impl Fn() + 'static,
 ) -> ButtonElement {
+    styled_button(label, variant, size, disabled, name, None, on_press)
+}
+
+/// The ink of an outline-family label: the primary foreground while
+/// `chosen` holds (the label sits on the primary fill then).
+fn chosen_ink(chosen: Reactive<bool>) -> impl Fn() -> AdaptiveColor + 'static {
+    move || {
+        if chosen.get() {
+            theme().primary_foreground
+        } else {
+            theme().foreground
+        }
+    }
+}
+
+/// [`button_with`], its outline-family label inked by `chosen` when given.
+fn styled_button(
+    label: impl IntoReactive<SharedString>,
+    variant: ButtonVariant,
+    size: ButtonSize,
+    disabled: impl IntoReactive<bool>,
+    name: Option<&'static str>,
+    chosen: Option<Reactive<bool>>,
+    on_press: impl Fn() + 'static,
+) -> ButtonElement {
     let small = size == ButtonSize::Small;
     let touch = !is_desktop();
     let disabled = disabled.into_reactive();
@@ -118,46 +173,69 @@ pub fn button_with(
             .items_center()
             .justify_center()
             .rounded(corner())
-            .transition_colors()
-            .active(move |s| {
-                let s = s.opacity(0.85);
-                // Desktop buttons darken without moving; touch ones give a
-                // small press, unless the user asked for reduced motion.
-                if touch && !reduce_motion() {
-                    s.scale(0.98)
-                } else {
-                    s
-                }
-            })
-            .focus(focus_ring)
-            .disabled_style(|s| s.opacity(0.5))
+            // A press dims and gives a felt shrink (held still under
+            // reduced motion); colors and the shrink ease together.
+            .active(|s| press_shrink(s.opacity(0.88)))
+            .focus_visible(focus_ring)
+            .disabled_style(|s| s.opacity(0.45))
+    };
+    let base = move || feedback(base());
+    // Outline-family labels: full ink, or the primary foreground while a
+    // choice is chosen (its fill is the primary then).
+    let chosen = chosen.unwrap_or(Reactive::Static(false));
+    let outline_ink = chosen_ink(chosen.clone());
+    // Hover and press outrank `selected:`, so a chosen pill's hover and
+    // press keep the primary family (its hover token) instead of the ink
+    // tint, which would wash the fill out from under its label.
+    let (hover_chosen, press_chosen) = (chosen.clone(), chosen);
+    let outline_hover = move || -> AdaptiveColor {
+        if hover_chosen.get() {
+            tokens::primary_hover()
+        } else {
+            tokens::hover_tint()
+        }
+    };
+    let outline_press = move || -> AdaptiveColor {
+        if press_chosen.get() {
+            tokens::primary_hover()
+        } else {
+            tokens::press_tint()
+        }
     };
     // Variants are decided while building (an argument), not per state.
     match variant {
         // §35 primary: the primary fill, its hover token, 550 weight.
         ButtonVariant::Primary => base()
             .bg(move || theme().primary)
-            .hover(|s| s.bg(crate::ui::tokens::primary_hover))
+            .hover(|s| s.bg(tokens::primary_hover))
             .child(label_text(label, || theme().primary_foreground, size)),
         // §35 secondary: the surface with a hairline that strengthens.
         ButtonVariant::Secondary => base()
             .border_1()
             .border_color(move || theme().border)
-            .bg(crate::ui::tokens::surface)
+            .bg(tokens::surface)
             .hover(|s| {
-                s.bg(crate::ui::tokens::surface_hover)
-                    .border_color(crate::ui::tokens::border_strong)
+                s.bg(tokens::surface_hover)
+                    .border_color(tokens::border_strong)
             })
+            .active(|s| s.bg(tokens::press_tint))
             .child(label_text(label, || theme().foreground, size)),
-        // The web's `outline-ink`: transparent with the strong hairline.
+        // The web's `outline-ink`: transparent with the strong hairline;
+        // the quiet ink tint under the pointer, a deeper one pressed.
         ButtonVariant::Outline => base()
             .border_1()
-            .border_color(crate::ui::tokens::border_strong)
-            .hover(|s| s.bg(crate::ui::tokens::surface_hover))
-            .child(label_text(label, || theme().foreground, size)),
+            .border_color(tokens::border_strong)
+            .bg(tokens::tint_rest)
+            .hover(move |s| s.bg(outline_hover))
+            .active(move |s| s.bg(outline_press))
+            .child(label_text(label, outline_ink, size)),
+        // Ghost: no frame at rest; the ink tint fades in under the pointer
+        // and deepens pressed, so a quiet action still answers.
         ButtonVariant::Ghost => base()
-            .hover(|s| s.bg(crate::ui::tokens::surface_hover))
-            .child(label_text(label, || theme().foreground, size)),
+            .bg(tokens::tint_rest)
+            .hover(|s| s.bg(tokens::hover_tint))
+            .active(|s| s.bg(tokens::press_tint))
+            .child(label_text(label, outline_ink, size)),
         ButtonVariant::Danger => base()
             .bg(move || theme().destructive)
             .hover(|s| s.bg(move || theme().destructive.opacity(0.88)))
@@ -199,16 +277,19 @@ pub fn choice_button(
     disabled: impl IntoReactive<bool>,
     on_press: impl Fn() + 'static,
 ) -> ButtonElement {
-    button_with(
+    let selected = selected.into_reactive();
+    styled_button(
         label,
         ButtonVariant::Outline,
         ButtonSize::Small,
         disabled,
         Some(name),
+        Some(selected.clone()),
         on_press,
     )
-    .selected(selected.into_reactive())
-    // §38: the active pill carries the primary fill.
+    .selected(selected)
+    // §38: the active pill carries the primary fill (and its label the
+    // primary foreground, through `chosen_ink`).
     .selected_style(|s| {
         s.bg(move || theme().primary)
             .border_color(move || theme().primary)
@@ -271,38 +352,54 @@ pub fn icon_button_with(
         .items_center()
         .justify_center()
         .rounded_full()
-        .transition_colors()
-        .active(|s| s.opacity(0.85))
-        .focus(focus_ring)
-        .disabled_style(|s| s.opacity(0.5));
+        // A group, so the glyph inks up with the frame's hover.
+        .group()
+        .active(press_shrink_icon)
+        .focus_visible(focus_ring)
+        .disabled_style(|s| s.opacity(0.45));
+    let frame = feedback(frame);
     let (frame, ink): (ButtonElement, fn() -> AdaptiveColor) = match variant {
+        // The quiet one (bookmark, share, close): a clear disc at rest, the
+        // ink tint under the pointer, a deeper one pressed; the muted glyph
+        // turns full ink while hovered.
         IconButtonVariant::Ghost => (
-            frame.hover(|s| s.bg(crate::ui::tokens::surface_hover)),
-            crate::ui::tokens::foreground_secondary,
+            frame
+                .bg(tokens::tint_rest)
+                .hover(|s| s.bg(tokens::hover_tint))
+                .active(|s| s.bg(tokens::press_tint)),
+            tokens::foreground_secondary,
         ),
         IconButtonVariant::Secondary => (
             frame
                 .border_1()
                 .border_color(move || theme().border)
-                .bg(crate::ui::tokens::surface)
+                .bg(tokens::surface)
                 .hover(|s| {
-                    s.bg(crate::ui::tokens::surface_hover)
-                        .border_color(crate::ui::tokens::border_strong)
-                }),
+                    s.bg(tokens::surface_hover)
+                        .border_color(tokens::border_strong)
+                })
+                .active(|s| s.bg(tokens::press_tint)),
             foreground,
         ),
         IconButtonVariant::Primary => (
             frame
                 .bg(move || theme().primary)
-                .hover(|s| s.bg(crate::ui::tokens::primary_hover)),
+                .hover(|s| s.bg(tokens::primary_hover))
+                .active(|s| s.opacity(0.88)),
             primary_foreground,
         ),
     };
-    frame.child(
-        svg(ImageSrc::svg_markup(svg_markup))
-            .size(px(glyph))
-            .text_color(ink),
-    )
+    let glyph_view = svg(ImageSrc::svg_markup(svg_markup))
+        .size(px(glyph))
+        .text_color(ink)
+        .transition_colors()
+        .duration(motion::FAST)
+        .ease_out();
+    let glyph_view = match variant {
+        IconButtonVariant::Ghost => glyph_view.group_hover(|s| s.text_color(foreground)),
+        _ => glyph_view,
+    };
+    frame.child(glyph_view)
 }
 
 fn foreground() -> AdaptiveColor {
@@ -347,20 +444,22 @@ fn icon_frame(name: &'static str, on_press: impl Fn() + 'static) -> ButtonElemen
     let side = move || {
         if is_desktop() { px(28.0) } else { px(44.0) }
     };
-    base_button()
-        .on_press(on_press)
-        .accessibility_label(name)
-        .min_h(side)
-        .min_w(side)
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .rounded_full()
-        .transition_colors()
-        .hover(|s| s.bg(crate::ui::tokens::surface_hover))
-        .active(|s| s.opacity(0.7))
-        .focus(focus_ring)
-        .disabled_style(|s| s.opacity(0.5))
+    feedback(
+        base_button()
+            .on_press(on_press)
+            .accessibility_label(name)
+            .min_h(side)
+            .min_w(side)
+            .flex_row()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(tokens::tint_rest)
+            .hover(|s| s.bg(tokens::hover_tint))
+            .active(|s| press_shrink_icon(s.bg(tokens::press_tint)))
+            .focus_visible(focus_ring)
+            .disabled_style(|s| s.opacity(0.45)),
+    )
 }
 
 fn label_text(

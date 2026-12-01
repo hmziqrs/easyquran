@@ -229,6 +229,29 @@ pub fn surface_hover() -> AdaptiveColor {
     token("surface-hover", theme().muted)
 }
 
+/// The hover fill of quiet controls (ghost and icon buttons, rows): the
+/// ink at a low alpha, so it reads on any surface (`surface-hover` alone
+/// vanishes on a card).
+pub fn hover_tint() -> AdaptiveColor {
+    theme().foreground.opacity(0.07)
+}
+
+/// The pressed fill of quiet controls: one step deeper than the hover.
+pub fn press_tint() -> AdaptiveColor {
+    theme().foreground.opacity(0.12)
+}
+
+/// The same ink fully clear: the resting fill quiet controls ease from,
+/// so the hover fades in without a grey cast.
+pub fn tint_rest() -> AdaptiveColor {
+    theme().foreground.opacity(0.0)
+}
+
+/// The accent at a low alpha: the hover of a chosen or accent control.
+pub fn primary_tint() -> AdaptiveColor {
+    theme().primary.opacity(0.12)
+}
+
 /// Body text one step down from the foreground.
 pub fn foreground_secondary() -> AdaptiveColor {
     token("foreground-secondary", theme().foreground)

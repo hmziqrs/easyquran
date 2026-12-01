@@ -15,9 +15,10 @@ pub fn pagination_of(page: Signal<u32>, total_pages: u32) -> impl IntoElement {
         .gap_1()
         .item_class(
             "min-w-9 min-h-9 px-2 items-center justify-center rounded-md text-sm \
-             text-foreground hover:bg-accent active:bg-accent focus:outline-2 \
-             focus:outline-ring selected:bg-primary selected:text-primary-foreground \
-             disabled:opacity-50",
+             text-foreground transition duration-150 ease-out hover:bg-accent \
+             active:bg-accent active:scale-[0.92] focus-visible:outline-2 \
+             focus-visible:outline-offset-2 focus-visible:outline-ring selected:bg-primary \
+             selected:text-primary-foreground disabled:opacity-50",
         )
         .render_item(|item: &PaginationItemState| {
             view().child(

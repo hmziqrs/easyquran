@@ -7,6 +7,8 @@ use nsh_base::{
 };
 use nsh_core::prelude::*;
 
+use crate::ui::motion;
+
 /// The app's tab row: a segmented control whose indicator the base moves.
 /// The selection is the caller's; panels are shown beside it.
 pub fn tab_bar(
@@ -34,16 +36,24 @@ pub fn tab_bar(
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .transition_colors()
-                .hover(|s| s.bg(crate::ui::tokens::surface_hover))
+                .bg(crate::ui::tokens::tint_rest)
+                .hover(|s| s.bg(crate::ui::tokens::hover_tint))
+                // The sliding indicator is the selected fill.
                 .selected_style(|s| s.bg(AdaptiveColor::TRANSPARENT))
-                .active(|s| s.opacity(0.8))
-                .focus(crate::ui::button::focus_ring)
-                .disabled_style(|s| s.opacity(0.5))
+                .active(crate::ui::button::press_shrink)
+                .focus_visible(crate::ui::button::focus_ring)
+                .disabled_style(|s| s.opacity(0.45))
+                .transition()
+                .duration(motion::FAST)
+                .ease_out()
                 .child(
+                    // The label's ink crosses over as the indicator lands.
                     text(*label)
                         .text_sm()
                         .font_weight(FontWeight::MEDIUM)
+                        .transition_colors()
+                        .duration(motion::BASE)
+                        .ease_out()
                         .text_color(move || {
                             if is_selected() {
                                 theme().primary_foreground
@@ -67,14 +77,13 @@ pub fn toggle(
         .px_2()
         .py_1p5()
         .rounded_sm()
-        .transition_colors()
-        .hover(|s| s.bg(move || theme().accent))
-        .active(|s| s.opacity(0.8))
-        .focus(|s| {
-            s.outline(px(2.0))
-                .outline_offset(px(2.0))
-                .outline_color(move || theme().ring)
-        })
+        .bg(crate::ui::tokens::tint_rest)
+        .hover(|s| s.bg(crate::ui::tokens::hover_tint))
+        .active(|s| crate::ui::button::press_shrink(s.bg(crate::ui::tokens::press_tint)))
+        .transition()
+        .duration(motion::FAST)
+        .ease_out()
+        .focus_visible(crate::ui::button::focus_ring)
         .disabled_style(|s| s.opacity(0.5))
         .pressed_style(|s| {
             s.bg(move || theme().accent)

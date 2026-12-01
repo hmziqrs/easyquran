@@ -26,9 +26,9 @@ pub fn tree_of(
         .accessibility_label("Tree")
         .list_style(|s| s.p_1().gap(px(1.0)))
         .item_class(
-            "min-h-9 px-2 py-1.5 rounded-md text-sm text-foreground hover:bg-accent \
-             focus:bg-accent selected:bg-primary selected:text-primary-foreground \
-             disabled:opacity-50",
+            "min-h-9 px-2 py-1.5 rounded-md text-sm text-foreground transition-colors \
+             duration-150 ease-out hover:bg-accent focus:bg-accent selected:bg-primary \
+             selected:text-primary-foreground disabled:opacity-50",
         )
         .render_item(|entry: &TreeEntry| {
             view()

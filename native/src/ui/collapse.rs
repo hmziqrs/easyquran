@@ -75,9 +75,12 @@ pub fn accordion_of(
                             .flex_row()
                             .items_center()
                             .justify_between()
-                            .transition_colors()
-                            .active(|s| s.opacity(0.8))
-                            .focus(|s| {
+                            .group()
+                            .active(|s| s.opacity(0.7))
+                            .transition()
+                            .duration(crate::ui::motion::FAST)
+                            .ease_out()
+                            .focus_visible(|s| {
                                 s.outline(px(2.0))
                                     .outline_offset(px(-2.0))
                                     .outline_color(move || theme().ring)
@@ -89,9 +92,14 @@ pub fn accordion_of(
                                     .text_color(move || theme().card_foreground),
                             )
                             .child(
+                                // The chevron inks up under the pointer.
                                 text("▾")
                                     .text_xs()
-                                    .text_color(move || theme().muted_foreground),
+                                    .text_color(move || theme().muted_foreground)
+                                    .transition_colors()
+                                    .duration(crate::ui::motion::FAST)
+                                    .ease_out()
+                                    .group_hover(|s| s.text_color(move || theme().foreground)),
                             ),
                     ),
                 )

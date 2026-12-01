@@ -40,7 +40,10 @@ pub fn select_field(
         .offset(px(4.0))
         .popup_style(popup_surface)
         .backdrop_style(popup_backdrop)
-        .item_class("rounded-md focus:bg-accent selected:font-medium disabled:opacity-50")
+        .item_class(
+            "rounded-md transition-colors duration-150 ease-out hover:bg-accent \
+             focus:bg-accent selected:font-medium disabled:opacity-50",
+        )
         .search_style(|s| {
             s.h(px(36.0))
                 .px_3()
@@ -81,7 +84,10 @@ pub fn combobox_field(
         .offset(px(4.0))
         .popup_style(popup_surface)
         .backdrop_style(popup_backdrop)
-        .item_class("rounded-md focus:bg-accent selected:font-medium disabled:opacity-50")
+        .item_class(
+            "rounded-md transition-colors duration-150 ease-out hover:bg-accent \
+             focus:bg-accent selected:font-medium disabled:opacity-50",
+        )
         // The base draws the closed control itself (its input): the
         // frame styles go on the input, and no trigger_button beside it.
         .input_style(|s| {
@@ -98,9 +104,11 @@ pub fn combobox_field(
         .border_1()
         .border_color(move || theme().input)
         .bg(move || theme().background)
-        .transition_colors()
-        .hover(|s| s.bg(move || theme().accent))
+        .hover(|s| s.border_color(crate::ui::tokens::border_strong))
         .active(|s| s.bg(move || theme().accent))
+        .transition()
+        .duration(crate::ui::motion::FAST)
+        .ease_out()
         .focus(|s| {
             s.border_color(move || theme().ring)
                 .outline(px(2.0))

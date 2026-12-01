@@ -50,14 +50,17 @@ pub fn carousel_of(
                         .rounded_full()
                         .border_1()
                         .border_color(move || theme().border)
-                        .transition_colors()
-                        .hover(|s| s.bg(move || theme().accent))
-                        .active(|s| s.opacity(0.7))
-                        .focus(|s| {
-                            s.outline(px(2.0))
-                                .outline_offset(px(2.0))
-                                .outline_color(move || theme().ring)
+                        .bg(crate::ui::tokens::tint_rest)
+                        .hover(|s| s.bg(crate::ui::tokens::hover_tint))
+                        .active(|s| {
+                            crate::ui::button::press_shrink_icon(
+                                s.bg(crate::ui::tokens::press_tint),
+                            )
                         })
+                        .transition()
+                        .duration(crate::ui::motion::FAST)
+                        .ease_out()
+                        .focus_visible(crate::ui::button::focus_ring)
                         .child(text("‹").text_sm().text_color(move || theme().foreground)),
                 )
                 .child(
@@ -78,12 +81,17 @@ pub fn carousel_of(
                                 .rounded_full()
                                 .selected_style(|s| s.opacity(1.0))
                                 .child(
+                                    // Resting dots are quiet ink; the shown
+                                    // page's dot eases to the primary.
                                     view()
                                         .size(px(8.0))
                                         .rounded_full()
-                                        .transition_colors()
+                                        .bg(crate::ui::tokens::border_strong)
+                                        .transition()
+                                        .duration(crate::ui::motion::BASE)
+                                        .ease_out()
                                         .style_when(computed(move || page.get() == at), |s| {
-                                            s.bg(move || theme().primary)
+                                            s.bg(move || theme().primary).scale(1.25)
                                         }),
                                 )
                         })),
@@ -98,14 +106,17 @@ pub fn carousel_of(
                         .rounded_full()
                         .border_1()
                         .border_color(move || theme().border)
-                        .transition_colors()
-                        .hover(|s| s.bg(move || theme().accent))
-                        .active(|s| s.opacity(0.7))
-                        .focus(|s| {
-                            s.outline(px(2.0))
-                                .outline_offset(px(2.0))
-                                .outline_color(move || theme().ring)
+                        .bg(crate::ui::tokens::tint_rest)
+                        .hover(|s| s.bg(crate::ui::tokens::hover_tint))
+                        .active(|s| {
+                            crate::ui::button::press_shrink_icon(
+                                s.bg(crate::ui::tokens::press_tint),
+                            )
                         })
+                        .transition()
+                        .duration(crate::ui::motion::FAST)
+                        .ease_out()
+                        .focus_visible(crate::ui::button::focus_ring)
                         .child(text("›").text_sm().text_color(move || theme().foreground)),
                 ),
         )

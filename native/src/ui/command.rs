@@ -32,7 +32,10 @@ pub fn command_palette(
                 .text_color(move || theme().popover_foreground)
         })
         .list_style(|s| s.p_1().gap(px(2.0)))
-        .item_class("rounded-md px-2 py-1.5 text-sm focus:bg-accent selected:font-medium")
+        .item_class(
+            "rounded-md px-2 py-1.5 text-sm transition-colors duration-150 ease-out \
+             hover:bg-accent focus:bg-accent selected:font-medium",
+        )
         .group_style(|s| {
             s.pt_2()
                 .text_xs()

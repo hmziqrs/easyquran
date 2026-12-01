@@ -12,7 +12,8 @@ use crate::ui::popups::{popup_backdrop, popup_surface, popup_trigger_frame};
 
 /// The day cells and month grid, drawn once per item, states by class.
 const CALENDAR_ITEM_CLASS: &str = "size-8 items-center justify-center rounded-md text-xs \
-     text-popover-foreground hover:bg-accent focus:bg-accent selected:bg-primary \
+     text-popover-foreground transition duration-150 ease-out hover:bg-accent \
+     active:scale-[0.92] focus:bg-accent selected:bg-primary \
      selected:text-primary-foreground disabled:opacity-40";
 
 fn cell_label(item: &CalendarEntry) -> String {
@@ -101,11 +102,14 @@ pub fn date_picker_of(
                 .justify_center()
                 .child(text(cell_label(item)).text_xs())
         })
-        .clear_button_class("rounded-md px-2 py-1.5 text-xs hover:bg-accent disabled:opacity-50")
+        .clear_button_class(
+            "rounded-md px-2 py-1.5 text-xs transition duration-150 ease-out \
+             hover:bg-accent active:scale-[0.97] disabled:opacity-50",
+        )
         .presets_style(|s| s.flex_col().gap_1().px_2().pt_2())
         .preset_class(
-            "rounded-md px-2 py-1.5 text-xs text-popover-foreground hover:bg-accent \
-             selected:font-medium",
+            "rounded-md px-2 py-1.5 text-xs text-popover-foreground transition-colors \
+             duration-150 ease-out hover:bg-accent selected:font-medium",
         )
         .trigger(popup_trigger_frame(
             move || match value.get().and_then(|date| date.start()) {
@@ -135,7 +139,8 @@ pub fn time_field_of(name: &'static str, value: Signal<SharedString>) -> impl In
         .on_change(move |time: &TimeOfDay| value.set(SharedString::from(format!("{}", time.0))))
         .segment_class(
             "min-w-7 px-1 py-1.5 rounded-sm text-sm text-popover-foreground text-center \
-             hover:bg-accent focus:bg-accent selected:bg-primary selected:text-primary-foreground",
+             transition-colors duration-150 ease-out hover:bg-accent focus:bg-accent \
+             selected:bg-primary selected:text-primary-foreground",
         )
         .separator_style(|s| s.text_sm().text_color(move || theme().muted_foreground))
         .render_segment(|segment: &TimeFieldSegmentEntry| {

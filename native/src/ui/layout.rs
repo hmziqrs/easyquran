@@ -37,22 +37,35 @@ pub fn pressable_card(
         .flex_col()
         .gap_3()
         .rounded(crate::ui::tokens::radius_md)
+        // Touch: the card gives under the finger (held still under
+        // reduced motion) and its fill deepens.
         .when(!row, |b| {
             b.border_1()
                 .border_color(move || theme().border)
                 .bg(move || theme().card)
                 .hover(|s| s.border_color(crate::ui::tokens::border_strong))
+                .active(|s| {
+                    crate::ui::button::press_shrink(
+                        s.bg(crate::ui::tokens::surface_hover)
+                            .border_color(crate::ui::tokens::border_strong),
+                    )
+                })
         })
+        // Desktop: a list row: the ink tint fades in under the pointer and
+        // deepens pressed, as AppKit's rows highlight, without moving.
         .when(row, |b| {
-            b.hover(|s| s.bg(crate::ui::tokens::surface))
+            b.bg(crate::ui::tokens::tint_rest)
+                .hover(|s| s.bg(crate::ui::tokens::hover_tint))
+                .active(|s| s.bg(crate::ui::tokens::press_tint))
                 .px_3()
                 .py_2p5()
         })
         .when(!row, |b| b.p_4())
         .text_color(move || theme().card_foreground)
-        .transition_colors()
-        .active(|s| s.bg(crate::ui::tokens::surface_hover))
-        .focus(crate::ui::button::focus_ring)
+        .transition()
+        .duration(crate::ui::motion::FAST)
+        .ease_out()
+        .focus_visible(crate::ui::button::focus_ring)
 }
 
 /// A card's header (`CardHeader`): its title and, under it, a

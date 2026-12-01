@@ -38,11 +38,15 @@ pub fn dock_workspace(
         .tab_bar_class("flex-row items-center gap-1 px-2 h-9 border-b border-border bg-muted")
         .tab_class(
             "px-3 h-full flex-row items-center justify-center rounded-t-md text-xs \
-             text-muted-foreground hover:text-foreground selected:bg-card \
+             text-muted-foreground transition-colors duration-150 ease-out \
+             hover:text-foreground hover:bg-accent selected:bg-card \
              selected:text-foreground selected:font-medium",
         )
         // The drag boundary is a hairline; the thumb appears on hover.
-        .handle_class("w-1 bg-border group-hover:bg-ring group-active:bg-ring")
+        .handle_class(
+            "w-1 bg-border transition-colors duration-150 ease-out group-hover:bg-ring \
+             group-active:bg-ring",
+        )
         .handle_thumb_class(
             "h-8 w-1 rounded-full bg-muted-foreground opacity-0 group-hover:opacity-60 \
              transition-opacity",

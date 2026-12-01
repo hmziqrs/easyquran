@@ -5,6 +5,8 @@
 use nsh_core::mobile::{TabBarItem, tab_bar};
 use nsh_core::prelude::*;
 
+use crate::ui::motion;
+
 /// One tab of the mobile bar: a title and, per platform, an icon name (an
 /// SF Symbol on iOS, a drawable on Android).
 pub fn tab_item(title: &'static str, icon: Option<&'static str>) -> TabBarItem {
@@ -69,8 +71,12 @@ pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoE
                 .flex_1()
                 .items_center()
                 .gap_1()
+                // A group: the pill answers the press of the whole tab.
+                .group()
                 .on_press(move || selected.set(index))
                 .child(
+                    // Material's active indicator: the pill fades in behind
+                    // the chosen icon; a pressed tab's pill tints and gives.
                     view()
                         .w(px(56.0))
                         .h(px(30.0))
@@ -84,10 +90,32 @@ pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoE
                                 theme().primary.opacity(0.0)
                             }
                         })
+                        .transition()
+                        .duration(motion::BASE)
+                        .ease_out()
+                        // `group-hover` outranks the base fill: the chosen
+                        // pill keeps (a touch more of) its accent.
+                        .group_hover(move |s| {
+                            s.bg(move || {
+                                if on() {
+                                    theme().primary.opacity(0.18)
+                                } else {
+                                    theme().primary.opacity(0.08)
+                                }
+                            })
+                        })
+                        .group_active(|s| {
+                            crate::ui::button::press_shrink_icon(
+                                s.bg(move || theme().primary.opacity(0.2)),
+                            )
+                        })
                         .child(
                             svg(ImageSrc::svg_markup(tab.svg))
                                 .size(px(22.0))
-                                .text_color(color),
+                                .text_color(color)
+                                .transition_colors()
+                                .duration(motion::BASE)
+                                .ease_out(),
                         ),
                 )
                 .child(
@@ -95,7 +123,10 @@ pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoE
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .number_of_lines(1)
-                        .text_color(color),
+                        .text_color(color)
+                        .transition_colors()
+                        .duration(motion::BASE)
+                        .ease_out(),
                 ),
         );
     }

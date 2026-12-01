@@ -86,20 +86,54 @@ pub fn filter_chip(
         .border_1()
         .border_color(move || theme().border)
         .bg(tokens::surface)
-        .transition_colors()
-        .hover(|s| s.bg(tokens::surface_hover))
-        .active(|s| s.opacity(0.85))
-        .focus(crate::ui::button::focus_ring)
-        .disabled_style(|s| s.opacity(0.5))
+        // Hover and press outrank `selected:`: an active chip keeps its
+        // primary family under them (the hover token), an idle one tints
+        // and strengthens its edge.
+        .hover(move |s| {
+            s.bg(move || {
+                if active() {
+                    tokens::primary_hover()
+                } else {
+                    tokens::surface_hover()
+                }
+            })
+            .border_color(move || {
+                if active() {
+                    AdaptiveColor::TRANSPARENT
+                } else {
+                    tokens::border_strong()
+                }
+            })
+        })
+        .active(move |s| {
+            crate::ui::button::press_shrink(s.bg(move || {
+                if active() {
+                    tokens::primary_hover()
+                } else {
+                    tokens::press_tint()
+                }
+            }))
+        })
+        .focus_visible(crate::ui::button::focus_ring)
+        .disabled_style(|s| s.opacity(0.45))
         .selected_style(|s| {
             s.bg(move || theme().primary)
                 .border_color(AdaptiveColor::TRANSPARENT)
         })
-        .child(label_text(label).text_color(move || {
-            if active() {
-                theme().primary_foreground
-            } else {
-                tokens::foreground_secondary()
-            }
-        }))
+        .transition()
+        .duration(crate::ui::motion::FAST)
+        .ease_out()
+        .child(
+            label_text(label)
+                .transition_colors()
+                .duration(crate::ui::motion::FAST)
+                .ease_out()
+                .text_color(move || {
+                    if active() {
+                        theme().primary_foreground
+                    } else {
+                        tokens::foreground_secondary()
+                    }
+                }),
+        )
 }

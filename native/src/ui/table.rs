@@ -65,7 +65,7 @@ fn table_classes() -> DataTableClasses {
     classes.header_cell = Some("px-3 py-2 text-xs font-medium text-muted-foreground".into());
     classes.row = Some("border-b border-border".into());
     classes.row_odd = Some("bg-muted/50".into());
-    classes.row_hover = Some("hover:bg-accent".into());
+    classes.row_hover = Some("transition-colors duration-150 ease-out hover:bg-accent".into());
     classes.row_selected = Some("bg-primary/10".into());
     classes.header_cell_sorted = Some("text-foreground font-medium".into());
     classes.sort_indicator = Some("ml-1 text-muted-foreground".into());

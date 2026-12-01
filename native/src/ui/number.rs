@@ -29,12 +29,14 @@ pub fn number_field(
         .controls_style(|s| s.flex_row().gap_1())
         .decrement_button_class(
             "size-8 items-center justify-center rounded-md text-sm text-foreground \
-             hover:bg-accent active:bg-accent disabled:opacity-50",
+             transition duration-150 ease-out hover:bg-accent active:bg-accent \
+             active:scale-[0.92] disabled:opacity-50",
         )
         .decrement_button(text("−").text_sm().text_color(move || theme().foreground))
         .increment_button_class(
             "size-8 items-center justify-center rounded-md text-sm text-foreground \
-             hover:bg-accent active:bg-accent disabled:opacity-50",
+             transition duration-150 ease-out hover:bg-accent active:bg-accent \
+             active:scale-[0.92] disabled:opacity-50",
         )
         .increment_button(text("+").text_sm().text_color(move || theme().foreground))
 }
