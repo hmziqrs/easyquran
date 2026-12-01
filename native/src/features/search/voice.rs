@@ -4,7 +4,11 @@
 //! platform recognizes speech; the final transcript goes to the query as
 //! typed text would. Arabic UI listens as `ar-SA`, English as `en-US`.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 use eq_core::i18n::{Locale, keys};
 use nsh_core::prelude::*;
@@ -56,6 +60,32 @@ fn status_key(status: Status) -> Option<eq_core::i18n::Key> {
 
 type Session = Rc<RefCell<Option<SpeechRecognition>>>;
 
+/// A pause this long after speech ends the session, as the browser's does.
+const SILENCE: Duration = Duration::from_millis(1500);
+/// Nothing heard this long: the session ends with no speech.
+const NO_SPEECH: Duration = Duration::from_secs(8);
+
+/// Stops session `mine` after `wait` unless something was heard meanwhile.
+fn stop_after(
+    wait: Duration,
+    session: Session,
+    generation: Signal<u64>,
+    mine: u64,
+    heard: Rc<Cell<u64>>,
+) {
+    heard.set(heard.get() + 1);
+    let mark = heard.get();
+    spawn(async move {
+        timer(wait).await;
+        if heard.get() != mark || generation.get_untracked() != mine {
+            return;
+        }
+        if let Some(s) = session.borrow().as_ref() {
+            s.stop();
+        }
+    });
+}
+
 fn start(
     status: Signal<Status>,
     session: Session,
@@ -70,9 +100,13 @@ fn start(
     let mine = generation.get_untracked();
     let mut request = SpeechRequest::default();
     request.lang = Some(voice_lang(locale()).to_owned());
-    request.interim = false;
+    // Interim results tell when the speaker paused: Apple's recognizer
+    // finishes only on a stop, where the browser's ends on silence.
+    request.interim = true;
     *session.borrow_mut() = Some(speech::recognize(request));
     status.set(Status::Listening);
+    let heard = Rc::new(Cell::new(0u64));
+    stop_after(NO_SPEECH, session.clone(), generation, mine, heard.clone());
     spawn(async move {
         loop {
             let event = std::future::poll_fn(|cx| match session.borrow_mut().as_mut() {
@@ -89,6 +123,8 @@ fn start(
                     if is_final && !text.is_empty() {
                         status.set(Status::Idle);
                         on(text);
+                    } else if !text.is_empty() {
+                        stop_after(SILENCE, session.clone(), generation, mine, heard.clone());
                     }
                 }
                 Some(SpeechEvent::End { error }) => {

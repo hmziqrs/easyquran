@@ -97,7 +97,7 @@ fn page_header(route: Route) -> impl IntoElement {
                 )
             },
         ))
-        .when(route != Route::Home, |header| {
+        .when(!is_sidebar_root(&route), |header| {
             header.child(native_icon_button(
                 "chevron.left",
                 icons::BACK,
@@ -122,4 +122,10 @@ fn page_header(route: Route) -> impl IntoElement {
                 palette::toggle,
             ))
         })
+}
+
+/// A sidebar destination is a root, as in a macOS source list: picking one
+/// replaces the page, so it has nothing to go back to.
+fn is_sidebar_root(route: &Route) -> bool {
+    matches!(route, Route::Settings(_)) || Route::SIDEBAR.contains(route)
 }

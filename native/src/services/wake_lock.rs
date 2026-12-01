@@ -14,8 +14,6 @@ use nsh_wake_lock::{WakeLockGuard, WakeLockOptions};
 #[must_use = "dropping the guard lets the screen sleep"]
 pub struct WakeLock {
     _held: Rc<RefCell<Option<WakeLockGuard>>>,
-    /// Dropping it cancels a lock still being taken.
-    _taking: Spawned<()>,
 }
 
 impl WakeLock {
@@ -24,7 +22,7 @@ impl WakeLock {
         let slot = Rc::downgrade(&held);
         // Detached: the effect that asks for the lock reruns, and a rerun
         // must not cancel a lock still being taken.
-        let taking = Owner::detached().run(|| {
+        Owner::detached().run(|| {
             spawn(async move {
                 let guard = match nsh_wake_lock::WakeLock::new().acquire(&options()).await {
                     Ok(guard) => guard,
@@ -37,12 +35,9 @@ impl WakeLock {
                 if let Some(slot) = slot.upgrade() {
                     *slot.borrow_mut() = Some(guard);
                 }
-            })
+            });
         });
-        Self {
-            _held: held,
-            _taking: taking,
-        }
+        Self { _held: held }
     }
 }
 

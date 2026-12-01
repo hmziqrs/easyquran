@@ -53,7 +53,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
 | D1 | Recitation catalogue, URL building, play policy | `lib/audio/catalogue.ts`, `url.ts`, `policy.ts` | audio CDN | — | [~] web catalogue is empty so dock is hidden; policy/URL unit-tested (`eq-core`) |
-| D2 | Player engine, queue, repeat | `lib/audio/engine.svelte.ts`, `queue.ts`, `repeat.ts` | NSH audio | — | [x] queue, repeat, media commands, interruption & wake lock exercised headless (`stores::audio::media_tests`, `services::wake_lock::tests`); platform media/wake bridges compiled, not yet run on phone/simulator |
+| D2 | Player engine, queue, repeat | `lib/audio/engine.svelte.ts`, `queue.ts`, `repeat.ts` | NSH audio, `nsh-wake-lock` | — | [x] queue, repeat, media commands, interruption exercised headless (`stores::audio::media_tests`); wake lock is `nsh-wake-lock` 688ddf4 (its 16 tests pass; macOS assertion seen in `pmset -g assertions` 2026-12-01); media/wake bridges not yet run on phone/simulator |
 | D3 | Audio dock UI and in-reader controls | `lib/components/audio/*`, `lib/i18n/audio-copy.ts` | — | — | [~] dock hidden (empty catalogue); download bar stacks above it; lock-screen/background audio implemented via platform bridges (`media_session/{apple,android,linux,windows}.rs`, `Playback.java`), compiled cross-platform, not yet run on phone/simulator |
 | D4 | Offline audio | `lib/audio/offline.ts` | app data dir | full when saved | [~] offline audio logic unit-tested (`eq-core`); behind the same empty catalogue gate |
 
@@ -65,7 +65,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | E2 | Go-to-verse / nav parsing, surah suggestions, juz nicknames | `lib/search/nav/*`, `search/_components/NavSuggestions.svelte`, `SurahSuggestions.svelte` | baked | full | [x] juz nicknames (`amma` -> Juz 30), surah suggestions (`fatiha`), go-to-verse (`1:1`) exercised (tests/parity.rs) |
 | E3 | Command palette with all sources (surahs, sajdas, ranges, reference, text, translation text, settings routes, site routes, app actions, recents) | `lib/search/palette/**`, `lib/stores/command-palette.svelte.ts`, `lib/components/search/*` | local | full | [x] palette opened and used (tests/shell.rs) |
 | E4 | Search recents, selection | `stores/search-recents.svelte.ts`, `search-selection.svelte.ts` | local | full | [x] recent chip replay exercised (tests/parity.rs) |
-| E5 | Voice search | `lib/search/voice/recognition.ts` | NSH speech | platform | [~] needs a device microphone |
+| E5 | Voice search | `lib/search/voice/recognition.ts` | NSH speech | platform | [x] verified on macOS 2026-12-01 (packaged app, mic + Speech): transcript fills the query and searches; ends on a 1.5 s pause or 8 s of silence like the browser's; phones not yet run |
 
 ## F. Bookmarks, notes, pins
 
@@ -171,7 +171,6 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | Gap | Rows | Why |
 |---|---|---|
 | Live FCM push delivery | M2 | `nsh-extra` push + FCM bridge implemented and tested headless; live delivery requires owner Firebase config (`O34`) and enabling the `fcm` feature |
-| `nsh-wake-lock` crate | D2 | platform fallback implemented and tested; upstream `nsh-wake-lock` (`d13f6c9`) requires `wasm-bindgen ^0.2.130` vs `=0.2.129` pinned by `nsh-extra 0.7.1` & `nsh-secure-storage` |
 | Scheduled local notifications (Linux) | G7, M1 | Apple (`UNCalendarNotificationTrigger`), Android (`AlarmManager` + `ReminderReceiver`), and Windows (scheduled toasts) use OS schedulers; Linux keeps in-app timer fallback |
 | On-device / simulator runtime verification | D2, D3, G7, I5, M1, M2 | platform bridges compile warning-free across macOS/iOS/Android/Windows/Linux and pass headless/unit tests; live phone/simulator run still needed |
 

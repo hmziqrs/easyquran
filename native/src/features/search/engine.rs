@@ -9,6 +9,7 @@ use eq_core::{
     quran::meta::{QuranMeta, meta},
     search::{
         SearchHit,
+        corpus::SearchPage,
         latin::contains_arabic_script,
         nav::{NavMatch, is_nav_candidate, match_nav, split_place_token},
         normalize::{DEFAULT_LIMIT, MAX_OFFSET, MIN_QUERY_LEN},
@@ -20,7 +21,10 @@ use nsh_core::prelude::*;
 
 use crate::{
     app::quran_store,
-    stores::search::{CorpusError, SearchStore, search_arabic, search_translation},
+    stores::{
+        quran::DownloadStatus,
+        search::{CorpusError, SearchStore, search_arabic, search_translation},
+    },
 };
 
 /// The Arabic section's id (never a translation id).
@@ -28,6 +32,8 @@ pub const ARABIC: &str = "arabic";
 const DEBOUNCE: Duration = Duration::from_millis(140);
 /// Room for the full sajda list plus coordinate matches.
 const NAV_LIMIT: usize = 18;
+/// How often a search waiting on its text's download looks again.
+const INSTALL_POLL: Duration = Duration::from_millis(250);
 
 /// Where a section is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,11 +197,14 @@ impl Engine {
     }
 
     async fn fetch_into(self, id: String, offset: usize, seq: u64, query: String) {
-        let result = if id == ARABIC {
-            search_arabic(query, DEFAULT_LIMIT, offset).await
-        } else {
-            search_translation(id.clone(), query, DEFAULT_LIMIT, offset).await
-        };
+        let mut result = self.fetch(&id, &query, offset).await;
+        // The search text is its own artifact (the reader's bundled script is
+        // not it): fetch it once, then search again.
+        if let Err(CorpusError::NotOnDevice(source)) = &result
+            && self.install(source, seq).await
+        {
+            result = self.fetch(&id, &query, offset).await;
+        }
         if !self.current(seq) {
             return;
         }
@@ -207,6 +216,39 @@ impl Engine {
                 }
                 self.fail(&id);
             }
+        }
+    }
+
+    async fn fetch(self, id: &str, query: &str, offset: usize) -> Result<SearchPage, CorpusError> {
+        if id == ARABIC {
+            search_arabic(query.to_owned(), DEFAULT_LIMIT, offset).await
+        } else {
+            search_translation(id.to_owned(), query.to_owned(), DEFAULT_LIMIT, offset).await
+        }
+    }
+
+    /// Downloads `source` and waits for it: `true` once it is on the device,
+    /// `false` when the download failed or a newer search took over.
+    async fn install(self, source: &str, seq: u64) -> bool {
+        let store = quran_store();
+        untracked(|| store.download(source));
+        loop {
+            if !self.current(seq) {
+                return false;
+            }
+            if untracked(|| store.is_installed(source)) {
+                return true;
+            }
+            let failed = untracked(|| {
+                matches!(
+                    store.downloads().get(source),
+                    Some(DownloadStatus::Failed { .. })
+                )
+            });
+            if failed {
+                return false;
+            }
+            timer(INSTALL_POLL).await;
         }
     }
 

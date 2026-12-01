@@ -315,6 +315,15 @@ mod worker {
     async fn start(
         file: Option<FileBackend>,
     ) -> Option<(Sink, BTreeMap<String, String>, KeyStoreKind)> {
+        // Debug builds on macOS are ad hoc signed, a new signature each
+        // build, and the login keychain asks again for every item after
+        // each one. They keep the 0600 file instead; release builds (signed
+        // with a stable identity) use the keychain.
+        if cfg!(all(debug_assertions, target_os = "macos")) {
+            let file = file?;
+            let cache = file.entries();
+            return Some((Sink::File(file, cache.clone()), cache, KeyStoreKind::File));
+        }
         let store = SecureStorage::new(options());
         match store.read_all(&Default::default()).await {
             Ok(entries) => {

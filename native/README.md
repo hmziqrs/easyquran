@@ -70,3 +70,13 @@ cargo test --workspace
 ```
 
 `just check` and `just test` run the same.
+
+## macOS keychain prompts
+
+Secrets (the session, device keys) live in the login keychain, whose items trust one code signature. Sign every macOS package with the same identity, or each build asks again for each item:
+
+```bash
+nsh package --target macos --sign "Apple Development: <your name> (<team>)"
+```
+
+Debug builds (`nsh run`) on macOS skip the keychain and keep secrets in `secrets.json` (mode 0600) in the app data dir, since each debug build has a new ad hoc signature.
