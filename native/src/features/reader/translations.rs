@@ -517,6 +517,9 @@ fn offline_line(quran: QuranStore, id: &'static str) -> impl Fn() -> SharedStrin
                 format!("{}%", p.loaded.saturating_mul(100) / p.total).into()
             }
             Some(DownloadStatus::Running(_)) => "…".into(),
+            // The desktops say only what differs from the usual (online)
+            // case, instead of the same line under every row.
+            _ if is_desktop() => SharedString::default(),
             _ => tr(keys::READER_TOOLTIP_OFFLINE_NEEDS_INTERNET).into(),
         }
     }
@@ -526,12 +529,12 @@ fn indicator(picker: &Picker, id: &'static str) -> impl IntoElement {
     let stack = picker.stack;
     let on = move || stack.ids().iter().any(|i| i == id);
     view()
-        .size(px(18.0))
+        .size(px(if is_desktop() { 16.0 } else { 18.0 }))
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .rounded_sm()
-        .border_2()
+        .rounded(px(4.0))
+        .border(px(if is_desktop() { 1.0 } else { 2.0 }))
         .border_color(move || {
             if on() {
                 nsh_base::theme().primary
@@ -546,12 +549,16 @@ fn indicator(picker: &Picker, id: &'static str) -> impl IntoElement {
                 nsh_base::theme().background
             }
         })
-        .child(
-            text(move || if on() { "✓" } else { "" })
-                .text_xs()
-                .text_color(move || nsh_base::theme().primary_foreground),
-        )
+        .child(when(on, || {
+            svg(nsh_core::element::ImageSrc::svg_markup(CHECK_MARK))
+                .size(px(12.0))
+                .text_color(move || nsh_base::theme().primary_foreground)
+                .into_element()
+        }))
 }
+
+/// `check`: the checkbox's mark.
+const CHECK_MARK: &str = crate::ui::icons::lucide!(r#"<path d="M20 6 9 17l-5-5"/>"#);
 
 /// One translation row (`translationRow`).
 fn row(
@@ -584,20 +591,21 @@ fn row(
         .items_center()
         .gap_3()
         .border(px(0.0))
-        .bg(move || nsh_base::theme().background)
+        .when(!is_desktop(), |c| c.bg(move || nsh_base::theme().background))
         .px_3()
-        .py_2()
-        .min_h(px(44.0))
+        .when(is_desktop(), |c| c.py_1p5().min_h(px(40.0)).rounded(tokens::radius_sm))
+        .when(!is_desktop(), |c| c.py_2().min_h(px(44.0)))
         .disabled_style(|s| s.opacity(0.5))
         .child(indicator(picker, id))
         .child(
             view()
                 .flex_1()
                 .min_w(px(0.0))
-                .gap_1()
+                .gap(px(if is_desktop() { 1.0 } else { 4.0 }))
                 .child(
                     text(t.name.clone())
                         .text_sm()
+                        .font_weight(FontWeight::MEDIUM)
                         .number_of_lines(1)
                         .text_color(move || nsh_base::theme().foreground),
                 )
@@ -611,22 +619,33 @@ fn row(
                     .number_of_lines(1)
                     .text_color(tokens::muted_text),
                 )
-                .child(
-                    text(offline_line(picker.quran, id))
-                        .text_xs()
-                        .tabular_nums()
-                        .text_color(tokens::muted_text),
-                ),
+                .child({
+                    let line = std::rc::Rc::new(offline_line(picker.quran, id));
+                    let shown = {
+                        let line = line.clone();
+                        move || !line().is_empty()
+                    };
+                    when(shown, move || {
+                        let line = line.clone();
+                        text(move || line())
+                            .text_xs()
+                            .tabular_nums()
+                            .text_color(tokens::muted_text)
+                            .into_element()
+                    })
+                }),
         );
     let sources_toggle = sources.map(|(key, count)| {
         let expanded = picker.expanded;
-        button_with(
-            results_label(count),
-            ButtonVariant::Ghost,
-            ButtonSize::Small,
-            false,
-            None,
-            move || {
+        let open_key = key.clone();
+        let is_open = move || expanded.get().contains(&open_key);
+        let label = results_label(count);
+        let label = move || {
+            SharedString::from(format!("{label} {}", if is_open() { "▾" } else { "▸" }))
+        };
+        // A quiet disclosure: secondary to the row's checkbox and name.
+        nsh_base::button()
+            .on_press(move || {
                 expanded.update(|e| {
                     if e.contains(&key) {
                         e.retain(|k| *k != key);
@@ -634,8 +653,17 @@ fn row(
                         e.push(key.clone());
                     }
                 });
-            },
-        )
+            })
+            .accessibility_label("Other sources")
+            .px_2()
+            .min_h(px(24.0))
+            .items_center()
+            .justify_center()
+            .rounded(tokens::radius_sm)
+            .transition_colors()
+            .hover(|s| s.bg(tokens::surface_hover))
+            .focus(crate::ui::button::focus_ring)
+            .child(text(label).text_xs().tabular_nums().text_color(tokens::muted_text))
     });
     // Commentary has no route of its own (TRX-01): no go-to arrow.
     let go_to = (!t.is_tafsir()).then(|| {
@@ -921,6 +949,7 @@ impl Body {
         let active_code = l.code.clone();
         let active = move || rail_code.get().as_deref() == Some(active_code.as_str());
         let dot = in_use.contains(&l.code);
+        let desktop = is_desktop();
         pressable_card(l.language.clone(), move || {
             rail_code.set(Some(code.clone()));
             mobile_pane.set(true);
@@ -930,25 +959,31 @@ impl Body {
         .gap_2()
         .border(px(0.0))
         .px_3()
-        .py_2()
-        .min_h(px(44.0))
+        .when(desktop, |c| c.py_1().min_h(px(30.0)).rounded(tokens::radius_sm))
+        .when(!desktop, |c| c.py_2().min_h(px(44.0)))
         .selected(active)
         .selected_style(|s| s.bg(tokens::primary_soft))
-        .child(text(l.flag.clone()).text_base())
+        .child(text(l.flag.clone()).text_sm())
         .child(
+            // Desktops: one line, the language's own name trailing quietly
+            // (a right-to-left autonym kept on the row, not dangling under
+            // it); phones: the two stacked.
             view()
                 .flex_1()
                 .min_w(px(0.0))
+                .when(desktop, |v| v.flex_row().items_center().gap_2())
                 .child(
                     text(l.language.clone())
                         .text_sm()
                         .number_of_lines(1)
+                        .when(desktop, |t| t.flex_shrink_0())
                         .text_color(move || nsh_base::theme().foreground),
                 )
                 .child(l.autonym.map(|a| {
                     text(a)
                         .text_xs()
                         .number_of_lines(1)
+                        .when(desktop, |t| t.flex_1().min_w(px(0.0)).text_right())
                         .text_color(tokens::muted_text)
                 })),
         )
@@ -1075,15 +1110,17 @@ fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
             let pane_visible = body.mobile_pane.get() || body.searching();
             untracked(|| {
                 if is_desktop() {
+                    // A source list of languages beside the chosen one's
+                    // translations, split by one hairline.
                     return view()
                         .flex_1()
                         .flex_row()
-                        .gap_3()
                         .child(
                             view()
                                 .w(px(220.0))
-                                .border_r_1()
-                                .border_color(move || nsh_base::theme().border)
+                                .border_e(px(1.0))
+                                .border_e_color(move || nsh_base::theme().border)
+                                .bg(tokens::background_subtle)
                                 .child(body.rail()),
                         )
                         .child(view().flex_1().child(body.pane()))
@@ -1096,33 +1133,51 @@ fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
             })
         })
     };
+    let desktop = is_desktop();
     view()
         .flex_1()
-        .p_4()
-        .gap_3()
+        .when(!desktop, |v| v.p_4().gap_3())
         .label(tr(keys::READER_STACKED_TITLE))
         .child(
+            // Desktops: a panel header, title and search on one bar over a
+            // hairline, the close button at the end.
             view()
                 .flex_row()
                 .items_center()
-                .justify_between()
+                .gap_3()
+                .when(desktop, |v| {
+                    v.px_4()
+                        .py_3()
+                        .border_b_1()
+                        .border_color(move || nsh_base::theme().border)
+                })
                 .child(
                     text(t(keys::READER_STACKED_TITLE))
-                        .text_lg()
-                        .font_weight(FontWeight::MEDIUM)
+                        .when(desktop, |t| t.text_base())
+                        .when(!desktop, |t| t.text_lg())
+                        .font_weight(FontWeight::SEMIBOLD)
                         .role(nsh_core::element::AccessibilityRole::Header)
                         .text_color(move || nsh_base::theme().foreground),
                 )
+                .child(view().flex_1())
+                .child(desktop.then(|| {
+                    view().w(px(300.0)).child(
+                        crate::ui::native_kit::native_text_field(
+                            body.query,
+                            tr(keys::READER_STACKED_SEARCH_PLACEHOLDER),
+                            true,
+                        ),
+                    )
+                }))
                 .child(icon_svg_button(
                     CLOSE,
                     tr(keys::READER_TRANSLATIONS_CLOSE),
                     move || open.set(false),
                 )),
         )
-        .child(text_field(
-            body.query,
-            tr(keys::READER_STACKED_SEARCH_PLACEHOLDER),
-        ))
+        .child((!desktop).then(|| {
+            text_field(body.query, tr(keys::READER_STACKED_SEARCH_PLACEHOLDER))
+        }))
         .child(content)
         .into_element()
 }

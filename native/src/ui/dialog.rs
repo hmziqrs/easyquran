@@ -29,6 +29,37 @@ pub fn dialog_sheet(
     content: impl Fn() -> nsh_core::element::AnyElement + 'static,
 ) -> impl IntoElement {
     when(open, move || {
+        // Desktops: a panel centered over the dimmed window, clear of the
+        // title bar's controls, as a Mac sheet sits on its window. A page
+        // sheet there filled the window edge to edge, its title under the
+        // traffic lights.
+        if is_desktop() {
+            return dialog()
+                .on_cancel(on_cancel.clone())
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .px_8()
+                .pt(px(crate::shell::chrome::TITLE_BAR))
+                .pb_8()
+                .bg(crate::ui::tokens::backdrop())
+                .child(
+                    view()
+                        .w_full()
+                        .max_w(px(880.0))
+                        .h_full()
+                        .max_h(px(640.0))
+                        .overflow_hidden()
+                        .rounded(crate::ui::tokens::radius_xl)
+                        .bg(move || theme().popover)
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .shadow_lg()
+                        .text_color(move || theme().foreground)
+                        .child(content()),
+                )
+                .into_element();
+        }
         dialog()
             .presentation(ModalPresentation::PageSheet)
             .on_cancel(on_cancel.clone())
@@ -36,6 +67,7 @@ pub fn dialog_sheet(
             .bg(move || theme().background)
             .text_color(move || theme().foreground)
             .child(view().flex_1().p_safe_area().child(content()))
+            .into_element()
     })
 }
 
