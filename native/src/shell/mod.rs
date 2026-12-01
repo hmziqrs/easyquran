@@ -229,19 +229,17 @@ fn pushed() -> AnyElement {
 /// controls and the collapse toggle, then every page, the one on top
 /// selected.
 fn sidebar() -> impl IntoElement {
-    // macOS 26: a Liquid Glass pane (NSH's glass effect, an
-    // NSGlassEffectView) floating inside the window as Finder's sidebar
-    // does: inset, rounded, its own refracting edge, no border of ours.
+    // macOS 26: the column is Liquid Glass (NSH's glass effect, an
+    // NSGlassEffectView) over the see-through window.
     let native = crate::ui::native_kit::on_macos();
     // Regular glass: clear glass washed the labels out over bright
     // wallpapers.
     let pane = view()
         .flex_1()
         .flex_col()
-        .when(native, |v| {
-            v.rounded(px(18.0))
-                .glass_effect(nsh_core::GlassEffect::Regular)
-        })
+        // Edge to edge: the glass fills the whole column, flush with the
+        // window's edges and the content (the window rounds its own corners).
+        .when(native, |v| v.glass_effect(nsh_core::GlassEffect::Regular))
         .when(!native, |v| {
             v.bg(move || theme().sidebar)
                 .border_e(px(1.0))
@@ -275,11 +273,7 @@ fn sidebar() -> impl IntoElement {
                     }),
                 )),
         );
-    view()
-        .w(px(if native { 252.0 } else { 240.0 }))
-        .flex_col()
-        .when(native, |v| v.p_2())
-        .child(pane)
+    view().w(px(240.0)).flex_col().child(pane)
 }
 
 /// Whether the window is see-through glass (a Mac desktop window): its
