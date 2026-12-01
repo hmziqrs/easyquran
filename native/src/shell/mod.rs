@@ -76,7 +76,7 @@ pub fn install() {
     });
     on_key("mod+z", move |_| undo::undo());
     on_key("mod+shift+z", move |_| undo::redo());
-    on_key("ctrl+mod+s", move |_| chrome::toggle_sidebar());
+    on_key(chrome::sidebar_key(), move |_| chrome::toggle_sidebar());
     on_key("mod+,", move |_| chrome::open_settings());
     crate::features::audio::install_hotkeys();
     back::install();

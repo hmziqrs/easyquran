@@ -34,6 +34,16 @@ impl Default for SidebarOpen {
     }
 }
 
+/// The sidebar's shortcut: AppKit's ⌃⌘S on macOS. Elsewhere `mod` is
+/// Ctrl, so "ctrl+mod" names Ctrl twice, which the keymap rejects (and
+/// with it the whole root): Ctrl+Alt+S there.
+pub fn sidebar_key() -> &'static str {
+    if os() == nsh_core::platform::Os::MacOs {
+        return "ctrl+mod+s";
+    }
+    "mod+alt+s"
+}
+
 /// Whether the sidebar shows. Tracked.
 pub fn sidebar_open() -> bool {
     global::<SidebarOpen>().get().0
@@ -147,7 +157,7 @@ fn menus(is_dark: bool) -> Vec<MenuItem> {
             [MenuItem::new(format!(
                 "{}  {}",
                 tr(keys::READER_TOGGLE_SIDEBAR),
-                key_label("ctrl+mod+s")
+                key_label(sidebar_key())
             ))
             .on_select(toggle_sidebar)],
         ),
