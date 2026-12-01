@@ -71,6 +71,12 @@ const TABS: [(IndexTab, i18n::Key, Route); 3] = [
     ),
 ];
 
+/// The phones' Read tab: which index it shows. The switcher swaps the
+/// index in place under one title, as a segmented control does; the
+/// desktops' sidebar lists each index as its own page instead.
+#[derive(Clone, Copy)]
+struct IndexSwitch(Signal<IndexTab>);
+
 /// The index switcher: three chips, the active one filled. Made again on a
 /// locale switch (the chips' spoken names are fixed when made).
 fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
@@ -95,10 +101,13 @@ fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
             {
                 // Phones: the segments swap the index in place, as a
                 // segmented control does, rather than pushing a page.
-                if is_desktop() {
-                    nav::open(route.clone());
-                } else {
-                    nav::replace_top(route.clone());
+                match use_context::<IndexSwitch>() {
+                    Some(IndexSwitch(tab)) => {
+                        if let Some((next_tab, _, _)) = TABS.get(next) {
+                            tab.set(*next_tab);
+                        }
+                    }
+                    None => nav::replace_top(route.clone()),
                 }
             }
         },
@@ -243,7 +252,25 @@ fn range_item(kind: i18n::Key, index: u16) -> String {
 // --- Surah index --------------------------------------------------------------
 
 pub fn surah_index_page() -> impl IntoElement {
-    surah_index_view()
+    if is_desktop() {
+        return surah_index_view().into_element();
+    }
+    read_index_view().into_element()
+}
+
+/// The phones' Read tab: the three indexes behind one switcher, swapped
+/// in place (see [`IndexSwitch`]).
+#[component]
+fn ReadIndexView() -> impl IntoElement {
+    let tab = signal(IndexTab::Surah);
+    provide_context(IndexSwitch(tab));
+    let shown = computed(move || tab.get());
+    dynamic(move || match shown.get() {
+        IndexTab::Surah => surah_index_view().into_element(),
+        IndexTab::Juz => juz_index_view().into_element(),
+        IndexTab::Pages => pages_index_view().into_element(),
+    })
+    .into_element()
 }
 
 #[component]
@@ -470,6 +497,11 @@ fn juz_row_height() -> f32 {
 }
 
 pub fn juz_index_page() -> impl IntoElement {
+    juz_index_view()
+}
+
+#[component]
+fn JuzIndexView() -> impl IntoElement {
     let count = juz_infos().len();
     let (pad_x, pad_y) = row_pad();
     let row_h = juz_row_height();

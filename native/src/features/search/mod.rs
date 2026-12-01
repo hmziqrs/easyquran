@@ -490,21 +490,30 @@ pub fn page() -> impl IntoElement {
         let _ = quran_store().installed();
         untracked(|| engine.artifacts_changed());
     });
-    scroll().flex_1().content_inset(page_insets(0.0)).child(
-        page_body()
-            .gap_5()
-            .child(page_heading(t(keys::SEARCH_TITLE)))
-            .child(controls(engine, picker_open))
-            .child(when(move || picker_open.get(), picker::picker))
-            .child(recents(engine))
-            .child(nav_suggestions(engine, suggest_ctx))
-            .child(surah_suggestions(engine, suggest_ctx))
-            .child(
-                view()
-                    .flex_col()
-                    .gap_6()
-                    .label(t(keys::SEARCH_RESULTS_LABEL))
-                    .child(results(engine)),
-            ),
-    )
+    // A tap on the page outside a control, or a drag, puts the keyboard
+    // away (controls take their own presses first).
+    scroll()
+        .flex_1()
+        .content_inset(page_insets(0.0))
+        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+        .on_press(|| dismiss_keyboard())
+        .child(
+            page_body()
+                .min_h(Percentage(1.0))
+                .on_press(|| dismiss_keyboard())
+                .gap_5()
+                .child(page_heading(t(keys::SEARCH_TITLE)))
+                .child(controls(engine, picker_open))
+                .child(when(move || picker_open.get(), picker::picker))
+                .child(recents(engine))
+                .child(nav_suggestions(engine, suggest_ctx))
+                .child(surah_suggestions(engine, suggest_ctx))
+                .child(
+                    view()
+                        .flex_col()
+                        .gap_6()
+                        .label(t(keys::SEARCH_RESULTS_LABEL))
+                        .child(results(engine)),
+                ),
+        )
 }
