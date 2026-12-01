@@ -27,6 +27,19 @@ pub fn sheet_of(
                 .bg(move || theme().popover)
                 .text_color(move || theme().popover_foreground)
                 .shadow_lg();
+            // Desktops: an inspector floating inside the window, under the
+            // toolbar and clear of its edges, every corner rounded, a
+            // hairline edge; not a drawer over the title bar.
+            if is_desktop() {
+                return s
+                    .mt(px(crate::shell::chrome::TITLE_BAR + 8.0))
+                    .mb(px(8.0))
+                    .mx(px(8.0))
+                    .rounded(crate::ui::tokens::radius_xl())
+                    .border_1()
+                    .border_color(move || theme().border)
+                    .overflow_hidden();
+            }
             // The corners open toward the screen edge the panel slides
             // from; the radius is a constant of the sheet family.
             if side == Placement::Right {

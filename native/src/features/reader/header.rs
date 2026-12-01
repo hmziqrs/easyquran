@@ -194,7 +194,14 @@ fn group(title: eq_core::i18n::Key, items: Vec<AnyElement>) -> impl IntoElement 
     view()
         .gap_2()
         .child(section_title(t(title)))
-        .child(view().flex_row().flex_wrap().gap_2().children(items))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .children(items),
+        )
 }
 
 /// The reader settings sheet: mode, script (the 5 sources; production
@@ -211,6 +218,50 @@ pub fn settings_sheet(
     };
     sheet_of(open, side, move || {
         let env = data_environment();
+        // macOS: pop-up buttons, as a Mac inspector offers a setting's
+        // values; elsewhere the chip rows.
+        let script_popup = || {
+            crate::ui::native_kit::popup_choice(
+                ArabicSource::ALL
+                    .into_iter()
+                    .map(|s| (SharedString::from(tr(script_label(s))), is_script_enabled(s, env)))
+                    .collect(),
+                move || {
+                    ArabicSource::ALL
+                        .iter()
+                        .position(|s| *s == prefs.script())
+                        .unwrap_or(0)
+                },
+                move |at| {
+                    if let Some(s) = ArabicSource::ALL.get(at) {
+                        prefs.set_script(*s);
+                    }
+                },
+                || view().into_element(),
+            )
+        };
+        let font_popup = move || {
+            let indopak = untracked(|| prefs.script() == ArabicSource::IndoPak);
+            crate::ui::native_kit::popup_choice(
+                ArabicFont::ALL
+                    .into_iter()
+                    .map(|f| (SharedString::from(tr(font_label(f))), !indopak))
+                    .collect(),
+                move || {
+                    ArabicFont::ALL
+                        .iter()
+                        .position(|f| *f == prefs.arabic_font())
+                        .unwrap_or(0)
+                },
+                move |at| {
+                    if let Some(f) = ArabicFont::ALL.get(at) {
+                        prefs.set_arabic_font(*f);
+                    }
+                },
+                || view().into_element(),
+            )
+        };
+        let mac = crate::ui::native_kit::on_macos();
         let scripts = ArabicSource::ALL
             .into_iter()
             .map(|s| {
@@ -249,8 +300,18 @@ pub fn settings_sheet(
                         vec![mode_toggle(prefs, change_mode).into_element()],
                     ))
                     .child(divider())
-                    .child(group(keys::SETTINGS_READING_SCRIPT, scripts))
-                    .child(group(keys::SETTINGS_READING_ARABIC_FONT, fonts))
+                    .child(group(
+                        keys::SETTINGS_READING_SCRIPT,
+                        if mac { vec![script_popup()] } else { scripts },
+                    ))
+                    .child(group(
+                        keys::SETTINGS_READING_ARABIC_FONT,
+                        if mac {
+                            vec![dynamic(font_popup).into_element()]
+                        } else {
+                            fonts
+                        },
+                    ))
                     .child(divider())
                     .child(group(
                         keys::READER_ARABIC_TEXT_SIZE,
@@ -268,6 +329,7 @@ pub fn settings_sheet(
                                 .tabular_nums()
                                 .text_sm()
                                 .min_w(px(32.0))
+                                .text_center()
                                 .into_element(),
                             button_with(
                                 "A+",

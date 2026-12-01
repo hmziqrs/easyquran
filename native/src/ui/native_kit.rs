@@ -316,6 +316,39 @@ pub fn native_text_field(
         .into_element()
 }
 
+/// A pop-up choice among `items` (label, enabled), for settings with
+/// several values: `NSPopUpButton` on macOS; elsewhere `fallback`, the
+/// app's own control. `selected` is read tracked.
+pub fn popup_choice(
+    items: Vec<(SharedString, bool)>,
+    selected: impl Fn() -> usize + 'static,
+    on_select: impl Fn(usize) + 'static,
+    fallback: impl FnOnce() -> AnyElement,
+) -> AnyElement {
+    if !on_macos() {
+        return fallback();
+    }
+    let names: Vec<String> = items.iter().map(|(l, _)| l.to_string()).collect();
+    let disabled: Vec<usize> = items
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, on))| !on)
+        .map(|(at, _)| at)
+        .collect();
+    nsh_core::element::native(POPUP)
+        .prop("items", JsonValue::from(names))
+        .prop("disabled", JsonValue::from(disabled))
+        .prop("selected", move || JsonValue::from(selected()))
+        .prop("tint", accent)
+        .on_native_event(move |e: &NativeEvent| {
+            if let Some(at) = e.data["index"].as_u64() {
+                on_select(at as usize);
+            }
+        })
+        .self_start()
+        .into_element()
+}
+
 /// Tabs over `labels`, each showing its line of `bodies`: on macOS a box
 /// headed by a segmented control, as `NSTabView` draws them; iOS has no tab control inside a page, so its segmented control
 /// heads the body there; elsewhere the app's tab row.
@@ -557,6 +590,8 @@ struct Props {
     color: Option<[f64; 3]>,
     /// A date value was given (`value` holds its epoch seconds).
     has_date: bool,
+    /// Indexes of the pop-up's items shown but not selectable.
+    disabled: Vec<usize>,
 }
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -621,6 +656,12 @@ impl Props {
             "on" => self.on = value.and_then(JsonValue::as_bool).unwrap_or_default(),
             "tint" => self.tint = rgb(value),
             "color" => self.color = rgb(value),
+            "disabled" => {
+                self.disabled = value
+                    .and_then(JsonValue::as_array)
+                    .map(|v| v.iter().filter_map(|i| i.as_u64().map(|i| i as usize)).collect())
+                    .unwrap_or_default();
+            }
             _ => return false,
         }
         true
@@ -934,6 +975,16 @@ mod macos {
                         let _: () = msg_send![view, removeAllItems];
                         for item in &self.props.items {
                             let _: () = msg_send![view, addItemWithTitle: &*ns_string(item)];
+                        }
+                        // Items the app greys out stay greyed: AppKit would
+                        // enable every item again on its own.
+                        let _: () = msg_send![view, setAutoenablesItems: false];
+                        for at in &self.props.disabled {
+                            let item: Option<Retained<AnyObject>> =
+                                msg_send![view, itemAtIndex: *at as isize];
+                            if let Some(item) = item {
+                                let _: () = msg_send![&*item, setEnabled: false];
+                            }
                         }
                     }
                     Kind::Tabs => {
