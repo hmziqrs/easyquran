@@ -4,7 +4,7 @@ EasyQuran native app on Native Shell (NSH 0.7.1), Rust mode. One crate graph for
 
 ## Before any work
 
-Load skills `caveman`, `nsh`, `nsh-design-guides`. Read the nsh skill's `references/rust.md`, the "Rules for coding agents" section of `references/coding-guides.md`, and the design guide sections named by the design skill. Never invent an NSH API: look it up in the resolved crate source (`cargo metadata --format-version 1` gives the paths) before writing it.
+Load skills `caveman`, `nsh`, `nsh-design-guides`, `nsh-native-ux` (where present). Read the nsh skill's `references/rust.md`, the "Rules for coding agents" section of `references/coding-guides.md`, and the design guide sections named by the design skill. Never invent an NSH API: look it up in the resolved crate source (`cargo metadata --format-version 1` gives the paths) before writing it.
 
 ## Hard rules
 
@@ -17,6 +17,16 @@ Load skills `caveman`, `nsh`, `nsh-design-guides`. Read the nsh skill's `referen
 - Session value (`x-eq-session`), CSRF token and device key never appear in logs, traces, analytics or error reports.
 - Subagents do not commit, branch, stash or reset. The lead commits.
 - Other agents build on this Mac. Never `killall`, never kill a process you did not start, never erase simulators.
+
+## UX rules (each one shipped a bug once)
+
+- Growable lists are `virtual_list` (header/footer for page content, rows hold no signals, `estimated_item_size` = real row height); `scroll()` + `each()` only for small bounded content.
+- Phones get platform controls: menus through `ui::popups::action_menu` / `action_icon_menu` (iPhone `UIMenu`, Android list dialog), confirmations and renames through `alert_dialog()`. Never `dropdown_menu` / `icon_menu` / `select_field` on a phone. iOS `alert_dialog().action_sheet()` shows only its first action: use `action_menu`.
+- Segmented controls switch a local signal in place; never push or replace a route for them (`nav::replace_top` at depth 0 pushes).
+- Shortcuts: `mod` is Cmd on macOS, Ctrl elsewhere; never `ctrl+mod` (a rejected keystroke fails the whole root: blank app).
+- Screens with a text field dismiss the keyboard on a background tap and on drag.
+- Phones: primary segmented controls full width; one header row (back, title + subtitle, actions); notices compact and dismissible.
+- Done = seen on the iOS simulator, the Android phone (wireless adb `192.168.8.130:5555`, never the emulator) and macOS, plus `cargo check --target aarch64-apple-ios-sim`.
 
 ## Layout
 
