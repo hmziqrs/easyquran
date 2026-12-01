@@ -287,7 +287,9 @@ fn settings_rows() -> AnyElement {
                 let selected = move || nav::current() == Route::Settings(section);
                 nsh_base::button()
                     .on_press(move || nav::open(Route::Settings(section)))
-                    .accessibility_label(crate::features::settings::section_label(section))
+                    .accessibility_label(move || {
+                        SharedString::from(crate::features::settings::section_label(section))
+                    })
                     .selected(selected)
                     .w_full()
                     .min_h(px(28.0))

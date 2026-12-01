@@ -119,8 +119,10 @@ pub fn page_screen(route: Route) -> Screen {
 fn page_header(route: Route) -> impl IntoElement {
     // The window controls sit on the physical left on macOS; past them
     // the toolbar's leading spine is 12 points.
+    // Right to left the sidebar sits on the right and the bar's physical
+    // left end meets the window controls, so it always clears them.
     let lead = move || {
-        if chrome::sidebar_open() {
+        if chrome::sidebar_open() && !crate::stores::locale::is_rtl() {
             px(12.0)
         } else {
             chrome::controls_inset() + px(12.0)

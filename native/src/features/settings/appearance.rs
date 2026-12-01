@@ -180,7 +180,10 @@ fn ground_row(store: AppearanceStore) -> AnyElement {
         let black = tr(keys::SETTINGS_DARK_GROUND_BLACK);
         let gray = tr(keys::SETTINGS_DARK_GROUND_SYSTEM);
         crate::ui::native::segmented(
-            vec![(SharedString::from(black), black), (SharedString::from(gray), gray)],
+            vec![
+                (SharedString::from(black), black),
+                (SharedString::from(gray), gray),
+            ],
             tr(keys::SETTINGS_DARK_GROUND),
             move || usize::from(store.system_gray_dark()),
             move |at| store.set_system_gray_dark(at == 1),
