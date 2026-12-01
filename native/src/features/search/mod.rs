@@ -140,6 +140,19 @@ fn controls(engine: Engine, picker_open: Signal<bool>) -> impl IntoElement {
         }
     });
     let store = SearchStore::get();
+    // iOS: the system search field across the row, and the translation
+    // filter as the navigation bar's own button.
+    let ios = crate::ui::native_kit::on_ios() && !is_desktop();
+    if ios {
+        crate::shell::page::set_header_items(move || {
+            vec![
+                nsh_core::element::header::HeaderItem::symbol("line.3.horizontal.decrease.circle")
+                    .key("search-translations")
+                    .label(tr(keys::SEARCH_FILTER_OPEN))
+                    .on_press(move || picker_open.update(|o| *o = !*o)),
+            ]
+        });
+    }
     view()
         .flex_col()
         .gap_3()
@@ -148,20 +161,33 @@ fn controls(engine: Engine, picker_open: Signal<bool>) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(
+                .child(if ios {
+                    view()
+                        .flex_1()
+                        .label(t(keys::SEARCH_INPUT_LABEL))
+                        .child(crate::ui::native_kit::native_text_field(
+                            query,
+                            tr(keys::SEARCH_PLACEHOLDER),
+                            true,
+                        ))
+                        .into_element()
+                } else {
                     text_field(query, tr(keys::SEARCH_PLACEHOLDER))
                         .flex_1()
-                        .label(t(keys::SEARCH_INPUT_LABEL)),
-                )
+                        .label(t(keys::SEARCH_INPUT_LABEL))
+                        .into_element()
+                })
                 .child(voice::voice_button(move |q| engine.run(q)))
-                .child(button_with(
-                    t(keys::SEARCH_FILTER_OPEN),
-                    ButtonVariant::Outline,
-                    ButtonSize::Medium,
-                    false,
-                    None,
-                    move || picker_open.update(|o| *o = !*o),
-                )),
+                .child((!ios).then(|| {
+                    button_with(
+                        t(keys::SEARCH_FILTER_OPEN),
+                        ButtonVariant::Outline,
+                        ButtonSize::Medium,
+                        false,
+                        None,
+                        move || picker_open.update(|o| *o = !*o),
+                    )
+                })),
         )
         .child(dynamic(move || {
             let ids = store.selection();
