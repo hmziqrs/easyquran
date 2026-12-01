@@ -11,6 +11,9 @@ pub fn sheet_of(
     side: Placement,
     content: impl Fn() -> nsh_core::element::AnyElement + 'static,
 ) -> impl IntoElement {
+    // Desktops: every sheet is the trailing inspector; a bottom sheet is a
+    // phone's (on a window it hung half off the bottom edge).
+    let side = if is_desktop() { Placement::Right } else { side };
     sheet()
         .open(move || Some(open.get()))
         .on_open_change(move |e: &SheetEvent| {
