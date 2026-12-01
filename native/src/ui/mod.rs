@@ -32,6 +32,7 @@ pub mod field;
 pub mod icons;
 pub mod layout;
 pub mod link;
+pub mod motion;
 pub mod native;
 pub mod native_kit;
 pub mod nav;
