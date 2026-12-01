@@ -81,7 +81,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
 | G1 | Reading session = continuous thread, UUID v7 id; continue, history, start over, archive | `lib/sessions/*`, `stores/reader-session.svelte.ts`, `reader-persistence.svelte.ts` | `reading-session/v1/sync`, `/archive` | full, syncs later | [x] thread entered, read, continued from Yours (headless) |
-| G2 | Device handoff labels | `lib/sessions/device.ts`, `handoff.ts` | `contracts/devices.md` D5 | — | [~] needs a second device |
+| G2 | Device handoff labels | `lib/sessions/device.ts`, `handoff.ts` | `contracts/devices.md` D5 | — | [x] verified 2026-12-01: local API + web + packaged macOS app, both directions ("on your computer" label each way) |
 | G3 | Yours hub: continue threads, thread history, insights, goals, notes | `routes/(application)/yours/**` | G1, G4, G5 | full | [x] Yours hub + continue row + cards + insights (tests/parity.rs) |
 | G4 | Reading goals and progress | `lib/goals/*`, `yours/_components/ReadingGoals.svelte` | `preference/v1/sync` (goals register) | full | [x] goals surface + preference sync (tests/parity.rs) |
 | G5 | Personal insights (always on) | `lib/analytics/reading-analytics.ts`, `ReadingInsights.svelte` | `user/analytics/v1/{events,days,summary}` | events queued | [x] personal insights fetched from `/user/analytics/v1/summary` (tests/parity.rs) |
