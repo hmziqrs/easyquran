@@ -460,7 +460,7 @@ fn start(id: u64, ask: &Ask, reply: oneshot::Sender<Reply>) -> Result<(), Passke
     RUNNING.set(Some(Running {
         id,
         controller: controller.clone(),
-        delegate: delegate,
+        delegate,
     }));
     // SAFETY: on the main thread, with its delegate and window set.
     unsafe { controller.performRequests() };

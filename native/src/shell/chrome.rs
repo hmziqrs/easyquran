@@ -116,6 +116,7 @@ fn menus(is_dark: bool) -> Vec<MenuItem> {
             "Go",
             Route::DESTINATIONS
                 .iter()
+                .filter(|route| !HELP.contains(route))
                 .cloned()
                 .map(go)
                 .collect::<Vec<_>>(),
@@ -128,5 +129,26 @@ fn menus(is_dark: bool) -> Vec<MenuItem> {
                 MenuItem::role(MenuRole::ToggleFullScreen),
             ],
         ),
+        MenuItem::submenu(
+            "Help",
+            [
+                go(Route::About),
+                go(Route::Faq),
+                go(Route::Contact),
+                MenuItem::separator(),
+                go(Route::Privacy),
+                go(Route::Terms),
+            ],
+        ),
     ]
 }
+
+/// The pages the Help menu holds, as a Mac app's Help menu does (on the web
+/// they sit in the site footer).
+const HELP: [Route; 5] = [
+    Route::About,
+    Route::Faq,
+    Route::Contact,
+    Route::Privacy,
+    Route::Terms,
+];

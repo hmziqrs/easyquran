@@ -227,34 +227,45 @@ impl FakeServer {
                 user_json(),
             ),
             "/auth/v1/log_out" => reply(200, &[("x-eq-session", "")], json!({})),
-            "/passkey/v1/login/begin" => reply(200, &[], json!({
-                "state_handle": "login-fixture",
-                "challenge": {"publicKey": {
-                    "challenge": CHALLENGE, "rpId": "easyquran.fyi", "userVerification": "required"
-                }}
-            })),
+            "/passkey/v1/login/begin" => reply(
+                200,
+                &[],
+                json!({
+                    "state_handle": "login-fixture",
+                    "challenge": {"publicKey": {
+                        "challenge": CHALLENGE, "rpId": "easyquran.fyi", "userVerification": "required"
+                    }}
+                }),
+            ),
             "/passkey/v1/login/finish" => reply(
                 200,
                 &[("x-eq-session", SESSION), ("x-eq-session-rotated", "1")],
                 user_json(),
             ),
-            "/passkey/v1/register/begin" => reply(200, &[], json!({
-                "state_handle": "register-fixture",
-                "challenge": {"publicKey": {
-                    "challenge": CHALLENGE,
-                    "rp": {"id": "easyquran.fyi", "name": "EasyQuran"},
-                    "user": {"id": "Bw", "name": "fixture", "displayName": "Parity Reader"},
-                    "pubKeyCredParams": [{"type": "public-key", "alg": -7}],
-                    "authenticatorSelection": {"userVerification": "required"}
-                }}
-            })),
+            "/passkey/v1/register/begin" => reply(
+                200,
+                &[],
+                json!({
+                    "state_handle": "register-fixture",
+                    "challenge": {"publicKey": {
+                        "challenge": CHALLENGE,
+                        "rp": {"id": "easyquran.fyi", "name": "EasyQuran"},
+                        "user": {"id": "Bw", "name": "fixture", "displayName": "Parity Reader"},
+                        "pubKeyCredParams": [{"type": "public-key", "alg": -7}],
+                        "authenticatorSelection": {"userVerification": "required"}
+                    }}
+                }),
+            ),
             "/passkey/v1/register/finish" => {
                 PASSKEY_SAVED.store(true, Ordering::SeqCst);
                 reply(200, &[], passkey_fixture())
             }
             "/passkey/v1/list" => {
-                let data = PASSKEY_SAVED.load(Ordering::SeqCst)
-                    .then(passkey_fixture).into_iter().collect::<Vec<_>>();
+                let data = PASSKEY_SAVED
+                    .load(Ordering::SeqCst)
+                    .then(passkey_fixture)
+                    .into_iter()
+                    .collect::<Vec<_>>();
                 reply(200, &[], json!({"data": data}))
             }
             "/passkey/v1/remove" => {
@@ -736,16 +747,22 @@ fn quran_fallback_and_interrupted_download() -> Result<(), String> {
     app.wait_for("role:button[Retry]")?;
     DOWNLOAD_STAGE.store(2, Ordering::SeqCst);
     app.press("role:button[Retry]")?;
-    app.wait_until("wrong-size response discarded", Duration::from_secs(5), |_| {
-        artifact.state(ARTIFACT) == ArtifactState::Absent
-    })?;
+    app.wait_until(
+        "wrong-size response discarded",
+        Duration::from_secs(5),
+        |_| artifact.state(ARTIFACT) == ArtifactState::Absent,
+    )?;
     assert_eq!(artifact.state(ARTIFACT), ArtifactState::Absent);
     let requests = sent();
     let ranges: Vec<_> = requests
         .iter()
         .filter(|request| path(request) == ARTIFACT_PATH)
         .filter_map(|request| {
-            request.headers.iter().find(|(key, _)| key == "range").map(|(_, value)| value)
+            request
+                .headers
+                .iter()
+                .find(|(key, _)| key == "range")
+                .map(|(_, value)| value)
         })
         .collect();
     assert_eq!(ranges.len(), 3);
@@ -781,9 +798,14 @@ fn app_update_check_shows_new_manifest_version() -> Result<(), String> {
         },
     }))
     .unwrap();
-    config.network = Some(Arc::new(StubNetwork::new([(UPDATE_FEED.to_owned(), response)])));
+    config.network = Some(Arc::new(StubNetwork::new([(
+        UPDATE_FEED.to_owned(),
+        response,
+    )])));
     let mut app = start_headless(config)?;
-    send_drive(&mut app, |d| d.route = Some(Route::Settings(SettingsSection::App)));
+    send_drive(&mut app, |d| {
+        d.route = Some(Route::Settings(SettingsSection::App))
+    });
     app.press("role:button[Check for updates]")?;
     app.wait_for("text:2.0.0")?;
     app.wait_for("text:A new version is ready")?;
@@ -815,7 +837,9 @@ fn account_sign_out_quarantines_and_deletion_purges_local_data() -> Result<(), S
     let sign_in = |app: &mut Headless| -> Result<(), String> {
         send_drive(app, |d| d.sign_in_totp = true);
         app.wait_for("text:auth-phase:signed-in")?;
-        app.wait_until("account DB attached", Duration::from_secs(5), |_| account.is_file())
+        app.wait_until("account DB attached", Duration::from_secs(5), |_| {
+            account.is_file()
+        })
     };
 
     sign_in(&mut app)?;
@@ -828,36 +852,71 @@ fn account_sign_out_quarantines_and_deletion_purges_local_data() -> Result<(), S
         send_drive(&mut app, |d| d.online = Some(true));
         app.wait_for_gone(offline, Duration::from_secs(5))?;
     }
-    send_drive(&mut app, |d| d.route = Some(Route::Settings(SettingsSection::Privacy)));
+    send_drive(&mut app, |d| {
+        d.route = Some(Route::Settings(SettingsSection::Privacy))
+    });
     app.wait_for("label:Goal reminders")?;
     app.wait_for("text:on")?;
     #[cfg(debug_assertions)]
-    app.wait_until("synced daily reminder scheduled at 08:00 UTC", Duration::from_secs(5), |_| {
-        REMINDER_CALLS.lock().unwrap().iter().flatten().any(|reminder| {
-            reminder.minute == 480 && reminder.zone == "UTC" && reminder.quiet == Some((1320, 420))
-        })
-    })?;
+    app.wait_until(
+        "synced daily reminder scheduled at 08:00 UTC",
+        Duration::from_secs(5),
+        |_| {
+            REMINDER_CALLS
+                .lock()
+                .unwrap()
+                .iter()
+                .flatten()
+                .any(|reminder| {
+                    reminder.minute == 480
+                        && reminder.zone == "UTC"
+                        && reminder.quiet == Some((1320, 420))
+                })
+        },
+    )?;
     app.press("label:Goal reminders")?;
-    app.wait_until("reminder disabled on server", Duration::from_secs(5), |_| {
-        sent().iter().any(|r| {
-            path(r) == "/notification/v1/reminder/set"
-                && body(r)["enabled"] == false
-                && body(r)["reminder_minute"] == 480
-        })
-    })?;
+    app.wait_until(
+        "reminder disabled on server",
+        Duration::from_secs(5),
+        |_| {
+            sent().iter().any(|r| {
+                path(r) == "/notification/v1/reminder/set"
+                    && body(r)["enabled"] == false
+                    && body(r)["reminder_minute"] == 480
+            })
+        },
+    )?;
     #[cfg(debug_assertions)]
     app.wait_until("local reminder cancelled", Duration::from_secs(5), |_| {
         REMINDER_CALLS.lock().unwrap().last() == Some(&None)
     })?;
     send_drive(&mut app, |d| d.sign_out_with_push = true);
     app.wait_for("text:auth-phase:signed-out")?;
-    assert!(account.is_file(), "ordinary sign-out must keep quarantined rows");
+    assert!(
+        account.is_file(),
+        "ordinary sign-out must keep quarantined rows"
+    );
     let requests = sent();
-    let remove = requests.iter().position(|r| path(r) == "/device/v1/token/delete").unwrap();
-    let logout = requests.iter().position(|r| path(r) == "/auth/v1/log_out").unwrap();
+    let remove = requests
+        .iter()
+        .position(|r| path(r) == "/device/v1/token/delete")
+        .unwrap();
+    let logout = requests
+        .iter()
+        .position(|r| path(r) == "/auth/v1/log_out")
+        .unwrap();
     assert!(remove < logout);
-    assert_eq!(body(&requests[remove]), json!({"expected_user_id": 42, "token": "fixture:fcm-token"}));
-    assert!(!SECRETS.lock().unwrap().values().any(|value| value == SESSION));
+    assert_eq!(
+        body(&requests[remove]),
+        json!({"expected_user_id": 42, "token": "fixture:fcm-token"})
+    );
+    assert!(
+        !SECRETS
+            .lock()
+            .unwrap()
+            .values()
+            .any(|value| value == SESSION)
+    );
 
     sign_in(&mut app)?;
     send_drive(&mut app, |d| d.route = Some(Route::Account));
@@ -865,11 +924,22 @@ fn account_sign_out_quarantines_and_deletion_purges_local_data() -> Result<(), S
     app.type_text("label:Type your email to confirm", "parity@example.com")?;
     app.press("role:button[Delete account]")?;
     app.wait_for("text:auth-phase:signed-out")?;
-    app.wait_until("erased account DB removed", Duration::from_secs(5), |_| !account.exists())?;
+    app.wait_until("erased account DB removed", Duration::from_secs(5), |_| {
+        !account.exists()
+    })?;
     let requests = sent();
-    let delete = requests.iter().find(|r| path(r) == "/user/v1/delete").unwrap();
+    let delete = requests
+        .iter()
+        .find(|r| path(r) == "/user/v1/delete")
+        .unwrap();
     assert_eq!(body(delete)["confirmEmail"], "parity@example.com");
-    assert!(!SECRETS.lock().unwrap().values().any(|value| value == SESSION));
+    assert!(
+        !SECRETS
+            .lock()
+            .unwrap()
+            .values()
+            .any(|value| value == SESSION)
+    );
     Ok(())
 }
 
@@ -887,7 +957,9 @@ fn push_registers_delivers_opens_and_withdraws_before_logout() -> Result<(), Str
     config.context = config.context.with(DebugPush {
         token: || Some("fixture:fcm-token".into()),
         permission: || NotificationPermission::Granted,
-        delivery: || { PUSH_DELIVERIES.fetch_add(1, Ordering::SeqCst); },
+        delivery: || {
+            PUSH_DELIVERIES.fetch_add(1, Ordering::SeqCst);
+        },
         deleted: |known| {
             if known {
                 PUSH_DELETIONS.fetch_add(1, Ordering::SeqCst);
@@ -898,15 +970,21 @@ fn push_registers_delivers_opens_and_withdraws_before_logout() -> Result<(), Str
     app.wait_for("text:auth-phase:signed-out")?;
     send_drive(&mut app, |d| d.sign_in_totp = true);
     app.wait_for("text:auth-phase:signed-in")?;
-    app.wait_until("FCM token sent to device registration", Duration::from_secs(5), |_| {
-        sent().iter().any(|r| {
-            path(r) == "/device/v1/register" && body(r)["token"] == "fixture:fcm-token"
-        })
-    })?;
+    app.wait_until(
+        "FCM token sent to device registration",
+        Duration::from_secs(5),
+        |_| {
+            sent().iter().any(|r| {
+                path(r) == "/device/v1/register" && body(r)["token"] == "fixture:fcm-token"
+            })
+        },
+    )?;
     push::emit(Event::Message);
-    app.wait_until("foreground public notification requested", Duration::from_secs(5), |_| {
-        PUSH_DELIVERIES.load(Ordering::SeqCst) == 1
-    })?;
+    app.wait_until(
+        "foreground public notification requested",
+        Duration::from_secs(5),
+        |_| PUSH_DELIVERIES.load(Ordering::SeqCst) == 1,
+    )?;
     push::emit(Event::PushPress);
     app.wait_for("text:Parity Reader")?;
     app.press("role:button[Sign out] >> nth=0")?;
@@ -915,8 +993,14 @@ fn push_registers_delivers_opens_and_withdraws_before_logout() -> Result<(), Str
         PUSH_DELETIONS.load(Ordering::SeqCst) == 1
     })?;
     let requests = sent();
-    let drop = requests.iter().position(|r| path(r) == "/device/v1/token/delete").unwrap();
-    let logout = requests.iter().position(|r| path(r) == "/auth/v1/log_out").unwrap();
+    let drop = requests
+        .iter()
+        .position(|r| path(r) == "/device/v1/token/delete")
+        .unwrap();
+    let logout = requests
+        .iter()
+        .position(|r| path(r) == "/auth/v1/log_out")
+        .unwrap();
     assert!(drop < logout);
     assert_eq!(body(&requests[drop])["token"], "fixture:fcm-token");
     push::emit(Event::Message);
@@ -940,7 +1024,10 @@ fn passkey_sign_in_register_list_and_remove() -> Result<(), String> {
             "type": kind,
             "challenge": CHALLENGE,
             "origin": "https://easyquran.fyi",
-        }).to_string().into_bytes().into()
+        })
+        .to_string()
+        .into_bytes()
+        .into()
     }
     let mut config = desktop_config("passkeys", false);
     config.context = config.context.with(DebugAuthenticator {
@@ -988,7 +1075,10 @@ fn passkey_sign_in_register_list_and_remove() -> Result<(), String> {
     assert_eq!(login["credential"]["response"]["signature"], "AwQ");
     let register = finish("/passkey/v1/register/finish");
     assert_eq!(register["state_handle"], "register-fixture");
-    assert_eq!(register["credential"]["response"]["attestationObject"], "BQY");
+    assert_eq!(
+        register["credential"]["response"]["attestationObject"],
+        "BQY"
+    );
     assert_eq!(register["transports"], json!(["internal"]));
     assert_eq!(finish("/passkey/v1/remove")["credential_id"], "-_8");
     assert!(!PASSKEY_SAVED.load(Ordering::SeqCst));
@@ -1017,7 +1107,10 @@ fn search_suggestions_recents_and_note_library_follow_reader() -> Result<(), Str
     app.wait_for("label:Your note >> nth=0")?;
     app.press("label:Your note >> nth=0")?;
     app.wait_for("text:Write a reflection…")?;
-    app.type_text("text:Write a reflection…", "Reflection saved through the verse editor")?;
+    app.type_text(
+        "text:Write a reflection…",
+        "Reflection saved through the verse editor",
+    )?;
     app.back()?;
     send_drive(&mut app, |d| d.route = Some(Route::Yours));
     app.wait_for("role:button[View all notes]")?;

@@ -13,7 +13,6 @@ pub mod page;
 pub mod palette;
 pub mod routes;
 pub mod soft_edges;
-pub mod status;
 pub mod undo;
 
 use nsh_base::{nav_stack, theme};
@@ -189,16 +188,12 @@ fn desktop_shell() -> AnyElement {
         .flex_row()
         .child(when(chrome::sidebar_open, sidebar))
         .child(
-            view()
-                .flex_1()
-                .flex_col()
-                .child(
-                    nav_stack()
-                        .flex_1()
-                        .child(page::page_screen(Route::Home))
-                        .child(pushed()),
-                )
-                .child(status::status_bar()),
+            view().flex_1().flex_col().child(
+                nav_stack()
+                    .flex_1()
+                    .child(page::page_screen(Route::Home))
+                    .child(pushed()),
+            ),
         )
         .into_element()
 }

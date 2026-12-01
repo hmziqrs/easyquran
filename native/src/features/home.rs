@@ -298,7 +298,11 @@ pub fn page() -> impl IntoElement {
                     .child(cards_strip(data)),
             )
             .child(surah_grid())
-            .child(footer())
+            // The web's site footer; desktops reach its pages from the Help menu.
+            .child(when(
+                || !crate::shell::desktop(),
+                || footer().into_element(),
+            ))
             .text_color(move || theme().foreground),
     )
 }

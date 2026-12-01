@@ -350,7 +350,7 @@ fn sync_wake_lock(held: bool) {
         if held == rt.wake.is_some() {
             return None;
         }
-        std::mem::replace(&mut rt.wake, held.then(WakeLock::acquire).flatten())
+        std::mem::replace(&mut rt.wake, held.then(WakeLock::acquire))
     });
     drop(released);
 }
@@ -1159,7 +1159,14 @@ mod media_tests {
         audio.install();
         view()
             .child(crate::ui::button::button("Start queue", move || {
-                assert!(audio.play_queue("dev", &[QueueSegment { surah: 1, from: 1, to: 2 }]));
+                assert!(audio.play_queue(
+                    "dev",
+                    &[QueueSegment {
+                        surah: 1,
+                        from: 1,
+                        to: 2
+                    }]
+                ));
             }))
             .child(crate::ui::button::button("Start repeat", move || {
                 assert!(audio.start_repeat(
@@ -1179,12 +1186,16 @@ mod media_tests {
                 let verse = audio.playing_verse().map_or(0, |(_, ayah)| ayah);
                 format!("{:?}:{verse}", audio.status())
             }))
-            .child(text(move || format!("repeat-awake:{}", state().with(|s| s.awake))))
+            .child(text(move || {
+                format!("repeat-awake:{}", state().with(|s| s.awake))
+            }))
     }
 
     #[test]
     fn queue_repeat_and_media_commands_drive_the_player() -> Result<(), String> {
-        DEV_TEMPLATE.set("https://audio.parity.test/{surah}{ayah}.mp3").unwrap();
+        DEV_TEMPLATE
+            .set("https://audio.parity.test/{surah}{ayah}.mp3")
+            .unwrap();
         let mut app = Headless::start(EngineConfig::new(Root::of::<MediaProbe>()))
             .map_err(|e| e.to_string())?;
         app.wait_for("role:button[Start queue]")?;
@@ -1203,9 +1214,12 @@ mod media_tests {
         app.wait_for("text:Playing:1")?;
         app.wait_for("text:repeat-awake:true")?;
         let opened = |app: &Headless| {
-            app.audio_calls().iter().filter(|call| {
-                call.command == "open" && call.src == "https://audio.parity.test/001001.mp3"
-            }).count()
+            app.audio_calls()
+                .iter()
+                .filter(|call| {
+                    call.command == "open" && call.src == "https://audio.parity.test/001001.mp3"
+                })
+                .count()
         };
         let first = opened(&app);
         app.end_audio()?;

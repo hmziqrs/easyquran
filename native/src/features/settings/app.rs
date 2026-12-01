@@ -100,7 +100,8 @@ pub fn check_now() {
 type CheckOutcome = (String, String, Option<(String, String)>);
 
 async fn run_check() -> Option<CheckOutcome> {
-    let raw = match nsh_core::prelude::fetch(format!("asset:/{}", nsh_updater::CONFIG_ASSET)).await {
+    let raw = match nsh_core::prelude::fetch(format!("asset:/{}", nsh_updater::CONFIG_ASSET)).await
+    {
         Ok(raw) if raw.ok() => raw.body,
         Ok(raw) => {
             log::info!("update check: no updater config (HTTP {})", raw.status());

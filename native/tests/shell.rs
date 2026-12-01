@@ -217,9 +217,8 @@ fn undo_and_redo_retrace_navigation() {
 fn the_desktop_width_takes_the_sidebar() {
     let mut app = desktop();
     app.wait_for("label:Hide sidebar").unwrap();
-    // The pane beside it still shows Home, the status bar under both.
+    // The pane beside it still shows Home.
     app.wait_for("text:Home").unwrap();
-    app.wait_for("text:Active").unwrap();
 
     // A sidebar row opens its page into the pane.
     app.press("id:nav-settings").unwrap();
@@ -248,25 +247,4 @@ fn the_sidebar_collapses_and_comes_back() {
     app.press_key("ctrl+mod+s").unwrap();
     app.wait_for_gone("id:nav-settings", Duration::from_secs(1))
         .unwrap();
-}
-
-#[test]
-fn the_lifecycle_watch_follows_the_environment() {
-    // The status bar that shows the phase is the desktop shell's.
-    let mut app = desktop();
-    app.wait_for("text:Active").unwrap();
-    // The environment handed in is the platform default's: the desktop
-    // width is restated so the shell (and its status bar) stays.
-    app.set_environment("the app backgrounds", |environment| {
-        environment.window = Size::new(Points(1280.0), Points(800.0));
-        environment.lifecycle = Lifecycle::Background;
-    })
-    .unwrap();
-    app.wait_for("text:Backgrounded").unwrap();
-    app.set_environment("the app activates", |environment| {
-        environment.window = Size::new(Points(1280.0), Points(800.0));
-        environment.lifecycle = Lifecycle::Active;
-    })
-    .unwrap();
-    app.wait_for("text:Active").unwrap();
 }
