@@ -31,11 +31,10 @@ pub use privacy::goal_reminders;
 use crate::{
     features::downloads::rows::heading,
     shell::routes::SettingsSection,
-    stores::locale::{locale, t, tr},
+    stores::locale::{t, tr},
     ui::{
         button::choice_button,
         layout::{page_body, page_insets},
-        nav::nav_row,
         text::{TextRole, page_heading, role},
         tokens,
     },
@@ -51,6 +50,12 @@ fn section_key(section: SettingsSection) -> Key {
         SettingsSection::Data => keys::SETTINGS_SECTION_DATA,
         SettingsSection::Account => keys::SETTINGS_SECTION_ACCOUNT,
     }
+}
+
+/// A section's label (the desktop sidebar lists the sections under
+/// Settings).
+pub fn section_label(section: SettingsSection) -> &'static str {
+    tr(section_key(section))
 }
 
 fn nav_test_id(section: SettingsSection) -> &'static str {
@@ -112,29 +117,6 @@ pub(crate) fn pill(
     choice_button(label, name, selected, false, on_press).into_element()
 }
 
-fn desktop_list(active: Signal<SettingsSection>) -> AnyElement {
-    dynamic(move || {
-        locale();
-        view()
-            .w(px(220.0))
-            .flex_shrink_0()
-            .flex_col()
-            .gap_0p5()
-            .label(tr(keys::SETTINGS_SECTIONS_LABEL))
-            .children(SettingsSection::ALL.into_iter().map(|s| {
-                nav_row(
-                    tr(section_key(s)),
-                    None,
-                    move || active.get() == s,
-                    nav_test_id(s),
-                    move || active.set(s),
-                )
-            }))
-            .into_element()
-    })
-    .into_element()
-}
-
 fn phone_pills(active: Signal<SettingsSection>) -> AnyElement {
     scroll()
         .horizontal()
@@ -163,25 +145,14 @@ fn pane(active: Signal<SettingsSection>) -> AnyElement {
 pub fn page(section: SettingsSection) -> impl IntoElement {
     crate::features::downloads::dev_capture();
     let active = signal(section);
+    // Desktops: the sections are nested under Settings in the window's
+    // sidebar (one navigation column, as System Settings has), so the page
+    // is the section alone.
     if is_desktop() {
-        return view()
+        return scroll()
             .flex_1()
-            .flex_row()
-            .child(
-                view()
-                    .px_3()
-                    .py_4()
-                    .flex_col()
-                    .gap_3()
-                    .child(page_heading(t(keys::SETTINGS_TITLE)))
-                    .child(desktop_list(active)),
-            )
-            .child(
-                scroll()
-                    .flex_1()
-                    .content_inset(page_insets(0.0))
-                    .child(page_body().max_w(px(780.0)).child(pane(active))),
-            )
+            .content_inset(page_insets(0.0))
+            .child(page_body().max_w(px(780.0)).child(pane(active)))
             .into_element();
     }
     scroll()

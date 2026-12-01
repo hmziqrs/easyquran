@@ -133,8 +133,11 @@ pub fn reader_tools(
         .child(crate::features::audio::surah_action(move || {
             top.get().map(|(surah, _)| surah)
         }))
-        .child(mode_toggle(prefs, change_mode))
-        .child(
+        // The window's toolbar keeps to the essentials (translations, where
+        // you are, play, settings): the mode and the Arabic size live in the
+        // settings inspector there, so the bar never crowds.
+        .child(fill.then(|| mode_toggle(prefs, change_mode)))
+        .child(fill.then(|| {
             view()
                 .flex_row()
                 .items_center()
@@ -150,8 +153,8 @@ pub fn reader_tools(
                         prefs.bigger();
                     })
                     .disabled(move || !prefs.can_grow()),
-                ),
-        )
+                )
+        }))
         .child(if fill {
             icon_button("⋯", tr(keys::READER_SETTINGS), move || {
                 settings_open.set(true);

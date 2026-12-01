@@ -187,9 +187,6 @@ fn desktop_shell() -> AnyElement {
     view()
         .flex_1()
         .flex_row()
-        // Interface text in the platform's UI font (SF on macOS), as the
-        // design guide asks; the Quran and translations keep their own faces.
-        .font_family("system-ui")
         .child(when(chrome::sidebar_open, sidebar))
         .child(
             view().flex_1().flex_col().child(
@@ -221,16 +218,26 @@ fn pushed() -> AnyElement {
 /// controls and the collapse toggle, then every page, the one on top
 /// selected.
 fn sidebar() -> impl IntoElement {
-    // macOS: the source list's own translucent material, as Finder's.
-    let material = crate::ui::native_kit::native_material("sidebar");
+    // macOS: a Liquid Glass pane, as Finder's on macOS 26: inset from the
+    // window's edges with rounded corners, the desktop showing through its
+    // clearer material; elsewhere the sidebar fill along the edge.
+    let material = crate::ui::native_kit::native_material("clear");
     let native = material.is_some();
-    view()
-        .w(px(240.0))
+    let pane = view()
+        .flex_1()
         .flex_col()
+        .overflow_hidden()
         .children(material)
-        .when(!native, |v| v.bg(move || theme().sidebar))
-        .border_e(px(1.0))
-        .border_e_color(move || theme().sidebar_border)
+        .when(native, |v| {
+            v.rounded(crate::ui::tokens::radius_xl)
+                .border_1()
+                .border_color(move || theme().border.opacity(0.6))
+        })
+        .when(!native, |v| {
+            v.bg(move || theme().sidebar)
+                .border_e(px(1.0))
+                .border_e_color(move || theme().sidebar_border)
+        })
         .child(
             view()
                 .h(px(chrome::TITLE_BAR))
@@ -246,33 +253,85 @@ fn sidebar() -> impl IntoElement {
                 )),
         )
         .child(
-            scroll().flex_1().child(
-                view()
-                    .px_2()
-                    .pb_4()
-                    .gap_0p5()
+            scroll()
+                .flex_1()
+                .child(view().px_2().pb_4().gap_0p5().children(
+                    Route::SIDEBAR.iter().cloned().map(|route| {
+                        let settings = matches!(route, Route::Settings(_));
+                        view()
+                            .gap_0p5()
+                            .child(sidebar_row(route))
+                            .child(settings.then(settings_rows))
+                            .into_element()
+                    }),
+                )),
+        );
+    view()
+        .w(px(if native { 248.0 } else { 240.0 }))
+        .flex_col()
+        .when(native, |v| v.p_2())
+        .child(pane)
+}
+
+/// The settings sections, nested under Settings while it is open (System
+/// Settings' one column): indented rows, the open section selected.
+fn settings_rows() -> AnyElement {
+    use crate::shell::routes::SettingsSection;
+    let open = || matches!(nav::current(), Route::Settings(_));
+    when(open, || {
+        view()
+            .gap_0p5()
+            .children(SettingsSection::ALL.into_iter().map(|section| {
+                let selected = move || nav::current() == Route::Settings(section);
+                nsh_base::button()
+                    .on_press(move || nav::open(Route::Settings(section)))
+                    .accessibility_label(crate::features::settings::section_label(section))
+                    .selected(selected)
+                    .w_full()
+                    .min_h(px(28.0))
+                    .ps(px(34.0))
+                    .pe_2()
+                    .flex_row()
+                    .items_center()
+                    .rounded(crate::ui::tokens::radius_sm)
+                    .transition_colors()
+                    .hover(|s| s.bg(move || theme().sidebar_accent.opacity(0.6)))
+                    .selected_style(|s| s.bg(move || theme().sidebar_accent))
+                    .focus(|s| {
+                        s.outline(px(2.0))
+                            .outline_offset(px(-2.0))
+                            .outline_color(move || theme().sidebar_ring)
+                    })
                     .child(
-                        // i18n: nav.pages
-                        text("Pages")
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(crate::ui::tokens::muted_text)
-                            .px_2()
-                            .pt_2()
-                            .pb_1(),
+                        text(move || {
+                            SharedString::from(crate::features::settings::section_label(section))
+                        })
+                        .text_sm()
+                        .number_of_lines(1)
+                        .text_color(move || {
+                            if selected() {
+                                theme().sidebar_foreground
+                            } else {
+                                crate::ui::tokens::foreground_secondary()
+                            }
+                        }),
                     )
-                    .children(Route::SIDEBAR.iter().cloned().map(sidebar_row)),
-            ),
-        )
+                    .into_element()
+            }))
+            .into_element()
+    })
+    .into_element()
 }
 
 /// A sidebar row: the route's icon and label, the selected fill (the
 /// sidebar accent) and a medium label while its page is on top; hover is
 /// half that fill, so exactly one row ever carries the full one.
 fn sidebar_row(route: Route) -> AnyElement {
-    // Settings is one row for every section.
+    // Settings is one row for every section; on the desktops its open
+    // section (nested under it) carries the selection, not the row.
     let family = route.key_str();
-    let selected = move || nav::current().key_str() == family;
+    let parent = matches!(route, Route::Settings(_));
+    let selected = move || !parent && nav::current().key_str() == family;
     let tint = move || {
         if selected() {
             theme().sidebar_foreground

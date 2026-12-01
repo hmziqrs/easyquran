@@ -1103,6 +1103,9 @@ mod macos {
                             "header" => 10,
                             "sidebar" => 7,
                             "window" => 12,
+                            // UnderWindowBackground: the clearest behind-
+                            // window material, the glass sidebar's.
+                            "clear" => 21,
                             _ => 3,
                         };
                         let _: () = msg_send![view, setMaterial: material];
