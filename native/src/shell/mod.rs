@@ -244,29 +244,26 @@ fn sidebar() -> impl IntoElement {
     let native = crate::ui::native_kit::on_macos();
     // Regular glass: clear glass washed the labels out over bright
     // wallpapers.
-    // Dark appearance: an opaque dark column, as the content beside it;
-    // glass over a bright wallpaper read as a gray slab there.
+    // Liquid Glass on macOS; in the dark appearance tinted dark, so the
+    // desktop shows through dimmed rather than as a gray slab.
     let pane = view()
         .flex_1()
         .flex_col()
         // Edge to edge: the glass fills the whole column, flush with the
         // window's edges and the content (the window rounds its own corners).
-        .style_when(
-            move || native && !dark(),
-            |s| s.glass_effect(nsh_core::GlassEffect::Regular),
-        )
-        .bg(move || {
-            if native && !dark() {
-                return AdaptiveColor::TRANSPARENT;
-            }
-            theme().sidebar
+        .when(native, |v| {
+            v.glass_effect(nsh_core::GlassEffect::Regular)
+                .glass_tint_color(move || {
+                    if dark() {
+                        return Some(theme().sidebar.opacity(0.72));
+                    }
+                    None
+                })
         })
-        .border_e(px(1.0))
-        .border_e_color(move || {
-            if native && !dark() {
-                return AdaptiveColor::TRANSPARENT;
-            }
-            theme().sidebar_border
+        .when(!native, |v| {
+            v.bg(move || theme().sidebar)
+                .border_e(px(1.0))
+                .border_e_color(move || theme().sidebar_border)
         })
         .child(
             view()
