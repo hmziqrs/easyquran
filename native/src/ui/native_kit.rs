@@ -32,6 +32,8 @@ pub const TABS: &str = "eq.kit-tabs";
 pub const GLASS_BUTTON: &str = "eq.kit-glass-button";
 pub const GLASS_BAR: &str = "eq.kit-glass-bar";
 pub const MATERIAL: &str = "eq.kit-material";
+/// A button opening the system's pull-down menu (iOS: `UIMenu`).
+pub const MENU: &str = "eq.kit-menu";
 
 /// An icon-only toolbar button's square, in points (AppKit's large control).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -50,6 +52,11 @@ pub fn on_ios() -> bool {
 fn rgb_of(color: Hsla) -> JsonValue {
     let c = Rgba::from(color);
     JsonValue::from(vec![f64::from(c.r), f64::from(c.g), f64::from(c.b)])
+}
+
+/// `c` in the current appearance, as a native control's tint.
+pub fn tint_of(c: AdaptiveColor) -> JsonValue {
+    rgb_of(if dark() { c.dark } else { c.light })
 }
 
 fn accent() -> JsonValue {
@@ -607,6 +614,13 @@ struct Props {
     has_date: bool,
     /// Indexes of the pop-up's items shown but not selectable.
     disabled: Vec<usize>,
+    /// Indexes of a menu's destructive items.
+    destructive: Vec<usize>,
+    /// Indexes of a menu's checked items.
+    checked: Vec<usize>,
+    /// A menu's submenus, by item: their labels and checked indexes
+    /// (no labels: a plain item).
+    children: Vec<(Vec<String>, Vec<usize>)>,
 }
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -627,6 +641,18 @@ fn strings(value: Option<&JsonValue>) -> Vec<String> {
             items
                 .iter()
                 .filter_map(|i| i.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+fn indexes(value: Option<&JsonValue>) -> Vec<usize> {
+    value
+        .and_then(JsonValue::as_array)
+        .map(|v| {
+            v.iter()
+                .filter_map(|i| i.as_u64().map(|i| i as usize))
                 .collect()
         })
         .unwrap_or_default()
@@ -671,12 +697,15 @@ impl Props {
             "on" => self.on = value.and_then(JsonValue::as_bool).unwrap_or_default(),
             "tint" => self.tint = rgb(value),
             "color" => self.color = rgb(value),
-            "disabled" => {
-                self.disabled = value
+            "disabled" => self.disabled = indexes(value),
+            "destructive" => self.destructive = indexes(value),
+            "checked" => self.checked = indexes(value),
+            "children" => {
+                self.children = value
                     .and_then(JsonValue::as_array)
                     .map(|v| {
                         v.iter()
-                            .filter_map(|i| i.as_u64().map(|i| i as usize))
+                            .map(|c| (strings(c.get("items")), indexes(c.get("checked"))))
                             .collect()
                     })
                     .unwrap_or_default();
@@ -706,10 +735,11 @@ enum Kind {
     GlassButton,
     GlassBar,
     Material,
+    Menu,
 }
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-const KINDS: [(&str, Kind); 15] = [
+const KINDS: [(&str, Kind); 16] = [
     (SLIDER, Kind::Slider),
     (CHECKBOX, Kind::Checkbox),
     (RADIO, Kind::Radio),
@@ -725,6 +755,7 @@ const KINDS: [(&str, Kind); 15] = [
     (GLASS_BUTTON, Kind::GlassButton),
     (GLASS_BAR, Kind::GlassBar),
     (MATERIAL, Kind::Material),
+    (MENU, Kind::Menu),
 ];
 
 #[cfg(target_os = "macos")]
@@ -820,7 +851,7 @@ mod macos {
                             let at: isize = msg_send![sender, selectedSegment];
                             serde_json::json!({ "index": at })
                         }
-                        Kind::Progress | Kind::Spinner | Kind::Material => return,
+                        Kind::Progress | Kind::Spinner | Kind::Material | Kind::Menu => return,
                     }
                 };
                 ivars.context.emit("change", data);
@@ -1111,6 +1142,7 @@ mod macos {
                             }
                         }
                     }
+                    Kind::Menu => {}
                     Kind::Material => {
                         // NSVisualEffectMaterial: Titlebar, HeaderView,
                         // Sidebar, WindowBackground.
@@ -1240,7 +1272,8 @@ mod macos {
                 Kind::Color => c"NSColorWell",
                 Kind::Text => c"NSTextField",
                 Kind::Search => c"NSSearchField",
-                Kind::Tabs => c"NSView",
+                // A menu is iOS's; macOS keeps the drawn menu.
+                Kind::Tabs | Kind::Menu => c"NSView",
                 Kind::GlassButton => c"NSButton",
                 // An older macOS gets the vibrant material in its place.
                 Kind::GlassBar if glass() => c"NSGlassEffectView",
@@ -1257,7 +1290,7 @@ mod macos {
                     let _: () = msg_send![v, setSpacing: 6.0_f64];
                 }
                 // A backdrop: no target, no action.
-                Kind::Tabs | Kind::Material => {}
+                Kind::Tabs | Kind::Material | Kind::Menu => {}
                 Kind::GlassBar => {
                     let stack: Retained<NSView> = msg_send![
                         msg_send![class(c"NSStackView"), alloc],
@@ -1399,6 +1432,10 @@ mod macos {
     /// Registers the controls.
     pub fn register(components: &Components) {
         for (name, kind) in KINDS {
+            // macOS keeps the app's drawn menu.
+            if kind == Kind::Menu {
+                continue;
+            }
             components.register(
                 name,
                 Rc::new(move |context: ComponentContext| make(kind, context)),
@@ -1541,6 +1578,51 @@ mod ios {
         unsafe { msg_send![class(c"UIColor"), colorWithRed: r, green: g, blue: b, alpha: 1.0_f64] }
     }
 
+    /// Item `at`'s nested menu titled `title`: one action per label, the
+    /// checked ones on; a choice emits `{index: at, child}`.
+    ///
+    /// # Safety
+    /// UIKit's main thread.
+    unsafe fn submenu(
+        context: &ComponentContext,
+        at: usize,
+        title: &str,
+        labels: &[String],
+        checked: &[usize],
+    ) -> Retained<AnyObject> {
+        // SAFETY: the caller's promise; UIAction, UIMenu and NSArray's
+        // documented factories (iOS 14 and later).
+        unsafe {
+            let mut children: Vec<Retained<AnyObject>> = Vec::new();
+            for (child, label) in labels.iter().enumerate() {
+                let context = context.clone();
+                let handler = block2::RcBlock::new(move |_: *mut AnyObject| {
+                    context.emit("change", serde_json::json!({ "index": at, "child": child }));
+                });
+                let none: Option<&AnyObject> = None;
+                let action: Retained<AnyObject> = msg_send![
+                    class(c"UIAction"),
+                    actionWithTitle: &*ns_string(label),
+                    image: none,
+                    identifier: none,
+                    handler: &*handler
+                ];
+                // UIMenuElementStateOn.
+                if checked.contains(&child) {
+                    let _: () = msg_send![&*action, setState: 1_isize];
+                }
+                children.push(action);
+            }
+            let ptrs: Vec<*const AnyObject> = children.iter().map(Retained::as_ptr).collect();
+            let list: Retained<AnyObject> = msg_send![
+                class(c"NSArray"),
+                arrayWithObjects: ptrs.as_ptr(),
+                count: ptrs.len()
+            ];
+            msg_send![class(c"UIMenu"), menuWithTitle: &*ns_string(title), children: &*list]
+        }
+    }
+
     struct Control {
         kind: Kind,
         view: Retained<UIView>,
@@ -1550,9 +1632,88 @@ mod ios {
         built: Vec<String>,
         built_selected: isize,
         built_disabled: Vec<usize>,
+        /// The menu's destructive and checked items, and its title, as built.
+        built_marks: Marks,
     }
 
+    /// A menu's destructive and checked items, title and submenus.
+    type Marks = (
+        Vec<usize>,
+        Vec<usize>,
+        String,
+        Vec<(Vec<String>, Vec<usize>)>,
+    );
+
     impl Control {
+        /// A menu button's pull-down menu: one action per item, destructive
+        /// ones red, checked ones with the check; choosing one emits its index.
+        ///
+        /// # Safety
+        /// The view is a UIButton.
+        unsafe fn rebuild_action_menu(&mut self) {
+            let marks = (
+                self.props.destructive.clone(),
+                self.props.checked.clone(),
+                self.props.text.clone(),
+                self.props.children.clone(),
+            );
+            if self.built == self.props.items && self.built_marks == marks {
+                return;
+            }
+            self.built = self.props.items.clone();
+            self.built_marks = marks;
+            // SAFETY: the caller's promise; UIAction, UIMenu and NSArray's
+            // documented factories (iOS 14 and later).
+            unsafe {
+                let mut actions: Vec<Retained<AnyObject>> = Vec::new();
+                for (at, item) in self.props.items.iter().enumerate() {
+                    if let Some((labels, checked)) = self
+                        .props
+                        .children
+                        .get(at)
+                        .filter(|(labels, _)| !labels.is_empty())
+                    {
+                        actions.push(submenu(&self.context, at, item, labels, checked));
+                        continue;
+                    }
+                    let context = self.context.clone();
+                    let handler = block2::RcBlock::new(move |_: *mut AnyObject| {
+                        context.emit("change", serde_json::json!({ "index": at }));
+                    });
+                    let none: Option<&AnyObject> = None;
+                    let action: Retained<AnyObject> = msg_send![
+                        class(c"UIAction"),
+                        actionWithTitle: &*ns_string(item),
+                        image: none,
+                        identifier: none,
+                        handler: &*handler
+                    ];
+                    // UIMenuElementStateOn.
+                    if self.props.checked.contains(&at) {
+                        let _: () = msg_send![&*action, setState: 1_isize];
+                    }
+                    // UIMenuElementAttributesDestructive.
+                    if self.props.destructive.contains(&at) {
+                        let _: () = msg_send![&*action, setAttributes: 2_usize];
+                    }
+                    actions.push(action);
+                }
+                let ptrs: Vec<*const AnyObject> = actions.iter().map(Retained::as_ptr).collect();
+                let list: Retained<AnyObject> = msg_send![
+                    class(c"NSArray"),
+                    arrayWithObjects: ptrs.as_ptr(),
+                    count: ptrs.len()
+                ];
+                let menu: Retained<AnyObject> = msg_send![
+                    class(c"UIMenu"),
+                    menuWithTitle: &*ns_string(&self.props.text),
+                    children: &*list
+                ];
+                let view: &AnyObject = &self.view;
+                let _: () = msg_send![view, setMenu: &*menu];
+            }
+        }
+
         /// The pop-up's menu: one action per item, the selected one on.
         ///
         /// # Safety
@@ -1671,6 +1832,10 @@ mod ios {
                 // SAFETY: made as the bar in `make`.
                 unsafe { self.rebuild_bar() };
             }
+            if self.kind == Kind::Menu {
+                // SAFETY: a menu button is a UIButton.
+                unsafe { self.rebuild_action_menu() };
+            }
             let view: &AnyObject = &self.view;
             let props = &self.props;
             let tint = props.tint.map(color);
@@ -1735,6 +1900,35 @@ mod ios {
                             let _: () = msg_send![view, setTintColor: &**tint];
                         }
                     }
+                    Kind::Menu => {
+                        let config: Retained<AnyObject> =
+                            msg_send![class(c"UIButtonConfiguration"), plainButtonConfiguration];
+                        if !props.title.is_empty() {
+                            let _: () = msg_send![&*config, setTitle: &*ns_string(&props.title)];
+                        }
+                        if !props.symbol.is_empty() {
+                            let image: Option<Retained<AnyObject>> = msg_send![
+                                class(c"UIImage"),
+                                systemImageNamed: &*ns_string(&props.symbol)
+                            ];
+                            let _: () = msg_send![&*config, setImage: image.as_deref()];
+                            let _: () = msg_send![&*config, setImagePadding: 4.0_f64];
+                            if !props.title.is_empty() {
+                                // NSDirectionalRectEdgeTrailing: a chevron after the title.
+                                let _: () = msg_send![&*config, setImagePlacement: 8_usize];
+                            }
+                        }
+                        let _: () = msg_send![view, setConfiguration: &*config];
+                        if let Some(tint) = &tint {
+                            let _: () = msg_send![view, setTintColor: &**tint];
+                        }
+                        if !props.placeholder.is_empty() {
+                            let _: () = msg_send![
+                                view,
+                                setAccessibilityLabel: &*ns_string(&props.placeholder)
+                            ];
+                        }
+                    }
                     Kind::GlassButton => {
                         let configs = class(c"UIButtonConfiguration");
                         let prominent = props.style == "prominent";
@@ -1786,6 +1980,8 @@ mod ios {
                     Kind::Text | Kind::Search => (0.0, size.height.max(36.0)),
                     Kind::Color => (36.0, 36.0),
                     Kind::GlassBar => (props.items.len() as f64 * 44.0 + 16.0, 48.0),
+                    // A touch target at least 44 pt square.
+                    Kind::Menu => (size.width.max(44.0), size.height.max(44.0)),
                     _ => (size.width.max(0.0), size.height.max(0.0)),
                 };
                 self.context.set_size(w as f32, h as f32);
@@ -1818,6 +2014,13 @@ mod ios {
                         msg_send![class(c"UIButton"), buttonWithType: 1_isize];
                     let _: () = msg_send![&*b, setShowsMenuAsPrimaryAction: true];
                     let _: () = msg_send![&*b, setChangesSelectionAsPrimaryAction: true];
+                    b
+                }
+                Kind::Menu => {
+                    // UIButtonTypeSystem; a tap opens the menu.
+                    let b: Retained<UIView> =
+                        msg_send![class(c"UIButton"), buttonWithType: 1_isize];
+                    let _: () = msg_send![&*b, setShowsMenuAsPrimaryAction: true];
                     b
                 }
                 Kind::Progress => {
@@ -1910,6 +2113,7 @@ mod ios {
             built: Vec::new(),
             built_selected: -2,
             built_disabled: Vec::new(),
+            built_marks: (Vec::new(), Vec::new(), String::new(), Vec::new()),
         };
         control.apply();
         Box::new(control)

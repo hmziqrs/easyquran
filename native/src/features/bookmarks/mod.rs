@@ -29,7 +29,7 @@ use std::collections::BTreeSet;
 
 use eq_core::{
     api::AuthPhase,
-    i18n::keys,
+    i18n::{Key, keys},
     store::bookmarks::{self, Bookmark},
 };
 use nsh_base::theme;
@@ -54,7 +54,6 @@ use crate::{
         button::{ButtonSize, ButtonVariant, button_with},
         layout::{page_body, page_insets, skeleton_of},
         popups::{Action, action_menu},
-        select::{choice, select_field},
         text::{body, muted, page_heading},
         tokens,
     },
@@ -153,6 +152,43 @@ fn move_selected(selected: Signal<BTreeSet<String>>, folder_id: String, folder_n
             });
         },
     );
+}
+
+/// The sort orders, by the value `sort` holds, and their labels.
+const SORTS: [(&str, Key); 3] = [
+    ("date", keys::READER_BOOKMARKS_SORT_DATE),
+    ("folder", keys::READER_BOOKMARKS_SORT_FOLDER),
+    ("surah", keys::READER_BOOKMARKS_SORT_SURAH),
+];
+
+/// The sort picker: a menu of the orders, the current one checked (the
+/// system's menu on the iPhone).
+fn sort_menu(sort: Signal<Option<SharedString>>) -> AnyElement {
+    let current = move || sort.get().unwrap_or_else(|| SharedString::from("folder"));
+    action_menu(
+        move || {
+            let now = current();
+            SORTS
+                .iter()
+                .find(|(id, _)| *id == now.as_ref())
+                .map_or_else(
+                    || tr(keys::READER_BOOKMARKS_SORT_FOLDER),
+                    |(_, key)| tr(*key),
+                )
+                .into()
+        },
+        move || {
+            let now = current();
+            SORTS
+                .iter()
+                .map(|(id, key)| {
+                    let id = *id;
+                    Action::new(tr(*key), move || sort.set(Some(SharedString::from(id))))
+                        .checked(id == now.as_ref())
+                })
+                .collect()
+        },
+    )
 }
 
 /// The bulk-selection bar: count, "Move selected to…", remove, clear.
@@ -438,16 +474,7 @@ pub fn page() -> impl IntoElement {
                     .items_center()
                     .gap_1p5()
                     .child(muted(t(keys::READER_BOOKMARKS_SORT_LABEL)))
-                    .child(select_field(
-                        tr(keys::READER_BOOKMARKS_SORT_LABEL),
-                        vec![
-                            choice("date", tr(keys::READER_BOOKMARKS_SORT_DATE)),
-                            choice("folder", tr(keys::READER_BOOKMARKS_SORT_FOLDER)),
-                            choice("surah", tr(keys::READER_BOOKMARKS_SORT_SURAH)),
-                        ],
-                        sort,
-                        tr(keys::READER_BOOKMARKS_SORT_FOLDER),
-                    )),
+                    .child(sort_menu(sort)),
             )
             .child(
                 view()

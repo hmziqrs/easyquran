@@ -21,7 +21,7 @@ use crate::{
         icons::lucide,
         layout::pressable_card,
         motion,
-        popups::{Action, action_icon_menu, action_menu, show_action_sheet},
+        popups::{Action, action_icon_menu, action_menu},
         tokens,
     },
 };
@@ -219,25 +219,21 @@ pub(crate) fn bookmark_row(item: ReadSignal<Bookmark>, actions: RowActions) -> A
         let more = action_icon_menu(crate::ui::icons::MORE, "More", move || {
             let mut list = Vec::new();
             if actions.movable {
-                list.push(Action::new(tr(keys::READER_BOOKMARKS_MOVE_TO), move || {
-                    let current = item.with_untracked(|b| b.folder_id.clone());
-                    let folders = actions.shelf.with_untracked(|s| s.folders.clone());
-                    let choices = folders
-                        .into_iter()
-                        .map(|f| {
-                            let folder_id = f.id.clone();
-                            Action::new(f.name.clone(), move || {
-                                let id = item.with_untracked(|b| b.id.clone());
-                                (actions.on_move)(id, folder_id.clone());
-                            })
-                            .checked(f.id == current)
+                let current = item.with(|b| b.folder_id.clone());
+                let choices = actions
+                    .shelf
+                    .with(|s| s.folders.clone())
+                    .into_iter()
+                    .map(|f| {
+                        let folder_id = f.id.clone();
+                        Action::new(f.name.clone(), move || {
+                            let id = item.with_untracked(|b| b.id.clone());
+                            (actions.on_move)(id, folder_id.clone());
                         })
-                        .collect();
-                    show_action_sheet(
-                        Some(SharedString::from(tr(keys::READER_BOOKMARKS_MOVE_TO))),
-                        choices,
-                    );
-                }));
+                        .checked(f.id == current)
+                    })
+                    .collect();
+                list.push(Action::submenu(tr(keys::READER_BOOKMARKS_MOVE_TO), choices));
             }
             list.push(
                 Action::new(tr(keys::READER_BOOKMARKS_REMOVE), move || {

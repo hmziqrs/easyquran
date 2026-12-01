@@ -262,6 +262,9 @@ pub struct Action {
     destructive: bool,
     checked: bool,
     run: std::rc::Rc<dyn Fn()>,
+    /// A submenu's choices (iPhone: a nested `UIMenu`; elsewhere choosing
+    /// the item shows them in a second list).
+    children: Vec<Action>,
 }
 
 impl Action {
@@ -272,6 +275,20 @@ impl Action {
             destructive: false,
             checked: false,
             run: std::rc::Rc::new(run),
+            children: Vec::new(),
+        }
+    }
+
+    /// A command saying `label` that offers `children`: a nested menu on
+    /// the iPhone, a second list of choices titled `label` elsewhere.
+    pub fn submenu(label: impl Into<SharedString>, children: Vec<Action>) -> Self {
+        let label = label.into();
+        let (title, list) = (label.clone(), children.clone());
+        Self {
+            children,
+            ..Self::new(label, move || {
+                show_action_sheet(Some(title.clone()), list.clone());
+            })
         }
     }
 
@@ -312,6 +329,84 @@ impl Action {
 /// is a desktop control (on a phone it lands as a strip under the tab bar).
 fn sheet_menus() -> bool {
     !is_desktop()
+}
+
+/// iPhone: the system's pull-down menu (`UIMenu`) from a native button,
+/// titled `title` (with an up-down chevron) or showing `symbol` alone,
+/// spoken as `name`. The items follow `actions` as they change; a choice
+/// runs the action at its index in the current list.
+fn ios_menu(
+    title: Option<std::rc::Rc<dyn Fn() -> SharedString>>,
+    symbol: &'static str,
+    name: &'static str,
+    actions: impl Fn() -> Vec<Action> + 'static,
+) -> AnyElement {
+    use crate::ui::native_kit::{MENU, tint_of};
+    use nsh_core::{JsonValue, element::NativeEvent};
+    let actions = std::rc::Rc::new(actions);
+    let (labels, chosen) = (actions.clone(), actions.clone());
+    let (checked, destructive, nested) = (actions.clone(), actions.clone(), actions);
+    let titled = title.is_some();
+    let mut el = nsh_core::element::native(MENU)
+        .prop("items", move || {
+            JsonValue::from(
+                labels()
+                    .iter()
+                    .map(|a| a.label.to_string())
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .prop("checked", move || marked(&checked(), |a| a.checked))
+        .prop("destructive", move || {
+            marked(&destructive(), |a| a.destructive)
+        })
+        .prop("children", move || {
+            JsonValue::from(nested().iter().map(children_json).collect::<Vec<_>>())
+        })
+        .prop("symbol", JsonValue::from(symbol))
+        .prop("placeholder", JsonValue::from(name))
+        .prop("tint", move || {
+            if titled {
+                return tint_of(theme().foreground);
+            }
+            tint_of(crate::ui::tokens::muted_text())
+        })
+        .on_native_event(move |e: &NativeEvent| {
+            let Some(at) = e.data["index"].as_u64() else {
+                return;
+            };
+            let list = untracked(|| chosen());
+            let Some(action) = list.get(at as usize) else {
+                return;
+            };
+            let child = e.data["child"].as_u64().map(|c| c as usize);
+            match child.and_then(|c| action.children.get(c)) {
+                Some(choice) => (choice.run)(),
+                None => (action.run)(),
+            }
+        });
+    if let Some(title) = title {
+        el = el.prop("title", move || JsonValue::from(title().to_string()));
+    }
+    el.self_center().into_element()
+}
+
+/// The indexes of `list` that `pick` marks, for a native menu's prop.
+fn marked(list: &[Action], pick: fn(&Action) -> bool) -> nsh_core::JsonValue {
+    nsh_core::JsonValue::from(
+        list.iter()
+            .enumerate()
+            .filter(|(_, a)| pick(a))
+            .map(|(at, _)| at as u64)
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// An item's submenu for a native menu's `children` prop: its labels and
+/// checked indexes (none: a plain item).
+fn children_json(a: &Action) -> nsh_core::JsonValue {
+    let items: Vec<String> = a.children.iter().map(|c| c.label.to_string()).collect();
+    serde_json::json!({ "items": items, "checked": marked(&a.children, |c| c.checked) })
 }
 
 /// Shows `actions` in the system's action sheet, titled `title`, and runs
@@ -355,6 +450,10 @@ pub fn action_menu(
     trigger_label: impl Fn() -> SharedString + 'static,
     actions: impl Fn() -> Vec<Action> + 'static,
 ) -> AnyElement {
+    if crate::ui::native_kit::on_ios() {
+        let label: std::rc::Rc<dyn Fn() -> SharedString> = std::rc::Rc::new(trigger_label);
+        return ios_menu(Some(label), "chevron.up.chevron.down", "", actions);
+    }
     if sheet_menus() {
         return dropdown_trigger(trigger_label, move || show_action_sheet(None, actions()))
             .into_element();
@@ -379,6 +478,14 @@ pub fn action_icon_menu(
     actions: impl Fn() -> Vec<Action> + 'static,
 ) -> AnyElement {
     use crate::ui::button::{IconButtonSize, IconButtonVariant, icon_button_with};
+    if crate::ui::native_kit::on_ios() {
+        let symbol = if svg_markup == crate::ui::icons::MORE {
+            "ellipsis"
+        } else {
+            "ellipsis.circle"
+        };
+        return ios_menu(None, symbol, name, actions);
+    }
     if sheet_menus() {
         return icon_button_with(
             svg_markup,
