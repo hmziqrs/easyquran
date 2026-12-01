@@ -90,6 +90,13 @@ fn pin_row(pin: ReadSignal<PinnedVerse>, index: ReadSignal<usize>) -> impl IntoE
         .rounded(tokens::radius_md)
         .border_1()
         .border_color(move || theme().border)
+        .transition_colors()
+        .duration(crate::ui::motion::FAST)
+        .ease_out()
+        .hover(|s| {
+            s.bg(tokens::background_subtle)
+                .border_color(tokens::border_strong)
+        })
         .child(
             text(move || SharedString::from(key()))
                 .flex_1()

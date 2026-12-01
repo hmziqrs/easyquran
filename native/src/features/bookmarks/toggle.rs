@@ -2,15 +2,17 @@
 //! and `SaveToSheet.svelte`): a tap saves to the last-used folder and says
 //! where ("Saved to Hifz · Change"); a second tap removes the verse from
 //! every folder with an Undo. "Change" opens the folder picker, where a
-//! verse may sit in many folders and a new folder also files it.
+//! verse may sit in many folders and a new folder also files it. A held
+//! finger (phones) or a right click (desktops) chooses folders directly.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use eq_core::{
     i18n::keys,
     store::bookmarks::{self, ToggleResult},
 };
 use nsh_base::theme;
+use nsh_core::element::Motion;
 use nsh_core::prelude::*;
 
 use super::{
@@ -23,11 +25,16 @@ use crate::{
         sync::Area,
     },
     ui::{
-        button::{ButtonSize, ButtonVariant, button_with},
+        button::{
+            ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant, button_with,
+            icon_button_with,
+        },
         controls::checkbox_row,
         field::text_field,
         icons::lucide,
         layout::{BadgeVariant, badge_of},
+        motion,
+        popups::{checkable_menu_entry, context_menu_of, menu_divider, menu_entry},
         sheet::sheet_of,
         text::{muted, section_title},
         tokens,
@@ -39,18 +46,29 @@ const BOOKMARK_FILLED: &str = lucide!(
     r#"<path fill="currentColor" d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>"#
 );
 
-/// Which verses have a bookmark, read once per bookmark-area version and
-/// shared by every toggle on the surface.
+/// How long a finger rests on the button before the folder picker opens
+/// instead of the tap's toggle.
+const HOLD_MS: f32 = 450.0;
+
+/// The verses that have a bookmark (with their folders) and the live
+/// folders, read once per bookmark-area version and shared by every toggle
+/// on the surface.
 #[derive(Default, Clone)]
 struct Marks {
     version: Option<u64>,
     loading: Option<u64>,
-    keys: HashSet<(i64, i64)>,
+    /// Each saved verse's folder ids.
+    keys: HashMap<(i64, i64), HashSet<String>>,
+    /// The live folders in shelf order: (id, name).
+    folders: Vec<(String, String)>,
 }
 
 fn marks() -> Signal<Marks> {
     global::<Marks>()
 }
+
+/// What one read of the area gives: the folders and the verse marks.
+type MarksRead = (Vec<(String, String)>, HashMap<(i64, i64), HashSet<String>>);
 
 fn request_marks(version: u64) {
     let current =
@@ -61,13 +79,21 @@ fn request_marks(version: u64) {
     marks().update(|m| m.loading = Some(version));
     crate::features::bookmarks::store().run(
         |store| {
-            Ok(bookmarks::bookmarks(store)?
+            let folders = bookmarks::folders(store)?
                 .into_iter()
-                .map(|b| (b.surah, b.ayah))
-                .collect::<HashSet<_>>())
+                .map(|f| (f.id, f.name))
+                .collect::<Vec<_>>();
+            let mut keys: HashMap<(i64, i64), HashSet<String>> = HashMap::new();
+            for b in bookmarks::bookmarks(store)? {
+                keys.entry((b.surah, b.ayah))
+                    .or_default()
+                    .insert(b.folder_id);
+            }
+            let read: MarksRead = (folders, keys);
+            Ok(read)
         },
         move |out| {
-            let Ok(keys) = out else {
+            let Ok((folders, keys)) = out else {
                 return;
             };
             marks().update(|m| {
@@ -77,6 +103,7 @@ fn request_marks(version: u64) {
                 if m.version.is_none_or(|v| v <= version) {
                     m.version = Some(version);
                     m.keys = keys;
+                    m.folders = folders;
                 }
             });
         },
@@ -85,33 +112,80 @@ fn request_marks(version: u64) {
 
 /// Whether the verse has a bookmark (tracked).
 fn is_marked(surah: i64, ayah: i64) -> bool {
-    marks().with(|m| m.keys.contains(&(surah, ayah)))
+    marks().with(|m| m.keys.contains_key(&(surah, ayah)))
+}
+
+/// Whether the verse sits in `folder_id` (tracked).
+fn is_marked_in(surah: i64, ayah: i64, folder_id: &str) -> bool {
+    marks().with(|m| {
+        m.keys
+            .get(&(surah, ayah))
+            .is_some_and(|f| f.contains(folder_id))
+    })
+}
+
+/// Shows a write's outcome at once, before the area's re-read lands, so
+/// the icon fills in step with its acknowledgement.
+fn mark_now(surah: i64, ayah: i64, folder_id: &str, on: bool) {
+    marks().update(|m| {
+        if on {
+            m.keys
+                .entry((surah, ayah))
+                .or_default()
+                .insert(folder_id.to_owned());
+            return;
+        }
+        let emptied = m.keys.get_mut(&(surah, ayah)).is_some_and(|f| {
+            f.remove(folder_id);
+            f.is_empty()
+        });
+        if emptied {
+            m.keys.remove(&(surah, ayah));
+        }
+    });
+}
+
+/// The verse left every folder.
+fn unmark_now(surah: i64, ayah: i64) {
+    marks().update(|m| {
+        m.keys.remove(&(surah, ayah));
+    });
 }
 
 /// Tap: save to the last-used folder or remove from every folder, with
-/// the feedback offer; `picker` opens on "Change".
-fn toggle(surah: i64, ayah: i64, source_id: Option<String>, picker: Signal<bool>) {
+/// the feedback offer; `picker` opens on "Change". `beat` acknowledges
+/// the outcome on the button: a pop on save, a soft pulse on removal.
+fn toggle(surah: i64, ayah: i64, source_id: Option<String>, picker: Signal<bool>, beat: Motion) {
     write(
         move |s| bookmarks::toggle(s, surah, ayah, source_id),
         move |result| match result {
-            ToggleResult::Added { folder, .. } => offer(
-                fmt(
-                    keys::READER_BOOKMARKS_SAVED_TO,
-                    &[("folder", folder.name.into())],
-                ),
-                tr(keys::READER_BOOKMARKS_CHANGE),
-                move || {
-                    let _ = picker.try_set(true);
-                },
-            ),
-            ToggleResult::Removed { bookmarks: removed } if !removed.is_empty() => offer(
-                tr(keys::READER_BOOKMARKS_REMOVED),
-                tr(keys::READER_BOOKMARKS_UNDO),
-                move || {
-                    let rows = removed.clone();
-                    write(move |s| bookmarks::restore(s, &rows), |_| ());
-                },
-            ),
+            ToggleResult::Added { folder, .. } => {
+                mark_now(surah, ayah, &folder.id, true);
+                motion::acknowledge(&beat);
+                haptic(Haptic::Impact(HapticImpact::Light));
+                offer(
+                    fmt(
+                        keys::READER_BOOKMARKS_SAVED_TO,
+                        &[("folder", folder.name.into())],
+                    ),
+                    tr(keys::READER_BOOKMARKS_CHANGE),
+                    move || {
+                        let _ = picker.try_set(true);
+                    },
+                );
+            }
+            ToggleResult::Removed { bookmarks: removed } if !removed.is_empty() => {
+                unmark_now(surah, ayah);
+                motion::release(&beat);
+                offer(
+                    tr(keys::READER_BOOKMARKS_REMOVED),
+                    tr(keys::READER_BOOKMARKS_UNDO),
+                    move || {
+                        let rows = removed.clone();
+                        write(move |s| bookmarks::restore(s, &rows), |_| ());
+                    },
+                );
+            }
             ToggleResult::Removed { .. } => {}
         },
     );
@@ -126,6 +200,10 @@ pub fn bookmark_toggle(surah: u16, ayah: u16) -> impl IntoElement {
 
 /// [`bookmark_toggle`] on a translation route: `source_id` is saved with
 /// the bookmark so it reopens in that translation.
+///
+/// A tap toggles. Folders are chosen with a held finger on phones (the
+/// picker) and a right click on the desktops (a menu of the folders as
+/// checkable items, then "Save to…" for the picker).
 pub fn bookmark_toggle_in(surah: u16, ayah: u16, source_id: Option<String>) -> impl IntoElement {
     let (surah, ayah) = (i64::from(surah), i64::from(ayah));
     let sync = crate::features::bookmarks::store();
@@ -136,34 +214,141 @@ pub fn bookmark_toggle_in(surah: u16, ayah: u16, source_id: Option<String>) -> i
         }
     });
     let picker = signal(false);
-    let source = source_id.clone();
-    view()
-        .child(dynamic(move || {
-            let on = is_marked(surah, ayah);
-            let source = source.clone();
-            icon_button_for(on, move || toggle(surah, ayah, source.clone(), picker))
-        }))
-        .child(when(picker, move || {
-            save_to_sheet(picker, surah, ayah, source_id.clone())
-        }))
+    let beat = motion::handle();
+    let on = computed(move || is_marked(surah, ayah));
+    let source = stored(source_id.clone());
+    // The motion sits on a box that outlives the button's state swaps, so
+    // the beat plays across the change from outline to filled.
+    let button = move || {
+        view()
+            .bind_motion(&beat)
+            .child(dynamic(move || {
+                icon_button_for(on.get(), picker, move || {
+                    toggle(surah, ayah, source.get(), picker, beat);
+                })
+            }))
+            .into_element()
+    };
+    let control = if is_desktop() {
+        let folders = computed(move || marks().with(|m| m.folders.clone()));
+        dynamic(move || {
+            let items = folder_items(folders.get(), surah, ayah, source, picker, beat);
+            context_menu_of(button(), items)
+        })
+    } else {
+        button()
+    };
+    view().child(control).child(when(picker, move || {
+        save_to_sheet(picker, surah, ayah, source_id.clone())
+    }))
 }
 
-fn icon_button_for(on: bool, press: impl Fn() + 'static) -> impl IntoElement {
+/// The desktop context menu of the button: one checkable row per folder
+/// (checked while the verse is in it), then "Save to…" for the picker.
+fn folder_items(
+    folders: Vec<(String, String)>,
+    surah: i64,
+    ayah: i64,
+    source: Stored<Option<String>>,
+    picker: Signal<bool>,
+    beat: Motion,
+) -> Vec<AnyElement> {
+    let mut items: Vec<AnyElement> = folders
+        .into_iter()
+        .map(|(id, name)| folder_item(id, name, surah, ayah, source, beat))
+        .collect();
+    if !items.is_empty() {
+        items.push(menu_divider().into_element());
+    }
+    items.push(
+        menu_entry(t(keys::READER_BOOKMARKS_SAVE_TO), move || picker.set(true)).into_element(),
+    );
+    items
+}
+
+/// One folder of the context menu, two-way with the store: checking it
+/// files the verse there, unchecking takes it out.
+fn folder_item(
+    id: String,
+    name: String,
+    surah: i64,
+    ayah: i64,
+    source: Stored<Option<String>>,
+    beat: Motion,
+) -> AnyElement {
+    let checked = signal(untracked(|| is_marked_in(surah, ayah, &id)));
+    let watched = id.clone();
+    effect(move || {
+        let now = is_marked_in(surah, ayah, &watched);
+        if checked.get_untracked() != now {
+            checked.set(now);
+        }
+    });
+    checkable_menu_entry(SharedString::from(name), checked, move |on| {
+        checked.set(on);
+        let (folder_id, source_id) = (id.clone(), source.get());
+        write(
+            move |s| {
+                bookmarks::set_in_folder(s, surah, ayah, &folder_id, on, source_id)?;
+                Ok(folder_id)
+            },
+            move |folder_id| {
+                let was = untracked(|| is_marked(surah, ayah));
+                mark_now(surah, ayah, &folder_id, on);
+                let now = untracked(|| is_marked(surah, ayah));
+                if now && !was {
+                    motion::acknowledge(&beat);
+                }
+                if was && !now {
+                    motion::release(&beat);
+                }
+            },
+        );
+    })
+    .into_element()
+}
+
+/// The button itself: ghost while unsaved, filled while saved, its colors
+/// easing and a press shrinking it a touch. On phones a held finger opens
+/// `picker` instead of toggling (the engine gives the release of a long
+/// press no tap).
+fn icon_button_for(on: bool, picker: Signal<bool>, press: impl Fn() + 'static) -> AnyElement {
     let (icon, variant) = if on {
-        (
-            BOOKMARK_FILLED,
-            crate::ui::button::IconButtonVariant::Primary,
-        )
+        (BOOKMARK_FILLED, IconButtonVariant::Primary)
     } else {
-        (BOOKMARK_ICON, crate::ui::button::IconButtonVariant::Ghost)
+        (BOOKMARK_ICON, IconButtonVariant::Ghost)
     };
-    crate::ui::button::icon_button_with(
+    let button = motion::eased(icon_button_with(
         icon,
         tr(keys::READER_BOOKMARK_VERSE),
         variant,
-        crate::ui::button::IconButtonSize::Small,
+        IconButtonSize::Small,
         press,
-    )
+    ))
+    .active(motion::pressed_icon);
+    if is_desktop() {
+        return button.into_element();
+    }
+    button
+        .accessibility_hint(Some(SharedString::from(tr(
+            keys::NATIVE_BOOKMARK_HOLD_HINT,
+        ))))
+        // Listens only to the long press, inside the button: the taps stay
+        // the button's, the held finger is this view's.
+        .child(
+            view()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .long_press_delay(HOLD_MS)
+                .on_long_press(move || {
+                    haptic(Haptic::Impact(HapticImpact::Medium));
+                    picker.set(true);
+                }),
+        )
+        .into_element()
 }
 
 /// Whether the verse sits in `folder_id` on this shelf.
@@ -243,26 +428,42 @@ fn save_to_sheet(
         view()
             .flex_col()
             .gap_3()
-            .child(section_title(t(keys::READER_BOOKMARKS_SAVE_TO)))
-            .child(muted(reference))
             .child(
-                scroll()
-                    .max_h(px(320.0))
-                    .child(view().flex_col().gap_1().child(each(
-                        move || shelf.with(|s| s.folders.clone()),
-                        |f| f.id.clone(),
-                        move |folder, _| {
-                            let f = folder.get_untracked();
-                            let count = move || {
-                                let id = folder.with(|f| f.id.clone());
-                                SharedString::from(shelf.with(|s| s.count_in(&id)).to_string())
-                            };
-                            view()
-                                .min_h(px(44.0))
-                                .flex_row()
-                                .items_center()
-                                .gap_3()
-                                .px_2()
+                view()
+                    .flex_col()
+                    .gap_1()
+                    .child(section_title(t(keys::READER_BOOKMARKS_SAVE_TO)))
+                    .child(muted(reference)),
+            )
+            .child(
+                scroll().max_h(px(320.0)).child(
+                    view()
+                        .flex_col()
+                        .overflow_hidden()
+                        .rounded(tokens::radius_md)
+                        .border_1()
+                        .border_color(tokens::border_strong)
+                        .bg(tokens::surface)
+                        .child(each(
+                            move || shelf.with(|s| s.folders.clone()),
+                            |f| f.id.clone(),
+                            move |folder, _| {
+                                let f = folder.get_untracked();
+                                let count = move || {
+                                    let id = folder.with(|f| f.id.clone());
+                                    SharedString::from(shelf.with(|s| s.count_in(&id)).to_string())
+                                };
+                                motion::eased(
+                                    view()
+                                        .min_h(px(44.0))
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_3()
+                                        .px_3()
+                                        .border_b_1()
+                                        .border_color(move || theme().border)
+                                        .hover(|s| s.bg(tokens::background_subtle)),
+                                )
                                 .child(view().flex_1().min_w(px(0.0)).child(folder_check(
                                     shelf,
                                     f.id.clone(),
@@ -278,9 +479,15 @@ fn save_to_sheet(
                                         BadgeVariant::Secondary,
                                     ))
                                 }))
-                                .child(text(count).text_xs().text_color(tokens::muted_text))
-                        },
-                    ))),
+                                .child(
+                                    text(count)
+                                        .text_xs()
+                                        .flex_none()
+                                        .text_color(tokens::muted_text),
+                                )
+                            },
+                        )),
+                ),
             )
             .child(
                 view()

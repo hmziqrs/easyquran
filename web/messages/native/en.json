@@ -1,6 +1,7 @@
 {
   "native_route_read": "Read",
   "native_route_reader": "Reader",
+  "native_bookmark_hold_hint": "Touch and hold to choose folders.",
   "native_route_card": "Card",
   "native_route_azkar": "Azkar",
   "native_route_daily_ayah": "Daily ayah",

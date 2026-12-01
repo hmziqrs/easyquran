@@ -20,6 +20,7 @@ use crate::{
         controls::checkbox_row,
         icons::lucide,
         layout::pressable_card,
+        motion,
         popups::{dropdown_menu, menu_entry},
         tokens,
     },
@@ -167,6 +168,10 @@ pub(crate) fn bookmark_row(item: ReadSignal<Bookmark>, actions: RowActions) -> i
         .p_0()
         .border_none()
         .bg(AdaptiveColor::TRANSPARENT)
+        // The whole row tints under the pointer; the link itself only
+        // dims a touch while pressed, its fill would hug the text.
+        .hover(|s| s.bg(AdaptiveColor::TRANSPARENT))
+        .active(|s| s.bg(AdaptiveColor::TRANSPARENT).opacity(0.7))
         .child(
             text(name_line)
                 .text_sm()
@@ -220,30 +225,33 @@ pub(crate) fn bookmark_row(item: ReadSignal<Bookmark>, actions: RowActions) -> i
         },
     );
 
-    view()
-        .w_full()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .gap_3()
-        .px_4()
-        .py_3()
-        .border_b_1()
-        .border_color(move || theme().border)
-        .child(actions.selected.map(|sel| select_box(item, sel)))
-        .child(
-            svg(nsh_core::element::ImageSrc::svg_markup(BOOKMARK_ICON))
-                .size(px(15.0))
-                .flex_none()
-                .text_color(move || theme().primary),
-        )
-        .child(link)
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_1p5()
-                .child(actions.movable.then(|| move_menu(item, actions)))
-                .child(remove),
-        )
+    motion::eased(
+        view()
+            .w_full()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_3()
+            .px_4()
+            .py_3()
+            .border_b_1()
+            .border_color(move || theme().border)
+            .hover(|s| s.bg(tokens::background_subtle)),
+    )
+    .child(actions.selected.map(|sel| select_box(item, sel)))
+    .child(
+        svg(nsh_core::element::ImageSrc::svg_markup(BOOKMARK_ICON))
+            .size(px(15.0))
+            .flex_none()
+            .text_color(move || theme().primary),
+    )
+    .child(link)
+    .child(
+        view()
+            .flex_row()
+            .items_center()
+            .gap_1p5()
+            .child(actions.movable.then(|| move_menu(item, actions)))
+            .child(remove),
+    )
 }

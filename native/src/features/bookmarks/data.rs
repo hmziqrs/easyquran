@@ -13,6 +13,7 @@ use eq_core::{
 };
 use nsh_base::theme;
 use nsh_core::prelude::*;
+use nsh_core::{LayoutAnimation, LayoutCurve, LayoutTransition};
 
 use crate::{
     app::sync_store,
@@ -284,6 +285,7 @@ pub(crate) fn offer(
     Owner::detached().run(|| {
         set_timeout(OFFER_FOR, move || {
             if slot().with_untracked(|s| s.current.as_ref().is_some_and(|o| o.id == id)) {
+                fade_out_next();
                 slot().update(|s| s.current = None);
             }
         });
@@ -293,66 +295,107 @@ pub(crate) fn offer(
 fn take_offer() -> Option<Offer> {
     let current = slot().with_untracked(|s| s.current.clone());
     if current.is_some() {
+        fade_out_next();
         slot().update(|s| s.current = None);
     }
     current
+}
+
+/// The bar fades as it goes: the next commit's removed views leave with a
+/// short fade instead of vanishing (nothing else in it animates). Skipped
+/// when the system asks for less motion.
+fn fade_out_next() {
+    if reduce_motion() {
+        return;
+    }
+    animate_layout(LayoutAnimation {
+        delete: Some(LayoutTransition::new(
+            LayoutCurve::EaseIn,
+            crate::ui::motion::BASE,
+        )),
+        ..LayoutAnimation::default()
+    });
+}
+
+/// The current offer's id (tracked): a new offer is a new bar, so each
+/// one enters on its own.
+fn offer_id() -> Option<u64> {
+    slot().with(|s| s.current.as_ref().map(|o| o.id))
+}
+
+/// One offer's frame: the message and its action. It enters with a short
+/// fade up; `floating` gives it the raised surface and shadow of a toast
+/// over the page, else it sits in the page's flow.
+fn offer_card(floating: bool) -> AnyElement {
+    let message = move || {
+        slot().with(|s| {
+            s.current
+                .as_ref()
+                .map(|o| o.message.clone())
+                .unwrap_or_default()
+        })
+    };
+    let label = move || {
+        slot().with(|s| {
+            s.current
+                .as_ref()
+                .map(|o| o.action_label.clone())
+                .unwrap_or_default()
+        })
+    };
+    let entering = crate::ui::motion::entering();
+    let action = crate::ui::motion::eased(button_with(
+        label,
+        ButtonVariant::Secondary,
+        ButtonSize::Small,
+        false,
+        None,
+        move || {
+            if let Some(offer) = take_offer() {
+                (offer.action)();
+            }
+        },
+    ))
+    .active(crate::ui::motion::pressed);
+    let card = view()
+        .bind_motion(&entering)
+        .w_full()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .px_4()
+        .py(px(10.0))
+        .rounded(tokens::radius_xl)
+        .border_1()
+        .border_color(tokens::border_strong)
+        .child(
+            text(message)
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM)
+                .flex_1()
+                .min_w(px(0.0))
+                .text_color(tokens::foreground_secondary),
+        )
+        .child(action)
+        .text_color(move || theme().foreground);
+    if floating {
+        return card
+            .max_w(px(420.0))
+            .shadow_md()
+            .bg(tokens::surface_raised)
+            .into_element();
+    }
+    card.bg(tokens::background_subtle).into_element()
 }
 
 /// The bar that shows the current offer (message + action) at its place in
 /// the page. Mount once per surface that makes offers: the bookmarks page
 /// and Yours do; the reader mounts it next to its verse actions.
 pub fn feedback_bar() -> impl IntoElement {
-    let shown = move || slot().with(|s| s.current.is_some());
-    when(shown, move || {
-        let message = move || {
-            slot().with(|s| {
-                s.current
-                    .as_ref()
-                    .map(|o| o.message.clone())
-                    .unwrap_or_default()
-            })
-        };
-        let label = move || {
-            slot().with(|s| {
-                s.current
-                    .as_ref()
-                    .map(|o| o.action_label.clone())
-                    .unwrap_or_default()
-            })
-        };
-        view()
-            .w_full()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .px_4()
-            .py(px(10.0))
-            .rounded(tokens::radius_xl)
-            .border_1()
-            .border_color(tokens::border_strong)
-            .bg(tokens::background_subtle)
-            .child(
-                text(message)
-                    .text_sm()
-                    .flex_1()
-                    .text_color(tokens::foreground_secondary),
-            )
-            .child(button_with(
-                label,
-                ButtonVariant::Secondary,
-                ButtonSize::Small,
-                false,
-                None,
-                move || {
-                    if let Some(offer) = take_offer() {
-                        (offer.action)();
-                    }
-                },
-            ))
-            .text_color(move || theme().foreground)
-    })
+    let id = computed(offer_id);
+    dynamic(move || id.get().map(|_| offer_card(false)))
 }
 
 /// The app-level offer: a toast floating over the bottom of the window
@@ -360,7 +403,8 @@ pub fn feedback_bar() -> impl IntoElement {
 /// bar in their own flow (Bookmarks and Yours do).
 pub fn feedback_toast() -> impl IntoElement {
     use crate::shell::{nav, routes::Route};
-    let inline = move || matches!(nav::current(), Route::Bookmarks | Route::Yours);
+    let inline = computed(move || matches!(nav::current(), Route::Bookmarks | Route::Yours));
+    let id = computed(offer_id);
     view()
         .absolute()
         .left_0()
@@ -370,17 +414,10 @@ pub fn feedback_toast() -> impl IntoElement {
         .px_3()
         .pb_safe_area_plus(px(12.0))
         .pointer_events(nsh_core::PointerEvents::BoxNone)
-        .child(when(
-            move || !inline(),
-            || {
-                view()
-                    .w_full()
-                    .max_w(px(420.0))
-                    .shadow_md()
-                    .rounded(tokens::radius_xl)
-                    .bg(tokens::surface_raised)
-                    .child(feedback_bar())
-                    .into_element()
-            },
-        ))
+        .child(dynamic(move || {
+            if inline.get() {
+                return None;
+            }
+            id.get().map(|_| offer_card(true))
+        }))
 }

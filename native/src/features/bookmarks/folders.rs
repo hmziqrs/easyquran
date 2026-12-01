@@ -176,87 +176,90 @@ fn folder_row(
         write(move |s| bookmarks::rename_folder(s, &id, &name), |_| ());
         renaming.set(None);
     };
-    view()
-        .w_full()
-        .min_h(move || px(if is_desktop() { 40.0 } else { 56.0 }))
-        .flex_row()
-        .items_center()
-        .gap_3()
-        .px_4()
-        .py_2()
-        .border_b_1()
-        .border_color(move || theme().border)
-        .child(
-            when(is_renaming, move || {
-                view()
+    crate::ui::motion::eased(
+        view()
+            .w_full()
+            .min_h(move || px(if is_desktop() { 40.0 } else { 56.0 }))
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .px_4()
+            .py_2()
+            .border_b_1()
+            .border_color(move || theme().border)
+            .hover(|s| s.bg(tokens::background_subtle)),
+    )
+    .child(
+        when(is_renaming, move || {
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(
+                    text_field(rename_value, "")
+                        .label(tr(keys::READER_BOOKMARKS_RENAME_LABEL))
+                        .max_length(NAME_MAX)
+                        .on_submit(move |_: &str| submit())
+                        .flex_1(),
+                )
+                .child(button_with(
+                    t(keys::READER_BOOKMARKS_SAVE),
+                    ButtonVariant::Primary,
+                    ButtonSize::Small,
+                    false,
+                    None,
+                    submit,
+                ))
+                .child(button_with(
+                    t(keys::READER_BOOKMARKS_CANCEL),
+                    ButtonVariant::Ghost,
+                    ButtonSize::Small,
+                    false,
+                    None,
+                    move || renaming.set(None),
+                ))
+        })
+        .otherwise(move || {
+            let count = move || {
+                let id = folder.with(|f| f.id.clone());
+                SharedString::from(shelf.with(|s| s.count_in(&id)).to_string())
+            };
+            vec![
+                svg(nsh_core::element::ImageSrc::svg_markup(BOOKMARK_ICON))
+                    .size(px(15.0))
+                    .flex_none()
+                    .text_color(tokens::muted_text)
+                    .into_element(),
+                text(move || SharedString::from(folder.with(|f| f.name.clone())))
                     .flex_1()
                     .min_w(px(0.0))
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        text_field(rename_value, "")
-                            .label(tr(keys::READER_BOOKMARKS_RENAME_LABEL))
-                            .max_length(NAME_MAX)
-                            .on_submit(move |_: &str| submit())
-                            .flex_1(),
-                    )
-                    .child(button_with(
-                        t(keys::READER_BOOKMARKS_SAVE),
-                        ButtonVariant::Primary,
-                        ButtonSize::Small,
-                        false,
-                        None,
-                        submit,
-                    ))
-                    .child(button_with(
-                        t(keys::READER_BOOKMARKS_CANCEL),
-                        ButtonVariant::Ghost,
-                        ButtonSize::Small,
-                        false,
-                        None,
-                        move || renaming.set(None),
-                    ))
-            })
-            .otherwise(move || {
-                let count = move || {
-                    let id = folder.with(|f| f.id.clone());
-                    SharedString::from(shelf.with(|s| s.count_in(&id)).to_string())
-                };
-                vec![
-                    svg(nsh_core::element::ImageSrc::svg_markup(BOOKMARK_ICON))
-                        .size(px(15.0))
-                        .flex_none()
-                        .text_color(tokens::muted_text)
-                        .into_element(),
-                    text(move || SharedString::from(folder.with(|f| f.name.clone())))
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .truncate()
-                        .text_sm()
-                        .text_color(move || theme().foreground)
-                        .into_element(),
-                    when(
-                        move || folder.with(|f| f.is_default),
-                        || {
-                            // Its own box, centred on the row: the badge keeps
-                            // to the start of its parent's cross axis.
-                            view().child(badge_of(
-                                t(keys::READER_BOOKMARKS_DEFAULT_BADGE),
-                                BadgeVariant::Secondary,
-                            ))
-                        },
-                    )
+                    .truncate()
+                    .text_sm()
+                    .text_color(move || theme().foreground)
                     .into_element(),
-                    text(count)
-                        .text_xs()
-                        .flex_none()
-                        .text_color(tokens::muted_text)
-                        .into_element(),
-                    folder_menu(shelf, folder, renaming, rename_value, deleting).into_element(),
-                ]
-            }),
-        )
+                when(
+                    move || folder.with(|f| f.is_default),
+                    || {
+                        // Its own box, centred on the row: the badge keeps
+                        // to the start of its parent's cross axis.
+                        view().child(badge_of(
+                            t(keys::READER_BOOKMARKS_DEFAULT_BADGE),
+                            BadgeVariant::Secondary,
+                        ))
+                    },
+                )
+                .into_element(),
+                text(count)
+                    .text_xs()
+                    .flex_none()
+                    .text_color(tokens::muted_text)
+                    .into_element(),
+                folder_menu(shelf, folder, renaming, rename_value, deleting).into_element(),
+            ]
+        }),
+    )
 }
 
 /// The delete confirmation: title with the count, body, Cancel / Delete.
