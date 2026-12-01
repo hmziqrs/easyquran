@@ -36,12 +36,16 @@ fn analytics_row() -> AnyElement {
         };
         SharedString::from(tr(key))
     };
-    let toggle = crate::ui::button::choice_button(
-        label,
+    let toggle = crate::ui::native::on_off(
         tr(keys::READER_ANALYTICS),
+        label,
         move || consent.analytics(),
         move || consent.minor_gate(),
-        move || consent.set_analytics(!consent.analytics()),
+        move || {
+            if !consent.minor_gate() {
+                consent.set_analytics(!consent.analytics());
+            }
+        },
     );
     row_frame()
         .flex_row()

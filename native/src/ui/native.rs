@@ -142,11 +142,12 @@ pub fn native_switch(label: &'static str, on: Signal<bool>) -> AnyElement {
 pub fn switch_control(
     name: &'static str,
     on: impl Fn() -> bool + Copy + 'static,
-    set: impl Fn(bool) + Copy + 'static,
+    set: impl Fn(bool) + Clone + 'static,
 ) -> AnyElement {
     if !is_native() {
         let value = signal(untracked(on));
         effect(move || value.set(on()));
+        let set = set.clone();
         effect(move || {
             let next = value.get();
             if next != untracked(on) {
@@ -168,6 +169,28 @@ pub fn switch_control(
                 }),
         )
         .into_element()
+}
+
+/// An on/off setting's control: the system switch on a Mac desktop; the
+/// app's on/off choice button (`label` says On or Off) elsewhere.
+/// `toggle` flips the setting; `disabled` greys the pill (the switch
+/// ignores presses through `toggle`'s own guard).
+pub fn on_off(
+    name: &'static str,
+    label: impl Fn() -> SharedString + 'static,
+    on: impl Fn() -> bool + Copy + 'static,
+    disabled: impl Fn() -> bool + 'static,
+    toggle: impl Fn() + 'static,
+) -> AnyElement {
+    if is_native() && is_desktop() && os() == nsh_core::platform::Os::MacOs {
+        let toggle = std::rc::Rc::new(toggle);
+        return switch_control(name, on, move |next| {
+            if next != untracked(on) {
+                toggle();
+            }
+        });
+    }
+    choice_button(label, name, on, disabled, toggle).into_element()
 }
 
 /// A system segmented control over `items`, writing the chosen index to

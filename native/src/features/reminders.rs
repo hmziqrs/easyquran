@@ -467,14 +467,13 @@ pub fn goal_reminders() -> AnyElement {
                         .child(caption(t(keys::SETTINGS_PRIVACY_REMINDERS_INTRO))),
                 )
                 .child(when(signed_in, move || {
-                    choice_button(
-                        on_off,
+                    crate::ui::native::on_off(
                         tr(keys::SETTINGS_PRIVACY_REMINDERS),
+                        on_off,
                         enabled,
                         move || busy.get(),
                         toggle_enabled,
                     )
-                    .into_element()
                 })),
         )
         .child(

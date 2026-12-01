@@ -92,7 +92,33 @@ fn row(label: Key, control: impl IntoElement) -> AnyElement {
         .into_element()
 }
 
+/// The Mac's two- and three-value switches are segmented controls.
+fn mac() -> bool {
+    crate::ui::native_kit::on_macos() && is_desktop()
+}
+
 fn language_row() -> AnyElement {
+    if mac() {
+        let control = crate::ui::native::segmented(
+            Locale::ALL
+                .into_iter()
+                .map(|l| (SharedString::from(l.endonym()), l.endonym()))
+                .collect(),
+            tr(keys::SETTINGS_LANGUAGE),
+            || {
+                Locale::ALL
+                    .iter()
+                    .position(|l| *l == locale::locale())
+                    .unwrap_or(0)
+            },
+            |at| {
+                if let Some(l) = Locale::ALL.get(at) {
+                    locale::set_locale(*l);
+                }
+            },
+        );
+        return row(keys::SETTINGS_LANGUAGE, control);
+    }
     let pills = view()
         .flex_row()
         .gap_1p5()
@@ -108,6 +134,30 @@ fn language_row() -> AnyElement {
 }
 
 fn mode_row(store: AppearanceStore) -> AnyElement {
+    if mac() {
+        let control = dynamic(move || {
+            let _ = locale::locale();
+            crate::ui::native::segmented(
+                AppearanceMode::ALL
+                    .into_iter()
+                    .map(|m| (SharedString::from(tr(mode_key(m))), tr(mode_key(m))))
+                    .collect(),
+                tr(keys::SETTINGS_SECTION_APPEARANCE),
+                move || {
+                    AppearanceMode::ALL
+                        .iter()
+                        .position(|m| *m == store.mode())
+                        .unwrap_or(0)
+                },
+                move |at| {
+                    if let Some(m) = AppearanceMode::ALL.get(at) {
+                        store.set_mode(*m);
+                    }
+                },
+            )
+        });
+        return row(keys::SETTINGS_SECTION_APPEARANCE, control);
+    }
     let pills = view()
         .flex_row()
         .gap_1p5()
@@ -136,7 +186,14 @@ fn palette_row(store: AppearanceStore) -> AnyElement {
             .py(px(10.0))
             .min_w(px(220.0))
             .flex_1()
-            .rounded(tokens::radius_pill)
+            // A selectable tile on the desktops, the web's pill on phones.
+            .rounded(move || {
+                if is_desktop() {
+                    tokens::radius_md()
+                } else {
+                    tokens::radius_pill()
+                }
+            })
             .border_1()
             .border_color(tokens::border_strong)
             .bg(tokens::surface)
@@ -273,9 +330,13 @@ pub fn section() -> AnyElement {
         }
         SharedString::from(tr(keys::READER_COPY_CSS))
     };
+    // Desktops: the page's two commands at its trailing edge, sized to
+    // their labels; phones: two full-width halves.
+    let desktop = is_desktop();
     let actions = view()
         .flex_row()
         .flex_wrap()
+        .when(desktop, |v| v.justify_end())
         .gap_2()
         .child(
             button_with(
@@ -293,7 +354,7 @@ pub fn section() -> AnyElement {
                     });
                 },
             )
-            .flex_1(),
+            .when(!desktop, |b| b.flex_1()),
         )
         .child(
             button_with(
@@ -304,7 +365,7 @@ pub fn section() -> AnyElement {
                 None,
                 move || store.reset(),
             )
-            .flex_1(),
+            .when(!desktop, |b| b.flex_1()),
         );
     section_frame(
         SettingsSection::Appearance,
