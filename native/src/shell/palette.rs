@@ -370,10 +370,11 @@ fn command_list() -> AnyElement {
         // i18n: palette placeholder (web: search_placeholder family)
         .placeholder(SharedString::from("Search verses, surahs, pages…"))
         .search_bar_style(|s| s.p_2().border_b_1().border_color(move || theme().border))
+        // Desktops: Spotlight's large query line.
         .search_style(|s| {
-            s.h(px(36.0))
+            s.h(px(if is_desktop() { 44.0 } else { 36.0 }))
                 .px_3()
-                .text_sm()
+                .text_size(px(if is_desktop() { 18.0 } else { 14.0 }))
                 .text_color(move || theme().popover_foreground)
         })
         .list_style(|s| s.p_1().gap(px(2.0)))
@@ -410,7 +411,12 @@ pub fn palette_dialog() -> AnyElement {
                 .flex_1()
                 .flex_col()
                 .items_center()
-                .bg(move || theme().foreground.opacity(0.25))
+                // Desktops: Spotlight's place, a floating panel a little
+                // under the title bar, over the app's dimming scrim.
+                .when(is_desktop(), |d| {
+                    d.pt(px(crate::shell::chrome::TITLE_BAR + 48.0)).px_6()
+                })
+                .bg(crate::ui::tokens::backdrop())
                 .child(
                     view()
                         .w_full()
@@ -418,7 +424,7 @@ pub fn palette_dialog() -> AnyElement {
                         .max_h(px(520.0))
                         .flex_col()
                         .overflow_hidden()
-                        .rounded_lg()
+                        .rounded(crate::ui::tokens::radius_xl)
                         .border_1()
                         .border_color(move || theme().border.opacity(0.5))
                         // Liquid Glass where the system has it (iOS 26);
@@ -426,7 +432,7 @@ pub fn palette_dialog() -> AnyElement {
                         // translucent fill (Windows, Linux, Android, web).
                         .glass_effect(nsh_core::GlassEffect::Clear)
                         .backdrop_blur(px(40.0))
-                        .bg(move || theme().popover.opacity(0.6))
+                        .bg(move || theme().popover.opacity(if is_desktop() { 0.94 } else { 0.6 }))
                         .shadow_lg()
                         .child(command_list()),
                 )
