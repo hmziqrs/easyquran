@@ -11,9 +11,15 @@ pub fn sheet_of(
     side: Placement,
     content: impl Fn() -> nsh_core::element::AnyElement + 'static,
 ) -> impl IntoElement {
+    // iPhone: a bottom sheet is UIKit's own sheet, with its grabber, its
+    // half and full heights and its swipe to close, not a panel drawn here.
+    if side == Placement::Bottom && !is_desktop() && os() == nsh_core::platform::Os::Ios {
+        return native_sheet(open, content).into_element();
+    }
     // Desktops: every sheet is the trailing inspector; a bottom sheet is a
     // phone's (on a window it hung half off the bottom edge).
     let side = if is_desktop() { Placement::Right } else { side };
+    let edge = side == Placement::Left || side == Placement::Right;
     sheet()
         .open(move || Some(open.get()))
         .on_open_change(move |e: &SheetEvent| {
@@ -23,10 +29,14 @@ pub fn sheet_of(
         })
         .side(side)
         .popup_style(move |s| {
-            let mut s = s
-                .w(px(320.0))
-                .max_w(px(320.0))
-                .h_full()
+            // A side panel is a column; a bottom or top sheet spans the
+            // screen and keeps to its content, up to most of the height.
+            let mut s = if edge {
+                s.w(px(320.0)).max_w(px(320.0)).h_full()
+            } else {
+                s.w_full().max_h(Percentage(0.85))
+            };
+            s = s
                 .bg(move || theme().popover)
                 .text_color(move || theme().popover_foreground)
                 .shadow_lg();
@@ -62,11 +72,42 @@ pub fn sheet_of(
         .backdrop_style(|s| s.bg(crate::ui::tokens::backdrop()))
         .child(
             view()
-                .size_full()
-                .p_safe_area()
+                .when(edge, |v| v.size_full())
+                .when(!edge, |v| v.w_full())
                 .flex_col()
                 .gap_3()
-                .p_4()
+                .px_4()
+                .pt_4()
+                .pb_safe_area_plus(px(16.0))
                 .child(content()),
         )
+        .into_element()
+}
+
+/// The iPhone's sheet: a page sheet resting at half height, dragged to
+/// full height by its grabber, closed by a swipe down.
+fn native_sheet(
+    open: Signal<bool>,
+    content: impl Fn() -> nsh_core::element::AnyElement + 'static,
+) -> impl IntoElement {
+    when(open, move || {
+        nsh_base::dialog()
+            .presentation(ModalPresentation::PageSheet)
+            .detents(vec![SheetDetent::Medium, SheetDetent::Large])
+            .grabber(true)
+            .on_cancel(move || open.set(false))
+            .flex_1()
+            .bg(move || theme().background)
+            .text_color(move || theme().foreground)
+            .child(
+                view()
+                    .flex_1()
+                    .flex_col()
+                    .gap_3()
+                    .px_5()
+                    .pt_6()
+                    .pb_safe_area_plus(px(16.0))
+                    .child(content()),
+            )
+    })
 }

@@ -367,6 +367,16 @@ impl Route {
         Route::TABS.contains(self)
     }
 
+    /// A page whose top is a fixed bar of controls rather than its scroll
+    /// (the reader's tools, an index's segments): the phones' header stays
+    /// the standard bar above it instead of a large title over the scroll.
+    pub fn has_top_bar(&self) -> bool {
+        matches!(
+            self,
+            Route::Reader(_) | Route::SurahIndex | Route::JuzIndex | Route::PagesIndex
+        )
+    }
+
     /// A page pushed over its parent rather than opened in its place; the
     /// phone's tab bar steps aside while it is up.
     pub fn is_detail(&self) -> bool {

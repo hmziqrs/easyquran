@@ -136,8 +136,10 @@ pub fn reader_tools(
         // The window's toolbar keeps to the essentials (translations, where
         // you are, play, settings): the mode and the Arabic size live in the
         // settings inspector there, so the bar never crowds.
-        .child(fill.then(|| mode_toggle(prefs, change_mode)))
-        .child(fill.then(|| {
+        // Phones keep the row to what fits a narrow screen: the mode and
+        // the Arabic size are in the settings sheet.
+        .child((fill && is_desktop()).then(|| mode_toggle(prefs, change_mode)))
+        .child((fill && is_desktop()).then(|| {
             view()
                 .flex_row()
                 .items_center()
@@ -155,7 +157,10 @@ pub fn reader_tools(
                     .disabled(move || !prefs.can_grow()),
                 )
         }))
-        .child(if fill {
+        // iOS: the settings are the navigation bar's own button.
+        .child(if fill && ios_phone() {
+            view().into_element()
+        } else if fill {
             icon_button("⋯", tr(keys::READER_SETTINGS), move || {
                 settings_open.set(true);
             })
@@ -170,6 +175,11 @@ pub fn reader_tools(
                 move || settings_open.set(true),
             )
         })
+}
+
+/// An iPhone (or iPad): the system navigation bar carries page buttons.
+fn ios_phone() -> bool {
+    os() == nsh_core::platform::Os::Ios && !is_desktop()
 }
 
 fn script_label(source: ArabicSource) -> eq_core::i18n::Key {
@@ -218,8 +228,8 @@ pub fn settings_sheet(
     };
     sheet_of(open, side, move || {
         let env = data_environment();
-        // macOS: pop-up buttons, as a Mac inspector offers a setting's
-        // values; elsewhere the chip rows.
+        // Pop-up buttons, as a Mac inspector or an iOS form offers a
+        // setting's values.
         let script_popup = || {
             crate::ui::native_kit::popup_choice(
                 ArabicSource::ALL
@@ -266,7 +276,9 @@ pub fn settings_sheet(
                 || view().into_element(),
             )
         };
-        let mac = crate::ui::native_kit::on_macos();
+        // Apple platforms pick a script and a face from the system's menu
+        // button; elsewhere the chip rows.
+        let mac = crate::ui::native_kit::on_macos() || crate::ui::native_kit::on_ios();
         let scripts = ArabicSource::ALL
             .into_iter()
             .map(|s| {

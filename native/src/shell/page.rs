@@ -55,13 +55,168 @@ fn toolbar_items(key: &str) -> Option<AnyElement> {
         .map(|items| items())
 }
 
+type TitleFn = std::rc::Rc<dyn Fn() -> SharedString>;
+type ItemsFn = std::rc::Rc<dyn Fn() -> Vec<nsh_core::element::header::HeaderItem>>;
+
+/// What a page puts in its system header (the phones' navigation bar):
+/// a title of its own (the reader's surah) and, on iOS, its trailing bar
+/// buttons, keyed by route so the pages below keep theirs.
+#[derive(Clone, Default)]
+pub struct HeaderSlots {
+    titles: std::rc::Rc<std::collections::HashMap<String, TitleFn>>,
+    items: std::rc::Rc<std::collections::HashMap<String, ItemsFn>>,
+}
+
+impl PartialEq for HeaderSlots {
+    fn eq(&self, other: &Self) -> bool {
+        std::rc::Rc::ptr_eq(&self.titles, &other.titles)
+            && std::rc::Rc::ptr_eq(&self.items, &other.items)
+    }
+}
+
+/// The page being mounted shows `title` in its header while mounted.
+pub fn set_page_title(title: impl Fn() -> SharedString + 'static) {
+    let key = untracked(|| nav::current().key());
+    let f: TitleFn = std::rc::Rc::new(title);
+    global::<HeaderSlots>().update(|slots| {
+        let mut titles = (*slots.titles).clone();
+        titles.insert(key.clone(), f);
+        slots.titles = std::rc::Rc::new(titles);
+    });
+    cleanup(move || {
+        global::<HeaderSlots>().update(|slots| {
+            let mut titles = (*slots.titles).clone();
+            titles.remove(&key);
+            slots.titles = std::rc::Rc::new(titles);
+        });
+    });
+}
+
+/// The page being mounted puts `items` at the end of its iOS navigation
+/// bar (UIKit's own buttons and pull-down menus) while mounted.
+pub fn set_header_items(items: impl Fn() -> Vec<nsh_core::element::header::HeaderItem> + 'static) {
+    if os() != nsh_core::platform::Os::Ios || is_desktop() {
+        return;
+    }
+    let key = untracked(|| nav::current().key());
+    let f: ItemsFn = std::rc::Rc::new(items);
+    global::<HeaderSlots>().update(|slots| {
+        let mut map = (*slots.items).clone();
+        map.insert(key.clone(), f);
+        slots.items = std::rc::Rc::new(map);
+    });
+    cleanup(move || {
+        global::<HeaderSlots>().update(|slots| {
+            let mut map = (*slots.items).clone();
+            map.remove(&key);
+            slots.items = std::rc::Rc::new(map);
+        });
+    });
+}
+
+/// The tab roots' own bar buttons on iOS: Home's menu reaches the pages
+/// the tab bar has no room for, Yours its settings.
+fn tab_items(route: &Route) -> Vec<nsh_core::element::header::HeaderItem> {
+    use nsh_core::element::{desktop::MenuItem, header::HeaderItem};
+    let go = |route: Route, symbol: &'static str| {
+        let label = route.label();
+        MenuItem::new(label)
+            .symbol(symbol)
+            .on_select(move || nav::open(route.clone()))
+    };
+    match route {
+        Route::Home => vec![
+            HeaderItem::symbol("ellipsis.circle")
+                .key("home-more")
+                .label(tr(keys::NATIVE_MENU_MORE))
+                .menu([
+                    MenuItem::submenu(
+                        "",
+                        [
+                            go(Route::Azkar, "sun.max"),
+                            go(Route::DailyAyah, "sparkles"),
+                            go(Route::Downloads, "arrow.down.circle"),
+                        ],
+                    )
+                    .inline(true),
+                    MenuItem::submenu(
+                        "",
+                        [
+                            go(
+                                Route::Settings(crate::shell::routes::SettingsSection::Storage),
+                                "gearshape",
+                            ),
+                            go(Route::Account, "person.crop.circle"),
+                        ],
+                    )
+                    .inline(true),
+                    MenuItem::submenu(
+                        "",
+                        [
+                            go(Route::About, "info.circle"),
+                            go(Route::Faq, "questionmark.circle"),
+                            go(Route::Contact, "envelope"),
+                            go(Route::Privacy, "hand.raised"),
+                            go(Route::Terms, "doc.text"),
+                        ],
+                    )
+                    .inline(true),
+                ]),
+        ],
+        Route::Yours => vec![
+            HeaderItem::symbol("gearshape")
+                .key("yours-settings")
+                .label(Route::Settings(crate::shell::routes::SettingsSection::Storage).label())
+                .on_press(|| {
+                    nav::open(Route::Settings(
+                        crate::shell::routes::SettingsSection::Storage,
+                    ))
+                }),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+fn page_title(key: &str) -> Option<SharedString> {
+    global::<HeaderSlots>()
+        .with(|slots| slots.titles.get(key).cloned())
+        .map(|f| f())
+}
+
+fn header_items(key: &str) -> Vec<nsh_core::element::header::HeaderItem> {
+    global::<HeaderSlots>()
+        .with(|slots| slots.items.get(key).cloned())
+        .map(|f| f())
+        .unwrap_or_default()
+}
+
 /// The widest the page content grows, in points: past it, label and value
 /// columns drift too far apart to read as one row.
 const CONTENT_MAX: f32 = 1040.0;
 
 /// The route's page as the stack shows it.
 pub fn page_screen(route: Route) -> Screen {
-    let mut screen = themed_header(nav_page().key(route.key()).title(route.title()));
+    let key = route.key();
+    let fallback = route.title();
+    let title_key = key.clone();
+    // A page whose top is a fixed bar (the reader's controls, an index's
+    // segments) keeps the standard bar: content starts below it.
+    let large = !route.has_top_bar();
+    let mut screen = themed_header(
+        nav_page()
+            .key(key.clone())
+            .title(move || page_title(&title_key).unwrap_or_else(|| fallback.clone())),
+        large,
+    );
+    if os() == nsh_core::platform::Os::Ios && !is_desktop() {
+        let items_key = key.clone();
+        let base = route.clone();
+        screen = screen.header_right_items(move || {
+            let mut items = header_items(&items_key);
+            items.extend(tab_items(&base));
+            items
+        });
+    }
     // Desktops swap the content in place with a short cross-fade, as a Mac
     // window does; the slide in from the edge is the phones' push.
     if is_desktop() {
@@ -78,7 +233,7 @@ pub fn page_screen(route: Route) -> Screen {
     }
     // Under the transparent iOS header, UIKit's soft edge: content fades
     // and blurs lightly as it slides under.
-    let top_fade = os() == nsh_core::platform::Os::Ios && !is_desktop();
+    let top_fade = os() == nsh_core::platform::Os::Ios && !is_desktop() && large;
     let detail = route.is_detail();
     // nav_page paints the platform's window color, which follows the
     // system's appearance, not the app's own light/dark choice; the content

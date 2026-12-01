@@ -43,5 +43,6 @@
   "native_not_built": "Not built yet",
   "settings_dark_ground": "Dark background",
   "settings_dark_ground_black": "Black",
-  "settings_dark_ground_system": "System gray"
+  "settings_dark_ground_system": "System gray",
+  "native_menu_more": "More"
 }

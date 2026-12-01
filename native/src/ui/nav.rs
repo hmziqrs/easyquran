@@ -87,14 +87,18 @@ pub fn chevron() -> View {
 /// own glass as it scrolls, and the title shrinks into the bar, as in
 /// Apple's apps. A page whose top is not a scroll view turns it off with
 /// `.header_large_title(false)`.
-pub fn themed_header(screen: nsh_core::element::Screen) -> nsh_core::element::Screen {
+pub fn themed_header(screen: nsh_core::element::Screen, large: bool) -> nsh_core::element::Screen {
     let screen = screen.bg(move || theme().background);
     if os() == nsh_core::platform::Os::Ios {
         // A transparent header: the page draws its own fade-in blur under
-        // it (`ui::layout::top_edge_fade`) instead of UIKit's hard band.
+        // it (`ui::layout::top_edge_fade`) instead of UIKit's hard band. A
+        // page with a fixed bar at its top keeps UIKit's standard bar, its
+        // content laid out below it.
+        let phone = !is_desktop();
         return screen
-            .header_large_title(!is_desktop())
-            .header_transparent(!is_desktop());
+            .header_large_title(phone && large)
+            .header_transparent(phone && large)
+            .header_shadow_visible(false);
     }
     if os() != nsh_core::platform::Os::Android {
         return screen;

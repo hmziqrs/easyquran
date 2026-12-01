@@ -317,15 +317,15 @@ pub fn native_text_field(
 }
 
 /// A pop-up choice among `items` (label, enabled), for settings with
-/// several values: `NSPopUpButton` on macOS; elsewhere `fallback`, the
-/// app's own control. `selected` is read tracked.
+/// several values: `NSPopUpButton` on macOS, a pull-down `UIButton` menu
+/// on iOS; elsewhere `fallback`, the app's own control. `selected` is read tracked.
 pub fn popup_choice(
     items: Vec<(SharedString, bool)>,
     selected: impl Fn() -> usize + 'static,
     on_select: impl Fn(usize) + 'static,
     fallback: impl FnOnce() -> AnyElement,
 ) -> AnyElement {
-    if !on_macos() {
+    if !(on_macos() || on_ios()) {
         return fallback();
     }
     let names: Vec<String> = items.iter().map(|(l, _)| l.to_string()).collect();
@@ -1531,6 +1531,7 @@ mod ios {
         props: Props,
         built: Vec<String>,
         built_selected: isize,
+        built_disabled: Vec<usize>,
     }
 
     impl Control {
@@ -1539,11 +1540,15 @@ mod ios {
         /// # Safety
         /// The view is a UIButton.
         unsafe fn rebuild_menu(&mut self) {
-            if self.built == self.props.items && self.built_selected == self.props.selected {
+            if self.built == self.props.items
+                && self.built_selected == self.props.selected
+                && self.built_disabled == self.props.disabled
+            {
                 return;
             }
             self.built = self.props.items.clone();
             self.built_selected = self.props.selected;
+            self.built_disabled = self.props.disabled.clone();
             // SAFETY: the caller's promise; UIAction, UIMenu and NSArray's
             // documented factories (iOS 14 and later).
             unsafe {
@@ -1564,6 +1569,10 @@ mod ios {
                     // UIMenuElementStateOn.
                     if at as isize == self.props.selected.max(0) {
                         let _: () = msg_send![&*action, setState: 1_isize];
+                    }
+                    // UIMenuElementAttributesDisabled.
+                    if self.props.disabled.contains(&at) {
+                        let _: () = msg_send![&*action, setAttributes: 1_usize];
                     }
                     actions.push(action);
                 }
@@ -1866,6 +1875,7 @@ mod ios {
             props: Props::new(),
             built: Vec::new(),
             built_selected: -2,
+            built_disabled: Vec::new(),
         };
         control.apply();
         Box::new(control)

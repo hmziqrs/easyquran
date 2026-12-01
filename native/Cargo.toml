@@ -83,7 +83,7 @@ nsh-deep-links = { git = "https://github.com/SuperNSH/deep-links", rev = "2eb743
 # worker thread with its own current-thread runtime (`services::storage`).
 nsh-secure-storage = { git = "https://github.com/SuperNSH/secure-storage", rev = "6f12f42342c6d5f7f3c6c03c9fb72dadd72c5b88" }
 # The repeat's screen wake lock (`services::wake_lock`).
-nsh-wake-lock = { git = "https://github.com/SuperNSH/wake-lock", rev = "688ddf45b8df431cf01d5e0e68f341dba85d945e" }
+nsh-wake-lock = { git = "https://github.com/SuperNSH/wake-lock", rev = "f0c5b3b0a8f31f4b1a8e495f61f4d7682333d066" }
 tokio = { version = "1.54.1", default-features = false, features = ["rt"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]

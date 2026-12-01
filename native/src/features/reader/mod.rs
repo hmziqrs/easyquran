@@ -435,6 +435,28 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         })
     });
 
+    // Phones: the navigation bar names the surah being read and, on iOS,
+    // carries the reader settings as its own button.
+    if !is_desktop() {
+        crate::shell::page::set_page_title(move || {
+            top.get()
+                .and_then(|(surah, _)| eq_core::quran::meta::meta().surah(surah))
+                .map_or_else(
+                    || crate::stores::locale::tr(eq_core::i18n::keys::NATIVE_ROUTE_READER).into(),
+                    |s| s.name.clone().into(),
+                )
+        });
+        crate::shell::page::set_header_items(move || {
+            vec![
+                nsh_core::element::header::HeaderItem::symbol("textformat.size")
+                    .key("reader-settings")
+                    .label(crate::stores::locale::tr(
+                        eq_core::i18n::keys::READER_SETTINGS,
+                    ))
+                    .on_press(move || settings_open.set(true)),
+            ]
+        });
+    }
     // A Mac window draws the reader's controls in its toolbar, beside the
     // title, as a document app does; elsewhere they are a row over the text.
     let in_toolbar = crate::shell::page::system_window();

@@ -146,10 +146,11 @@ pub fn theme_json(palette: Palette, seeds: &Seeds, system_gray_dark: bool) -> St
     } else {
         serde_json::Value::Null
     };
-    // macOS: interface text in the system font (SF), as the design guide
-    // asks; a view's family does not reach text, the theme's font-sans does.
-    // The Quran, ornaments and translation lanes name their own faces.
-    if crate::ui::native_kit::on_macos() {
+    // Apple platforms: interface text in the system font (SF), as the
+    // design guide asks; a view's family does not reach text, the theme's
+    // font-sans does. The Quran, ornaments and translation lanes name their
+    // own faces.
+    if crate::ui::native_kit::on_macos() || os() == nsh_core::platform::Os::Ios {
         base["cssVars"]["theme"]["font-sans"] =
             serde_json::Value::String("system-ui, sans-serif".to_owned());
     }

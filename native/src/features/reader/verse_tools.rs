@@ -4,8 +4,6 @@
 //! report, pin, bookmark, "bookmark here" (the reading place) and note.
 //! Bookmark, reading place and note record the translation being read.
 
-use std::time::Duration;
-
 use eq_core::{
     api::types::ReportBody, i18n::keys, quran::view::VerseView, routes::TranslationRef,
     store::preferences,
@@ -34,23 +32,6 @@ use crate::{
         tokens,
     },
 };
-
-const COPY: &str = lucide!(
-    r#"<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>"#
-);
-const CHECK: &str = lucide!(r#"<path d="M20 6 9 17l-5-5"/>"#);
-const SHARE: &str = lucide!(
-    r#"<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/>"#
-);
-const SHARE_OPTIONS: &str = lucide!(
-    r#"<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>"#
-);
-const FLAG: &str = lucide!(
-    r#"<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>"#
-);
-
-/// `COPY_FEEDBACK_MS`.
-const COPY_FEEDBACK: Duration = Duration::from_millis(1500);
 
 fn bookmark_action(surah: u16, ayah: u16, source_id: Option<String>) -> AnyElement {
     crate::features::bookmarks::bookmark_toggle_in(surah, ayah, source_id).into_element()
@@ -307,47 +288,43 @@ fn secondary_actions(
         }
         return crate::ui::popups::icon_menu(crate::ui::icons::MORE, "More", items).into_element();
     }
-    view()
-        .flex_row()
-        .items_center()
-        .gap(px(2.0))
-        .child(shared_flash(COPY, tr(keys::READER_COPY), copy))
-        .child(shared_flash(SHARE, tr(keys::READER_SHARE), share_text))
-        .child(icon_svg_button(
-            SHARE_OPTIONS,
-            tr(keys::READER_SHARE_OPTIONS),
-            move || share_open.set(true),
-        ))
-        .child(report_open.map(|report_open| {
-            icon_svg_button(FLAG, tr(keys::READER_REPORT_VERSE), move || {
-                report_open.set(true);
-            })
-        }))
-        .into_element()
-}
-
-/// An icon action that shows a check for a moment after it ran.
-fn shared_flash(
-    icon: &'static str,
-    name: &'static str,
-    run: std::rc::Rc<dyn Fn()>,
-) -> impl IntoElement {
-    let done = signal(false);
-    dynamic(move || {
-        let shown = if done.get() { CHECK } else { icon };
-        let run = run.clone();
-        untracked(move || {
-            icon_svg_button(shown, name, move || {
-                run();
-                done.set(true);
-                spawn(async move {
-                    timer(COPY_FEEDBACK).await;
-                    done.set(false);
-                });
-            })
-            .into_element()
-        })
-    })
+    // Phones: one "more" button opening the system's action sheet, so a
+    // verse keeps a short row of toggles instead of a strip of icons.
+    icon_svg_button(
+        crate::ui::icons::MORE,
+        tr(keys::NATIVE_MENU_MORE),
+        move || {
+            let copy = copy.clone();
+            let share_text = share_text.clone();
+            spawn(async move {
+                let mut sheet = nsh_base::alert_dialog()
+                    .action_sheet()
+                    .action("copy", tr(keys::READER_COPY))
+                    .action("share", tr(keys::READER_SHARE))
+                    .action("image", tr(keys::READER_SHARE_OPTIONS));
+                if report_open.is_some() {
+                    sheet = sheet.destructive("report", tr(keys::READER_REPORT_VERSE));
+                }
+                let answer = sheet.cancel("cancel", tr(keys::NATIVE_CANCEL)).show().await;
+                let Ok(result) = answer else { return };
+                match result.action.as_deref() {
+                    Some("copy") => {
+                        copy();
+                        notify(tr(keys::READER_COPIED));
+                    }
+                    Some("share") => share_text(),
+                    Some("image") => share_open.set(true),
+                    Some("report") => {
+                        if let Some(report_open) = report_open {
+                            report_open.set(true);
+                        }
+                    }
+                    _ => {}
+                }
+            });
+        },
+    )
+    .into_element()
 }
 
 // ---------------------------------------------------------------------

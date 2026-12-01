@@ -115,22 +115,22 @@ pub fn shell() -> impl IntoElement {
 /// Phones: the stack of Home and the pushed pages, and the system tab bar
 /// for the primary pages (the status bar is the desktop shell's).
 fn phone_shell() -> AnyElement {
-    // One past the tabs selects none (a route the bar does not show).
-    let selected = signal(Route::TABS.len() as u32);
-    // The stack drives the tabs...
+    let selected = signal(0_u32);
+    // The stack drives the tabs: a tab page selects its tab; a page pushed
+    // from one (Azkar from Home's menu) keeps the tab it came from lit, as
+    // an iOS tab's own stack does.
     effect(move || {
         let current = nav::current();
-        let at = Route::TABS
-            .iter()
-            .position(|tab| *tab == current)
-            .map_or(Route::TABS.len() as u32, |at| at as u32);
-        selected.set(at);
+        if let Some(at) = Route::TABS.iter().position(|tab| *tab == current) {
+            selected.set(at as u32);
+        }
     });
-    // ...and the tabs drive the stack (a no-op when this effect itself
-    // moved the selection, so the two never loop).
+    // ...and the tabs drive the stack: only a new selection moves it (the
+    // page is read untracked, so a push never bounces back to the tab).
     effect(move || {
-        if let Some(route) = Route::TABS.get(selected.get() as usize)
-            && nav::current() != *route
+        let at = selected.get() as usize;
+        if let Some(route) = Route::TABS.get(at)
+            && untracked(nav::current) != *route
         {
             nav::open(route.clone());
         }
