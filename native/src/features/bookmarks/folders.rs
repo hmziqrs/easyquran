@@ -239,10 +239,12 @@ fn folder_row(
                     when(
                         move || folder.with(|f| f.is_default),
                         || {
-                            badge_of(
+                            // Its own box, centred on the row: the badge keeps
+                            // to the start of its parent's cross axis.
+                            view().child(badge_of(
                                 t(keys::READER_BOOKMARKS_DEFAULT_BADGE),
                                 BadgeVariant::Secondary,
-                            )
+                            ))
                         },
                     )
                     .into_element(),
@@ -374,6 +376,46 @@ pub(crate) fn folders_panel(
                 create,
             ))
     };
+    // iOS: a new folder is the navigation bar's button, named in the
+    // system's alert, as Notes and Files ask for a folder name.
+    let ios = crate::ui::native_kit::on_ios() && !is_desktop();
+    if ios {
+        crate::shell::page::set_header_items(move || {
+            vec![
+                nsh_core::element::header::HeaderItem::symbol("folder.badge.plus")
+                    .key("bookmarks-new-folder")
+                    .label(tr(keys::READER_BOOKMARKS_CREATE_FOLDER))
+                    .on_press(|| {
+                        spawn(async {
+                            let answer = nsh_base::alert_dialog()
+                                .title(tr(keys::READER_BOOKMARKS_NEW_FOLDER_LABEL))
+                                .input(
+                                    nsh_base::AlertDialogInput::new()
+                                        .placeholder(tr(
+                                            keys::READER_BOOKMARKS_NEW_FOLDER_PLACEHOLDER,
+                                        ))
+                                        .required(true),
+                                )
+                                .cancel("cancel", tr(keys::NATIVE_CANCEL))
+                                .action("create", tr(keys::READER_BOOKMARKS_CREATE_FOLDER))
+                                .show()
+                                .await;
+                            let Ok(result) = answer else { return };
+                            if result.action.as_deref() != Some("create") {
+                                return;
+                            }
+                            let name: String = result
+                                .value
+                                .map(|v| v.trim().chars().take(NAME_MAX as usize).collect())
+                                .unwrap_or_default();
+                            if !name.is_empty() {
+                                create_folder(name);
+                            }
+                        });
+                    }),
+            ]
+        });
+    }
     // Desktops: the new-folder field trails the heading, a compact form
     // on the section's own line; phones: a full-width row under it.
     let desktop = is_desktop();
@@ -394,7 +436,7 @@ pub(crate) fn folders_panel(
                 )
                 .child(desktop.then(|| form().w(px(320.0)))),
         )
-        .child((!desktop).then(form))
+        .child((!desktop && !ios).then(form))
         .child(
             view()
                 .w_full()

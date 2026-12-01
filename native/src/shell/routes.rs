@@ -79,6 +79,9 @@ pub enum Route {
     DailyAyah,
     Downloads,
     Settings(SettingsSection),
+    /// Phones: the settings' own root, a list of the sections, each
+    /// pushed as its page (iOS Settings' shape).
+    SettingsHome,
     Account,
     Login,
     Register,
@@ -159,6 +162,7 @@ impl Route {
             Route::YoursCard(id) => format!("yours-card:{id}"),
             Route::Zikr { slug, translation } => format!("zikr:{slug}:{translation:?}"),
             Route::Settings(section) => format!("settings:{}", section.slug()),
+            Route::SettingsHome => "settings".to_owned(),
             Route::Appeal(token) => format!("appeal:{token:?}"),
             Route::NewsletterConfirm { email, token } => format!("newsletter:{email}:{token}"),
             Route::NotFound(path) => format!("not-found:{path}"),
@@ -183,7 +187,7 @@ impl Route {
             Route::Zikr { .. } => "zikr",
             Route::DailyAyah => "daily-ayah",
             Route::Downloads => "downloads",
-            Route::Settings(_) => "settings",
+            Route::Settings(_) | Route::SettingsHome => "settings",
             Route::Account => "account",
             Route::Login => "login",
             Route::Register => "register",
@@ -233,7 +237,7 @@ impl Route {
             Route::Zikr { .. } => keys::READER_CARDS_KIND_ZIKR,
             Route::DailyAyah => keys::NATIVE_ROUTE_DAILY_AYAH,
             Route::Downloads => keys::DOWNLOADS_TITLE,
-            Route::Settings(_) => keys::NAV_SETTINGS,
+            Route::Settings(_) | Route::SettingsHome => keys::NAV_SETTINGS,
             Route::Account => keys::NAV_ACCOUNT,
             Route::Login => keys::NATIVE_ROUTE_LOG_IN,
             Route::Register => keys::AUTH_CREATE_ACCOUNT,
@@ -306,7 +310,7 @@ impl Route {
             Route::Downloads => lucide!(
                 r#"<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>"#
             ),
-            Route::Settings(_) => lucide!(
+            Route::Settings(_) | Route::SettingsHome => lucide!(
                 r#"<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>"#
             ),
             Route::Diagnostics => lucide!(r#"<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>"#),
@@ -328,7 +332,7 @@ impl Route {
             Route::Yours | Route::YoursCard(_) | Route::Account => "person",
             Route::Azkar | Route::Zikr { .. } | Route::DailyAyah => "sun.max",
             Route::Downloads => "arrow.down.circle",
-            Route::Settings(_) => "gearshape",
+            Route::Settings(_) | Route::SettingsHome => "gearshape",
             Route::Diagnostics => "waveform.path.ecg",
             _ => "doc",
         }
@@ -357,7 +361,7 @@ impl Route {
             Route::Yours => "nav-yours",
             Route::Azkar => "nav-azkar",
             Route::Downloads => "nav-downloads",
-            Route::Settings(_) => "nav-settings",
+            Route::Settings(_) | Route::SettingsHome => "nav-settings",
             _ => "nav-other",
         }
     }
@@ -416,6 +420,7 @@ impl Route {
             Route::DailyAyah => features::daily_ayah::page().into_element(),
             Route::Downloads => features::downloads::page().into_element(),
             Route::Settings(section) => features::settings::page(section).into_element(),
+            Route::SettingsHome => features::settings::home().into_element(),
             Route::Account => features::account::page().into_element(),
             Route::Login => features::auth::login_page().into_element(),
             Route::Register => features::auth::register_page().into_element(),
@@ -488,7 +493,7 @@ pub fn link_for_route(route: &Route) -> Option<eq_core::routes::Link> {
         Route::YoursCard(id) => StaticPage::YoursCard(id),
         Route::DailyAyah => StaticPage::DailyAyah,
         Route::Downloads => StaticPage::Downloads,
-        Route::Settings(SettingsSection::Storage) => StaticPage::Settings,
+        Route::Settings(SettingsSection::Storage) | Route::SettingsHome => StaticPage::Settings,
         Route::Account => StaticPage::Account,
         Route::Login => StaticPage::Login,
         Route::Register => StaticPage::Register,

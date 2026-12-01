@@ -13,14 +13,20 @@ use crate::{
         insights,
         locale::{t, t_args},
     },
-    ui::{layout::eyebrow, text::muted, tokens},
+    ui::{
+        button::{ButtonSize, ButtonVariant, button_with},
+        layout::eyebrow,
+        text::muted,
+        tokens,
+    },
 };
 
 #[derive(Debug, Clone, PartialEq, Default)]
 enum Load {
     #[default]
     Loading,
-    Done(Option<AnalyticsSummary>),
+    Done(AnalyticsSummary),
+    Failed(insights::SummaryError),
 }
 
 fn count_row(label: String, count: i64) -> impl IntoElement {
@@ -114,22 +120,51 @@ fn summary_card(s: AnalyticsSummary) -> AnyElement {
         .into_element()
 }
 
-/// The insights block; re-fetches when the account changes.
+/// The insights block; re-fetches when the account changes, and on Retry
+/// after it could not reach the server.
 pub(crate) fn reading_insights() -> impl IntoElement {
     let state = signal(Load::Loading);
+    let attempt = signal(0_u32);
     let auth = auth_store();
     effect(move || {
         let _ = auth.user().map(|u| u.id);
+        let _ = attempt.get();
         untracked(move || {
+            state.set(Load::Loading);
             spawn(async move {
-                let summary = insights::fetch_summary().await;
-                let _ = state.try_set(Load::Done(summary));
+                let next = match insights::load_summary().await {
+                    Ok(summary) => Load::Done(summary),
+                    Err(e) => Load::Failed(e),
+                };
+                let _ = state.try_set(next);
             });
         });
     });
     dynamic(move || match state.get() {
         Load::Loading => muted("…").into_element(),
-        Load::Done(Some(s)) if s.totals.ayahs > 0 => summary_card(s),
+        Load::Done(s) if s.totals.ayahs > 0 => summary_card(s),
         Load::Done(_) => muted(t(keys::READER_WIDGET_MOST_READ_EMPTY)).into_element(),
+        Load::Failed(e) => {
+            let message = if e == insights::SummaryError::Offline {
+                t(keys::READER_OFFLINE_TITLE)
+            } else {
+                t(keys::NATIVE_INSIGHTS_FAILED)
+            };
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_3()
+                .child(muted(message))
+                .child(button_with(
+                    t(keys::READER_RETRY),
+                    ButtonVariant::Secondary,
+                    ButtonSize::Small,
+                    false,
+                    None,
+                    move || attempt.update(|n| *n += 1),
+                ))
+                .into_element()
+        }
     })
 }

@@ -165,7 +165,11 @@ fn downloads_rows(notice: Signal<Option<String>>, confirming_all: Signal<bool>) 
         }
         bar.into_element()
     });
-    rows.push(row_frame().child(footer).into_element());
+    // The remove-all bar only when it has something to offer: an empty
+    // row in a grouped list reads as a gap.
+    if has_any || notice.with(Option::is_some) || confirming_all.get() {
+        rows.push(row_frame().child(footer).into_element());
+    }
     rows
 }
 
@@ -174,16 +178,39 @@ pub fn section() -> AnyElement {
     quran.refresh();
     let notice = signal(None::<String>);
     let confirming_all = signal(false);
-    let link = view().flex_row().child(button_with(
-        t(keys::SETTINGS_STORAGE_DOWNLOADS_LINK),
-        ButtonVariant::Ghost,
-        ButtonSize::Small,
-        false,
-        None,
-        || nav::push(Route::Downloads),
-    ));
+    // Desktops: a quiet link above the usage; phones: the list's first
+    // row, a disclosure row as a settings list has.
+    let phone = !is_desktop();
+    let link = (!phone).then(|| {
+        view().flex_row().child(button_with(
+            t(keys::SETTINGS_STORAGE_DOWNLOADS_LINK),
+            ButtonVariant::Ghost,
+            ButtonSize::Small,
+            false,
+            None,
+            || nav::push(Route::Downloads),
+        ))
+    });
     let card = dynamic(move || {
-        let mut rows = required_rows();
+        let mut rows = Vec::new();
+        if phone {
+            rows.push(
+                nsh_base::button()
+                    .on_press(|| nav::push(Route::Downloads))
+                    .accessibility_label(tr(keys::SETTINGS_STORAGE_DOWNLOADS_LINK))
+                    .w_full()
+                    .active(|s| s.bg(crate::ui::tokens::surface_hover))
+                    .child(
+                        row_frame()
+                            .flex_row()
+                            .items_center()
+                            .child(row_label(t(keys::SETTINGS_STORAGE_DOWNLOADS_LINK)).flex_1())
+                            .child(crate::ui::nav::chevron()),
+                    )
+                    .into_element(),
+            );
+        }
+        rows.extend(required_rows());
         rows.extend(downloads_rows(notice, confirming_all));
         rows.push(
             row_frame()

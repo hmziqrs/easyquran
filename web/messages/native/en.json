@@ -44,5 +44,6 @@
   "settings_dark_ground": "Dark background",
   "settings_dark_ground_black": "Black",
   "settings_dark_ground_system": "System gray",
-  "native_menu_more": "More"
+  "native_menu_more": "More",
+  "native_insights_failed": "Couldn't load your insights."
 }

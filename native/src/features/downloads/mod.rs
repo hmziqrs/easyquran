@@ -63,10 +63,15 @@ pub(crate) fn pack_panel(with_progress: bool) -> AnyElement {
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .child(caption(t(keys::SETTINGS_STORAGE_PACK_HEADING)))
-                .child(caption(move || {
-                    SharedString::from(crate::stores::locale::tr(status_key()))
-                })),
+                .child(caption(t(keys::SETTINGS_STORAGE_PACK_HEADING)).flex_none())
+                // The status can run long ("Off — download every route…"):
+                // it wraps in the room left, never past the row's edge.
+                .child(
+                    caption(move || SharedString::from(crate::stores::locale::tr(status_key())))
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .text_right(),
+                ),
         )
         .child(view().flex_row().child(button_with(
             move || SharedString::from(crate::stores::locale::tr(toggle_key())),

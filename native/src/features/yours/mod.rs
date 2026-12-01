@@ -185,9 +185,10 @@ fn index_links() -> impl IntoElement {
         .child(link(keys::NAV_BOOKMARKS, || Route::Bookmarks))
 }
 
-/// Overview / Notes: the system's segmented control on a Mac desktop.
+/// Overview / Notes: the system's segmented control on a Mac desktop and
+/// an iPhone, Material's on Android; the app's tabs on other desktops.
 fn view_tabs(notes_view: Signal<bool>) -> AnyElement {
-    if crate::shell::page::system_window() {
+    if crate::shell::page::system_window() || !is_desktop() {
         return dynamic(move || {
             let _ = crate::stores::locale::locale();
             let overview = crate::stores::locale::tr(keys::READER_YOURS_TAB_OVERVIEW);
@@ -261,6 +262,23 @@ pub fn page() -> impl IntoElement {
     let notes_view = signal(false);
     // A Mac window: the view switch and Customize live in the toolbar.
     let in_toolbar = crate::shell::page::system_window();
+    // iOS: Customize is the navigation bar's button (Edit / Done, as
+    // UIKit's lists name it); the tab bar already reaches the indexes.
+    let ios = crate::ui::native_kit::on_ios() && !is_desktop();
+    if ios {
+        crate::shell::page::set_header_items(move || {
+            let label = if editing.get() {
+                crate::stores::locale::tr(keys::READER_HOME_DONE)
+            } else {
+                crate::stores::locale::tr(keys::READER_HOME_EDIT)
+            };
+            vec![
+                nsh_core::element::header::HeaderItem::new(label)
+                    .key("yours-customize")
+                    .on_press(move || editing.set(!editing.get_untracked())),
+            ]
+        });
+    }
     if in_toolbar {
         crate::shell::page::set_toolbar_items(move || {
             view()
@@ -275,7 +293,8 @@ pub fn page() -> impl IntoElement {
     scroll().flex_1().content_inset(page_insets(0.0)).child(
         page_body()
             .child(sync_notices())
-            .child((!in_toolbar).then(|| {
+            // iOS: the system bar carries the title and Customize.
+            .child((!in_toolbar && !ios).then(|| {
                 view()
                     .w_full()
                     .flex_row()
@@ -290,8 +309,11 @@ pub fn page() -> impl IntoElement {
                             .flex_wrap()
                             .items_center()
                             .gap_1p5()
-                            .child(when(|| !is_desktop(), || index_links().into_element()))
-                            .child(edit_toggle(editing)),
+                            .child(when(
+                                move || !is_desktop() && !ios,
+                                || index_links().into_element(),
+                            ))
+                            .child((!ios).then(|| edit_toggle(editing))),
                     )
             }))
             .child((!in_toolbar).then(|| view_tabs(notes_view)))

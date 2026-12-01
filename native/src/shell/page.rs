@@ -142,10 +142,7 @@ fn tab_items(route: &Route) -> Vec<nsh_core::element::header::HeaderItem> {
                     MenuItem::submenu(
                         "",
                         [
-                            go(
-                                Route::Settings(crate::shell::routes::SettingsSection::Storage),
-                                "gearshape",
-                            ),
+                            go(Route::SettingsHome, "gearshape"),
                             go(Route::Account, "person.crop.circle"),
                         ],
                     )
@@ -166,12 +163,8 @@ fn tab_items(route: &Route) -> Vec<nsh_core::element::header::HeaderItem> {
         Route::Yours => vec![
             HeaderItem::symbol("gearshape")
                 .key("yours-settings")
-                .label(Route::Settings(crate::shell::routes::SettingsSection::Storage).label())
-                .on_press(|| {
-                    nav::open(Route::Settings(
-                        crate::shell::routes::SettingsSection::Storage,
-                    ))
-                }),
+                .label(Route::SettingsHome.label())
+                .on_press(|| nav::open(Route::SettingsHome)),
         ],
         _ => Vec::new(),
     }
