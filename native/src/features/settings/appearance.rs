@@ -272,7 +272,8 @@ fn seed_row(store: AppearanceStore, key: SeedKey) -> AnyElement {
     };
     let trigger = nsh_base::button()
         .accessibility_label(tr(keys::TWEAKS_COLOUR_INPUT))
-        .size(px(32.0))
+        // The 44-point touch floor on phones; the desktops' compact well.
+        .size(if is_desktop() { px(32.0) } else { px(44.0) })
         .flex_shrink_0()
         .rounded(tokens::radius_sm)
         .border_1()
