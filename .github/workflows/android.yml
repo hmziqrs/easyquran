@@ -1,0 +1,139 @@
+# Android release APK of the native app (native/), installed straight onto phones.
+#
+# Every master push that touches the native app (or a manual run) builds a release
+# APK and publishes it to the rolling `android-latest` prerelease, replacing the last
+# one: open https://github.com/<owner>/easyquran/releases/tag/android-latest on the
+# phone, or `gh release download android-latest -p '*.apk'` then `adb install -r`.
+# Tags `v*` publish to their own release instead.
+#
+# Signing: one stable release key, from secrets, so each build installs over the last.
+# A run without them fails: the debug key a runner makes is new every run, and Android
+# refuses an update signed with another key.
+#   ANDROID_KEYSTORE_B64       base64 of the .jks
+#   ANDROID_KEYSTORE_PASSWORD  its password (store and key)
+#   ANDROID_KEY_ALIAS          the key's alias
+#
+# db/ is gitignored: deploy/fetch-quran-db.sh pulls the Arabic set from the public R2
+# base, and `just quran-bundle`'s copy puts the default script into native/assets/quran
+# so a first launch reads offline. The corpus is immutable, so the cache key tracks the
+# baked map that names the files, never their bytes.
+name: android
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+    paths:
+      - "native/**"
+      - "web/messages/**"
+      - "web/src/lib/components/translation/region-*.ts"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release upload
+    # No EQ_API_BASE: a release build talks to production (`services::auth::api_config`).
+    env:
+      NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+
+      - name: Check signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$NSH_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Set ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS (see the header of this file)"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android, armv7-linux-androideabi
+
+      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c
+        with:
+          workspaces: native
+          cache-on-failure: true
+
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.7.1 sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Cache Quran databases
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: db/quran
+          key: quran-db-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts') }}
+
+      - name: Provision Quran databases
+        run: deploy/fetch-quran-db.sh
+
+      - name: Bundle the offline Arabic script
+        working-directory: native
+        run: |
+          src=../db/quran/arabic/quran-uthmani-annotated.sqlite
+          expected=1605632
+          size=$(wc -c < "$src" | tr -d ' ')
+          if [ "$size" != "$expected" ]; then echo "::error::$src is $size bytes, expected $expected"; exit 1; fi
+          mkdir -p assets/quran
+          cp "$src" assets/quran/
+
+      - name: Package
+        working-directory: native
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          nsh component add android
+          nsh package --target android \
+            --build "${{ github.run_number }}" \
+            --keystore "$RUNNER_TEMP/release.jks" \
+            --key-alias "${{ secrets.ANDROID_KEY_ALIAS }}" \
+            -o "$RUNNER_TEMP/out"
+          apk=$(ls "$RUNNER_TEMP"/out/*.apk | head -1)
+          mv "$apk" "$RUNNER_TEMP/easyquran.apk"
+          ls -la "$RUNNER_TEMP/easyquran.apk"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: easyquran-android-${{ github.run_number }}
+          path: ${{ runner.temp }}/easyquran.apk
+          retention-days: 14
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            gh release create "$REF_NAME" "$RUNNER_TEMP/easyquran.apk" --repo "$GITHUB_REPOSITORY" \
+              --title "$REF_NAME" --notes "Android build $RUN" 2>/dev/null \
+              || gh release upload "$REF_NAME" "$RUNNER_TEMP/easyquran.apk" --repo "$GITHUB_REPOSITORY" --clobber
+            exit 0
+          fi
+          notes="Build $RUN from ${SHA:0:8}. Install over the last one; Android keeps your data."
+          if gh release view android-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload android-latest "$RUNNER_TEMP/easyquran.apk" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit android-latest --repo "$GITHUB_REPOSITORY" --notes "$notes" --target "$SHA"
+          else
+            gh release create android-latest "$RUNNER_TEMP/easyquran.apk" --repo "$GITHUB_REPOSITORY" \
+              --prerelease --title "Android (latest master)" --notes "$notes" --target "$SHA"
+          fi
