@@ -5,10 +5,14 @@
 use eq_core::i18n::keys;
 use nsh_core::{element::AnyElement, prelude::*};
 
-use super::section_frame;
+use super::{
+    groups,
+    kit::{Tone, action_row, control_row, group, group_note},
+    section_frame,
+};
 use crate::{
     app::auth_store,
-    features::downloads::rows::{caption, list_card, row_frame, row_label},
+    features::downloads::rows::caption,
     shell::routes::SettingsSection,
     stores::{
         consent::ConsentStore,
@@ -47,68 +51,78 @@ fn analytics_row() -> AnyElement {
             }
         },
     );
-    row_frame()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_4()
-        .child(row_label(t(keys::READER_ANALYTICS)))
-        .child(toggle)
-        .into_element()
+    control_row(t(keys::READER_ANALYTICS), None, toggle)
 }
 
 /// Native push is not configured in this build: the web's "unavailable"
-/// line.
+/// line, as the row's value.
 fn notifications_row() -> AnyElement {
-    row_frame()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_4()
-        .child(row_label(t(keys::READER_NOTIFICATIONS)))
-        .child(caption(t(keys::READER_NOTIFICATIONS_UNAVAILABLE)))
-        .into_element()
+    control_row(
+        t(keys::READER_NOTIFICATIONS),
+        None,
+        caption(t(keys::READER_NOTIFICATIONS_UNAVAILABLE)),
+    )
 }
 
-fn sign_out_row() -> AnyElement {
+/// Sign out, in its own group: a whole-row command in the danger ink on
+/// phones (as a settings list ends), the push button on the desktops.
+fn sign_out_group() -> AnyElement {
     let auth = auth_store();
     let pending = signal(false);
     let failed = signal(false);
     let signed_in = move || auth.phase().user().is_some();
+    let run = move || {
+        if pending.get_untracked() {
+            return;
+        }
+        pending.set(true);
+        failed.set(false);
+        spawn(async move {
+            let result = auth.sign_out(None).await;
+            pending.set(false);
+            failed.set(result.is_err());
+        });
+    };
     when(signed_in, move || {
-        row_frame()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_3()
+        // Desktops: the push button alone at the trailing edge (a card
+        // around one button reads as an empty panel).
+        let command = if is_desktop() {
+            view()
+                .w_full()
+                .flex_row()
+                .justify_end()
+                .child(button_with(
+                    t(keys::SETTINGS_PRIVACY_SIGN_OUT),
+                    ButtonVariant::Outline,
+                    ButtonSize::Small,
+                    move || pending.get(),
+                    None,
+                    run,
+                ))
+                .into_element()
+        } else {
+            group(
+                None,
+                vec![action_row(
+                    t(keys::SETTINGS_PRIVACY_SIGN_OUT),
+                    Tone::Danger,
+                    move || pending.get(),
+                    run,
+                )],
+                None,
+            )
+        };
+        view()
+            .w_full()
+            .flex_col()
+            .gap_2()
+            .child(command)
             .child(when(
                 move || failed.get(),
                 || {
-                    caption(t(keys::SETTINGS_PRIVACY_SIGN_OUT_ERROR))
+                    group_note(t(keys::SETTINGS_PRIVACY_SIGN_OUT_ERROR))
                         .text_color(tokens::danger)
                         .into_element()
-                },
-            ))
-            .child(view().flex_1())
-            .child(button_with(
-                t(keys::SETTINGS_PRIVACY_SIGN_OUT),
-                ButtonVariant::Ghost,
-                ButtonSize::Small,
-                move || pending.get(),
-                None,
-                move || {
-                    if pending.get_untracked() {
-                        return;
-                    }
-                    pending.set(true);
-                    failed.set(false);
-                    spawn(async move {
-                        let result = auth.sign_out(None).await;
-                        pending.set(false);
-                        failed.set(result.is_err());
-                    });
                 },
             ))
             .into_element()
@@ -120,16 +134,17 @@ pub fn section() -> AnyElement {
     section_frame(
         SettingsSection::Privacy,
         keys::SETTINGS_PRIVACY_INTRO,
-        view()
-            .w_full()
-            .flex_col()
-            .gap_4()
-            .child(list_card(vec![
-                analytics_row(),
-                notifications_row(),
-                super::goal_reminders(),
-                sign_out_row(),
-            ]))
-            .child(caption(t(keys::SETTINGS_PRIVACY_SYNC_NOTE))),
+        groups(vec![
+            group(
+                None,
+                vec![
+                    analytics_row(),
+                    notifications_row(),
+                    super::goal_reminders(),
+                ],
+                Some(group_note(t(keys::SETTINGS_PRIVACY_SYNC_NOTE))),
+            ),
+            sign_out_group(),
+        ]),
     )
 }

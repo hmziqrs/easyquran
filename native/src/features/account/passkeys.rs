@@ -15,11 +15,12 @@ use crate::{
         form::{Msg, error_line},
         passkey::{self, PasskeyFailure},
     },
+    features::downloads::rows::row_label,
     services::passkeys as platform,
     stores::locale::t,
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        layout::card,
+        layout::{card, divider},
         text::muted,
     },
 };
@@ -161,11 +162,12 @@ fn row(p: Passkeys, item: PasskeyView) -> AnyElement {
     };
     view()
         .w_full()
+        .min_h(move || px(if is_desktop() { 32.0 } else { 44.0 }))
+        .py_1()
         .flex_row()
         .items_center()
-        .justify_between()
         .gap_3()
-        .child(text(name).text_sm().flex_1().min_w_0())
+        .child(row_label(name).flex_1().min_w_0().number_of_lines(1))
         .child(button_with(
             t(keys::ACCOUNT_PASSKEY_REMOVE),
             ButtonVariant::Ghost,
@@ -187,12 +189,16 @@ fn controls(p: Passkeys) -> AnyElement {
             if items.is_empty() {
                 return view().into_element();
             }
-            view()
-                .w_full()
-                .flex_col()
-                .gap_2()
-                .children(items.into_iter().map(|item| row(p, item)))
-                .into_element()
+            // Rows inside the card, hairlines between them (no card in a
+            // card).
+            let mut list = view().w_full().flex_col();
+            for (at, item) in items.into_iter().enumerate() {
+                if at > 0 {
+                    list = list.child(divider());
+                }
+                list = list.child(row(p, item));
+            }
+            list.into_element()
         }))
         .child(error_line(p.error))
         .child(when(
@@ -218,7 +224,6 @@ fn controls(p: Passkeys) -> AnyElement {
 
 pub(super) fn passkeys_card(p: Passkeys) -> AnyElement {
     card()
-        .p_5()
         .gap_4()
         .child(
             view()

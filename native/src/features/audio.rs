@@ -31,7 +31,7 @@ use crate::{
     ui::{
         button::{
             ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant, button_with,
-            choice_button, icon_button, icon_button_with,
+            icon_button_with,
         },
         controls::slider,
         field::text_field,
@@ -46,9 +46,6 @@ use crate::{
 const PLAY: &str = lucide!(r#"<polygon points="6 3 20 12 6 21 6 3"/>"#);
 const PAUSE: &str = lucide!(
     r#"<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>"#
-);
-const REPEAT: &str = lucide!(
-    r#"<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>"#
 );
 /// Speed labels, one per `PLAYBACK_RATES` entry (screen-reader names).
 const RATE_LABELS: [&str; 5] = ["0.75x", "1x", "1.25x", "1.5x", "2x"];
@@ -210,81 +207,133 @@ fn dock_body(store: AudioStore) -> AnyElement {
         .into_element()
 }
 
+const SKIP_BACK: &str =
+    lucide!(r#"<polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/>"#);
+const SKIP_FORWARD: &str =
+    lucide!(r#"<polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/>"#);
+const REWIND: &str = lucide!(
+    r#"<polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/>"#
+);
+const FAST_FORWARD: &str =
+    lucide!(r#"<polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/>"#);
+const CHEVRON_UP: &str = lucide!(r#"<path d="m18 15-6-6-6 6"/>"#);
+const CHEVRON_DOWN: &str = lucide!(r#"<path d="m6 9 6 6 6-6"/>"#);
+
+/// The line under the title: the load state while it matters, else who
+/// recites.
+fn bar_detail(store: AudioStore) -> SharedString {
+    if let Some(status) = status_text(store) {
+        return status.into();
+    }
+    store
+        .recording()
+        .and_then(|r| {
+            catalogue()
+                .reciter_by_id(&r.reciter_id)
+                .map(|c| c.name.clone())
+        })
+        .unwrap_or_default()
+        .into()
+}
+
+fn transport(svg: &'static str, name: &'static str, run: impl Fn() + 'static) -> AnyElement {
+    icon_button_with(
+        svg,
+        name,
+        IconButtonVariant::Ghost,
+        IconButtonSize::Small,
+        run,
+    )
+    .into_element()
+}
+
+/// The mini player: what plays (and who recites) leading, the transport
+/// trailing, the full player's toggle last. The surah skips join the
+/// transport while the full player is open.
 fn bar(store: AudioStore) -> impl IntoElement {
     view()
         .flex_row()
         .items_center()
-        .gap_1()
-        .child(icon_button(
-            "«",
-            tr(keys::AUDIO_PREVIOUS_SURAH),
-            move || store.prev_surah(),
-        ))
-        .child(icon_button("‹", tr(keys::AUDIO_PREVIOUS), move || {
-            store.prev()
-        }))
-        .child(dynamic(move || {
-            let (svg, name) = if store.is_playing() {
-                (PAUSE, tr(keys::AUDIO_PAUSE))
-            } else {
-                (PLAY, tr(keys::AUDIO_PLAY))
-            };
-            icon_button_with(
-                svg,
-                name,
-                IconButtonVariant::Primary,
-                IconButtonSize::Small,
-                move || store.toggle(),
-            )
-            .into_element()
-        }))
-        .child(icon_button("›", tr(keys::AUDIO_NEXT), move || {
-            store.next()
-        }))
-        .child(icon_button("»", tr(keys::AUDIO_NEXT_SURAH), move || {
-            store.next_surah()
-        }))
+        .gap_2()
+        .min_h(px(if is_desktop() { 36.0 } else { 48.0 }))
         .child(
             view()
                 .flex_1()
                 .min_w_0()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_x(px(8.0))
+                .gap(px(2.0))
                 .child(
-                    role(
-                        move || {
-                            let item = store.item();
-                            item.map_or_else(SharedString::default, |i| {
-                                now_playing(i.surah, i.ayah)()
-                            })
-                        },
-                        TextRole::Body,
-                    )
-                    .number_of_lines(1),
+                    text(move || {
+                        store
+                            .item()
+                            .map_or_else(SharedString::default, |i| now_playing(i.surah, i.ayah)())
+                    })
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .tabular_nums()
+                    .number_of_lines(1)
+                    .text_color(move || theme().foreground),
                 )
                 .child(
-                    role(
-                        move || SharedString::from(status_text(store).unwrap_or_default()),
-                        TextRole::Caption,
-                    )
-                    .text_color(tokens::muted_text),
+                    text(move || bar_detail(store))
+                        .text_xs()
+                        .number_of_lines(1)
+                        .text_color(tokens::muted_text),
                 ),
         )
-        .child(button_with(
-            move || {
-                if store.panel_open() {
-                    return SharedString::from(tr(keys::AUDIO_COLLAPSE));
-                }
-                SharedString::from(tr(keys::AUDIO_EXPAND))
-            },
-            ButtonVariant::Ghost,
-            ButtonSize::Small,
-            false,
-            None,
-            move || store.set_panel_open(!untracked(|| store.panel_open())),
-        ))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .flex_shrink_0()
+                // Touch press areas reach 4 points past each disc.
+                .gap(px(if is_desktop() { 2.0 } else { 8.0 }))
+                .child(when(
+                    move || store.panel_open(),
+                    move || {
+                        transport(REWIND, tr(keys::AUDIO_PREVIOUS_SURAH), move || {
+                            store.prev_surah();
+                        })
+                    },
+                ))
+                .child(transport(SKIP_BACK, tr(keys::AUDIO_PREVIOUS), move || {
+                    store.prev();
+                }))
+                .child(dynamic(move || {
+                    let (svg, name) = if store.is_playing() {
+                        (PAUSE, tr(keys::AUDIO_PAUSE))
+                    } else {
+                        (PLAY, tr(keys::AUDIO_PLAY))
+                    };
+                    icon_button_with(
+                        svg,
+                        name,
+                        IconButtonVariant::Primary,
+                        IconButtonSize::Small,
+                        move || store.toggle(),
+                    )
+                    .into_element()
+                }))
+                .child(transport(SKIP_FORWARD, tr(keys::AUDIO_NEXT), move || {
+                    store.next();
+                }))
+                .child(when(
+                    move || store.panel_open(),
+                    move || {
+                        transport(FAST_FORWARD, tr(keys::AUDIO_NEXT_SURAH), move || {
+                            store.next_surah();
+                        })
+                    },
+                ))
+                .child(dynamic(move || {
+                    let open = store.panel_open();
+                    let (svg, name) = if open {
+                        (CHEVRON_DOWN, tr(keys::AUDIO_COLLAPSE))
+                    } else {
+                        (CHEVRON_UP, tr(keys::AUDIO_EXPAND))
+                    };
+                    transport(svg, name, move || store.set_panel_open(!open))
+                })),
+        )
 }
 
 fn megabytes(bytes: u64) -> u64 {
@@ -410,7 +459,7 @@ fn repeat_surah(store: AudioStore) -> u16 {
 
 fn player_header(store: AudioStore) -> impl IntoElement {
     view().flex_col().gap_1().child(dynamic(move || {
-        let (Some(item), Some(recording)) = (store.item(), store.recording()) else {
+        let Some(recording) = store.recording() else {
             return view().into_element();
         };
         let reciter = catalogue()
@@ -433,21 +482,20 @@ fn player_header(store: AudioStore) -> impl IntoElement {
         view()
             .flex_col()
             .gap_1()
-            .child(role(now_playing(item.surah, item.ayah), TextRole::BodyL))
-            .child(
-                role(
-                    format!("{reciter} · {}", recording.label),
-                    TextRole::Caption,
-                )
-                .text_color(tokens::muted_text),
-            )
+            .child(role(
+                format!("{reciter} · {}", recording.label),
+                TextRole::Body,
+            ))
             .child(
                 view()
                     .flex_row()
                     .flex_wrap()
                     .items_center()
                     .gap_x(px(6.0))
-                    .child(role(format!("{licence_line} {credit}"), TextRole::Micro))
+                    .child(
+                        role(format!("{licence_line} {credit}"), TextRole::Micro)
+                            .text_color(tokens::muted_text),
+                    )
                     .child(button_with(
                         t(keys::AUDIO_ATTRIBUTION_SOURCE),
                         ButtonVariant::Ghost,
@@ -499,23 +547,33 @@ fn seek_bar(store: AudioStore) -> impl IntoElement {
         .child(slider(value, 0.0, STEPS))
 }
 
+/// Speed as one segmented control, its label leading.
 fn speed_row(store: AudioStore) -> impl IntoElement {
+    let items: Vec<(SharedString, &'static str)> = RATE_LABELS
+        .iter()
+        .map(|name| (SharedString::from(*name), *name))
+        .collect();
     view()
         .flex_row()
-        .flex_wrap()
         .items_center()
-        .gap_1()
-        .label(tr(keys::AUDIO_SPEED))
+        .justify_between()
+        .gap_4()
         .child(role(t(keys::AUDIO_SPEED), TextRole::Caption).text_color(tokens::muted_text))
-        .children(PLAYBACK_RATES.iter().zip(RATE_LABELS).map(|(&rate, name)| {
-            choice_button(
-                name,
-                name,
-                move || (store.rate() - rate).abs() < f32::EPSILON,
-                false,
-                move || store.set_rate(f64::from(rate)),
-            )
-        }))
+        .child(crate::ui::native::segmented(
+            items,
+            tr(keys::AUDIO_SPEED),
+            move || {
+                PLAYBACK_RATES
+                    .iter()
+                    .position(|&r| (store.rate() - r).abs() < f32::EPSILON)
+                    .unwrap_or(1)
+            },
+            move |at| {
+                if let Some(&rate) = PLAYBACK_RATES.get(at) {
+                    store.set_rate(f64::from(rate));
+                }
+            },
+        ))
 }
 
 fn queue_window(store: AudioStore) -> impl IntoElement {
@@ -546,11 +604,11 @@ fn queue_window(store: AudioStore) -> impl IntoElement {
                     move || store.jump_to(index),
                 )
             });
-            view()
-                .flex_row()
-                .flex_wrap()
-                .gap_1()
-                .children(rows)
+            // One line that scrolls sideways, not a wall of buttons.
+            scroll()
+                .horizontal()
+                .w_full()
+                .child(view().flex_row().gap_1().children(rows))
                 .into_element()
         }))
 }
@@ -612,8 +670,11 @@ fn repeat_panel(
         preset_name.set(String::new());
         message.set((!saved).then_some(tr(keys::AUDIO_PRESET_FAILED)));
     };
+    // Two to a row on a phone, more where the window allows.
     let number = |key, value: Signal<Option<f64>>| {
         view()
+            .flex_1()
+            .min_w(px(140.0))
             .flex_col()
             .gap_1()
             .child(role(t(key), TextRole::Caption))
@@ -631,6 +692,7 @@ fn repeat_panel(
                 .flex_row()
                 .flex_wrap()
                 .gap_3()
+                .w_full()
                 .child(number(keys::AUDIO_REPEAT_FROM, from))
                 .child(number(keys::AUDIO_REPEAT_TO, to))
                 .child(number(keys::AUDIO_REPEAT_AYAH_COUNT, ayah_repeat))
@@ -742,54 +804,65 @@ fn repeat_panel(
         )
 }
 
-/// The verse tool strip's audio actions (`AudioVerseActions`): play from
-/// this verse to the surah's end, and repeat this verse. `None` while dark.
+/// The verse tool strip's play (`AudioVerseActions`): from this verse to
+/// the surah's end. `None` while dark. Repeat sits in the row's "more"
+/// menu ([`repeat_verse`]).
 pub fn verse_actions(surah: u16, ayah: u16) -> Option<AnyElement> {
     let recording_id = catalogue().default_recording_id()?.to_owned();
     let store = audio_store();
     let count = ayah_count(surah);
     Some(
-        view()
-            .flex_row()
-            .items_center()
-            .child(icon_button_with(
-                PLAY,
-                tr(keys::AUDIO_PLAY_FROM_HERE),
-                IconButtonVariant::Ghost,
-                IconButtonSize::Small,
-                move || {
-                    if count < ayah {
-                        return;
-                    }
-                    let segment = QueueSegment {
-                        surah,
-                        from: ayah,
-                        to: count,
-                    };
-                    store.play_queue(&recording_id, &[segment]);
-                },
-            ))
-            .child(icon_button_with(
-                REPEAT,
-                tr(keys::AUDIO_REPEAT_VERSE),
-                IconButtonVariant::Ghost,
-                IconButtonSize::Small,
-                move || store.request_repeat(surah, ayah, ayah),
-            ))
-            .into_element(),
+        icon_button_with(
+            PLAY,
+            tr(keys::AUDIO_PLAY_FROM_HERE),
+            IconButtonVariant::Ghost,
+            IconButtonSize::Small,
+            move || {
+                if count < ayah {
+                    return;
+                }
+                let segment = QueueSegment {
+                    surah,
+                    from: ayah,
+                    to: count,
+                };
+                store.play_queue(&recording_id, &[segment]);
+            },
+        )
+        .into_element(),
     )
+}
+
+/// "Repeat this verse" for a verse row's menu: opens the repeat panel on
+/// that verse. `None` while dark.
+pub fn repeat_verse(surah: u16, ayah: u16) -> Option<std::rc::Rc<dyn Fn()>> {
+    catalogue().default_recording_id()?;
+    let store = audio_store();
+    Some(std::rc::Rc::new(move || {
+        store.request_repeat(surah, ayah, ayah);
+    }))
 }
 
 /// The reader header's "Play surah" (`AudioSurahAction`) for the surah
 /// `surah` names now. `None` while dark.
 pub fn surah_action(surah: impl Fn() -> Option<u16> + 'static) -> Option<AnyElement> {
+    surah_action_with(ButtonVariant::Ghost, surah)
+}
+
+/// [`surah_action`] in `variant`: a toolbar keeps it ghost; on a phone's
+/// surah band it stands alone, so it takes a tinted fill whose edge lines
+/// up with the band's content instead of a floating label.
+pub fn surah_action_with(
+    variant: ButtonVariant,
+    surah: impl Fn() -> Option<u16> + 'static,
+) -> Option<AnyElement> {
     let recording_id = catalogue().default_recording_id()?.to_owned();
     let store = audio_store();
     let surah = std::rc::Rc::new(surah);
     Some(
         button_with(
             t(keys::AUDIO_PLAY_SURAH),
-            ButtonVariant::Ghost,
+            variant,
             ButtonSize::Small,
             false,
             Some(tr(keys::AUDIO_PLAY_SURAH)),

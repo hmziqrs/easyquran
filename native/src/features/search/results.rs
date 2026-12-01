@@ -196,6 +196,12 @@ pub(super) enum Line {
     PickEnd,
     /// Recents and the nav and surah suggestions (each its own block).
     Suggestions,
+    /// An English query with no translation to search: the offer of one,
+    /// `picked` the selection, `downloading` while one is being fetched.
+    Offer {
+        picked: Vec<String>,
+        downloading: bool,
+    },
     Prompt(eq_core::i18n::Key),
     Head {
         id: String,
@@ -237,6 +243,7 @@ impl Line {
             Self::PickNone => "pn".to_owned(),
             Self::PickEnd => "pend".to_owned(),
             Self::Suggestions => "suggest".to_owned(),
+            Self::Offer { .. } => "offer".to_owned(),
             Self::Prompt(_) => "prompt".to_owned(),
             Self::Head { id, .. } => format!("h:{id}"),
             Self::Skeleton { id, at } => format!("s:{id}:{at}"),
@@ -368,14 +375,26 @@ fn more_button(engine: Engine, id: String, loading: bool) -> AnyElement {
 /// What one line draws. Hits differ in their spans, so a cell is remade
 /// when its line changes (the list keeps cells by key, so a line that
 /// stays keeps its cell).
-fn line_view(engine: Engine, line: Line, suggestions: impl Fn() -> AnyElement) -> AnyElement {
+fn line_view(
+    engine: Engine,
+    line: Line,
+    picker_open: Signal<bool>,
+    suggestions: impl Fn() -> AnyElement,
+) -> AnyElement {
     match line {
         Line::PickLang { language } => super::picker::lang_line(language),
         Line::PickEntry { id, selected } => super::picker::entry_line(&id, selected),
         Line::PickNone => super::picker::none_line(),
         Line::PickEnd => super::picker::end_line(),
         Line::Suggestions => suggestions(),
-        Line::Prompt(message) => view().pt_5().child(prompt(message)).into_element(),
+        Line::Offer {
+            picked,
+            downloading,
+        } => view()
+            .pt_6()
+            .child(super::picker::offer(&picked, downloading, picker_open))
+            .into_element(),
+        Line::Prompt(message) => view().pt_6().child(prompt(message)).into_element(),
         Line::Head {
             title,
             count,
@@ -386,9 +405,9 @@ fn line_view(engine: Engine, line: Line, suggestions: impl Fn() -> AnyElement) -
             .items_center()
             .justify_between()
             .gap_3()
-            // The page's 20pt gap above the first section, 24pt between.
-            .style_when(first, |s| s.pt_5())
-            .style_when(!first, |s| s.pt_6())
+            // 24pt above the first section, 32pt between sections.
+            .style_when(first, |s| s.pt_6())
+            .style_when(!first, |s| s.pt_8())
             .child(section_title(title))
             .child(count.map(count_line))
             .into_element(),
@@ -419,6 +438,7 @@ pub(super) fn line_cell(
     engine: Engine,
     lines: Memo<Vec<Line>>,
     at: Position,
+    picker_open: Signal<bool>,
     suggestions: impl Fn() -> AnyElement + Copy + 'static,
 ) -> impl IntoElement {
     let line = computed(move || lines.with(|l| l.get(at.index()).cloned()));
@@ -430,7 +450,7 @@ pub(super) fn line_cell(
             untracked(|| {
                 current.map_or_else(
                     || view().into_element(),
-                    |l| line_view(engine, l, suggestions),
+                    |l| line_view(engine, l, picker_open, suggestions),
                 )
             })
         }))

@@ -366,8 +366,8 @@ fn offer_card(floating: bool) -> AnyElement {
         .justify_between()
         .gap_3()
         .px_4()
-        .py(px(10.0))
-        .rounded(tokens::radius_xl)
+        .py_2()
+        .rounded(tokens::radius_md)
         .border_1()
         .border_color(tokens::border_strong)
         .child(

@@ -177,7 +177,12 @@ impl TotpStep {
                 self.form.pending,
                 on_submit,
             ))
-            .child(quiet_action(t(keys::AUTH_USE_DIFFERENT_ACCOUNT), on_cancel))
+            .child(
+                view()
+                    .flex_row()
+                    .justify_center()
+                    .child(quiet_action(t(keys::AUTH_USE_DIFFERENT_ACCOUNT), on_cancel)),
+            )
             .into_element()
     }
 }
@@ -808,28 +813,6 @@ pub fn verify_email_page() -> impl IntoElement {
                     .on_submit(move |_: &str| submit()),
                 move || email_code_rule(&code.get()),
             ))
-            .child(
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .child(button_with(
-                        move || {
-                            if resend_pending.get() {
-                                return SharedString::from(tr(keys::AUTH_VERIFY_SENDING));
-                            }
-                            SharedString::from(tr(keys::AUTH_VERIFY_RESEND))
-                        },
-                        ButtonVariant::Ghost,
-                        ButtonSize::Small,
-                        move || resend_pending.get(),
-                        None,
-                        resend,
-                    ))
-                    .child(muted(t(copy::VERIFY_EMAIL_NEXT))),
-            )
             .child(error_line(form.error))
             .child(notice_line(form.notice))
             .child(submit_button(
@@ -837,6 +820,21 @@ pub fn verify_email_page() -> impl IntoElement {
                 form.pending,
                 submit,
             ))
+            // The subheading already says where the code went: Resend is
+            // the quiet way on under the commitment.
+            .child(view().flex_row().justify_center().child(button_with(
+                move || {
+                    if resend_pending.get() {
+                        return SharedString::from(tr(keys::AUTH_VERIFY_SENDING));
+                    }
+                    SharedString::from(tr(keys::AUTH_VERIFY_RESEND))
+                },
+                ButtonVariant::Ghost,
+                ButtonSize::Small,
+                move || resend_pending.get(),
+                None,
+                resend,
+            )))
             .child(footer_line(
                 t(keys::AUTH_VERIFY_SWITCH_PROMPT),
                 button_with(

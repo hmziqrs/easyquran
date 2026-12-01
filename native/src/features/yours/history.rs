@@ -16,7 +16,7 @@ use nsh_core::prelude::*;
 use super::continue_threads::resume;
 use crate::{
     app::auth_store,
-    features::bookmarks::{now_ms, offer, surah_name},
+    features::bookmarks::{divided, now_ms, offer, surah_name},
     stores::{
         locale::{t, time_ago, tr},
         sync::Area,
@@ -254,17 +254,20 @@ fn status_badge(item: ReadSignal<ReadingThread>) -> impl IntoElement {
     })
 }
 
-fn history_row(archive: Signal<Archive>, item: ReadSignal<ReadingThread>) -> impl IntoElement {
+fn history_row(
+    archive: Signal<Archive>,
+    item: ReadSignal<ReadingThread>,
+    index: ReadSignal<usize>,
+) -> impl IntoElement {
     let title = move || item.with(|t| format!("{} {}:{}", surah_name(t.surah), t.surah, t.ayah));
-    view()
-        .w_full()
+    divided(move || index.get() == 0)
+        .min_h(px(56.0))
         .flex_row()
         .items_center()
-        .gap_3()
-        .px_4()
-        .py(px(10.0))
-        .border_b_1()
-        .border_color(move || theme().border)
+        .gap_2()
+        .pl_4()
+        .pr(move || px(if is_desktop() { 8.0 } else { 4.0 }))
+        .py_2()
         .child(
             pressable_card("", move || item.with_untracked(resume))
                 .transition()
@@ -293,10 +296,12 @@ fn history_row(archive: Signal<Archive>, item: ReadSignal<ReadingThread>) -> imp
                     .text_color(tokens::muted_text),
                 ),
         )
-        .child(status_badge(item))
+        // Its own box, centred on the row: a badge keeps to the start
+        // of its parent's cross axis.
+        .child(view().flex_none().child(status_badge(item)))
         .child(action_icon_menu(
             crate::ui::icons::MORE,
-            "More",
+            tr(keys::NATIVE_MENU_MORE),
             move || {
                 vec![
                     Action::new(tr(keys::READER_THREADS_DELETE), move || {
@@ -353,14 +358,6 @@ pub(crate) fn thread_history(limit: usize) -> impl IntoElement {
                 .w_full()
                 .flex_col()
                 .gap_2()
-                .child(view().flex_row().justify_end().child(button_with(
-                    t(keys::READER_THREADS_CLEAR_ALL),
-                    ButtonVariant::Ghost,
-                    ButtonSize::Small,
-                    loading,
-                    None,
-                    move || clear_all(archive),
-                )))
                 .child(
                     view()
                         .w_full()
@@ -373,19 +370,38 @@ pub(crate) fn thread_history(limit: usize) -> impl IntoElement {
                         .child(each(
                             items,
                             |t| t.id.clone(),
-                            move |item, _| history_row(archive, item),
+                            move |item, index| history_row(archive, item, index),
                         )),
                 )
-                .child(when(can_show_more, move || {
-                    view().flex_row().child(button_with(
-                        t(keys::READER_THREADS_SHOW_MORE),
-                        ButtonVariant::Secondary,
-                        ButtonSize::Small,
-                        loading,
-                        None,
-                        show_more,
-                    ))
-                }))
+                // Under the list: "Show more" leading, "Clear all" at the
+                // end, one quiet line.
+                .child(
+                    view()
+                        .w_full()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(when(can_show_more, move || {
+                            button_with(
+                                t(keys::READER_THREADS_SHOW_MORE),
+                                ButtonVariant::Secondary,
+                                ButtonSize::Small,
+                                loading,
+                                None,
+                                show_more,
+                            )
+                        }))
+                        .child(view().flex_1())
+                        .child(button_with(
+                            t(keys::READER_THREADS_CLEAR_ALL),
+                            ButtonVariant::Ghost,
+                            ButtonSize::Small,
+                            loading,
+                            None,
+                            move || clear_all(archive),
+                        )),
+                )
                 .into_element(),
         )
     })

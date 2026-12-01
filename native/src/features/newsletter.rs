@@ -66,7 +66,7 @@ pub fn confirm_page(email: String, token: String) -> impl IntoElement {
     auth_screen(
         view()
             .flex_col()
-            .gap_4()
+            .gap_2()
             .child(page_heading(t(keys::NEWSLETTER_CONFIRM_HEADING)))
             .child(body(message)),
     )

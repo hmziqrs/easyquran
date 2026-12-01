@@ -4,13 +4,12 @@
 //! platform exit the app.
 
 use eq_core::i18n::keys;
-use nsh_base::{dialog, theme};
-use nsh_core::{element::AnyElement, prelude::*};
+use nsh_base::alert_dialog;
+use nsh_core::prelude::*;
 
 use crate::{
     shell::{chrome, nav},
-    stores::locale::t,
-    ui::button::{ButtonSize, ButtonVariant, button_with},
+    stores::locale::tr,
 };
 
 /// What the shell's back press does.
@@ -34,7 +33,7 @@ pub fn back_step(depth: usize, exit_armed: bool) -> BackStep {
     }
 }
 
-/// The exit prompt is up.
+/// The exit ask is up.
 #[derive(Default, Clone, PartialEq)]
 pub struct PromptOpen(pub bool);
 
@@ -62,7 +61,7 @@ pub fn install() {
                 true
             }
             BackStep::AskExit => {
-                prompt().set(PromptOpen(true));
+                ask_exit();
                 true
             }
             BackStep::Exit => false,
@@ -70,76 +69,31 @@ pub fn install() {
     );
 }
 
-/// The exit ask, over everything while it is open.
-pub fn exit_prompt_dialog() -> AnyElement {
-    let open = prompt();
-    when(
-        move || open.with(|open| open.0),
-        || {
-            // Wrapper gap: ui::dialog_of lays out a full page, so the
-            // centered card over a scrim keeps nsh_base::dialog here.
-            dialog()
-                .close_on_escape(false)
-                .on_cancel(move || prompt().set(PromptOpen(false)))
-                .flex_1()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .bg(move || theme().foreground.opacity(0.25))
-                .child(
-                    view()
-                        .w(px(280.0))
-                        .items_center()
-                        .gap_2()
-                        .p_4()
-                        .rounded_lg()
-                        .bg(move || theme().popover)
-                        .border_1()
-                        .border_color(move || theme().border)
-                        .child(
-                            text(t(keys::NATIVE_EXIT_TITLE))
-                                .text_sm()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || theme().popover_foreground),
-                        )
-                        .child(
-                            text(t(keys::NATIVE_EXIT_BODY))
-                                .text_xs()
-                                .text_color(move || theme().muted_foreground),
-                        )
-                        .child(
-                            view()
-                                .flex_row()
-                                .justify_end()
-                                .gap_2()
-                                .child(button_with(
-                                    t(keys::NATIVE_CANCEL),
-                                    ButtonVariant::Ghost,
-                                    ButtonSize::Medium,
-                                    false,
-                                    None,
-                                    move || prompt().set(PromptOpen(false)),
-                                ))
-                                .child(button_with(
-                                    t(keys::NATIVE_EXIT_CONFIRM),
-                                    ButtonVariant::Danger,
-                                    ButtonSize::Medium,
-                                    false,
-                                    None,
-                                    exit,
-                                )),
-                        ),
-                )
-                .into_element()
-        },
-    )
-    .into_element()
+/// The exit ask: the system's alert (Android's `AlertDialog`, the phones'
+/// platform confirmation), never a card drawn over the app. One at a time:
+/// a second back while it is up is the alert's own to take.
+fn ask_exit() {
+    if prompt().with_untracked(|open| open.0) {
+        return;
+    }
+    prompt().set(PromptOpen(true));
+    spawn(async move {
+        let answer = alert_dialog()
+            .title(tr(keys::NATIVE_EXIT_TITLE))
+            .description(tr(keys::NATIVE_EXIT_BODY))
+            .cancel("cancel", tr(keys::NATIVE_CANCEL))
+            .destructive("exit", tr(keys::NATIVE_EXIT_CONFIRM))
+            .show()
+            .await;
+        prompt().set(PromptOpen(false));
+        if matches!(answer, Ok(result) if result.action.as_deref() == Some("exit")) {
+            exit();
+        }
+    });
 }
 
-/// The ask was confirmed: arm the platform's exit, close the prompt and,
-/// on the desktops, end the app as the same command.
+/// The ask was confirmed: arm the platform's exit and end the app.
 fn exit() {
     arm(true);
-    prompt().set(PromptOpen(false));
     chrome::exit();
 }

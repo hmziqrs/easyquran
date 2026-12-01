@@ -175,21 +175,23 @@ pub fn failure_view(failure: Failure, retry: impl Fn() + 'static) -> impl IntoEl
         )
 }
 
-/// "Picked up where you left off · Start over · Close" (`ResumePill`).
+/// "Picked up where you left off · Start over · Close" (`ResumePill`):
+/// one floating line, the message giving way first on a narrow screen.
 pub fn resume_pill(
     start_over: impl Fn() + 'static,
     close: impl Fn() + 'static,
 ) -> impl IntoElement {
     let enter = motion::entering();
-    view().w_full().items_center().py_2().child(
+    view().w_full().items_center().px_4().py_2().child(
         view()
             .bind_motion(&enter)
+            .max_w(relative(1.0))
             .flex_row()
             .items_center()
-            .gap_2()
-            .pl_4()
-            .pr_1()
-            .py_1()
+            .gap_1()
+            .ps_4()
+            .pe(px(2.0))
+            .py(px(2.0))
             .rounded_full()
             .border_1()
             .border_color(move || nsh_base::theme().border)
@@ -198,24 +200,25 @@ pub fn resume_pill(
             .role(AccessibilityRole::Summary)
             .child(
                 text(t(keys::READER_THREADS_RESUMED))
+                    .flex_shrink(1.0)
+                    .min_w(px(0.0))
                     .number_of_lines(1)
                     .text_sm()
                     .text_color(tokens::foreground_secondary),
             )
             .child(button_with(
                 t(keys::READER_THREADS_START_OVER),
-                ButtonVariant::Secondary,
+                ButtonVariant::Ghost,
                 ButtonSize::Small,
                 false,
                 None,
                 start_over,
             ))
-            .child(button_with(
-                t(keys::READER_THREADS_CLOSE),
-                ButtonVariant::Ghost,
-                ButtonSize::Small,
-                false,
-                None,
+            .child(icon_button_with(
+                CLOSE,
+                tr(keys::READER_THREADS_CLOSE),
+                IconButtonVariant::Ghost,
+                IconButtonSize::Small,
                 close,
             )),
     )

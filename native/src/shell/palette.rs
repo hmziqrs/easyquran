@@ -284,11 +284,7 @@ pub(crate) fn dispatch(id: &str) {
 
 fn row_view(entry: Option<Entry>, label: SharedString) -> AnyElement {
     let Some(entry) = entry else {
-        return view()
-            .px_2()
-            .py_1p5()
-            .child(text(label).text_sm())
-            .into_element();
+        return row_frame().child(text(label).text_sm()).into_element();
     };
     let head = view()
         .flex_row()
@@ -326,14 +322,23 @@ fn row_view(entry: Option<Entry>, label: SharedString) -> AnyElement {
         };
         body.number_of_lines(2)
     });
-    view()
-        .px_2()
-        .py_1p5()
+    row_frame()
         .flex_col()
         .gap_1()
         .child(head)
         .child(preview)
         .into_element()
+}
+
+/// A palette row's frame: a compact list row with a pointer, a full
+/// 44-point touch row on phones.
+fn row_frame() -> View {
+    let touch = !is_desktop();
+    view()
+        .px(px(if touch { 12.0 } else { 8.0 }))
+        .py(px(if touch { 10.0 } else { 6.0 }))
+        .min_h(px(if touch { 44.0 } else { 32.0 }))
+        .justify_center()
 }
 
 fn command_list() -> AnyElement {
@@ -366,12 +371,12 @@ fn command_list() -> AnyElement {
         .filterable(false)
         .auto_focus(true)
         .separator(true)
-        .accessibility_label("Command palette")
+        .accessibility_label(SharedString::from(tr(keys::NATIVE_COMMANDS)))
         .placeholder(SharedString::from(tr(keys::NATIVE_PALETTE_PLACEHOLDER)))
         .search_bar_style(|s| s.p_2().border_b_1().border_color(move || theme().border))
         // Desktops: Spotlight's large query line.
         .search_style(|s| {
-            s.h(px(if is_desktop() { 44.0 } else { 36.0 }))
+            s.h(px(if is_desktop() { 44.0 } else { 40.0 }))
                 .px_3()
                 .text_size(px(if is_desktop() { 18.0 } else { 14.0 }))
                 .text_color(move || theme().popover_foreground)
@@ -423,6 +428,9 @@ pub fn palette_dialog() -> AnyElement {
                 .when(is_desktop(), |d| {
                     d.pt(px(crate::shell::chrome::TITLE_BAR + 48.0)).px_6()
                 })
+                // Phones: a card under the status bar with the page's
+                // 16pt gutters, never flush with the screen's edges.
+                .when(!is_desktop(), |d| d.pt_safe_area_plus(px(8.0)).px_4())
                 .bg(crate::ui::tokens::backdrop())
                 .child(
                     view()

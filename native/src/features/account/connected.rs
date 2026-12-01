@@ -12,7 +12,7 @@ use eq_core::{
 };
 use nsh_core::{element::AnyElement, prelude::*};
 
-use super::{go_sign_in, is_anonymous, needs_fresh_auth, section_heading, security};
+use super::{go_sign_in, is_anonymous, needs_fresh_auth, section, security};
 use crate::{
     app::auth_store,
     features::{
@@ -21,14 +21,14 @@ use crate::{
             oauth::{self, LinkError},
         },
         bookmarks::{fmt, medium_date},
+        downloads::rows::{caption, list_card, row_frame, row_label},
+        settings::kit::{Tone, action_row},
     },
-    stores::locale::t,
+    stores::locale::{t, tr},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        layout::card,
         text::muted,
         toast::notify,
-        tokens,
     },
 };
 
@@ -174,6 +174,22 @@ fn small_button(
     )
 }
 
+/// Phones: the unlink confirmation as the system's alert.
+fn confirm_unlink(c: Connected, provider: String) {
+    let title = identity_provider_label(&provider).unwrap_or_default();
+    spawn(async move {
+        let answer = nsh_base::alert_dialog()
+            .title(title)
+            .cancel("cancel", tr(keys::AUTH_CONNECTED_UNLINK_CANCEL))
+            .destructive("unlink", tr(keys::AUTH_CONNECTED_UNLINK))
+            .show()
+            .await;
+        if answer.is_ok_and(|r| r.action.as_deref() == Some("unlink")) {
+            c.unlink(provider);
+        }
+    });
+}
+
 fn identity_row(
     c: Connected,
     provider: String,
@@ -216,34 +232,34 @@ fn identity_row(
         small_button(
             t(keys::AUTH_CONNECTED_UNLINK),
             move || !can_unlink || busy(),
-            move || c.confirming.set(Some(target.clone())),
+            move || {
+                // Phones confirm in the system's alert; the desktops in
+                // place, the row's buttons turning into Confirm / Cancel.
+                if is_desktop() {
+                    c.confirming.set(Some(target.clone()));
+                    return;
+                }
+                confirm_unlink(c, target.clone());
+            },
         )
         .into_element()
     });
-    card()
+    row_frame()
         .flex_row()
-        .flex_wrap()
         .items_center()
-        .justify_between()
         .gap_3()
-        .px_4()
-        .py_3()
         .child(
             view()
+                .flex_1()
+                .min_w_0()
                 .flex_col()
                 .gap_0p5()
+                .child(row_label(SharedString::from(name)))
                 .child(
-                    text(SharedString::from(name))
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM),
-                )
-                .child(linked_on(created_at.as_deref()).map(|line| {
-                    text(SharedString::from(line))
-                        .text_xs()
-                        .text_color(tokens::muted_text)
-                })),
+                    linked_on(created_at.as_deref()).map(|line| caption(SharedString::from(line))),
+                ),
         )
-        .child(actions)
+        .child(view().flex_shrink_0().child(actions))
         .into_element()
 }
 
@@ -294,6 +310,56 @@ fn body(c: Connected) -> AnyElement {
             .filter(|p| configured.contains(p))
             .collect();
         let busy = move || c.pending.with(Option::is_some);
+        let rows: Vec<AnyElement> = summary
+            .identities
+            .into_iter()
+            .filter_map(|i| {
+                identity_provider_label(&i.provider)?;
+                Some(identity_row(c, i.provider, i.created_at, can_unlink))
+            })
+            .collect();
+        let link_label = |provider: OAuthProvider| {
+            SharedString::from(fmt(
+                keys::AUTH_CONNECTED_LINK_PROVIDER,
+                &[("provider", oauth::label(provider).into())],
+            ))
+        };
+        // Linking: whole rows in the accent on phones, push buttons on
+        // the desktops.
+        let links = (!linkable.is_empty()).then(|| {
+            if is_desktop() {
+                return view()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap_2()
+                    .children(linkable.into_iter().map(|provider| {
+                        button_with(
+                            link_label(provider),
+                            ButtonVariant::Secondary,
+                            ButtonSize::Small,
+                            busy,
+                            None,
+                            move || c.link(provider),
+                        )
+                    }))
+                    .into_element();
+            }
+            list_card(
+                linkable
+                    .into_iter()
+                    .map(|provider| {
+                        let label = link_label(provider);
+                        action_row(
+                            move || label.clone(),
+                            Tone::Accent,
+                            busy,
+                            move || c.link(provider),
+                        )
+                    })
+                    .collect(),
+            )
+            .into_element()
+        });
         view()
             .w_full()
             .flex_col()
@@ -303,36 +369,13 @@ fn body(c: Connected) -> AnyElement {
                     .w_full()
                     .flex_col()
                     .gap_2()
-                    .children(summary.identities.into_iter().filter_map(|i| {
-                        identity_provider_label(&i.provider)?;
-                        Some(identity_row(c, i.provider, i.created_at, can_unlink))
-                    }))
-                    .child((has_rows && !can_unlink).then(|| {
-                        text(t(keys::AUTH_CONNECTED_LAST_METHOD_HINT))
-                            .text_xs()
-                            .text_color(tokens::muted_text)
-                    })),
+                    .children((has_rows).then(|| list_card(rows)))
+                    .child(
+                        (has_rows && !can_unlink)
+                            .then(|| caption(t(keys::AUTH_CONNECTED_LAST_METHOD_HINT))),
+                    ),
             )
-            .child((!linkable.is_empty()).then(|| {
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap_2()
-                    .children(linkable.into_iter().map(|provider| {
-                        let label = fmt(
-                            keys::AUTH_CONNECTED_LINK_PROVIDER,
-                            &[("provider", oauth::label(provider).into())],
-                        );
-                        button_with(
-                            SharedString::from(label),
-                            ButtonVariant::Secondary,
-                            ButtonSize::Small,
-                            busy,
-                            None,
-                            move || c.link(provider),
-                        )
-                    }))
-            }))
+            .children(links)
             .into_element()
     })
     .into_element()
@@ -355,18 +398,11 @@ pub(super) fn connected_accounts(refresh: impl Fn() -> Vec<String> + 'static) ->
         key.with(|_| ());
         untracked(|| c.load());
     });
-    view()
-        .w_full()
-        .flex_col()
-        .gap_4()
-        .child(
-            view()
-                .flex_col()
-                .gap_1()
-                .child(section_heading(t(keys::AUTH_CONNECTED_ACCOUNTS_HEADING)))
-                .child(muted(t(keys::AUTH_CONNECTED_ACCOUNTS_DESCRIPTION))),
-        )
-        .child(body(c))
-        .child(error_line(c.unlink_error))
-        .into_element()
+    section(
+        keys::AUTH_CONNECTED_ACCOUNTS_HEADING,
+        Some(keys::AUTH_CONNECTED_ACCOUNTS_DESCRIPTION),
+    )
+    .child(body(c))
+    .child(error_line(c.unlink_error))
+    .into_element()
 }

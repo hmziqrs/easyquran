@@ -12,7 +12,7 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::{
-    features::bookmarks::{fmt, now_ms, surah_name},
+    features::bookmarks::{X_ICON, divided, empty_note, fmt, now_ms, surah_name},
     stores::{
         locale::{t, time_ago, tr},
         sync::Area,
@@ -25,12 +25,10 @@ use crate::{
         controls::progress,
         icons::lucide,
         layout::{card, pressable_card},
-        text::body,
         tokens,
     },
 };
 
-const X_ICON: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
 const BOOK_ICON: &str =
     lucide!(r#"<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>"#);
 /// Continue shows this many threads.
@@ -161,6 +159,7 @@ fn lead_card(
                         .min_w(px(0.0))
                         .flex_col()
                         .gap_1()
+                        .pt_1()
                         .child(
                             text(move || {
                                 SharedString::from(
@@ -205,16 +204,19 @@ fn lead_card(
         )))
 }
 
-fn rest_row(data: Signal<Threads>, item: ReadSignal<ReadingThread>) -> impl IntoElement {
-    view()
-        .w_full()
+fn rest_row(
+    data: Signal<Threads>,
+    item: ReadSignal<ReadingThread>,
+    index: ReadSignal<usize>,
+) -> impl IntoElement {
+    divided(move || index.get() == 0)
+        .min_h(px(56.0))
         .flex_row()
         .items_center()
-        .gap_3()
-        .px_4()
-        .py(px(10.0))
-        .border_t_1()
-        .border_color(move || theme().border)
+        .gap_2()
+        .pl_4()
+        .pr(move || px(if is_desktop() { 8.0 } else { 4.0 }))
+        .py_2()
         .child(
             pressable_card("", move || item.with_untracked(resume))
                 .transition()
@@ -317,38 +319,31 @@ pub(crate) fn continue_threads() -> impl IntoElement {
         .child(
             when(
                 move || lead().is_none(),
-                || {
-                    card()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(14.0))
-                        .child(
-                            view()
-                                .size(px(44.0))
-                                .flex_none()
-                                .items_center()
-                                .justify_center()
-                                .rounded(tokens::radius_sm)
-                                .bg(move || tokens::hue_soft(2))
-                                .child(
-                                    svg(nsh_core::element::ImageSrc::svg_markup(BOOK_ICON))
-                                        .size(px(20.0))
-                                        .text_color(move || tokens::hue_legible(2)),
-                                ),
-                        )
-                        .child(view().flex_1().child(body(t(keys::READER_THREADS_EMPTY))))
-                },
+                || empty_note(BOOK_ICON, t(keys::READER_THREADS_EMPTY)),
             )
             .otherwise(move || {
                 view()
                     .w_full()
                     .flex_col()
-                    .gap_0()
+                    .gap_2()
                     .child(lead_card(data, lead))
-                    .child(each(
-                        rest,
-                        |t| t.id.clone(),
-                        move |item, _| rest_row(data, item),
+                    .child(when(
+                        move || data.with(|d| d.open.len() > 1),
+                        move || {
+                            view()
+                                .w_full()
+                                .flex_col()
+                                .overflow_hidden()
+                                .rounded(tokens::radius_md)
+                                .border_1()
+                                .border_color(move || theme().border)
+                                .bg(tokens::surface)
+                                .child(each(
+                                    rest,
+                                    |t| t.id.clone(),
+                                    move |item, index| rest_row(data, item, index),
+                                ))
+                        },
                     ))
             }),
         )

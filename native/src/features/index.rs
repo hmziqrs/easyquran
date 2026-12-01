@@ -57,25 +57,26 @@ enum IndexTab {
     Pages,
 }
 
-const TABS: [(IndexTab, i18n::Key, Route); 3] = [
-    (
-        IndexTab::Surah,
-        keys::READER_INDEX_SURAHS_TITLE,
-        Route::SurahIndex,
-    ),
-    (IndexTab::Juz, keys::READER_INDEX_JUZ_TITLE, Route::JuzIndex),
-    (
-        IndexTab::Pages,
-        keys::READER_INDEX_PAGES_TITLE,
-        Route::PagesIndex,
-    ),
+const TABS: [(IndexTab, i18n::Key); 3] = [
+    (IndexTab::Surah, keys::READER_INDEX_SURAHS_TITLE),
+    (IndexTab::Juz, keys::READER_INDEX_JUZ_TITLE),
+    (IndexTab::Pages, keys::READER_INDEX_PAGES_TITLE),
 ];
 
-/// The phones' Read tab: which index it shows. The switcher swaps the
-/// index in place under one title, as a segmented control does; the
-/// desktops' sidebar lists each index as its own page instead.
+/// The Read tab's index switch: which index it shows. The switcher swaps
+/// the index in place under one title, as a segmented control does; the
+/// desktop sidebar lists each index as its own page instead.
 #[derive(Clone, Copy)]
 struct IndexSwitch(Signal<IndexTab>);
+
+/// Whether the desktop sidebar lists the three indexes (a desktop window
+/// wide enough for the sidebar): each index is then its own page and its
+/// controls sit in the window's toolbar. Elsewhere one page switches them
+/// in place. Read at mount: the shell remakes its pages when the window
+/// crosses the sidebar's width.
+fn sidebar_lists_indexes() -> bool {
+    is_desktop() && untracked(crate::shell::desktop)
+}
 
 /// The theme's accent as `[r, g, b]` from 0 to 1, the tint the system
 /// segmented control takes (as `ui::native::segmented` tints its own).
@@ -146,81 +147,82 @@ fn wide_segmented(
 /// The index switcher: Surahs / Juz / Pages. Made again on a locale switch
 /// (the segments' names are fixed when made).
 fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
-    let items = TABS.iter().map(|(_, key, _)| i18n::tr(l, *key)).collect();
-    let at = TABS
-        .iter()
-        .position(|(tab, _, _)| *tab == active)
-        .unwrap_or(0);
+    let items = TABS.iter().map(|(_, key)| i18n::tr(l, *key)).collect();
+    let at = TABS.iter().position(|(tab, _)| *tab == active).unwrap_or(0);
     wide_segmented(
         items,
         i18n::tr(l, keys::READER_BROWSE),
         move || at,
         move |next| {
+            // The segments swap the index in place under one title, as a
+            // segmented control does: never a route.
             if next != at
-                && let Some((_, _, route)) = TABS.get(next)
+                && let Some(IndexSwitch(tab)) = use_context::<IndexSwitch>()
+                && let Some((next_tab, _)) = TABS.get(next)
             {
-                // Phones: the segments swap the index in place, as a
-                // segmented control does, rather than pushing a page.
-                match use_context::<IndexSwitch>() {
-                    Some(IndexSwitch(tab)) => {
-                        if let Some((next_tab, _, _)) = TABS.get(next) {
-                            tab.set(*next_tab);
-                        }
-                    }
-                    None => nav::replace_top(route.clone()),
-                }
+                tab.set(*next_tab);
             }
         },
     )
 }
 
-/// The bar above an index. Desktops: one toolbar row, the switcher at the
-/// start and `trailing` (the row count, or the pages index's jump tools)
-/// at the end. Phones: the switcher spans the width, and `trailing` (only
-/// the pages index's jump row) sits full width under it; counts move into
-/// the list's own header there, so nothing floats beside the control.
-fn index_bar(active: IndexTab, trailing: Option<AnyElement>) -> AnyElement {
+/// The bar above an index where one page switches the three (phones, and
+/// a desktop window too narrow for the sidebar): the switcher spans the
+/// width, and `below` (only the pages index's jump row) sits under it.
+/// Counts go in the list's own header, so nothing floats beside the
+/// control. With the sidebar, the controls live in the window's toolbar
+/// instead ([`toolbar_tools`]).
+fn index_bar(active: IndexTab, below: Option<AnyElement>) -> AnyElement {
     let tabs = dynamic(move || index_tabs(active, locale()).into_element());
-    if is_desktop() {
-        let bar = view()
-            .w_full()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .px_4()
-            .py_2()
-            .child(tabs)
-            .child(view().flex_1());
-        return match trailing {
-            Some(end) => bar.child(end).into_element(),
-            None => bar.into_element(),
-        };
-    }
     let bar = view()
         .w_full()
         .flex_col()
-        .gap_3()
+        .gap_2()
         .px(px(LIST_PAD))
         .pt_2()
-        .pb_3()
+        .pb_2()
         .child(tabs);
-    match trailing {
+    match below {
         Some(below) => bar.child(below).into_element(),
         None => bar.into_element(),
     }
 }
 
-/// A phone list's caption above its first row: the quiet count the
-/// desktops show at the end of the bar.
-fn list_caption(label: impl Fn() -> SharedString + 'static) -> impl IntoElement {
-    // The list's row gap spaces it from the first row.
-    view().w_full().child(
-        text(label)
-            .text_xs()
-            .tabular_nums()
-            .text_color(tokens::muted_text),
-    )
+/// A sidebar index's controls, in the window's toolbar after its title
+/// (a Mac app's unified toolbar): one row, nothing stacked under it.
+fn toolbar_tools(tools: impl Fn() -> AnyElement + 'static) {
+    crate::shell::page::set_toolbar_items(move || {
+        view()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .child(tools())
+            .into_element()
+    });
+}
+
+/// A list's caption row above its first row: the quiet count at the
+/// start and, when given, a control at the end (the surah order). The
+/// list's row gap spaces it from the first row.
+fn list_caption(
+    label: impl Fn() -> SharedString + 'static,
+    end: Option<AnyElement>,
+) -> impl IntoElement {
+    view()
+        .w_full()
+        .min_h(px(32.0))
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .child(
+            text(label)
+                .text_xs()
+                .tabular_nums()
+                .number_of_lines(1)
+                .text_color(tokens::muted_text),
+        )
+        .child(end)
 }
 
 /// The quiet row count at the end of an index bar.
@@ -240,9 +242,14 @@ fn row_pad() -> (f32, f32) {
     (16.0, 12.0)
 }
 
-/// The space at the end of a list: clear of the phone's floating tab bar.
+/// The space at the end of a list: clear of the phone's floating tab bar
+/// and the home indicator under it.
 fn list_end() -> f32 {
-    16.0 + layout::tab_bar_room()
+    let room = layout::tab_bar_room();
+    if room > 0.0 {
+        return 16.0 + room + untracked(|| safe_area().bottom.0);
+    }
+    16.0 + untracked(|| safe_area().bottom.0)
 }
 
 /// A row's feedback. Desktops tint under the pointer and darken while
@@ -293,7 +300,8 @@ fn medallion(
     // pointer (the row is its group). No transition: the colors are bound
     // to the row's surah, so an eased medallion would animate on every
     // recycle while the list scrolls.
-    let side = if is_desktop() { 36.0 } else { 40.0 };
+    let side = if is_desktop() { 32.0 } else { 40.0 };
+    let digits = if is_desktop() { 13.0 } else { 15.0 };
     view()
         .size(px(side))
         .flex_none()
@@ -306,7 +314,7 @@ fn medallion(
         .group_hover(move |s| s.border_color(move || tokens::hue(slot())))
         .child(
             text(number)
-                .text_size(px(15.0))
+                .text_size(px(digits))
                 .font_weight(FontWeight::MEDIUM)
                 .tabular_nums()
                 .text_color(move || tokens::hue_legible(slot())),
@@ -345,17 +353,40 @@ fn range_item(kind: i18n::Key, index: u16) -> String {
 // --- Surah index --------------------------------------------------------------
 
 pub fn surah_index_page() -> impl IntoElement {
-    if is_desktop() {
+    if sidebar_lists_indexes() {
         return surah_index_view().into_element();
     }
-    read_index_view().into_element()
+    read_index_view(IndexTab::Surah)
 }
 
-/// The phones' Read tab: the three indexes behind one switcher, swapped
-/// in place (see [`IndexSwitch`]).
+/// The Read tab: the three indexes behind one switcher, swapped in place
+/// (see [`IndexSwitch`]), opening on `initial`. Each opening is its own
+/// component, so the switch's context stays inside its page.
+fn read_index_view(initial: IndexTab) -> AnyElement {
+    match initial {
+        IndexTab::Surah => read_from_surahs().into_element(),
+        IndexTab::Juz => read_from_juz().into_element(),
+        IndexTab::Pages => read_from_pages().into_element(),
+    }
+}
+
 #[component]
-fn ReadIndexView() -> impl IntoElement {
-    let tab = signal(IndexTab::Surah);
+fn ReadFromSurahs() -> impl IntoElement {
+    read_index_body(IndexTab::Surah)
+}
+
+#[component]
+fn ReadFromJuz() -> impl IntoElement {
+    read_index_body(IndexTab::Juz)
+}
+
+#[component]
+fn ReadFromPages() -> impl IntoElement {
+    read_index_body(IndexTab::Pages)
+}
+
+fn read_index_body(initial: IndexTab) -> AnyElement {
+    let tab = signal(initial);
     provide_context(IndexSwitch(tab));
     let shown = computed(move || tab.get());
     dynamic(move || match shown.get() {
@@ -392,63 +423,105 @@ fn SurahIndexView() -> impl IntoElement {
     .estimated_item_size(px(row_h))
     .content_padding_x(px(LIST_PAD))
     .content_padding_bottom(px(list_end()))
-    .row_gap(px(8.0))
+    .row_gap(px(row_gap()))
     .flex_1();
-    if !is_desktop() {
-        // Phones: the order switch heads the list, full width, and
-        // scrolls away with it; the bar above holds the index switch only.
+    let count = move || -> SharedString {
+        i18n::tr_args(
+            locale(),
+            keys::NATIVE_INDEX_SURAH_COUNT,
+            &[("count", meta().surahs().len().into())],
+        )
+        .into()
+    };
+    if sidebar_lists_indexes() {
+        // The order switch and the count in the window's toolbar, one row.
+        toolbar_tools(move || {
+            view()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .child(count_label(count))
+                .child(dynamic(move || sort_switch(sort, locale())))
+                .into_element()
+        });
         return view()
             .flex_1()
             .flex_col()
-            .child(index_bar(IndexTab::Surah, None))
-            .child(list.header(dynamic(move || sort_bar(sort, locale()).into_element())))
+            .child(list.content_padding_top(px(12.0)))
             .into_element();
     }
+    // The count and the order menu caption the list and scroll away with
+    // it; the bar above holds the index switch only.
     view()
         .flex_1()
         .flex_col()
-        .child(index_bar(
-            IndexTab::Surah,
-            Some(count_label(move || meta().surahs().len().to_string().into()).into_element()),
-        ))
-        .child(dynamic(move || sort_bar(sort, locale()).into_element()))
-        .child(list)
+        .child(index_bar(IndexTab::Surah, None))
+        .child(list.header(list_caption(
+            count,
+            Some(dynamic(move || sort_menu(sort, locale())).into_element()),
+        )))
         .into_element()
 }
 
-/// The surah order control (`Sidebar.svelte` `SORTS`): mushaf or
-/// revelation order. Desktops: the label, then the compact switch, in line
-/// with the bar above. Phones: the switch alone, full width, at the head
-/// of the list (its spoken name carries the label).
-fn sort_bar(sort: Signal<SurahSort>, l: Locale) -> impl IntoElement {
-    let spoken = i18n::tr(l, keys::READER_SORT_LABEL);
-    let control = wide_segmented(
-        vec![
-            i18n::tr(l, keys::READER_SORT_MUSHAF),
-            i18n::tr(l, keys::READER_SORT_REVELATION),
-        ],
-        spoken,
+/// The surah orders (`Sidebar.svelte` `SORTS`), in the switch's order.
+const SORTS: [(SurahSort, i18n::Key); 2] = [
+    (SurahSort::Mushaf, keys::READER_SORT_MUSHAF),
+    (SurahSort::Revelation, keys::READER_SORT_REVELATION),
+];
+
+/// The surah order as the toolbar's compact switch (desktops).
+fn sort_switch(sort: Signal<SurahSort>, l: Locale) -> AnyElement {
+    let items = SORTS
+        .iter()
+        .map(|(_, key)| {
+            let label = i18n::tr(l, *key);
+            (SharedString::from(label), label)
+        })
+        .collect();
+    crate::ui::native::segmented(
+        items,
+        i18n::tr(l, keys::READER_SORT_LABEL),
         move || usize::from(sort.get() == SurahSort::Revelation),
         move |at| {
-            sort.set(if at == 1 {
-                SurahSort::Revelation
-            } else {
-                SurahSort::Mushaf
-            });
+            if let Some((next, _)) = SORTS.get(at) {
+                sort.set(*next);
+            }
         },
-    );
-    if !is_desktop() {
-        // The list's row gap spaces it from the first row.
-        return view().w_full().pb_1().child(control);
+    )
+}
+
+/// The surah order as a menu at the list's head (the system menu on
+/// phones): a secondary choice, so it never stacks a second segmented
+/// control under the index switch.
+fn sort_menu(sort: Signal<SurahSort>, l: Locale) -> AnyElement {
+    crate::ui::popups::action_menu(
+        move || {
+            let key = SORTS
+                .iter()
+                .find(|(s, _)| *s == sort.get())
+                .map_or(keys::READER_SORT_MUSHAF, |(_, key)| *key);
+            SharedString::from(i18n::tr(l, key))
+        },
+        move || {
+            SORTS
+                .iter()
+                .map(|(order, key)| {
+                    let order = *order;
+                    crate::ui::popups::Action::new(i18n::tr(l, *key), move || sort.set(order))
+                        .checked(untracked(|| sort.get()) == order)
+                })
+                .collect()
+        },
+    )
+}
+
+/// The gap between index rows: tight lists on the desktops, room for a
+/// thumb between cards on phones.
+fn row_gap() -> f32 {
+    if is_desktop() {
+        return 4.0;
     }
-    view()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .px_4()
-        .pb_2()
-        .child(text(spoken).text_xs().text_color(tokens::muted_text))
-        .child(control)
+    8.0
 }
 
 fn name_of(s: &'static Surah) -> &'static str {
@@ -470,17 +543,20 @@ fn place_key(place: Place) -> i18n::Key {
     }
 }
 
-/// A surah row's fixed height: three text lines (20 + 16 + 16, 2 apart)
-/// inside the row padding (8 or 12 a side).
+/// A surah row's fixed height: the taller of its two columns (name over
+/// meaning, 20 + 2 + 16; the Arabic name over the count, 28 + 16) inside
+/// the row padding (8 a side on the desktops; 12 and the card's hairlines
+/// on phones).
 fn surah_row_height() -> f32 {
     if is_desktop() {
-        return 72.0;
+        return 60.0;
     }
-    80.0
+    70.0
 }
 
-/// One surah: medallion, name over meaning, ayah count and place, the
-/// Arabic name at the end.
+/// One surah: medallion, name over meaning, then the Arabic name over the
+/// ayah count and place at the trailing edge, so the row reads in two
+/// lines and its columns line up from row to row.
 fn surah_row(
     row: impl Fn() -> Option<&'static Surah> + Copy + 'static,
     pad_x: f32,
@@ -503,7 +579,7 @@ fn surah_row(
     })
     .flex_row()
     .items_center()
-    .gap(px(14.0))
+    .gap_3()
     .px(px(pad_x))
     .py(px(pad_y))
     .child(medallion(
@@ -527,6 +603,21 @@ fn surah_row(
                     .text_xs()
                     .number_of_lines(1)
                     .text_color(tokens::muted_text),
+            ),
+    )
+    .child(
+        view()
+            .flex_none()
+            .flex_col()
+            .items_end()
+            .child(
+                text(field(arabic_of))
+                    .text_size(px(18.0))
+                    .line_height(px(28.0))
+                    .font_family(HAFS_FAMILY)
+                    .writing_direction(WritingDirection::Rtl)
+                    .number_of_lines(1)
+                    .text_color(tokens::foreground_secondary),
             )
             .child(
                 text(move || {
@@ -541,11 +632,11 @@ fn surah_row(
                     format!("{count} · {}", tr(place_key(s.place))).into()
                 })
                 .text_xs()
+                .tabular_nums()
                 .number_of_lines(1)
                 .text_color(tokens::muted_text),
             ),
     )
-    .child(arabic_name(field(arabic_of), 19.0))
 }
 
 // --- Juz index ----------------------------------------------------------------
@@ -592,17 +683,26 @@ fn juz_info(index: u16) -> Option<&'static JuzInfo> {
     juz_infos().get(usize::from(index).checked_sub(1)?)
 }
 
-/// A juz row's fixed height: one row on the desktops; on phones the card
-/// (72) over its two hizb buttons (44), 8 apart.
+/// A juz row's fixed height. Desktops: one list row (two lines, 8 of
+/// padding a side). Phones: one card, the juz (two lines, 12 a side) over
+/// a hairline and its two hizbs' strip (44), inside the card's hairlines.
 fn juz_row_height() -> f32 {
     if is_desktop() {
-        return 60.0;
+        return 56.0;
     }
-    124.0
+    JUZ_TOP_H + 1.0 + HIZB_STRIP_H + 2.0
 }
 
+/// The juz part of a phone juz card.
+const JUZ_TOP_H: f32 = 64.0;
+/// The hizb strip of a phone juz card: the touch target's height.
+const HIZB_STRIP_H: f32 = 44.0;
+
 pub fn juz_index_page() -> impl IntoElement {
-    juz_index_view()
+    if sidebar_lists_indexes() {
+        return juz_index_view().into_element();
+    }
+    read_index_view(IndexTab::Juz)
 }
 
 #[component]
@@ -621,26 +721,22 @@ fn JuzIndexView() -> impl IntoElement {
     .estimated_item_size(px(row_h))
     .content_padding_x(px(LIST_PAD))
     .content_padding_bottom(px(list_end()))
-    .row_gap(px(if is_desktop() { 8.0 } else { 12.0 }))
+    .row_gap(px(row_gap()))
     .flex_1();
-    if !is_desktop() {
-        // Phones: the count captions the list instead of floating beside
-        // the full-width switch.
+    if sidebar_lists_indexes() {
+        toolbar_tools(move || count_label(count_text).into_element());
         return view()
             .flex_1()
             .flex_col()
-            .child(index_bar(IndexTab::Juz, None))
-            .child(list.header(list_caption(count_text)))
+            .child(list.content_padding_top(px(12.0)))
             .into_element();
     }
+    // The count captions the list instead of floating beside the switch.
     view()
         .flex_1()
         .flex_col()
-        .child(index_bar(
-            IndexTab::Juz,
-            Some(count_label(count_text).into_element()),
-        ))
-        .child(list)
+        .child(index_bar(IndexTab::Juz, None))
+        .child(list.header(list_caption(count_text, None)))
         .into_element()
 }
 
@@ -661,10 +757,12 @@ fn sajda_label(count: usize) -> String {
     )
 }
 
-/// One juz: the juz itself (number, where it starts and ends, sajdas),
-/// then its two hizbs, each its own reader. The shape is fixed, so a
-/// recycled row only rebinds its texts: the sajda chip hides rather than
-/// being made and dropped.
+/// One juz: the juz itself (its number, where it starts and ends, its
+/// sajdas), then its two hizbs, each its own reader. Desktops: one list
+/// row, the hizbs as row actions at the trailing edge. Phones: one card,
+/// the juz over a quiet strip of its two hizbs (no second row of big
+/// pills). The shape is fixed, so a recycled row only rebinds its texts:
+/// the sajda chip hides rather than being made and dropped.
 fn juz_row(
     index: impl Fn() -> u16 + Copy + 'static,
     pad_x: f32,
@@ -673,8 +771,8 @@ fn juz_row(
 ) -> impl IntoElement {
     let info = move || juz_info(index());
     let sajdas = move || info().map_or(0, |i| i.sajda_count);
-    let slot = move || hue_slot(usize::from(index()));
     let juz = move || u8::try_from(index()).unwrap_or(1);
+    let wide = is_desktop();
     let hizb = move |half: u8| {
         let number = move || juz() * 2 - 1 + half;
         button::button_with(
@@ -685,94 +783,104 @@ fn juz_row(
                     range_item(keys::READER_HIZB_ITEM, u16::from(number()))
                 ))
             },
-            button::ButtonVariant::Secondary,
+            if wide {
+                button::ButtonVariant::Secondary
+            } else {
+                button::ButtonVariant::Ghost
+            },
             button::ButtonSize::Small,
             false,
             None,
             move || open_reader(ReaderScope::Hizb(number())),
         )
-        .when(!is_desktop(), |b| b.flex_1())
     };
-    // Desktops: one row per juz, its two hizbs at the trailing edge as a
-    // list's row actions; phones stack them full width under the card.
-    let wide = is_desktop();
+    let juz_part = row_feedback(layout::pressable_card("", move || {
+        open_reader(ReaderScope::Juz(juz()))
+    }))
+    .accessibility_label(move || SharedString::from(range_item(keys::READER_JUZ_ITEM, index())))
+    .flex_row()
+    .items_center()
+    .gap_3()
+    .px(px(pad_x))
+    .py(px(pad_y))
+    .child(medallion(
+        move || SharedString::from(index().to_string()),
+        move || hue_slot(usize::from(index())),
+    ))
+    .child(
+        view()
+            .flex_1()
+            .min_w(px(0.0))
+            .flex_col()
+            .gap_0p5()
+            .child(
+                text(move || SharedString::from(range_item(keys::READER_JUZ_ITEM, index())))
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .number_of_lines(1),
+            )
+            .child(
+                text(move || SharedString::from(info().map_or("", |i| i.bounds.as_str())))
+                    .text_xs()
+                    .number_of_lines(1)
+                    .text_color(tokens::muted_text),
+            ),
+    )
+    .child(
+        chip::chip(
+            move || SharedString::from(sajda_label(sajdas())),
+            chip::ChipTone::Accent,
+            false,
+        )
+        .label(move || SharedString::from(info().map_or("", |i| i.sajda_keys.as_str())))
+        .style_when(move || sajdas() == 0, |s| s.hidden()),
+    );
+    if wide {
+        return view()
+            .w_full()
+            .h(px(row_h))
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(juz_part.flex_1().min_w(px(0.0)).h_full())
+            .child(hizb(0))
+            .child(hizb(1))
+            .into_element();
+    }
+    // One card: the juz part draws no frame of its own (the card clips it
+    // to its corners), and the hizbs share the strip under a hairline.
     view()
         .w_full()
         .h(px(row_h))
-        .when(wide, |v| v.flex_row().items_center())
-        .when(!wide, |v| v.flex_col())
-        .gap_2()
+        .flex_col()
+        .overflow_hidden()
+        .rounded(tokens::radius_md)
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(move || theme().card)
+        // Its press tints in place: a shrink of the top half alone would
+        // pull it away from the hizb strip under it inside the clipped card.
         .child(
-            row_feedback(layout::pressable_card("", move || {
-                open_reader(ReaderScope::Juz(juz()))
-            }))
-            .when(wide, |c| c.flex_1().min_w(px(0.0)).h_full())
-            .when(!wide, |c| c.h(px(72.0)))
-            .accessibility_label(move || {
-                SharedString::from(range_item(keys::READER_JUZ_ITEM, index()))
-            })
-            .flex_row()
-            .items_center()
-            .gap(px(14.0))
-            .px(px(pad_x))
-            .py(px(pad_y))
-            .child(
-                view()
-                    .h(px(36.0))
-                    .min_w(px(44.0))
-                    .px(px(10.0))
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .rounded(tokens::radius_pill)
-                    .bg(move || tokens::hue_soft(slot()))
-                    .child(
-                        text(move || SharedString::from(index().to_string()))
-                            .text_size(px(15.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .tabular_nums()
-                            .text_color(move || tokens::hue_legible(slot())),
-                    ),
-            )
-            .child(
-                view()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .flex_col()
-                    .gap_0p5()
-                    .child(
-                        text(move || {
-                            SharedString::from(range_item(keys::READER_JUZ_ITEM, index()))
-                        })
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM),
-                    )
-                    .child(
-                        text(move || SharedString::from(info().map_or("", |i| i.bounds.as_str())))
-                            .text_xs()
-                            .number_of_lines(1)
-                            .text_color(tokens::muted_text),
-                    ),
-            )
-            .child(
-                chip::chip(
-                    move || SharedString::from(sajda_label(sajdas())),
-                    chip::ChipTone::Accent,
-                    false,
-                )
-                .label(move || SharedString::from(info().map_or("", |i| i.sajda_keys.as_str())))
-                .style_when(move || sajdas() == 0, |s| s.hidden()),
-            ),
+            juz_part
+                .h(px(JUZ_TOP_H))
+                .border(px(0.0))
+                .rounded_none()
+                .active(|s| s.scale(1.0)),
         )
         .child(
             view()
+                .w_full()
+                .h(px(HIZB_STRIP_H))
                 .flex_row()
                 .items_center()
-                .gap_2()
-                .when(!wide, |v| v.h(px(44.0)))
-                .child(hizb(0))
-                .child(hizb(1)),
+                .gap_1()
+                .px_1()
+                .border_t_1()
+                .border_color(move || theme().border)
+                .child(hizb(0).flex_1().min_w(px(0.0)))
+                .child(hizb(1).flex_1().min_w(px(0.0))),
         )
+        .into_element()
 }
 
 // --- Pages index --------------------------------------------------------------
@@ -818,7 +926,7 @@ fn pages_metrics() -> PagesMetrics {
     PagesMetrics {
         header_h: 56.0,
         tile_h: 84.0,
-        gap: 10.0,
+        gap: 8.0,
         tile_min: 96.0,
         min_cols: 3,
         max_cols: 5,
@@ -1002,7 +1110,10 @@ struct PageMarks {
 }
 
 pub fn pages_index_page() -> impl IntoElement {
-    pages_index_view()
+    if sidebar_lists_indexes() {
+        return pages_index_view().into_element();
+    }
+    read_index_view(IndexTab::Pages)
 }
 
 #[component]
@@ -1044,16 +1155,23 @@ fn PagesIndexView() -> impl IntoElement {
             list.scroll_to_index(index, Percentage(0.0), land, false);
         }
     });
+    let wide = sidebar_lists_indexes();
+    if wide {
+        // The jump tools in the window's toolbar, one row.
+        toolbar_tools(move || pages_tools(locale(), marks.last_read, jump, true));
+    }
     view()
         .flex_1()
         .flex_col()
-        .child(index_bar(
-            IndexTab::Pages,
-            Some(
-                dynamic(move || pages_tools(locale(), marks.last_read, jump).into_element())
-                    .into_element(),
-            ),
-        ))
+        .child((!wide).then(|| {
+            index_bar(
+                IndexTab::Pages,
+                Some(
+                    dynamic(move || pages_tools(locale(), marks.last_read, jump, false))
+                        .into_element(),
+                ),
+            )
+        }))
         .child(
             view()
                 .flex_1()
@@ -1124,15 +1242,18 @@ fn pages_list(
     built.initial_scroll_index(start)
 }
 
-/// The bar's tools on the pages index: "Continue reading" while a last
-/// read is known and the jump field with its button (phones: the jump row
-/// first, full width, then "Continue reading" under it). Made again on a
-/// locale switch.
+/// The pages index's tools: the jump field with its button and, in the
+/// window's toolbar (`toolbar`), "Continue reading" before them while a
+/// last read is known. Under the index switch (phones) the field and its
+/// button share one row and "Continue reading" stays out: the grid already
+/// opens at the last-read page and rings its tile. Made again on a locale
+/// switch.
 fn pages_tools(
     l: Locale,
     last_read: Signal<Option<LastRead>>,
     jump: impl Fn(u16) + Copy + 'static,
-) -> impl IntoElement {
+    toolbar: bool,
+) -> AnyElement {
     let draft = signal(String::new());
     let parsed = move || {
         draft.with(|d| {
@@ -1145,9 +1266,11 @@ fn pages_tools(
     let go = move || {
         if let Some(page) = parsed() {
             jump(page);
+            dismiss_keyboard();
         }
     };
     let input = field::numeric_field(draft, i18n::tr(l, keys::READER_PAGE_ABBREVIATION))
+        .label(i18n::tr(l, keys::READER_PAGE_ABBREVIATION))
         .on_submit(move |_: &str| go());
     let input = field::invalid_when(input, move || {
         !draft.with(String::is_empty) && parsed().is_none()
@@ -1160,27 +1283,18 @@ fn pages_tools(
         None,
         go,
     );
-    if !is_desktop() {
-        // Phones: one full-width row, the field taking the room and the
-        // jump button at its end, then "Continue reading" full width while
-        // a last read is known. It stays in the bar, not the list's head:
-        // the list opens scrolled to the last-read page, which would hide
-        // a head at once.
-        let row = view()
+    if !toolbar {
+        return view()
             .w_full()
             .flex_row()
             .items_center()
             .gap_2()
             .child(input.flex_1().min_w(px(0.0)))
-            .child(jump_button.flex_none());
-        return view().w_full().flex_col().gap_2().child(row).child(when(
-            move || last_read.get().is_some(),
-            move || continue_button(l, last_read).w_full(),
-        ));
+            .child(jump_button.flex_none())
+            .into_element();
     }
     view()
         .flex_row()
-        .flex_wrap()
         .items_center()
         .gap_2()
         .child(when(
@@ -1189,6 +1303,7 @@ fn pages_tools(
         ))
         .child(input.w(px(64.0)))
         .child(jump_button)
+        .into_element()
 }
 
 /// "Continue reading — Al-Baqarah 2:255": the reader where the last

@@ -38,7 +38,13 @@ use crate::{
         locale::{t, t_args, tr},
         push,
     },
-    ui::{button::choice_button, field::field, select::select_field, tokens},
+    ui::{
+        button::choice_button,
+        field::field,
+        popups::{Action, action_menu},
+        select::select_field,
+        tokens,
+    },
 };
 
 const NOTIFICATION_ID: &str = "goal-reminder";
@@ -198,25 +204,50 @@ async fn register_app() {
     }
 }
 
-fn hours() -> Vec<SelectItem> {
-    (0..24)
-        .map(|h| {
-            let v = format!("{h:02}");
-            SelectItem::new(v.clone(), v)
-        })
-        .collect()
+fn hours() -> Vec<String> {
+    (0..24).map(|h| format!("{h:02}")).collect()
 }
 
-fn minutes(current: &str) -> Vec<SelectItem> {
+fn minutes(current: &str) -> Vec<String> {
     let mut steps: Vec<String> = (0..12).map(|i| format!("{:02}", i * 5)).collect();
     if !current.is_empty() && !steps.iter().any(|m| m == current) {
         steps.push(current.to_owned());
         steps.sort();
     }
     steps
-        .into_iter()
-        .map(|m| SelectItem::new(m.clone(), m))
-        .collect()
+}
+
+/// One half of the time picker: a select at the pointer, the platform's
+/// menu on phones (a drawn popover lands as a strip under the tab bar).
+fn time_part(
+    name: &'static str,
+    steps: Vec<String>,
+    value: Signal<Option<SharedString>>,
+) -> AnyElement {
+    if is_desktop() {
+        let items = steps
+            .into_iter()
+            .map(|v| SelectItem::new(v.clone(), v))
+            .collect();
+        return view()
+            .w(px(72.0))
+            .child(select_field(name, items, value, "--"))
+            .into_element();
+    }
+    action_menu(
+        move || value.get().unwrap_or_else(|| SharedString::from("--")),
+        move || {
+            let current = value.get();
+            steps
+                .iter()
+                .map(|step| {
+                    let picked = SharedString::from(step.clone());
+                    let on = current.as_ref() == Some(&picked);
+                    Action::new(picked.clone(), move || value.set(Some(picked.clone()))).checked(on)
+                })
+                .collect()
+        },
+    )
 }
 
 /// An `HH:MM` picker (web `TimeSelect.svelte`): hour 00-23 and minute in
@@ -267,17 +298,16 @@ pub(crate) fn time_select(
         .flex_row()
         .items_center()
         .gap_1()
-        .child(
-            view()
-                .w(px(84.0))
-                .child(select_field(hour_name, hours(), hour, "--")),
-        )
+        .child(time_part(hour_name, hours(), hour))
         .child(text(":").text_color(tokens::muted_text))
-        .child(view().w(px(84.0)).child(dynamic(move || {
+        .child(dynamic(move || {
             let extra = off_grid.get();
-            let items = minutes(extra.as_deref().unwrap_or(""));
-            Some(select_field(minute_name, items, minute, "--").into_element())
-        })))
+            Some(time_part(
+                minute_name,
+                minutes(extra.as_deref().unwrap_or("")),
+                minute,
+            ))
+        }))
 }
 
 /// The settings row (`GoalReminders.svelte`).
@@ -490,13 +520,14 @@ pub fn goal_reminders() -> AnyElement {
                                 .into_element()
                         },
                     ))
+                    // One setting per line: the time, the quiet-hours
+                    // toggle, then its two times side by side.
                     .child(
                         view()
                             .w_full()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_end()
-                            .gap_4()
+                            .flex_col()
+                            .items_start()
+                            .gap_3()
                             .child(field(
                                 t(keys::SETTINGS_PRIVACY_REMINDERS_TIME),
                                 time_select(

@@ -23,12 +23,13 @@ use crate::{
     ui::{
         button::{
             ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant, button_with,
-            icon_button_with, icon_svg_button,
+            icon_button_with,
         },
         dialog::dialog_card,
         field::{multiline_field, text_field},
         icons::lucide,
         motion,
+        popups::{Action, action_icon_menu},
         toast::notify,
         tokens,
     },
@@ -223,24 +224,33 @@ pub fn verse_tools(
         std::rc::Rc::new(move || share::share_verse(route.as_ref(), surah, ayah, &body))
     };
     let script = untracked(|| prefs.script());
+    // The toggles first (their state shows), play, then the rest behind
+    // "more". The strip's end lines up with the text: the last button's
+    // glyph, not its disc, meets the row's edge (a small icon button is a
+    // 36-point disc round an 18-point glyph on touch, 24 round 14 on the
+    // desktops). On touch each press area reaches 4 points past the disc,
+    // so an 8-point gap keeps neighbours from overlapping.
     view()
         .flex_row()
         .items_center()
-        .gap(px(2.0))
+        .gap(px(if is_desktop() { 2.0 } else { 8.0 }))
+        .me(px(if is_desktop() { -5.0 } else { -9.0 }))
+        .child(crate::features::audio::verse_actions(surah, ayah))
+        .child(bookmark_action(surah, ayah, source_id.clone()))
+        .child(reading_bookmark_action(surah, ayah, source_id.clone()))
+        .child(note_action(surah, ayah, source_id.clone()))
         .child(pin_action(
             verse.key.clone(),
-            source_id.clone(),
+            source_id,
             body.clone(),
             pinned_lanes,
         ))
-        .child(bookmark_action(surah, ayah, source_id.clone()))
-        .child(reading_bookmark_action(surah, ayah, source_id.clone()))
-        .child(note_action(surah, ayah, source_id))
         .child(secondary_actions(
             copy,
             share_text,
             share_open,
             route.is_some().then_some(report_open),
+            crate::features::audio::repeat_verse(surah, ayah),
         ))
         .child(share::share_dialog(
             share_open,
@@ -249,102 +259,65 @@ pub fn verse_tools(
             route.clone(),
             script,
         ))
-        .child(crate::features::audio::verse_actions(surah, ayah))
         .child(route.map(|r| report_dialog(report_open, r.id(), format!("{surah}:{ayah}"))))
         .into_element()
 }
 
-/// Copy, share, share as image and report: on the desktops one "more"
-/// menu after the row's stateful toggles (a Mac row keeps one visible
-/// overflow, not a strip of icons); on touch screens their own buttons.
+/// Copy, share, share as image, repeat and report behind one "more"
+/// button after the row's stateful toggles: the system's menu on the
+/// iPhone (`UIMenu`), Android's list dialog, a drawn menu on the desktops.
+/// A row keeps a short line of toggles instead of a strip of icons.
 fn secondary_actions(
     copy: std::rc::Rc<dyn Fn()>,
     share_text: std::rc::Rc<dyn Fn()>,
     share_open: Signal<bool>,
     report_open: Option<Signal<bool>>,
+    repeat: Option<std::rc::Rc<dyn Fn()>>,
 ) -> AnyElement {
     // The "more" button gives a small beat when a copy lands, beside the
     // toast, so the confirmation shows where the action was taken. The
     // row's subtree is remade with its verse, so the handle never outlives
     // the verse it belongs to.
     let beat = motion::handle();
-    let copied = move || {
+    let bound = beat.clone();
+    let copied: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
         motion::acknowledge(&beat);
         notify(tr(keys::READER_COPIED));
-    };
-    if is_desktop() {
-        let mut items = vec![
-            crate::ui::popups::menu_entry(tr(keys::READER_COPY), move || {
+    });
+    let actions = move || {
+        let (copy, copied, share_text) = (copy.clone(), copied.clone(), share_text.clone());
+        let mut list = vec![
+            Action::new(tr(keys::READER_COPY), move || {
                 copy();
+                if !is_desktop() {
+                    // A light tap under the finger, as the system's own
+                    // copy confirmations give.
+                    haptic(Haptic::Impact(HapticImpact::Light));
+                }
                 // The menu closes on select: the toast is the confirmation.
                 copied();
-            })
-            .into_element(),
-            crate::ui::popups::menu_entry(tr(keys::READER_SHARE), move || share_text())
-                .into_element(),
-            crate::ui::popups::menu_entry(tr(keys::READER_SHARE_OPTIONS), move || {
-                share_open.set(true);
-            })
-            .into_element(),
+            }),
+            Action::new(tr(keys::READER_SHARE), move || share_text()),
+            Action::new(tr(keys::READER_SHARE_OPTIONS), move || share_open.set(true)),
         ];
-        if let Some(report_open) = report_open {
-            items.push(crate::ui::popups::menu_divider().into_element());
-            items.push(
-                crate::ui::popups::menu_entry(tr(keys::READER_REPORT_VERSE), move || {
-                    report_open.set(true);
-                })
-                .into_element(),
-            );
+        if let Some(repeat) = repeat.clone() {
+            list.push(Action::new(tr(keys::AUDIO_REPEAT_VERSE), move || repeat()));
         }
-        return view()
-            .bind_motion(&beat)
-            .child(crate::ui::popups::icon_menu(
-                crate::ui::icons::MORE,
-                tr(keys::NATIVE_MENU_MORE),
-                items,
-            ))
-            .into_element();
-    }
-    // Phones: one "more" button opening the system's action sheet, so a
-    // verse keeps a short row of toggles instead of a strip of icons.
-    let button = icon_svg_button(
-        crate::ui::icons::MORE,
-        tr(keys::NATIVE_MENU_MORE),
-        move || {
-            let copy = copy.clone();
-            let share_text = share_text.clone();
-            spawn(async move {
-                let mut sheet = nsh_base::alert_dialog()
-                    .action_sheet()
-                    .action("copy", tr(keys::READER_COPY))
-                    .action("share", tr(keys::READER_SHARE))
-                    .action("image", tr(keys::READER_SHARE_OPTIONS));
-                if report_open.is_some() {
-                    sheet = sheet.destructive("report", tr(keys::READER_REPORT_VERSE));
-                }
-                let answer = sheet.cancel("cancel", tr(keys::NATIVE_CANCEL)).show().await;
-                let Ok(result) = answer else { return };
-                match result.action.as_deref() {
-                    Some("copy") => {
-                        copy();
-                        // A light tap under the finger, as the system's
-                        // own copy confirmations give.
-                        haptic(Haptic::Impact(HapticImpact::Light));
-                        copied();
-                    }
-                    Some("share") => share_text(),
-                    Some("image") => share_open.set(true),
-                    Some("report") => {
-                        if let Some(report_open) = report_open {
-                            report_open.set(true);
-                        }
-                    }
-                    _ => {}
-                }
-            });
-        },
-    );
-    view().bind_motion(&beat).child(button).into_element()
+        if let Some(report_open) = report_open {
+            list.push(Action::new(tr(keys::READER_REPORT_VERSE), move || {
+                report_open.set(true);
+            }));
+        }
+        list
+    };
+    view()
+        .bind_motion(&bound)
+        .child(action_icon_menu(
+            crate::ui::icons::MORE,
+            tr(keys::NATIVE_MENU_MORE),
+            actions,
+        ))
+        .into_element()
 }
 
 // ---------------------------------------------------------------------

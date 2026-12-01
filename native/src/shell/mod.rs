@@ -71,9 +71,6 @@ pub fn install() {
     on_key("mod+k", move |_| palette::toggle());
     on_key("/", move |_| palette::show(""));
     on_key("`", move |_| palette::resume_last_read());
-    on_key("mod+,", move |_| {
-        nav::open(Route::Settings(routes::SettingsSection::Storage));
-    });
     on_key("mod+z", move |_| undo::undo());
     on_key("mod+shift+z", move |_| undo::redo());
     on_key(chrome::sidebar_key(), move |_| chrome::toggle_sidebar());
@@ -103,7 +100,6 @@ pub fn shell() -> impl IntoElement {
         .child(when(desktop, desktop_shell).otherwise(phone_shell))
         .child(palette::palette_dialog())
         .child(command_bar::bridge())
-        .child(back::exit_prompt_dialog())
         // App level, so a toast from any page or task reaches the host.
         .child(toast::toast_host())
         .child(crate::features::audio::dock())
@@ -285,8 +281,12 @@ fn sidebar() -> impl IntoElement {
                 .child(view().px_2().pb_4().gap_0p5().children(
                     Route::SIDEBAR.iter().cloned().map(|route| {
                         let settings = matches!(route, Route::Settings(_));
+                        // A quiet break before each group (reading, your
+                        // library, the rest), as a source list groups.
+                        let breaks = SIDEBAR_BREAKS.contains(&route);
                         view()
                             .gap_0p5()
+                            .when(breaks, |v| v.pt_3())
                             .child(sidebar_row(route))
                             .child(settings.then(settings_rows))
                             .into_element()
@@ -295,6 +295,10 @@ fn sidebar() -> impl IntoElement {
         );
     view().w(px(240.0)).flex_col().child(pane)
 }
+
+/// The sidebar rows that open a group: Search starts your library
+/// (search, bookmarks, yours) after the reading indexes, Azkar the rest.
+const SIDEBAR_BREAKS: [Route; 2] = [Route::Search, Route::Azkar];
 
 /// Whether the window is see-through glass (a Mac desktop window): its
 /// root and the sidebar paint nothing, so the sidebar's Liquid Glass sees
@@ -321,7 +325,7 @@ fn settings_rows() -> AnyElement {
                     .selected(selected)
                     .w_full()
                     .min_h(px(28.0))
-                    .ps(px(34.0))
+                    .ps(px(32.0))
                     .pe_2()
                     .flex_row()
                     .items_center()

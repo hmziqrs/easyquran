@@ -29,6 +29,15 @@ use crate::{
 /// `bookmark`, stroked.
 pub(crate) const BOOKMARK_ICON: &str =
     lucide!(r#"<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>"#);
+/// `folder`, stroked.
+pub(crate) const FOLDER_ICON: &str = lucide!(
+    r#"<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>"#
+);
+/// `x`: dismiss or remove one item.
+pub(crate) const X_ICON: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
+/// `chevron-up` / `chevron-down`: move one place up or down.
+pub(crate) const UP_ICON: &str = lucide!(r#"<path d="m18 15-6-6-6 6"/>"#);
+pub(crate) const DOWN_ICON: &str = lucide!(r#"<path d="m6 9 6 6 6-6"/>"#);
 /// `notebook-pen`-like note mark.
 pub(crate) const NOTE_ICON: &str =
     lucide!(r#"<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>"#);
@@ -134,7 +143,56 @@ fn move_menu(item: Memo<Bookmark>, actions: RowActions) -> impl IntoElement {
     )
 }
 
-/// One bookmark row.
+/// A list row's top hairline: every row of a framed list but the first
+/// draws one, so the frame's own edge never doubles under the last row.
+/// `first` is read in a binding, so a recycled cell reshapes.
+pub(crate) fn divided(first: impl Fn() -> bool + 'static) -> nsh_core::element::View {
+    view()
+        .w_full()
+        .border_t(move || px(if first() { 0.0 } else { 1.0 }))
+        .border_color(move || theme().border)
+}
+
+/// The quiet empty card every library section shows: a tinted icon tile
+/// and one line saying what will appear here.
+pub(crate) fn empty_note(
+    icon: &'static str,
+    label: impl IntoReactive<SharedString>,
+) -> nsh_core::element::View {
+    crate::ui::layout::card()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .child(
+            view()
+                .size(px(40.0))
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .rounded(tokens::radius_sm)
+                .bg(move || tokens::hue_soft(2))
+                .child(
+                    svg(nsh_core::element::ImageSrc::svg_markup(icon))
+                        .size(px(20.0))
+                        .text_color(move || tokens::hue_legible(2)),
+                ),
+        )
+        .child(
+            view().flex_1().min_w(px(0.0)).child(
+                text(label.into_reactive())
+                    .text_sm()
+                    .text_color(tokens::foreground_secondary),
+            ),
+        )
+}
+
+/// A bookmark row's height: the name line, the meta line and their
+/// padding. Fixed, so a virtualized list can estimate it exactly.
+pub(crate) const ROW_HEIGHT: f32 = 64.0;
+
+/// One bookmark row: the verse (name line, then the folder pill, note
+/// mark and "Saved …" on one meta line) and its commands. It draws no
+/// divider: the list around it does ([`divided`]).
 pub(crate) fn bookmark_row(item: Memo<Bookmark>, actions: RowActions) -> AnyElement {
     let name_line = move || {
         item.with(|b| SharedString::from(format!("{} · {}", surah_name(b.surah), ayah_label(b))))
@@ -155,6 +213,44 @@ pub(crate) fn bookmark_row(item: Memo<Bookmark>, actions: RowActions) -> AnyElem
         item.with_untracked(|b| open_verse(b.surah, b.ayah, b.source_id.as_deref()));
     };
 
+    let meta = view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .min_w(px(0.0))
+        .child(dynamic(move || {
+            folder_name().map(|name| {
+                view()
+                    .flex_none()
+                    .max_w(px(160.0))
+                    .px_2()
+                    .py(px(1.0))
+                    .rounded(tokens::radius_pill)
+                    .bg(tokens::background_subtle)
+                    .border_1()
+                    .border_color(move || theme().border)
+                    .child(
+                        text(name)
+                            .text_xs()
+                            .truncate()
+                            .text_color(tokens::foreground_secondary),
+                    )
+            })
+        }))
+        .child(when(has_note, || {
+            svg(nsh_core::element::ImageSrc::svg_markup(NOTE_ICON))
+                .size(px(12.0))
+                .flex_none()
+                .label(tr(keys::READER_BOOKMARKS_NOTE_LABEL))
+                .text_color(tokens::muted_text)
+        }))
+        .child(
+            text(move || SharedString::from(saved().unwrap_or_default()))
+                .text_xs()
+                .truncate()
+                .text_color(tokens::muted_text),
+        );
+
     let link = pressable_card("", open)
         .accessibility_label(move || SharedString::from(item.with(reference)))
         .flex_1()
@@ -174,94 +270,67 @@ pub(crate) fn bookmark_row(item: Memo<Bookmark>, actions: RowActions) -> AnyElem
                 .truncate()
                 .text_color(move || theme().foreground),
         )
-        .child(dynamic(move || {
-            folder_name().map(|name| {
-                view()
-                    .self_start()
-                    .px_2()
-                    .py_0p5()
-                    .rounded(tokens::radius_pill)
-                    .border_1()
-                    .border_color(tokens::border_strong)
-                    .bg(tokens::background_subtle)
-                    .child(text(name).text_xs().text_color(tokens::muted_text))
-            })
-        }))
-        .child(when(
-            move || has_note() || saved().is_some(),
-            move || {
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .child(when(has_note, || {
-                        svg(nsh_core::element::ImageSrc::svg_markup(NOTE_ICON))
-                            .size(px(12.0))
-                            .label(tr(keys::READER_BOOKMARKS_NOTE_LABEL))
-                            .text_color(tokens::muted_text)
-                    }))
-                    .child(
-                        text(move || SharedString::from(saved().unwrap_or_default()))
-                            .text_xs()
-                            .text_color(tokens::muted_text),
-                    )
-            },
-        ));
+        .child(meta);
 
-    // Phones: one "more" button, the system's action sheet: Move to… (a
-    // second sheet of the folders) and Remove.
+    let frame = motion::eased(
+        view()
+            .w_full()
+            .min_h(px(ROW_HEIGHT))
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .py_2()
+            .hover(|s| s.bg(tokens::background_subtle)),
+    );
+
+    // Phones: one "more" button, the system's menu: Move to… (a second
+    // list of the folders) and Remove.
     if !is_desktop() {
-        let more = action_icon_menu(crate::ui::icons::MORE, "More", move || {
-            let mut list = Vec::new();
-            if actions.movable {
-                let current = item.with(|b| b.folder_id.clone());
-                let choices = actions
-                    .shelf
-                    .with(|s| s.folders.clone())
-                    .into_iter()
-                    .map(|f| {
-                        let folder_id = f.id.clone();
-                        Action::new(f.name.clone(), move || {
-                            let id = item.with_untracked(|b| b.id.clone());
-                            (actions.on_move)(id, folder_id.clone());
+        let more = action_icon_menu(
+            crate::ui::icons::MORE,
+            tr(keys::NATIVE_MENU_MORE),
+            move || {
+                let mut list = Vec::new();
+                if actions.movable {
+                    let current = item.with(|b| b.folder_id.clone());
+                    let choices = actions
+                        .shelf
+                        .with(|s| s.folders.clone())
+                        .into_iter()
+                        .map(|f| {
+                            let folder_id = f.id.clone();
+                            Action::new(f.name.clone(), move || {
+                                let id = item.with_untracked(|b| b.id.clone());
+                                (actions.on_move)(id, folder_id.clone());
+                            })
+                            .checked(f.id == current)
                         })
-                        .checked(f.id == current)
+                        .collect();
+                    list.push(Action::submenu(tr(keys::READER_BOOKMARKS_MOVE_TO), choices));
+                }
+                list.push(
+                    Action::new(tr(keys::READER_BOOKMARKS_REMOVE), move || {
+                        let id = item.with_untracked(|b| b.id.clone());
+                        (actions.on_remove)(id);
                     })
-                    .collect();
-                list.push(Action::submenu(tr(keys::READER_BOOKMARKS_MOVE_TO), choices));
-            }
-            list.push(
-                Action::new(tr(keys::READER_BOOKMARKS_REMOVE), move || {
-                    let id = item.with_untracked(|b| b.id.clone());
-                    (actions.on_remove)(id);
-                })
-                .destructive(),
-            );
-            list
-        });
-        return motion::eased(
-            view()
-                .w_full()
-                .min_h(px(56.0))
-                .flex_row()
-                .items_center()
-                .gap_3()
-                .pl_3()
-                .pr_1()
-                .py_2()
-                .border_b_1()
-                .border_color(move || theme().border)
-                .active(|s| s.bg(tokens::background_subtle)),
-        )
-        .child(actions.selected.map(|sel| select_box(item, sel)))
-        .child(link)
-        .child(more)
-        .into_element();
+                    .destructive(),
+                );
+                list
+            },
+        );
+        return frame
+            .pl_4()
+            .pr_1()
+            .active(|s| s.bg(tokens::background_subtle))
+            .child(actions.selected.map(|sel| select_box(item, sel)))
+            .child(link)
+            .child(more)
+            .into_element();
     }
 
     let remove = button_with(
         t(keys::READER_BOOKMARKS_REMOVE),
-        ButtonVariant::Outline,
+        ButtonVariant::Ghost,
         ButtonSize::Small,
         false,
         Some(tr(keys::READER_BOOKMARKS_REMOVE_LABEL)),
@@ -271,34 +340,24 @@ pub(crate) fn bookmark_row(item: Memo<Bookmark>, actions: RowActions) -> AnyElem
         },
     );
 
-    motion::eased(
-        view()
-            .w_full()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_3()
-            .px_4()
-            .py_3()
-            .border_b_1()
-            .border_color(move || theme().border)
-            .hover(|s| s.bg(tokens::background_subtle)),
-    )
-    .child(actions.selected.map(|sel| select_box(item, sel)))
-    .child(
-        svg(nsh_core::element::ImageSrc::svg_markup(BOOKMARK_ICON))
-            .size(px(15.0))
-            .flex_none()
-            .text_color(move || theme().primary),
-    )
-    .child(link)
-    .child(
-        view()
-            .flex_row()
-            .items_center()
-            .gap_1p5()
-            .child(actions.movable.then(|| move_menu(item, actions)))
-            .child(remove),
-    )
-    .into_element()
+    frame
+        .px_4()
+        .child(actions.selected.map(|sel| select_box(item, sel)))
+        .child(
+            svg(nsh_core::element::ImageSrc::svg_markup(BOOKMARK_ICON))
+                .size(px(16.0))
+                .flex_none()
+                .text_color(move || theme().primary),
+        )
+        .child(link)
+        .child(
+            view()
+                .flex_none()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(actions.movable.then(|| move_menu(item, actions)))
+                .child(remove),
+        )
+        .into_element()
 }

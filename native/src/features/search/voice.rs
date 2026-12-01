@@ -167,9 +167,17 @@ fn mic_button(listening: bool, toggle: impl Fn() + 'static) -> AnyElement {
     .into_element()
 }
 
-/// The microphone button and its status line, or nothing where speech is
-/// not recognized. `on_transcript` gets the final transcript.
-pub(super) fn voice_button(on_transcript: impl Fn(String) + 'static) -> AnyElement {
+/// The microphone and its status line, placed apart by the page: the
+/// microphone ends the query row, the status sits under the row so it
+/// never squeezes the field.
+pub(super) struct Voice {
+    pub mic: AnyElement,
+    pub status: AnyElement,
+}
+
+/// The microphone button and its status line, both nothing where speech
+/// is not recognized. `on_transcript` gets the final transcript.
+pub(super) fn voice(on_transcript: impl Fn(String) + 'static) -> Voice {
     let available = signal(false);
     spawn(async move {
         available.set(speech::available().await);
@@ -186,7 +194,7 @@ pub(super) fn voice_button(on_transcript: impl Fn(String) + 'static) -> AnyEleme
             }
         }
     });
-    when(
+    let mic = when(
         move || available.get(),
         move || {
             let session = session.clone();
@@ -201,29 +209,30 @@ pub(super) fn voice_button(on_transcript: impl Fn(String) + 'static) -> AnyEleme
                 start(status, session.clone(), generation, on.clone());
             };
             let listening = computed(move || status.get() == Status::Listening);
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                // The microphone fills while it listens: the state shows on
-                // the control that stops it.
-                .child(dynamic(move || {
-                    let on = listening.get();
-                    let toggle = toggle.clone();
-                    untracked(move || mic_button(on, toggle))
-                }))
-                .child(dynamic(move || {
-                    status_key(status.get()).map(|key| {
-                        // Each new status line fades in where the last one was.
-                        let enter = motion().entering(MotionPreset::FadeIn);
-                        view()
-                            .bind_motion(&enter)
-                            .child(muted(t(key)))
-                            .into_element()
-                    })
-                }))
-                .into_element()
+            // The microphone fills while it listens: the state shows on
+            // the control that stops it.
+            dynamic(move || {
+                let on = listening.get();
+                let toggle = toggle.clone();
+                untracked(move || mic_button(on, toggle))
+            })
+            .into_element()
         },
     )
-    .into_element()
+    .into_element();
+    let status = dynamic(move || {
+        if !available.get() {
+            return None;
+        }
+        status_key(status.get()).map(|key| {
+            // Each new status line fades in where the last one was.
+            let enter = motion().entering(MotionPreset::FadeIn);
+            view()
+                .bind_motion(&enter)
+                .child(muted(t(key)))
+                .into_element()
+        })
+    })
+    .into_element();
+    Voice { mic, status }
 }

@@ -10,7 +10,7 @@ use eq_core::{
         self, GoalDraft, GoalDraftError, GoalKind, GoalPreset, GoalState, ReadingDay, ReadingGoal,
     },
 };
-use nsh_base::{SelectItem, theme};
+use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::{
@@ -26,8 +26,8 @@ use crate::{
         button::{ButtonSize, ButtonVariant, button_with},
         controls::progress,
         field::{field, numeric_field, text_field},
-        layout::eyebrow,
-        select::select_field,
+        layout::{eyebrow, skeleton_of},
+        popups::{Action, action_icon_menu},
         text::muted,
         tokens,
     },
@@ -115,6 +115,18 @@ fn small(
         false,
         None,
         on_press,
+    )
+}
+
+/// "Custom goal": a pill that shows and hides the custom form, chosen
+/// while it is open.
+fn choice_pill(open: Signal<bool>) -> impl IntoElement {
+    crate::ui::button::choice_button(
+        t(keys::READER_GOALS_CUSTOM_HEADING),
+        tr(keys::READER_GOALS_CUSTOM_HEADING),
+        move || open.get(),
+        false,
+        move || open.set(!open.get_untracked()),
     )
 }
 
@@ -221,68 +233,34 @@ fn goal_row(
     let paused = goal.paused_from.is_some();
     let (id_pause, id_remove) = (goal.id.clone(), goal.id.clone());
     let day = today.clone();
-    view()
-        .w_full()
-        .flex_col()
-        .gap_1p5()
-        .px_3()
-        .py(px(10.0))
-        .rounded(tokens::radius_md)
-        .border_1()
-        .border_color(move || theme().border)
-        .child(
-            view()
-                .w_full()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
-                .gap_2()
-                .child(text(title).text_sm().text_color(move || theme().foreground))
-                .child(
-                    text(t(state_key(p.state)))
-                        .text_xs()
-                        .text_color(tokens::muted_text),
-                ),
-        )
-        .child(text(window).text_xs().text_color(tokens::muted_text))
-        .child(progress(fraction))
-        .child(
-            text(progress_label(&goal, p.done, p.target))
-                .text_xs()
-                .text_color(tokens::muted_text),
-        )
-        .child((goal.kind == GoalKind::DailyMinutes).then(|| {
-            text(t(keys::READER_GOALS_MINUTES_NOTE))
-                .text_xs()
-                .text_color(tokens::muted_text)
-        }))
-        .child(
-            view()
-                .flex_row()
-                .gap_2()
-                .child(small(
-                    t(if paused {
-                        keys::READER_GOALS_RESUME
-                    } else {
-                        keys::READER_GOALS_PAUSE
-                    }),
-                    move || {
-                        let (id, day) = (id_pause.clone(), day.clone());
-                        write_goals(
-                            move |s| {
-                                if paused {
-                                    goals::resume(s, &id, &day)?;
-                                } else {
-                                    goals::pause(s, &id, &day)?;
-                                }
-                                Ok(None)
-                            },
-                            error,
-                        );
-                    },
-                ))
-                .child(small(t(keys::READER_GOALS_REMOVE), move || {
+    // Pause / Resume and Remove behind one "more" button at the end of the
+    // title line (the system's menu on phones).
+    let menu = action_icon_menu(
+        crate::ui::icons::MORE,
+        tr(keys::NATIVE_MENU_MORE),
+        move || {
+            let (id_pause, id_remove, day) = (id_pause.clone(), id_remove.clone(), day.clone());
+            let pause_key = if paused {
+                keys::READER_GOALS_RESUME
+            } else {
+                keys::READER_GOALS_PAUSE
+            };
+            vec![
+                Action::new(tr(pause_key), move || {
+                    let (id, day) = (id_pause.clone(), day.clone());
+                    write_goals(
+                        move |s| {
+                            if paused {
+                                goals::resume(s, &id, &day)?;
+                            } else {
+                                goals::pause(s, &id, &day)?;
+                            }
+                            Ok(None)
+                        },
+                        error,
+                    );
+                }),
+                Action::new(tr(keys::READER_GOALS_REMOVE), move || {
                     let id = id_remove.clone();
                     write_goals(
                         move |s| {
@@ -291,14 +269,65 @@ fn goal_row(
                         },
                         error,
                     );
-                })),
+                })
+                .destructive(),
+            ]
+        },
+    );
+    // A goal is a section of the goals card, under a hairline: no card
+    // of its own inside the card.
+    view()
+        .w_full()
+        .flex_col()
+        .gap_2()
+        .pt_3()
+        .border_t_1()
+        .border_color(move || theme().border)
+        .child(
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex_col()
+                        .gap_0p5()
+                        .child(
+                            text(title)
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(move || theme().foreground),
+                        )
+                        .child(
+                            text(format!("{} · {window}", tr(state_key(p.state))))
+                                .text_xs()
+                                .text_color(tokens::muted_text),
+                        ),
+                )
+                .child(menu),
         )
+        .child(progress(fraction))
+        .child(
+            text(progress_label(&goal, p.done, p.target))
+                .text_xs()
+                .tabular_nums()
+                .text_color(tokens::foreground_secondary),
+        )
+        .child((goal.kind == GoalKind::DailyMinutes).then(|| {
+            text(t(keys::READER_GOALS_MINUTES_NOTE))
+                .text_xs()
+                .text_color(tokens::muted_text)
+        }))
         .into_element()
 }
 
 fn custom_form(
     count: impl Fn() -> usize + Copy + 'static,
     error: Signal<Option<GoalDraftError>>,
+    open: Signal<bool>,
 ) -> impl IntoElement {
     let now = today();
     let kind = signal(Some(SharedString::from(GoalKind::DailyMinutes.as_str())));
@@ -324,30 +353,37 @@ fn custom_form(
     view()
         .w_full()
         .flex_col()
-        .gap_2p5()
-        .child(muted(t(keys::READER_GOALS_CUSTOM_HEADING)))
+        .gap_3()
         .child(
             view()
                 .w_full()
                 .flex_row()
                 .flex_wrap()
                 .gap_3()
-                .child(view().min_w(px(200.0)).flex_1().child(field(
+                .child(view().w_full().child(field(
                     t(keys::READER_GOALS_KIND),
-                    select_field(
-                        tr(keys::READER_GOALS_KIND),
+                    // Two kinds: a segmented switch, not a menu.
+                    crate::ui::native::segmented(
                         vec![
-                            SelectItem::new(
-                                GoalKind::DailyMinutes.as_str(),
+                            (
+                                SharedString::from(tr(keys::READER_GOALS_KIND_MINUTES)),
                                 tr(keys::READER_GOALS_KIND_MINUTES),
                             ),
-                            SelectItem::new(
-                                GoalKind::FinishQuran.as_str(),
+                            (
+                                SharedString::from(tr(keys::READER_GOALS_KIND_FINISH)),
                                 tr(keys::READER_GOALS_KIND_FINISH),
                             ),
                         ],
-                        kind,
-                        "",
+                        tr(keys::READER_GOALS_KIND),
+                        move || usize::from(!is_minutes()),
+                        move |at| {
+                            let picked = if at == 1 {
+                                GoalKind::FinishQuran
+                            } else {
+                                GoalKind::DailyMinutes
+                            };
+                            kind.set(Some(SharedString::from(picked.as_str())));
+                        },
                     ),
                 )))
                 .child(when(is_minutes, move || {
@@ -384,6 +420,9 @@ fn custom_form(
                     move || {
                         let d = untracked(draft);
                         write_goals(move |s| goals::add(s, &d), error);
+                        // Created: the form folds away, the new goal
+                        // shows in the list above.
+                        open.set(false);
                     },
                 ))
                 .child(dynamic(move || {
@@ -420,6 +459,7 @@ pub(crate) fn reading_goals() -> impl IntoElement {
         });
     });
     let count = move || list.with(Vec::len);
+    let custom_open = signal(false);
     view()
         .w_full()
         .flex_col()
@@ -437,7 +477,7 @@ pub(crate) fn reading_goals() -> impl IntoElement {
         ))
         .child(dynamic(move || {
             let loaded = match days.get() {
-                Days::Loading => return muted("…").into_element(),
+                Days::Loading => return skeleton_of(160.0).into_element(),
                 Days::Failed => {
                     return text(t(keys::READER_GOALS_UNAVAILABLE))
                         .text_sm()
@@ -483,16 +523,25 @@ pub(crate) fn reading_goals() -> impl IntoElement {
                 .border_t_1()
                 .border_color(move || theme().border)
                 .child(muted(t(keys::READER_GOALS_START_HEADING)))
-                .child(view().flex_row().flex_wrap().gap_2().children(PRESETS.map(
-                    |(preset, key)| {
-                        small(t(key), move || {
-                            let d = goals::preset_draft(preset, &today());
-                            write_goals(move |s| goals::add(s, &d), error);
-                        })
-                        .into_element()
-                    },
-                )))
-                .child(custom_form(count, error))
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap_2()
+                        .children(PRESETS.map(|(preset, key)| {
+                            small(t(key), move || {
+                                let d = goals::preset_draft(preset, &today());
+                                write_goals(move |s| goals::add(s, &d), error);
+                            })
+                            .into_element()
+                        }))
+                        // The custom form opens on demand: the presets
+                        // cover most goals.
+                        .child(choice_pill(custom_open)),
+                )
+                .child(when(custom_open, move || {
+                    custom_form(count, error, custom_open)
+                }))
                 .child(dynamic(move || {
                     error.get().map(|e| {
                         text(t(error_key(e)))

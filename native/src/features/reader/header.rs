@@ -16,7 +16,10 @@ use eq_core::{
 use nsh_core::element::AnyElement;
 use nsh_core::prelude::*;
 
-use super::model::position_of;
+use super::{
+    lanes::{Stepper, setting_row},
+    model::position_of,
+};
 use crate::{
     stores::{
         locale::{t, t_args, tr},
@@ -24,11 +27,11 @@ use crate::{
     },
     ui::{
         arabic::ArabicFont,
-        button::{ButtonSize, ButtonVariant, button_with, choice_button, icon_button},
+        button::icon_button,
         layout::divider,
         motion,
+        popups::{Action, action_menu},
         sheet::sheet_of,
-        text::section_title,
         tokens,
     },
 };
@@ -182,62 +185,73 @@ fn font_label(font: ArabicFont) -> eq_core::i18n::Key {
     }
 }
 
-/// The sheet's Arabic size: A−, the size, A+. The size gives a soft
+/// The sheet's Arabic size: minus, the size, plus. The size gives a soft
 /// pulse as it changes, so the step reads even before the text reflows.
-fn size_stepper(prefs: ReaderStore) -> Vec<AnyElement> {
+fn size_stepper(prefs: ReaderStore) -> AnyElement {
     let beat = motion::handle();
-    let step = move |grow: bool| {
-        if grow {
-            prefs.bigger();
-        } else {
-            prefs.smaller();
-        }
-        motion::release(&beat);
-    };
-    vec![
-        button_with(
-            "A−",
-            ButtonVariant::Outline,
-            ButtonSize::Small,
-            move || !prefs.can_shrink(),
-            Some(tr(keys::READER_SMALLER_ARABIC_TEXT)),
-            move || step(false),
-        )
-        .into_element(),
-        text(move || format!("{:.0}", prefs.font_size()))
-            .bind_motion(&beat)
-            .tabular_nums()
-            .text_base()
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(move || nsh_base::theme().foreground)
-            .min_w(px(40.0))
-            .text_center()
-            .into_element(),
-        button_with(
-            "A+",
-            ButtonVariant::Outline,
-            ButtonSize::Small,
-            move || !prefs.can_grow(),
-            Some(tr(keys::READER_LARGER_ARABIC_TEXT)),
-            move || step(true),
-        )
-        .into_element(),
-    ]
+    let pulse = beat.clone();
+    Stepper {
+        value: move || SharedString::from(format!("{:.0}", prefs.font_size())),
+        smaller: Box::new(t(keys::READER_SMALLER_ARABIC_TEXT)),
+        larger: Box::new(t(keys::READER_LARGER_ARABIC_TEXT)),
+        can_shrink: move || prefs.can_shrink(),
+        can_grow: move || prefs.can_grow(),
+    }
+    .view(
+        move |grow| {
+            if grow {
+                prefs.bigger();
+            } else {
+                prefs.smaller();
+            }
+            motion::release(&beat);
+        },
+        move |value| value.bind_motion(&pulse),
+    )
+    .into_element()
 }
 
-fn group(title: eq_core::i18n::Key, items: Vec<AnyElement>) -> impl IntoElement {
-    view().gap(px(10.0)).child(section_title(t(title))).child(
-        view()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .children(items),
+/// A setting's choice among `items` (label, enabled): the system's
+/// pop-up button on Apple platforms; elsewhere a button naming the
+/// current value that opens the choices (Android's list dialog, a drawn
+/// menu on the other desktops).
+fn choice_menu(
+    items: impl Fn() -> Vec<(SharedString, bool)> + 'static,
+    selected: impl Fn() -> usize + Copy + 'static,
+    on_select: impl Fn(usize) + Copy + 'static,
+) -> AnyElement {
+    let items = std::rc::Rc::new(items);
+    if crate::ui::native_kit::on_macos() || crate::ui::native_kit::on_ios() {
+        return crate::ui::native_kit::popup_choice(
+            untracked(|| items()),
+            selected,
+            on_select,
+            || view().into_element(),
+        );
+    }
+    let current = items.clone();
+    action_menu(
+        move || {
+            current()
+                .get(selected())
+                .map(|(label, _)| label.clone())
+                .unwrap_or_default()
+        },
+        move || {
+            let at = untracked(selected);
+            items()
+                .into_iter()
+                .enumerate()
+                .filter(|(_, (_, enabled))| *enabled)
+                .map(|(i, (label, _))| Action::new(label, move || on_select(i)).checked(i == at))
+                .collect()
+        },
     )
 }
 
-/// The reader settings sheet: mode, script (the 5 sources; production
-/// gates IndoPak and Tajweed as the web does), face, Arabic size.
+/// The reader settings sheet as one form: mode, script (the 5 sources;
+/// production gates IndoPak and Tajweed as the web does), face and the
+/// Arabic size, each a labelled row with its control trailing.
 pub fn settings_sheet(
     prefs: ReaderStore,
     open: Signal<bool>,
@@ -250,10 +264,8 @@ pub fn settings_sheet(
     };
     sheet_of(open, side, move || {
         let env = data_environment();
-        // Pop-up buttons, as a Mac inspector or an iOS form offers a
-        // setting's values.
-        let script_popup = || {
-            crate::ui::native_kit::popup_choice(
+        let script = choice_menu(
+            move || {
                 ArabicSource::ALL
                     .into_iter()
                     .map(|s| {
@@ -262,97 +274,78 @@ pub fn settings_sheet(
                             is_script_enabled(s, env),
                         )
                     })
-                    .collect(),
-                move || {
-                    ArabicSource::ALL
-                        .iter()
-                        .position(|s| *s == prefs.script())
-                        .unwrap_or(0)
-                },
-                move |at| {
-                    if let Some(s) = ArabicSource::ALL.get(at) {
-                        prefs.set_script(*s);
-                    }
-                },
-                || view().into_element(),
-            )
-        };
-        let font_popup = move || {
-            let indopak = untracked(|| prefs.script() == ArabicSource::IndoPak);
-            crate::ui::native_kit::popup_choice(
-                ArabicFont::ALL
-                    .into_iter()
-                    .map(|f| (SharedString::from(tr(font_label(f))), !indopak))
-                    .collect(),
-                move || {
-                    ArabicFont::ALL
-                        .iter()
-                        .position(|f| *f == prefs.arabic_font())
-                        .unwrap_or(0)
-                },
-                move |at| {
-                    if let Some(f) = ArabicFont::ALL.get(at) {
-                        prefs.set_arabic_font(*f);
-                    }
-                },
-                || view().into_element(),
-            )
-        };
-        // Apple platforms pick a script and a face from the system's menu
-        // button; elsewhere the chip rows.
-        let mac = crate::ui::native_kit::on_macos() || crate::ui::native_kit::on_ios();
-        let scripts = ArabicSource::ALL
-            .into_iter()
-            .map(|s| {
-                choice_button(
-                    t(script_label(s)),
-                    tr(script_label(s)),
-                    move || prefs.script() == s,
-                    !is_script_enabled(s, env),
-                    move || prefs.set_script(s),
+                    .collect()
+            },
+            move || {
+                ArabicSource::ALL
+                    .iter()
+                    .position(|s| *s == prefs.script())
+                    .unwrap_or(0)
+            },
+            move |at| {
+                if let Some(s) = ArabicSource::ALL.get(at) {
+                    prefs.set_script(*s);
+                }
+            },
+        );
+        // IndoPak draws with its own face: the choice greys out.
+        let font = dynamic(move || {
+            let indopak = prefs.script() == ArabicSource::IndoPak;
+            untracked(move || {
+                if indopak {
+                    return text(move || SharedString::from(tr(font_label(prefs.arabic_font()))))
+                        .text_sm()
+                        .text_color(tokens::muted_text)
+                        .into_element();
+                }
+                choice_menu(
+                    || {
+                        ArabicFont::ALL
+                            .into_iter()
+                            .map(|f| (SharedString::from(tr(font_label(f))), true))
+                            .collect()
+                    },
+                    move || {
+                        ArabicFont::ALL
+                            .iter()
+                            .position(|f| *f == prefs.arabic_font())
+                            .unwrap_or(0)
+                    },
+                    move |at| {
+                        if let Some(f) = ArabicFont::ALL.get(at) {
+                            prefs.set_arabic_font(*f);
+                        }
+                    },
                 )
-                .into_element()
             })
-            .collect();
-        let fonts = ArabicFont::ALL
-            .into_iter()
-            .map(|f| {
-                choice_button(
-                    t(font_label(f)),
-                    tr(font_label(f)),
-                    move || prefs.arabic_font() == f,
-                    move || prefs.script() == ArabicSource::IndoPak,
-                    move || prefs.set_arabic_font(f),
-                )
-                .into_element()
-            })
-            .collect();
+        });
         scroll()
             .flex_1()
             .child(
                 view()
-                    .gap_5()
+                    .w_full()
+                    .gap_1()
                     .pb_6()
-                    .child(section_title(t(keys::READER_SETTINGS)))
-                    .child(group(
-                        keys::READER_READING_MODE,
-                        vec![mode_toggle(prefs, change_mode).into_element()],
+                    .child(
+                        text(t(keys::READER_SETTINGS))
+                            .when(is_desktop(), |t| t.text_base())
+                            .when(!is_desktop(), |t| t.text_lg())
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .pb_2()
+                            .role(nsh_core::element::AccessibilityRole::Header)
+                            .text_color(move || nsh_base::theme().foreground),
+                    )
+                    .child(setting_row(
+                        t(keys::READER_READING_MODE),
+                        mode_toggle(prefs, change_mode),
                     ))
-                    .child(divider())
-                    .child(group(
-                        keys::SETTINGS_READING_SCRIPT,
-                        if mac { vec![script_popup()] } else { scripts },
-                    ))
-                    .child(group(
-                        keys::SETTINGS_READING_ARABIC_FONT,
-                        if mac {
-                            vec![dynamic(font_popup).into_element()]
-                        } else {
-                            fonts
-                        },
-                    ))
-                    .child(divider())
-                    .child(group(keys::READER_ARABIC_TEXT_SIZE, size_stepper(prefs))),
+                    .child(view().py_2().child(divider()))
+                    .child(setting_row(t(keys::SETTINGS_READING_SCRIPT), script))
+                    .child(setting_row(t(keys::SETTINGS_READING_ARABIC_FONT), font))
+                    .child(setting_row(
+                        t(keys::READER_ARABIC_TEXT_SIZE),
+                        size_stepper(prefs),
+                    )),
             )
             .into_element()
     })

@@ -3,9 +3,10 @@
 //! `translation-region.ts` (+ its two data tables, read from the web
 //! source), `translation-nav.ts`.
 //!
-//! A row toggles the translation in the stack (`?more=`, the stacked
-//! store); its trailing arrow opens that translation's own reader route at
-//! the same position (`hrefFor`). Adding a translation that is not on the
+//! One virtualized list grouped by language (the selected texts and the
+//! recent ones first): a row toggles the translation in the stack
+//! (`?more=`, the stacked store); its trailing arrow opens that
+//! translation's own reader route at the same position (`hrefFor`). Adding a translation that is not on the
 //! device starts its download; lanes read online meanwhile (the read
 //! store's fallback).
 
@@ -31,17 +32,20 @@ use crate::{
         translations::{RecentsStore, STACKED_MAX_EXTRAS, StackStore},
     },
     ui::{
-        button::{ButtonSize, ButtonVariant, button_with, icon_svg_button},
-        controls::switch_row_with,
+        button::{
+            ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant, button_with,
+            icon_button_with, icon_svg_button,
+        },
         dialog::dialog_sheet,
         field::text_field,
         icons::lucide,
-        layout::{divider, pressable_card},
+        layout::pressable_card,
         tokens,
     },
 };
 
 const ARROW_RIGHT: &str = lucide!(r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#);
+const ARROW_LEFT: &str = lucide!(r#"<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>"#);
 const ARROW_UP: &str = lucide!(r#"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#);
 const ARROW_DOWN: &str = lucide!(r#"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#);
 const CLOSE: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
@@ -496,9 +500,9 @@ impl Picker {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum RowKind {
-    /// A language pane or recent row: author line.
+    /// A language group or recent row: the translator under the name.
     Main,
     /// Search: the language under the name.
     Search,
@@ -506,70 +510,183 @@ enum RowKind {
     Variant,
 }
 
-/// The availability line (TRX-16): on the device, downloading, or online.
-fn offline_line(quran: QuranStore, id: &'static str) -> impl Fn() -> SharedString + 'static {
-    move || {
-        if quran.is_installed(id) {
-            return tr(keys::READER_TOOLTIP_OFFLINE_DOWNLOADED).into();
-        }
-        match quran.downloads().get(id) {
-            Some(DownloadStatus::Running(p)) if p.total > 0 => {
-                format!("{}%", p.loaded.saturating_mul(100) / p.total).into()
-            }
-            Some(DownloadStatus::Running(_)) => "…".into(),
-            // The desktops say only what differs from the usual (online)
-            // case, instead of the same line under every row.
-            _ if is_desktop() => SharedString::default(),
-            _ => tr(keys::READER_TOOLTIP_OFFLINE_NEEDS_INTERNET).into(),
+/// One line of the picker's list. Lines are data: the list's cells draw
+/// them, so every row is virtualized and recycled.
+#[derive(Clone, PartialEq)]
+enum Line {
+    /// A section's title; the Selected one carries the count and Clear.
+    Heading { label: SharedString, selected: bool },
+    /// A language's title: its flag, name, own name and how many texts.
+    Language {
+        flag: String,
+        language: String,
+        autonym: Option<&'static str>,
+        count: usize,
+    },
+    /// The Show switch atop the selected texts (phones).
+    Show,
+    /// A selected text with its move and remove buttons (phones).
+    Selected {
+        id: &'static str,
+        first: bool,
+        last: bool,
+    },
+    /// How the lanes show (phones), one size row per selected text.
+    Display(Vec<&'static str>),
+    /// A translation to toggle; `sources` is a multi-source author's
+    /// disclosure (its key, how many other sources), `open` when shown.
+    Row {
+        id: &'static str,
+        kind: RowKind,
+        sources: Option<(String, usize)>,
+        open: bool,
+    },
+    /// The search matched nothing.
+    Empty,
+}
+
+impl Line {
+    fn key(&self) -> String {
+        match self {
+            Line::Heading { label, .. } => format!("h:{label}"),
+            Line::Language { language, .. } => format!("l:{language}"),
+            Line::Show => "show".to_owned(),
+            Line::Selected { id, .. } => format!("s:{id}"),
+            Line::Display(_) => "display".to_owned(),
+            Line::Row { id, .. } => format!("r:{id}"),
+            Line::Empty => "empty".to_owned(),
         }
     }
 }
 
-fn indicator(picker: &Picker, id: &'static str) -> impl IntoElement {
-    let stack = picker.stack;
+/// The lines' identities, unique: a text can show twice (Recent and its
+/// language), so a repeat takes its occurrence number.
+fn line_keys(lines: &[Line]) -> Vec<String> {
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    lines
+        .iter()
+        .map(|l| {
+            let key = l.key();
+            let n = seen.entry(key.clone()).or_insert(0);
+            *n += 1;
+            if *n == 1 {
+                return key;
+            }
+            format!("{key}#{n}")
+        })
+        .collect()
+}
+
+/// The list's side inset: the sheet's own content edge.
+fn inset() -> f32 {
+    if is_desktop() {
+        return 12.0;
+    }
+    16.0
+}
+
+/// The selection mark's side: 16 on the desktops, 22 on touch.
+fn indicator_size() -> f32 {
+    if is_desktop() {
+        return 16.0;
+    }
+    22.0
+}
+
+/// The gap between a row's trailing buttons: on touch their press areas
+/// reach 4 points past each side, so 8 keeps neighbours from overlapping.
+fn trailing_gap() -> f32 {
+    if is_desktop() {
+        return 2.0;
+    }
+    8.0
+}
+
+/// The selection mark: a round check on phones (as a system multi-select
+/// list draws it), a small checkbox on the desktops. It fills and empties
+/// over a beat rather than snapping.
+fn indicator(stack: StackStore, id: &'static str) -> impl IntoElement {
     let on = move || stack.ids().iter().any(|i| i == id);
-    // The box fills and empties over a beat rather than snapping.
+    let desktop = is_desktop();
     crate::ui::motion::eased(view())
-        .size(px(if is_desktop() { 16.0 } else { 18.0 }))
+        .size(px(indicator_size()))
         .flex_shrink_0()
         .items_center()
         .justify_center()
-        .rounded(px(4.0))
-        .border(px(if is_desktop() { 1.0 } else { 2.0 }))
+        .when(desktop, |v| v.rounded(px(4.0)))
+        .when(!desktop, |v| v.rounded_full())
+        .border(px(if desktop { 1.0 } else { 1.5 }))
         .border_color(move || {
             if on() {
                 nsh_base::theme().primary
             } else {
-                nsh_base::theme().input
+                tokens::border_strong()
             }
         })
         .bg(move || {
             if on() {
                 nsh_base::theme().primary
             } else {
-                nsh_base::theme().background
+                tokens::tint_rest()
             }
         })
-        .child(when(on, || {
+        .child(when(on, move || {
             svg(nsh_core::element::ImageSrc::svg_markup(CHECK_MARK))
-                .size(px(12.0))
+                .size(px(if desktop { 12.0 } else { 14.0 }))
                 .text_color(move || nsh_base::theme().primary_foreground)
                 .into_element()
         }))
 }
 
-/// `check`: the checkbox's mark.
+/// `check`: the selection mark.
 const CHECK_MARK: &str = crate::ui::icons::lucide!(r#"<path d="M20 6 9 17l-5-5"/>"#);
 
-/// One translation row (`translationRow`).
-fn row(
+/// Where the text is: on the device, downloading, or (`size`) what adding
+/// it would download. Empty for an author's other source, whose line
+/// already gives its size.
+fn availability(
+    quran: QuranStore,
+    id: &'static str,
+    size: Option<String>,
+) -> impl Fn() -> Option<SharedString> + 'static {
+    move || {
+        if quran.is_installed(id) {
+            return Some(tr(keys::READER_TOOLTIP_OFFLINE_DOWNLOADED).into());
+        }
+        match quran.downloads().get(id) {
+            Some(DownloadStatus::Running(p)) if p.total > 0 => {
+                Some(format!("{}%", p.loaded.saturating_mul(100) / p.total).into())
+            }
+            Some(DownloadStatus::Running(_)) => Some("…".into()),
+            _ => size.clone().map(SharedString::from),
+        }
+    }
+}
+
+/// The quiet list-row feedback the picker's rows share: an ink tint
+/// under the pointer and while pressed, eased; rows never move.
+fn row_surface(row: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
+    crate::ui::motion::eased(row)
+        .border(px(0.0))
+        .bg(tokens::tint_rest)
+        .hover(|s| s.bg(tokens::hover_tint))
+        .active(|s| s.bg(tokens::press_tint))
+        .rounded(tokens::radius_md)
+}
+
+/// One translation row (`translationRow`): the mark, the name over its
+/// translator, source and availability; a multi-source author's
+/// disclosure and the go-to arrow trail it.
+fn translation_row(
     picker: &Picker,
     t: &'static TranslationEntry,
     kind: RowKind,
     sources: Option<(String, usize)>,
+    open: bool,
 ) -> AnyElement {
     let id: &'static str = t.id.as_str();
     let stack = picker.stack;
+    let desktop = is_desktop();
     let locked = move || !stack.ids().iter().any(|i| i == id) && stack.is_full();
     let label = t.translator.clone().unwrap_or_else(|| t.name.clone());
     let second: Option<String> = match kind {
@@ -580,76 +697,65 @@ fn row(
             .clone()
             .filter(|tr| tr.trim().to_lowercase() != t.name.trim().to_lowercase()),
     };
+    let meta = match second {
+        Some(s) => format!("{s} · {}", source_short(id)),
+        None => source_short(id).to_owned(),
+    };
+    let size = (kind != RowKind::Variant).then(|| format_size(t.size_bytes));
+    let state = availability(picker.quran, id, size);
+    let line = move || -> SharedString {
+        match state() {
+            Some(s) => format!("{meta} · {s}").into(),
+            None => meta.clone().into(),
+        }
+    };
     let toggle = {
         let picker = picker.clone();
         move || picker.toggle(id)
     };
-    let cover = super::rows::row_feedback(pressable_card(label, toggle))
+    let cover = row_surface(pressable_card(label, toggle))
         .disabled(locked)
         .flex_1()
         .min_w(px(0.0))
         .flex_row()
         .items_center()
         .gap_3()
-        .border(px(0.0))
-        .when(!is_desktop(), |c| {
-            c.bg(move || nsh_base::theme().background)
-        })
-        .px_3()
-        .when(is_desktop(), |c| {
-            c.py_1p5().min_h(px(40.0)).rounded(tokens::radius_sm)
-        })
-        .when(!is_desktop(), |c| c.py_2().min_h(px(44.0)))
+        .px_2()
+        .py(px(if desktop { 6.0 } else { 8.0 }))
+        .min_h(px(if desktop { 40.0 } else { 56.0 }))
         .disabled_style(|s| s.opacity(0.5))
-        .child(indicator(picker, id))
+        .child(indicator(stack, id))
         .child(
             view()
                 .flex_1()
                 .min_w(px(0.0))
-                .gap(px(if is_desktop() { 1.0 } else { 4.0 }))
+                .gap(px(2.0))
                 .child(
                     text(t.name.clone())
-                        .text_sm()
+                        .when(desktop, |t| t.text_sm())
+                        .when(!desktop, |t| t.text_base())
                         .font_weight(FontWeight::MEDIUM)
                         .number_of_lines(1)
                         .text_color(move || nsh_base::theme().foreground),
                 )
                 .child(
-                    text(format!(
-                        "{}{}",
-                        second.map(|s| format!("{s} · ")).unwrap_or_default(),
-                        source_short(id)
-                    ))
-                    .text_xs()
-                    .number_of_lines(1)
-                    .text_color(tokens::muted_text),
-                )
-                .child({
-                    let line = std::rc::Rc::new(offline_line(picker.quran, id));
-                    let shown = {
-                        let line = line.clone();
-                        move || !line().is_empty()
-                    };
-                    when(shown, move || {
-                        let line = line.clone();
-                        text(move || line())
-                            .text_xs()
-                            .tabular_nums()
-                            .text_color(tokens::muted_text)
-                            .into_element()
-                    })
-                }),
+                    text(line)
+                        .text_xs()
+                        .tabular_nums()
+                        .number_of_lines(1)
+                        .text_color(tokens::muted_text),
+                ),
         );
-    let sources_toggle = sources.map(|(key, count)| {
+    let disclosure = sources.map(|(key, others)| {
         let expanded = picker.expanded;
-        let open_key = key.clone();
-        let is_open = move || expanded.get().contains(&open_key);
-        let label = results_label(count);
-        let label =
-            move || SharedString::from(format!("{label} {}", if is_open() { "▾" } else { "▸" }));
-        // A quiet disclosure: secondary to the row's checkbox and name.
-        nsh_base::button()
-            .on_press(move || {
+        let label = format!("+{others} {}", disclosure_glyph(open));
+        button_with(
+            label,
+            ButtonVariant::Ghost,
+            ButtonSize::Small,
+            false,
+            Some(tr(keys::NATIVE_READER_OTHER_SOURCES)),
+            move || {
                 expanded.update(|e| {
                     if e.contains(&key) {
                         e.retain(|k| *k != key);
@@ -657,32 +763,24 @@ fn row(
                         e.push(key.clone());
                     }
                 });
-            })
-            .accessibility_label("Other sources")
-            .px_2()
-            .min_h(px(24.0))
-            .items_center()
-            .justify_center()
-            .rounded(tokens::radius_sm)
-            .transition_colors()
-            .duration(crate::ui::motion::FAST)
-            .hover(|s| s.bg(tokens::surface_hover))
-            .active(|s| s.bg(tokens::primary_soft))
-            .focus(crate::ui::button::focus_ring)
-            .child(
-                text(label)
-                    .text_xs()
-                    .tabular_nums()
-                    .text_color(tokens::muted_text),
-            )
+            },
+        )
     });
     // Commentary has no route of its own (TRX-01): no go-to arrow.
     let go_to = (!t.is_tafsir()).then(|| {
         let go = picker.go.clone();
         let open = picker.open;
-        icon_svg_button(
-            ARROW_RIGHT,
+        // Forward follows the reading direction.
+        let arrow = if crate::stores::locale::is_rtl() {
+            ARROW_LEFT
+        } else {
+            ARROW_RIGHT
+        };
+        icon_button_with(
+            arrow,
             tr(keys::READER_TRANSLATIONS_GO_TO),
+            IconButtonVariant::Ghost,
+            IconButtonSize::Small,
             move || {
                 open.set(false);
                 go(id.to_owned());
@@ -693,162 +791,248 @@ fn row(
         .w_full()
         .flex_row()
         .items_center()
-        .gap_1()
+        .gap(px(trailing_gap()))
+        .px(px(inset() - 8.0))
+        // An author's other sources sit under it, one step in: their mark
+        // lines up with the author's name.
+        .when(kind == RowKind::Variant, |v| {
+            v.ps(px(inset() + indicator_size() + 4.0))
+        })
         .child(cover)
-        .child(sources_toggle)
+        .child(disclosure)
         .child(go_to)
         .into_element()
 }
 
-/// Author rows, a multi-source author's other sources under it when open.
-fn author_rows(picker: &Picker, authors: Vec<Author>, kind: RowKind) -> Vec<AnyElement> {
-    let expanded = picker.expanded.get();
-    let mut out = Vec::new();
-    for a in authors {
-        let open = expanded.contains(&a.key);
-        let sources = (!a.rest.is_empty()).then(|| (a.key.clone(), a.rest.len() + 1));
-        out.push(row(picker, a.representative, kind, sources));
-        if open {
-            for v in a.rest {
-                out.push(row(picker, v, RowKind::Variant, None));
-            }
-        }
+/// The disclosure's arrow: down when open, else pointing along the
+/// reading direction.
+fn disclosure_glyph(open: bool) -> &'static str {
+    if open {
+        return "▾";
     }
-    out
+    if crate::stores::locale::is_rtl() {
+        return "◂";
+    }
+    "▸"
 }
 
-fn heading(label: impl IntoReactive<SharedString>) -> impl IntoElement {
-    text(label)
-        .text_xs()
-        .font_weight(FontWeight::MEDIUM)
-        .px_2()
-        .pt_3()
-        .pb_1()
-        .text_color(tokens::muted_text)
-}
-
-/// The selected texts: the Show switch, chips with up/down/remove, the
-/// count and Clear, then the lane display settings.
-fn stack_section(picker: &Picker, prefs: ReaderStore) -> AnyElement {
-    let stack = picker.stack;
-    let ids = stack.ids();
-    if ids.is_empty() {
-        return view().into_element();
-    }
-    let n = i64::try_from(ids.len()).unwrap_or(0);
-    let max = i64::try_from(STACKED_MAX_EXTRAS).unwrap_or(5);
-    let chips: Vec<AnyElement> = ids
-        .iter()
-        .filter_map(|id| catalogue::translation(id))
-        .map(|t| {
-            let id: &'static str = t.id.as_str();
-            view()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .pl_3()
-                .rounded(tokens::radius_md)
-                .border_1()
-                .border_color(move || nsh_base::theme().border)
-                .child(
-                    text(t.name.clone())
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .number_of_lines(1)
-                        .text_sm()
-                        .text_color(move || nsh_base::theme().foreground),
-                )
-                .child(icon_svg_button(
-                    ARROW_UP,
-                    tr(keys::READER_STACKED_MOVE_UP),
-                    move || stack.reorder(id, -1),
-                ))
-                .child(icon_svg_button(
-                    ARROW_DOWN,
-                    tr(keys::READER_STACKED_MOVE_DOWN),
-                    move || stack.reorder(id, 1),
-                ))
-                .child(icon_svg_button(
-                    CLOSE,
-                    tr(keys::READER_STACKED_REMOVE),
-                    move || stack.remove(id),
-                ))
-                .into_element()
-        })
-        .collect();
+/// A section's title in the list: small, muted, a header for screen
+/// readers. The Selected one trails the count and Clear.
+fn section_heading(label: SharedString, stack: Option<StackStore>) -> AnyElement {
+    let trailing = stack.map(|stack| {
+        let max = i64::try_from(STACKED_MAX_EXTRAS).unwrap_or(5);
+        view()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(
+                text(t_args(keys::READER_STACKED_COUNT, move || {
+                    let n = i64::try_from(stack.ids().len()).unwrap_or(0);
+                    vec![("n", n.into()), ("max", max.into())]
+                }))
+                .text_xs()
+                .tabular_nums()
+                .text_color(tokens::muted_text),
+            )
+            .child(button_with(
+                t(keys::READER_STACKED_CLEAR),
+                ButtonVariant::Ghost,
+                ButtonSize::Small,
+                false,
+                None,
+                move || stack.clear(),
+            ))
+    });
     view()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .px(px(inset()))
+        .pt(px(if is_desktop() { 16.0 } else { 20.0 }))
+        .pb_1()
+        .min_h(px(if is_desktop() { 28.0 } else { 44.0 }))
+        .child(
+            crate::ui::text::role(label, crate::ui::text::TextRole::Caption)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(tokens::muted_text)
+                .role(nsh_core::element::AccessibilityRole::Header)
+                .flex_1()
+                .min_w(px(0.0))
+                .number_of_lines(1),
+        )
+        .child(trailing)
+        .into_element()
+}
+
+/// A language's title: flag, name and its own name, the count trailing.
+fn language_heading(
+    flag: String,
+    language: String,
+    autonym: Option<&'static str>,
+    count: usize,
+) -> AnyElement {
+    view()
+        .w_full()
+        .flex_row()
+        .items_center()
         .gap_2()
-        .pb_2()
-        .child(switch_row_with(
-            t(keys::READER_STACKED_SHOW),
-            move || stack.enabled(),
-            move |on| stack.set_enabled(on),
-            tr(keys::READER_STACKED_SHOW),
-        ))
-        .child(view().gap_1().children(chips))
+        .px(px(inset()))
+        .pt_6()
+        .pb_1()
+        .role(nsh_core::element::AccessibilityRole::Header)
+        .child(text(flag).text_base())
+        .child(
+            text(language)
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .number_of_lines(1)
+                .flex_shrink_0()
+                .text_color(move || nsh_base::theme().foreground),
+        )
+        .child(autonym.map(|a| {
+            text(a)
+                .text_sm()
+                .number_of_lines(1)
+                .flex_shrink(1.0)
+                .min_w(px(0.0))
+                .text_color(tokens::muted_text)
+        }))
+        .child(view().flex_1())
+        .child(
+            text(results_label(count))
+                .text_xs()
+                .tabular_nums()
+                .text_color(tokens::muted_text),
+        )
+        .into_element()
+}
+
+/// A selected text: its name over language and source, then move up,
+/// move down and remove.
+fn selected_row(stack: StackStore, id: &'static str, first: bool, last: bool) -> AnyElement {
+    let Some(entry) = catalogue::translation(id) else {
+        return view().into_element();
+    };
+    let small = |glyph: &'static str, name: &'static str, run: Box<dyn Fn()>| {
+        icon_button_with(
+            glyph,
+            name,
+            IconButtonVariant::Ghost,
+            IconButtonSize::Small,
+            move || run(),
+        )
+    };
+    let desktop = is_desktop();
+    view()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .gap(px(trailing_gap()))
+        .px(px(inset()))
+        // The catalogue's row height and type, so both lists read alike.
+        .min_h(px(if desktop { 40.0 } else { 56.0 }))
         .child(
             view()
-                .flex_row()
-                .items_center()
-                .justify_between()
+                .flex_1()
+                .min_w(px(0.0))
+                .gap(px(2.0))
                 .child(
-                    text(t_args(keys::READER_STACKED_COUNT, move || {
-                        vec![("n", n.into()), ("max", max.into())]
-                    }))
-                    .text_xs()
-                    .tabular_nums()
-                    .text_color(tokens::muted_text),
+                    text(entry.name.clone())
+                        .when(desktop, |t| t.text_sm())
+                        .when(!desktop, |t| t.text_base())
+                        .font_weight(FontWeight::MEDIUM)
+                        .number_of_lines(1)
+                        .text_color(move || nsh_base::theme().foreground),
                 )
-                .child(button_with(
-                    t(keys::READER_STACKED_CLEAR),
-                    ButtonVariant::Ghost,
-                    ButtonSize::Small,
-                    false,
-                    None,
-                    move || stack.clear(),
-                )),
+                .child(
+                    text(format!("{} · {}", entry.language, source_short(id)))
+                        .text_xs()
+                        .number_of_lines(1)
+                        .text_color(tokens::muted_text),
+                ),
         )
-        .child(lane_settings(stack, prefs))
-        .child(divider())
+        .child(
+            small(
+                ARROW_UP,
+                tr(keys::READER_STACKED_MOVE_UP),
+                Box::new(move || stack.reorder(id, -1)),
+            )
+            .disabled(first),
+        )
+        .child(
+            small(
+                ARROW_DOWN,
+                tr(keys::READER_STACKED_MOVE_DOWN),
+                Box::new(move || stack.reorder(id, 1)),
+            )
+            .disabled(last),
+        )
+        .child(small(
+            CLOSE,
+            tr(keys::READER_STACKED_REMOVE),
+            Box::new(move || stack.remove(id)),
+        ))
         .into_element()
 }
 
-/// The Recent group (global MRU, one row per author, no tafsir).
-fn recent_section(picker: &Picker) -> AnyElement {
-    let mut seen: Vec<String> = Vec::new();
-    let mut rows = Vec::new();
-    for id in picker.recents.ids() {
-        if rows.len() >= RECENT_GROUP_MAX {
-            break;
-        }
-        let Some(t) = catalogue::translation(&id).filter(|t| !t.is_tafsir()) else {
-            continue;
-        };
-        let key = translation_author_key(t);
-        if seen.contains(&key) {
-            continue;
-        }
-        seen.push(key);
-        rows.push(row(picker, t, RowKind::Main, None));
-    }
-    if rows.is_empty() {
-        return view().into_element();
-    }
+/// "Show translations" with its switch: the stack paused keeps its texts.
+fn show_row(stack: StackStore) -> AnyElement {
     view()
-        .child(heading(t(keys::READER_TRANSLATIONS_RECENT)))
-        .children(rows)
-        .child(divider())
+        .w_full()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .px(px(inset()))
+        .min_h(px(if is_desktop() { 32.0 } else { 48.0 }))
+        .child(
+            text(t(keys::READER_STACKED_SHOW))
+                .flex_1()
+                .min_w(px(0.0))
+                .text_sm()
+                .text_color(move || nsh_base::theme().foreground),
+        )
+        .child(crate::ui::native::on_off(
+            tr(keys::READER_STACKED_SHOW),
+            move || {
+                if stack.enabled() {
+                    return tr(keys::READER_STACKED_ON).into();
+                }
+                tr(keys::READER_STACKED_OFF).into()
+            },
+            move || stack.enabled(),
+            || false,
+            move || stack.set_enabled(!untracked(|| stack.enabled())),
+        ))
         .into_element()
 }
 
-/// The modal's state for one open.
+/// The lane display settings, inset to the list's edge.
+/// Its title is a section heading like the list's others.
+fn display_block(stack: StackStore, prefs: ReaderStore) -> AnyElement {
+    view()
+        .w_full()
+        .child(section_heading(
+            tr(keys::READER_LANES_SETTINGS_TITLE).into(),
+            None,
+        ))
+        .child(
+            view()
+                .w_full()
+                .px(px(inset()))
+                .child(lane_settings(stack, prefs)),
+        )
+        .into_element()
+}
+
+/// The picker's state for one open.
 #[derive(Clone)]
 struct Body {
     picker: Picker,
     prefs: ReaderStore,
     query: Signal<String>,
-    rail_code: Signal<Option<String>>,
-    mobile_pane: Signal<bool>,
     priority: Rc<Vec<String>>,
 }
 
@@ -867,7 +1051,7 @@ impl Body {
             .collect()
     }
 
-    /// The rail: matching languages while searching, priority first.
+    /// The languages, the system's own first (`languagePriority`).
     fn languages(&self) -> Vec<LanguageGroup> {
         let mut groups = build_groups(&self.matches());
         let rank = |g: &LanguageGroup| {
@@ -884,314 +1068,358 @@ impl Body {
         groups
     }
 
-    fn is_suggested(&self, code: &str) -> bool {
-        self.priority.iter().any(|c| c == code)
-    }
-
-    /// The rail code on open: the first stacked text's language, else
-    /// the priority's first language the catalogue has.
-    fn default_code(&self) -> Option<String> {
-        let languages = self.languages();
-        let anchor = self
-            .picker
-            .stack
-            .ids()
-            .first()
-            .and_then(|id| catalogue::translation(id))
-            .map(|t| t.language_code.clone());
-        if anchor.is_some() {
-            return anchor;
-        }
-        for code in self.priority.iter() {
-            if languages.iter().any(|l| l.code == *code) {
-                return Some(code.clone());
+    /// Author rows, a multi-source author's other sources under it when
+    /// open.
+    fn push_authors(&self, out: &mut Vec<Line>, authors: Vec<Author>, kind: RowKind) {
+        let expanded = self.picker.expanded.get();
+        for a in authors {
+            let open = expanded.contains(&a.key);
+            let sources = (!a.rest.is_empty()).then(|| (a.key.clone(), a.rest.len()));
+            out.push(Line::Row {
+                id: a.representative.id.as_str(),
+                kind,
+                sources,
+                open,
+            });
+            if open {
+                for v in a.rest {
+                    out.push(Line::Row {
+                        id: v.id.as_str(),
+                        kind: RowKind::Variant,
+                        sources: None,
+                        open: false,
+                    });
+                }
             }
         }
-        languages.first().map(|l| l.code.clone())
     }
 
-    fn active_group(&self) -> Option<LanguageGroup> {
-        let languages = self.languages();
-        let code = self.rail_code.get();
-        languages
-            .iter()
-            .find(|l| Some(&l.code) == code.as_ref())
-            .or(languages.first())
-            .cloned()
+    /// Everything the list shows, in order. `inline_selection`: the
+    /// selected texts and their display settings lead the list (phones;
+    /// the desktops show them in their own column).
+    fn lines(&self, inline_selection: bool) -> Vec<Line> {
+        let mut out = Vec::new();
+        let picker = &self.picker;
+        let selected = picker.stack.ids();
+        if self.searching() {
+            let mut rows = self.matches();
+            rows.sort_by(|a, b| {
+                collate(&a.language, &b.language).then_with(|| collate(&a.name, &b.name))
+            });
+            out.push(Line::Heading {
+                label: results_label(rows.len()),
+                selected: false,
+            });
+            if rows.is_empty() {
+                out.push(Line::Empty);
+                return out;
+            }
+            let authors = authors_of(&rows, &selected, picker.recents);
+            self.push_authors(&mut out, authors, RowKind::Search);
+            return out;
+        }
+        if inline_selection && !selected.is_empty() {
+            out.push(Line::Heading {
+                label: tr(keys::READER_STACKED_SELECTED).into(),
+                selected: true,
+            });
+            out.push(Line::Show);
+            let known: Vec<&'static str> = selected
+                .iter()
+                .filter_map(|id| catalogue::translation(id))
+                .map(|t| t.id.as_str())
+                .collect();
+            let last = known.len().saturating_sub(1);
+            for (i, id) in known.iter().copied().enumerate() {
+                out.push(Line::Selected {
+                    id,
+                    first: i == 0,
+                    last: i == last,
+                });
+            }
+            out.push(Line::Display(known));
+        }
+        self.push_recent(&mut out);
+        for group in self.languages() {
+            let recents = picker.recents;
+            let mut entries: Vec<&'static TranslationEntry> = group
+                .entries
+                .iter()
+                .copied()
+                .filter(|t| !t.is_tafsir())
+                .collect();
+            entries.sort_by_key(|t| recency(recents, &t.id));
+            let commentary: Vec<&'static TranslationEntry> = catalogue::translations()
+                .iter()
+                .filter(|t| t.is_tafsir() && t.language == group.language)
+                .collect();
+            out.push(Line::Language {
+                flag: group.flag.clone(),
+                language: group.language.clone(),
+                autonym: group.autonym,
+                count: entries.len() + commentary.len(),
+            });
+            let authors = authors_of(&entries, &selected, recents);
+            self.push_authors(&mut out, authors, RowKind::Main);
+            if !commentary.is_empty() {
+                out.push(Line::Heading {
+                    label: tr(keys::READER_TRANSLATIONS_COMMENTARY).into(),
+                    selected: false,
+                });
+                for c in commentary {
+                    out.push(Line::Row {
+                        id: c.id.as_str(),
+                        kind: RowKind::Main,
+                        sources: None,
+                        open: false,
+                    });
+                }
+            }
+        }
+        out
     }
 
-    fn rail(&self) -> AnyElement {
+    /// The Recent group (global MRU, one row per author, no tafsir).
+    fn push_recent(&self, out: &mut Vec<Line>) {
+        let mut seen: Vec<String> = Vec::new();
+        let mut rows = Vec::new();
+        for id in self.picker.recents.ids() {
+            if rows.len() >= RECENT_GROUP_MAX {
+                break;
+            }
+            let Some(t) = catalogue::translation(&id).filter(|t| !t.is_tafsir()) else {
+                continue;
+            };
+            let key = translation_author_key(t);
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            rows.push(Line::Row {
+                id: t.id.as_str(),
+                kind: RowKind::Main,
+                sources: None,
+                open: false,
+            });
+        }
+        if rows.is_empty() {
+            return;
+        }
+        out.push(Line::Heading {
+            label: tr(keys::READER_TRANSLATIONS_RECENT).into(),
+            selected: false,
+        });
+        out.extend(rows);
+    }
+
+    fn line_view(&self, line: Line) -> AnyElement {
+        let picker = &self.picker;
+        match line {
+            Line::Heading { label, selected } => {
+                section_heading(label, selected.then_some(picker.stack))
+            }
+            Line::Language {
+                flag,
+                language,
+                autonym,
+                count,
+            } => language_heading(flag, language, autonym, count),
+            Line::Show => show_row(picker.stack),
+            Line::Selected { id, first, last } => selected_row(picker.stack, id, first, last),
+            Line::Display(_) => display_block(picker.stack, self.prefs),
+            Line::Row {
+                id,
+                kind,
+                sources,
+                open,
+            } => match catalogue::translation(id) {
+                Some(t) => translation_row(picker, t, kind, sources, open),
+                None => view().into_element(),
+            },
+            Line::Empty => text(t(keys::READER_TRANSLATIONS_NO_MATCHES))
+                .text_sm()
+                .px(px(inset()))
+                .py_4()
+                .text_color(tokens::muted_text)
+                .into_element(),
+        }
+    }
+
+    /// The catalogue as one virtualized list: a tap on its background or a
+    /// drag puts the keyboard away.
+    fn list(&self, inline_selection: bool) -> AnyElement {
         let body = self.clone();
-        scroll()
-            .flex_1()
-            .child(dynamic(move || {
-                let languages = body.languages();
-                let in_use: Vec<String> = body
-                    .picker
-                    .stack
-                    .ids()
-                    .iter()
-                    .filter_map(|id| catalogue::translation(id))
-                    .map(|t| t.language_code.clone())
-                    .collect();
-                let mut items = Vec::new();
-                if !is_desktop() && !body.searching() {
-                    items.push(untracked(|| stack_section(&body.picker, body.prefs)));
-                    items.push(untracked(|| recent_section(&body.picker)));
-                }
-                let mut previous_suggested = false;
-                for (i, l) in languages.into_iter().enumerate() {
-                    let suggested = body.is_suggested(&l.code);
-                    if i > 0 && previous_suggested && !suggested {
-                        items.push(divider().into_element());
-                    }
-                    previous_suggested = suggested;
-                    items.push(body.rail_row(l, &in_use));
-                }
-                view().gap_1().children(items).into_element()
-            }))
-            .into_element()
-    }
-
-    fn rail_row(&self, l: LanguageGroup, in_use: &[String]) -> AnyElement {
-        let rail_code = self.rail_code;
-        let mobile_pane = self.mobile_pane;
-        let code = l.code.clone();
-        let active_code = l.code.clone();
-        let active = move || rail_code.get().as_deref() == Some(active_code.as_str());
-        let dot = in_use.contains(&l.code);
-        let desktop = is_desktop();
-        super::rows::row_feedback(pressable_card(l.language.clone(), move || {
-            rail_code.set(Some(code.clone()));
-            mobile_pane.set(true);
-        }))
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .border(px(0.0))
-        .px_3()
-        .when(desktop, |c| {
-            c.py_1().min_h(px(30.0)).rounded(tokens::radius_sm)
-        })
-        .when(!desktop, |c| c.py_2().min_h(px(44.0)))
-        .selected(active)
-        .selected_style(|s| s.bg(tokens::primary_soft))
-        .child(text(l.flag.clone()).text_sm())
-        .child(
-            // Desktops: one line, the language's own name trailing quietly
-            // (a right-to-left autonym kept on the row, not dangling under
-            // it); phones: the two stacked.
-            view()
-                .flex_1()
-                .min_w(px(0.0))
-                .when(desktop, |v| v.flex_row().items_center().gap_2())
-                .child(
-                    text(l.language.clone())
-                        .text_sm()
-                        .number_of_lines(1)
-                        .when(desktop, |t| t.flex_shrink_0())
-                        .text_color(move || nsh_base::theme().foreground),
-                )
-                .child(l.autonym.map(|a| {
-                    text(a)
-                        .text_xs()
-                        .number_of_lines(1)
-                        .when(desktop, |t| t.flex_1().min_w(px(0.0)).text_right())
-                        .text_color(tokens::muted_text)
-                })),
+        let lines = computed(move || body.lines(inline_selection));
+        let body = self.clone();
+        virtual_list(
+            move || lines.with(Vec::len),
+            move |at| {
+                let line = computed(move || lines.with(|l| l.get(at.index()).cloned()));
+                let body = body.clone();
+                view().w_full().child(dynamic(move || {
+                    let current = line.get();
+                    let body = body.clone();
+                    untracked(move || {
+                        current.map_or_else(|| view().into_element(), |l| body.line_view(l))
+                    })
+                }))
+            },
         )
-        .child(dot.then(|| {
-            view()
-                .size(px(6.0))
-                .rounded_full()
-                .bg(move || nsh_base::theme().primary)
-        }))
+        .keys(move || lines.with(|l| line_keys(l)))
+        .label(tr(keys::READER_STACKED_TITLE))
+        // A translation row: the name over one line of detail.
+        .estimated_item_size(px(if is_desktop() { 40.0 } else { 56.0 }))
+        .content_padding_bottom(px(if is_desktop() { 12.0 } else { 24.0 }))
+        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+        .on_press(|| dismiss_keyboard())
+        .flex_1()
         .into_element()
     }
 
-    fn pane(&self) -> AnyElement {
-        let body = self.clone();
+    /// The desktops' selection column: the selected texts, the Show switch
+    /// and the lane display settings, beside the catalogue.
+    fn selection_column(&self) -> AnyElement {
+        let stack = self.picker.stack;
+        let prefs = self.prefs;
         scroll()
             .flex_1()
             .child(dynamic(move || {
-                let mut items: Vec<AnyElement> = Vec::new();
-                let picker = &body.picker;
-                if !is_desktop() {
-                    let mobile_pane = body.mobile_pane;
-                    let query = body.query;
-                    items.push(
-                        button_with(
-                            t(keys::READER_TRANSLATIONS_BACK),
-                            ButtonVariant::Ghost,
-                            ButtonSize::Small,
-                            false,
-                            None,
-                            move || {
-                                query.set(String::new());
-                                mobile_pane.set(false);
-                            },
-                        )
-                        .into_element(),
-                    );
-                }
-                let selected = picker.stack.ids();
-                if body.searching() {
-                    let mut rows = body.matches();
-                    rows.sort_by(|a, b| {
-                        collate(&a.language, &b.language).then_with(|| collate(&a.name, &b.name))
-                    });
-                    items.push(heading(results_label(rows.len())).into_element());
-                    if rows.is_empty() {
+                let ids = stack.ids();
+                untracked(move || {
+                    let mut items = vec![section_heading(
+                        tr(keys::READER_STACKED_SELECTED).into(),
+                        (!ids.is_empty()).then_some(stack),
+                    )];
+                    if ids.is_empty() {
                         items.push(
-                            text(t(keys::READER_TRANSLATIONS_NO_MATCHES))
+                            text(t(keys::READER_STACKED_NONE_SELECTED))
                                 .text_sm()
-                                .p_3()
+                                .px(px(inset()))
+                                .py_2()
                                 .text_color(tokens::muted_text)
                                 .into_element(),
                         );
+                        return view().children(items).into_element();
                     }
-                    let authors = authors_of(&rows, &selected, picker.recents);
-                    items.extend(untracked(|| author_rows(picker, authors, RowKind::Search)));
-                    return view().children(items).into_element();
-                }
-                if is_desktop() {
-                    items.push(untracked(|| stack_section(picker, body.prefs)));
-                    items.push(untracked(|| recent_section(picker)));
-                }
-                let Some(group) = body.active_group() else {
-                    return view().children(items).into_element();
-                };
-                let recents = picker.recents;
-                let mut entries: Vec<&'static TranslationEntry> = group
-                    .entries
-                    .iter()
-                    .copied()
-                    .filter(|t| !t.is_tafsir())
-                    .collect();
-                entries.sort_by_key(|t| recency(recents, &t.id));
-                let commentary: Vec<&'static TranslationEntry> = catalogue::translations()
-                    .iter()
-                    .filter(|t| t.is_tafsir() && t.language == group.language)
-                    .collect();
-                items.push(
-                    view()
-                        .px_2()
-                        .pt_2()
-                        .child(
-                            text(group.language.clone())
-                                .text_base()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(move || nsh_base::theme().foreground),
-                        )
-                        .child(
-                            text(results_label(entries.len() + commentary.len()))
-                                .text_xs()
-                                .text_color(tokens::muted_text),
-                        )
-                        .into_element(),
-                );
-                let authors = authors_of(&entries, &selected, recents);
-                items.extend(untracked(|| author_rows(picker, authors, RowKind::Main)));
-                if !commentary.is_empty() {
-                    items.push(heading(t(keys::READER_TRANSLATIONS_COMMENTARY)).into_element());
-                    for c in commentary {
-                        items.push(untracked(|| row(picker, c, RowKind::Main, None)));
+                    items.push(show_row(stack));
+                    let last = ids.len() - 1;
+                    for (i, id) in ids.iter().enumerate() {
+                        if let Some(t) = catalogue::translation(id) {
+                            items.push(selected_row(stack, t.id.as_str(), i == 0, i == last));
+                        }
                     }
-                }
-                view().children(items).into_element()
+                    items.push(display_block(stack, prefs));
+                    view().pb_4().children(items).into_element()
+                })
             }))
             .into_element()
     }
 }
 
-/// The modal's content for one open.
+/// The search field: the system's search field on Apple platforms, the
+/// app's field elsewhere; Return puts the keyboard away.
+fn search_field(query: Signal<String>) -> AnyElement {
+    let placeholder = tr(keys::READER_STACKED_SEARCH_PLACEHOLDER);
+    if crate::ui::native_kit::on_ios() || crate::ui::native_kit::on_macos() {
+        return crate::ui::native_kit::native_text_field(query, placeholder, true);
+    }
+    text_field(query, placeholder)
+        .return_key_type(ReturnKeyType::Search)
+        // Android's search key does not close the keyboard by itself.
+        .on_submit(|_: &str| dismiss_keyboard())
+        .w_full()
+        .into_element()
+}
+
+/// The picker's content for one open. Phones: a page sheet, the title
+/// and Done over the search field, then one list (the selection leads
+/// it). Desktops: a panel with title, search and Done on one bar, the
+/// selection in a column beside the catalogue.
 fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
     let body = Body {
         picker: picker.clone(),
         prefs,
         query: signal(String::new()),
-        rail_code: signal(None),
-        mobile_pane: signal(false),
         priority: Rc::new(detect_priority()),
     };
-    // Auto-select the rail language on open.
-    body.rail_code.set(untracked(|| body.default_code()));
     let open = picker.open;
-    let content = {
-        let body = body.clone();
-        dynamic(move || {
-            let pane_visible = body.mobile_pane.get() || body.searching();
-            untracked(|| {
-                if is_desktop() {
-                    // A source list of languages beside the chosen one's
-                    // translations, split by one hairline.
-                    return view()
-                        .flex_1()
-                        .flex_row()
-                        .child(
-                            view()
-                                .w(px(220.0))
-                                .border_e(px(1.0))
-                                .border_e_color(move || nsh_base::theme().border)
-                                .bg(tokens::background_subtle)
-                                .child(body.rail()),
-                        )
-                        .child(view().flex_1().child(body.pane()))
-                        .into_element();
-                }
-                if pane_visible {
-                    return body.pane();
-                }
-                body.rail()
-            })
-        })
-    };
     let desktop = is_desktop();
+    let title = text(t(keys::READER_STACKED_TITLE))
+        .when(desktop, |t| t.text_base())
+        .when(!desktop, |t| t.text_lg())
+        .font_weight(FontWeight::SEMIBOLD)
+        .number_of_lines(1)
+        .role(nsh_core::element::AccessibilityRole::Header)
+        .text_color(move || nsh_base::theme().foreground);
+    let done = button_with(
+        t(keys::READER_TRANSLATIONS_DONE),
+        ButtonVariant::Ghost,
+        ButtonSize::Medium,
+        false,
+        None,
+        move || open.set(false),
+    );
+    if desktop {
+        return view()
+            .flex_1()
+            .label(tr(keys::READER_STACKED_TITLE))
+            .child(
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap_3()
+                    .px_4()
+                    .py_3()
+                    .border_b_1()
+                    .border_color(move || nsh_base::theme().border)
+                    .child(title.flex_shrink_0())
+                    .child(view().flex_1())
+                    .child(view().w(px(280.0)).child(search_field(body.query)))
+                    .child(done),
+            )
+            .child(
+                view()
+                    .flex_1()
+                    .flex_row()
+                    .child(
+                        view()
+                            .w(px(300.0))
+                            .flex_shrink_0()
+                            .border_e(px(1.0))
+                            .border_e_color(move || nsh_base::theme().border)
+                            .bg(tokens::background_subtle)
+                            .child(body.selection_column()),
+                    )
+                    .child(view().flex_1().min_w(px(0.0)).child(body.list(false))),
+            )
+            .into_element();
+    }
     view()
         .flex_1()
-        .when(!desktop, |v| v.p_4().gap_3())
         .label(tr(keys::READER_STACKED_TITLE))
         .child(
-            // Desktops: a panel header, title and search on one bar over a
-            // hairline, the close button at the end.
+            // The sheet's top: a tap here outside the field also puts the
+            // keyboard away (the field takes its own presses first).
             view()
-                .flex_row()
-                .items_center()
+                .w_full()
+                .px_4()
+                .pt_3()
+                .pb_2()
                 .gap_3()
-                .when(desktop, |v| {
-                    v.px_4()
-                        .py_3()
-                        .border_b_1()
-                        .border_color(move || nsh_base::theme().border)
-                })
+                .on_press(|| dismiss_keyboard())
                 .child(
-                    text(t(keys::READER_STACKED_TITLE))
-                        .when(desktop, |t| t.text_base())
-                        .when(!desktop, |t| t.text_lg())
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .role(nsh_core::element::AccessibilityRole::Header)
-                        .text_color(move || nsh_base::theme().foreground),
-                )
-                .child(view().flex_1())
-                .child(desktop.then(|| {
                     view()
-                        .w(px(300.0))
-                        .child(crate::ui::native_kit::native_text_field(
-                            body.query,
-                            tr(keys::READER_STACKED_SEARCH_PLACEHOLDER),
-                            true,
-                        ))
-                }))
-                .child(icon_svg_button(
-                    CLOSE,
-                    tr(keys::READER_TRANSLATIONS_CLOSE),
-                    move || open.set(false),
-                )),
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_3()
+                        .min_h(px(44.0))
+                        .child(title.flex_1().min_w(px(0.0)))
+                        .child(done),
+                )
+                .child(search_field(body.query)),
         )
-        .child(
-            (!desktop).then(|| text_field(body.query, tr(keys::READER_STACKED_SEARCH_PLACEHOLDER))),
-        )
-        .child(content)
+        .child(body.list(true))
         .into_element()
 }
 
@@ -1222,9 +1450,9 @@ fn hidden_badge(hidden: impl Fn() -> usize + 'static) -> AnyElement {
             return view().into_element();
         }
         view()
-            .min_w(px(20.0))
-            .h(px(20.0))
-            .px(px(6.0))
+            .min_w(px(18.0))
+            .h(px(18.0))
+            .px_1()
             .items_center()
             .justify_center()
             .rounded_full()
@@ -1270,17 +1498,27 @@ fn label_trigger(open: Signal<bool>, hidden: impl Fn() -> usize + 'static) -> An
     .into_element()
 }
 
-/// The icon trigger, the count beside it.
+/// The icon's trailing corner, which side follows the layout direction.
+fn badge_corner(v: nsh_core::element::View) -> nsh_core::element::View {
+    if crate::stores::locale::is_rtl() {
+        return v.left(px(2.0));
+    }
+    v.right(px(2.0))
+}
+
+/// The icon trigger, the count over its corner.
 fn icon_trigger(open: Signal<bool>, hidden: impl Fn() -> usize + 'static) -> AnyElement {
     view()
-        .flex_row()
-        .items_center()
         .child(icon_svg_button(
             LANGUAGES,
             tr(keys::READER_TRANSLATIONS_OPEN),
             move || open.set(true),
         ))
-        .child(hidden_badge(hidden))
+        .child(
+            badge_corner(view().absolute().top(px(4.0)))
+                .pointer_events(nsh_core::PointerEvents::None)
+                .child(hidden_badge(hidden)),
+        )
         .into_element()
 }
 
@@ -1303,6 +1541,14 @@ pub fn translation_button(
     if cfg!(debug_assertions) && std::env::var_os("EQ_OPEN_TRANSLATIONS").is_some() {
         open.set(true);
     }
+    // The keyboard never outlives the picker.
+    let was_open = stored(false);
+    effect(move || {
+        let now = open.get();
+        if was_open.replace(now) && !now {
+            dismiss_keyboard();
+        }
+    });
     let route_id = link.target.translation.as_ref().map(TranslationRef::id);
     let hidden = move || {
         stack

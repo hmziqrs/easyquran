@@ -13,10 +13,13 @@ use nsh_core::{element::AnyElement, prelude::*};
 use super::{
     bookmarks_preview, cards::cards_section, continue_threads::continue_threads,
     goals::reading_goals, history::thread_history, insights::reading_insights,
-    notes::notes_preview,
+    notes::notes_preview, section_head,
 };
 use crate::{
-    features::{bookmarks::shelf, daily_ayah::daily_widget},
+    features::{
+        bookmarks::{DOWN_ICON, UP_ICON, shelf},
+        daily_ayah::daily_widget,
+    },
     stores::{
         home::{
             self as home_store, HomeData, ReadingChoice, choose_reading, reading_choice,
@@ -25,7 +28,10 @@ use crate::{
         locale::{t, tr},
     },
     ui::{
-        button::{ButtonSize, ButtonVariant, button_with},
+        button::{
+            ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant, button_with,
+            icon_button_with,
+        },
         layout::eyebrow,
     },
 };
@@ -121,29 +127,33 @@ pub(super) fn reading_choice_line() -> impl IntoElement {
 // --- editing ---------------------------------------------------------------------
 
 fn edit_controls(id: &'static str, index: usize, last: usize) -> AnyElement {
+    let arrow = |icon: &'static str, name: &'static str, disabled: bool, by: i64| {
+        icon_button_with(
+            icon,
+            name,
+            IconButtonVariant::Ghost,
+            IconButtonSize::Small,
+            move || {
+                home_store::move_widget(id, by);
+            },
+        )
+        .disabled(disabled)
+    };
     view()
         .flex_row()
         .items_center()
         .gap_1()
-        .child(button_with(
-            "↑",
-            ButtonVariant::Outline,
-            ButtonSize::Small,
+        .child(arrow(
+            UP_ICON,
+            tr(keys::READER_HOME_MOVE_UP),
             index == 0,
-            Some(tr(keys::READER_HOME_MOVE_UP)),
-            move || {
-                home_store::move_widget(id, -1);
-            },
+            -1,
         ))
-        .child(button_with(
-            "↓",
-            ButtonVariant::Outline,
-            ButtonSize::Small,
+        .child(arrow(
+            DOWN_ICON,
+            tr(keys::READER_HOME_MOVE_DOWN),
             index == last,
-            Some(tr(keys::READER_HOME_MOVE_DOWN)),
-            move || {
-                home_store::move_widget(id, 1);
-            },
+            1,
         ))
         .child(pill(t(keys::READER_HOME_HIDE), move || {
             home_store::toggle_widget(id)
@@ -153,9 +163,10 @@ fn edit_controls(id: &'static str, index: usize, last: usize) -> AnyElement {
 
 /// The hidden widgets, each a pill that shows it again (editing only).
 pub(super) fn hidden_widgets(data: Signal<HomeData>, editing: Signal<bool>) -> impl IntoElement {
+    // Nothing while not editing (an empty box would take a section gap).
     dynamic(move || {
         if !editing.get() {
-            return view().into_element();
+            return None;
         }
         let hidden: Vec<&'static str> = data.with(|d| {
             d.layout
@@ -164,25 +175,31 @@ pub(super) fn hidden_widgets(data: Signal<HomeData>, editing: Signal<bool>) -> i
                 .filter_map(|w| known(&w.id))
                 .collect()
         });
-        view()
-            .w_full()
-            .flex_col()
-            .gap_2()
-            .child(eyebrow(t(keys::READER_HOME_HIDDEN)))
-            .child(
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap_1p5()
-                    .children(hidden.into_iter().map(|id| {
-                        pill(
-                            SharedString::from(format!("{} +", tr(widget_title(id)))),
-                            move || home_store::toggle_widget(id),
-                        )
-                        .into_element()
-                    })),
-            )
-            .into_element()
+        // Nothing hidden: no "Hidden" heading over an empty row.
+        if hidden.is_empty() {
+            return None;
+        }
+        Some(
+            view()
+                .w_full()
+                .flex_col()
+                .gap_2()
+                .child(eyebrow(t(keys::READER_HOME_HIDDEN)))
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap_1p5()
+                        .children(hidden.into_iter().map(|id| {
+                            pill(
+                                SharedString::from(format!("{} +", tr(widget_title(id)))),
+                                move || home_store::toggle_widget(id),
+                            )
+                            .into_element()
+                        })),
+                )
+                .into_element(),
+        )
     })
 }
 
@@ -193,16 +210,7 @@ fn section(id: &'static str, controls: Option<AnyElement>, content: AnyElement) 
         .w_full()
         .flex_col()
         .gap_2()
-        .child(
-            view()
-                .w_full()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_3()
-                .child(eyebrow(t(widget_title(id))))
-                .child(controls),
-        )
+        .child(section_head(t(widget_title(id)), None, controls))
         .child(content)
         .into_element()
 }
@@ -220,13 +228,7 @@ fn widget(
             section(id, controls, thread_history(count).into_element())
         }
         "bookmarks" => bookmarks_preview(shelf(), controls).into_element(),
-        "notes" => view()
-            .w_full()
-            .flex_col()
-            .gap_1()
-            .child(controls.map(|c| view().flex_row().justify_end().child(c)))
-            .child(notes_preview(move || notes_view.set(true)))
-            .into_element(),
+        "notes" => notes_preview(move || notes_view.set(true), controls).into_element(),
         "most-read" => section(
             id,
             controls,

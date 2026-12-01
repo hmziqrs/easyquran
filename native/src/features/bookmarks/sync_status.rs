@@ -66,9 +66,11 @@ pub(crate) fn sync_indicator(shelf: Signal<Shelf>) -> impl IntoElement {
     };
     let rejected = move || shelf.with(|s| s.rejected);
     let capped = move || shelf.with(|s| s.capped);
+    // Trailing the heading on the desktops; on phones the line leads the
+    // page alone (the system bar holds the title), so it keeps to the start.
     view()
         .flex_col()
-        .items_end()
+        .when(is_desktop(), |v| v.items_end())
         .gap_1()
         .child(
             view()
@@ -135,8 +137,9 @@ fn notice_card() -> nsh_core::element::View {
         .items_center()
         .justify_between()
         .gap_3()
-        .p(px(14.0))
-        .rounded(tokens::radius_xl)
+        .px_4()
+        .py_3()
+        .rounded(tokens::radius_md)
         .border_1()
         .border_color(move || theme().border)
         .bg(tokens::surface)
@@ -176,32 +179,39 @@ pub fn sync_notices() -> impl IntoElement {
             });
         }
     });
-    view()
-        .w_full()
-        .flex_col()
-        .gap_2()
-        .child(when(expired, || {
-            notice_card()
-                .child(
-                    text(t(keys::AUTH_SESSION_EXPIRED_BANNER))
-                        .text_sm()
-                        .flex_1()
-                        .text_color(move || theme().foreground),
-                )
-                .child(button_with(
-                    t(keys::AUTH_SIGN_IN),
-                    ButtonVariant::Primary,
-                    ButtonSize::Small,
-                    false,
-                    None,
-                    || nav::push(Route::Login),
-                ))
-        }))
-        .child(when(show_note, || {
-            notice_card().child(
-                text(t(keys::AUTH_SIGN_OUT_UNSYNCED_NOTE))
-                    .text_sm()
-                    .text_color(tokens::foreground_secondary),
-            )
-        }))
+    // Nothing at all while there is no notice: an empty box would still
+    // take a section gap at the top of the page.
+    when(
+        move || expired() || show_note.get(),
+        move || {
+            view()
+                .w_full()
+                .flex_col()
+                .gap_2()
+                .child(when(expired, || {
+                    notice_card()
+                        .child(
+                            text(t(keys::AUTH_SESSION_EXPIRED_BANNER))
+                                .text_sm()
+                                .flex_1()
+                                .text_color(move || theme().foreground),
+                        )
+                        .child(button_with(
+                            t(keys::AUTH_SIGN_IN),
+                            ButtonVariant::Primary,
+                            ButtonSize::Small,
+                            false,
+                            None,
+                            || nav::push(Route::Login),
+                        ))
+                }))
+                .child(when(show_note, || {
+                    notice_card().child(
+                        text(t(keys::AUTH_SIGN_OUT_UNSYNCED_NOTE))
+                            .text_sm()
+                            .text_color(tokens::foreground_secondary),
+                    )
+                }))
+        },
+    )
 }

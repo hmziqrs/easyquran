@@ -12,7 +12,7 @@ use eq_core::{
     quran::{meta::meta, types::ArabicSource},
 };
 use nsh_base::theme;
-use nsh_core::prelude::*;
+use nsh_core::{element::AnyElement, prelude::*};
 
 use crate::{
     app::quran_store,
@@ -25,8 +25,8 @@ use crate::{
     ui::{
         arabic::{ArabicStyle, QuranScript, plain_ayah},
         button::{ButtonSize, ButtonVariant, button_with},
-        layout::{page_body, page_insets},
-        text::{body, muted, page_heading},
+        layout::{page_body, page_insets, skeleton_of},
+        text::{body, muted, page_intro},
         tokens,
     },
 };
@@ -98,7 +98,7 @@ fn arabic(verse: String, size: f32) -> impl IntoElement {
 pub(crate) fn daily_widget() -> impl IntoElement {
     let state = daily();
     dynamic(move || match state.get() {
-        Daily::Loading => muted("…").into_element(),
+        Daily::Loading => skeleton_of(120.0).into_element(),
         Daily::Unavailable => muted(t(keys::READER_WIDGET_DAILY_AYAH_UNAVAILABLE)).into_element(),
         Daily::Ready {
             surah,
@@ -108,9 +108,8 @@ pub(crate) fn daily_widget() -> impl IntoElement {
         } => view()
             .w_full()
             .flex_col()
-            .gap_2()
-            .px_4()
-            .py_4()
+            .gap_3()
+            .p_4()
             .rounded(tokens::radius_md)
             .border_1()
             .border_color(move || theme().border)
@@ -135,7 +134,7 @@ pub(crate) fn daily_widget() -> impl IntoElement {
                     ),
             )
             .child(arabic(verse, 19.0))
-            .child(view().flex_row().child(button_with(
+            .child(view().flex_row().pt_1().child(button_with(
                 t(keys::READER_WIDGET_DAILY_AYAH_OPEN),
                 ButtonVariant::Outline,
                 ButtonSize::Small,
@@ -156,77 +155,80 @@ pub fn page() -> impl IntoElement {
                     .w_full()
                     .max_w(px(680.0))
                     .flex_col()
-                    .gap_8()
-                    .child(
-                        view()
-                            .flex_col()
-                            .gap_3()
-                            .child(page_heading(t(keys::DAILY_AYAH_HEADING)))
-                            .child(body(t(keys::DAILY_AYAH_INTRO))),
-                    )
+                    .gap_6()
+                    .child(page_intro(
+                        t(keys::DAILY_AYAH_HEADING),
+                        t(keys::DAILY_AYAH_INTRO),
+                    ))
                     .child(dynamic(move || match state.get() {
-                        Daily::Loading => muted("…").into_element(),
+                        Daily::Loading => skeleton_of(180.0).into_element(),
                         Daily::Unavailable => body(t(keys::DAILY_AYAH_UNAVAILABLE)).into_element(),
                         Daily::Ready {
                             date,
                             surah,
                             ayah,
                             text: verse,
-                        } => {
-                            let name = meta()
-                                .surah(surah)
-                                .map_or_else(|| surah_name(i64::from(surah)), |s| s.name.clone());
-                            view()
-                                .w_full()
-                                .flex_col()
-                                .gap_8()
-                                .bind_motion(&motion().entering(MotionPreset::FadeIn))
-                                .child(
-                                    view()
-                                        .w_full()
-                                        .flex_col()
-                                        .gap_5()
-                                        .p_6()
-                                        .rounded(tokens::radius_md)
-                                        .border_1()
-                                        .border_color(move || theme().border)
-                                        .bg(tokens::background_subtle)
-                                        .child(arabic(verse, 28.0))
-                                        .child(
-                                            view()
-                                                .w_full()
-                                                .flex_row()
-                                                .flex_wrap()
-                                                .items_center()
-                                                .justify_between()
-                                                .gap_3()
-                                                .child(
-                                                    text(format!("{name} {surah}:{ayah}"))
-                                                        .text_sm()
-                                                        .font_weight(FontWeight::MEDIUM),
-                                                )
-                                                .child(
-                                                    text(t_args(
-                                                        keys::DAILY_AYAH_DATE,
-                                                        move || vec![("date", date.clone().into())],
-                                                    ))
-                                                    .text_sm()
-                                                    .text_color(tokens::muted_text),
-                                                ),
-                                        ),
-                                )
-                                .child(view().flex_row().child(button_with(
-                                    t(keys::DAILY_AYAH_OPEN),
-                                    ButtonVariant::Ghost,
-                                    ButtonSize::Small,
-                                    false,
-                                    None,
-                                    move || open_in_reader(surah, ayah),
-                                )))
-                                .into_element()
-                        }
+                        } => verse_card(date, surah, ayah, verse),
                     })),
             )
             .text_color(move || theme().foreground),
     )
+}
+
+/// The day's verse: the Arabic, then one footer line with the reference
+/// over the date at the start and the way into the reader at the end.
+fn verse_card(date: String, surah: u16, ayah: u16, verse: String) -> AnyElement {
+    let name = meta()
+        .surah(surah)
+        .map_or_else(|| surah_name(i64::from(surah)), |s| s.name.clone());
+    view()
+        .w_full()
+        .flex_col()
+        .gap_6()
+        .p_5()
+        .rounded(tokens::radius_md)
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(tokens::background_subtle)
+        .bind_motion(&motion().entering(MotionPreset::FadeIn))
+        .child(arabic(verse, 28.0))
+        .child(
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .pt_4()
+                .border_t_1()
+                .border_color(move || theme().border)
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex_col()
+                        .gap_0p5()
+                        .child(
+                            text(format!("{name} {surah}:{ayah}"))
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .number_of_lines(1),
+                        )
+                        .child(
+                            text(t_args(keys::DAILY_AYAH_DATE, move || {
+                                vec![("date", date.clone().into())]
+                            }))
+                            .text_xs()
+                            .text_color(tokens::muted_text),
+                        ),
+                )
+                .child(button_with(
+                    t(keys::DAILY_AYAH_OPEN),
+                    ButtonVariant::Secondary,
+                    ButtonSize::Small,
+                    false,
+                    None,
+                    move || open_in_reader(surah, ayah),
+                )),
+        )
+        .into_element()
 }

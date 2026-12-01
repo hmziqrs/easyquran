@@ -26,10 +26,13 @@ use nsh_core::{
     share::ShareRequest,
 };
 
-use super::section_frame;
+use super::{
+    kit::{group, pressable_row},
+    section_frame,
+};
 use crate::{
     app::sync_store,
-    features::downloads::rows::{caption, list_card, row_frame, row_label},
+    features::downloads::rows::{caption, row_frame, row_label},
     services::files,
     shell::routes::SettingsSection,
     stores::{
@@ -40,6 +43,7 @@ use crate::{
     },
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
+        text::{TextRole, role},
         toast::notify,
     },
 };
@@ -224,30 +228,40 @@ fn import() {
     });
 }
 
-fn action_row(label: i18n::Key, note: i18n::Key, on_press: impl Fn() + 'static) -> AnyElement {
-    row_frame()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_4()
-        .child(
-            view()
-                .flex_1()
-                .min_w_0()
+/// One command with what it does. Phones: the whole row takes the tap,
+/// the command in the accent over its note. Desktops: the note leading,
+/// the push button trailing (the button names the command once).
+fn command_row(label: i18n::Key, note: i18n::Key, on_press: impl Fn() + 'static) -> AnyElement {
+    if !is_desktop() {
+        return pressable_row(
+            t(label),
+            || false,
+            on_press,
+            row_frame()
                 .flex_col()
                 .gap_0p5()
-                .child(row_label(t(label)))
+                .child(row_label(t(label)).text_color(move || nsh_base::theme().primary))
                 .child(caption(t(note))),
+        );
+    }
+    row_frame()
+        .flex_row()
+        .items_center()
+        .gap_4()
+        .child(
+            role(t(note), TextRole::Caption)
+                .flex_1()
+                .min_w_0()
+                .text_color(crate::ui::tokens::foreground_secondary),
         )
-        .child(button_with(
+        .child(view().flex_shrink_0().child(button_with(
             t(label),
             ButtonVariant::Outline,
-            ButtonSize::Medium,
+            ButtonSize::Small,
             false,
             None,
             on_press,
-        ))
+        )))
         .into_element()
 }
 
@@ -255,17 +269,21 @@ pub fn section() -> AnyElement {
     section_frame(
         SettingsSection::Data,
         keys::SETTINGS_DATA_INTRO,
-        list_card(vec![
-            action_row(
-                keys::SETTINGS_DATA_EXPORT,
-                keys::SETTINGS_DATA_EXPORT_NOTE,
-                export,
-            ),
-            action_row(
-                keys::SETTINGS_DATA_IMPORT,
-                keys::SETTINGS_DATA_IMPORT_NOTE,
-                import,
-            ),
-        ]),
+        group(
+            None,
+            vec![
+                command_row(
+                    keys::SETTINGS_DATA_EXPORT,
+                    keys::SETTINGS_DATA_EXPORT_NOTE,
+                    export,
+                ),
+                command_row(
+                    keys::SETTINGS_DATA_IMPORT,
+                    keys::SETTINGS_DATA_IMPORT_NOTE,
+                    import,
+                ),
+            ],
+            None,
+        ),
     )
 }

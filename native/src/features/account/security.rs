@@ -23,6 +23,7 @@ use crate::{
         },
         oauth,
     },
+    features::downloads::rows::caption,
     shell::routes::Route,
     stores::locale::{t, t_args, tr},
     ui::{
@@ -31,7 +32,6 @@ use crate::{
         field::{field, password_field, text_field},
         layout::card,
         text::{code, label, muted},
-        tokens,
     },
 };
 
@@ -82,7 +82,7 @@ fn lit(key: Key) -> impl Fn() -> SharedString + Copy + 'static {
 }
 
 fn sub_heading(key: Key) -> impl IntoElement {
-    text(t(key)).text_base().font_weight(FontWeight::MEDIUM)
+    super::section_sub_heading(t(key))
 }
 
 fn heading_block(title: Key, body: Key) -> impl IntoElement {
@@ -326,7 +326,6 @@ fn verify_panel(s: TwoFactor, data: TwoFaSetup) -> AnyElement {
             ))
     });
     card()
-        .p_5()
         .gap_4()
         .child(heading_block(copy::VERIFY_HEADING, copy::VERIFY_BODY))
         .child(
@@ -369,10 +368,8 @@ fn verify_panel(s: TwoFactor, data: TwoFaSetup) -> AnyElement {
 
 fn enabled_panel(s: TwoFactor) -> AnyElement {
     let code_value = s.disable_code;
-    view()
-        .w_full()
-        .flex_col()
-        .gap_3()
+    card()
+        .gap_4()
         .child(heading_block(copy::ON_HEADING, copy::ON_BODY))
         .child(auth_field(
             s.disable,
@@ -387,11 +384,7 @@ fn enabled_panel(s: TwoFactor) -> AnyElement {
                 .on_submit(move |_: &str| s.turn_off()),
             move || backup_rule(&code_value.get()),
         ))
-        .child(
-            text(t(copy::DISABLE_HINT))
-                .text_xs()
-                .text_color(tokens::muted_text),
-        )
+        .child(caption(t(copy::DISABLE_HINT)))
         .child(error_line(s.error))
         .child(start(button_with(
             busy_label(
@@ -409,10 +402,8 @@ fn enabled_panel(s: TwoFactor) -> AnyElement {
 }
 
 fn notice_panel(s: TwoFactor, title: Key, body: Key) -> AnyElement {
-    view()
-        .w_full()
-        .flex_col()
-        .gap_3()
+    card()
+        .gap_4()
         .child(heading_block(title, body))
         .child(error_line(s.error))
         .child(setup_button(s))
@@ -458,7 +449,7 @@ pub(super) fn two_factor() -> AnyElement {
         )
     });
     dynamic(move || match current.get() {
-        Panel::Unverified => muted(t(VERIFY_EMAIL_NEXT)).into_element(),
+        Panel::Unverified => card().child(muted(t(VERIFY_EMAIL_NEXT))).into_element(),
         Panel::Verify => match s.setup.get_untracked() {
             Some(data) => verify_panel(s, data),
             None => view().into_element(),
@@ -649,28 +640,23 @@ fn provider_block(f: FreshAuth) -> AnyElement {
             .gap_2()
             .child(
                 view()
-                    .flex_row()
-                    .flex_wrap()
+                    .when(is_desktop(), |v| v.flex_row().flex_wrap())
+                    .when(!is_desktop(), |v| v.flex_col())
                     .gap_2()
                     .children(providers.into_iter().map(|p| {
-                        button_with(
+                        start(button_with(
                             t_args(keys::AUTH_FRESH_CONFIRM_WITH, move || {
                                 vec![("provider", oauth::label(p).into())]
                             }),
                             ButtonVariant::Secondary,
-                            ButtonSize::Small,
+                            ButtonSize::Medium,
                             move || f.pending.get(),
                             None,
                             move || f.provider_sign_in(p),
-                        )
-                        .into_element()
+                        ))
                     })),
             )
-            .child(
-                text(t(copy::PROVIDER_HINT))
-                    .text_xs()
-                    .text_color(tokens::muted_text),
-            )
+            .child(caption(t(copy::PROVIDER_HINT)))
             .into_element()
     })
     .into_element()
@@ -706,17 +692,8 @@ pub(super) fn fresh_auth() -> AnyElement {
     let ready = move || f.status.with(|s| s.is_some_and(|s| s.ready));
     let has_password = move || f.status.with(|s| s.is_some_and(|s| s.has_password));
     card()
-        .p_5()
         .gap_4()
-        .child(
-            view()
-                .flex_col()
-                .gap_1()
-                .child(crate::features::downloads::rows::heading(t(
-                    copy::FRESH_HEADING,
-                )))
-                .child(muted(t(copy::FRESH_BODY))),
-        )
+        .child(heading_block(copy::FRESH_HEADING, copy::FRESH_BODY))
         .child(when(ready, || {
             notice_line(signal(Some(Msg::Key(copy::FRESH_READY)))).into_element()
         }))

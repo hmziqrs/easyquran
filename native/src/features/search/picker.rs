@@ -22,6 +22,7 @@ use crate::{
     },
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
+        chip::filter_chip,
         field::text_field,
         layout::pressable_card,
         motion,
@@ -110,19 +111,23 @@ fn row(entry: &TranslationEntry, selected: bool) -> AnyElement {
     .child(
         view()
             .flex_1()
+            .min_w(px(0.0))
             .flex_col()
             .gap_0p5()
             .child(
-                text(name)
+                text(name.clone())
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(move || theme().foreground),
             )
-            .child(
-                text(format!("{} · {}", entry.name, entry.id))
+            // The catalogue name under the translator's (never the
+            // technical id); nothing when the two are the same.
+            .child((entry.name != name).then(|| {
+                text(entry.name.clone())
                     .text_xs()
-                    .text_color(tokens::muted_text),
-            )
+                    .number_of_lines(1)
+                    .text_color(tokens::muted_text)
+            }))
             .child(rtl.then(|| muted(t(keys::SEARCH_RTL_DISABLED)))),
     )
     .child({
@@ -244,5 +249,70 @@ pub(super) fn end_line() -> AnyElement {
             )
             .self_start(),
         )
+        .into_element()
+}
+
+/// The offer an English query gets when no translation is there to
+/// search: what it is for, the English translations as one-tap chips (the
+/// one the app ships first), and the full picker. `picked` is the
+/// selection; `downloading` while a picked one is on its way.
+pub(super) fn offer(picked: &[String], downloading: bool, picker_open: Signal<bool>) -> AnyElement {
+    let chips = super::offer_candidates().into_iter().filter_map(|id| {
+        let entry = catalogue::translation(id)?;
+        let on = picked.iter().any(|p| p == id);
+        Some(
+            filter_chip(
+                SharedString::from(display_name(entry)),
+                tr(keys::NATIVE_SEARCH_OFFER_TITLE),
+                move || on,
+                move || super::pick_offered(id),
+            )
+            .accessibility_label(SharedString::from(display_name(entry)))
+            .into_element(),
+        )
+    });
+    let more = filter_chip(
+        t(keys::NATIVE_SEARCH_OFFER_MORE),
+        tr(keys::NATIVE_SEARCH_OFFER_MORE),
+        || false,
+        move || picker_open.set(true),
+    );
+    let enter = motion::entering();
+    view()
+        .w_full()
+        .bind_motion(&enter)
+        .flex_col()
+        .gap_3()
+        .p_4()
+        .rounded(tokens::radius_md)
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(tokens::surface)
+        .child(
+            view()
+                .flex_col()
+                .gap_1()
+                .child(
+                    text(t(keys::NATIVE_SEARCH_OFFER_TITLE))
+                        .text_sm()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || theme().foreground),
+                )
+                .child(
+                    text(t(keys::NATIVE_SEARCH_OFFER_BODY))
+                        .text_xs()
+                        .text_color(tokens::muted_text),
+                ),
+        )
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .children(chips)
+                .child(more),
+        )
+        .child(downloading.then(|| muted(t(keys::SEARCH_DOWNLOADING))))
         .into_element()
 }

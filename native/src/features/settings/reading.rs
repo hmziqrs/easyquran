@@ -13,9 +13,13 @@ use eq_core::{
 };
 use nsh_core::{element::AnyElement, prelude::*};
 
-use super::{pill, section_frame};
+use super::{
+    groups,
+    kit::{self, control_row, group, group_header, group_note},
+    pill, section_frame,
+};
 use crate::{
-    features::downloads::rows::{caption, list_card, row_frame, row_label},
+    features::downloads::rows::{caption, row_frame, row_label},
     shell::routes::SettingsSection,
     stores::{
         appearance::AppearanceStore,
@@ -27,9 +31,7 @@ use crate::{
     },
     ui::{
         arabic::ArabicFont,
-        button::{ButtonSize, ButtonVariant, button_with},
-        text::{TextRole, role},
-        tokens,
+        popups::{Action, action_menu},
     },
 };
 
@@ -75,7 +77,9 @@ fn inline_rows() -> bool {
 }
 
 fn choices(title: Key, items: Vec<AnyElement>, note: Option<AnyElement>) -> AnyElement {
-    if mac_rows() {
+    // A Mac row and a phone's two-value segmented control: label leading,
+    // the control trailing.
+    if inline_rows() {
         return row_frame()
             .flex_row()
             .items_center()
@@ -85,6 +89,7 @@ fn choices(title: Key, items: Vec<AnyElement>, note: Option<AnyElement>) -> AnyE
                 view()
                     .flex_1()
                     .min_w_0()
+                    .flex_col()
                     .gap_0p5()
                     .child(row_label(t(title)))
                     .children(note),
@@ -108,51 +113,31 @@ fn choices(title: Key, items: Vec<AnyElement>, note: Option<AnyElement>) -> AnyE
 
 fn stepper(
     title: Key,
+    (shrink_name, grow_name): (Key, Key),
     value: impl Fn() -> f32 + Copy + 'static,
     can_shrink: impl Fn() -> bool + 'static,
     can_grow: impl Fn() -> bool + 'static,
     shrink: impl Fn() + 'static,
     grow: impl Fn() + 'static,
 ) -> AnyElement {
-    let inline = inline_rows();
+    let control = kit::stepper(
+        kit::StepperNames {
+            name: tr(title),
+            shrink: tr(shrink_name),
+            grow: tr(grow_name),
+        },
+        move || SharedString::from(format!("{}px", value())),
+        can_shrink,
+        can_grow,
+        shrink,
+        grow,
+    );
+    if inline_rows() {
+        return control_row(t(title), None, control);
+    }
     row_frame()
-        .when(inline, |r| {
-            r.flex_row().items_center().justify_between().gap_4()
-        })
         .child(row_label(t(title)))
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2p5()
-                .label(tr(title))
-                .child(button_with(
-                    "−",
-                    ButtonVariant::Outline,
-                    ButtonSize::Small,
-                    move || !can_shrink(),
-                    Some(tr(title)),
-                    shrink,
-                ))
-                .child(
-                    role(
-                        move || SharedString::from(format!("{}px", value())),
-                        TextRole::Caption,
-                    )
-                    .tabular_nums()
-                    .min_w(px(48.0))
-                    .text_center()
-                    .text_color(tokens::foreground_secondary),
-                )
-                .child(button_with(
-                    "+",
-                    ButtonVariant::Outline,
-                    ButtonSize::Small,
-                    move || !can_grow(),
-                    Some(tr(title)),
-                    grow,
-                )),
-        )
+        .child(view().flex_row().child(control))
         .into_element()
 }
 
@@ -166,41 +151,172 @@ fn resume_row() -> AnyElement {
         };
         SharedString::from(tr(key))
     };
-    row_frame()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_4()
-        .child(
-            view()
-                .flex_1()
-                .min_w_0()
-                .flex_col()
-                .gap_0p5()
-                .child(row_label(t(keys::SETTINGS_READING_RESUME)))
-                .child(caption(t(keys::SETTINGS_READING_RESUME_NOTE))),
+    let control = if inline_rows() {
+        crate::ui::native::switch_control(
+            tr(keys::SETTINGS_READING_RESUME),
+            move || prefs.instant_resume(),
+            move |on| prefs.set_instant_resume(on),
         )
-        .child(if inline_rows() {
-            crate::ui::native::switch_control(
-                tr(keys::SETTINGS_READING_RESUME),
-                move || prefs.instant_resume(),
-                move |on| prefs.set_instant_resume(on),
-            )
-        } else {
-            pill(
-                label,
-                tr(keys::SETTINGS_READING_RESUME),
-                move || prefs.instant_resume(),
-                move || prefs.set_instant_resume(!prefs.instant_resume()),
-            )
-        })
-        .into_element()
+    } else {
+        pill(
+            label,
+            tr(keys::SETTINGS_READING_RESUME),
+            move || prefs.instant_resume(),
+            move || prefs.set_instant_resume(!prefs.instant_resume()),
+        )
+    };
+    control_row(
+        t(keys::SETTINGS_READING_RESUME),
+        Some(caption(t(keys::SETTINGS_READING_RESUME_NOTE))),
+        control,
+    )
+}
+
+/// Phones: a longer list (scripts, fonts) as one row whose trailing
+/// button names the current choice and opens the system's menu of them
+/// (UIMenu on iOS, the list dialog on Android).
+fn menu_row(
+    title: Key,
+    current: impl Fn() -> SharedString + 'static,
+    actions: impl Fn() -> Vec<Action> + 'static,
+) -> AnyElement {
+    control_row(t(title), None, action_menu(current, actions))
+}
+
+fn script_menu(reader: ReaderStore, env: eq_core::quran::read::DataEnvironment) -> AnyElement {
+    menu_row(
+        keys::SETTINGS_READING_SCRIPT,
+        move || SharedString::from(tr(script_key(reader.script()))),
+        move || {
+            ArabicSource::ALL
+                .into_iter()
+                .filter(|s| is_script_enabled(*s, env))
+                .map(|s| {
+                    Action::new(tr(script_key(s)), move || reader.set_script(s))
+                        .checked(reader.script() == s)
+                })
+                .collect()
+        },
+    )
+}
+
+fn font_menu(reader: ReaderStore) -> AnyElement {
+    menu_row(
+        keys::SETTINGS_READING_ARABIC_FONT,
+        move || SharedString::from(tr(font_key(reader.arabic_font()))),
+        move || {
+            ArabicFont::ALL
+                .into_iter()
+                .map(|f| {
+                    Action::new(tr(font_key(f)), move || reader.set_arabic_font(f))
+                        .checked(reader.arabic_font() == f)
+                })
+                .collect()
+        },
+    )
 }
 
 pub fn section() -> AnyElement {
     let reader = ReaderStore::get();
     let env = data_environment();
+    let disabled_note = ArabicSource::ALL
+        .into_iter()
+        .any(|s| !is_script_enabled(s, env))
+        .then(|| group_note(t(keys::SETTINGS_READING_SCRIPT_DISABLED_NOTE)));
+    let phone = !is_desktop();
+    let (modes, scripts, fonts, families) = controls_for_platform(reader, env);
+    let arabic_size = stepper(
+        keys::READER_ARABIC_TEXT_SIZE,
+        (
+            keys::READER_SMALLER_ARABIC_TEXT,
+            keys::READER_LARGER_ARABIC_TEXT,
+        ),
+        move || reader.font_size(),
+        move || reader.can_shrink(),
+        move || reader.can_grow(),
+        move || reader.smaller(),
+        move || reader.bigger(),
+    );
+    let translation_size = stepper(
+        keys::SETTINGS_READING_TRANSLATION_SIZE,
+        (
+            keys::NATIVE_READER_SMALLER_TRANSLATION,
+            keys::NATIVE_READER_LARGER_TRANSLATION,
+        ),
+        move || reader.translation_size(),
+        move || reader.translation_size() > TRANSLATION_FONT_MIN,
+        move || reader.translation_size() < TRANSLATION_FONT_MAX,
+        move || reader.shrink_translation(),
+        move || reader.grow_translation(),
+    );
+    let (script_row, font_row) = if phone {
+        (script_menu(reader, env), font_menu(reader))
+    } else {
+        (
+            choices(keys::SETTINGS_READING_SCRIPT, scripts, None),
+            choices(keys::SETTINGS_READING_ARABIC_FONT, fonts, None),
+        )
+    };
+    section_frame(
+        SettingsSection::Reading,
+        keys::SETTINGS_READING_INTRO,
+        groups(vec![
+            group(
+                None,
+                vec![choices(keys::READER_MODE, modes, None), resume_row()],
+                None,
+            ),
+            group(
+                Some(group_header(t(keys::READER_READING_ARABIC))),
+                vec![script_row, font_row, arabic_size],
+                disabled_note,
+            ),
+            group(
+                Some(group_header(t(keys::READER_READING_TRANSLATION))),
+                vec![
+                    choices(keys::SETTINGS_READING_TRANSLATION_FONT, families, None),
+                    translation_size,
+                ],
+                None,
+            ),
+        ]),
+    )
+}
+
+type Controls = (
+    Vec<AnyElement>,
+    Vec<AnyElement>,
+    Vec<AnyElement>,
+    Vec<AnyElement>,
+);
+
+/// The reading choices' controls for this platform: the Mac's (see
+/// [`mac_controls`]); on phones the two-value choices become segmented
+/// controls (UIKit's on iOS, Material's on Android); the other desktops
+/// keep the web's pills ([`pill_controls`]).
+fn controls_for_platform(
+    reader: ReaderStore,
+    env: eq_core::quran::read::DataEnvironment,
+) -> Controls {
+    if mac_rows() {
+        return mac_controls(reader, env);
+    }
+    if is_desktop() {
+        return pill_controls(reader, env);
+    }
+    // Phones: scripts and fonts are menu rows ([`script_menu`],
+    // [`font_menu`]), built by the section itself.
+    (
+        vec![mode_control(reader)],
+        Vec::new(),
+        Vec::new(),
+        vec![family_control(reader)],
+    )
+}
+
+/// The web's pills for every reading choice (the desktops other than the
+/// Mac).
+fn pill_controls(reader: ReaderStore, env: eq_core::quran::read::DataEnvironment) -> Controls {
     let modes = [
         (ReaderMode::Verse, keys::READER_AYAH_BY_AYAH),
         (ReaderMode::Reading, keys::READER_READING),
@@ -228,10 +344,6 @@ pub fn section() -> AnyElement {
             .into_element()
         })
         .collect();
-    let disabled_note = ArabicSource::ALL
-        .into_iter()
-        .any(|s| !is_script_enabled(s, env))
-        .then(|| caption(t(keys::SETTINGS_READING_SCRIPT_DISABLED_NOTE)).into_element());
     let fonts = ArabicFont::ALL
         .into_iter()
         .map(|f| {
@@ -254,66 +366,7 @@ pub fn section() -> AnyElement {
             )
         })
         .collect();
-    let (modes, scripts, fonts, families) =
-        controls_for_platform(reader, env, (modes, scripts, fonts, families));
-    section_frame(
-        SettingsSection::Reading,
-        keys::SETTINGS_READING_INTRO,
-        list_card(vec![
-            choices(keys::READER_MODE, modes, None),
-            choices(keys::SETTINGS_READING_SCRIPT, scripts, disabled_note),
-            choices(keys::SETTINGS_READING_ARABIC_FONT, fonts, None),
-            stepper(
-                keys::READER_ARABIC_TEXT_SIZE,
-                move || reader.font_size(),
-                move || reader.can_shrink(),
-                move || reader.can_grow(),
-                move || reader.smaller(),
-                move || reader.bigger(),
-            ),
-            choices(keys::SETTINGS_READING_TRANSLATION_FONT, families, None),
-            stepper(
-                keys::SETTINGS_READING_TRANSLATION_SIZE,
-                move || reader.translation_size(),
-                move || reader.translation_size() > TRANSLATION_FONT_MIN,
-                move || reader.translation_size() < TRANSLATION_FONT_MAX,
-                move || reader.shrink_translation(),
-                move || reader.grow_translation(),
-            ),
-            resume_row(),
-        ]),
-    )
-}
-
-type Controls = (
-    Vec<AnyElement>,
-    Vec<AnyElement>,
-    Vec<AnyElement>,
-    Vec<AnyElement>,
-);
-
-/// The reading choices' controls for this platform: the Mac's (see
-/// [`mac_controls`]); on phones the two-value choices become segmented
-/// controls (UIKit's on iOS, Material's on Android) while the longer lists
-/// keep their pills; the other desktops keep `pills`.
-fn controls_for_platform(
-    reader: ReaderStore,
-    env: eq_core::quran::read::DataEnvironment,
-    pills: Controls,
-) -> Controls {
-    if mac_rows() {
-        return mac_controls(reader, env);
-    }
-    if is_desktop() {
-        return pills;
-    }
-    let (_, scripts, fonts, _) = pills;
-    (
-        vec![mode_control(reader)],
-        scripts,
-        fonts,
-        vec![family_control(reader)],
-    )
+    (modes, scripts, fonts, families)
 }
 
 /// The Mac's controls for the reading choices: segmented for two values,

@@ -140,22 +140,31 @@ fn secondary(label: impl Into<SharedString>, role: TextRole) -> Text {
     text::role(label.into(), role).text_color(tokens::foreground_secondary)
 }
 
-/// "Prompt [link]." — an in-app link at the end of a sentence.
+/// "Prompt", then the in-app action under it: a button never sits inside
+/// a sentence, where its frame breaks the line.
 fn prompt_with_link(prompt: &'static str, link: &'static str, to: Route) -> impl IntoElement {
     view()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .gap_1()
+        .flex_col()
+        .items_start()
+        .gap_3()
         .child(secondary(prompt, TextRole::Body))
         .child(button::button_with(
             link,
-            button::ButtonVariant::Ghost,
+            button::ButtonVariant::Secondary,
             button::ButtonSize::Small,
             false,
             None,
             move || nav::push(to.clone()),
         ))
+}
+
+/// The eyebrow over a page heading, where the page draws its heading:
+/// on phones the system header names the page, and an eyebrow left alone
+/// would float over nothing.
+fn eyebrow_over_heading(label: &'static str) -> impl IntoElement {
+    when(text::page_heading_shown, move || {
+        layout::eyebrow(label).into_element()
+    })
 }
 
 // --- About --------------------------------------------------------------------
@@ -195,7 +204,7 @@ pub fn about_page() -> impl IntoElement {
         view()
             .w_full()
             .flex_col()
-            .gap(px(40.0))
+            .gap_8()
             .child(
                 view()
                     .flex_col()
@@ -209,12 +218,12 @@ pub fn about_page() -> impl IntoElement {
                             .children(features.into_iter().map(feature_bullet)),
                     ),
             )
+            .child(layout::divider())
             .child(
                 view()
                     .flex_col()
                     .gap_3()
-                    .child(layout::divider())
-                    .child(text::role(tr(l, keys::ABOUT_SOURCES_HEADING), TextRole::H3).pt_4())
+                    .child(text::role(tr(l, keys::ABOUT_SOURCES_HEADING), TextRole::H3))
                     .child(
                         view().flex_col().gap_2().children(
                             groups
@@ -230,24 +239,30 @@ pub fn about_page() -> impl IntoElement {
             .child(layout::divider())
             .child(
                 view()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_1()
-                    .child(secondary(
-                        tr(l, keys::ABOUT_CREDIT_PROJECT_BY),
-                        TextRole::Body,
-                    ))
-                    .child(link_out(OWNER_URL, OWNER))
-                    .child(secondary(
-                        format!(", {}", tr(l, keys::ABOUT_CREDIT_BUILT_BY)),
-                        TextRole::Body,
-                    ))
-                    .child(link_out(MAKER_URL, MAKER))
-                    .child(secondary(".", TextRole::Body))
+                    .flex_col()
+                    .items_start()
+                    .gap_3()
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_1()
+                            .child(secondary(
+                                tr(l, keys::ABOUT_CREDIT_PROJECT_BY),
+                                TextRole::Body,
+                            ))
+                            .child(link_out(OWNER_URL, OWNER))
+                            .child(secondary(
+                                format!(", {}", tr(l, keys::ABOUT_CREDIT_BUILT_BY)),
+                                TextRole::Body,
+                            ))
+                            .child(link_out(MAKER_URL, MAKER))
+                            .child(secondary(".", TextRole::Body)),
+                    )
                     .child(button::button_with(
                         tr(l, keys::ABOUT_CTA),
-                        button::ButtonVariant::Ghost,
+                        button::ButtonVariant::Secondary,
                         button::ButtonSize::Small,
                         false,
                         None,
@@ -265,7 +280,8 @@ fn feature_bullet(body: String) -> impl IntoElement {
         .gap_3()
         .child(
             view()
-                .mt(px(10.0))
+                // On the first line's center: (22.5 line - 6 dot) / 2.
+                .mt_2()
                 .size(px(6.0))
                 .flex_none()
                 .rounded_full()
@@ -341,14 +357,17 @@ pub fn faq_page() -> impl IntoElement {
         view()
             .w_full()
             .flex_col()
-            .gap(px(30.0))
-            .child(
+            .gap_8()
+            // The whole block goes on phones: an empty block would still
+            // take the column's 32pt gap above the questions.
+            .child(when(text::page_heading_shown, move || {
                 view()
                     .flex_col()
-                    .gap_3()
+                    .gap_2()
                     .child(layout::eyebrow(tr(l, keys::FAQ_EYEBROW)))
-                    .child(heading(tr(l, keys::FAQ_HEADING))),
-            )
+                    .child(text::role(tr(l, keys::FAQ_HEADING), TextRole::H2))
+                    .into_element()
+            }))
             .child(
                 view()
                     .border_t_1()
@@ -391,7 +410,7 @@ pub fn contact_page() -> impl IntoElement {
         view()
             .w_full()
             .flex_col()
-            .gap_8()
+            .gap_6()
             .child(
                 view()
                     .flex_col()
@@ -422,9 +441,9 @@ fn contact_row(
     l: Locale,
 ) -> impl IntoElement {
     let (pad_x, pad_y) = if is_desktop() {
-        (16.0, 10.0)
+        (12.0, 8.0)
     } else {
-        (20.0, 16.0)
+        (16.0, 12.0)
     };
     layout::pressable_card(format!("{title}: {value}"), move || {
         let href = href.clone();
@@ -438,7 +457,7 @@ fn contact_row(
     .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
     .flex_row()
     .items_center()
-    .gap_4()
+    .gap_3()
     .px(px(pad_x))
     .py(px(pad_y))
     .child(
@@ -587,12 +606,12 @@ fn legal_page(legal: Legal) -> impl IntoElement {
         view()
             .w_full()
             .flex_col()
-            .gap(px(26.0))
+            .gap_6()
             .child(
                 view()
                     .flex_col()
-                    .gap_2p5()
-                    .child(layout::eyebrow(tr(l, keys::LEGAL_EYEBROW)))
+                    .gap_2()
+                    .child(eyebrow_over_heading(tr(l, keys::LEGAL_EYEBROW)))
                     .child(heading(tr(l, legal.heading)))
                     .child(
                         text::role(
@@ -604,18 +623,17 @@ fn legal_page(legal: Legal) -> impl IntoElement {
             )
             .children(legal.summary.map(|key| {
                 layout::panel(PanelVariant::Soft)
-                    .px(px(22.0))
-                    .py_5()
+                    .p_5()
                     .child(text::role(tr(l, key), TextRole::Body))
             }))
             .child(
                 view()
                     .flex_col()
-                    .gap(px(26.0))
+                    .gap_6()
                     .children(legal.sections.iter().map(|&(_, h, b)| {
                         view()
                             .flex_col()
-                            .gap(px(9.0))
+                            .gap_2()
                             .child(text::role(tr(l, h), TextRole::BodyL))
                             .child(secondary(tr(l, b), TextRole::Body))
                     })),
@@ -700,8 +718,7 @@ pub fn footer() -> impl IntoElement {
         .w_full()
         .flex_col()
         .border_t_1()
-        .border_color(tokens::border_strong)
-        .bg(tokens::surface)
+        .border_color(move || nsh_base::theme().border)
         .child(dynamic(move || footer_body(locale()).into_element()))
 }
 
@@ -711,9 +728,8 @@ fn footer_body(l: Locale) -> impl IntoElement {
         .w_full()
         .flex_col()
         .gap_8()
-        .px_6()
-        .pt(px(40.0))
-        .pb(px(32.0))
+        .pt_8()
+        .pb_8()
         .child(
             view()
                 .w_full()
@@ -723,7 +739,7 @@ fn footer_body(l: Locale) -> impl IntoElement {
                 .child(
                     view()
                         .flex_col()
-                        .gap_3()
+                        .gap_2()
                         .min_w(px(240.0))
                         .flex_1()
                         .child(brand::brand(false))
@@ -737,12 +753,14 @@ fn footer_body(l: Locale) -> impl IntoElement {
                         .map(move |&(heading_key, label_key, links)| {
                             view()
                                 .flex_col()
-                                .gap_2()
+                                .items_start()
+                                .gap_1()
                                 .min_w(px(120.0))
                                 .label(tr(l, label_key))
                                 .child(
-                                    text::role(tr(l, heading_key), TextRole::Body)
-                                        .font_weight(FontWeight::MEDIUM),
+                                    text::role(tr(l, heading_key), TextRole::Caption)
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(tokens::muted_text),
                                 )
                                 .children(links.iter().map(move |&(key, href)| {
                                     button::button_with(
@@ -771,12 +789,12 @@ fn footer_body(l: Locale) -> impl IntoElement {
                             current_year(),
                             tr(l, keys::FOOTER_BUILT_BY)
                         ),
-                        TextRole::Body,
+                        TextRole::Caption,
                     )
                     .text_color(tokens::muted_text),
                 )
                 .child(link_out(MAKER_URL, MAKER))
-                .child(text::role("&", TextRole::Body).text_color(tokens::muted_text))
+                .child(text::role("&", TextRole::Caption).text_color(tokens::muted_text))
                 .child(link_out(OWNER_URL, OWNER)),
         )
 }

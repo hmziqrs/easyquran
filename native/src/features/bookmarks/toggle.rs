@@ -448,7 +448,7 @@ fn save_to_sheet(
                         .child(each(
                             move || shelf.with(|s| s.folders.clone()),
                             |f| f.id.clone(),
-                            move |folder, _| {
+                            move |folder, index| {
                                 let f = folder.get_untracked();
                                 let count = move || {
                                     let id = folder.with(|f| f.id.clone());
@@ -461,7 +461,9 @@ fn save_to_sheet(
                                         .items_center()
                                         .gap_3()
                                         .px_3()
-                                        .border_b_1()
+                                        .border_t(move || {
+                                            px(if index.get() == 0 { 0.0 } else { 1.0 })
+                                        })
                                         .border_color(move || theme().border)
                                         .hover(|s| s.bg(tokens::background_subtle)),
                                 )

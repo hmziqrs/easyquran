@@ -9,7 +9,7 @@ use eq_core::{
     quran::{catalogue, view::text_marks::parse_transliteration_segments},
 };
 use nsh_core::LineHeight;
-use nsh_core::element::{AnyElement, WritingDirection};
+use nsh_core::element::{AnyElement, Text, View, WritingDirection};
 use nsh_core::prelude::*;
 
 use super::model::LaneText;
@@ -20,7 +20,8 @@ use crate::{
         translations::{LANE_STEP_MAX, LANE_STEP_MIN, LaneLayout, StackStore},
     },
     ui::{
-        button::{ButtonSize, ButtonVariant, button_with, choice_button},
+        button::{IconButtonSize, IconButtonVariant, icon_button_with},
+        icons::lucide,
         tokens,
     },
 };
@@ -129,8 +130,7 @@ fn lane_view(lane: &Lane, prefs: ReaderStore, stack: StackStore) -> AnyElement {
                 nsh_base::theme().primary
             }
         })
-        .pl(px(14.0))
-        .pr(px(10.0))
+        .ps_3()
         .when(tafsir, |v| v.bg(tokens::background_subtle).py_2());
     match lane {
         Lane::Error(_) => frame
@@ -155,8 +155,8 @@ fn lane_view(lane: &Lane, prefs: ReaderStore, stack: StackStore) -> AnyElement {
                 .child(
                     text(credit)
                         .writing_direction(direction(rtl))
-                        .text_size(px(13.0))
-                        .text_color(tokens::foreground_secondary),
+                        .text_xs()
+                        .text_color(tokens::muted_text),
                 )
                 .into_element()
         }
@@ -206,159 +206,232 @@ pub fn stacked_lanes(
                     .w_full()
                     .flex_row()
                     .items_start()
-                    .gap(px(20.0))
+                    .gap_5()
                     .children(lanes)
                     .into_element();
             }
-            view().w_full().gap(px(10.0)).children(lanes).into_element()
+            view().w_full().gap_3().children(lanes).into_element()
         })
     })
     .into_element()
 }
 
-/// Lane display controls (`StackedLaneSettings`): stacked or side by side,
-/// a text size per lane, and the reader's translation size and face.
-pub fn lane_settings(stack: StackStore, prefs: ReaderStore) -> AnyElement {
-    let layout_choice = |layout: LaneLayout, key| {
-        choice_button(
-            t(key),
-            tr(key),
-            move || stack.layout() == layout,
-            false,
-            move || stack.set_layout(layout),
+const MINUS: &str = lucide!(r#"<path d="M5 12h14"/>"#);
+const PLUS: &str = lucide!(r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#);
+
+/// One setting as a form row: its label leading, its control trailing,
+/// on one line at the row height of the target (44 touch, 32 pointer).
+pub fn setting_row(label: impl IntoReactive<SharedString>, control: impl IntoElement) -> View {
+    view()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .min_h(px(if is_desktop() { 32.0 } else { 44.0 }))
+        .child(
+            text(label)
+                .flex_1()
+                .min_w(px(0.0))
+                .number_of_lines(2)
+                .text_sm()
+                .text_color(move || nsh_base::theme().foreground),
         )
-    };
+        .child(control)
+}
+
+/// A size stepper: minus, the value, plus. `value` reads the current size
+/// as shown; the buttons grey out at the ends of the range.
+pub struct Stepper<V, S, G> {
+    pub value: V,
+    /// What screen readers hear for minus and plus.
+    pub smaller: Box<dyn Fn() -> SharedString>,
+    pub larger: Box<dyn Fn() -> SharedString>,
+    pub can_shrink: S,
+    pub can_grow: G,
+}
+
+impl<V, S, G> Stepper<V, S, G>
+where
+    V: Fn() -> SharedString + 'static,
+    S: Fn() -> bool + 'static,
+    G: Fn() -> bool + 'static,
+{
+    /// The control; `step(true)` grows, `step(false)` shrinks. `value_el`
+    /// lets the caller decorate the value (a pulse as it changes).
+    pub fn view(
+        self,
+        step: impl Fn(bool) + Copy + 'static,
+        value_el: impl FnOnce(Text) -> Text,
+    ) -> View {
+        let Stepper {
+            value,
+            smaller,
+            larger,
+            can_shrink,
+            can_grow,
+        } = self;
+        view()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .flex_shrink_0()
+            .child(
+                icon_button_with(
+                    MINUS,
+                    "",
+                    IconButtonVariant::Secondary,
+                    IconButtonSize::Small,
+                    move || step(false),
+                )
+                .accessibility_label(move || Some(smaller()))
+                .disabled(move || !can_shrink()),
+            )
+            .child(value_el(
+                text(value)
+                    .tabular_nums()
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .min_w(px(40.0))
+                    .text_center()
+                    .text_color(move || nsh_base::theme().foreground),
+            ))
+            .child(
+                icon_button_with(
+                    PLUS,
+                    "",
+                    IconButtonVariant::Secondary,
+                    IconButtonSize::Small,
+                    move || step(true),
+                )
+                .accessibility_label(move || Some(larger()))
+                .disabled(move || !can_grow()),
+            )
+    }
+}
+
+/// A segmented choice made again on a locale switch (the segments' names
+/// are fixed when made).
+fn choice<T: Copy + PartialEq + 'static>(
+    options: &'static [(T, eq_core::i18n::Key)],
+    spoken: eq_core::i18n::Key,
+    current: impl Fn() -> T + Copy + 'static,
+    set: impl Fn(T) + Copy + 'static,
+) -> AnyElement {
+    dynamic(move || {
+        let _ = crate::stores::locale::locale();
+        crate::ui::native::segmented(
+            options
+                .iter()
+                .map(|(_, key)| (SharedString::from(tr(*key)), tr(*key)))
+                .collect(),
+            tr(spoken),
+            move || {
+                options
+                    .iter()
+                    .position(|(v, _)| *v == current())
+                    .unwrap_or(0)
+            },
+            move |at| {
+                if let Some((v, _)) = options.get(at) {
+                    set(*v);
+                }
+            },
+        )
+    })
+    .into_element()
+}
+
+const LAYOUTS: &[(LaneLayout, eq_core::i18n::Key)] = &[
+    (LaneLayout::Stacked, keys::READER_LANES_LAYOUT_STACKED),
+    (LaneLayout::Parallel, keys::READER_LANES_LAYOUT_PARALLEL),
+];
+
+const FAMILIES: &[(TranslationFamily, eq_core::i18n::Key)] = &[
+    (TranslationFamily::Sans, keys::SETTINGS_READING_FONT_SANS),
+    (TranslationFamily::Serif, keys::SETTINGS_READING_FONT_SERIF),
+];
+
+/// Lane display controls (`StackedLaneSettings`) as form rows: the
+/// translation size and face, stacked or side by side (only where the
+/// window is wide enough to show it), then a size per lane.
+pub fn lane_settings(stack: StackStore, prefs: ReaderStore) -> AnyElement {
     let lane_rows: Vec<AnyElement> = stack
         .ids()
         .into_iter()
         .map(|id| {
             let name = catalogue::translation(&id).map_or_else(|| id.clone(), |t| t.name.clone());
             let (a, b, c) = (id.clone(), id.clone(), id.clone());
-            let (d, e, f) = (id.clone(), id.clone(), id);
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_3()
-                .child(
-                    text(name)
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .number_of_lines(1)
-                        .text_sm()
-                        .text_color(move || nsh_base::theme().foreground),
-                )
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .child(button_with(
-                            "A−",
-                            ButtonVariant::Ghost,
-                            ButtonSize::Small,
-                            move || stack.lane_step(&a) <= LANE_STEP_MIN,
-                            None,
-                            move || stack.step_lane(&d, -1),
-                        ))
-                        .child(button_with(
-                            "A",
-                            ButtonVariant::Ghost,
-                            ButtonSize::Small,
-                            move || stack.lane_step(&b) == 0,
-                            None,
-                            move || stack.reset_lane(&e),
-                        ))
-                        .child(button_with(
-                            "A+",
-                            ButtonVariant::Ghost,
-                            ButtonSize::Small,
-                            move || stack.lane_step(&c) >= LANE_STEP_MAX,
-                            None,
-                            move || stack.step_lane(&f, 1),
-                        )),
-                )
-                .into_element()
+            let d: &'static str = catalogue::translation(&id).map_or("", |t| t.id.as_str());
+            let (n1, n2) = (name.clone(), name.clone());
+            let size = Stepper {
+                value: move || SharedString::from(format!("{:.0}%", stack.lane_scale(&a) * 100.0)),
+                smaller: Box::new(t_args(keys::READER_LANES_TEXT_SMALLER, move || {
+                    vec![("name", n1.clone().into())]
+                })),
+                larger: Box::new(t_args(keys::READER_LANES_TEXT_LARGER, move || {
+                    vec![("name", n2.clone().into())]
+                })),
+                can_shrink: move || stack.lane_step(&b) > LANE_STEP_MIN,
+                can_grow: move || stack.lane_step(&c) < LANE_STEP_MAX,
+            }
+            .view(
+                move |grow| stack.step_lane(&d, if grow { 1 } else { -1 }),
+                |t| t,
+            );
+            setting_row(name, size).into_element()
         })
         .collect();
-    let family_choice = |family: TranslationFamily, key| {
-        choice_button(
-            t(key),
-            tr(key),
-            move || prefs.translation_family() == family,
-            false,
-            move || prefs.set_translation_family(family),
-        )
-    };
-    let row = |label: eq_core::i18n::Key, controls: Vec<AnyElement>| {
-        view()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .child(
-                text(t(label))
-                    .text_sm()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(move || nsh_base::theme().foreground),
-            )
-            .child(view().flex_row().items_center().gap_1().children(controls))
-    };
+    let translation_size = Stepper {
+        value: move || SharedString::from(format!("{:.0}", prefs.translation_size())),
+        smaller: Box::new(t(keys::NATIVE_READER_SMALLER_TRANSLATION)),
+        larger: Box::new(t(keys::NATIVE_READER_LARGER_TRANSLATION)),
+        can_shrink: move || prefs.translation_size() > crate::stores::reader::TRANSLATION_FONT_MIN,
+        can_grow: move || prefs.translation_size() < crate::stores::reader::TRANSLATION_FONT_MAX,
+    }
+    .view(
+        move |grow| {
+            if grow {
+                prefs.grow_translation();
+            } else {
+                prefs.shrink_translation();
+            }
+        },
+        |t| t,
+    );
+    // The caller titles the block (a section heading of its list).
     view()
-        .gap_3()
-        .child(
-            text(t(keys::READER_LANES_SETTINGS_TITLE))
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(tokens::muted_text),
-        )
-        .child(row(
-            keys::READER_LANES_LAYOUT_LABEL,
-            vec![
-                layout_choice(LaneLayout::Stacked, keys::READER_LANES_LAYOUT_STACKED)
-                    .into_element(),
-                layout_choice(LaneLayout::Parallel, keys::READER_LANES_LAYOUT_PARALLEL)
-                    .into_element(),
-            ],
+        .w_full()
+        .gap_1()
+        .child(setting_row(
+            t(keys::SETTINGS_READING_TRANSLATION_SIZE),
+            translation_size,
         ))
-        .child(view().gap_1().children(lane_rows))
-        .child(row(
-            keys::SETTINGS_READING_TRANSLATION_SIZE,
-            vec![
-                button_with(
-                    "A−",
-                    ButtonVariant::Outline,
-                    ButtonSize::Small,
-                    move || prefs.translation_size() <= crate::stores::reader::TRANSLATION_FONT_MIN,
-                    None,
-                    move || prefs.shrink_translation(),
+        .child(setting_row(
+            t(keys::SETTINGS_READING_TRANSLATION_FONT),
+            choice(
+                FAMILIES,
+                keys::SETTINGS_READING_TRANSLATION_FONT,
+                move || prefs.translation_family(),
+                move |f| prefs.set_translation_family(f),
+            ),
+        ))
+        // Side by side needs room; a phone never shows it.
+        .child(when(
+            move || window().width.0 >= WIDE,
+            move || {
+                setting_row(
+                    t(keys::READER_LANES_LAYOUT_LABEL),
+                    choice(
+                        LAYOUTS,
+                        keys::READER_LANES_LAYOUT_LABEL,
+                        move || stack.layout(),
+                        move |l| stack.set_layout(l),
+                    ),
                 )
-                .into_element(),
-                text(move || format!("{:.0}", prefs.translation_size()))
-                    .tabular_nums()
-                    .text_sm()
-                    .min_w(px(28.0))
-                    .into_element(),
-                button_with(
-                    "A+",
-                    ButtonVariant::Outline,
-                    ButtonSize::Small,
-                    move || prefs.translation_size() >= crate::stores::reader::TRANSLATION_FONT_MAX,
-                    None,
-                    move || prefs.grow_translation(),
-                )
-                .into_element(),
-            ],
+                .into_element()
+            },
         ))
-        .child(row(
-            keys::SETTINGS_READING_TRANSLATION_FONT,
-            vec![
-                family_choice(TranslationFamily::Sans, keys::SETTINGS_READING_FONT_SANS)
-                    .into_element(),
-                family_choice(TranslationFamily::Serif, keys::SETTINGS_READING_FONT_SERIF)
-                    .into_element(),
-            ],
-        ))
+        .children(lane_rows)
         .into_element()
 }

@@ -23,8 +23,8 @@ use crate::ui::desktop::set_title_bar;
 /// center in it, and the sidebar's top and each page's toolbar match it.
 pub const TITLE_BAR: f32 = 52.0;
 
-/// Whether the desktop sidebar shows; the toolbar toggle and `ctrl+mod+s`
-/// flip it.
+/// Whether the desktop sidebar shows; the toolbar toggle and
+/// [`sidebar_key`] flip it.
 #[derive(Clone, Copy, PartialEq)]
 pub struct SidebarOpen(pub bool);
 
@@ -34,12 +34,13 @@ impl Default for SidebarOpen {
     }
 }
 
-/// The sidebar's shortcut: AppKit's ⌃⌘S on macOS. Elsewhere `mod` is
-/// Ctrl, so "ctrl+mod" names Ctrl twice, which the keymap rejects (and
-/// with it the whole root): Ctrl+Alt+S there.
+/// The sidebar's shortcut: AppKit's ⌃⌘S on macOS, spelled with `cmd`
+/// (never Ctrl with `mod`: off the Apple platforms `mod` is Ctrl, which the
+/// keymap rejects twice over, and with it the whole root). Ctrl+Alt+S
+/// elsewhere.
 pub fn sidebar_key() -> &'static str {
     if os() == nsh_core::platform::Os::MacOs {
-        return "ctrl+mod+s";
+        return "ctrl+cmd+s";
     }
     "mod+alt+s"
 }

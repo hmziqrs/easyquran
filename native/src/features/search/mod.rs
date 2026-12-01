@@ -21,6 +21,7 @@ use eq_core::{
     },
     routes::{ReaderLink, ReaderScope, ReaderTarget, TranslationRef},
     search::{
+        latin::contains_arabic_script,
         nav::{NavMatch, NavTarget},
         normalize::MIN_QUERY_LEN,
         palette::sajda_detail,
@@ -40,10 +41,11 @@ use crate::{
         search::{SearchStore, load_resume},
     },
     ui::{
-        button::{ButtonSize, ButtonVariant, button_with},
-        chip::{ChipTone, chip},
+        chip::filter_chip,
         field::text_field,
+        icons::MORE,
         layout::{PAGE_LIST_PAD, page_insets, page_list_end, pressable_card},
+        popups::{Action, action_icon_menu},
         text::{label, page_heading},
         tokens,
     },
@@ -123,6 +125,25 @@ fn nav_label(m: &NavMatch) -> String {
     }
 }
 
+/// The translation search falls back to: the English one the app ships,
+/// so an English query has a text to search from the first launch.
+pub(super) const PREFERRED_ENGLISH: &str = "en.sahih";
+
+/// A translation's short name on a chip: its translator, else its name.
+fn chip_name(id: &str) -> Option<String> {
+    let entry = catalogue::translation(id)?;
+    Some(
+        entry
+            .translator
+            .clone()
+            .unwrap_or_else(|| entry.name.clone()),
+    )
+}
+
+/// The query row (the field and the microphone), the voice status under
+/// it while there is one, then the selected translations as chips with
+/// the picker's toggle at their end (iOS: the toggle is the navigation
+/// bar's own button). One row of compact chips, not a column of pills.
 fn controls(engine: Engine, picker_open: Signal<bool>) -> impl IntoElement {
     let query = signal(String::new());
     // The box follows the engine (recents, voice, the seed) and drives it.
@@ -152,6 +173,67 @@ fn controls(engine: Engine, picker_open: Signal<bool>) -> impl IntoElement {
             ]
         });
     }
+    let voice = voice::voice(move |q| engine.run(q));
+    let field = if ios {
+        view()
+            .flex_1()
+            .min_w(px(0.0))
+            .label(t(keys::SEARCH_INPUT_LABEL))
+            .child(crate::ui::native_kit::native_text_field(
+                query,
+                tr(keys::SEARCH_PLACEHOLDER),
+                true,
+            ))
+            .into_element()
+    } else {
+        text_field(query, tr(keys::SEARCH_PLACEHOLDER))
+            .flex_1()
+            .min_w(px(0.0))
+            .label(t(keys::SEARCH_INPUT_LABEL))
+            .into_element()
+    };
+    let chips = dynamic(move || {
+        let ids = store.selection();
+        if ids.is_empty() && ios {
+            return None;
+        }
+        let selected = ids.into_iter().filter_map(|id| {
+            let name = chip_name(&id)?;
+            Some(
+                filter_chip(
+                    SharedString::from(format!("{name}  ✕")),
+                    tr(keys::SEARCH_FILTER_OPEN),
+                    || true,
+                    move || store.remove(&id),
+                )
+                .accessibility_label(SharedString::from(eq_core::i18n::tr_args(
+                    locale(),
+                    keys::NATIVE_SEARCH_REMOVE_TRANSLATION,
+                    &[("name", name.into())],
+                )))
+                .into_element(),
+            )
+        });
+        let toggle = (!ios).then(|| {
+            filter_chip(
+                t(keys::SEARCH_FILTER_OPEN),
+                tr(keys::SEARCH_FILTER_OPEN),
+                move || picker_open.get(),
+                move || picker_open.update(|o| *o = !*o),
+            )
+            .into_element()
+        });
+        Some(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .children(selected)
+                .child(toggle)
+                .into_element(),
+        )
+    });
     view()
         .flex_col()
         .gap_3()
@@ -160,72 +242,36 @@ fn controls(engine: Engine, picker_open: Signal<bool>) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(if ios {
-                    view()
-                        .flex_1()
-                        .label(t(keys::SEARCH_INPUT_LABEL))
-                        .child(crate::ui::native_kit::native_text_field(
-                            query,
-                            tr(keys::SEARCH_PLACEHOLDER),
-                            true,
-                        ))
-                        .into_element()
-                } else {
-                    text_field(query, tr(keys::SEARCH_PLACEHOLDER))
-                        .flex_1()
-                        .label(t(keys::SEARCH_INPUT_LABEL))
-                        .into_element()
-                })
-                .child(voice::voice_button(move |q| engine.run(q)))
-                .child((!ios).then(|| {
-                    button_with(
-                        t(keys::SEARCH_FILTER_OPEN),
-                        ButtonVariant::Outline,
-                        ButtonSize::Medium,
-                        false,
-                        None,
-                        move || picker_open.update(|o| *o = !*o),
-                    )
-                })),
+                .child(field)
+                .child(voice.mic),
         )
-        .child(dynamic(move || {
-            let ids = store.selection();
-            if ids.is_empty() {
-                return None;
-            }
-            let chips = ids.into_iter().filter_map(|id| {
-                let entry = catalogue::translation(&id)?;
-                let name = entry
-                    .translator
-                    .clone()
-                    .unwrap_or_else(|| entry.name.clone());
-                Some(
-                    button_with(
-                        format!("{name} ✕"),
-                        ButtonVariant::Secondary,
-                        ButtonSize::Small,
-                        false,
-                        None,
-                        move || store.remove(&id),
-                    )
-                    .into_element(),
-                )
-            });
-            Some(
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap_2()
-                    .children(chips)
-                    .into_element(),
-            )
-        }))
-        .child(dynamic(move || {
-            engine
-                .searching
-                .get()
-                .then(|| chip(t(keys::SEARCH_LOADING_MORE), ChipTone::Ghost, true).into_element())
-        }))
+        .child(voice.status)
+        .child(chips)
+}
+
+/// A block of the suggestions: its small heading (with `end` at the
+/// trailing edge, when given) over its content, 24pt below what is above.
+fn block(
+    heading: eq_core::i18n::Key,
+    end: Option<AnyElement>,
+    content: impl IntoElement,
+) -> AnyElement {
+    view()
+        .flex_col()
+        .gap_2()
+        .pt_6()
+        .child(
+            view()
+                .min_h(px(28.0))
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(label(t(heading)))
+                .child(end),
+        )
+        .child(content)
+        .into_element()
 }
 
 fn recents(engine: Engine) -> impl IntoElement {
@@ -235,66 +281,40 @@ fn recents(engine: Engine) -> impl IntoElement {
         if !engine.input.get().is_empty() || queries.is_empty() {
             return None;
         }
-        let paused = store.paused();
-        let pause = if paused {
-            keys::SEARCH_RECENTS_RESUME
-        } else {
-            keys::SEARCH_RECENTS_PAUSE
-        };
-        Some(
-            view()
-                .flex_col()
-                .gap_2()
-                // 20pt below what is above it, as the page's sections.
-                .pt_5()
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .gap_3()
-                        .child(label(t(keys::SEARCH_RECENTS_HEADING)))
-                        .child(
-                            view()
-                                .flex_row()
-                                .gap_2()
-                                .child(button_with(
-                                    t(pause),
-                                    ButtonVariant::Ghost,
-                                    ButtonSize::Small,
-                                    false,
-                                    None,
-                                    move || store.set_paused(!paused),
-                                ))
-                                .child(button_with(
-                                    t(keys::SEARCH_RECENTS_CLEAR),
-                                    ButtonVariant::Ghost,
-                                    ButtonSize::Small,
-                                    false,
-                                    None,
-                                    move || store.clear_recents(),
-                                )),
-                        ),
+        // Pause and clear are secondary: one "more" menu at the heading's
+        // end (the system menu on phones), not two long buttons.
+        let menu = action_icon_menu(MORE, tr(keys::SEARCH_RECENTS_HEADING), move || {
+            let paused = untracked(|| store.paused());
+            let pause = if paused {
+                keys::SEARCH_RECENTS_RESUME
+            } else {
+                keys::SEARCH_RECENTS_PAUSE
+            };
+            vec![
+                Action::new(tr(pause), move || store.set_paused(!paused)),
+                Action::new(tr(keys::SEARCH_RECENTS_CLEAR), move || {
+                    store.clear_recents();
+                })
+                .destructive(),
+            ]
+        });
+        let chips = view()
+            .flex_row()
+            .flex_wrap()
+            .gap_2()
+            .children(queries.into_iter().map(|q| {
+                let spoken = SharedString::from(q.clone());
+                filter_chip(
+                    SharedString::from(q.clone()),
+                    tr(keys::SEARCH_RECENTS_HEADING),
+                    || false,
+                    move || engine.run(q.clone()),
                 )
-                .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap_2()
-                        .children(queries.into_iter().map(|q| {
-                            button_with(
-                                q.clone(),
-                                ButtonVariant::Outline,
-                                ButtonSize::Small,
-                                false,
-                                None,
-                                move || engine.run(q.clone()),
-                            )
-                            .into_element()
-                        })),
-                )
-                .into_element(),
-        )
+                // The query itself, not the section's name, on every chip.
+                .accessibility_label(spoken)
+                .into_element()
+            }));
+        Some(block(keys::SEARCH_RECENTS_HEADING, Some(menu), chips))
     })
 }
 
@@ -307,30 +327,27 @@ fn nav_suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> impl 
         let ctx = ctx.get();
         let chips = matches.into_iter().map(move |m| {
             let route = nav_route(&m, &ctx);
-            button_with(
-                nav_label(&m),
-                ButtonVariant::Outline,
-                ButtonSize::Small,
-                route.is_none(),
-                None,
+            let dead = route.is_none();
+            let label = nav_label(&m);
+            filter_chip(
+                SharedString::from(label.clone()),
+                tr(keys::SEARCH_SECTION_NAV),
+                || false,
                 move || {
                     if let Some(r) = route.clone() {
                         nav::open(r);
                     }
                 },
             )
+            .accessibility_label(SharedString::from(label))
+            .disabled(dead)
             .into_element()
         });
-        Some(
-            view()
-                .flex_col()
-                .gap_2()
-                // 20pt below what is above it, as the page's sections.
-                .pt_5()
-                .child(label(t(keys::SEARCH_SECTION_NAV)))
-                .child(view().flex_row().flex_wrap().gap_2().children(chips))
-                .into_element(),
-        )
+        Some(block(
+            keys::SEARCH_SECTION_NAV,
+            None,
+            view().flex_row().flex_wrap().gap_2().children(chips),
+        ))
     })
 }
 
@@ -344,49 +361,48 @@ fn surah_suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> imp
         let rows = list.into_iter().filter_map(move |s| {
             let surah = meta().surah(s.num)?;
             let route = reader_link(&ctx, ReaderScope::Surah(s.num), None);
+            let arabic = surah.arabic.clone();
             Some(
                 results::card_feedback(pressable_card(surah.name.clone(), move || {
                     nav::open(route.clone())
                 }))
                 .flex_row()
                 .items_center()
-                .justify_between()
                 .gap_3()
-                .p_3()
+                .px_4()
+                .py_3()
                 .child(
                     view()
+                        .flex_1()
+                        .min_w(px(0.0))
                         .flex_col()
                         .gap_0p5()
                         .child(
                             text(format!("{}. {}", surah.num, surah.name))
                                 .text_sm()
                                 .font_weight(FontWeight::MEDIUM)
+                                .number_of_lines(1)
                                 .text_color(move || theme().foreground),
                         )
                         .child(
                             text(format!("{} · {}", surah.transliteration, surah.meaning))
                                 .text_xs()
+                                .number_of_lines(1)
                                 .text_color(tokens::muted_text),
                         ),
                 )
-                .child(
-                    text(surah.arabic.clone())
-                        .text_base()
-                        .text_color(tokens::quran_foreground),
-                )
+                .child(crate::features::index::arabic_name(
+                    move || SharedString::from(arabic.clone()),
+                    18.0,
+                ))
                 .into_element(),
             )
         });
-        Some(
-            view()
-                .flex_col()
-                .gap_2()
-                // 20pt below what is above it, as the page's sections.
-                .pt_5()
-                .child(label(t(keys::SEARCH_SECTION_SURAHS)))
-                .child(view().flex_col().gap_2().children(rows))
-                .into_element(),
-        )
+        Some(block(
+            keys::SEARCH_SECTION_SURAHS,
+            None,
+            view().flex_col().gap_2().children(rows),
+        ))
     })
 }
 
@@ -404,7 +420,9 @@ fn shown(engine: Engine, store: SearchStore) -> Shown {
     let too_short = committed.chars().count() < MIN_QUERY_LEN && engine.nav.get().is_empty();
     if too_short {
         if input_empty {
-            return Shown::Prompt(keys::SEARCH_EMPTY_IDLE);
+            // The web's idle line points "below" at its picker; here the
+            // translations sit above the results.
+            return Shown::Prompt(keys::NATIVE_SEARCH_IDLE);
         }
         return Shown::Prompt(keys::SEARCH_TOO_SHORT);
     }
@@ -439,13 +457,88 @@ fn page_lines(
     out.push(results::Line::Suggestions);
     match state.get() {
         Shown::Prompt(message) => out.push(results::Line::Prompt(message)),
-        Shown::Sections(ids) => out.extend(results::lines(engine, &ids)),
+        Shown::Sections(ids) => {
+            if !picker_open.get()
+                && let Some(offer) = translation_offer(engine)
+            {
+                out.push(offer);
+            }
+            out.extend(results::lines(engine, &ids));
+        }
     }
     out
 }
 
+/// A query in Latin letters with no selected translation on the device
+/// would search the Arabic text alone and dead-end on "no results": the
+/// page offers English translations to search too, one tap each (the
+/// one the app ships first), above the sections.
+fn translation_offer(engine: Engine) -> Option<results::Line> {
+    let committed = engine.committed.get();
+    // Only a query with Latin letters: Arabic is searched as is, and a
+    // reference ("2:255") or a number has nothing a translation adds.
+    let latin = committed.chars().any(char::is_alphabetic);
+    if !latin || contains_arabic_script(&committed) {
+        return None;
+    }
+    let store = SearchStore::get();
+    let quran = quran_store();
+    let selection = store.selection();
+    let _ = quran.installed();
+    if selection.iter().any(|id| quran.is_installed(id)) {
+        return None;
+    }
+    let downloads = quran.downloads();
+    let downloading = selection.iter().any(|id| {
+        matches!(
+            downloads.get(id),
+            Some(crate::stores::quran::DownloadStatus::Running(_))
+        )
+    });
+    Some(results::Line::Offer {
+        picked: selection,
+        downloading,
+    })
+}
+
+/// The English translations the offer suggests: the shipped one first,
+/// then the catalogue's next two English ones.
+pub(super) fn offer_candidates() -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = Vec::new();
+    if catalogue::translation(PREFERRED_ENGLISH).is_some() {
+        out.push(PREFERRED_ENGLISH);
+    }
+    out.extend(
+        catalogue::translations()
+            .iter()
+            .filter(|e| {
+                e.language_code == "en"
+                    && e.direction == catalogue::Direction::Ltr
+                    && e.id != PREFERRED_ENGLISH
+            })
+            .map(|e| e.id.as_str())
+            .take(3 - out.len()),
+    );
+    out
+}
+
+/// One tap on an offered translation: selects it and fetches its text
+/// when it is not on the device yet (the running search picks it up as
+/// it lands).
+pub(super) fn pick_offered(id: &str) {
+    let store = SearchStore::get();
+    if untracked(|| store.selection()).iter().any(|s| s == id) {
+        store.remove(id);
+        return;
+    }
+    store.toggle(id);
+    if !untracked(|| quran_store().is_installed(id)) {
+        quran_store().download(id);
+    }
+}
+
 /// Recents and the nav and surah suggestions, one line of the page's
-/// list; each block sits 20pt below what is above it.
+/// list; each block sits 24pt below what is above it.
 fn suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> AnyElement {
     view()
         .w_full()
@@ -470,11 +563,17 @@ pub fn page() -> impl IntoElement {
         if let Some(id) = &last {
             suggest_ctx.set(Some(TranslationRef::from_id(id)));
         }
+        // With nothing picked or last read, the English translation the
+        // app ships, so an English query searches a text at once.
+        let shipped: Vec<String> = untracked(|| quran_store().is_installed(PREFERRED_ENGLISH))
+            .then(|| PREFERRED_ENGLISH.to_owned())
+            .into_iter()
+            .collect();
         store.set_selection(&resolve_default_selection(
             &[],
             &untracked(|| store.selection()),
             last.as_deref(),
-            &[],
+            &shipped,
         ));
     });
     if let Some(q) = SearchStore::take_seed() {
@@ -517,7 +616,7 @@ pub fn page() -> impl IntoElement {
         .flex_col()
         .text_color(move || theme().foreground)
         .on_press(|| dismiss_keyboard())
-        .gap_5()
+        .gap_4()
         .child(page_heading(t(keys::SEARCH_TITLE)))
         .child(controls(engine, picker_open))
         .child(when(
@@ -526,7 +625,11 @@ pub fn page() -> impl IntoElement {
         ));
     virtual_list(
         move || lines.with(Vec::len),
-        move |at| results::line_cell(engine, lines, at, move || suggestions(engine, suggest_ctx)),
+        move |at| {
+            results::line_cell(engine, lines, at, picker_open, move || {
+                suggestions(engine, suggest_ctx)
+            })
+        },
     )
     .keys(move || lines.with(|l| l.iter().map(results::Line::key).collect::<Vec<_>>()))
     .header(header)

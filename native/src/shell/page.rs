@@ -9,35 +9,51 @@ use nsh_core::{element::Screen, prelude::*};
 
 use crate::{
     shell::{chrome, nav, palette, routes::Route},
-    stores::locale::{t, tr},
+    stores::locale::tr,
     ui::{icons, native_kit::native_icon_button, nav::themed_header},
 };
 
-/// A page's own toolbar items, drawn in the window's toolbar after the
-/// title (a Mac app's unified toolbar), for the page whose route key it
-/// names. One page at a time: the top one sets it while mounted.
+/// The pages' own toolbar items, drawn in the window's toolbar after the
+/// title (a Mac app's unified toolbar), keyed by the route key of the page
+/// that set them: a page below keeps its items while another is pushed
+/// over it, and one page swapping its content in place (the Read tab's
+/// indexes) hands the slot over without the old content's cleanup
+/// clearing the new one's items.
 #[derive(Clone, Default)]
-pub struct ToolbarItems(Option<(String, std::rc::Rc<dyn Fn() -> AnyElement>)>);
+pub struct ToolbarItems(
+    std::rc::Rc<std::collections::HashMap<String, (u64, std::rc::Rc<dyn Fn() -> AnyElement>)>>,
+);
 
 impl PartialEq for ToolbarItems {
     fn eq(&self, other: &Self) -> bool {
-        match (&self.0, &other.0) {
-            (None, None) => true,
-            (Some(a), Some(b)) => a.0 == b.0 && std::rc::Rc::ptr_eq(&a.1, &b.1),
-            _ => false,
-        }
+        std::rc::Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
-/// Puts `items` in the toolbar of the page on top while the caller is
-/// mounted; the slot empties when it goes. Desktops only draw it.
+/// Which `set_toolbar_items` call made an entry, so a cleanup only takes
+/// away its own.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct ToolbarSerial(u64);
+
+/// Puts `items` in the toolbar of the page being mounted while the caller
+/// is mounted; they go when it goes. Desktops only draw it.
 pub fn set_toolbar_items(items: impl Fn() -> AnyElement + 'static) {
     let key = untracked(|| nav::current().key());
-    global::<ToolbarItems>().set(ToolbarItems(Some((key.clone(), std::rc::Rc::new(items)))));
+    let serial = global::<ToolbarSerial>();
+    serial.update(|s| s.0 += 1);
+    let mine = serial.get_untracked().0;
+    let f: std::rc::Rc<dyn Fn() -> AnyElement> = std::rc::Rc::new(items);
+    global::<ToolbarItems>().update(|slots| {
+        let mut map = (*slots.0).clone();
+        map.insert(key.clone(), (mine, f));
+        slots.0 = std::rc::Rc::new(map);
+    });
     cleanup(move || {
-        global::<ToolbarItems>().update(|slot| {
-            if slot.0.as_ref().is_some_and(|(k, _)| *k == key) {
-                slot.0 = None;
+        global::<ToolbarItems>().update(|slots| {
+            if slots.0.get(&key).is_some_and(|(id, _)| *id == mine) {
+                let mut map = (*slots.0).clone();
+                map.remove(&key);
+                slots.0 = std::rc::Rc::new(map);
             }
         });
     });
@@ -46,12 +62,7 @@ pub fn set_toolbar_items(items: impl Fn() -> AnyElement + 'static) {
 /// The toolbar items set for the page with `key`. Tracked.
 fn toolbar_items(key: &str) -> Option<AnyElement> {
     global::<ToolbarItems>()
-        .with(|slot| {
-            slot.0
-                .as_ref()
-                .filter(|(k, _)| k == key)
-                .map(|(_, items)| items.clone())
-        })
+        .with(|slots| slots.0.get(key).map(|(_, items)| items.clone()))
         .map(|items| items())
 }
 
@@ -309,13 +320,19 @@ fn page_header(route: Route) -> impl IntoElement {
             ))
         })
         .child(
-            text(t(route.label_key()))
-                .flex_1()
-                .px_1()
-                .text_sm()
-                .font_weight(FontWeight::MEDIUM)
-                .number_of_lines(1)
-                .text_color(move || theme().foreground),
+            // The page's own title where it set one (the reader's surah),
+            // as the phones' header shows it.
+            text({
+                let key = route.key();
+                let fallback = route.title();
+                move || page_title(&key).unwrap_or_else(|| fallback.clone())
+            })
+            .flex_1()
+            .px_1()
+            .text_sm()
+            .font_weight(FontWeight::MEDIUM)
+            .number_of_lines(1)
+            .text_color(move || theme().foreground),
         )
         .child({
             let key = route.key();

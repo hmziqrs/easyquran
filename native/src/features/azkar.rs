@@ -47,8 +47,9 @@ use crate::{
     ui::{
         arabic::{ArabicStyle, QuranScript, plain_ayah},
         button::{ButtonSize, ButtonVariant, button_with},
-        layout::{page_body, page_insets},
-        text::{body, muted, page_heading},
+        chip::{ChipTone, chip},
+        layout::{page_body, page_insets, skeleton_of},
+        text::{body, muted, page_heading, page_intro, section_title},
         tokens,
     },
 };
@@ -114,21 +115,18 @@ fn snippet_row(sn: &'static Snippet) -> impl IntoElement {
         .child(
             text(localized(&sn.description))
                 .text_xs()
-                .text_color(tokens::foreground_secondary),
+                .number_of_lines(2)
+                .text_color(tokens::muted_text),
         )
 }
 
 pub fn page() -> impl IntoElement {
     scroll().flex_1().content_inset(page_insets(0.0)).child(
         page_body()
-            .child(
-                view()
-                    .w_full()
-                    .flex_col()
-                    .gap_2()
-                    .child(page_heading(SharedString::from(localized(&index_title()))))
-                    .child(body(localized(&index_description()))),
-            )
+            .child(page_intro(
+                SharedString::from(localized(&index_title())),
+                SharedString::from(localized(&index_description())),
+            ))
             .children(SnippetKind::ORDER.into_iter().filter_map(|kind| {
                 let group: Vec<&'static Snippet> =
                     snippets().iter().filter(|s| s.kind == kind).collect();
@@ -136,18 +134,11 @@ pub fn page() -> impl IntoElement {
                     view()
                         .w_full()
                         .flex_col()
-                        .gap_3()
+                        .gap_2()
                         .child(
                             view()
-                                .w_full()
-                                .pb_2()
-                                .border_b_1()
-                                .border_color(tokens::reader_divider)
-                                .child(
-                                    text(localized(&kind_label(kind)))
-                                        .text_base()
-                                        .font_weight(FontWeight::MEDIUM),
-                                ),
+                                .pb_1()
+                                .child(section_title(localized(&kind_label(kind)))),
                         )
                         .children(group.into_iter().map(|s| snippet_row(s).into_element()))
                         .into_element()
@@ -246,24 +237,29 @@ fn group_view(g: Group, ctx: Option<TranslationRef>) -> AnyElement {
             view()
                 .w_full()
                 .flex_row()
-                .flex_wrap()
                 .items_center()
                 .justify_between()
                 .gap_3()
-                .py_3()
+                .pb_2()
                 .border_b_1()
                 .border_color(tokens::reader_divider)
                 .child(
                     view()
+                        .flex_1()
+                        .min_w(px(0.0))
                         .flex_row()
                         .items_center()
                         .gap_2()
-                        .child(text(name).text_sm().font_weight(FontWeight::MEDIUM))
                         .child(
-                            text(arabic_name)
-                                .text_base()
-                                .text_color(tokens::foreground_secondary),
-                        ),
+                            text(name)
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .number_of_lines(1),
+                        )
+                        .child(crate::features::index::arabic_name(
+                            move || SharedString::from(arabic_name.clone()),
+                            18.0,
+                        )),
                 )
                 .child(button_with(
                     SharedString::from(label),
@@ -423,67 +419,93 @@ fn add_card_inline(slug: String, created: Signal<Option<String>>) -> impl IntoEl
             move || open.get(),
             move || {
                 let add = add.clone();
+                // The target stepper on one line, then the decision: the
+                // controls never wrap into a jumble on a phone.
                 view()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
+                    .w_full()
+                    .flex_col()
+                    .gap_3()
+                    .p_3()
+                    .rounded(tokens::radius_md)
+                    .border_1()
+                    .border_color(move || theme().border)
+                    .bg(tokens::surface)
                     .child(
-                        text(t(keys::READER_CARDS_TARGET_LABEL))
-                            .text_sm()
-                            .text_color(tokens::muted_text),
-                    )
-                    .child(button_with(
-                        "−",
-                        ButtonVariant::Outline,
-                        ButtonSize::Small,
-                        move || target.get().is_none(),
-                        Some(tr(keys::READER_ZIKR_TARGET_DOWN)),
-                        move || {
-                            target.update(|v| *v = v.map(|x| (x - 1).max(1)));
-                        },
-                    ))
-                    .child(
-                        text(move || {
-                            SharedString::from(
-                                target
-                                    .get()
-                                    .map_or_else(|| "—".to_owned(), |v| v.to_string()),
+                        view()
+                            .w_full()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                text(t(keys::READER_CARDS_TARGET_LABEL))
+                                    .text_sm()
+                                    .flex_1()
+                                    .text_color(tokens::foreground_secondary),
                             )
-                        })
-                        .text_sm(),
+                            .child(button_with(
+                                "−",
+                                ButtonVariant::Outline,
+                                ButtonSize::Small,
+                                move || target.get().is_none(),
+                                Some(tr(keys::READER_ZIKR_TARGET_DOWN)),
+                                move || {
+                                    target.update(|v| *v = v.map(|x| (x - 1).max(1)));
+                                },
+                            ))
+                            .child(
+                                text(move || {
+                                    SharedString::from(
+                                        target
+                                            .get()
+                                            .map_or_else(|| "—".to_owned(), |v| v.to_string()),
+                                    )
+                                })
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .tabular_nums()
+                                .text_center()
+                                .min_w(px(48.0)),
+                            )
+                            .child(button_with(
+                                "+",
+                                ButtonVariant::Outline,
+                                ButtonSize::Small,
+                                false,
+                                Some(tr(keys::READER_ZIKR_TARGET_UP)),
+                                move || {
+                                    target.update(|v| {
+                                        *v = Some(
+                                            v.map_or(TARGET_FIRST, |x| (x + 1).min(TARGET_MAX)),
+                                        )
+                                    });
+                                },
+                            )),
                     )
-                    .child(button_with(
-                        "+",
-                        ButtonVariant::Outline,
-                        ButtonSize::Small,
-                        false,
-                        Some(tr(keys::READER_ZIKR_TARGET_UP)),
-                        move || {
-                            target.update(|v| {
-                                *v = Some(v.map_or(TARGET_FIRST, |x| (x + 1).min(TARGET_MAX)))
-                            });
-                        },
-                    ))
-                    .child(button_with(
-                        t(keys::READER_ZIKR_ADD_CONFIRM),
-                        ButtonVariant::Primary,
-                        ButtonSize::Small,
-                        false,
-                        None,
-                        add,
-                    ))
-                    .child(button_with(
-                        t(keys::READER_CARDS_CANCEL),
-                        ButtonVariant::Ghost,
-                        ButtonSize::Small,
-                        false,
-                        None,
-                        move || {
-                            open.set(false);
-                            target.set(None);
-                        },
-                    ))
+                    .child(
+                        view()
+                            .flex_row()
+                            .justify_end()
+                            .gap_2()
+                            .child(button_with(
+                                t(keys::READER_CARDS_CANCEL),
+                                ButtonVariant::Ghost,
+                                ButtonSize::Small,
+                                false,
+                                None,
+                                move || {
+                                    open.set(false);
+                                    target.set(None);
+                                },
+                            ))
+                            .child(button_with(
+                                t(keys::READER_ZIKR_ADD_CONFIRM),
+                                ButtonVariant::Primary,
+                                ButtonSize::Small,
+                                false,
+                                None,
+                                add,
+                            )),
+                    )
                     .into_element()
             },
         ))
@@ -734,33 +756,35 @@ pub fn zikr_page(slug: String, translation: Option<TranslationRef>) -> impl Into
                     view()
                         .w_full()
                         .flex_col()
-                        .gap_2()
+                        .gap_3()
+                        .child(chip(
+                            SharedString::from(localized(&kind_label(sn.kind))),
+                            ChipTone::Default,
+                            false,
+                        ))
                         .child(
-                            view().flex_row().child(
-                                view()
-                                    .px_2()
-                                    .py_0p5()
-                                    .rounded(tokens::radius_pill)
-                                    .border_1()
-                                    .border_color(tokens::border_strong)
-                                    .child(
-                                        text(localized(&kind_label(sn.kind)))
-                                            .text_xs()
-                                            .text_color(tokens::muted_text),
-                                    ),
-                            ),
-                        )
-                        .child(page_heading(SharedString::from(localized(&sn.title))))
-                        .child(body(localized(&sn.description)))
-                        .child(
-                            translation_name
-                                .map(|n| text(n).text_xs().text_color(tokens::muted_text)),
+                            view()
+                                .flex_col()
+                                .gap_1()
+                                .child(page_heading(SharedString::from(localized(&sn.title))))
+                                .child(body(localized(&sn.description)))
+                                .child(
+                                    translation_name
+                                        .map(|n| text(n).text_xs().text_color(tokens::muted_text)),
+                                ),
                         )
                         .child(header_actions(sn, groups, ctx.clone())),
                 )
                 .child(panel)
                 .child(dynamic(move || match groups.get() {
-                    Load::Loading => muted("…").into_element(),
+                    Load::Loading => view()
+                        .w_full()
+                        .flex_col()
+                        .gap_3()
+                        .child(skeleton_of(20.0))
+                        .child(skeleton_of(56.0))
+                        .child(skeleton_of(56.0))
+                        .into_element(),
                     // The web page is prerendered; the app says the text is
                     // offline and offers another try.
                     Load::Failed => view()

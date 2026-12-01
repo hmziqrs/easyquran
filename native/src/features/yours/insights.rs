@@ -144,7 +144,7 @@ pub(crate) fn reading_insights() -> impl IntoElement {
         });
     });
     dynamic(move || match state.get() {
-        Load::Loading => muted("…").into_element(),
+        Load::Loading => crate::ui::layout::skeleton_of(96.0).into_element(),
         Load::Done(s) if s.totals.ayahs > 0 => summary_card(s),
         Load::Done(_) => muted(t(keys::READER_WIDGET_MOST_READ_EMPTY)).into_element(),
         Load::Failed(e) => {

@@ -91,8 +91,13 @@ pub fn note_sheet(
             view()
                 .flex_col()
                 .gap_3()
-                .child(section_title(t(keys::READER_YOUR_NOTE)))
-                .child(muted(reference))
+                .child(
+                    view()
+                        .flex_col()
+                        .gap_1()
+                        .child(section_title(t(keys::READER_YOUR_NOTE)))
+                        .child(muted(reference)),
+                )
                 .child(
                     multiline_field(draft, tr(keys::READER_NOTE_PLACEHOLDER))
                         .label(tr(keys::READER_YOUR_NOTE))

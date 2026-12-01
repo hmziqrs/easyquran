@@ -54,10 +54,13 @@ pub fn page(token: Option<String>) -> impl IntoElement {
         Some(token) => statement_form(token),
         None => entry_form(),
     };
+    // A tap outside the field puts the keyboard away (the screen's
+    // scroll already does on a drag); the controls take their own presses.
     auth_screen(
         view()
             .flex_col()
-            .gap_6()
+            .gap_4()
+            .on_press(|| dismiss_keyboard())
             .child(page_heading(t(keys::APPEAL_PAGE_TITLE)))
             .child(content),
     )
@@ -74,25 +77,34 @@ fn entry_form() -> AnyElement {
         }
         None => invalid.set(true),
     };
+    // The hint under the field turns into the error while the entry is
+    // not a link or code: one line, not a hint and an alert stacked.
+    let message = move || {
+        if invalid.get() {
+            return t(keys::APPEAL_INVALID_LINK)();
+        }
+        t(keys::APPEAL_ENTRY_HELP)()
+    };
     view()
         .flex_col()
-        .gap_3()
+        .gap_4()
         .child(muted(t(keys::APPEAL_INTRO)))
-        .child(field(
-            t(keys::APPEAL_ENTRY_LABEL),
-            invalid_when(
-                text_field(entry, "")
-                    .auto_capitalize(AutoCapitalize::None)
-                    .auto_correct(false)
-                    .on_submit(move |_: &str| open()),
-                move || invalid.get(),
-            ),
-        ))
-        .child(field_message(t(keys::APPEAL_ENTRY_HELP), || false))
-        .child(when(
-            move || invalid.get(),
-            || alert(keys::APPEAL_INVALID_LINK),
-        ))
+        .child(
+            view()
+                .flex_col()
+                .gap_1p5()
+                .child(field(
+                    t(keys::APPEAL_ENTRY_LABEL),
+                    invalid_when(
+                        text_field(entry, "")
+                            .auto_capitalize(AutoCapitalize::None)
+                            .auto_correct(false)
+                            .on_submit(move |_: &str| open()),
+                        move || invalid.get(),
+                    ),
+                ))
+                .child(field_message(message, move || invalid.get())),
+        )
         .child(view().flex_row().child(button_with(
             t(keys::APPEAL_ENTRY_SUBMIT),
             ButtonVariant::Primary,
@@ -128,15 +140,25 @@ fn statement_form(token: String) -> AnyElement {
     )
     .otherwise(move || {
         let token = token.clone();
+        let message = move || {
+            if invalid() {
+                return t(keys::APPEAL_STATEMENT_INVALID)();
+            }
+            t(keys::APPEAL_STATEMENT_HELP)()
+        };
         view()
             .flex_col()
-            .gap_3()
-            .child(field(
-                t(keys::APPEAL_STATEMENT_LABEL),
-                invalid_when(statement.bind(multiline_field_frame("")), invalid),
-            ))
-            .child(field_message(t(keys::APPEAL_STATEMENT_HELP), || false))
-            .child(when(invalid, || alert(keys::APPEAL_STATEMENT_INVALID)))
+            .gap_4()
+            .child(
+                view()
+                    .flex_col()
+                    .gap_1p5()
+                    .child(field(
+                        t(keys::APPEAL_STATEMENT_LABEL),
+                        invalid_when(statement.bind(multiline_field_frame("")), invalid),
+                    ))
+                    .child(field_message(message, invalid)),
+            )
             .child(when(
                 move || form.error().is_some(),
                 || alert(keys::APPEAL_ERROR),

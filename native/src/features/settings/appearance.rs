@@ -4,18 +4,28 @@
 
 use eq_core::i18n::{Key, Locale, keys};
 use nsh_base::theme;
-use nsh_core::{element::AnyElement, prelude::*};
+use nsh_core::{
+    element::{AnyElement, View},
+    prelude::*,
+};
 
-use super::{pill, section_frame};
+use super::{
+    groups,
+    kit::{CLOSE_ICON, Tone, action_row, check_row, control_row, group, group_header, group_note},
+    pill, section_frame,
+};
 use crate::{
-    features::downloads::rows::{caption, list_card, row_frame, row_label},
+    features::downloads::rows::{caption, row_frame, row_label},
     shell::routes::SettingsSection,
     stores::{
         appearance::{AppearanceMode, AppearanceStore, SeedKey},
         locale::{self, t, tr},
     },
     ui::{
-        button::{ButtonSize, ButtonVariant, button_with},
+        button::{
+            ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant, button_with,
+            icon_button_with,
+        },
         color::color_picker_of,
         popups::popover_of,
         text::{TextRole, role},
@@ -81,6 +91,9 @@ fn to_hex(color: Hsla) -> String {
 }
 
 fn row(label: Key, control: impl IntoElement) -> AnyElement {
+    if segmented_rows() {
+        return control_row(t(label), None, control);
+    }
     row_frame()
         .flex_row()
         .flex_wrap()
@@ -196,15 +209,36 @@ fn ground_row(store: AppearanceStore) -> AnyElement {
             move |at| store.set_system_gray_dark(at == 1),
         )
     });
-    row_frame()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_4()
-        .child(row_label(t(keys::SETTINGS_DARK_GROUND)))
-        .child(control)
-        .into_element()
+    control_row(t(keys::SETTINGS_DARK_GROUND), None, control)
+}
+
+/// A palette's swatch: its ground, framed.
+fn swatch(p: Palette) -> View {
+    view()
+        .size(px(24.0))
+        .flex_shrink_0()
+        .rounded(tokens::radius_sm)
+        .border_1()
+        .border_color(tokens::border_strong)
+        .bg(move || p.swatch())
+}
+
+/// Phones: the palettes as a checked list (swatch, name, note), one row
+/// each, as a settings list offers a short choice.
+fn palette_rows(store: AppearanceStore) -> Vec<AnyElement> {
+    Palette::ALL
+        .into_iter()
+        .map(move |p| {
+            let (label, note) = palette_keys(p);
+            check_row(
+                t(label),
+                Some(caption(t(note)).number_of_lines(1)),
+                Some(swatch(p).into_element()),
+                move || store.palette() == p,
+                move || store.set_palette(p),
+            )
+        })
+        .collect()
 }
 
 fn palette_row(store: AppearanceStore) -> AnyElement {
@@ -219,16 +253,10 @@ fn palette_row(store: AppearanceStore) -> AnyElement {
             .gap_3()
             .px_3()
             .py(px(10.0))
-            .min_w(px(220.0))
+            .min_w(px(200.0))
             .flex_1()
-            // A selectable tile on the desktops, the web's pill on phones.
-            .rounded(move || {
-                if is_desktop() {
-                    tokens::radius_md()
-                } else {
-                    tokens::radius_pill()
-                }
-            })
+            // A selectable tile (the desktops; phones list the palettes).
+            .rounded(tokens::radius_md)
             .border_1()
             .border_color(tokens::border_strong)
             .bg(tokens::surface)
@@ -236,35 +264,23 @@ fn palette_row(store: AppearanceStore) -> AnyElement {
             .duration(crate::ui::motion::FAST)
             .ease_out()
             .hover(|s| s.border_color(move || theme().border))
-            // Phones sink the tile under the finger; desktop tiles stay
-            // still when clicked, like the app's other desktop rows.
-            .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
             .focus(crate::ui::button::focus_ring)
             .selected_style(|s| {
                 s.border_color(move || theme().primary)
                     .bg(tokens::primary_soft)
             })
-            .child(
-                view()
-                    .size(px(24.0))
-                    .flex_shrink_0()
-                    .rounded(tokens::radius_sm)
-                    .border_1()
-                    .border_color(tokens::border_strong)
-                    .bg(move || p.swatch()),
-            )
+            .child(swatch(p))
             .child(
                 view()
                     .flex_1()
                     .min_w_0()
                     .flex_col()
-                    .child(role(t(label), TextRole::Caption))
+                    .child(role(t(label), TextRole::Caption).font_weight(FontWeight::MEDIUM))
                     .child(caption(t(note)).number_of_lines(1)),
             )
             .into_element()
     });
     row_frame()
-        .child(row_label(t(keys::SETTINGS_PALETTE)))
         .child(view().flex_row().flex_wrap().gap_2().children(options))
         .into_element()
 }
@@ -276,10 +292,19 @@ fn seed_row(store: AppearanceStore, key: SeedKey) -> AnyElement {
         Some(rgb) => AdaptiveColor::from(rgb.to_hsla()),
         None => AdaptiveColor::from(seed_fallback(key)),
     };
+    // A 28-point well on phones that takes presses out to 44; the
+    // desktops' 24-point well.
+    let side = if is_desktop() { 24.0 } else { 28.0 };
+    let reach = px(if is_desktop() { 0.0 } else { 8.0 });
     let trigger = nsh_base::button()
         .accessibility_label(tr(keys::TWEAKS_COLOUR_INPUT))
-        // The 44-point touch floor on phones; the desktops' compact well.
-        .size(if is_desktop() { px(32.0) } else { px(44.0) })
+        .size(px(side))
+        .hit_slop(nsh_core::EdgeInsets {
+            top: reach,
+            right: reach,
+            bottom: reach,
+            left: reach,
+        })
         .flex_shrink_0()
         .rounded(tokens::radius_sm)
         .border_1()
@@ -293,7 +318,7 @@ fn seed_row(store: AppearanceStore, key: SeedKey) -> AnyElement {
             store.set_custom(key, Some(&to_hex(c)));
         }));
     let name = t(seed_key(key));
-    view()
+    row_frame()
         .flex_row()
         .items_center()
         .gap_3()
@@ -306,11 +331,7 @@ fn seed_row(store: AppearanceStore, key: SeedKey) -> AnyElement {
                 value.set(start);
             }
         }))
-        .child(
-            role(name, TextRole::Caption)
-                .flex_1()
-                .text_color(tokens::foreground_secondary),
-        )
+        .child(row_label(name).flex_1().min_w_0())
         .child(
             caption(move || {
                 SharedString::from(current().unwrap_or_else(|| tr(keys::TWEAKS_PRESET).to_owned()))
@@ -320,47 +341,37 @@ fn seed_row(store: AppearanceStore, key: SeedKey) -> AnyElement {
         .child(when(
             move || current().is_some(),
             move || {
-                crate::ui::button::icon_button("✕", tr(keys::TWEAKS_RESET_TO_PRESET), move || {
-                    store.set_custom(key, None);
-                })
+                icon_button_with(
+                    CLOSE_ICON,
+                    tr(keys::TWEAKS_RESET_TO_PRESET),
+                    IconButtonVariant::Ghost,
+                    IconButtonSize::Small,
+                    move || store.set_custom(key, None),
+                )
                 .into_element()
             },
         ))
         .into_element()
 }
 
-fn custom_row(store: AppearanceStore) -> AnyElement {
-    row_frame()
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_4()
-                .child(row_label(t(keys::READER_CUSTOM_COLOURS)))
-                .child(when(
-                    move || store.has_custom(),
-                    move || {
-                        button_with(
-                            t(keys::READER_CLEAR),
-                            ButtonVariant::Ghost,
-                            ButtonSize::Small,
-                            false,
-                            None,
-                            move || store.clear_custom(),
-                        )
-                        .into_element()
-                    },
-                )),
-        )
-        .child(
-            view()
-                .flex_col()
-                .gap_2()
-                .children(SeedKey::ALL.into_iter().map(move |k| seed_row(store, k))),
-        )
-        .child(caption(t(keys::READER_THEME_DERIVED_NOTE)))
-        .into_element()
+/// The custom colours: a seed per row, then Clear (greyed while nothing
+/// is custom), the derived-theme note under the group.
+fn custom_group(store: AppearanceStore) -> AnyElement {
+    let mut rows: Vec<AnyElement> = SeedKey::ALL
+        .into_iter()
+        .map(move |k| seed_row(store, k))
+        .collect();
+    rows.push(action_row(
+        t(keys::READER_CLEAR),
+        Tone::Accent,
+        move || !store.has_custom(),
+        move || store.clear_custom(),
+    ));
+    group(
+        Some(group_header(t(keys::READER_CUSTOM_COLOURS))),
+        rows,
+        Some(group_note(t(keys::READER_THEME_DERIVED_NOTE))),
+    )
 }
 
 pub fn section() -> AnyElement {
@@ -372,62 +383,81 @@ pub fn section() -> AnyElement {
         }
         SharedString::from(tr(keys::READER_COPY_CSS))
     };
-    // Desktops: the page's two commands at its trailing edge, sized to
-    // their labels; phones: two full-width halves.
-    let desktop = is_desktop();
-    let actions = view()
-        .flex_row()
-        .flex_wrap()
-        .when(desktop, |v| v.justify_end())
-        .gap_2()
-        .child(
-            button_with(
+    let copy = move || {
+        drop(set_clipboard(store.css()));
+        copied.set(true);
+        notify(tr(keys::READER_COPIED));
+        set_timeout(std::time::Duration::from_millis(1600), move || {
+            copied.set(false);
+        });
+    };
+    let general = group(
+        None,
+        [
+            Some(language_row()),
+            Some(mode_row(store)),
+            mac().then(|| ground_row(store)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+        None,
+    );
+    let palette = if is_desktop() {
+        group(
+            Some(group_header(t(keys::SETTINGS_PALETTE))),
+            vec![palette_row(store)],
+            None,
+        )
+    } else {
+        group(
+            Some(group_header(t(keys::SETTINGS_PALETTE))),
+            palette_rows(store),
+            None,
+        )
+    };
+    // Phones: the two page commands as whole rows of their own group;
+    // desktops: push buttons at the page's trailing edge.
+    let commands = if is_desktop() {
+        view()
+            .flex_row()
+            .justify_end()
+            .gap_2()
+            .child(button_with(
                 copy_label,
                 ButtonVariant::Outline,
                 ButtonSize::Medium,
                 false,
                 None,
-                move || {
-                    drop(set_clipboard(store.css()));
-                    copied.set(true);
-                    notify(tr(keys::READER_COPIED));
-                    set_timeout(std::time::Duration::from_millis(1600), move || {
-                        copied.set(false);
-                    });
-                },
-            )
-            .when(!desktop, |b| b.flex_1()),
-        )
-        .child(
-            button_with(
+                copy,
+            ))
+            .child(button_with(
                 t(keys::READER_RESET),
                 ButtonVariant::Outline,
                 ButtonSize::Medium,
                 false,
                 None,
                 move || store.reset(),
-            )
-            .when(!desktop, |b| b.flex_1()),
-        );
+            ))
+            .into_element()
+    } else {
+        group(
+            None,
+            vec![
+                action_row(copy_label, Tone::Accent, || false, copy),
+                action_row(
+                    t(keys::READER_RESET),
+                    Tone::Danger,
+                    || false,
+                    move || store.reset(),
+                ),
+            ],
+            None,
+        )
+    };
     section_frame(
         SettingsSection::Appearance,
         keys::SETTINGS_APPEARANCE_INTRO,
-        view()
-            .w_full()
-            .flex_col()
-            .gap_4()
-            .child(list_card(
-                [
-                    Some(language_row()),
-                    Some(mode_row(store)),
-                    mac().then(|| ground_row(store)),
-                    Some(palette_row(store)),
-                    Some(custom_row(store)),
-                ]
-                .into_iter()
-                .flatten()
-                .collect(),
-            ))
-            .child(actions),
+        groups(vec![general, palette, custom_group(store), commands]),
     )
 }

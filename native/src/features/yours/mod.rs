@@ -23,8 +23,8 @@ use nsh_core::prelude::*;
 
 use crate::{
     features::bookmarks::{
-        BOOKMARK_ICON, RowActions, Shelf, bookmark_row, feedback_bar, follow_notes_owner,
-        sync_notices, write,
+        BOOKMARK_ICON, RowActions, Shelf, bookmark_row, divided, empty_note, feedback_bar,
+        follow_notes_owner, sync_notices, write,
     },
     shell::{nav, routes::Route},
     stores::{
@@ -33,24 +33,106 @@ use crate::{
     },
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        layout::{PAGE_LIST_PAD, card, eyebrow, page_insets, page_list_end, skeleton_of},
-        text::{body, page_heading},
+        layout::{PAGE_LIST_PAD, eyebrow, page_insets, page_list_end, skeleton_of},
+        popups::{Action, action_menu},
+        select::select_field,
+        text::page_heading,
         tokens,
     },
 };
 
-fn section_head(
+/// Every Yours section's heading line: the title with its count beside it
+/// (when it has one), and the section's actions at the end. One height,
+/// so sections line up whether or not they carry actions.
+pub(crate) fn section_head(
     title: impl IntoReactive<SharedString>,
+    count: Option<Box<dyn Fn() -> usize>>,
     trailing: Option<AnyElement>,
 ) -> impl IntoElement {
     view()
         .w_full()
+        .min_h(move || px(if is_desktop() { 28.0 } else { 32.0 }))
         .flex_row()
         .items_center()
-        .justify_between()
         .gap_3()
-        .child(eyebrow(title))
-        .child(trailing)
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(eyebrow(title))
+                .child(count.map(|count| {
+                    text(move || SharedString::from(count().to_string()))
+                        .text_xs()
+                        .tabular_nums()
+                        .text_color(tokens::muted_text)
+                })),
+        )
+        .child(trailing.map(|t| {
+            view()
+                .flex_none()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .child(t)
+        }))
+}
+
+/// The quiet "View all" link of a section's heading line.
+pub(crate) fn view_all(label: eq_core::i18n::Key, on_press: impl Fn() + 'static) -> AnyElement {
+    button_with(
+        t(label),
+        ButtonVariant::Ghost,
+        ButtonSize::Small,
+        false,
+        None,
+        on_press,
+    )
+    .into_element()
+}
+
+/// One of a short list, its choice in `value`: the app's select on the
+/// desktops, the system's menu on phones (a drawn popover lands as a strip
+/// under the tab bar there).
+pub(crate) fn picker(
+    name: &'static str,
+    items: Vec<nsh_base::SelectItem>,
+    value: Signal<Option<SharedString>>,
+    placeholder: impl Into<String>,
+) -> AnyElement {
+    if is_desktop() {
+        return select_field(name, items, value, placeholder).into_element();
+    }
+    let placeholder: SharedString = placeholder.into().into();
+    let options: Vec<(SharedString, SharedString)> = items
+        .into_iter()
+        .map(|item| (item.value.clone(), item.title.clone()))
+        .collect();
+    let titles = options.clone();
+    let label = move || {
+        let now = value.get();
+        titles
+            .iter()
+            .find(|(v, _)| Some(v) == now.as_ref())
+            .map_or_else(|| placeholder.clone(), |(_, title)| title.clone())
+    };
+    view()
+        .w_full()
+        .flex_row()
+        .child(action_menu(label, move || {
+            let now = value.get_untracked();
+            options
+                .iter()
+                .map(|(v, title)| {
+                    let picked = v.clone();
+                    Action::new(title.clone(), move || value.set(Some(picked.clone())))
+                        .checked(Some(v) == now.as_ref())
+                })
+                .collect()
+        }))
+        .into_element()
 }
 
 fn remove_now(id: String) {
@@ -60,8 +142,8 @@ fn remove_now(id: String) {
 
 fn move_none(_: String, _: String) {}
 
-/// The Bookmarks preview: the count (and the widget's edit controls), the
-/// empty state, the first five rows (folder pill, no move), "View all".
+/// The Bookmarks preview: the count, "View all" (and the widget's edit
+/// controls), the empty state, the first five rows (folder pill, no move).
 pub(crate) fn bookmarks_preview(
     shelf: Signal<Shelf>,
     controls: Option<AnyElement>,
@@ -76,113 +158,60 @@ pub(crate) fn bookmarks_preview(
         on_remove: remove_now,
     };
     let rows = move || shelf.with(|s| s.bookmarks.iter().take(5).cloned().collect::<Vec<_>>());
+    let trailing = view()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .child(when(
+            move || count() > 0,
+            || {
+                view_all(keys::READER_INDEX_YOURS_VIEW_ALL, || {
+                    nav::push(Route::Bookmarks)
+                })
+            },
+        ))
+        .child(controls)
+        .into_element();
     view()
         .w_full()
         .flex_col()
         .gap_2()
         .child(section_head(
             t(keys::NAV_BOOKMARKS),
-            Some(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        text(move || SharedString::from(count().to_string()))
-                            .text_xs()
-                            .text_color(tokens::muted_text),
-                    )
-                    .child(controls)
-                    .into_element(),
-            ),
+            Some(Box::new(count)),
+            Some(trailing),
         ))
         .child(dynamic(move || {
             if !shelf.with(|s| s.loaded) {
                 return view()
                     .flex_col()
                     .gap_2()
-                    .child(skeleton_of(44.0))
-                    .child(skeleton_of(44.0))
+                    .child(skeleton_of(64.0))
+                    .child(skeleton_of(64.0))
                     .into_element();
             }
             if count() == 0 {
-                return card()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(14.0))
-                    .child(
-                        view()
-                            .size(px(44.0))
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .rounded(tokens::radius_sm)
-                            .bg(move || tokens::hue_soft(2))
-                            .child(
-                                svg(nsh_core::element::ImageSrc::svg_markup(BOOKMARK_ICON))
-                                    .size(px(20.0))
-                                    .text_color(move || tokens::hue_legible(2)),
-                            ),
-                    )
-                    .child(
-                        view()
-                            .flex_1()
-                            .child(body(t(keys::READER_BOOKMARKS_EMPTY_PAGE))),
-                    )
+                return empty_note(BOOKMARK_ICON, t(keys::READER_BOOKMARKS_EMPTY_PAGE))
                     .into_element();
             }
             view()
                 .w_full()
                 .flex_col()
-                .gap_2()
-                .child(
-                    view()
-                        .w_full()
-                        .flex_col()
-                        .overflow_hidden()
-                        .rounded(tokens::radius_md)
-                        .border_1()
-                        .border_color(move || theme().border)
-                        .bg(tokens::surface)
-                        .child(each(
-                            rows,
-                            |b| b.id.clone(),
-                            move |b, _| bookmark_row(computed(move || b.get()), actions),
-                        )),
-                )
-                .child(view().flex_row().child(button_with(
-                    t(keys::READER_INDEX_YOURS_VIEW_ALL),
-                    ButtonVariant::Outline,
-                    ButtonSize::Small,
-                    false,
-                    None,
-                    || nav::push(Route::Bookmarks),
-                )))
+                .overflow_hidden()
+                .rounded(tokens::radius_md)
+                .border_1()
+                .border_color(move || theme().border)
+                .bg(tokens::surface)
+                .child(each(
+                    rows,
+                    |b| b.id.clone(),
+                    move |b, index| {
+                        divided(move || index.get() == 0)
+                            .child(bookmark_row(computed(move || b.get()), actions))
+                    },
+                ))
                 .into_element()
         }))
-}
-
-/// The index links (surahs, juz, pages, bookmarks).
-fn index_links() -> impl IntoElement {
-    let link = |label, route: fn() -> Route| {
-        button_with(
-            t(label),
-            ButtonVariant::Outline,
-            ButtonSize::Small,
-            false,
-            None,
-            move || nav::push(route()),
-        )
-    };
-    view()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .gap_1p5()
-        .child(link(keys::READER_INDEX_SURAHS_TITLE, || Route::SurahIndex))
-        .child(link(keys::READER_INDEX_JUZ_TITLE, || Route::JuzIndex))
-        .child(link(keys::READER_INDEX_PAGES_TITLE, || Route::PagesIndex))
-        .child(link(keys::NAV_BOOKMARKS, || Route::Bookmarks))
 }
 
 /// Overview / Notes: the system's segmented control on a Mac desktop and
@@ -309,30 +338,26 @@ pub fn page() -> impl IntoElement {
         // The Notes tab's 12pt gap before its first note.
         .style_when(move || rows() > 0, |s| s.pb_3())
         .child(sync_notices())
-        // iOS: the system bar carries the title and Customize.
-        .child((!in_toolbar && !ios).then(|| {
+        // A Mac window: the toolbar holds the switch and Customize. iOS:
+        // the system bar holds the title and Customize, the switch spans
+        // the page. Elsewhere one row: the switch, then Customize at the
+        // end (the tab bar and the sidebar already reach the indexes).
+        .child((!in_toolbar && !ios).then(|| page_heading(t(keys::READER_INDEX_YOURS_TITLE))))
+        .child((!in_toolbar).then(|| {
             view()
                 .w_full()
                 .flex_row()
-                .flex_wrap()
                 .items_center()
-                .justify_between()
                 .gap_3()
-                .child(page_heading(t(keys::READER_INDEX_YOURS_TITLE)))
                 .child(
                     view()
+                        .flex_1()
+                        .min_w(px(0.0))
                         .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_1p5()
-                        .child(when(
-                            move || !is_desktop() && !ios,
-                            || index_links().into_element(),
-                        ))
-                        .child((!ios).then(|| edit_toggle(editing))),
+                        .child(view_tabs(notes_view)),
                 )
+                .child((!ios).then(|| edit_toggle(editing)))
         }))
-        .child((!in_toolbar).then(|| view_tabs(notes_view)))
         .child(widgets::reading_choice_line())
         .child(widgets::hidden_widgets(data, editing))
         .child(feedback_bar())

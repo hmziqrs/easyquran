@@ -42,7 +42,10 @@ pub(crate) use data::{
 pub use data::{feedback_bar, feedback_toast};
 pub use note::{follow_notes_owner, note_editor, note_editor_in, note_sheet};
 pub use pins::pins_drawer;
-pub(crate) use row::{BOOKMARK_ICON, RowActions, bookmark_row};
+pub(crate) use row::{
+    BOOKMARK_ICON, DOWN_ICON, NOTE_ICON, RowActions, UP_ICON, X_ICON, bookmark_row, divided,
+    empty_note,
+};
 pub use sync_status::sync_notices;
 pub use toggle::{bookmark_toggle, bookmark_toggle_in};
 
@@ -52,9 +55,9 @@ use crate::{
     stores::locale::{t, tr},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        layout::{PAGE_LIST_PAD, framed_cell, page_insets, page_list_end, skeleton_of},
-        popups::{Action, action_menu},
-        text::{body, muted, page_heading},
+        layout::{PAGE_LIST_PAD, eyebrow, framed_cell, page_insets, page_list_end, skeleton_of},
+        popups::{Action, action_icon_menu, action_menu},
+        text::{muted, page_heading},
         tokens,
     },
 };
@@ -168,14 +171,18 @@ fn sort_menu(sort: Signal<Option<SharedString>>) -> AnyElement {
     action_menu(
         move || {
             let now = current();
-            SORTS
+            let order = SORTS
                 .iter()
                 .find(|(id, _)| *id == now.as_ref())
                 .map_or_else(
                     || tr(keys::READER_BOOKMARKS_SORT_FOLDER),
                     |(_, key)| tr(*key),
-                )
-                .into()
+                );
+            fmt(
+                keys::NATIVE_BOOKMARKS_SORT_TRIGGER,
+                &[("order", order.into())],
+            )
+            .into()
         },
         move || {
             let now = current();
@@ -191,17 +198,100 @@ fn sort_menu(sort: Signal<Option<SharedString>>) -> AnyElement {
     )
 }
 
-/// The bulk-selection bar: count, "Move selected to…", remove, clear.
+/// The bulk-selection bar: the count, then Clear and the commands
+/// ("Move selected to…", Remove): one system menu on phones, a menu and
+/// buttons on the desktops.
 fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> impl IntoElement {
+    let move_actions = move || {
+        shelf.with(|s| {
+            s.folders
+                .iter()
+                .map(|f| {
+                    let (id, name) = (f.id.clone(), f.name.clone());
+                    Action::new(f.name.clone(), move || {
+                        move_selected(selected, id.clone(), name.clone());
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+    let remove = move || {
+        let ids: Vec<String> = selected.get_untracked().into_iter().collect();
+        selected.set(BTreeSet::new());
+        remove_rows(ids);
+    };
+    let clear = button_with(
+        t(keys::READER_BOOKMARKS_CLEAR_SELECTION),
+        ButtonVariant::Ghost,
+        ButtonSize::Small,
+        false,
+        None,
+        move || selected.set(BTreeSet::new()),
+    );
+    let commands: AnyElement = if is_desktop() {
+        view()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            // No folders yet: no "Move selected to…" with an empty menu.
+            .child(when(
+                move || shelf.with(|s| !s.folders.is_empty()),
+                move || {
+                    action_menu(
+                        || SharedString::from(tr(keys::READER_BOOKMARKS_MOVE_SELECTED_TO)),
+                        move_actions,
+                    )
+                },
+            ))
+            .child(button_with(
+                t(keys::READER_BOOKMARKS_REMOVE_SELECTED),
+                ButtonVariant::Danger,
+                ButtonSize::Small,
+                false,
+                None,
+                remove,
+            ))
+            .child(clear)
+            .into_element()
+    } else {
+        view()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .child(clear)
+            .child(action_icon_menu(
+                crate::ui::icons::MORE,
+                tr(keys::NATIVE_MENU_MORE),
+                move || {
+                    // No folders yet: an empty "Move selected to…" list
+                    // would open a blank sheet, so it is left out.
+                    let folders = move_actions();
+                    let mut list = Vec::new();
+                    if !folders.is_empty() {
+                        list.push(Action::submenu(
+                            tr(keys::READER_BOOKMARKS_MOVE_SELECTED_TO),
+                            folders,
+                        ));
+                    }
+                    list.push(
+                        Action::new(tr(keys::READER_BOOKMARKS_REMOVE_SELECTED), remove)
+                            .destructive(),
+                    );
+                    list
+                },
+            ))
+            .into_element()
+    };
     view()
         .w_full()
         .flex_row()
-        .flex_wrap()
         .items_center()
-        .gap_2()
-        .px_4()
-        .py(px(10.0))
-        .rounded(tokens::radius_xl)
+        .gap_3()
+        .pl_4()
+        .pr(move || px(if is_desktop() { 8.0 } else { 4.0 }))
+        .py_1()
+        .min_h(px(52.0))
+        .rounded(tokens::radius_md)
         .border_1()
         .border_color(tokens::border_strong)
         .bg(tokens::background_subtle)
@@ -213,44 +303,13 @@ fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> im
                 ))
             })
             .text_sm()
-            .text_color(tokens::foreground_secondary),
+            .font_weight(FontWeight::MEDIUM)
+            .flex_1()
+            .min_w(px(0.0))
+            .truncate()
+            .text_color(move || theme().foreground),
         )
-        .child(action_menu(
-            || SharedString::from(tr(keys::READER_BOOKMARKS_MOVE_SELECTED_TO)),
-            move || {
-                shelf.with(|s| {
-                    s.folders
-                        .iter()
-                        .map(|f| {
-                            let (id, name) = (f.id.clone(), f.name.clone());
-                            Action::new(f.name.clone(), move || {
-                                move_selected(selected, id.clone(), name.clone());
-                            })
-                        })
-                        .collect()
-                })
-            },
-        ))
-        .child(button_with(
-            t(keys::READER_BOOKMARKS_REMOVE_SELECTED),
-            ButtonVariant::Danger,
-            ButtonSize::Small,
-            false,
-            None,
-            move || {
-                let ids: Vec<String> = selected.get_untracked().into_iter().collect();
-                selected.set(BTreeSet::new());
-                remove_rows(ids);
-            },
-        ))
-        .child(button_with(
-            t(keys::READER_BOOKMARKS_CLEAR_SELECTION),
-            ButtonVariant::Ghost,
-            ButtonSize::Small,
-            false,
-            None,
-            move || selected.set(BTreeSet::new()),
-        ))
+        .child(commands)
 }
 
 /// One line of the bookmarks list, flattened so the page is one
@@ -350,18 +409,16 @@ fn head_cell(line: Memo<Option<Line>>) -> AnyElement {
         .w_full()
         .flex_row()
         .items_center()
-        .gap_1()
         .pb_2()
         .style_when(move || !first(), |s| s.pt_6())
-        .child(
-            text(move || field(|label, _| SharedString::from(label.to_owned())))
-                .text_sm()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(tokens::muted_text),
-        )
+        .gap_2()
+        .child(eyebrow(move || {
+            field(|label, _| SharedString::from(label.to_owned()))
+        }))
         .child(
             text(move || field(|_, count| SharedString::from(count.to_string())))
                 .text_xs()
+                .tabular_nums()
                 .text_color(tokens::muted_text),
         )
         .into_element()
@@ -395,7 +452,7 @@ fn row_cell(line: Memo<Option<Line>>, actions: RowActions) -> AnyElement {
         move || place(|_, last| last),
         tokens::border_strong,
     )
-    .child(bookmark_row(bookmark, actions))
+    .child(divided(move || place(|first, _| first)).child(bookmark_row(bookmark, actions)))
     .into_element()
 }
 
@@ -410,9 +467,11 @@ fn line_cell(lines: Memo<Vec<Line>>, at: Position, actions: RowActions) -> impl 
             let kind = kind.get();
             untracked(|| match kind {
                 Some(LineKind::Head) => head_cell(line),
-                Some(LineKind::FolderEmpty) => {
-                    muted(t(keys::READER_BOOKMARKS_FOLDER_EMPTY)).into_element()
-                }
+                Some(LineKind::FolderEmpty) => framed_cell(|| true, || true, tokens::border_strong)
+                    .px_4()
+                    .py_3()
+                    .child(muted(t(keys::READER_BOOKMARKS_FOLDER_EMPTY)))
+                    .into_element(),
                 Some(LineKind::Row) => row_cell(line, actions),
                 None => view().into_element(),
             })
@@ -566,69 +625,32 @@ pub fn page() -> impl IntoElement {
         .justify_between()
         .gap_3()
         .child(page_heading(t(keys::READER_BOOKMARKS_TITLE)))
-        .child(dynamic(move || {
-            if auth_unknown() {
-                return None;
-            }
-            if authed() {
-                return Some(sync_status::sync_indicator(shelf).into_element());
-            }
-            Some(muted(t(keys::READER_BOOKMARKS_LOCAL_ONLY)).into_element())
-        }));
+        .child(dynamic(status));
 
     let empty = move || {
         when(
             move || !has_any(),
-            || {
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(14.0))
-                    .child(
-                        view()
-                            .size(px(44.0))
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .rounded(tokens::radius_sm)
-                            .bg(move || tokens::hue_soft(2))
-                            .child(
-                                svg(nsh_core::element::ImageSrc::svg_markup(BOOKMARK_ICON))
-                                    .size(px(20.0))
-                                    .text_color(move || tokens::hue_legible(2)),
-                            ),
-                    )
-                    .child(
-                        view()
-                            .flex_1()
-                            .child(body(t(keys::READER_BOOKMARKS_EMPTY_PAGE))),
-                    )
-            },
+            || empty_note(BOOKMARK_ICON, t(keys::READER_BOOKMARKS_EMPTY_PAGE)),
         )
     };
 
+    // Sort and folder filter: two menus whose labels say what they hold
+    // ("Sort: Folder", "All folders"), side by side; on phones they share
+    // the row equally.
     let controls = move || {
+        let slot = |menu: AnyElement| {
+            view()
+                .flex_row()
+                .when(!is_desktop(), |v| v.flex_1().min_w(px(0.0)))
+                .child(menu)
+        };
         view()
+            .w_full()
             .flex_row()
-            .flex_wrap()
             .items_center()
-            .gap_3()
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .child(muted(t(keys::READER_BOOKMARKS_SORT_LABEL)))
-                    .child(sort_menu(sort)),
-            )
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap_1p5()
-                    .child(muted(t(keys::READER_BOOKMARKS_FILTER_LABEL)))
-                    .child(filter_menu(shelf, filter, selected)),
-            )
+            .gap_2()
+            .child(slot(sort_menu(sort)))
+            .child(slot(filter_menu(shelf, filter, selected).into_element()))
     };
 
     // The list's lines: the grouped view's headings and rows, or the flat
@@ -656,8 +678,8 @@ pub fn page() -> impl IntoElement {
             .justify_between()
             .gap_3()
             .px_4()
-            .py(px(14.0))
-            .rounded(tokens::radius_xl)
+            .py_3()
+            .rounded(tokens::radius_md)
             .border_1()
             .border_color(tokens::border_strong)
             .bg(tokens::background_subtle)
@@ -738,8 +760,8 @@ pub fn page() -> impl IntoElement {
     .keys(move || lines.with(|l| l.iter().map(Line::key).collect::<Vec<_>>()))
     .header(list_header)
     .footer(footer)
-    // A bookmark row: name, folder pill, saved line.
-    .estimated_item_size(px(64.0))
+    // A bookmark row: the name line over the meta line.
+    .estimated_item_size(px(row::ROW_HEIGHT))
     .content_padding_x(px(PAGE_LIST_PAD))
     .content_padding_top(px(PAGE_LIST_PAD))
     .content_padding_bottom(page_list_end)

@@ -25,17 +25,21 @@ use nsh_query::{
     Query, QueryKey, QueryOptions, RefetchTrigger, RetryPolicy, query_client, use_query_with,
 };
 
-use super::{generic, go_sign_in, is_anonymous, section_heading, sign_out};
+use super::{generic, go_sign_in, is_anonymous, section, sign_out};
 use crate::{
     app::{auth_store, sync_store},
-    features::auth::form::{Msg, error_line},
+    features::{
+        auth::form::{Msg, error_line},
+        downloads::rows::{list_card, row_frame},
+    },
     shell::{nav, routes::Route},
     stores::locale::{locale, t, t_args, tr},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
         field::{field, text_field},
-        icons::lucide,
-        layout::{BadgeTone, badge, card},
+        icons::{MORE, lucide},
+        layout::{BadgeTone, badge},
+        popups::{Action, action_icon_menu},
         text::muted,
         toast::notify,
         tokens,
@@ -297,23 +301,16 @@ fn row_title(label: String, current: Option<eq_core::i18n::Key>) -> impl IntoEle
         .child(current.map(|key| badge(t(key), BadgeTone::Primary)))
 }
 
-fn row_frame() -> nsh_core::element::View {
-    card()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_3()
-        .px_4()
-        .py_3()
+/// One row of the devices list: icon or text leading, actions trailing.
+fn list_row() -> nsh_core::element::View {
+    row_frame().flex_row().items_center().gap_3()
 }
 
 fn rename_form(s: Devices, device_id: String) -> AnyElement {
     let save = move || s.save_rename(device_id.clone());
     let save_press = save.clone();
-    card()
-        .px_4()
-        .py_3()
+    row_frame()
+        .gap_3()
         .child(field(
             t(keys::ACCOUNT_DEVICE_RENAME_LABEL),
             text_field(s.rename_draft, "")
@@ -326,16 +323,8 @@ fn rename_form(s: Devices, device_id: String) -> AnyElement {
         .child(
             view()
                 .flex_row()
-                .flex_wrap()
+                .justify_end()
                 .gap_2()
-                .child(button_with(
-                    t(keys::ACCOUNT_DEVICE_RENAME_SAVE),
-                    ButtonVariant::Primary,
-                    ButtonSize::Small,
-                    move || s.rename_pending.get(),
-                    None,
-                    save_press,
-                ))
                 .child(button_with(
                     t(keys::ACCOUNT_DEVICE_RENAME_CANCEL),
                     ButtonVariant::Ghost,
@@ -343,6 +332,14 @@ fn rename_form(s: Devices, device_id: String) -> AnyElement {
                     false,
                     None,
                     move || s.cancel_rename(),
+                ))
+                .child(button_with(
+                    t(keys::ACCOUNT_DEVICE_RENAME_SAVE),
+                    ButtonVariant::Primary,
+                    ButtonSize::Small,
+                    move || s.rename_pending.get(),
+                    None,
+                    save_press,
                 )),
         )
         .into_element()
@@ -388,9 +385,7 @@ fn device_summary(s: Devices, device: DeviceView) -> AnyElement {
         s.device_pending
             .with(|p| p.as_deref() == Some(pending_id.as_str()))
     };
-    let for_rename = device.clone();
-    let for_sign_out = device.clone();
-    row_frame()
+    list_row()
         .child(
             view()
                 .flex_1()
@@ -422,34 +417,91 @@ fn device_summary(s: Devices, device: DeviceView) -> AnyElement {
                         .child(last_seen_line(Some(device.last_seen_at.as_str()))),
                 ),
         )
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_1()
-                .child(button_with(
-                    t(keys::ACCOUNT_DEVICE_RENAME),
-                    ButtonVariant::Ghost,
-                    ButtonSize::Small,
-                    false,
-                    None,
-                    move || s.start_rename(&for_rename),
-                ))
-                .child(button_with(
-                    device_action_label(s, device.id.clone(), current),
-                    ButtonVariant::Ghost,
-                    ButtonSize::Small,
-                    pending,
-                    None,
-                    move || {
-                        if current {
-                            sign_out(s.logout);
-                            return;
-                        }
-                        s.sign_out_device(for_sign_out.clone());
-                    },
-                )),
-        )
+        .child(device_actions(s, device.clone(), current, pending))
+        .into_element()
+}
+
+/// Renames on phones: the system's alert with the name in its field.
+fn rename_in_alert(s: Devices, device: DeviceView) {
+    spawn(async move {
+        let answer = nsh_base::alert_dialog()
+            .title(tr(keys::ACCOUNT_DEVICE_RENAME_LABEL))
+            .input(
+                nsh_base::AlertDialogInput::new()
+                    .default_value(device.display_name.clone().unwrap_or_default())
+                    .select_text_on_focus(true)
+                    .required(true),
+            )
+            .cancel("cancel", tr(keys::ACCOUNT_DEVICE_RENAME_CANCEL))
+            .action("save", tr(keys::ACCOUNT_DEVICE_RENAME_SAVE))
+            .show()
+            .await;
+        let Ok(result) = answer else { return };
+        if result.action.as_deref() != Some("save") {
+            return;
+        }
+        s.rename_draft
+            .set(result.value.map(|v| v.to_string()).unwrap_or_default());
+        s.rename_error.set(None);
+        s.save_rename(device.id);
+    });
+}
+
+/// A device's commands. Desktops: Rename and Sign out as quiet push
+/// buttons; phones: one "more" button opening the system's menu (Sign
+/// out in the danger ink), so a narrow row never wraps its buttons.
+fn device_actions(
+    s: Devices,
+    device: DeviceView,
+    current: bool,
+    pending: impl Fn() -> bool + 'static,
+) -> AnyElement {
+    let for_rename = device.clone();
+    let for_sign_out = device.clone();
+    let sign_out_now = move |d: DeviceView| {
+        if current {
+            sign_out(s.logout);
+            return;
+        }
+        s.sign_out_device(d);
+    };
+    if !is_desktop() {
+        return action_icon_menu(MORE, tr(keys::NATIVE_MENU_MORE), move || {
+            let (rename, out) = (for_rename.clone(), for_sign_out.clone());
+            let label = if current {
+                tr(keys::ACCOUNT_SIGN_OUT)
+            } else {
+                tr(keys::ACCOUNT_DEVICE_SIGN_OUT)
+            };
+            vec![
+                Action::new(tr(keys::ACCOUNT_DEVICE_RENAME), move || {
+                    rename_in_alert(s, rename.clone());
+                }),
+                Action::new(label, move || sign_out_now(out.clone())).destructive(),
+            ]
+        });
+    }
+    view()
+        .flex_row()
+        .flex_shrink_0()
+        .items_center()
+        .gap_1()
+        .child(button_with(
+            t(keys::ACCOUNT_DEVICE_RENAME),
+            ButtonVariant::Ghost,
+            ButtonSize::Small,
+            false,
+            None,
+            move || s.start_rename(&for_rename),
+        ))
+        .child(button_with(
+            device_action_label(s, device.id.clone(), current),
+            ButtonVariant::Ghost,
+            ButtonSize::Small,
+            pending,
+            None,
+            move || sign_out_now(for_sign_out.clone()),
+        ))
         .into_element()
 }
 
@@ -469,7 +521,7 @@ fn session_row(s: Devices, session: SessionInfo) -> AnyElement {
     let label = session_device_label(session.device.as_deref())
         .unwrap_or_else(|| tr(keys::ACCOUNT_DEVICE_UNKNOWN).to_owned());
     let (id, current) = (session.id, session.is_current);
-    row_frame()
+    list_row()
         .child(
             view()
                 .flex_1()
@@ -536,12 +588,21 @@ fn rows(s: Devices) -> AnyElement {
             }
             return muted(t(keys::ACCOUNT_SESSIONS_EMPTY)).into_element();
         }
+        let rows: Vec<AnyElement> = devices
+            .into_iter()
+            .map(|d| device_row(s, d))
+            .chain(sessions.into_iter().map(|x| session_row(s, x)))
+            .collect();
         view()
             .w_full()
             .flex_col()
             .gap_2()
-            .children(devices.into_iter().map(|d| device_row(s, d)))
-            .children(sessions.into_iter().map(|x| session_row(s, x)))
+            .child(list_card(rows))
+            // Phones rename in the system's alert: its refusal shows here.
+            .child(when(
+                move || !is_desktop() && s.rename_error.with(Option::is_some),
+                move || error_line(s.rename_error).into_element(),
+            ))
             .child(when(
                 move || s.terminate_error.get(),
                 || error_line(signal(Some(generic()))).into_element(),
@@ -553,19 +614,12 @@ fn rows(s: Devices) -> AnyElement {
 
 pub(super) fn devices_section(account_id: i32, logout: Signal<bool>) -> AnyElement {
     let s = Devices::new(account_id, logout);
-    view()
-        .w_full()
-        .flex_col()
-        .gap_4()
-        .child(
-            view()
-                .flex_col()
-                .gap_1()
-                .child(section_heading(t(keys::ACCOUNT_DEVICES_HEADING)))
-                .child(muted(t(keys::ACCOUNT_DEVICES_DESCRIPTION))),
-        )
-        .child(retry_line(s.devices, move || s.refresh_all()))
-        .child(retry_line(s.sessions, move || s.sessions.refetch()))
-        .child(rows(s))
-        .into_element()
+    section(
+        keys::ACCOUNT_DEVICES_HEADING,
+        Some(keys::ACCOUNT_DEVICES_DESCRIPTION),
+    )
+    .child(retry_line(s.devices, move || s.refresh_all()))
+    .child(retry_line(s.sessions, move || s.sessions.refetch()))
+    .child(rows(s))
+    .into_element()
 }

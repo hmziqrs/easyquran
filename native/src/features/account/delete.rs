@@ -7,7 +7,7 @@
 use eq_core::i18n::keys;
 use nsh_core::{element::AnyElement, prelude::*};
 
-use super::{busy_label, generic, needs_fresh_auth, section_heading, start};
+use super::{busy_label, generic, needs_fresh_auth, section, start};
 use crate::{
     app::auth_store,
     features::{
@@ -69,53 +69,51 @@ pub(super) fn delete_account() -> AnyElement {
     let pending = signal(false);
     let error = signal(None::<Msg>);
     let submit = move || remove(typed, pending, error);
-    card()
-        .p_5()
-        .gap_4()
-        .child(
-            view()
-                .flex_col()
-                .gap_1()
-                .child(section_heading(t(keys::ACCOUNT_DELETE_HEADING)))
-                .child(muted(t(keys::ACCOUNT_DELETE_DESCRIPTION))),
-        )
-        .child(
-            view()
-                .flex_col()
-                .gap_2()
-                .child(muted(t(keys::ACCOUNT_DELETE_EXPORT_HINT)))
-                .child(start(button_with(
-                    t(keys::ACCOUNT_DELETE_EXPORT),
-                    ButtonVariant::Secondary,
-                    ButtonSize::Medium,
-                    false,
-                    None,
-                    export_data,
-                ))),
-        )
-        .child(field(
-            t(keys::ACCOUNT_DELETE_FIELD_EMAIL),
-            text_field(typed, "")
-                .label(t(keys::ACCOUNT_DELETE_FIELD_EMAIL))
-                .keyboard_type(KeyboardType::Email)
-                .auto_capitalize(AutoCapitalize::None)
-                .auto_correct(false)
-                .max_length(320_u32)
-                .disabled(move || pending.get())
-                .on_submit(move |_: &str| submit()),
-        ))
-        .child(start(button_with(
-            busy_label(
+    section(
+        keys::ACCOUNT_DELETE_HEADING,
+        Some(keys::ACCOUNT_DELETE_DESCRIPTION),
+    )
+    .child(
+        card()
+            .gap_4()
+            .child(
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .child(muted(t(keys::ACCOUNT_DELETE_EXPORT_HINT)))
+                    .child(start(button_with(
+                        t(keys::ACCOUNT_DELETE_EXPORT),
+                        ButtonVariant::Secondary,
+                        ButtonSize::Medium,
+                        false,
+                        None,
+                        export_data,
+                    ))),
+            )
+            .child(field(
+                t(keys::ACCOUNT_DELETE_FIELD_EMAIL),
+                text_field(typed, "")
+                    .label(t(keys::ACCOUNT_DELETE_FIELD_EMAIL))
+                    .keyboard_type(KeyboardType::Email)
+                    .auto_capitalize(AutoCapitalize::None)
+                    .auto_correct(false)
+                    .max_length(320_u32)
+                    .disabled(move || pending.get())
+                    .on_submit(move |_: &str| submit()),
+            ))
+            .child(start(button_with(
+                busy_label(
+                    move || pending.get(),
+                    t(keys::ACCOUNT_DELETE_DELETING),
+                    t(keys::ACCOUNT_DELETE_SUBMIT),
+                ),
+                ButtonVariant::Danger,
+                ButtonSize::Medium,
                 move || pending.get(),
-                t(keys::ACCOUNT_DELETE_DELETING),
-                t(keys::ACCOUNT_DELETE_SUBMIT),
-            ),
-            ButtonVariant::Danger,
-            ButtonSize::Medium,
-            move || pending.get(),
-            None,
-            submit,
-        )))
-        .child(error_line(error))
-        .into_element()
+                None,
+                submit,
+            )))
+            .child(error_line(error)),
+    )
+    .into_element()
 }

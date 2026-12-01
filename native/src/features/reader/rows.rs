@@ -310,24 +310,28 @@ pub fn verse_row(
     motion::eased(view())
         .w_full()
         .px_4()
-        .pt_4()
-        .pb(px(26.0))
-        .gap_3()
+        .pt_3()
+        .pb_6()
+        .gap_4()
         .border_b_1()
         .border_color(tokens::reader_divider)
         .hover(|s| s.bg(verse_hover))
         .label(verse.key.clone())
         .child(
+            // The verse's number leading, its tools trailing, on one line.
             view()
                 .flex_row()
                 .items_center()
                 .justify_between()
-                .min_h(px(24.0))
+                .gap_2()
+                .min_h(px(if is_desktop() { 28.0 } else { 44.0 }))
                 .child(
                     text(verse.key.clone())
-                        .text_xs()
+                        .text_sm()
+                        .font_weight(FontWeight::MEDIUM)
                         .tabular_nums()
-                        .text_color(tokens::muted_text),
+                        .flex_shrink_0()
+                        .text_color(tokens::foreground_secondary),
                 )
                 .child(actions),
         )
@@ -390,59 +394,80 @@ pub fn surah_header(surah: u16, opener: Option<&Opener>, prefs: ReaderStore) -> 
     let meta_line = t_args(keys::READER_INDEX_AYAH_COUNT, move || {
         vec![("count", i64::from(count).into())]
     });
+    // The surah's number in a quiet disc, its name over "Medinan · 286
+    // ayahs", the Arabic name trailing; a phone's Play surah under them
+    // (the desktops' toolbar has it).
+    let play = (!is_desktop())
+        .then(|| {
+            crate::features::audio::surah_action_with(
+                crate::ui::button::ButtonVariant::Secondary,
+                move || Some(surah),
+            )
+        })
+        .flatten();
     view()
         .w_full()
         .px_4()
         .pt_6()
-        .gap_2()
+        .pb_4()
+        .gap_4()
         .border_b_1()
         .border_color(tokens::reader_divider)
         .child(
             view()
+                .w_full()
                 .flex_row()
-                .flex_wrap()
                 .items_center()
                 .gap_3()
-                .pb_4()
                 .child(
                     view()
                         .size(px(36.0))
+                        .flex_shrink_0()
                         .rounded_full()
                         .items_center()
                         .justify_center()
-                        .bg(move || nsh_base::theme().primary)
+                        .bg(tokens::primary_soft)
                         .child(
                             text(surah.to_string())
                                 .text_sm()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(move || nsh_base::theme().primary_foreground),
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .tabular_nums()
+                                .text_color(move || nsh_base::theme().primary),
                         ),
                 )
                 .child(
-                    text(s.name.clone())
-                        .text_xl()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || nsh_base::theme().foreground),
+                    view()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .gap(px(2.0))
+                        .child(
+                            // The header for screen readers is the name
+                            // alone: a header band would swallow Play.
+                            text(s.name.clone())
+                                .text_lg()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .number_of_lines(1)
+                                .role(AccessibilityRole::Header)
+                                .text_color(move || nsh_base::theme().foreground),
+                        )
+                        .child(
+                            text(move || {
+                                format!("{} · {}", crate::stores::locale::tr(place), meta_line())
+                            })
+                            .text_sm()
+                            .number_of_lines(1)
+                            .text_color(tokens::muted_text),
+                        ),
                 )
                 .child(
                     text(s.arabic.clone())
                         .writing_direction(WritingDirection::Rtl)
+                        .font_family(HAFS_FAMILY)
                         .text_2xl()
+                        .flex_shrink_0()
                         .text_color(move || nsh_base::theme().foreground),
-                )
-                .child(
-                    text(move || format!("{} · {}", crate::stores::locale::tr(place), meta_line()))
-                        .text_sm()
-                        .text_color(tokens::foreground_secondary),
-                )
-                // Phones: the navigation bar keeps to the text's tools, so
-                // the surah's own play sits on its band (the desktops'
-                // toolbar has it).
-                .child(
-                    (!is_desktop())
-                        .then(|| crate::features::audio::surah_action(move || Some(surah)))
-                        .flatten(),
                 ),
         )
+        .child(play.map(|p| view().flex_row().child(p)))
         .child(opener.map(|o| opener_view(o, prefs)))
 }

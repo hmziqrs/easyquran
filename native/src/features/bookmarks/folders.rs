@@ -12,7 +12,7 @@ use nsh_core::prelude::*;
 
 use super::{
     data::{Shelf, fmt, offer, write},
-    row::BOOKMARK_ICON,
+    row::{FOLDER_ICON, divided},
 };
 use crate::{
     stores::locale::{t, tr},
@@ -183,6 +183,7 @@ fn folder_menu(
 fn folder_row(
     shelf: Signal<Shelf>,
     folder: ReadSignal<BookmarkFolder>,
+    index: ReadSignal<usize>,
     renaming: Signal<Option<String>>,
     rename_value: Signal<String>,
     deleting: Signal<Option<BookmarkFolder>>,
@@ -197,17 +198,17 @@ fn folder_row(
         write(move |s| bookmarks::rename_folder(s, &id, &name), |_| ());
         renaming.set(None);
     };
-    crate::ui::motion::eased(
+    let row = crate::ui::motion::eased(
         view()
             .w_full()
-            .min_h(move || px(if is_desktop() { 40.0 } else { 56.0 }))
+            .min_h(move || px(if is_desktop() { 40.0 } else { 52.0 }))
             .flex_row()
             .items_center()
             .gap_3()
-            .px_4()
-            .py_2()
-            .border_b_1()
-            .border_color(move || theme().border)
+            .pl_4()
+            // Phones: the trailing menu's own 44pt target is the inset.
+            .pr(move || px(if is_desktop() { 12.0 } else { 4.0 }))
+            .py_1()
             .hover(|s| s.bg(tokens::background_subtle)),
     )
     .child(
@@ -248,8 +249,8 @@ fn folder_row(
                 SharedString::from(shelf.with(|s| s.count_in(&id)).to_string())
             };
             vec![
-                svg(nsh_core::element::ImageSrc::svg_markup(BOOKMARK_ICON))
-                    .size(px(15.0))
+                svg(nsh_core::element::ImageSrc::svg_markup(FOLDER_ICON))
+                    .size(px(16.0))
                     .flex_none()
                     .text_color(tokens::muted_text)
                     .into_element(),
@@ -274,13 +275,15 @@ fn folder_row(
                 .into_element(),
                 text(count)
                     .text_xs()
+                    .tabular_nums()
                     .flex_none()
                     .text_color(tokens::muted_text)
                     .into_element(),
                 folder_menu(shelf, folder, renaming, rename_value, deleting).into_element(),
             ]
         }),
-    )
+    );
+    divided(move || index.get() == 0).child(row)
 }
 
 /// Deletes the folder, then offers Undo; `on_deleted` gets the id.
@@ -498,7 +501,9 @@ pub(crate) fn folders_panel(
                 .child(each(
                     move || shelf.with(|s| s.folders.clone()),
                     |f| f.id.clone(),
-                    move |folder, _| folder_row(shelf, folder, renaming, rename_value, deleting),
+                    move |folder, index| {
+                        folder_row(shelf, folder, index, renaming, rename_value, deleting)
+                    },
                 )),
         )
         .child(delete_dialog(shelf, deleting, on_deleted))

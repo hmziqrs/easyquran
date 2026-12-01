@@ -16,6 +16,7 @@ mod account;
 mod app;
 mod appearance;
 mod data;
+pub(crate) mod kit;
 mod privacy;
 mod reading;
 mod storage;
@@ -84,9 +85,10 @@ fn section_body(section: SettingsSection) -> AnyElement {
     }
 }
 
-/// A section's frame: its heading, its intro line, then its content. Phones
-/// set it as a settings list's group under the navigation bar's title (the
-/// section's name), the intro as the group's footer note.
+/// A section's frame: its heading, its intro line, then its content.
+/// Phones: the navigation bar already titles the page with the section's
+/// name, so the frame opens on the intro as a quiet paragraph, inset to
+/// line up with the row labels, then the section's groups.
 pub(crate) fn section_frame(
     section: SettingsSection,
     intro: Key,
@@ -96,31 +98,33 @@ pub(crate) fn section_frame(
         return view()
             .w_full()
             .flex_col()
-            .gap_2()
+            .gap_4()
+            .child(kit::group_note(t(intro)))
             .child(content)
-            .child(
-                role(t(intro), TextRole::Caption)
-                    .px_4()
-                    .text_color(tokens::muted_text),
-            )
             .into_element();
     }
     view()
         .w_full()
         .flex_col()
-        .gap_4()
+        .gap_5()
         .child(
             view()
                 .flex_col()
                 .gap_1()
                 .child(heading(t(section_key(section))))
-                .child(
-                    role(t(intro), TextRole::Body)
-                        .text_size(px(14.5))
-                        .text_color(tokens::foreground_secondary),
-                ),
+                .child(role(t(intro), TextRole::Body).text_color(tokens::foreground_secondary)),
         )
         .child(content)
+        .into_element()
+}
+
+/// A section's groups, one under another at the page's group rhythm.
+pub(crate) fn groups(items: Vec<AnyElement>) -> AnyElement {
+    view()
+        .w_full()
+        .flex_col()
+        .gap_6()
+        .children(items)
         .into_element()
 }
 
@@ -138,28 +142,14 @@ pub(crate) fn pill(
 /// pushes its section's page, as iOS Settings does.
 pub fn home() -> impl IntoElement {
     let row = |section: SettingsSection| {
-        nsh_base::button()
-            .on_press(move || nav::push(Route::Settings(section)))
-            .accessibility_label(tr(section_key(section)))
-            .test_id(nav_test_id(section))
+        view()
             .w_full()
-            .min_h(px(48.0))
-            .px_4()
-            .flex_row()
-            .items_center()
-            .gap_3()
-            .transition_colors()
-            .duration(crate::ui::motion::FAST)
-            .ease_out()
-            .hover(|s| s.bg(move || nsh_base::theme().foreground.opacity(0.04)))
-            .active(|s| s.bg(tokens::surface_hover))
-            .child(
-                text(t(section_key(section)))
-                    .flex_1()
-                    .text_size(px(17.0))
-                    .text_color(move || nsh_base::theme().foreground),
-            )
-            .child(crate::ui::nav::chevron())
+            .test_id(nav_test_id(section))
+            .child(kit::disclosure_row(
+                t(section_key(section)),
+                None,
+                move || nav::push(Route::Settings(section)),
+            ))
             .into_element()
     };
     scroll()
@@ -182,17 +172,21 @@ pub fn page(section: SettingsSection) -> impl IntoElement {
         return scroll()
             .flex_1()
             .content_inset(page_insets(0.0))
-            .child(page_body().max_w(px(780.0)).child(section_body(section)))
+            .child(page_body().max_w(px(720.0)).child(section_body(section)))
             .into_element();
     }
     // Phones: the section's page, pushed from the settings' list (titled
     // by the section in the navigation bar); a grouped list on the grouped
     // ground.
     crate::shell::page::set_page_title(move || t(section_key(section))().into());
+    // Goal reminders take typed times: a drag or a tap on the ground puts
+    // the keyboard away (rows take their own presses first).
     scroll()
         .flex_1()
         .bg(tokens::background_subtle)
         .content_inset(page_insets(0.0))
+        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+        .on_press(|| dismiss_keyboard())
         .child(page_body().child(section_body(section)))
         .into_element()
 }

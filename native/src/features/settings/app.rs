@@ -16,9 +16,13 @@ use eq_core::{
 use nsh_base::theme;
 use nsh_core::{element::AnyElement, prelude::*};
 
-use super::section_frame;
+use super::{
+    groups,
+    kit::{Tone, action_row, group, group_note},
+    section_frame,
+};
 use crate::{
-    features::downloads::rows::{caption, label_value, list_card, row_frame, row_label},
+    features::downloads::rows::{caption, label_value, row_frame, row_label},
     services::transport::NshTransport,
     shell::routes::SettingsSection,
     stores::locale::{t, tr},
@@ -167,57 +171,96 @@ fn status_text() -> SharedString {
 pub fn section() -> AnyElement {
     let checking = move || state().with(|u| u.checking);
     let available = move || state().with(|u| u.available.is_some());
-    let status = row_frame()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_4()
-        .child(
-            role(status_text, TextRole::Body)
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(move || {
-                    if state().with(|u| u.available.is_some()) {
-                        return theme().primary;
-                    }
-                    theme().foreground
-                }),
-        )
-        .child(when(available, || {
-            button_with(
-                t(keys::SETTINGS_APP_RELOAD_UPDATE),
-                ButtonVariant::Primary,
-                ButtonSize::Small,
-                false,
-                None,
-                apply,
+    let status_ink = move || {
+        if state().with(|u| u.available.is_some()) {
+            return theme().primary;
+        }
+        tokens::foreground_secondary()
+    };
+    let versions = group(
+        None,
+        vec![
+            label_value(t(keys::SETTINGS_APP_INSTALLED), installed_version()),
+            label_value(t(keys::SETTINGS_APP_LATEST), latest_version),
+        ],
+        None,
+    );
+    // Desktops: one row, the status leading and the push buttons
+    // trailing (a card of bare buttons reads as an empty panel).
+    if is_desktop() {
+        let commands = row_frame()
+            .flex_row()
+            .items_center()
+            .gap_4()
+            .child(
+                role(status_text, TextRole::Body)
+                    .flex_1()
+                    .min_w_0()
+                    .text_color(status_ink),
             )
-            .into_element()
-        }));
-    let check = row_frame()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap_4()
-        .child(row_label(t(keys::SETTINGS_APP_CHECK_UPDATES)))
-        .child(button_with(
+            .child(
+                view()
+                    .flex_row()
+                    .flex_shrink_0()
+                    .items_center()
+                    .gap_2()
+                    .child(when(available, || {
+                        button_with(
+                            t(keys::SETTINGS_APP_RELOAD_UPDATE),
+                            ButtonVariant::Primary,
+                            ButtonSize::Small,
+                            false,
+                            None,
+                            apply,
+                        )
+                        .into_element()
+                    }))
+                    .child(button_with(
+                        t(keys::SETTINGS_APP_CHECK_UPDATES),
+                        ButtonVariant::Outline,
+                        ButtonSize::Small,
+                        checking,
+                        None,
+                        check_now,
+                    )),
+            )
+            .into_element();
+        return section_frame(
+            SettingsSection::App,
+            keys::SETTINGS_APP_INTRO,
+            groups(vec![versions, group(None, vec![commands], None)]),
+        );
+    }
+    // Phones: the status sits under the commands as the group's
+    // footnote; the update itself is a command once one is ready.
+    let status = group_note(status_text).text_color(status_ink);
+    let commands = view()
+        .w_full()
+        .flex_col()
+        .child(when(available, || {
+            view()
+                .w_full()
+                .flex_col()
+                .child(action_row(
+                    t(keys::SETTINGS_APP_RELOAD_UPDATE),
+                    Tone::Accent,
+                    || false,
+                    apply,
+                ))
+                .child(view().h(px(1.0)).ms(px(16.0)).bg(move || theme().border))
+                .into_element()
+        }))
+        .child(action_row(
             t(keys::SETTINGS_APP_CHECK_UPDATES),
-            ButtonVariant::Outline,
-            ButtonSize::Small,
+            Tone::Accent,
             checking,
-            None,
             check_now,
-        ));
+        ))
+        .into_element();
     section_frame(
         SettingsSection::App,
         keys::SETTINGS_APP_INTRO,
-        list_card(vec![
-            label_value(t(keys::SETTINGS_APP_INSTALLED), installed_version()),
-            label_value(t(keys::SETTINGS_APP_LATEST), latest_version),
-            status.into_element(),
-            check.into_element(),
-        ]),
+        groups(vec![versions, group(None, vec![commands], Some(status))]),
     )
 }
 

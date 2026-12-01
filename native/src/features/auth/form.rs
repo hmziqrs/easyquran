@@ -294,6 +294,7 @@ pub fn footer_line(
         .flex_row()
         .flex_wrap()
         .items_center()
+        .justify_center()
         .gap_1()
         .child(muted(prompt))
         .child(action)
@@ -302,15 +303,26 @@ pub fn footer_line(
 /// The auth page frame: a scroll with the content column at a form's
 /// measure.
 pub fn auth_screen(content: impl IntoElement) -> impl IntoElement {
+    // A drag, or a tap on the page outside a control, puts the keyboard
+    // away (controls take their own presses first). Desktops give the
+    // form a little air under the window's toolbar.
     scroll()
         .flex_1()
         .content_inset(page_insets(0.0))
-        .keyboard_dismiss_mode(KeyboardDismissMode::OnDrag)
+        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+        .on_press(|| dismiss_keyboard())
         .child(
             view()
                 .w_full()
                 .items_center()
-                .child(page_body().max_w(px(440.0)).gap_4().child(content)),
+                .on_press(|| dismiss_keyboard())
+                .child(
+                    page_body()
+                        .max_w(px(400.0))
+                        .gap_4()
+                        .when(is_desktop(), |v| v.pt_10())
+                        .child(content),
+                ),
         )
 }
 

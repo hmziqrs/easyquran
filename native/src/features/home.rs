@@ -12,7 +12,7 @@ use eq_core::{
     routes::ReaderScope,
 };
 use nsh_base::theme;
-use nsh_core::prelude::*;
+use nsh_core::{element::AnyElement, prelude::*};
 
 use crate::{
     features::{
@@ -24,13 +24,14 @@ use crate::{
     shell::{nav, palette, routes::Route},
     stores::{
         home::{HomeData, home_data},
-        locale::{t, t_args, tr},
+        locale::{is_rtl, t, t_args, tr},
     },
     ui::{
         arabic::{ArabicStyle, QuranScript, plain_ayah},
         brand::bismillah,
         button::{ButtonSize, ButtonVariant, button_with},
         layout::{eyebrow, page_insets, pressable_card},
+        text::section_title,
         tokens,
     },
 };
@@ -38,7 +39,10 @@ use crate::{
 const OFTEN_OPENED: [u16; 5] = [1, 18, 36, 55, 67];
 const STRIP_LIMIT: usize = 4;
 
-fn pill(label: impl IntoReactive<SharedString>, on_press: impl Fn() + 'static) -> impl IntoElement {
+fn pill(
+    label: impl IntoReactive<SharedString>,
+    on_press: impl Fn() + 'static,
+) -> nsh_base::ButtonElement {
     button_with(
         label,
         ButtonVariant::Outline,
@@ -51,9 +55,88 @@ fn pill(label: impl IntoReactive<SharedString>, on_press: impl Fn() + 'static) -
 
 // --- hero ---------------------------------------------------------------------
 
-fn hero() -> impl IntoElement {
-    // Fixed for the run: plain values, not bindings.
+/// The search field that opens the palette: on the desktops a Mac search
+/// field (32 points, small corners, magnifier first), on phones a 44-point
+/// pill, never a slab.
+fn search_field() -> impl IntoElement {
     let desktop = is_desktop();
+    view()
+        .w_full()
+        .max_w(px(if desktop { 480.0 } else { 560.0 }))
+        .child(
+            pressable_card(tr(keys::LANDING_SEARCH_LABEL), palette::toggle)
+                .hover(|s| s.border_color(tokens::border_strong))
+                .h(px(if desktop { 32.0 } else { 44.0 }))
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .rounded(if desktop {
+                    tokens::radius_md()
+                } else {
+                    tokens::radius_pill()
+                })
+                .border_1()
+                .border_color(move || theme().border)
+                .bg(tokens::surface)
+                .px(px(if desktop { 10.0 } else { 16.0 }))
+                .py_0()
+                .child(
+                    svg(nsh_core::element::ImageSrc::svg_markup(
+                        crate::ui::icons::SEARCH,
+                    ))
+                    .size(px(if desktop { 14.0 } else { 16.0 }))
+                    .flex_none()
+                    .accessible(false)
+                    .text_color(tokens::muted_text),
+                )
+                .child(
+                    text(t(keys::LANDING_SEARCH_PLACEHOLDER))
+                        .when(desktop, |t| t.text_sm())
+                        .when(!desktop, |t| t.text_base())
+                        .number_of_lines(1)
+                        .text_color(tokens::muted_text),
+                ),
+        )
+}
+
+/// The hero: the bismillah and the iqra, each over its meaning (a tight
+/// pair), then the search field, centered.
+fn hero() -> impl IntoElement {
+    let pair = |verse: AnyElement, meaning: eq_core::i18n::Key| {
+        view().flex_col().items_center().gap_1().child(verse).child(
+            text(t(meaning))
+                .text_xs()
+                .text_center()
+                .text_color(tokens::muted_text),
+        )
+    };
+    view()
+        .w_full()
+        .flex_col()
+        .items_center()
+        .gap_6()
+        .pt(px(if is_desktop() { 32.0 } else { 8.0 }))
+        .child(pair(
+            bismillah(240.0, Some(tr(keys::LANDING_BISMILLAH)))
+                .text_color(move || theme().foreground)
+                .into_element(),
+            keys::LANDING_BISMILLAH_MEANING,
+        ))
+        .child(pair(
+            plain_ayah(tr(keys::LANDING_IQRA), None, || ArabicStyle {
+                size: 26.0,
+                ..ArabicStyle::of(QuranScript::Uthmani)
+            })
+            .text_color(move || theme().foreground)
+            .into_element(),
+            keys::LANDING_IQRA_MEANING,
+        ))
+        .child(search_field())
+}
+
+/// "Often opened": a small caption over one line of compact chips that
+/// scrolls sideways when the row is wider than the page (never wraps).
+fn often_opened() -> impl IntoElement {
     let chips = OFTEN_OPENED.map(|num| {
         let name = meta()
             .surah(num)
@@ -62,90 +145,29 @@ fn hero() -> impl IntoElement {
         pill(SharedString::from(name), move || {
             nav::push(reader_route(ReaderScope::Surah(num)))
         })
+        .flex_none()
         .into_element()
     });
     view()
         .w_full()
         .flex_col()
-        .items_center()
-        .gap_2()
-        .pt_6()
+        .gap_1()
+        .pt_8()
+        .child(eyebrow(t(keys::LANDING_OFTEN_OPENED)))
         .child(
-            bismillah(240.0, Some(tr(keys::LANDING_BISMILLAH)))
-                .text_color(move || theme().foreground),
-        )
-        .child(
-            text(t(keys::LANDING_BISMILLAH_MEANING))
-                .text_xs()
-                .text_color(tokens::muted_text),
-        )
-        .child(
-            view().pt_4().child(
-                plain_ayah(tr(keys::LANDING_IQRA), None, || ArabicStyle {
-                    size: 26.0,
-                    ..ArabicStyle::of(QuranScript::Uthmani)
-                })
-                .text_color(move || theme().foreground),
-            ),
-        )
-        .child(
-            text(t(keys::LANDING_IQRA_MEANING))
-                .text_xs()
-                .text_color(tokens::muted_text),
-        )
-        .child(
-            // A search field that opens the palette: on the desktops a
-            // field's size and frame (a Mac search field, magnifier first),
-            // on phones the web's tall pill.
-            view()
-                .w_full()
-                .max_w(px(if desktop { 480.0 } else { 720.0 }))
-                .pt_4()
-                .child(
-                    pressable_card(tr(keys::LANDING_SEARCH_LABEL), palette::toggle)
-                        .hover(|s| s.border_color(tokens::border_strong))
-                        .min_h(px(if desktop { 36.0 } else { 56.0 }))
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .rounded(if desktop {
-                            tokens::radius_md()
-                        } else {
-                            tokens::radius_pill()
-                        })
-                        .border_1()
-                        .border_color(move || theme().border)
-                        .bg(tokens::surface)
-                        .px(px(if desktop { 12.0 } else { 20.0 }))
-                        .py_0()
-                        .child(
-                            svg(nsh_core::element::ImageSrc::svg_markup(
-                                crate::ui::icons::SEARCH,
-                            ))
-                            .size(px(16.0))
-                            .text_color(tokens::muted_text),
-                        )
-                        .child(
-                            text(t(keys::LANDING_SEARCH_PLACEHOLDER))
-                                .when(desktop, |t| t.text_sm())
-                                .when(!desktop, |t| t.text_base())
-                                .text_color(tokens::muted_text),
-                        ),
-                ),
-        )
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .justify_center()
+            scroll()
+                .horizontal()
+                .scrollbar(false)
+                // Bleeds through the page's side padding to the list's
+                // edges, so chips scroll out at the screen edge instead of
+                // being cut 16pt in; the padding keeps the first chip on
+                // the page's leading edge at rest.
+                .mx(px(-PAGE_PAD))
+                .px(px(PAGE_PAD))
+                // Room inside the scroll for the chips' touch slop and
+                // focus ring, which its clip would cut.
+                .py_1()
                 .gap_2()
-                .pt_2()
-                .child(
-                    text(t(keys::LANDING_OFTEN_OPENED))
-                        .text_xs()
-                        .text_color(tokens::muted_text),
-                )
                 .children(chips),
         )
 }
@@ -162,10 +184,9 @@ fn cards_strip(data: Signal<HomeData>) -> impl IntoElement {
             let extra = move || count.get().saturating_sub(STRIP_LIMIT);
             view()
                 .w_full()
-                .max_w(px(720.0))
                 .flex_col()
-                .gap_2()
-                .pt_4()
+                .gap_3()
+                .pt_8()
                 .child(
                     view()
                         .w_full()
@@ -174,14 +195,24 @@ fn cards_strip(data: Signal<HomeData>) -> impl IntoElement {
                         .justify_between()
                         .gap_3()
                         .child(eyebrow(t(keys::READER_CARDS_STRIP_TITLE)))
-                        .child(pill(
+                        .child(button_with(
                             move || {
+                                // Forward points the reading way: left in
+                                // right-to-left layouts.
+                                let arrow = if is_rtl() { "←" } else { "→" };
                                 let n = extra();
                                 if n > 0 {
-                                    return SharedString::from(format!("{} →", strip_more(n)()));
+                                    return SharedString::from(format!(
+                                        "{} {arrow}",
+                                        strip_more(n)()
+                                    ));
                                 }
-                                SharedString::from("→")
+                                SharedString::from(arrow)
                             },
+                            ButtonVariant::Ghost,
+                            ButtonSize::Small,
+                            false,
+                            Some(tr(keys::LANDING_INDEX_YOURS)),
                             || nav::push(Route::Yours),
                         )),
                 )
@@ -196,7 +227,7 @@ fn cards_strip(data: Signal<HomeData>) -> impl IntoElement {
 /// The narrowest a surah card gets before the grid drops a column (the
 /// web's `minmax(260px, 1fr)`), and the gap between cards.
 const CARD_MIN_W: f32 = 260.0;
-const CARD_GAP: f32 = 16.0;
+const CARD_GAP: f32 = 12.0;
 /// The page's side padding (`page_body`'s `p_4`).
 const PAGE_PAD: f32 = 16.0;
 
@@ -210,8 +241,22 @@ fn columns_for(width: f32) -> u32 {
     cols
 }
 
-/// The bar over the surah grid: the title, the web's index links where
-/// no sidebar or tab bar reaches those pages, and the surah count.
+/// A surah card's padding (sides, top and bottom) and its exact height:
+/// the medallion beside three lines (14/20 name, 12/16 meaning and count,
+/// 2-point gaps) is 56 points of content. Every card is this tall, so the
+/// list's estimate is the size and nothing moves while it scrolls. Touch
+/// cards add their 1-point hairline at the top and bottom; desktop rows
+/// draw none.
+fn card_geometry() -> (f32, f32, f32) {
+    if is_desktop() {
+        return (12.0, 8.0, 72.0);
+    }
+    (16.0, 12.0, 82.0)
+}
+
+/// The bar over the surah grid: the section title, the web's index links
+/// where no sidebar or tab bar reaches those pages, and the surah count,
+/// on the cards' leading and trailing edges.
 fn surah_bar() -> impl IntoElement {
     let tabs = [
         (keys::LANDING_INDEX_JUZ, Route::JuzIndex),
@@ -229,18 +274,13 @@ fn surah_bar() -> impl IntoElement {
     view()
         .w_full()
         .flex_row()
-        .flex_wrap()
         .items_center()
-        .gap_1()
+        .gap_2()
+        .pt_8()
         .pb_2()
         .border_b_1()
         .border_color(move || theme().border)
-        .child(
-            text(t(keys::LANDING_INDEX_SURAHS))
-                .text_base()
-                .font_weight(FontWeight::MEDIUM)
-                .px_3(),
-        )
+        .child(section_title(t(keys::LANDING_INDEX_SURAHS)))
         .children(
             links
                 .then(|| {
@@ -263,6 +303,7 @@ fn surah_bar() -> impl IntoElement {
         .child(
             text(meta().surahs().len().to_string())
                 .text_xs()
+                .tabular_nums()
                 .text_color(tokens::muted_text),
         )
 }
@@ -270,6 +311,8 @@ fn surah_bar() -> impl IntoElement {
 /// One surah card, a recycled list cell: built once per cell, and every
 /// field reads the cell's position inside its binding, so a cell that
 /// shows another surah only re-runs those bindings. No state lives here.
+/// The medallion, the name over its meaning and ayah count, the Arabic
+/// name on the trailing edge, centered on the card.
 fn surah_cell(at: Position) -> impl IntoElement {
     let surah = move || meta().surahs().get(at.index());
     let num = move || surah().map_or(0, |s| s.num);
@@ -277,31 +320,42 @@ fn surah_cell(at: Position) -> impl IntoElement {
         move || SharedString::from(surah().map_or("", f))
     };
     let hue = move || u8::try_from(at.index() % 8).unwrap_or(0) + 1;
+    let (pad_x, pad_y, height) = card_geometry();
+    let side = if is_desktop() { 36.0 } else { 40.0 };
     pressable_card("", move || {
         let n = untracked(num);
         if n > 0 {
             nav::push(reader_route(ReaderScope::Surah(n)));
         }
     })
-    .accessibility_label(field(|s| s.name.as_str()))
+    .accessibility_label(move || {
+        let Some(s) = surah() else {
+            return SharedString::default();
+        };
+        SharedString::from(format!("{} {}, {}", s.num, s.name, s.meaning))
+    })
+    .h(px(height))
+    .px(px(pad_x))
+    .py(px(pad_y))
     .flex_row()
     .items_center()
-    .gap(px(14.0))
+    .gap_3()
     .child(
         view()
-            .size(px(40.0))
+            .size(px(side))
             .flex_none()
             .items_center()
             .justify_center()
             .rounded_full()
-            .border_2()
-            .border_color(move || tokens::hue(hue()))
+            .border(px(1.5))
+            .border_color(move || tokens::hue(hue()).opacity(0.55))
             .bg(move || tokens::hue_soft(hue()))
             .child(
                 text(move || SharedString::from(num().to_string()))
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(move || tokens::hue(hue())),
+                    .tabular_nums()
+                    .text_color(move || tokens::hue_legible(hue())),
             ),
     )
     .child(
@@ -312,26 +366,15 @@ fn surah_cell(at: Position) -> impl IntoElement {
             .gap_0p5()
             .child(
                 text(field(|s| s.name.as_str()))
-                    .text_base()
+                    .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .truncate(),
+                    .number_of_lines(1),
             )
             .child(
-                view()
-                    .w_full()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .child(
-                        text(field(|s| s.meaning.as_str()))
-                            .text_xs()
-                            .truncate()
-                            .text_color(tokens::muted_text),
-                    )
-                    // One line in the Arabic face: a stable height, shaped
-                    // only when the cell shows another surah.
-                    .child(arabic_name(field(|s| s.arabic.as_str()), 18.0)),
+                text(field(|s| s.meaning.as_str()))
+                    .text_xs()
+                    .number_of_lines(1)
+                    .text_color(tokens::muted_text),
             )
             .child(
                 text(t_args(keys::LANDING_SURAH_AYAHS, move || {
@@ -341,27 +384,30 @@ fn surah_cell(at: Position) -> impl IntoElement {
                     )]
                 }))
                 .text_xs()
+                .number_of_lines(1)
                 .text_color(tokens::muted_text),
             ),
     )
+    // One line in the Arabic face: a stable height, shaped only when the
+    // cell shows another surah.
+    .child(
+        view()
+            .flex_none()
+            .child(arabic_name(field(|s| s.arabic.as_str()), 19.0)),
+    )
 }
 
-/// Above the grid, outside the recycling: the hero, the cards strip and
-/// the grid's bar.
+/// Above the grid, outside the recycling: the hero, the often-opened
+/// row, the cards strip and the grid's bar. Each section brings its own
+/// space above it (a hidden strip leaves no gap behind).
 fn home_header(data: Signal<HomeData>) -> impl IntoElement {
     view()
         .w_full()
         .flex_col()
-        .gap_6()
         .text_color(move || theme().foreground)
-        .child(
-            view()
-                .w_full()
-                .flex_col()
-                .items_center()
-                .child(hero())
-                .child(cards_strip(data)),
-        )
+        .child(hero())
+        .child(often_opened())
+        .child(cards_strip(data))
         .child(surah_bar())
 }
 
@@ -372,7 +418,6 @@ pub fn page() -> impl IntoElement {
     crate::features::downloads::dev_capture();
     follow_notes_owner();
     let data = home_data();
-    let desktop = is_desktop();
     let width = signal(0.0_f32);
     let cols = computed(move || columns_for(width.get()));
     virtual_list(meta().surahs().len(), surah_cell)
@@ -383,15 +428,16 @@ pub fn page() -> impl IntoElement {
             || {
                 view()
                     .w_full()
-                    // With the list's row gap: the page's 24pt section gap.
-                    .pt_2()
+                    // With the list's row gap: the page's 32pt region gap.
+                    .pt_5()
                     .text_color(move || theme().foreground)
                     .child(footer())
                     .into_element()
             },
         ))
         .columns(move || cols.get())
-        .estimated_item_size(px(if desktop { 88.0 } else { 104.0 }))
+        // Every card is exactly this tall (`card_geometry`).
+        .estimated_item_size(px(card_geometry().2))
         .row_gap(px(CARD_GAP))
         .column_gap(px(CARD_GAP))
         .content_padding_x(px(PAGE_PAD))

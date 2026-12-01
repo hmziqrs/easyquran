@@ -59,7 +59,18 @@ pub fn not_found_page(path: String) -> impl IntoElement {
                     let l = locale();
                     body(static_copy::not_found(l), l, path.clone()).into_element()
                 }))
-                .child(marketing::footer()),
+                // The web's site footer, as on Home: desktops reach its
+                // pages from the Help menu.
+                .child(when(
+                    || !crate::shell::desktop(),
+                    || {
+                        view()
+                            .w_full()
+                            .px_4()
+                            .child(marketing::footer())
+                            .into_element()
+                    },
+                )),
         )
 }
 
@@ -114,50 +125,49 @@ fn hero(copy: &'static NotFoundCopy, path: SharedString) -> impl IntoElement {
             move || nav::open(to.clone()),
         )
     };
-    let small_link = |label: &'static str, to: Route| {
-        button::button_with(
-            label,
-            button::ButtonVariant::Ghost,
-            button::ButtonSize::Small,
-            false,
-            None,
-            move || nav::push(to.clone()),
-        )
-    };
+    let desktop = is_desktop();
     view()
         .w_full()
         .max_w(px(640.0))
         .flex_col()
         .items_center()
         .gap_4()
-        .pt_8()
+        .pt(px(if desktop { 32.0 } else { 8.0 }))
         .child(
             text("٤٠٤")
-                .text_size(px(120.0))
+                .text_size(px(if desktop { 120.0 } else { 88.0 }))
                 .font_family(crate::ui::arabic::HAFS_FAMILY)
                 .writing_direction(WritingDirection::Rtl)
                 .text_color(tokens::border_strong)
                 .accessible(false),
         )
         .child(brand::bismillah(176.0, None).text_color(tokens::foreground_secondary))
-        .child(layout::eyebrow(format!("404 · {SITE_DOMAIN}")))
         .child(
-            text::role(copy.heading, TextRole::H2)
-                .text_center()
-                .max_w(px(440.0)),
-        )
-        .child(
-            text::role(copy.body_text(), TextRole::Body)
-                .text_center()
-                .text_color(tokens::foreground_secondary),
+            view()
+                .flex_col()
+                .items_center()
+                .gap_2()
+                .child(layout::eyebrow(format!("404 · {SITE_DOMAIN}")))
+                .child(
+                    text::role(copy.heading, TextRole::H2)
+                        .text_center()
+                        .max_w(px(440.0)),
+                )
+                .child(
+                    text::role(copy.body_text(), TextRole::Body)
+                        .text_center()
+                        .text_color(tokens::foreground_secondary),
+                ),
         )
         .child(text::code(path))
+        // Two actions side by side on every width (search, sign-in and
+        // sign-up are the quick links below, not a third wrapping row).
         .child(
             view()
                 .flex_row()
-                .flex_wrap()
                 .justify_center()
-                .gap_3()
+                .gap_2()
+                .pt_2()
                 .child(action(
                     copy.back_home,
                     button::ButtonVariant::Primary,
@@ -167,25 +177,7 @@ fn hero(copy: &'static NotFoundCopy, path: SharedString) -> impl IntoElement {
                     copy.browse_surahs,
                     button::ButtonVariant::Secondary,
                     Route::SurahIndex,
-                ))
-                .child(action(
-                    copy.search_quran,
-                    button::ButtonVariant::Ghost,
-                    Route::Search,
                 )),
-        )
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .justify_center()
-                .items_center()
-                .gap_1()
-                .child(text::muted(copy.have_account))
-                .child(small_link(copy.sign_in, Route::Login))
-                .child(text::muted("·"))
-                .child(text::muted(copy.new_here))
-                .child(small_link(copy.create_account, Route::Register)),
         )
 }
 
@@ -198,7 +190,7 @@ fn often_opened(copy: &'static NotFoundCopy, l: Locale) -> impl IntoElement {
         .child(
             view()
                 .flex_row()
-                .items_end()
+                .items_center()
                 .justify_between()
                 .gap_4()
                 .child(text::role(copy.often_opened, TextRole::H3))
@@ -211,7 +203,7 @@ fn often_opened(copy: &'static NotFoundCopy, l: Locale) -> impl IntoElement {
                     || nav::open(Route::SurahIndex),
                 )),
         )
-        .child(view().flex_row().flex_wrap().gap_4().children(
+        .child(view().flex_row().flex_wrap().gap_3().children(
             POPULAR.iter().enumerate().filter_map(|(at, &num)| {
                 let surah = meta().surah(num)?;
                 let slot = u8::try_from(at % 8).unwrap_or(0) + 1;
@@ -229,23 +221,25 @@ fn often_opened(copy: &'static NotFoundCopy, l: Locale) -> impl IntoElement {
                     .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
                     .flex_row()
                     .items_center()
-                    .gap(px(14.0))
+                    .gap_3()
                     .min_w(px(260.0))
                     .flex_1()
+                    .when(!is_desktop(), |b| b.px_4().py_3())
                     .child(
                         view()
-                            .size(px(40.0))
+                            .size(px(if is_desktop() { 36.0 } else { 40.0 }))
                             .flex_none()
                             .items_center()
                             .justify_center()
                             .rounded_full()
-                            .border_2()
-                            .border_color(move || tokens::hue(slot))
+                            .border(px(1.5))
+                            .border_color(move || tokens::hue(slot).opacity(0.55))
                             .bg(move || tokens::hue_soft(slot))
                             .child(
                                 text(num.to_string())
-                                    .text_size(px(15.0))
+                                    .text_sm()
                                     .font_weight(FontWeight::MEDIUM)
+                                    .tabular_nums()
                                     .text_color(move || tokens::hue_legible(slot)),
                             ),
                     )
@@ -255,20 +249,28 @@ fn often_opened(copy: &'static NotFoundCopy, l: Locale) -> impl IntoElement {
                             .min_w(px(0.0))
                             .flex_col()
                             .gap_0p5()
-                            .child(text::role(name, TextRole::Body).font_weight(FontWeight::MEDIUM))
                             .child(
-                                text::role(surah.meaning.as_str(), TextRole::Caption)
+                                text(name)
+                                    .text_sm()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .number_of_lines(1),
+                            )
+                            .child(
+                                text(surah.meaning.as_str())
+                                    .text_xs()
                                     .text_color(tokens::muted_text)
                                     .number_of_lines(1),
                             )
                             .child(
-                                text::role(copy.verse_count(surah.ayah_count), TextRole::Caption)
+                                text(copy.verse_count(surah.ayah_count))
+                                    .text_xs()
                                     .text_color(tokens::muted_text),
                             ),
                     )
                     .child(
                         text(surah.arabic.as_str())
-                            .text_size(px(22.0))
+                            .text_size(px(19.0))
+                            .number_of_lines(1)
                             .font_family(crate::ui::arabic::HAFS_FAMILY)
                             .writing_direction(WritingDirection::Rtl)
                             .text_color(tokens::foreground_secondary),
@@ -302,7 +304,7 @@ fn quick_panel(
                 .items_center()
                 .gap_3()
                 .px_2()
-                .py(px(if is_desktop() { 8.0 } else { 10.0 }))
+                .py_2()
                 .bg(AdaptiveColor::TRANSPARENT)
                 .border_color(AdaptiveColor::TRANSPARENT)
                 .child(

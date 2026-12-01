@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 
 use crate::{
     features::{
-        bookmarks::{fmt, medium_date, surah_name},
+        bookmarks::{DOWN_ICON, UP_ICON, X_ICON, empty_note, fmt, medium_date, surah_name},
         reminders::time_select,
     },
     shell::{nav, routes::Route},
@@ -35,13 +35,15 @@ use crate::{
     },
     ui::{
         arabic::{ArabicStyle, QuranScript, plain_ayah},
-        button::{ButtonSize, ButtonVariant, button, button_with, choice_button},
+        button::{
+            ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant, button, button_with,
+            choice_button, icon_button_with,
+        },
         controls::progress,
         field::{field, multiline_field, numeric_field, text_field},
         icons::lucide,
-        layout::{card, eyebrow, page_body, page_insets},
+        layout::{eyebrow, page_body, page_insets, skeleton_of},
         popups::{Action, action_icon_menu},
-        select::select_field,
         text::{muted, page_heading},
         tokens,
     },
@@ -504,33 +506,37 @@ fn card_menu(card: Value, on_edit: Option<fn(Value)>, full: Signal<bool>) -> imp
     let count = n(&card, "count").unwrap_or(0);
     let (open_id, dup_id, reset_id) = (id.clone(), id.clone(), id);
     let edit_card = card.clone();
-    action_icon_menu(crate::ui::icons::MORE, "More", move || {
-        let (open_id, dup_id, reset_id) = (open_id.clone(), dup_id.clone(), reset_id.clone());
-        let (edit_card, card) = (edit_card.clone(), card.clone());
-        let mut actions = vec![Action::new(tr(keys::READER_CARDS_OPEN), move || {
-            nav::push(Route::YoursCard(open_id.clone()))
-        })];
-        if let Some(edit) = on_edit {
-            actions.push(Action::new(tr(keys::READER_CARDS_EDIT_TITLE), move || {
-                edit(edit_card.clone())
+    action_icon_menu(
+        crate::ui::icons::MORE,
+        tr(keys::NATIVE_MENU_MORE),
+        move || {
+            let (open_id, dup_id, reset_id) = (open_id.clone(), dup_id.clone(), reset_id.clone());
+            let (edit_card, card) = (edit_card.clone(), card.clone());
+            let mut actions = vec![Action::new(tr(keys::READER_CARDS_OPEN), move || {
+                nav::push(Route::YoursCard(open_id.clone()))
+            })];
+            if let Some(edit) = on_edit {
+                actions.push(Action::new(tr(keys::READER_CARDS_EDIT_TITLE), move || {
+                    edit(edit_card.clone())
+                }));
+            }
+            actions.push(Action::new(tr(keys::READER_CARDS_DUPLICATE), move || {
+                home::duplicate_card(dup_id.clone(), move |ok| full.set(!ok));
             }));
-        }
-        actions.push(Action::new(tr(keys::READER_CARDS_DUPLICATE), move || {
-            home::duplicate_card(dup_id.clone(), move |ok| full.set(!ok));
-        }));
-        if count > 0 {
-            actions.push(Action::new(tr(keys::READER_CARDS_RESET), move || {
-                home::reset_card(reset_id.clone())
-            }));
-        }
-        actions.push(
-            Action::new(tr(keys::READER_CARDS_REMOVE), move || {
-                home::remove_card(card.clone())
-            })
-            .destructive(),
-        );
-        actions
-    })
+            if count > 0 {
+                actions.push(Action::new(tr(keys::READER_CARDS_RESET), move || {
+                    home::reset_card(reset_id.clone())
+                }));
+            }
+            actions.push(
+                Action::new(tr(keys::READER_CARDS_REMOVE), move || {
+                    home::remove_card(card.clone())
+                })
+                .destructive(),
+            );
+            actions
+        },
+    )
 }
 
 /// One card tile. `on_edit`: the Yours grid's actions menu (with Edit);
@@ -782,6 +788,22 @@ fn small_button(
     )
 }
 
+/// A compact icon command of a form row (move, remove): `name` is what
+/// screen readers hear.
+fn row_icon(
+    icon: &'static str,
+    name: &'static str,
+    on_press: impl Fn() + 'static,
+) -> nsh_base::ButtonElement {
+    icon_button_with(
+        icon,
+        name,
+        IconButtonVariant::Ghost,
+        IconButtonSize::Small,
+        on_press,
+    )
+}
+
 fn schedule_editor(slots: Signal<Vec<SlotRow>>) -> impl IntoElement {
     let add = move |label: String, time: String| {
         if slots.with_untracked(Vec::len) >= MAX_SCHEDULE_SLOTS {
@@ -846,8 +868,9 @@ fn schedule_editor(slots: Signal<Vec<SlotRow>>) -> impl IntoElement {
                             || (),
                         ),
                     ))
-                    .child(small_button(
-                        t(keys::READER_CARDS_SCHEDULE_REMOVE),
+                    .child(row_icon(
+                        X_ICON,
+                        tr(keys::READER_CARDS_SCHEDULE_REMOVE),
                         move || {
                             slots.update(|v| v.retain(|r| r.key != row.key));
                         },
@@ -912,7 +935,7 @@ fn collection_builder(items: Signal<Vec<ItemRow>>) -> impl IntoElement {
                             .gap_2()
                             .child(view().min_w(px(160.0)).child(field(
                                 t(keys::READER_CARDS_ITEM_KIND),
-                                select_field(
+                                super::picker(
                                     tr(keys::READER_CARDS_ITEM_KIND),
                                     mode_items(),
                                     mode,
@@ -920,17 +943,35 @@ fn collection_builder(items: Signal<Vec<ItemRow>>) -> impl IntoElement {
                                 ),
                             )))
                             .child(view().flex_1())
-                            .child(small_button("↑", move || shift(-1)))
-                            .child(small_button("↓", move || shift(1)))
-                            .child(small_button(t(keys::READER_CARDS_ITEM_REMOVE), move || {
-                                items.update(|v| v.retain(|r| r.key != row.key));
-                            })),
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(row_icon(
+                                        UP_ICON,
+                                        tr(keys::READER_HOME_MOVE_UP),
+                                        move || shift(-1),
+                                    ))
+                                    .child(row_icon(
+                                        DOWN_ICON,
+                                        tr(keys::READER_HOME_MOVE_DOWN),
+                                        move || shift(1),
+                                    ))
+                                    .child(row_icon(
+                                        X_ICON,
+                                        tr(keys::READER_CARDS_ITEM_REMOVE),
+                                        move || {
+                                            items.update(|v| v.retain(|r| r.key != row.key));
+                                        },
+                                    )),
+                            ),
                     )
                     .child(
                         when(
                             move || row.snippet_mode.get(),
                             move || {
-                                select_field(
+                                super::picker(
                                     tr(keys::READER_CARDS_PICK_SNIPPET),
                                     snippet_items(),
                                     row.slug,
@@ -945,17 +986,17 @@ fn collection_builder(items: Signal<Vec<ItemRow>>) -> impl IntoElement {
                                 .flex_row()
                                 .flex_wrap()
                                 .gap_2()
-                                .child(view().min_w(px(200.0)).flex_1().child(select_field(
+                                .child(view().min_w(px(200.0)).flex_1().child(super::picker(
                                     tr(keys::READER_CARDS_PICK_SURAH),
                                     surah_items(),
                                     row.surah,
                                     tr(keys::READER_CARDS_PICK_SURAH),
                                 )))
-                                .child(view().w(px(110.0)).child(numeric_field(
+                                .child(view().flex_1().min_w(px(96.0)).child(numeric_field(
                                     row.start,
                                     tr(keys::READER_CARDS_RANGE_START),
                                 )))
-                                .child(view().w(px(110.0)).child(numeric_field(
+                                .child(view().flex_1().min_w(px(96.0)).child(numeric_field(
                                     row.end,
                                     tr(keys::READER_CARDS_RANGE_END),
                                 )))
@@ -1205,7 +1246,7 @@ pub(crate) fn card_form(
             move || {
                 field(
                     t(keys::READER_CARDS_PICK_SURAH),
-                    select_field(
+                    super::picker(
                         tr(keys::READER_CARDS_PICK_SURAH),
                         surah_items(),
                         surah,
@@ -1262,7 +1303,7 @@ pub(crate) fn card_form(
         .child(when(kind_is("snippet"), move || {
             field(
                 t(keys::READER_CARDS_PICK_SNIPPET),
-                select_field(
+                super::picker(
                     tr(keys::READER_CARDS_PICK_SNIPPET),
                     snippet_items(),
                     slug,
@@ -1279,7 +1320,7 @@ pub(crate) fn card_form(
             move || {
                 field(
                     t(keys::READER_CARDS_TRANSLATION),
-                    select_field(
+                    super::picker(
                         tr(keys::READER_CARDS_TRANSLATION),
                         translation_items(),
                         source,
@@ -1352,8 +1393,8 @@ pub(crate) fn undo_banner() -> impl IntoElement {
                 .justify_between()
                 .gap_3()
                 .px_4()
-                .py(px(10.0))
-                .rounded(tokens::radius_xl)
+                .py_2()
+                .rounded(tokens::radius_md)
                 .border_1()
                 .border_color(tokens::border_strong)
                 .bg(tokens::background_subtle)
@@ -1410,31 +1451,27 @@ pub(crate) fn cards_section(trailing: Option<AnyElement>) -> impl IntoElement {
     form.set(FormState::Closed);
     let close = move || form.set(FormState::Closed);
     let count = move || data.with(|d| d.cards.len());
+    // "Add card" sits on the heading line while no form is open and there
+    // is room, so the grid ends with the cards.
+    let can_add = move || form.with(|f| *f == FormState::Closed) && !data.with(HomeData::full);
+    let head_actions = view()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .child(when(can_add, move || {
+            super::view_all(keys::READER_CARDS_ADD, move || form.set(FormState::New))
+        }))
+        .child(trailing)
+        .into_element();
     view()
         .w_full()
         .flex_col()
         .gap_2()
-        .child(
-            view()
-                .w_full()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_3()
-                .child(eyebrow(t(keys::READER_CARDS_TITLE)))
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap_3()
-                        .child(
-                            text(move || SharedString::from(count().to_string()))
-                                .text_xs()
-                                .text_color(tokens::muted_text),
-                        )
-                        .child(trailing),
-                ),
-        )
+        .child(super::section_head(
+            t(keys::READER_CARDS_TITLE),
+            Some(Box::new(count)),
+            Some(head_actions),
+        ))
         .child(undo_banner())
         .child(dynamic(move || match form.get() {
             FormState::Closed if data.with(HomeData::full) => {
@@ -1447,80 +1484,60 @@ pub(crate) fn cards_section(trailing: Option<AnyElement>) -> impl IntoElement {
         .child(dynamic(move || {
             let closed = form.with(|f| *f == FormState::Closed);
             if count() == 0 {
-                return closed.then(|| {
-                    card()
-                        .child(
-                            view()
-                                .flex_row()
-                                .items_center()
-                                .gap(px(14.0))
-                                .child(
-                                    view()
-                                        .size(px(44.0))
-                                        .flex_none()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded(tokens::radius_sm)
-                                        .bg(move || tokens::hue_soft(2))
-                                        .text_color(move || tokens::hue_legible(2))
-                                        .child(icon(PLUS_ICON, 20.0)),
-                                )
-                                .child(
-                                    view().flex_1().child(
-                                        text(t(keys::READER_CARDS_EMPTY))
-                                            .text_sm()
-                                            .text_color(tokens::foreground_secondary),
-                                    ),
-                                ),
-                        )
-                        .child(
-                            view()
-                                .flex_row()
-                                .child(button(t(keys::READER_CARDS_ADD), move || {
-                                    form.set(FormState::New)
-                                })),
-                        )
-                        .into_element()
-                });
+                return closed
+                    .then(|| empty_note(PLUS_ICON, t(keys::READER_CARDS_EMPTY)).into_element());
             }
-            let can_add = closed && !data.with(HomeData::full);
-            Some(
-                view()
-                    .w_full()
-                    .flex_col()
-                    .gap_3()
-                    .child(card_grid(data, usize::MAX, true))
-                    .child(can_add.then(|| {
-                        view()
-                            .flex_row()
-                            .child(button(t(keys::READER_CARDS_ADD), move || {
-                                form.set(FormState::New)
-                            }))
-                    }))
-                    .into_element(),
-            )
+            Some(card_grid(data, usize::MAX, true).into_element())
         }))
 }
 
 // --- the detail page (yours/cards/[id]) ----------------------------------------
 
-fn stat(label: Key, value: String) -> impl IntoElement {
+fn stat(label: Key, value: String) -> AnyElement {
     view()
-        .min_w(px(120.0))
         .flex_1()
+        .min_w(px(0.0))
         .flex_col()
         .gap_1()
         .p_3()
         .rounded(tokens::radius_md)
         .border_1()
         .border_color(move || theme().border)
+        .bg(tokens::surface)
         .child(eyebrow(t(label)))
         .child(
             text(value)
-                .text_xl()
+                .text_lg()
                 .font_weight(FontWeight::MEDIUM)
+                .tabular_nums()
+                .truncate()
                 .text_color(move || theme().foreground),
         )
+        .into_element()
+}
+
+/// The stat tiles in even rows: two a row on phones, four on the
+/// desktops, so no tile is left stretched alone across a row.
+fn stat_grid(stats: Vec<AnyElement>) -> impl IntoElement {
+    let per_row = if is_desktop() { 4 } else { 2 };
+    let mut rows = Vec::new();
+    let mut stats = stats.into_iter().peekable();
+    while stats.peek().is_some() {
+        let mut row: Vec<AnyElement> = stats.by_ref().take(per_row).collect();
+        // A short last row keeps its tiles at the others' width.
+        while row.len() < per_row {
+            row.push(view().flex_1().into_element());
+        }
+        rows.push(
+            view()
+                .w_full()
+                .flex_row()
+                .gap_2()
+                .children(row)
+                .into_element(),
+        );
+    }
+    view().w_full().flex_col().gap_2().children(rows)
 }
 
 fn streak_days(count: i64) -> String {
@@ -1586,55 +1603,64 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
     let last = stats
         .last_recited_at
         .map_or_else(|| tr(keys::READER_CARDS_NEVER).to_owned(), medium_date);
+    // The card's commands behind one "more" button beside its title (the
+    // system's menu on phones): Edit, Duplicate, Reset, Remove.
+    let menu = action_icon_menu(
+        crate::ui::icons::MORE,
+        tr(keys::NATIVE_MENU_MORE),
+        move || {
+            let (dup_id, reset_id) = (dup_id.clone(), reset_id.clone());
+            let remove_snapshot = remove_snapshot.clone();
+            let mut actions = vec![
+                Action::new(tr(keys::READER_CARDS_EDIT_TITLE), move || {
+                    editing.set(!editing.get_untracked())
+                }),
+                Action::new(tr(keys::READER_CARDS_DUPLICATE), move || {
+                    home::duplicate_card(dup_id.clone(), move |ok| duplicate_failed.set(!ok));
+                }),
+            ];
+            if count > 0 {
+                actions.push(Action::new(tr(keys::READER_CARDS_RESET), move || {
+                    home::reset_card(reset_id.clone());
+                }));
+            }
+            actions.push(
+                Action::new(tr(keys::READER_CARDS_REMOVE), move || {
+                    home::remove_card(remove_snapshot.clone());
+                    nav::pop();
+                })
+                .destructive(),
+            );
+            actions
+        },
+    );
     view()
         .w_full()
         .flex_col()
-        .gap_5()
+        .gap_6()
         .child(
             view()
                 .w_full()
-                .flex_col()
-                .gap_1()
-                .child(title)
-                .child((!copy.meta.is_empty()).then(|| {
-                    text(copy.meta.clone())
-                        .text_sm()
-                        .text_color(tokens::muted_text)
-                }))
-                .child(badge.map(|(due, label)| view().flex_row().child(badge_pill(due, label)))),
-        )
-        .child(
-            view()
                 .flex_row()
-                .flex_wrap()
+                .items_start()
                 .gap_2()
-                .child(small_button(t(keys::READER_CARDS_EDIT_TITLE), move || {
-                    editing.set(!editing.get_untracked())
-                }))
-                .child(small_button(t(keys::READER_CARDS_DUPLICATE), move || {
-                    home::duplicate_card(dup_id.clone(), move |ok| duplicate_failed.set(!ok));
-                }))
-                .child(button_with(
-                    t(keys::READER_CARDS_RESET),
-                    ButtonVariant::Outline,
-                    ButtonSize::Small,
-                    count == 0,
-                    None,
-                    move || {
-                        home::reset_card(reset_id.clone());
-                    },
-                ))
-                .child(button_with(
-                    t(keys::READER_CARDS_REMOVE),
-                    ButtonVariant::Danger,
-                    ButtonSize::Small,
-                    false,
-                    None,
-                    move || {
-                        home::remove_card(remove_snapshot.clone());
-                        nav::pop();
-                    },
-                )),
+                .child(
+                    view()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .flex_col()
+                        .gap_1()
+                        .child(title)
+                        .child((!copy.meta.is_empty()).then(|| {
+                            text(copy.meta.clone())
+                                .text_sm()
+                                .text_color(tokens::muted_text)
+                        }))
+                        .child(badge.map(|(due, label)| {
+                            view().flex_row().pt_1().child(badge_pill(due, label))
+                        })),
+                )
+                .child(menu),
         )
         .child(when(
             move || duplicate_failed.get(),
@@ -1651,45 +1677,31 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
                 card_form(Some(edit_snapshot.clone()), move || editing.set(false)).into_element()
             },
         ))
+        // The counter first: it is what the page is for.
         .child(
             view()
                 .w_full()
-                .flex_row()
-                .flex_wrap()
-                .gap_2()
-                .child(stat(
-                    keys::READER_CARDS_STATS_TOTAL,
-                    stats.total.to_string(),
-                ))
-                .child(stat(
-                    keys::READER_CARDS_STATS_TODAY,
-                    stats.today.to_string(),
-                ))
-                .child(stat(keys::READER_CARDS_STATS_WEEK, stats.last7.to_string()))
-                .child(stat(
-                    keys::READER_CARDS_STATS_MONTH,
-                    stats.last30.to_string(),
-                )),
+                .flex_col()
+                .gap_3()
+                .child(count_line(count, target, just_recited(&id)))
+                .child(target_bar(count, target))
+                .child(recite_button(id, done, copy.title.clone())),
         )
-        .child(
-            view()
-                .w_full()
-                .flex_row()
-                .flex_wrap()
-                .gap_2()
-                .child(stat(
-                    keys::READER_CARDS_STREAK_CURRENT,
-                    streak_days(stats.current_streak),
-                ))
-                .child(stat(
-                    keys::READER_CARDS_STREAK_BEST,
-                    streak_days(stats.best_streak),
-                ))
-                .child(stat(keys::READER_CARDS_LAST_RECITED, last)),
-        )
-        .child(count_line(count, target, just_recited(&id)))
-        .child(target_bar(count, target))
-        .child(recite_button(id, done, copy.title.clone()))
+        .child(stat_grid(vec![
+            stat(keys::READER_CARDS_STATS_TOTAL, stats.total.to_string()),
+            stat(keys::READER_CARDS_STATS_TODAY, stats.today.to_string()),
+            stat(keys::READER_CARDS_STATS_WEEK, stats.last7.to_string()),
+            stat(keys::READER_CARDS_STATS_MONTH, stats.last30.to_string()),
+            stat(
+                keys::READER_CARDS_STREAK_CURRENT,
+                streak_days(stats.current_streak),
+            ),
+            stat(
+                keys::READER_CARDS_STREAK_BEST,
+                streak_days(stats.best_streak),
+            ),
+            stat(keys::READER_CARDS_LAST_RECITED, last),
+        ]))
         .child(
             view()
                 .w_full()
@@ -1704,20 +1716,28 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
                 .flex_col()
                 .gap_2()
                 .child(eyebrow(t(keys::READER_CARDS_CONTENTS)))
-                .children(card_contents(&card).into_iter().map(|(label, link)| {
-                    match link {
-                        Some(l) => button_with(
-                            SharedString::from(label),
-                            ButtonVariant::Outline,
-                            ButtonSize::Small,
-                            false,
-                            None,
-                            move || open_link(l.clone()),
-                        )
-                        .into_element(),
-                        None => text(label).text_sm().into_element(),
-                    }
-                })),
+                .child(
+                    view()
+                        .w_full()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .children(card_contents(&card).into_iter().map(|(label, link)| {
+                            match link {
+                                Some(l) => button_with(
+                                    SharedString::from(label),
+                                    ButtonVariant::Outline,
+                                    ButtonSize::Small,
+                                    false,
+                                    None,
+                                    move || open_link(l.clone()),
+                                )
+                                .into_element(),
+                                None => text(label).text_sm().into_element(),
+                            }
+                        })),
+                ),
         )
         .child(
             view()
@@ -1733,10 +1753,17 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
                 .children(slots.into_iter().map(|sl| {
                     view()
                         .flex_row()
+                        .items_center()
                         .justify_between()
                         .gap_3()
+                        .py_1()
                         .child(text(sl.label).text_sm())
-                        .child(text(sl.time).text_sm().text_color(tokens::muted_text))
+                        .child(
+                            text(sl.time)
+                                .text_sm()
+                                .tabular_nums()
+                                .text_color(tokens::muted_text),
+                        )
                         .into_element()
                 })),
         )
@@ -1748,28 +1775,30 @@ pub(crate) fn card_page(id: String) -> impl IntoElement {
     let data = home_data();
     let editing = signal(false);
     let duplicate_failed = signal(false);
-    scroll().flex_1().content_inset(page_insets(0.0)).child(
-        page_body()
-            .child(view().flex_row().child(button_with(
-                t(keys::READER_CARDS_BACK),
-                ButtonVariant::Ghost,
-                ButtonSize::Small,
-                false,
-                None,
-                nav::pop,
-            )))
-            .child(undo_banner())
-            .child(dynamic(move || {
-                if !data.with(|d| d.loaded) {
-                    return muted("…").into_element();
-                }
-                match data.with(|d| d.card(&id).cloned()) {
-                    Some(c) => detail(c, editing, duplicate_failed),
-                    None => muted(t(keys::READER_CARDS_NOT_FOUND)).into_element(),
-                }
-            }))
-            .text_color(move || theme().foreground),
-    )
+    // The header (the system bar on phones, the window's toolbar on the
+    // desktops) already offers Back: the page starts with the card.
+    // The card form has text fields: a drag or a tap on the page puts
+    // the keyboard away.
+    scroll()
+        .flex_1()
+        .content_inset(page_insets(0.0))
+        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+        .on_press(|| dismiss_keyboard())
+        .child(
+            page_body()
+                .on_press(|| dismiss_keyboard())
+                .child(undo_banner())
+                .child(dynamic(move || {
+                    if !data.with(|d| d.loaded) {
+                        return skeleton_of(160.0).into_element();
+                    }
+                    match data.with(|d| d.card(&id).cloned()) {
+                        Some(c) => detail(c, editing, duplicate_failed),
+                        None => muted(t(keys::READER_CARDS_NOT_FOUND)).into_element(),
+                    }
+                }))
+                .text_color(move || theme().foreground),
+        )
 }
 
 /// `t_args` re-export for the home strip's "{extra} more" line.

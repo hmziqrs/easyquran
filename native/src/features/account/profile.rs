@@ -4,7 +4,7 @@
 use eq_core::{api::types::ProfileUpdateRequest, i18n::keys};
 use nsh_core::{element::AnyElement, prelude::*};
 
-use super::{busy_label, generic, go_sign_in, is_anonymous, section_heading, start};
+use super::{busy_label, generic, go_sign_in, is_anonymous, section, start};
 use crate::{
     app::auth_store,
     features::auth::form::{Msg, error_line, notice_line},
@@ -67,16 +67,12 @@ pub(super) fn profile_section() -> AnyElement {
     let error = signal(None::<Msg>);
     let saved = signal(None::<Msg>);
     let save = move || save_profile(name, pending, error, saved);
-    view()
-        .w_full()
-        .flex_col()
-        .gap_4()
-        .child(section_heading(t(keys::ACCOUNT_PROFILE_HEADING)))
+    section(keys::ACCOUNT_PROFILE_HEADING, None)
         .child(
             view()
                 .w_full()
                 .flex_col()
-                .gap_3()
+                .gap_4()
                 .child(field(
                     t(keys::ACCOUNT_FIELD_NAME),
                     text_field(name, "")
@@ -171,7 +167,7 @@ fn declare(s: AgeState) {
 fn age_form(s: AgeState) -> AnyElement {
     let submit = move || declare(s);
     card()
-        .p_5()
+        .gap_4()
         .child(muted(t(keys::ACCOUNT_AGE_DESCRIPTION)))
         .child(field(
             t(keys::ACCOUNT_AGE_FIELD),
@@ -215,11 +211,7 @@ pub(super) fn age_declaration() -> AnyElement {
     when(
         move || shown.get(),
         move || {
-            view()
-                .w_full()
-                .flex_col()
-                .gap_4()
-                .child(section_heading(t(keys::ACCOUNT_AGE_HEADING)))
+            section(keys::ACCOUNT_AGE_HEADING, None)
                 .child(
                     when(
                         move || s.done.get(),
