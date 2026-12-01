@@ -34,7 +34,7 @@ use crate::{
         icons::lucide,
         layout::{BadgeVariant, badge_of},
         motion,
-        popups::{checkable_menu_entry, context_menu_of, menu_divider, menu_entry},
+        popups::{checkable_menu_entry, context_menu_of, menu_divider, menu_entry_in_check_column},
         sheet::sheet_of,
         text::{muted, section_title},
         tokens,
@@ -261,7 +261,8 @@ fn folder_items(
         items.push(menu_divider().into_element());
     }
     items.push(
-        menu_entry(t(keys::READER_BOOKMARKS_SAVE_TO), move || picker.set(true)).into_element(),
+        menu_entry_in_check_column(t(keys::READER_BOOKMARKS_SAVE_TO), move || picker.set(true))
+            .into_element(),
     );
     items
 }

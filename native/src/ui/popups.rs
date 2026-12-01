@@ -139,6 +139,28 @@ pub fn destructive_menu_entry(
         .child(text(label).text_sm().text_color(crate::ui::tokens::danger))
 }
 
+/// Where a checkable row's label starts: the row's padding, the check
+/// slot and the gap.
+const CHECK_COLUMN: f32 = 8.0 + 14.0 + 6.0;
+
+/// [`menu_entry`] in a menu of checkable rows: its label starts in their
+/// label column, past the check slot.
+pub fn menu_entry_in_check_column(
+    label: impl IntoReactive<SharedString>,
+    on_select: impl Fn() + 'static,
+) -> impl IntoElement {
+    menu_row(menu_item().on_select(on_select))
+        .pl(px(CHECK_COLUMN))
+        .hover(|s| s.bg(move || theme().accent))
+        .active(|s| row_pressed(s.bg(move || theme().accent)))
+        .focus(|s| s.bg(move || theme().accent))
+        .child(
+            text(label)
+                .text_sm()
+                .text_color(move || theme().popover_foreground),
+        )
+}
+
 /// A checkable command: `checked` is the app's; the mark is the app's.
 pub fn checkable_menu_entry(
     label: impl IntoReactive<SharedString>,
@@ -149,14 +171,23 @@ pub fn checkable_menu_entry(
         .checked(move || Some(checked.get()))
         .close_on_select(false)
         .on_select(move || on_change(!checked.get_untracked()));
+    // The check sits in a fixed leading slot (see [`CHECK_COLUMN`]), as AppKit's menu items keep
+    // their state column: checked or not, every label starts at one edge.
     menu_row(item)
+        .flex_row()
+        .items_center()
+        .gap_1p5()
         .hover(|s| s.bg(move || theme().accent))
         .active(|s| row_pressed(s.bg(move || theme().accent)))
         .focus(|s| s.bg(move || theme().accent))
-        .indicator(
+        .child(
             text("✓")
+                .w(px(14.0))
+                .flex_none()
                 .text_xs()
-                .text_color(move || theme().popover_foreground),
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme().popover_foreground)
+                .style_when(move || !checked.get(), |s| s.invisible()),
         )
         .child(
             text(label)
