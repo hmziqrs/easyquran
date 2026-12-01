@@ -16,7 +16,10 @@ use nsh_extra::speech::{self, SpeechError, SpeechEvent, SpeechRecognition, Speec
 
 use crate::{
     stores::locale::{locale, t},
-    ui::{button::icon_svg_button, text::muted},
+    ui::{
+        button::{IconButtonSize, IconButtonVariant, icon_button_with},
+        text::muted,
+    },
 };
 
 const MIC: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>"#;
@@ -147,6 +150,23 @@ fn start(
     });
 }
 
+/// The microphone: ghost at rest, the primary fill while listening.
+fn mic_button(listening: bool, toggle: impl Fn() + 'static) -> AnyElement {
+    let (variant, name) = if listening {
+        (IconButtonVariant::Primary, keys::SEARCH_VOICE_STOP)
+    } else {
+        (IconButtonVariant::Ghost, keys::SEARCH_VOICE_START)
+    };
+    icon_button_with(
+        MIC,
+        crate::stores::locale::tr(name),
+        variant,
+        IconButtonSize::Medium,
+        toggle,
+    )
+    .into_element()
+}
+
 /// The microphone button and its status line, or nothing where speech is
 /// not recognized. `on_transcript` gets the final transcript.
 pub(super) fn voice_button(on_transcript: impl Fn(String) + 'static) -> AnyElement {
@@ -180,17 +200,27 @@ pub(super) fn voice_button(on_transcript: impl Fn(String) + 'static) -> AnyEleme
                 }
                 start(status, session.clone(), generation, on.clone());
             };
+            let listening = computed(move || status.get() == Status::Listening);
             view()
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(icon_svg_button(
-                    MIC,
-                    crate::stores::locale::tr(keys::SEARCH_VOICE_START),
-                    toggle,
-                ))
+                // The microphone fills while it listens: the state shows on
+                // the control that stops it.
                 .child(dynamic(move || {
-                    status_key(status.get()).map(|key| muted(t(key)).into_element())
+                    let on = listening.get();
+                    let toggle = toggle.clone();
+                    untracked(move || mic_button(on, toggle))
+                }))
+                .child(dynamic(move || {
+                    status_key(status.get()).map(|key| {
+                        // Each new status line fades in where the last one was.
+                        let enter = motion().entering(MotionPreset::FadeIn);
+                        view()
+                            .bind_motion(&enter)
+                            .child(muted(t(key)))
+                            .into_element()
+                    })
                 }))
                 .into_element()
         },

@@ -25,6 +25,7 @@ use crate::{
         arabic::ArabicFont,
         button::{ButtonSize, ButtonVariant, button_with, choice_button, icon_button},
         layout::divider,
+        motion,
         sheet::sheet_of,
         text::section_title,
         tokens,
@@ -140,9 +141,16 @@ pub fn reader_tools(
         // the Arabic size are in the settings sheet.
         .child((fill && is_desktop()).then(|| mode_toggle(prefs, change_mode)))
         .child((fill && is_desktop()).then(|| {
+            // A− and A+ as one stepper: a shared hairline says they are a
+            // pair acting on one value.
             view()
                 .flex_row()
                 .items_center()
+                .gap(px(2.0))
+                .px(px(2.0))
+                .rounded_full()
+                .border_1()
+                .border_color(move || nsh_base::theme().border)
                 .label(tr(keys::READER_ARABIC_TEXT_SIZE))
                 .child(
                     icon_button("A−", tr(keys::READER_SMALLER_ARABIC_TEXT), move || {
@@ -203,8 +211,51 @@ fn font_label(font: ArabicFont) -> eq_core::i18n::Key {
     }
 }
 
+/// The sheet's Arabic size: A−, the size, A+. The size gives a soft
+/// pulse as it changes, so the step reads even before the text reflows.
+fn size_stepper(prefs: ReaderStore) -> Vec<AnyElement> {
+    let beat = motion::handle();
+    let step = move |grow: bool| {
+        if grow {
+            prefs.bigger();
+        } else {
+            prefs.smaller();
+        }
+        motion::release(&beat);
+    };
+    vec![
+        button_with(
+            "A−",
+            ButtonVariant::Outline,
+            ButtonSize::Small,
+            move || !prefs.can_shrink(),
+            Some(tr(keys::READER_SMALLER_ARABIC_TEXT)),
+            move || step(false),
+        )
+        .into_element(),
+        text(move || format!("{:.0}", prefs.font_size()))
+            .bind_motion(&beat)
+            .tabular_nums()
+            .text_base()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(move || nsh_base::theme().foreground)
+            .min_w(px(40.0))
+            .text_center()
+            .into_element(),
+        button_with(
+            "A+",
+            ButtonVariant::Outline,
+            ButtonSize::Small,
+            move || !prefs.can_grow(),
+            Some(tr(keys::READER_LARGER_ARABIC_TEXT)),
+            move || step(true),
+        )
+        .into_element(),
+    ]
+}
+
 fn group(title: eq_core::i18n::Key, items: Vec<AnyElement>) -> impl IntoElement {
-    view().gap_2().child(section_title(t(title))).child(
+    view().gap(px(10.0)).child(section_title(t(title))).child(
         view()
             .flex_row()
             .flex_wrap()
@@ -309,8 +360,8 @@ pub fn settings_sheet(
             .flex_1()
             .child(
                 view()
-                    .gap_4()
-                    .pb_4()
+                    .gap_5()
+                    .pb_6()
                     .child(section_title(t(keys::READER_SETTINGS)))
                     .child(group(
                         keys::READER_READING_MODE,
@@ -330,35 +381,7 @@ pub fn settings_sheet(
                         },
                     ))
                     .child(divider())
-                    .child(group(
-                        keys::READER_ARABIC_TEXT_SIZE,
-                        vec![
-                            button_with(
-                                "A−",
-                                ButtonVariant::Outline,
-                                ButtonSize::Small,
-                                move || !prefs.can_shrink(),
-                                Some(tr(keys::READER_SMALLER_ARABIC_TEXT)),
-                                move || prefs.smaller(),
-                            )
-                            .into_element(),
-                            text(move || format!("{:.0}", prefs.font_size()))
-                                .tabular_nums()
-                                .text_sm()
-                                .min_w(px(32.0))
-                                .text_center()
-                                .into_element(),
-                            button_with(
-                                "A+",
-                                ButtonVariant::Outline,
-                                ButtonSize::Small,
-                                move || !prefs.can_grow(),
-                                Some(tr(keys::READER_LARGER_ARABIC_TEXT)),
-                                move || prefs.bigger(),
-                            )
-                            .into_element(),
-                        ],
-                    )),
+                    .child(group(keys::READER_ARABIC_TEXT_SIZE, size_stepper(prefs))),
             )
             .into_element()
     })

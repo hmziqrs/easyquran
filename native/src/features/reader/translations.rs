@@ -528,7 +528,8 @@ fn offline_line(quran: QuranStore, id: &'static str) -> impl Fn() -> SharedStrin
 fn indicator(picker: &Picker, id: &'static str) -> impl IntoElement {
     let stack = picker.stack;
     let on = move || stack.ids().iter().any(|i| i == id);
-    view()
+    // The box fills and empties over a beat rather than snapping.
+    crate::ui::motion::eased(view())
         .size(px(if is_desktop() { 16.0 } else { 18.0 }))
         .flex_shrink_0()
         .items_center()
@@ -583,7 +584,7 @@ fn row(
         let picker = picker.clone();
         move || picker.toggle(id)
     };
-    let cover = pressable_card(label, toggle)
+    let cover = super::rows::row_feedback(pressable_card(label, toggle))
         .disabled(locked)
         .flex_1()
         .min_w(px(0.0))
@@ -664,7 +665,9 @@ fn row(
             .justify_center()
             .rounded(tokens::radius_sm)
             .transition_colors()
+            .duration(crate::ui::motion::FAST)
             .hover(|s| s.bg(tokens::surface_hover))
+            .active(|s| s.bg(tokens::primary_soft))
             .focus(crate::ui::button::focus_ring)
             .child(
                 text(label)
@@ -958,10 +961,10 @@ impl Body {
         let active = move || rail_code.get().as_deref() == Some(active_code.as_str());
         let dot = in_use.contains(&l.code);
         let desktop = is_desktop();
-        pressable_card(l.language.clone(), move || {
+        super::rows::row_feedback(pressable_card(l.language.clone(), move || {
             rail_code.set(Some(code.clone()));
             mobile_pane.set(true);
-        })
+        }))
         .flex_row()
         .items_center()
         .gap_2()
@@ -1228,45 +1231,51 @@ pub fn translation_button(
     view()
         .flex_shrink_0()
         .child(
-            pressable_card(tr(keys::READER_TRANSLATIONS_OPEN), move || open.set(true))
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_3()
-                .py(move || px(if is_desktop() { 2.0 } else { 6.0 }))
-                // A toolbar button's frame on the desktops (rows there are
-                // frameless); the touch card's height elsewhere.
-                .min_h(move || px(if is_desktop() { 28.0 } else { 36.0 }))
-                .border_1()
-                .border_color(move || nsh_base::theme().border)
-                .bg(crate::ui::tokens::surface)
-                .child(
-                    text(t(keys::READER_TRANSLATIONS_OPEN))
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || nsh_base::theme().foreground),
-                )
-                .child(dynamic(move || {
-                    let n = hidden();
-                    if n == 0 {
-                        return view().into_element();
-                    }
-                    view()
-                        .min_w(px(20.0))
-                        .h(px(20.0))
-                        .px(px(6.0))
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .bg(move || nsh_base::theme().primary)
-                        .child(
-                            text(n.to_string())
-                                .text_xs()
-                                .tabular_nums()
-                                .text_color(move || nsh_base::theme().primary_foreground),
-                        )
-                        .into_element()
-                })),
+            // Its resting fill is the card's own hover tint, so it takes the
+            // rows' stronger hover and press to answer the pointer.
+            super::rows::row_feedback(pressable_card(
+                tr(keys::READER_TRANSLATIONS_OPEN),
+                move || open.set(true),
+            ))
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py(move || px(if is_desktop() { 2.0 } else { 6.0 }))
+            // A toolbar button's frame on the desktops (rows there are
+            // frameless); the touch card's height elsewhere.
+            .min_h(move || px(if is_desktop() { 28.0 } else { 36.0 }))
+            .border_1()
+            .border_color(move || nsh_base::theme().border)
+            .bg(crate::ui::tokens::surface)
+            .hover(|s| s.border_color(crate::ui::tokens::border_strong))
+            .child(
+                text(t(keys::READER_TRANSLATIONS_OPEN))
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(move || nsh_base::theme().foreground),
+            )
+            .child(dynamic(move || {
+                let n = hidden();
+                if n == 0 {
+                    return view().into_element();
+                }
+                view()
+                    .min_w(px(20.0))
+                    .h(px(20.0))
+                    .px(px(6.0))
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(move || nsh_base::theme().primary)
+                    .child(
+                        text(n.to_string())
+                            .text_xs()
+                            .tabular_nums()
+                            .text_color(move || nsh_base::theme().primary_foreground),
+                    )
+                    .into_element()
+            })),
         )
         .child(dialog_sheet(
             open,

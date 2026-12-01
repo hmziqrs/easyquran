@@ -16,7 +16,7 @@ use crate::{
     stores::locale::{t, t_args, tr},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        tokens,
+        motion, tokens,
     },
 };
 
@@ -60,7 +60,10 @@ pub fn banner(notice: Notice) -> impl IntoElement {
         Notice::TranslationMissing => (keys::READER_RANGE_TRANSLATION_UNAVAILABLE, false),
         Notice::ScriptFallback => (keys::NATIVE_READER_SCRIPT_FALLBACK, true),
     };
+    // It arrives after the text has drawn: a short fade up, not a jump.
+    let enter = motion::entering();
     view()
+        .bind_motion(&enter)
         .w_full()
         .flex_row()
         .items_center()
@@ -130,8 +133,10 @@ pub fn resume_pill(
     start_over: impl Fn() + 'static,
     close: impl Fn() + 'static,
 ) -> impl IntoElement {
+    let enter = motion::entering();
     view().w_full().items_center().py_2().child(
         view()
+            .bind_motion(&enter)
             .flex_row()
             .items_center()
             .gap_2()

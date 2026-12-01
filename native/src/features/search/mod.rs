@@ -45,6 +45,7 @@ use crate::{
         field::text_field,
         icons,
         layout::{empty_state, page_body, page_insets, pressable_card},
+        motion,
         text::{label, page_heading},
         tokens,
     },
@@ -342,34 +343,36 @@ fn surah_suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> imp
             let surah = meta().surah(s.num)?;
             let route = reader_link(&ctx, ReaderScope::Surah(s.num), None);
             Some(
-                pressable_card(surah.name.clone(), move || nav::open(route.clone()))
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .p_3()
-                    .child(
-                        view()
-                            .flex_col()
-                            .gap_0p5()
-                            .child(
-                                text(format!("{}. {}", surah.num, surah.name))
-                                    .text_sm()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(move || theme().foreground),
-                            )
-                            .child(
-                                text(format!("{} · {}", surah.transliteration, surah.meaning))
-                                    .text_xs()
-                                    .text_color(tokens::muted_text),
-                            ),
-                    )
-                    .child(
-                        text(surah.arabic.clone())
-                            .text_base()
-                            .text_color(tokens::quran_foreground),
-                    )
-                    .into_element(),
+                results::card_feedback(pressable_card(surah.name.clone(), move || {
+                    nav::open(route.clone())
+                }))
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .p_3()
+                .child(
+                    view()
+                        .flex_col()
+                        .gap_0p5()
+                        .child(
+                            text(format!("{}. {}", surah.num, surah.name))
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(move || theme().foreground),
+                        )
+                        .child(
+                            text(format!("{} · {}", surah.transliteration, surah.meaning))
+                                .text_xs()
+                                .text_color(tokens::muted_text),
+                        ),
+                )
+                .child(
+                    text(surah.arabic.clone())
+                        .text_base()
+                        .text_color(tokens::quran_foreground),
+                )
+                .into_element(),
             )
         });
         Some(
@@ -383,48 +386,65 @@ fn surah_suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> imp
     })
 }
 
+/// What the results area shows: a prompt (why there is nothing to show
+/// yet) or the sections, Arabic first, then the selection's order.
+#[derive(Clone, PartialEq)]
+enum Shown {
+    Prompt(eq_core::i18n::Key),
+    Sections(Vec<String>),
+}
+
+fn shown(engine: Engine, store: SearchStore) -> Shown {
+    let committed = engine.committed.get();
+    let input_empty = engine.input.get().is_empty();
+    let too_short = committed.chars().count() < MIN_QUERY_LEN && engine.nav.get().is_empty();
+    if too_short {
+        if input_empty {
+            return Shown::Prompt(keys::SEARCH_EMPTY_IDLE);
+        }
+        return Shown::Prompt(keys::SEARCH_TOO_SHORT);
+    }
+    let ids: Vec<String> = engine
+        .sections
+        .with(|l| l.iter().map(|s| s.id.clone()).collect());
+    let mut ordered: Vec<String> = ids.iter().filter(|id| *id == ARABIC).cloned().collect();
+    for id in store.selection() {
+        if ids.contains(&id) {
+            ordered.push(id);
+        }
+    }
+    if ordered.is_empty() {
+        return Shown::Prompt(keys::SEARCH_PICK_PROMPT);
+    }
+    Shown::Sections(ordered)
+}
+
+/// The idle and empty states, faded up as they come in. Remade only when
+/// the message changes (the memo above), so typing does not replay it.
+fn prompt(message: eq_core::i18n::Key) -> AnyElement {
+    let enter = motion::entering();
+    view()
+        .w_full()
+        .bind_motion(&enter)
+        .child(empty_state(
+            Some(icons::SEARCH),
+            t(keys::SEARCH_TITLE),
+            t(message),
+            None,
+        ))
+        .into_element()
+}
+
 fn results(engine: Engine) -> impl IntoElement {
     let store = SearchStore::get();
-    dynamic(move || {
-        let committed = engine.committed.get();
-        let input_empty = engine.input.get().is_empty();
-        let too_short = committed.chars().count() < MIN_QUERY_LEN && engine.nav.get().is_empty();
-        if too_short {
-            let message = if input_empty {
-                keys::SEARCH_EMPTY_IDLE
-            } else {
-                keys::SEARCH_TOO_SHORT
-            };
-            return vec![
-                empty_state(Some(icons::SEARCH), t(keys::SEARCH_TITLE), t(message), None)
-                    .into_element(),
-            ];
-        }
-        // Arabic first, then the selection's order.
-        let ids: Vec<String> = engine
-            .sections
-            .with(|l| l.iter().map(|s| s.id.clone()).collect());
-        let mut ordered: Vec<String> = ids.iter().filter(|id| *id == ARABIC).cloned().collect();
-        for id in store.selection() {
-            if ids.contains(&id) {
-                ordered.push(id);
-            }
-        }
-        if ordered.is_empty() {
-            return vec![
-                empty_state(
-                    Some(icons::SEARCH),
-                    t(keys::SEARCH_TITLE),
-                    t(keys::SEARCH_PICK_PROMPT),
-                    None,
-                )
-                .into_element(),
-            ];
-        }
-        ordered
-            .into_iter()
-            .map(|id| results::section_view(engine, id))
-            .collect()
+    let state = computed(move || shown(engine, store));
+    dynamic(move || match state.get() {
+        Shown::Prompt(message) => vec![untracked(|| prompt(message))],
+        Shown::Sections(ids) => untracked(|| {
+            ids.into_iter()
+                .map(|id| results::section_view(engine, id))
+                .collect()
+        }),
     })
 }
 

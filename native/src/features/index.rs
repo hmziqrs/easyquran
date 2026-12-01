@@ -25,7 +25,7 @@ use crate::shell::{
     routes::{ReaderScope, ReaderTarget, Route},
 };
 use crate::stores::locale::{locale, tr};
-use crate::ui::{arabic::HAFS_FAMILY, button, chip, layout, text, tokens};
+use crate::ui::{arabic::HAFS_FAMILY, button, chip, layout, motion, text, tokens};
 
 /// The route a row opens. The one place the reader route is built from
 /// an index, so a change to `Route::Reader` is fixed here.
@@ -133,6 +133,26 @@ fn list_end() -> f32 {
     16.0 + layout::tab_bar_room()
 }
 
+/// A row's feedback: the hover tint and the press ease in over
+/// [`motion::FAST`]. Desktops tint under the pointer and darken while
+/// pressed, without moving (a Mac list row does not shrink); phones give
+/// the small press. A group, so a row's badge follows its hover.
+/// Style only: the cells of these lists are recycled.
+fn row_feedback(card: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
+    let touch = !is_desktop();
+    let card = motion::eased(card).group();
+    if touch {
+        return card.active(|s| {
+            if reduce_motion() {
+                return s;
+            }
+            motion::pressed(s)
+        });
+    }
+    card.hover(|s| s.bg(tokens::surface_hover))
+        .active(|s| s.bg(tokens::primary_soft))
+}
+
 /// An Arabic name in the Arabic face, right to left whatever the UI locale.
 fn arabic_name(label: impl Fn() -> SharedString + 'static, size: f32) -> impl IntoElement {
     text(label)
@@ -149,15 +169,19 @@ fn medallion(
     number: impl Fn() -> SharedString + 'static,
     slot: impl Fn() -> u8 + Copy + 'static,
 ) -> View {
-    view()
-        .size(px(40.0))
+    // The ring is quiet at rest and comes up to the full hue under the
+    // pointer (the row is its group).
+    let side = if is_desktop() { 36.0 } else { 40.0 };
+    motion::eased(view())
+        .size(px(side))
         .flex_none()
         .items_center()
         .justify_center()
         .rounded_full()
-        .border_2()
-        .border_color(move || tokens::hue(slot()))
+        .border(px(1.5))
+        .border_color(move || tokens::hue(slot()).opacity(0.55))
         .bg(move || tokens::hue_soft(slot()))
+        .group_hover(move |s| s.border_color(move || tokens::hue(slot())))
         .child(
             text(number)
                 .text_size(px(15.0))
@@ -301,11 +325,11 @@ fn surah_row(
     let field = move |f: fn(&'static Surah) -> &'static str| {
         move || SharedString::from(row().map_or("", f))
     };
-    layout::pressable_card("", move || {
+    row_feedback(layout::pressable_card("", move || {
         if num() > 0 {
             open_reader(ReaderScope::Surah(num()));
         }
-    })
+    }))
     .accessibility_label(move || {
         let Some(s) = row() else {
             return SharedString::default();
@@ -438,75 +462,73 @@ fn juz_row(index: impl Fn() -> u16 + Copy + 'static, pad_x: f32, pad_y: f32) -> 
         .when(!wide, |v| v.flex_col())
         .gap_2()
         .child(
-            layout::pressable_card("", move || open_reader(ReaderScope::Juz(juz())))
-                .when(wide, |c| c.flex_1().min_w(px(0.0)))
-                .accessibility_label(move || {
-                    SharedString::from(range_item(keys::READER_JUZ_ITEM, index()))
-                })
-                .flex_row()
-                .items_center()
-                .gap(px(14.0))
-                .px(px(pad_x))
-                .py(px(pad_y))
-                .child(
-                    view()
-                        .h(px(36.0))
-                        .min_w(px(44.0))
-                        .px(px(10.0))
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .rounded(tokens::radius_pill)
-                        .bg(move || tokens::hue_soft(slot()))
-                        .child(
-                            text(move || SharedString::from(index().to_string()))
-                                .text_size(px(15.0))
-                                .font_weight(FontWeight::MEDIUM)
-                                .tabular_nums()
-                                .text_color(move || tokens::hue_legible(slot())),
-                        ),
-                )
-                .child(
-                    view()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .flex_col()
-                        .gap_0p5()
-                        .child(
-                            text(move || {
-                                SharedString::from(range_item(keys::READER_JUZ_ITEM, index()))
-                            })
-                            .text_sm()
-                            .font_weight(FontWeight::MEDIUM),
-                        )
-                        .child(
-                            text(move || {
-                                range()
-                                    .map(|r| {
-                                        format!(
-                                            "{} – {}",
-                                            bound_label(r.first),
-                                            bound_label(r.last)
-                                        )
-                                    })
-                                    .map_or_else(SharedString::default, SharedString::from)
-                            })
-                            .text_xs()
-                            .number_of_lines(1)
-                            .text_color(tokens::muted_text),
-                        ),
-                )
-                .child(when(
-                    move || !sajdas().is_empty(),
-                    move || {
-                        chip::chip(
-                            move || SharedString::from(sajda_label(sajdas().len())),
-                            chip::ChipTone::Accent,
-                            false,
-                        )
-                        .label(move || sajdas().join(", "))
-                    },
-                )),
+            row_feedback(layout::pressable_card("", move || {
+                open_reader(ReaderScope::Juz(juz()))
+            }))
+            .when(wide, |c| c.flex_1().min_w(px(0.0)))
+            .accessibility_label(move || {
+                SharedString::from(range_item(keys::READER_JUZ_ITEM, index()))
+            })
+            .flex_row()
+            .items_center()
+            .gap(px(14.0))
+            .px(px(pad_x))
+            .py(px(pad_y))
+            .child(
+                view()
+                    .h(px(36.0))
+                    .min_w(px(44.0))
+                    .px(px(10.0))
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .rounded(tokens::radius_pill)
+                    .bg(move || tokens::hue_soft(slot()))
+                    .child(
+                        text(move || SharedString::from(index().to_string()))
+                            .text_size(px(15.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .tabular_nums()
+                            .text_color(move || tokens::hue_legible(slot())),
+                    ),
+            )
+            .child(
+                view()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .flex_col()
+                    .gap_0p5()
+                    .child(
+                        text(move || {
+                            SharedString::from(range_item(keys::READER_JUZ_ITEM, index()))
+                        })
+                        .text_sm()
+                        .font_weight(FontWeight::MEDIUM),
+                    )
+                    .child(
+                        text(move || {
+                            range()
+                                .map(|r| {
+                                    format!("{} – {}", bound_label(r.first), bound_label(r.last))
+                                })
+                                .map_or_else(SharedString::default, SharedString::from)
+                        })
+                        .text_xs()
+                        .number_of_lines(1)
+                        .text_color(tokens::muted_text),
+                    ),
+            )
+            .child(when(
+                move || !sajdas().is_empty(),
+                move || {
+                    chip::chip(
+                        move || SharedString::from(sajda_label(sajdas().len())),
+                        chip::ChipTone::Accent,
+                        false,
+                    )
+                    .label(move || sajdas().join(", "))
+                },
+            )),
         )
         .child(view().flex_row().gap_2().child(hizb(0)).child(hizb(1)))
 }
@@ -687,11 +709,11 @@ fn page_card(
             .map(|p| format!("{} – {}", verse_key(p.first), verse_key(p.last)))
             .unwrap_or_default()
     };
-    layout::pressable_card("", move || {
+    row_feedback(layout::pressable_card("", move || {
         if index() > 0 {
             open_reader(ReaderScope::Page(index()));
         }
-    })
+    }))
     .accessibility_label(move || {
         let mut out = format!(
             "{} · {} · {}",

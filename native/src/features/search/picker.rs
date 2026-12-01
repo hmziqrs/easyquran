@@ -23,6 +23,7 @@ use crate::{
         button::{ButtonSize, ButtonVariant, button_with},
         field::text_field,
         layout::pressable_card,
+        motion,
         text::muted,
         tokens,
     },
@@ -73,11 +74,11 @@ fn row(entry: &TranslationEntry, selected: bool) -> AnyElement {
     let id = entry.id.clone();
     let name = display_name(entry);
     let mark = if selected { "✓" } else { "" };
-    let card = pressable_card(name.clone(), move || {
+    let card = super::results::card_feedback(pressable_card(name.clone(), move || {
         if !rtl {
             SearchStore::get().toggle(&id);
         }
-    })
+    }))
     .flex_row()
     .items_center()
     .gap_3()
@@ -130,7 +131,10 @@ fn row(entry: &TranslationEntry, selected: bool) -> AnyElement {
 /// The picker panel.
 pub(super) fn picker() -> AnyElement {
     let filter = signal(String::new());
+    // The panel opens under the controls with a short fade up.
+    let enter = motion::entering();
     view()
+        .bind_motion(&enter)
         .flex_col()
         .gap_3()
         .p_4()

@@ -32,6 +32,7 @@ use crate::{
             ArabicSegment, ArabicStyle, HAFS_FAMILY, QuranScript, arabic_digits, ayah_ornament,
             ayah_text,
         },
+        motion,
         popups::span_card_of,
         tokens::{self, TajweedClass},
     },
@@ -267,6 +268,30 @@ pub fn lane(lane: &LaneText, prefs: ReaderStore, labelled: bool) -> View {
         )
 }
 
+/// A pressable list row's feedback in the reader's pickers: colors ease
+/// over [`motion::FAST`]; desktops tint under the pointer and darken while
+/// pressed, without moving; touch screens give the small press.
+pub fn row_feedback(row: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
+    let row = motion::eased(row);
+    if is_desktop() {
+        return row
+            .hover(|s| s.bg(tokens::surface_hover))
+            .active(|s| s.bg(tokens::primary_soft));
+    }
+    row.active(|s| {
+        if reduce_motion() {
+            return s;
+        }
+        motion::pressed(s)
+    })
+}
+
+/// The verse row's hover fill: half the quiet hover tint, so a long
+/// verse never reads as selected.
+fn verse_hover() -> AdaptiveColor {
+    tokens::surface_hover().opacity(0.5)
+}
+
 /// One verse (Ayah-by-Ayah). `actions` is the row's tool strip (verse
 /// tools slice), `extra_lanes` more content under the lanes (word view,
 /// stacked-lane states).
@@ -278,7 +303,11 @@ pub fn verse_row(
     extra_lanes: Vec<AnyElement>,
 ) -> View {
     let labelled = lanes.len() > 1;
-    view()
+    // The verse under the pointer lifts a shade so the eye keeps its
+    // place and its tools read as its own. Style only: the reader's cells
+    // are recycled. Touch rows take no press (the row itself is not a
+    // control; its tools are).
+    motion::eased(view())
         .w_full()
         .px_4()
         .pt_4()
@@ -286,6 +315,7 @@ pub fn verse_row(
         .gap_3()
         .border_b_1()
         .border_color(tokens::reader_divider)
+        .hover(|s| s.bg(verse_hover))
         .label(verse.key.clone())
         .child(
             view()

@@ -26,6 +26,7 @@ use crate::{
         arabic::QuranScript,
         button::{ButtonSize, ButtonVariant, button_with},
         layout::{pressable_card, skeleton_of},
+        motion,
         text::{muted, section_title},
         tokens,
     },
@@ -119,6 +120,19 @@ fn heading(section: &Section) -> SharedString {
     }
 }
 
+/// A result card's feedback: the hover and press colors ease in over
+/// [`motion::FAST`]; touch screens add the small press (desktops darken
+/// without moving, as their controls do).
+pub(super) fn card_feedback(card: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
+    let touch = !is_desktop();
+    motion::eased(card).active(move |s| {
+        if touch && !reduce_motion() {
+            return motion::pressed(s);
+        }
+        s
+    })
+}
+
 fn hit_label(hit: &SearchHit) -> String {
     let name = meta()
         .surah(hit.surah)
@@ -141,16 +155,18 @@ fn hit_row(section_id: String, hit: SearchHit) -> AnyElement {
         highlighted_text(hit.text.clone(), &hit.highlights, rtl)
     };
     let id = section_id.clone();
-    pressable_card(label.clone(), move || open(&id, surah, ayah))
-        .gap_2()
-        .child(
-            text(label)
-                .text_xs()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(tokens::muted_text),
-        )
-        .child(body.w_full())
-        .into_element()
+    card_feedback(pressable_card(label.clone(), move || {
+        open(&id, surah, ayah)
+    }))
+    .gap_2()
+    .child(
+        text(label)
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(tokens::muted_text),
+    )
+    .child(body.w_full())
+    .into_element()
 }
 
 fn count_line(total: usize) -> impl IntoElement {

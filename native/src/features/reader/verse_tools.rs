@@ -28,6 +28,7 @@ use crate::{
         dialog::dialog_card,
         field::{multiline_field, text_field},
         icons::lucide,
+        motion,
         toast::notify,
         tokens,
     },
@@ -262,12 +263,21 @@ fn secondary_actions(
     share_open: Signal<bool>,
     report_open: Option<Signal<bool>>,
 ) -> AnyElement {
+    // The "more" button gives a small beat when a copy lands, beside the
+    // toast, so the confirmation shows where the action was taken. The
+    // row's subtree is remade with its verse, so the handle never outlives
+    // the verse it belongs to.
+    let beat = motion::handle();
+    let copied = move || {
+        motion::acknowledge(&beat);
+        notify(tr(keys::READER_COPIED));
+    };
     if is_desktop() {
         let mut items = vec![
             crate::ui::popups::menu_entry(tr(keys::READER_COPY), move || {
                 copy();
                 // The menu closes on select: the toast is the confirmation.
-                notify(tr(keys::READER_COPIED));
+                copied();
             })
             .into_element(),
             crate::ui::popups::menu_entry(tr(keys::READER_SHARE), move || share_text())
@@ -286,11 +296,18 @@ fn secondary_actions(
                 .into_element(),
             );
         }
-        return crate::ui::popups::icon_menu(crate::ui::icons::MORE, "More", items).into_element();
+        return view()
+            .bind_motion(&beat)
+            .child(crate::ui::popups::icon_menu(
+                crate::ui::icons::MORE,
+                tr(keys::NATIVE_MENU_MORE),
+                items,
+            ))
+            .into_element();
     }
     // Phones: one "more" button opening the system's action sheet, so a
     // verse keeps a short row of toggles instead of a strip of icons.
-    icon_svg_button(
+    let button = icon_svg_button(
         crate::ui::icons::MORE,
         tr(keys::NATIVE_MENU_MORE),
         move || {
@@ -310,7 +327,10 @@ fn secondary_actions(
                 match result.action.as_deref() {
                     Some("copy") => {
                         copy();
-                        notify(tr(keys::READER_COPIED));
+                        // A light tap under the finger, as the system's
+                        // own copy confirmations give.
+                        haptic(Haptic::Impact(HapticImpact::Light));
+                        copied();
                     }
                     Some("share") => share_text(),
                     Some("image") => share_open.set(true),
@@ -323,8 +343,8 @@ fn secondary_actions(
                 }
             });
         },
-    )
-    .into_element()
+    );
+    view().bind_motion(&beat).child(button).into_element()
 }
 
 // ---------------------------------------------------------------------
