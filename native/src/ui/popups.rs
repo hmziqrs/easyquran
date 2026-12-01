@@ -9,6 +9,8 @@ use nsh_base::{
 use nsh_core::element::{StyleRefinement, Text, View};
 use nsh_core::prelude::*;
 
+use crate::ui::motion;
+
 /// The app's popup surface, shared by its menus, popovers and hover
 /// cards: the popover tokens, one radius, one shadow.
 pub fn popup_surface(s: StyleRefinement) -> StyleRefinement {
@@ -26,9 +28,43 @@ pub fn popup_backdrop(s: StyleRefinement) -> StyleRefinement {
     s.bg(crate::ui::tokens::backdrop())
 }
 
-/// The quiet entry/exit the popup parts animate: scale from 95%, fade.
+/// The quiet entry the popup parts animate between their look and
+/// [`POPUP_STARTING`] / [`POPUP_ENDING`]: a fade while they grow from 96%
+/// (menus, popovers, hover cards). Calm, never a pop.
 fn popup_motion_class() -> &'static str {
     "transition-all duration-150 ease-out"
+}
+
+/// Where a popup comes from: its first frame.
+const POPUP_STARTING: &str = "opacity-0 scale-96";
+
+/// Where a popup goes: the same state, quicker than it came, as system
+/// menus leave.
+const POPUP_ENDING: &str = "opacity-0 scale-96 duration-100";
+
+/// The entrance of a floating surface the app draws itself (a dialog's
+/// card, the palette's panel): a fade while it grows from 96%,
+/// decelerating, over [`motion::BASE`]. Bind it on the surface with
+/// `.bind_motion(&motion().entering(popups::surface_entering()))`; played
+/// through `Motion`, it lands at once when the user asks for less motion.
+pub fn surface_entering() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(motion::BASE).easing(Easing::Bezier(0.2, 0.0, 0.0, 1.0)))
+        .values(MotionChannel::Opacity, [0.0, 1.0])
+        .values(MotionChannel::Scale, [0.96, 1.0])
+}
+
+/// The geometry and eased states every command row of a menu shares: the
+/// hover tint and the press shrink ease over [`motion::FAST`].
+fn menu_row<E: Styled>(row: E) -> E {
+    motion::eased(row).px_2().py_1p5().rounded_sm()
+}
+
+/// A pressed menu row: its tint, and a settle far smaller than a
+/// button's (a wide row shrunk by [`motion::PRESS_SCALE`] visibly pulls in
+/// from both edges, and a phone's menu sheet is all wide rows), as the
+/// palette's rows settle.
+fn row_pressed(s: StyleRefinement) -> StyleRefinement {
+    s.scale(0.99)
 }
 
 /// The closed control of a select, combobox or date picker: the framed
@@ -38,7 +74,7 @@ pub fn popup_trigger_frame(
     chevron: bool,
 ) -> impl IntoElement {
     let touch = !is_desktop();
-    view()
+    let frame = view()
         .min_h(move || px(if touch { 44.0 } else { 36.0 }))
         .px_3()
         .py_2()
@@ -48,10 +84,13 @@ pub fn popup_trigger_frame(
         .rounded(crate::ui::tokens::radius_pill)
         .border_1()
         .border_color(move || theme().border)
-        .bg(crate::ui::tokens::surface)
-        .transition_colors()
-        .hover(|s| s.border_color(crate::ui::tokens::border_strong))
-        .active(|s| s.bg(crate::ui::tokens::surface_hover))
+        .bg(crate::ui::tokens::surface);
+    motion::eased(frame)
+        .hover(|s| {
+            s.border_color(crate::ui::tokens::border_strong)
+                .bg(crate::ui::tokens::surface_raised)
+        })
+        .active(|s| motion::pressed(s.bg(crate::ui::tokens::surface_hover)))
         .focus(crate::ui::button::focus_ring)
         .child(
             text(summary)
@@ -75,14 +114,9 @@ pub fn menu_entry(
     label: impl IntoReactive<SharedString>,
     on_select: impl Fn() + 'static,
 ) -> impl IntoElement {
-    menu_item()
-        .on_select(on_select)
-        .px_2()
-        .py_1p5()
-        .rounded_sm()
-        .transition_colors()
+    menu_row(menu_item().on_select(on_select))
         .hover(|s| s.bg(move || theme().accent))
-        .active(|s| s.bg(move || theme().accent))
+        .active(|s| row_pressed(s.bg(move || theme().accent)))
         .focus(|s| s.bg(move || theme().accent))
         .disabled_style(|s| s.opacity(0.5))
         .child(
@@ -97,14 +131,9 @@ pub fn destructive_menu_entry(
     label: impl IntoReactive<SharedString>,
     on_select: impl Fn() + 'static,
 ) -> impl IntoElement {
-    menu_item()
-        .on_select(on_select)
-        .px_2()
-        .py_1p5()
-        .rounded_sm()
-        .transition_colors()
+    menu_row(menu_item().on_select(on_select))
         .hover(|s| s.bg(crate::ui::tokens::surface_hover))
-        .active(|s| s.bg(crate::ui::tokens::surface_hover))
+        .active(|s| row_pressed(s.bg(crate::ui::tokens::surface_hover)))
         .focus(|s| s.bg(crate::ui::tokens::surface_hover))
         .disabled_style(|s| s.opacity(0.5))
         .child(text(label).text_sm().text_color(crate::ui::tokens::danger))
@@ -116,16 +145,13 @@ pub fn checkable_menu_entry(
     checked: Signal<bool>,
     on_change: impl Fn(bool) + 'static,
 ) -> impl IntoElement {
-    menu_item()
+    let item = menu_item()
         .checked(move || Some(checked.get()))
         .close_on_select(false)
-        .on_select(move || on_change(!checked.get_untracked()))
-        .px_2()
-        .py_1p5()
-        .rounded_sm()
-        .transition_colors()
+        .on_select(move || on_change(!checked.get_untracked()));
+    menu_row(item)
         .hover(|s| s.bg(move || theme().accent))
-        .active(|s| s.bg(move || theme().accent))
+        .active(|s| row_pressed(s.bg(move || theme().accent)))
         .focus(|s| s.bg(move || theme().accent))
         .indicator(
             text("✓")
@@ -184,8 +210,8 @@ pub fn dropdown_menu(
         .offset(px(4.0))
         .popup_style(popup_surface)
         .popup_class(popup_motion_class())
-        .popup_starting_class("opacity-0 scale-95")
-        .popup_ending_class("opacity-0 scale-95")
+        .popup_starting_class(POPUP_STARTING)
+        .popup_ending_class(POPUP_ENDING)
         .backdrop_style(popup_backdrop)
         .trigger(
             base_button()
@@ -203,8 +229,11 @@ pub fn dropdown_menu(
                 .border_color(move || theme().input)
                 .bg(move || theme().background)
                 .transition_colors()
+                .transition_transform()
+                .duration(motion::FAST)
+                .ease_out()
                 .hover(|s| s.bg(move || theme().accent))
-                .active(|s| s.opacity(0.8))
+                .active(|s| motion::pressed(s.bg(move || theme().accent)))
                 .focus(|s| {
                     s.outline(px(2.0))
                         .outline_offset(px(2.0))
@@ -235,8 +264,8 @@ pub fn icon_menu(
         .align(nsh_core::overlay::Align::End)
         .popup_style(popup_surface)
         .popup_class(popup_motion_class())
-        .popup_starting_class("opacity-0 scale-95")
-        .popup_ending_class("opacity-0 scale-95")
+        .popup_starting_class(POPUP_STARTING)
+        .popup_ending_class(POPUP_ENDING)
         .backdrop_style(popup_backdrop)
         .trigger(icon_button_with(
             svg_markup,
@@ -257,11 +286,41 @@ pub fn context_menu_of(
     context_menu()
         .popup_style(popup_surface)
         .popup_class(popup_motion_class())
-        .popup_starting_class("opacity-0 scale-95")
-        .popup_ending_class("opacity-0 scale-95")
+        .popup_starting_class(POPUP_STARTING)
+        .popup_ending_class(POPUP_ENDING)
         .backdrop_style(popup_backdrop)
         .trigger(anchored)
         .children(items)
+}
+
+/// [`context_menu_of`] whose rows are made by `items` each time the menu
+/// opens, and again while it is open when a signal `items` reads changes:
+/// for commands that follow data (the bookmark folders to save into, a
+/// row's current state). Right click on the desktops, a held finger on
+/// touch screens (a bottom sheet on phones). Rows are [`menu_entry`],
+/// [`destructive_menu_entry`], [`checkable_menu_entry`] and
+/// [`menu_divider`], each turned `.into_element()`.
+///
+/// ```ignore
+/// context_menu_with(bookmark_button, move || {
+///     folders.get().into_iter().map(|f| {
+///         menu_entry(SharedString::from(f.name.clone()), move || save_into(&f.id))
+///             .into_element()
+///     }).collect()
+/// })
+/// ```
+pub fn context_menu_with(
+    anchored: impl IntoElement,
+    items: impl Fn() -> Vec<AnyElement> + 'static,
+) -> impl IntoElement {
+    context_menu()
+        .popup_style(popup_surface)
+        .popup_class(popup_motion_class())
+        .popup_starting_class(POPUP_STARTING)
+        .popup_ending_class(POPUP_ENDING)
+        .backdrop_style(popup_backdrop)
+        .trigger(anchored)
+        .child(dynamic(items))
 }
 
 /// Contextual controls that do not interrupt the task, anchored to
@@ -276,8 +335,8 @@ pub fn popover_of(
         .margin(px(8.0))
         .popup_style(popup_surface)
         .popup_class(popup_motion_class())
-        .popup_starting_class("opacity-0 scale-95")
-        .popup_ending_class("opacity-0 scale-95")
+        .popup_starting_class(POPUP_STARTING)
+        .popup_ending_class(POPUP_ENDING)
         .on_open_change(move |e: &PopoverEvent| {
             if let PopoverEvent::OpenChange(open, _) = e {
                 on_open_change(*open);
@@ -294,8 +353,8 @@ pub fn hover_card_of(trigger: impl IntoElement, content: impl IntoElement) -> im
         .margin(px(8.0))
         .popup_style(popup_surface)
         .popup_class(popup_motion_class())
-        .popup_starting_class("opacity-0 scale-95")
-        .popup_ending_class("opacity-0 scale-95")
+        .popup_starting_class(POPUP_STARTING)
+        .popup_ending_class(POPUP_ENDING)
         .trigger(trigger)
         .child(content)
 }
@@ -306,8 +365,14 @@ pub fn hover_card_of(trigger: impl IntoElement, content: impl IntoElement) -> im
 pub fn tooltip_of(hint: impl IntoReactive<SharedString>) -> nsh_base::TooltipElement {
     tooltip()
         .offset(px(6.0))
-        .starting_class("opacity-0 scale-95")
-        .ending_class("opacity-0 scale-95")
+        .starting_class(POPUP_STARTING)
+        .ending_class(POPUP_ENDING)
+        // The bubble is the tooltip itself: it carries the transition its
+        // starting and ending states animate through.
+        .transition_opacity()
+        .transition_transform()
+        .duration(motion::FAST)
+        .ease_out()
         .child(
             // The web's tooltip chip is inverted: foreground fill.
             view()

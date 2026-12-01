@@ -4,6 +4,8 @@
 use nsh_base::{alert_dialog, dialog, theme};
 use nsh_core::prelude::*;
 
+use crate::ui::popups::surface_entering;
+
 /// A native modal over everything, shown while `open` is set: Escape, the
 /// Android back, a backdrop press or a swipe call `on_cancel`.
 pub fn dialog_of(
@@ -35,6 +37,8 @@ pub fn dialog_sheet(
         // traffic lights.
         if is_desktop() {
             return dialog()
+                // The scrim fades in place; the card grows into it.
+                .animation(ModalAnimation::Fade)
                 .on_cancel(on_cancel.clone())
                 .flex_1()
                 .items_center()
@@ -45,6 +49,7 @@ pub fn dialog_sheet(
                 .bg(crate::ui::tokens::backdrop())
                 .child(
                     view()
+                        .bind_motion(&motion().entering(surface_entering()))
                         .w_full()
                         .max_w(px(880.0))
                         .h_full()
@@ -82,6 +87,9 @@ pub fn dialog_card(
 ) -> impl IntoElement {
     when(open, move || {
         dialog()
+            // A card over a scrim: the scrim fades in place (a slide
+            // moved the whole dimmed screen), the card grows into it.
+            .animation(ModalAnimation::Fade)
             .on_cancel(on_cancel.clone())
             .flex_1()
             .items_center()
@@ -90,6 +98,7 @@ pub fn dialog_card(
             .bg(crate::ui::tokens::backdrop())
             .child(
                 view()
+                    .bind_motion(&motion().entering(surface_entering()))
                     .w_full()
                     .max_w(px(448.0))
                     .flex_col()

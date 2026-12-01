@@ -20,8 +20,13 @@ pub fn sheet_of(
     // phone's (on a window it hung half off the bottom edge).
     let side = if is_desktop() { Placement::Right } else { side };
     let edge = side == Placement::Left || side == Placement::Right;
+    // A phone's bottom sheet (Android): Material's drag handle, and the
+    // swipe down it promises. The base slides every panel in from its edge
+    // as the backdrop fades, and back out; nothing to add for that.
+    let bottom = side == Placement::Bottom;
     sheet()
         .open(move || Some(open.get()))
+        .close_on_swipe(bottom)
         .on_open_change(move |e: &SheetEvent| {
             if let SheetEvent::OpenChange(next, _) = e {
                 open.set(*next);
@@ -77,11 +82,25 @@ pub fn sheet_of(
                 .flex_col()
                 .gap_3()
                 .px_4()
-                .pt_4()
+                .when(bottom, |v| v.pt_2())
+                .when(!bottom, |v| v.pt_4())
                 .pb_safe_area_plus(px(16.0))
+                .when(bottom, |v| v.child(drag_handle()))
                 .child(content()),
         )
         .into_element()
+}
+
+/// The short bar atop a bottom sheet that reads as "drag me": the
+/// panel's own swipe moves it, the bar only shows where to hold.
+fn drag_handle() -> impl IntoElement {
+    view()
+        .self_center()
+        .w(px(32.0))
+        .h(px(4.0))
+        .mb_1()
+        .rounded(crate::ui::tokens::radius_pill)
+        .bg(crate::ui::tokens::border_strong)
 }
 
 /// The iPhone's sheet: a page sheet resting at half height, dragged to

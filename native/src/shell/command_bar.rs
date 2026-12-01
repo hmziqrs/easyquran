@@ -655,6 +655,11 @@ mod macos {
                 let _: () = msg_send![&*panel, setHidesOnDeactivate: false];
                 let _: () = msg_send![&*panel, setReleasedWhenClosed: false];
                 let _: () = msg_send![&*panel, setMovableByWindowBackground: true];
+                // NSWindowAnimationBehaviorUtilityWindow: AppKit fades the
+                // panel in on order-front and out on order-out, as
+                // Spotlight's comes and goes (and not when the system asks
+                // for less motion); a borderless panel otherwise snaps.
+                let _: () = msg_send![&*panel, setAnimationBehavior: 4_isize];
                 // NSStatusWindowLevel: over full-screen apps too.
                 let _: () = msg_send![&*panel, setLevel: 25_isize];
                 // CanJoinAllSpaces | FullScreenAuxiliary.

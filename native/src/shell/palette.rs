@@ -377,7 +377,12 @@ fn command_list() -> AnyElement {
                 .text_color(move || theme().popover_foreground)
         })
         .list_style(|s| s.p_1().gap(px(2.0)))
-        .item_class("rounded-md focus:bg-accent selected:font-medium")
+        // Rows tint under the pointer and follow the keyboard, easing
+        // the color; a press settles them a touch.
+        .item_class(
+            "rounded-md transition-all duration-100 ease-out hover:bg-accent/60 \
+             focus:bg-accent active:bg-accent active:scale-99 selected:font-medium",
+        )
         .group_style(|s| {
             s.pt_2()
                 .px_2()
@@ -405,6 +410,9 @@ pub fn palette_dialog() -> AnyElement {
             // Wrapper gap: ui::dialog_of lays out a full page, so a
             // floating card over a scrim keeps nsh_base::dialog here.
             dialog()
+                // The scrim fades in place; the panel grows into it, as
+                // Spotlight comes up.
+                .animation(ModalAnimation::Fade)
                 .close_on_escape(false)
                 .on_cancel(close)
                 .flex_1()
@@ -418,6 +426,7 @@ pub fn palette_dialog() -> AnyElement {
                 .bg(crate::ui::tokens::backdrop())
                 .child(
                     view()
+                        .bind_motion(&motion().entering(crate::ui::popups::surface_entering()))
                         .w_full()
                         .max_w(px(620.0))
                         .max_h(px(520.0))
