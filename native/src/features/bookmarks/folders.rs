@@ -335,7 +335,9 @@ fn delete_dialog(
                 }
             });
         });
-        return view().into_element();
+        // Nothing drawn: an empty region, not a view the panel's gap
+        // would space out under the folder list.
+        return dynamic(|| None::<AnyElement>);
     }
     dynamic(move || {
         let folder = deleting.get()?;
@@ -489,22 +491,26 @@ pub(crate) fn folders_panel(
                 .child(desktop.then(|| form().w(px(320.0)))),
         )
         .child((!desktop && !ios).then(form))
-        .child(
-            view()
-                .w_full()
-                .flex_col()
-                .overflow_hidden()
-                .rounded(tokens::radius_md)
-                .border_1()
-                .border_color(tokens::border_strong)
-                .bg(tokens::surface)
-                .child(each(
-                    move || shelf.with(|s| s.folders.clone()),
-                    |f| f.id.clone(),
-                    move |folder, index| {
-                        folder_row(shelf, folder, index, renaming, rename_value, deleting)
-                    },
-                )),
-        )
+        // No folders yet: no empty bordered box under the heading.
+        .child(when(
+            move || shelf.with(|s| !s.folders.is_empty()),
+            move || {
+                view()
+                    .w_full()
+                    .flex_col()
+                    .overflow_hidden()
+                    .rounded(tokens::radius_md)
+                    .border_1()
+                    .border_color(tokens::border_strong)
+                    .bg(tokens::surface)
+                    .child(each(
+                        move || shelf.with(|s| s.folders.clone()),
+                        |f| f.id.clone(),
+                        move |folder, index| {
+                            folder_row(shelf, folder, index, renaming, rename_value, deleting)
+                        },
+                    ))
+            },
+        ))
         .child(delete_dialog(shelf, deleting, on_deleted))
 }

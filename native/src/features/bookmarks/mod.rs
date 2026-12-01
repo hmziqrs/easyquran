@@ -635,22 +635,18 @@ pub fn page() -> impl IntoElement {
     };
 
     // Sort and folder filter: two menus whose labels say what they hold
-    // ("Sort: Folder", "All folders"), side by side; on phones they share
-    // the row equally.
+    // ("Sort: Folder", "All folders"), one compact row at the leading
+    // edge, each menu at its own width (a toolbar-like row on desktops).
     let controls = move || {
-        let slot = |menu: AnyElement| {
-            view()
-                .flex_row()
-                .when(!is_desktop(), |v| v.flex_1().min_w(px(0.0)))
-                .child(menu)
-        };
         view()
             .w_full()
             .flex_row()
+            .flex_wrap()
             .items_center()
+            .justify_start()
             .gap_2()
-            .child(slot(sort_menu(sort)))
-            .child(slot(filter_menu(shelf, filter, selected).into_element()))
+            .child(sort_menu(sort))
+            .child(filter_menu(shelf, filter, selected))
     };
 
     // The list's lines: the grouped view's headings and rows, or the flat

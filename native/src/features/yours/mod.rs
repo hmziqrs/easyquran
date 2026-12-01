@@ -214,10 +214,29 @@ pub(crate) fn bookmarks_preview(
         }))
 }
 
-/// Overview / Notes: the system's segmented control on a Mac desktop and
-/// an iPhone, Material's on Android; the app's tabs on other desktops.
+/// Overview / Notes: on phones a full-width segmented control with equal
+/// segments (the system's on an iPhone); the system's compact one in a Mac
+/// window; the app's tabs on other desktops.
 fn view_tabs(notes_view: Signal<bool>) -> AnyElement {
-    if crate::shell::page::system_window() || !is_desktop() {
+    if !is_desktop() {
+        return dynamic(move || {
+            let _ = crate::stores::locale::locale();
+            let overview = crate::stores::locale::tr(keys::READER_YOURS_TAB_OVERVIEW);
+            let notes = crate::stores::locale::tr(keys::READER_YOURS_TAB_NOTES);
+            widgets::segmented_row(
+                vec![
+                    (SharedString::from(overview), Some(overview)),
+                    (SharedString::from(notes), Some(notes)),
+                ],
+                notes,
+                move || Some(usize::from(notes_view.get())),
+                move |at| notes_view.set(at == 1),
+                true,
+            )
+        })
+        .into_element();
+    }
+    if crate::shell::page::system_window() {
         return dynamic(move || {
             let _ = crate::stores::locale::locale();
             let overview = crate::stores::locale::tr(keys::READER_YOURS_TAB_OVERVIEW);

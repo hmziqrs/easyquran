@@ -55,6 +55,7 @@
   "native_downloads_failed": "The download stopped.",
   "native_downloads_pack_included": "Every script comes with the app and reads offline.",
   "native_reader_other_sources": "Other sources",
+  "native_reader_sources_count": "{count} sources",
   "native_reader_smaller_translation": "Smaller translation text",
   "native_reader_larger_translation": "Larger translation text",
   "native_index_surah_count": "{count} surahs",

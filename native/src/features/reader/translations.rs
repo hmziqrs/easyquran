@@ -5,7 +5,7 @@
 //!
 //! One virtualized list grouped by language (the selected texts and the
 //! recent ones first): a row toggles the translation in the stack
-//! (`?more=`, the stacked store); its trailing arrow opens that
+//! (`?more=`, the stacked store); its trailing chevron opens that
 //! translation's own reader route at the same position (`hrefFor`). Adding a translation that is not on the
 //! device starts its download; lanes read online meanwhile (the read
 //! store's fallback).
@@ -44,8 +44,10 @@ use crate::{
     },
 };
 
-const ARROW_RIGHT: &str = lucide!(r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#);
-const ARROW_LEFT: &str = lucide!(r#"<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>"#);
+const CHEVRON_RIGHT: &str = lucide!(r#"<path d="m9 18 6-6-6-6"/>"#);
+const CHEVRON_LEFT: &str = lucide!(r#"<path d="m15 18-6-6 6-6"/>"#);
+const CHEVRON_DOWN: &str = lucide!(r#"<path d="m6 9 6 6 6-6"/>"#);
+const CHEVRON_UP: &str = lucide!(r#"<path d="m18 15-6-6-6 6"/>"#);
 const ARROW_UP: &str = lucide!(r#"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#);
 const ARROW_DOWN: &str = lucide!(r#"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#);
 const CLOSE: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
@@ -650,6 +652,11 @@ fn availability(
     size: Option<String>,
 ) -> impl Fn() -> Option<SharedString> + 'static {
     move || {
+        // Shipped with the app: "Included", as the Downloads screen says,
+        // whether or not the installed list has caught up yet.
+        if catalogue::is_bundled(id) {
+            return Some(tr(keys::NATIVE_DOWNLOADS_INCLUDED).into());
+        }
         if quran.is_installed(id) {
             return Some(tr(keys::READER_TOOLTIP_OFFLINE_DOWNLOADED).into());
         }
@@ -675,8 +682,8 @@ fn row_surface(row: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
 }
 
 /// One translation row (`translationRow`): the mark, the name over its
-/// translator, source and availability; a multi-source author's
-/// disclosure and the go-to arrow trail it.
+/// translator, source and availability; a multi-source author's quiet
+/// "N sources" disclosure and the go-to chevron trail it.
 fn translation_row(
     picker: &Picker,
     t: &'static TranslationEntry,
@@ -746,38 +753,20 @@ fn translation_row(
                         .text_color(tokens::muted_text),
                 ),
         );
-    let disclosure = sources.map(|(key, others)| {
-        let expanded = picker.expanded;
-        let label = format!("+{others} {}", disclosure_glyph(open));
-        button_with(
-            label,
-            ButtonVariant::Ghost,
-            ButtonSize::Small,
-            false,
-            Some(tr(keys::NATIVE_READER_OTHER_SOURCES)),
-            move || {
-                expanded.update(|e| {
-                    if e.contains(&key) {
-                        e.retain(|k| *k != key);
-                    } else {
-                        e.push(key.clone());
-                    }
-                });
-            },
-        )
-    });
-    // Commentary has no route of its own (TRX-01): no go-to arrow.
+    let disclosure =
+        sources.map(|(key, others)| sources_disclosure(picker.expanded, key, others + 1, open));
+    // Commentary has no route of its own (TRX-01): no go-to chevron.
     let go_to = (!t.is_tafsir()).then(|| {
         let go = picker.go.clone();
         let open = picker.open;
         // Forward follows the reading direction.
-        let arrow = if crate::stores::locale::is_rtl() {
-            ARROW_LEFT
+        let chevron = if crate::stores::locale::is_rtl() {
+            CHEVRON_LEFT
         } else {
-            ARROW_RIGHT
+            CHEVRON_RIGHT
         };
         icon_button_with(
-            arrow,
+            chevron,
             tr(keys::READER_TRANSLATIONS_GO_TO),
             IconButtonVariant::Ghost,
             IconButtonSize::Small,
@@ -804,16 +793,67 @@ fn translation_row(
         .into_element()
 }
 
-/// The disclosure's arrow: down when open, else pointing along the
-/// reading direction.
+/// The disclosure's chevron: up when the sources show, down to reveal them.
 fn disclosure_glyph(open: bool) -> &'static str {
     if open {
-        return "▾";
+        return CHEVRON_UP;
     }
-    if crate::stores::locale::is_rtl() {
-        return "◂";
-    }
-    "▸"
+    CHEVRON_DOWN
+}
+
+/// A multi-source author's disclosure: a quiet "2 sources" caption with a
+/// small chevron, secondary ink; a tap shows or hides the other sources
+/// under the row. Its press area reaches the 44-point floor on touch.
+fn sources_disclosure(
+    expanded: Signal<Vec<String>>,
+    key: String,
+    total: usize,
+    open: bool,
+) -> AnyElement {
+    let n = i64::try_from(total).unwrap_or(0);
+    let label = t_args(keys::NATIVE_READER_SOURCES_COUNT, move || {
+        vec![("count", n.into())]
+    });
+    let desktop = is_desktop();
+    let height = if desktop { 24.0 } else { 36.0 };
+    crate::ui::motion::eased(nsh_base::button())
+        .on_press(move || {
+            expanded.update(|e| {
+                if e.contains(&key) {
+                    e.retain(|k| *k != key);
+                } else {
+                    e.push(key.clone());
+                }
+            });
+        })
+        .accessibility_label(tr(keys::NATIVE_READER_OTHER_SOURCES))
+        .hit_slop(crate::ui::button::touch_slop(height, true))
+        .flex_shrink_0()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .px_2()
+        .h(px(height))
+        .border(px(0.0))
+        .rounded(tokens::radius_md)
+        .bg(tokens::tint_rest)
+        .hover(|s| s.bg(tokens::hover_tint))
+        .active(|s| s.bg(tokens::press_tint))
+        .child(
+            text(label)
+                .text_xs()
+                .tabular_nums()
+                .number_of_lines(1)
+                .text_color(tokens::muted_text),
+        )
+        .child(
+            svg(nsh_core::element::ImageSrc::svg_markup(disclosure_glyph(
+                open,
+            )))
+            .size(px(if desktop { 12.0 } else { 14.0 }))
+            .text_color(tokens::muted_text),
+        )
+        .into_element()
 }
 
 /// A section's title in the list: small, muted, a header for screen
@@ -1106,15 +1146,17 @@ impl Body {
             rows.sort_by(|a, b| {
                 collate(&a.language, &b.language).then_with(|| collate(&a.name, &b.name))
             });
+            // One row per author (other sources fold under it): the count
+            // is the rows shown, not every source.
+            let authors = authors_of(&rows, &selected, picker.recents);
             out.push(Line::Heading {
-                label: results_label(rows.len()),
+                label: results_label(authors.len()),
                 selected: false,
             });
-            if rows.is_empty() {
+            if authors.is_empty() {
                 out.push(Line::Empty);
                 return out;
             }
-            let authors = authors_of(&rows, &selected, picker.recents);
             self.push_authors(&mut out, authors, RowKind::Search);
             return out;
         }
@@ -1153,13 +1195,14 @@ impl Body {
                 .iter()
                 .filter(|t| t.is_tafsir() && t.language == group.language)
                 .collect();
+            let authors = authors_of(&entries, &selected, recents);
+            // The rows shown: one per author, plus the commentary.
             out.push(Line::Language {
                 flag: group.flag.clone(),
                 language: group.language.clone(),
                 autonym: group.autonym,
-                count: entries.len() + commentary.len(),
+                count: authors.len() + commentary.len(),
             });
-            let authors = authors_of(&entries, &selected, recents);
             self.push_authors(&mut out, authors, RowKind::Main);
             if !commentary.is_empty() {
                 out.push(Line::Heading {

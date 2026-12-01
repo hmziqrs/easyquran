@@ -773,26 +773,28 @@ fn juz_row(
     let sajdas = move || info().map_or(0, |i| i.sajda_count);
     let juz = move || u8::try_from(index()).unwrap_or(1);
     let wide = is_desktop();
-    let hizb = move |half: u8| {
+    let hizb = move |half: u8| -> AnyElement {
         let number = move || juz() * 2 - 1 + half;
-        button::button_with(
-            move || {
-                let first = info().map_or("", |i| i.hizb_first[usize::from(half)].as_str());
-                SharedString::from(format!(
-                    "{} · {first}",
-                    range_item(keys::READER_HIZB_ITEM, u16::from(number()))
-                ))
-            },
-            if wide {
-                button::ButtonVariant::Secondary
-            } else {
-                button::ButtonVariant::Ghost
-            },
-            button::ButtonSize::Small,
-            false,
-            None,
-            move || open_reader(ReaderScope::Hizb(number())),
-        )
+        let label = move || {
+            let first = info().map_or("", |i| i.hizb_first[usize::from(half)].as_str());
+            SharedString::from(format!(
+                "{} · {first}",
+                range_item(keys::READER_HIZB_ITEM, u16::from(number()))
+            ))
+        };
+        let open = move || open_reader(ReaderScope::Hizb(number()));
+        if wide {
+            return button::button_with(
+                label,
+                button::ButtonVariant::Secondary,
+                button::ButtonSize::Small,
+                false,
+                None,
+                open,
+            )
+            .into_element();
+        }
+        hizb_link(label, open)
     };
     let juz_part = row_feedback(layout::pressable_card("", move || {
         open_reader(ReaderScope::Juz(juz()))
@@ -877,8 +879,40 @@ fn juz_row(
                 .px_1()
                 .border_t_1()
                 .border_color(move || theme().border)
-                .child(hizb(0).flex_1().min_w(px(0.0)))
-                .child(hizb(1).flex_1().min_w(px(0.0))),
+                .child(view().flex_1().min_w(px(0.0)).child(hizb(0)))
+                .child(view().flex_1().min_w(px(0.0)).child(hizb(1))),
+        )
+        .into_element()
+}
+
+/// A phone juz card's hizb link: secondary to the card's "Juz 1" title
+/// (one step smaller, regular weight, muted ink) over the strip's full
+/// 44-point height, with the rows' quiet tint under the finger.
+fn hizb_link(
+    label: impl Fn() -> SharedString + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> AnyElement {
+    motion::eased(nsh_base::button())
+        .on_press(on_press)
+        .accessibility_label(label)
+        .w_full()
+        .h(px(HIZB_STRIP_H))
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .px_2()
+        .border(px(0.0))
+        .rounded(tokens::radius_md)
+        .bg(tokens::tint_rest)
+        .hover(|s| s.bg(tokens::hover_tint))
+        .active(|s| s.bg(tokens::press_tint))
+        .child(
+            text(label)
+                .text_xs()
+                .font_weight(FontWeight::NORMAL)
+                .tabular_nums()
+                .number_of_lines(1)
+                .text_color(tokens::muted_text),
         )
         .into_element()
 }

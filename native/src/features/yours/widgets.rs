@@ -8,7 +8,13 @@ use eq_core::{
     quran::catalogue,
     store::home::{HOME_WIDGETS, HomeWidget},
 };
-use nsh_core::{element::AnyElement, prelude::*};
+use nsh_base::theme;
+use nsh_core::{
+    JsonValue,
+    color::Rgba,
+    element::{AnyElement, NativeEvent},
+    prelude::*,
+};
 
 use super::{
     bookmarks_preview, cards::cards_section, continue_threads::continue_threads,
@@ -30,7 +36,7 @@ use crate::{
     ui::{
         button::{
             ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant, button_with,
-            icon_button_with,
+            choice_button, icon_button_with,
         },
         layout::eyebrow,
     },
@@ -99,29 +105,136 @@ fn choice_options() -> Vec<(ReadingChoice, String)> {
     out
 }
 
-/// One line, until a pick persists; it never returns.
+/// One line, until a pick persists; it never returns. Phones: a small
+/// caption over a full-width segmented control (equal segments);
+/// desktops: the caption, then a compact control on the same line. No
+/// segment starts chosen: a tap picks and the line goes.
 pub(super) fn reading_choice_line() -> impl IntoElement {
     let options = choice_options();
     let many = options.len() > 1;
     when(
         move || reading_choice().is_none() && many,
         move || {
-            view()
-                .w_full()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_2()
-                .child(eyebrow(t(keys::READER_HOME_READ_IN)))
-                .children(options.iter().cloned().map(|(choice, label)| {
-                    pill(SharedString::from(label), move || {
-                        choose_reading(choice.clone())
-                    })
-                    .into_element()
-                }))
+            let wide = !is_desktop();
+            let choices: Vec<ReadingChoice> = options.iter().map(|(c, _)| c.clone()).collect();
+            let items = options
+                .iter()
+                .map(|(_, label)| (SharedString::from(label.clone()), None))
+                .collect();
+            let control = segmented_row(
+                items,
+                tr(keys::READER_HOME_READ_IN),
+                || None,
+                move |at| {
+                    if let Some(choice) = choices.get(at) {
+                        choose_reading(choice.clone());
+                    }
+                },
+                wide,
+            );
+            let line = view().w_full().gap_2();
+            let line = if wide {
+                line.flex_col()
+            } else {
+                line.flex_row().flex_wrap().items_center()
+            };
+            line.child(eyebrow(t(keys::READER_HOME_READ_IN)))
+                .child(control)
                 .into_element()
         },
     )
+}
+
+/// The theme's accent as `[r, g, b]` from 0 to 1, the tint the system
+/// segmented control takes (as `ui::native::segmented` tints its own).
+fn segment_tint() -> JsonValue {
+    let primary = theme().primary;
+    let c = Rgba::from(if dark() { primary.dark } else { primary.light });
+    JsonValue::from(vec![f64::from(c.r), f64::from(c.g), f64::from(c.b)])
+}
+
+/// A segmented switch over `items` (each a label and, for a fixed label,
+/// what screen readers hear; `None` speaks the label). `wide` spans the
+/// content width with equal segments, as iOS lays out a primary switch on
+/// a phone; otherwise the control keeps its compact intrinsic width. The
+/// system control on an iPhone and a Mac, outline pills elsewhere.
+/// `selected` is read tracked (`None`: no segment chosen); `on_select`
+/// gets the index.
+pub(super) fn segmented_row(
+    items: Vec<(SharedString, Option<&'static str>)>,
+    spoken: &'static str,
+    selected: impl Fn() -> Option<usize> + Copy + 'static,
+    on_select: impl Fn(usize) + 'static,
+    wide: bool,
+) -> AnyElement {
+    let on_select = std::rc::Rc::new(on_select);
+    if crate::ui::native::native_controls() {
+        let names: Vec<String> = items.iter().map(|(item, _)| item.to_string()).collect();
+        let control = nsh_core::element::native(crate::ui::native::SEGMENTED)
+            .prop("items", JsonValue::from(names))
+            .prop("selected", move || {
+                JsonValue::from(
+                    selected()
+                        .and_then(|at| i64::try_from(at).ok())
+                        .unwrap_or(-1),
+                )
+            })
+            .prop("tint", segment_tint)
+            .on_native_event(move |e: &NativeEvent| {
+                if &*e.name == "change"
+                    && let Some(at) = e.data["index"]
+                        .as_u64()
+                        .and_then(|at| usize::try_from(at).ok())
+                {
+                    on_select(at);
+                }
+            });
+        if wide {
+            // A width from the style wins over the component's own size.
+            return view()
+                .w_full()
+                .label(spoken)
+                .child(control.w_full())
+                .into_element();
+        }
+        return view()
+            .self_start()
+            .label(spoken)
+            .child(control.flex_shrink_0())
+            .into_element();
+    }
+    let row = view().flex_row().items_stretch().label(spoken);
+    let row = if wide {
+        row.w_full().gap_2()
+    } else {
+        row.self_start().gap_1()
+    };
+    row.children(
+        items
+            .into_iter()
+            .enumerate()
+            .map(move |(at, (item, name))| {
+                let pick = on_select.clone();
+                let press = move || pick(at);
+                let chosen = move || selected() == Some(at);
+                let button = match name {
+                    Some(name) => choice_button(item, name, chosen, false, press),
+                    None => button_with(
+                        item,
+                        ButtonVariant::Outline,
+                        ButtonSize::Small,
+                        false,
+                        None,
+                        press,
+                    ),
+                };
+                if wide {
+                    return button.flex_1().min_w(px(0.0)).into_element();
+                }
+                button.into_element()
+            }),
+    )
+    .into_element()
 }
 
 // --- editing ---------------------------------------------------------------------
