@@ -39,7 +39,9 @@ permissions:
 
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    # macOS: nsh also builds a host-side part of the crate, which on Linux pulls in
+    # GTK; the macOS image has the Android SDK, NDK and JDK like a dev Mac.
+    runs-on: macos-15
     permissions:
       contents: write # the release upload
     # No EQ_API_BASE: a release build talks to production (`services::auth::api_config`).
@@ -98,7 +100,7 @@ jobs:
       - name: Package
         working-directory: native
         run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export JAVA_HOME="${JAVA_HOME_17_arm64:-${JAVA_HOME_17_X64:-$JAVA_HOME}}"
           nsh component add android
           nsh package --target android \
             --build "${{ github.run_number }}" \
