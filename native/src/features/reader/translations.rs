@@ -591,9 +591,13 @@ fn row(
         .items_center()
         .gap_3()
         .border(px(0.0))
-        .when(!is_desktop(), |c| c.bg(move || nsh_base::theme().background))
+        .when(!is_desktop(), |c| {
+            c.bg(move || nsh_base::theme().background)
+        })
         .px_3()
-        .when(is_desktop(), |c| c.py_1p5().min_h(px(40.0)).rounded(tokens::radius_sm))
+        .when(is_desktop(), |c| {
+            c.py_1p5().min_h(px(40.0)).rounded(tokens::radius_sm)
+        })
         .when(!is_desktop(), |c| c.py_2().min_h(px(44.0)))
         .disabled_style(|s| s.opacity(0.5))
         .child(indicator(picker, id))
@@ -640,9 +644,8 @@ fn row(
         let open_key = key.clone();
         let is_open = move || expanded.get().contains(&open_key);
         let label = results_label(count);
-        let label = move || {
-            SharedString::from(format!("{label} {}", if is_open() { "▾" } else { "▸" }))
-        };
+        let label =
+            move || SharedString::from(format!("{label} {}", if is_open() { "▾" } else { "▸" }));
         // A quiet disclosure: secondary to the row's checkbox and name.
         nsh_base::button()
             .on_press(move || {
@@ -663,7 +666,12 @@ fn row(
             .transition_colors()
             .hover(|s| s.bg(tokens::surface_hover))
             .focus(crate::ui::button::focus_ring)
-            .child(text(label).text_xs().tabular_nums().text_color(tokens::muted_text))
+            .child(
+                text(label)
+                    .text_xs()
+                    .tabular_nums()
+                    .text_color(tokens::muted_text),
+            )
     });
     // Commentary has no route of its own (TRX-01): no go-to arrow.
     let go_to = (!t.is_tafsir()).then(|| {
@@ -959,7 +967,9 @@ impl Body {
         .gap_2()
         .border(px(0.0))
         .px_3()
-        .when(desktop, |c| c.py_1().min_h(px(30.0)).rounded(tokens::radius_sm))
+        .when(desktop, |c| {
+            c.py_1().min_h(px(30.0)).rounded(tokens::radius_sm)
+        })
         .when(!desktop, |c| c.py_2().min_h(px(44.0)))
         .selected(active)
         .selected_style(|s| s.bg(tokens::primary_soft))
@@ -1161,13 +1171,13 @@ fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
                 )
                 .child(view().flex_1())
                 .child(desktop.then(|| {
-                    view().w(px(300.0)).child(
-                        crate::ui::native_kit::native_text_field(
+                    view()
+                        .w(px(300.0))
+                        .child(crate::ui::native_kit::native_text_field(
                             body.query,
                             tr(keys::READER_STACKED_SEARCH_PLACEHOLDER),
                             true,
-                        ),
-                    )
+                        ))
                 }))
                 .child(icon_svg_button(
                     CLOSE,
@@ -1175,9 +1185,9 @@ fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
                     move || open.set(false),
                 )),
         )
-        .child((!desktop).then(|| {
-            text_field(body.query, tr(keys::READER_STACKED_SEARCH_PLACEHOLDER))
-        }))
+        .child(
+            (!desktop).then(|| text_field(body.query, tr(keys::READER_STACKED_SEARCH_PLACEHOLDER))),
+        )
         .child(content)
         .into_element()
 }

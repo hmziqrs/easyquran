@@ -348,6 +348,22 @@ pub fn page() -> impl IntoElement {
         ..actions
     };
 
+    // A Mac window shows the sync state in its toolbar, beside the title.
+    let in_toolbar = crate::shell::page::system_window();
+    let status = move || -> Option<AnyElement> {
+        if auth_unknown() {
+            return None;
+        }
+        if authed() {
+            return Some(sync_status::sync_indicator(shelf).into_element());
+        }
+        Some(muted(t(keys::READER_BOOKMARKS_LOCAL_ONLY)).into_element())
+    };
+    if in_toolbar {
+        crate::shell::page::set_toolbar_items(move || {
+            dynamic(move || status().unwrap_or_else(|| view().into_element())).into_element()
+        });
+    }
     let header = view()
         .w_full()
         .flex_row()
@@ -543,7 +559,7 @@ pub fn page() -> impl IntoElement {
     scroll().flex_1().content_inset(page_insets(0.0)).child(
         page_body()
             .child(sync_notices())
-            .child(header)
+            .child((!in_toolbar).then_some(header))
             .child(feedback_bar())
             .child(
                 when(loading, || {

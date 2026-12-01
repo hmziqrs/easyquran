@@ -50,8 +50,16 @@ fn min_height(size: ButtonSize) -> impl IntoReactive<Length> + use<> {
 }
 
 /// Controls are pills (the web's §13 geometry, `--radius-pill`).
+/// On the desktops a Mac push button's corners (6 points); touch screens
+/// keep the web's pills.
 fn corner() -> impl IntoReactive<Length> + use<> {
-    crate::ui::tokens::radius_pill
+    move || {
+        if is_desktop() {
+            px(6.0).into()
+        } else {
+            crate::ui::tokens::radius_pill()
+        }
+    }
 }
 
 /// The keyboard focus ring every control draws: 2 points of the ring

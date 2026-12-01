@@ -659,7 +659,11 @@ impl Props {
             "disabled" => {
                 self.disabled = value
                     .and_then(JsonValue::as_array)
-                    .map(|v| v.iter().filter_map(|i| i.as_u64().map(|i| i as usize)).collect())
+                    .map(|v| {
+                        v.iter()
+                            .filter_map(|i| i.as_u64().map(|i| i as usize))
+                            .collect()
+                    })
                     .unwrap_or_default();
             }
             _ => return false,

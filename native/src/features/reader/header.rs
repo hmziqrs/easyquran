@@ -191,17 +191,14 @@ fn font_label(font: ArabicFont) -> eq_core::i18n::Key {
 }
 
 fn group(title: eq_core::i18n::Key, items: Vec<AnyElement>) -> impl IntoElement {
-    view()
-        .gap_2()
-        .child(section_title(t(title)))
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_2()
-                .children(items),
-        )
+    view().gap_2().child(section_title(t(title))).child(
+        view()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .children(items),
+    )
 }
 
 /// The reader settings sheet: mode, script (the 5 sources; production
@@ -224,7 +221,12 @@ pub fn settings_sheet(
             crate::ui::native_kit::popup_choice(
                 ArabicSource::ALL
                     .into_iter()
-                    .map(|s| (SharedString::from(tr(script_label(s))), is_script_enabled(s, env)))
+                    .map(|s| {
+                        (
+                            SharedString::from(tr(script_label(s))),
+                            is_script_enabled(s, env),
+                        )
+                    })
                     .collect(),
                 move || {
                     ArabicSource::ALL

@@ -109,7 +109,9 @@ fn stepper(
 ) -> AnyElement {
     let mac = mac_rows();
     row_frame()
-        .when(mac, |r| r.flex_row().items_center().justify_between().gap_4())
+        .when(mac, |r| {
+            r.flex_row().items_center().justify_between().gap_4()
+        })
         .child(row_label(t(title)))
         .child(
             view()
@@ -284,12 +286,23 @@ pub fn section() -> AnyElement {
 fn mac_controls(
     reader: ReaderStore,
     env: eq_core::quran::read::DataEnvironment,
-) -> (Vec<AnyElement>, Vec<AnyElement>, Vec<AnyElement>, Vec<AnyElement>) {
+) -> (
+    Vec<AnyElement>,
+    Vec<AnyElement>,
+    Vec<AnyElement>,
+    Vec<AnyElement>,
+) {
     use crate::ui::{native::segmented, native_kit::popup_choice};
     let mode = segmented(
         vec![
-            (SharedString::from(tr(keys::READER_AYAH_BY_AYAH)), tr(keys::READER_AYAH_BY_AYAH)),
-            (SharedString::from(tr(keys::READER_READING)), tr(keys::READER_READING)),
+            (
+                SharedString::from(tr(keys::READER_AYAH_BY_AYAH)),
+                tr(keys::READER_AYAH_BY_AYAH),
+            ),
+            (
+                SharedString::from(tr(keys::READER_READING)),
+                tr(keys::READER_READING),
+            ),
         ],
         tr(keys::READER_MODE),
         move || usize::from(reader.mode() == ReaderMode::Reading),
@@ -304,9 +317,19 @@ fn mac_controls(
     let script = popup_choice(
         ArabicSource::ALL
             .into_iter()
-            .map(|s| (SharedString::from(tr(script_key(s))), is_script_enabled(s, env)))
+            .map(|s| {
+                (
+                    SharedString::from(tr(script_key(s))),
+                    is_script_enabled(s, env),
+                )
+            })
             .collect(),
-        move || ArabicSource::ALL.iter().position(|s| *s == reader.script()).unwrap_or(0),
+        move || {
+            ArabicSource::ALL
+                .iter()
+                .position(|s| *s == reader.script())
+                .unwrap_or(0)
+        },
         move |at| {
             if let Some(s) = ArabicSource::ALL.get(at) {
                 reader.set_script(*s);
@@ -319,7 +342,12 @@ fn mac_controls(
             .into_iter()
             .map(|f| (SharedString::from(tr(font_key(f))), true))
             .collect(),
-        move || ArabicFont::ALL.iter().position(|f| *f == reader.arabic_font()).unwrap_or(0),
+        move || {
+            ArabicFont::ALL
+                .iter()
+                .position(|f| *f == reader.arabic_font())
+                .unwrap_or(0)
+        },
         move |at| {
             if let Some(f) = ArabicFont::ALL.get(at) {
                 reader.set_arabic_font(*f);
@@ -329,8 +357,14 @@ fn mac_controls(
     );
     let family = segmented(
         vec![
-            (SharedString::from(tr(family_key(TranslationFamily::Sans))), tr(family_key(TranslationFamily::Sans))),
-            (SharedString::from(tr(family_key(TranslationFamily::Serif))), tr(family_key(TranslationFamily::Serif))),
+            (
+                SharedString::from(tr(family_key(TranslationFamily::Sans))),
+                tr(family_key(TranslationFamily::Sans)),
+            ),
+            (
+                SharedString::from(tr(family_key(TranslationFamily::Serif))),
+                tr(family_key(TranslationFamily::Serif)),
+            ),
         ],
         tr(keys::SETTINGS_READING_TRANSLATION_FONT),
         move || usize::from(reader.translation_family() == TranslationFamily::Serif),

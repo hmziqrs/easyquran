@@ -21,7 +21,7 @@ use crate::{
         dialog::dialog_card,
         field::text_field,
         layout::{BadgeVariant, badge_of},
-        popups::{destructive_menu_entry, dropdown_menu, menu_entry},
+        popups::{destructive_menu_entry, menu_entry},
         text::section_title,
         tokens,
     },
@@ -153,7 +153,7 @@ fn folder_menu(
                 .into_element(),
             );
         }
-        dropdown_menu("⋯", items)
+        crate::ui::popups::icon_menu(crate::ui::icons::MORE, "Folder actions", items)
     })
 }
 
@@ -178,7 +178,7 @@ fn folder_row(
     };
     view()
         .w_full()
-        .min_h(px(56.0))
+        .min_h(move || px(if is_desktop() { 40.0 } else { 56.0 }))
         .flex_row()
         .items_center()
         .gap_3()
@@ -353,32 +353,48 @@ pub(crate) fn folders_panel(
         create_folder(name);
         new_name.set(String::new());
     };
+    let form = move || {
+        view()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(
+                text_field(new_name, tr(keys::READER_BOOKMARKS_NEW_FOLDER_PLACEHOLDER))
+                    .label(tr(keys::READER_BOOKMARKS_NEW_FOLDER_LABEL))
+                    .max_length(NAME_MAX)
+                    .on_submit(move |_: &str| create())
+                    .flex_1(),
+            )
+            .child(button_with(
+                t(keys::READER_BOOKMARKS_CREATE_FOLDER),
+                ButtonVariant::Secondary,
+                ButtonSize::Small,
+                move || new_name.get().trim().is_empty(),
+                None,
+                create,
+            ))
+    };
+    // Desktops: the new-folder field trails the heading, a compact form
+    // on the section's own line; phones: a full-width row under it.
+    let desktop = is_desktop();
     view()
         .w_full()
         .flex_col()
         .gap_3()
-        .child(section_title(t(keys::READER_BOOKMARKS_FOLDERS_HEADING)))
         .child(
             view()
+                .w_full()
                 .flex_row()
                 .items_center()
-                .gap_2()
+                .gap_3()
                 .child(
-                    text_field(new_name, tr(keys::READER_BOOKMARKS_NEW_FOLDER_PLACEHOLDER))
-                        .label(tr(keys::READER_BOOKMARKS_NEW_FOLDER_LABEL))
-                        .max_length(NAME_MAX)
-                        .on_submit(move |_: &str| create())
-                        .flex_1(),
+                    view()
+                        .flex_1()
+                        .child(section_title(t(keys::READER_BOOKMARKS_FOLDERS_HEADING))),
                 )
-                .child(button_with(
-                    t(keys::READER_BOOKMARKS_CREATE_FOLDER),
-                    ButtonVariant::Secondary,
-                    ButtonSize::Small,
-                    move || new_name.get().trim().is_empty(),
-                    None,
-                    create,
-                )),
+                .child(desktop.then(|| form().w(px(320.0)))),
         )
+        .child((!desktop).then(form))
         .child(
             view()
                 .w_full()

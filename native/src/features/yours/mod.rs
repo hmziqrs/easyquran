@@ -259,10 +259,23 @@ pub fn page() -> impl IntoElement {
     let data = home_data();
     let editing = signal(false);
     let notes_view = signal(false);
+    // A Mac window: the view switch and Customize live in the toolbar.
+    let in_toolbar = crate::shell::page::system_window();
+    if in_toolbar {
+        crate::shell::page::set_toolbar_items(move || {
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(view_tabs(notes_view))
+                .child(edit_toggle(editing))
+                .into_element()
+        });
+    }
     scroll().flex_1().content_inset(page_insets(0.0)).child(
         page_body()
             .child(sync_notices())
-            .child(
+            .child((!in_toolbar).then(|| {
                 view()
                     .w_full()
                     .flex_row()
@@ -279,9 +292,9 @@ pub fn page() -> impl IntoElement {
                             .gap_1p5()
                             .child(when(|| !is_desktop(), || index_links().into_element()))
                             .child(edit_toggle(editing)),
-                    ),
-            )
-            .child(view_tabs(notes_view))
+                    )
+            }))
+            .child((!in_toolbar).then(|| view_tabs(notes_view)))
             .child(widgets::reading_choice_line())
             .child(widgets::hidden_widgets(data, editing))
             .child(feedback_bar())

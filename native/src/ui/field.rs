@@ -28,13 +28,21 @@ pub fn field(
 /// ring, the caret and placeholder from the theme.
 fn frame(input: Input) -> Input {
     let touch = !is_desktop();
+    // Desktops: AppKit's text field, 28 points with small corners; touch
+    // screens: the web's 44-point pill.
     input
-        .min_h(move || px(if touch { 44.0 } else { 36.0 }))
-        .px_4()
-        .py_2()
+        .min_h(move || px(if touch { 44.0 } else { 28.0 }))
+        .px(move || px(if touch { 16.0 } else { 8.0 }))
+        .py(move || px(if touch { 8.0 } else { 4.0 }))
         .text_sm()
         .text_color(move || theme().foreground)
-        .rounded(crate::ui::tokens::radius_pill)
+        .rounded(move || {
+            if touch {
+                crate::ui::tokens::radius_pill()
+            } else {
+                px(6.0).into()
+            }
+        })
         .border_1()
         .border_color(move || theme().border)
         .bg(crate::ui::tokens::surface)
