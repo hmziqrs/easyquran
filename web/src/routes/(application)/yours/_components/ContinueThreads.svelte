@@ -80,7 +80,7 @@
   }
 </script>
 
-{#if sessions.storageFailed !== null}
+{#if sessions.storageFailed}
   <p role="status" class="mt-3 text-[13px] text-danger">{reader_threads_sync_error(undefined, msg)}</p>
 {/if}
 {#if sessions.rejectedCount > 0}
