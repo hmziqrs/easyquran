@@ -115,9 +115,13 @@ pub(crate) fn daily_widget() -> impl IntoElement {
             .border_1()
             .border_color(move || theme().border)
             .bg(tokens::surface)
+            // The verse settles in when it arrives instead of replacing the
+            // placeholder in one frame.
+            .bind_motion(&motion().entering(MotionPreset::FadeIn))
             .child(
                 view()
                     .flex_row()
+                    .items_center()
                     .gap_1()
                     .child(
                         text(surah_name(i64::from(surah)))
@@ -176,6 +180,7 @@ pub fn page() -> impl IntoElement {
                                 .w_full()
                                 .flex_col()
                                 .gap_8()
+                                .bind_motion(&motion().entering(MotionPreset::FadeIn))
                                 .child(
                                     view()
                                         .w_full()
@@ -192,13 +197,22 @@ pub fn page() -> impl IntoElement {
                                                 .w_full()
                                                 .flex_row()
                                                 .flex_wrap()
+                                                .items_center()
                                                 .justify_between()
                                                 .gap_3()
-                                                .child(body(format!("{name} {surah}:{ayah}")))
-                                                .child(body(t_args(
-                                                    keys::DAILY_AYAH_DATE,
-                                                    move || vec![("date", date.clone().into())],
-                                                ))),
+                                                .child(
+                                                    text(format!("{name} {surah}:{ayah}"))
+                                                        .text_sm()
+                                                        .font_weight(FontWeight::MEDIUM),
+                                                )
+                                                .child(
+                                                    text(t_args(
+                                                        keys::DAILY_AYAH_DATE,
+                                                        move || vec![("date", date.clone().into())],
+                                                    ))
+                                                    .text_sm()
+                                                    .text_color(tokens::muted_text),
+                                                ),
                                         ),
                                 )
                                 .child(view().flex_row().child(button_with(

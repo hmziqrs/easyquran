@@ -380,10 +380,53 @@ fn badge_pill(due: bool, label: String) -> impl IntoElement {
         )
 }
 
+thread_local! {
+    /// The card the user last recited and when: the tile rebuilt from the
+    /// new count pops its number once, a tile built for any other reason
+    /// (a first load, another card's change) stays still.
+    static RECITED: std::cell::RefCell<Option<(String, std::time::Instant)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// How long after a recite a rebuilt tile still counts as its answer.
+const RECITE_BEAT: std::time::Duration = std::time::Duration::from_millis(600);
+
+fn mark_recited(id: &str) {
+    RECITED.with(|r| *r.borrow_mut() = Some((id.to_owned(), std::time::Instant::now())));
+}
+
+/// Whether `id` was recited a moment ago (its count just changed under
+/// the user's tap).
+pub(crate) fn just_recited(id: &str) -> bool {
+    RECITED.with(|r| {
+        r.borrow()
+            .as_ref()
+            .is_some_and(|(last, at)| last == id && at.elapsed() < RECITE_BEAT)
+    })
+}
+
+/// The number's tick after a recite: it swells a touch and settles, never
+/// leaving the screen (a preset pop starts from nothing, which would blink
+/// the count away under the thumb).
+fn count_beat() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(crate::ui::motion::SLOW).easing(Easing::EaseOut))
+        .values(MotionChannel::Scale, [1.0, 1.12, 1.0])
+}
+
+/// "Target reached" arriving with the tap that reached it: a short fade.
+fn reached_beat() -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(crate::ui::motion::BASE).easing(Easing::EaseOut))
+        .values(MotionChannel::Opacity, [0.0, 1.0])
+}
+
 /// The count hero: "40 of 33" never shows; past the target the count
-/// stands alone with "Target reached".
-pub(crate) fn count_line(count: i64, target: Option<i64>) -> impl IntoElement {
+/// stands alone with "Target reached". `pop`: the count just went up under
+/// the user's tap, so the number acknowledges it with a short pop (and the
+/// "Target reached" mark fades in when that tap reached it).
+pub(crate) fn count_line(count: i64, target: Option<i64>, pop: bool) -> impl IntoElement {
     let done = target.is_some_and(|t| count >= t);
+    let beat = pop.then(|| motion().entering(count_beat()));
+    let reached = pop.then(|| motion().entering(reached_beat()));
     view()
         .w_full()
         .flex_row()
@@ -399,7 +442,9 @@ pub(crate) fn count_line(count: i64, target: Option<i64>) -> impl IntoElement {
                     text(count.to_string())
                         .text_size(px(26.0))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || theme().foreground),
+                        .tabular_nums()
+                        .text_color(move || theme().foreground)
+                        .when_some(beat, |t, m| t.bind_motion(&m)),
                 )
                 .child(target.filter(|_| !done).map(|t| {
                     let label = fmt(
@@ -421,6 +466,7 @@ pub(crate) fn count_line(count: i64, target: Option<i64>) -> impl IntoElement {
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM),
                 )
+                .when_some(reached, |v, m| v.bind_motion(&m))
         }))
 }
 
@@ -445,6 +491,7 @@ pub(crate) fn recite_button(id: String, done: bool, name: String) -> impl IntoEl
             false,
             None,
             move || {
+                mark_recited(&id);
                 home::increment_card(id.clone());
             },
         )
@@ -596,7 +643,7 @@ pub(crate) fn card_tile(card: Value, menu: bool, on_edit: Option<fn(Value)>) -> 
                 )
                 .child(badge.map(|(due, label)| badge_pill(due, label)))
         }))
-        .child(count_line(count, target))
+        .child(count_line(count, target, just_recited(card_id(&card))))
         .child(target_bar(count, target))
         .child(
             view()
@@ -1650,7 +1697,7 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
                 ))
                 .child(stat(keys::READER_CARDS_LAST_RECITED, last)),
         )
-        .child(count_line(count, target))
+        .child(count_line(count, target, just_recited(&id)))
         .child(target_bar(count, target))
         .child(recite_button(id, done, copy.title.clone()))
         .child(

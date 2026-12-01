@@ -432,6 +432,10 @@ fn contact_row(
             open_url(href).await;
         });
     })
+    .transition()
+    .duration(crate::ui::motion::FAST)
+    .ease_out()
+    .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
     .flex_row()
     .items_center()
     .gap_4()

@@ -232,7 +232,13 @@ fn palette_row(store: AppearanceStore) -> AnyElement {
             .border_1()
             .border_color(tokens::border_strong)
             .bg(tokens::surface)
+            .transition()
+            .duration(crate::ui::motion::FAST)
+            .ease_out()
             .hover(|s| s.border_color(move || theme().border))
+            // Phones sink the tile under the finger; desktop tiles stay
+            // still when clicked, like the app's other desktop rows.
+            .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
             .focus(crate::ui::button::focus_ring)
             .selected_style(|s| {
                 s.border_color(move || theme().primary)

@@ -172,6 +172,9 @@ fn dock_body(store: AudioStore) -> AnyElement {
         .border_color(move || theme().border)
         .bg(move || theme().background)
         .label(tr(keys::AUDIO_DOCK_LABEL))
+        // The mini player rises in when playback starts instead of popping
+        // over the page.
+        .bind_motion(&crate::ui::motion::entering())
         .child(bar(store))
         .child(when(
             move || store.status() == AudioStatus::Error,
@@ -196,7 +199,13 @@ fn dock_body(store: AudioStore) -> AnyElement {
         ))
         .child(when(
             move || store.panel_open(),
-            move || full_player(store, notice),
+            move || {
+                // The expanded player fades in under the bar.
+                view()
+                    .w_full()
+                    .bind_motion(&motion().entering(MotionPreset::FadeIn))
+                    .child(full_player(store, notice))
+            },
         ))
         .into_element()
 }

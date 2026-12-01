@@ -31,7 +31,9 @@ use crate::{
     features::{
         bookmarks::store,
         reader::share::{range_link, range_share_text, range_title, share_feedback, share_or_copy},
-        yours::cards::{card_link, count_line, open_link, recite_button, target_bar, tile_copy},
+        yours::cards::{
+            card_link, count_line, just_recited, open_link, recite_button, target_bar, tile_copy,
+        },
     },
     shell::{
         nav,
@@ -102,18 +104,21 @@ fn open_snippet(slug: String) {
 
 fn snippet_row(sn: &'static Snippet) -> impl IntoElement {
     let slug = sn.slug.clone();
-    crate::ui::layout::pressable_card(localized(&sn.title), move || open_snippet(slug.clone()))
-        .gap_0p5()
-        .child(
-            text(localized(&sn.title))
-                .text_sm()
-                .font_weight(FontWeight::MEDIUM),
-        )
-        .child(
-            text(localized(&sn.description))
-                .text_xs()
-                .text_color(tokens::foreground_secondary),
-        )
+    crate::features::home::tile_feedback(crate::ui::layout::pressable_card(
+        localized(&sn.title),
+        move || open_snippet(slug.clone()),
+    ))
+    .gap_0p5()
+    .child(
+        text(localized(&sn.title))
+            .text_sm()
+            .font_weight(FontWeight::MEDIUM),
+    )
+    .child(
+        text(localized(&sn.description))
+            .text_xs()
+            .text_color(tokens::foreground_secondary),
+    )
 }
 
 pub fn page() -> impl IntoElement {
@@ -336,7 +341,11 @@ fn recite_panel(card: Value, arrival: i64, slug: String) -> AnyElement {
                 .flex_row()
                 .items_center()
                 .gap_3()
-                .child(view().flex_1().child(count_line(count, target)))
+                .child(
+                    view()
+                        .flex_1()
+                        .child(count_line(count, target, just_recited(&id))),
+                )
                 .child(button_with(
                     t(keys::READER_CARDS_OPEN),
                     ButtonVariant::Ghost,

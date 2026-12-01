@@ -316,8 +316,13 @@ fn settings_rows() -> AnyElement {
                     .flex_row()
                     .items_center()
                     .rounded(crate::ui::tokens::radius_sm)
+                    // The hover tint, the press and the selection fill ease in and
+                    // out (AppKit's source list does not snap either).
                     .transition_colors()
+                    .duration(crate::ui::motion::FAST)
+                    .ease_out()
                     .hover(|s| s.bg(move || theme().foreground.opacity(0.06)))
+                    .active(|s| s.bg(move || theme().foreground.opacity(0.1)))
                     .selected_style(|s| s.bg(move || theme().foreground.opacity(0.12)))
                     .focus(|s| {
                         s.outline(px(2.0))
@@ -373,8 +378,13 @@ fn sidebar_row(route: Route) -> AnyElement {
         .items_center()
         .gap_2()
         .rounded(crate::ui::tokens::radius_sm)
+        // The hover tint, the press and the selection fill ease in and
+        // out (AppKit's source list does not snap either).
         .transition_colors()
+        .duration(crate::ui::motion::FAST)
+        .ease_out()
         .hover(|s| s.bg(move || theme().foreground.opacity(0.06)))
+        .active(|s| s.bg(move || theme().foreground.opacity(0.1)))
         .selected_style(|s| s.bg(move || theme().foreground.opacity(0.12)))
         .focus(|s| {
             s.outline(px(2.0))

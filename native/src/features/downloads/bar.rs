@@ -64,11 +64,15 @@ fn visible_rows() -> Vec<PopupRow> {
     rows
 }
 
-fn popup_row(row: PopupRow) -> AnyElement {
-    let pct = row.pct;
-    let label = match &row.detail {
-        Some(d) => format!("{} · {d}", row.label),
-        None => row.label.to_string(),
+/// One run's row. It stays mounted while its run goes on (keyed by its
+/// label), so the percent and the bar update in place and the bar eases.
+fn popup_row(row: ReadSignal<PopupRow>) -> AnyElement {
+    let pct = move || row.with(|r| r.pct);
+    let label = move || {
+        row.with(|r| match &r.detail {
+            Some(d) => SharedString::from(format!("{} · {d}", r.label)),
+            None => r.label.clone(),
+        })
     };
     view()
         .w_full()
@@ -85,18 +89,17 @@ fn popup_row(row: PopupRow) -> AnyElement {
                         .rounded_full()
                         .bg(move || theme().primary),
                 )
+                .child(role(label, TextRole::Caption).flex_1().number_of_lines(1))
                 .child(
-                    role(SharedString::from(label), TextRole::Caption)
-                        .flex_1()
-                        .number_of_lines(1),
-                )
-                .child(
-                    role(SharedString::from(format!("{pct}%")), TextRole::Caption)
-                        .tabular_nums()
-                        .text_color(tokens::muted_text),
+                    role(
+                        move || SharedString::from(format!("{}%", pct())),
+                        TextRole::Caption,
+                    )
+                    .tabular_nums()
+                    .text_color(tokens::muted_text),
                 ),
         )
-        .child(progress_bar(move || pct))
+        .child(progress_bar(pct))
         .into_element()
 }
 
@@ -118,42 +121,48 @@ pub fn download_bar() -> impl IntoElement {
         .px_3()
         .pb_safe_area_plus(px(12.0))
         .pointer_events(nsh_core::PointerEvents::BoxNone)
-        .child(dynamic(move || {
-            let rows = rows.get();
-            if rows.is_empty() {
-                return view().into_element();
-            }
-            view()
-                .w_full()
-                .max_w(px(384.0))
-                .flex_row()
-                .items_start()
-                .gap_2()
-                .py(px(10.0))
-                .pl(px(14.0))
-                .pr_2()
-                .rounded(tokens::radius_xl)
-                .border_1()
-                .border_color(move || theme().border)
-                .bg(tokens::surface)
-                .shadow_md()
-                .child(
-                    view()
-                        .flex_1()
-                        .min_w_0()
-                        .flex_col()
-                        .gap_2()
-                        .children(rows.into_iter().map(popup_row))
-                        .child(view().flex_row().child(button_with(
-                            t(keys::READER_DOWNLOAD_DETAILS),
-                            ButtonVariant::Ghost,
-                            ButtonSize::Small,
-                            false,
-                            None,
-                            || nav::push(Route::Downloads),
-                        ))),
-                )
-                .child(icon_button("✕", tr(keys::READER_DOWNLOAD_HIDE), hide_popup))
-                .into_element()
-        }))
+        .child(when(
+            move || rows.with(|r| !r.is_empty()),
+            move || {
+                view()
+                    .w_full()
+                    .max_w(px(384.0))
+                    .flex_row()
+                    .items_start()
+                    .gap_2()
+                    .py(px(10.0))
+                    .pl(px(14.0))
+                    .pr_2()
+                    .rounded(tokens::radius_xl)
+                    .border_1()
+                    .border_color(move || theme().border)
+                    .bg(tokens::surface)
+                    .shadow_md()
+                    .child(
+                        view()
+                            .flex_1()
+                            .min_w_0()
+                            .flex_col()
+                            .gap_2()
+                            .child(each(
+                                move || rows.get(),
+                                |r| r.label.clone(),
+                                |r, _| popup_row(r),
+                            ))
+                            .child(view().flex_row().child(button_with(
+                                t(keys::READER_DOWNLOAD_DETAILS),
+                                ButtonVariant::Ghost,
+                                ButtonSize::Small,
+                                false,
+                                None,
+                                || nav::push(Route::Downloads),
+                            ))),
+                    )
+                    .child(icon_button("✕", tr(keys::READER_DOWNLOAD_HIDE), hide_popup))
+                    // The popup rises in once when a run starts; progress then
+                    // updates inside it without replaying the entrance.
+                    .bind_motion(&crate::ui::motion::entering())
+                    .into_element()
+            },
+        ))
 }

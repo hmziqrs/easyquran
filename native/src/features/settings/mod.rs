@@ -148,6 +148,10 @@ pub fn home() -> impl IntoElement {
             .flex_row()
             .items_center()
             .gap_3()
+            .transition_colors()
+            .duration(crate::ui::motion::FAST)
+            .ease_out()
+            .hover(|s| s.bg(move || nsh_base::theme().foreground.opacity(0.04)))
             .active(|s| s.bg(tokens::surface_hover))
             .child(
                 text(t(section_key(section)))

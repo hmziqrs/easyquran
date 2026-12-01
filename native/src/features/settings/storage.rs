@@ -199,6 +199,10 @@ pub fn section() -> AnyElement {
                     .on_press(|| nav::push(Route::Downloads))
                     .accessibility_label(tr(keys::SETTINGS_STORAGE_DOWNLOADS_LINK))
                     .w_full()
+                    .transition_colors()
+                    .duration(crate::ui::motion::FAST)
+                    .ease_out()
+                    .hover(|s| s.bg(move || nsh_base::theme().foreground.opacity(0.04)))
                     .active(|s| s.bg(crate::ui::tokens::surface_hover))
                     .child(
                         row_frame()

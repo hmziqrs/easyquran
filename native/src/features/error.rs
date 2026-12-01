@@ -223,6 +223,10 @@ fn often_opened(copy: &'static NotFoundCopy, l: Locale) -> impl IntoElement {
                     layout::pressable_card(name.to_owned(), move || {
                         nav::push(reader_route(ReaderScope::Surah(num)))
                     })
+                    .transition()
+                    .duration(crate::ui::motion::FAST)
+                    .ease_out()
+                    .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
                     .flex_row()
                     .items_center()
                     .gap(px(14.0))
@@ -290,6 +294,10 @@ fn quick_panel(
         .child(view().px_2().pt_1().child(layout::eyebrow(title)))
         .children(links.into_iter().map(move |(icon, link, to)| {
             layout::pressable_card(link.label, move || nav::push(to.clone()))
+                .transition()
+                .duration(crate::ui::motion::FAST)
+                .ease_out()
+                .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
                 .flex_row()
                 .items_center()
                 .gap_3()

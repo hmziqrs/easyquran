@@ -139,6 +139,10 @@ fn note_row(
                             open_verse(e.surah, e.ayah, e.source_id.as_deref())
                         });
                     })
+                    .transition()
+                    .duration(crate::ui::motion::FAST)
+                    .ease_out()
+                    .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
                     .accessibility_label(move || SharedString::from(item.with(heading)))
                     .gap_0p5()
                     .p_0()
@@ -369,6 +373,10 @@ pub(crate) fn notes_preview(on_view_all: impl Fn() + Copy + 'static) -> impl Int
                                 // The web opens notes from the overview in the Arabic reader.
                                 item.with_untracked(|e| open_verse(e.surah, e.ayah, None));
                             })
+                            .transition()
+                            .duration(crate::ui::motion::FAST)
+                            .ease_out()
+                            .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
                             .accessibility_label(move || SharedString::from(item.with(heading)))
                             .gap_0p5()
                             .px_4()

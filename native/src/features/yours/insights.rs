@@ -46,6 +46,7 @@ fn count_row(label: String, count: i64) -> impl IntoElement {
         .child(
             text(count.to_string())
                 .text_sm()
+                .tabular_nums()
                 .text_color(tokens::muted_text),
         )
 }
@@ -90,6 +91,8 @@ fn summary_card(s: AnalyticsSummary) -> AnyElement {
         .border_1()
         .border_color(move || theme().border)
         .bg(tokens::surface)
+        // The numbers settle in when they arrive from the server.
+        .bind_motion(&motion().entering(MotionPreset::FadeIn))
         .child(
             view()
                 .w_full()

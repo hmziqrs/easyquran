@@ -267,6 +267,10 @@ fn history_row(archive: Signal<Archive>, item: ReadSignal<ReadingThread>) -> imp
         .border_color(move || theme().border)
         .child(
             pressable_card("", move || item.with_untracked(resume))
+                .transition()
+                .duration(crate::ui::motion::FAST)
+                .ease_out()
+                .when(!is_desktop(), |b| b.active(crate::ui::motion::pressed))
                 .accessibility_label(move || SharedString::from(title()))
                 .flex_1()
                 .min_w(px(0.0))

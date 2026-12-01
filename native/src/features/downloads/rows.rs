@@ -129,11 +129,26 @@ pub fn progress_bar(pct: impl Fn() -> u32 + 'static) -> impl IntoElement {
         .border_color(move || theme().border)
         .bg(tokens::background_subtle)
         .child(
+            // The fill spans the track and slides in from the leading edge,
+            // so each step eases instead of jumping (width does not
+            // transition; the transform does).
             view()
+                .w_full()
                 .h_full()
                 .rounded(tokens::radius_pill)
                 .bg(move || theme().primary)
-                .w(move || relative(pct().min(100) as f32 / 100.0)),
+                .translate_x(move || {
+                    let hidden = 1.0 - pct().min(100) as f32 / 100.0;
+                    let sign = if crate::stores::locale::is_rtl() {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    relative(sign * hidden)
+                })
+                .transition_transform()
+                .duration(crate::ui::motion::SLOW)
+                .ease_out(),
         )
 }
 
