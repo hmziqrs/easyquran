@@ -87,7 +87,13 @@ fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
             if next != at
                 && let Some((_, _, route)) = TABS.get(next)
             {
-                nav::open(route.clone());
+                // Phones: the segments swap the index in place, as a
+                // segmented control does, rather than pushing a page.
+                if is_desktop() {
+                    nav::open(route.clone());
+                } else {
+                    nav::replace_top(route.clone());
+                }
             }
         },
     )

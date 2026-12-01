@@ -27,10 +27,15 @@ pub enum Notice {
     OnlineOnly,
     /// A stacked translation could not be read.
     TranslationMissing,
+    /// The chosen script could not be read: the bundled one shows.
+    ScriptFallback,
 }
 
 /// The notice for a finished read.
-pub fn notice_for(served: ServedBy, failed_lanes: bool) -> Option<Notice> {
+pub fn notice_for(served: ServedBy, failed_lanes: bool, fell_back: bool) -> Option<Notice> {
+    if fell_back {
+        return Some(Notice::ScriptFallback);
+    }
     if served == ServedBy::Api {
         return Some(Notice::OnlineOnly);
     }
@@ -53,6 +58,7 @@ pub fn banner(notice: Notice) -> impl IntoElement {
     let (message, downloads) = match notice {
         Notice::OnlineOnly => (keys::READER_OFFLINE_COPY_UNAVAILABLE, true),
         Notice::TranslationMissing => (keys::READER_RANGE_TRANSLATION_UNAVAILABLE, false),
+        Notice::ScriptFallback => (keys::NATIVE_READER_SCRIPT_FALLBACK, true),
     };
     view()
         .w_full()

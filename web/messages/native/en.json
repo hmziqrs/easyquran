@@ -45,5 +45,6 @@
   "settings_dark_ground_black": "Black",
   "settings_dark_ground_system": "System gray",
   "native_menu_more": "More",
-  "native_insights_failed": "Couldn't load your insights."
+  "native_insights_failed": "Couldn't load your insights.",
+  "native_reader_script_fallback": "This script isn't on the device yet — showing Uthmani (annotated) until you're online."
 }

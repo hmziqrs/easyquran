@@ -200,7 +200,20 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         }
         state.set(Shape::Loading);
         spawn(async move {
-            let read = quran.read_scope(scope, source, translations).await;
+            let read = quran.read_scope(scope, source, translations.clone()).await;
+            // Offline with a script not on the device: read the bundled
+            // one rather than leave the page empty, and say so.
+            let bundled = ArabicSource::AnnotatedUthmani;
+            let failed = !matches!(&read, Ok(r) if r.arabic.is_ok());
+            let (read, fell_back) = if failed && source != bundled {
+                match quran.read_scope(scope, bundled, translations).await {
+                    Ok(r) if r.arabic.is_ok() => (Ok(r), true),
+                    _ => (read, false),
+                }
+            } else {
+                (read, false)
+            };
+            let source = if fell_back { bundled } else { source };
             let arabic = read.map(|r| (r.arabic, r.translations));
             match arabic {
                 Err(e) => state.set(Shape::Failed(Failure::of(&e))),
@@ -222,6 +235,7 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
                             groups,
                             served,
                             source,
+                            fell_back,
                             lanes,
                             failed_lanes,
                         })));
@@ -431,7 +445,7 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
     let notice = computed(move || {
         loaded.with(|l| {
             l.as_ref()
-                .and_then(|l| notice_for(l.served, !l.failed_lanes.is_empty()))
+                .and_then(|l| notice_for(l.served, !l.failed_lanes.is_empty(), l.fell_back))
         })
     });
 

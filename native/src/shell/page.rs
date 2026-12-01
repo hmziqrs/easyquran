@@ -221,7 +221,9 @@ pub fn page_screen(route: Route) -> Screen {
     }
     // A tab is a root on phones: the tab bar, not a back button, leaves it
     // (Android's system back still returns Home, the shell's back order).
-    if route.is_tab() && !is_desktop() {
+    // Juz and Pages are the Read tab's other segments: roots there too.
+    let tab_root = route.is_tab() || matches!(route, Route::JuzIndex | Route::PagesIndex);
+    if tab_root && !is_desktop() {
         screen = screen.header_back_visible(false).pop_on_swipe(false);
     }
     // Under the transparent iOS header, UIKit's soft edge: content fades

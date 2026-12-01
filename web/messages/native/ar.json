@@ -45,5 +45,6 @@
   "settings_dark_ground_black": "أسود",
   "settings_dark_ground_system": "رمادي النظام",
   "native_menu_more": "المزيد",
-  "native_insights_failed": "تعذّر تحميل إحصاءاتك."
+  "native_insights_failed": "تعذّر تحميل إحصاءاتك.",
+  "native_reader_script_fallback": "هذا الرسم غير محفوظ على الجهاز بعد — يُعرض الرسم العثماني (المشكول) حتى تتصل بالإنترنت."
 }

@@ -1564,6 +1564,18 @@ mod ios {
             {
                 return;
             }
+            // A selecting menu must hold an enabled element to select:
+            // UIKit throws on one without (an empty list before the props
+            // land, a selection on a disabled item).
+            let enabled = |at: usize| !self.props.disabled.contains(&at);
+            let count = self.props.items.len();
+            let wanted = usize::try_from(self.props.selected.max(0)).unwrap_or(0);
+            let Some(chosen) = (wanted < count && enabled(wanted))
+                .then_some(wanted)
+                .or_else(|| (0..count).find(|at| enabled(*at)))
+            else {
+                return;
+            };
             self.built = self.props.items.clone();
             self.built_selected = self.props.selected;
             self.built_disabled = self.props.disabled.clone();
@@ -1585,7 +1597,7 @@ mod ios {
                         handler: &*handler
                     ];
                     // UIMenuElementStateOn.
-                    if at as isize == self.props.selected.max(0) {
+                    if at == chosen {
                         let _: () = msg_send![&*action, setState: 1_isize];
                     }
                     // UIMenuElementAttributesDisabled.

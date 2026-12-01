@@ -88,6 +88,9 @@ pub struct Loaded {
     pub groups: Vec<RangeGroup>,
     pub served: ServedBy,
     pub source: ArabicSource,
+    /// The chosen script could not be read (offline, not downloaded): the
+    /// bundled one shows instead.
+    pub fell_back: bool,
     /// Lanes, in route order: (source id, text by verse key).
     pub lanes: Vec<(String, HashMap<String, String>)>,
     /// Lanes that failed to read.
