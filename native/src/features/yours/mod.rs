@@ -185,8 +185,25 @@ fn index_links() -> impl IntoElement {
         .child(link(keys::NAV_BOOKMARKS, || Route::Bookmarks))
 }
 
-/// Overview / Notes.
-fn view_tabs(notes_view: Signal<bool>) -> impl IntoElement {
+/// Overview / Notes: the system's segmented control on a Mac desktop.
+fn view_tabs(notes_view: Signal<bool>) -> AnyElement {
+    if crate::shell::page::system_window() {
+        return dynamic(move || {
+            let _ = crate::stores::locale::locale();
+            let overview = crate::stores::locale::tr(keys::READER_YOURS_TAB_OVERVIEW);
+            let notes = crate::stores::locale::tr(keys::READER_YOURS_TAB_NOTES);
+            crate::ui::native::segmented(
+                vec![
+                    (SharedString::from(overview), overview),
+                    (SharedString::from(notes), notes),
+                ],
+                notes,
+                move || usize::from(notes_view.get()),
+                move |at| notes_view.set(at == 1),
+            )
+        })
+        .into_element();
+    }
     let tab = move |label, notes: bool| {
         dynamic(move || {
             let variant = if notes_view.get() == notes {
@@ -209,6 +226,7 @@ fn view_tabs(notes_view: Signal<bool>) -> impl IntoElement {
         .gap_1()
         .child(tab(keys::READER_YOURS_TAB_OVERVIEW, false))
         .child(tab(keys::READER_YOURS_TAB_NOTES, true))
+        .into_element()
 }
 
 fn edit_toggle(editing: Signal<bool>) -> impl IntoElement {
@@ -259,7 +277,7 @@ pub fn page() -> impl IntoElement {
                             .flex_wrap()
                             .items_center()
                             .gap_1p5()
-                            .child(index_links())
+                            .child(when(|| !is_desktop(), || index_links().into_element()))
                             .child(edit_toggle(editing)),
                     ),
             )

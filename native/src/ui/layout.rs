@@ -21,12 +21,15 @@ pub fn card() -> nsh_core::element::View {
         .text_color(move || theme().card_foreground)
 }
 
-/// A card that can be pressed (`Card interactive`): the hairline
-/// strengthens under the pointer; `name` is what screen readers hear.
+/// A card that can be pressed (`Card interactive`); `name` is what screen
+/// readers hear. Touch screens: a bordered card whose hairline strengthens
+/// under the pointer. Desktops: a list row as AppKit draws one, no frame
+/// at rest, the quiet fill under the pointer and a deeper one pressed.
 pub fn pressable_card(
     name: impl Into<SharedString>,
     on_press: impl Fn() + 'static,
 ) -> nsh_base::ButtonElement {
+    let row = is_desktop();
     nsh_base::button()
         .on_press(on_press)
         .accessibility_label(name.into())
@@ -34,13 +37,16 @@ pub fn pressable_card(
         .flex_col()
         .gap_3()
         .rounded(crate::ui::tokens::radius_md)
-        .border_1()
-        .border_color(move || theme().border)
-        .bg(move || theme().card)
+        .when(!row, |b| {
+            b.border_1()
+                .border_color(move || theme().border)
+                .bg(move || theme().card)
+                .hover(|s| s.border_color(crate::ui::tokens::border_strong))
+        })
+        .when(row, |b| b.hover(|s| s.bg(crate::ui::tokens::surface)))
         .p_4()
         .text_color(move || theme().card_foreground)
         .transition_colors()
-        .hover(|s| s.border_color(crate::ui::tokens::border_strong))
         .active(|s| s.bg(crate::ui::tokens::surface_hover))
         .focus(crate::ui::button::focus_ring)
 }

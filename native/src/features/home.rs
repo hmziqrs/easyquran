@@ -88,18 +88,45 @@ fn hero() -> impl IntoElement {
                 .text_color(tokens::muted_text),
         )
         .child(
-            view().w_full().max_w(px(720.0)).pt_4().child(
-                pressable_card(tr(keys::LANDING_SEARCH_LABEL), palette::toggle)
-                    .min_h(px(56.0))
-                    .justify_center()
-                    .rounded(tokens::radius_pill)
-                    .px_5()
-                    .child(
-                        text(t(keys::LANDING_SEARCH_PLACEHOLDER))
-                            .text_base()
+            // A search field that opens the palette: on the desktops a
+            // field's size and frame (a Mac search field, magnifier first),
+            // on phones the web's tall pill.
+            view()
+                .w_full()
+                .max_w(move || px(if is_desktop() { 480.0 } else { 720.0 }))
+                .pt_4()
+                .child(
+                    pressable_card(tr(keys::LANDING_SEARCH_LABEL), palette::toggle)
+                        .min_h(move || px(if is_desktop() { 36.0 } else { 56.0 }))
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .rounded(move || {
+                            if is_desktop() {
+                                tokens::radius_md()
+                            } else {
+                                tokens::radius_pill()
+                            }
+                        })
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .bg(tokens::surface)
+                        .px(move || px(if is_desktop() { 12.0 } else { 20.0 }))
+                        .py_0()
+                        .child(
+                            svg(nsh_core::element::ImageSrc::svg_markup(
+                                crate::ui::icons::SEARCH,
+                            ))
+                            .size(px(16.0))
                             .text_color(tokens::muted_text),
-                    ),
-            ),
+                        )
+                        .child(
+                            text(t(keys::LANDING_SEARCH_PLACEHOLDER))
+                                .when(is_desktop(), |t| t.text_sm())
+                                .when(!is_desktop(), |t| t.text_base())
+                                .text_color(tokens::muted_text),
+                        ),
+                ),
         )
         .child(
             view()
@@ -187,17 +214,25 @@ fn surah_grid() -> impl IntoElement {
                         .font_weight(FontWeight::MEDIUM)
                         .px_3(),
                 )
-                .children(tabs.map(|(key, route)| {
-                    button_with(
-                        t(key),
-                        ButtonVariant::Ghost,
-                        ButtonSize::Small,
-                        false,
-                        None,
-                        move || nav::push(route.clone()),
-                    )
-                    .into_element()
-                }))
+                // The desktops' sidebar already lists these pages.
+                .children(
+                    (!is_desktop())
+                        .then(|| {
+                            tabs.map(|(key, route)| {
+                                button_with(
+                                    t(key),
+                                    ButtonVariant::Ghost,
+                                    ButtonSize::Small,
+                                    false,
+                                    None,
+                                    move || nav::push(route.clone()),
+                                )
+                                .into_element()
+                            })
+                        })
+                        .into_iter()
+                        .flatten(),
+                )
                 .child(view().flex_1())
                 .child(
                     text(meta().surahs().len().to_string())

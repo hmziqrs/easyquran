@@ -6,7 +6,7 @@
 //! Where the values live: `themes/theme.json` is the default palette
 //! (sacred) in full, the file `nsh.json` hands the engine at launch;
 //! `themes/palettes/<id>.json` hold what each palette changes (the
-//! accent family). [`theme_json`] composes the three layers (base,
+//! accent family); `themes/macos.json` the Mac's grounds. [`theme_json`] composes the three layers (base,
 //! palette, derived seeds) into one theme file and [`tokens_for`] reads it
 //! with `nsh_base`'s own reader, so `stores::appearance` can switch the
 //! whole app at run time with `nsh_core::element::set_tokens` (an engine
@@ -24,6 +24,10 @@ use nsh_core::prelude::*;
 
 /// The base theme file: the sacred palette in full.
 pub const BASE_THEME: &str = include_str!("../../themes/theme.json");
+
+/// The macOS ground (`themes/macos.json`): AppKit's window, surface and
+/// separator levels, over the palette and under the user's seeds.
+const MACOS_GROUND: &str = include_str!("../../themes/macos.json");
 
 /// A design-system palette (§4): `data-palette` on the web.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -137,14 +141,21 @@ impl Seeds {
 pub fn theme_json(palette: Palette, seeds: &Seeds) -> String {
     let mut base: serde_json::Value = serde_json::from_str(BASE_THEME).unwrap_or_default();
     let overrides: serde_json::Value = serde_json::from_str(palette.file()).unwrap_or_default();
+    let ground: serde_json::Value = if crate::ui::native_kit::on_macos() {
+        serde_json::from_str(MACOS_GROUND).unwrap_or_default()
+    } else {
+        serde_json::Value::Null
+    };
     let derived = derive::derive_tokens(seeds);
     for mode in ["light", "dark"] {
         let Some(vars) = base["cssVars"][mode].as_object_mut() else {
             continue;
         };
-        if let Some(palette_vars) = overrides[mode].as_object() {
-            for (name, value) in palette_vars {
-                vars.insert(name.clone(), value.clone());
+        for layer in [&overrides, &ground] {
+            if let Some(layer_vars) = layer[mode].as_object() {
+                for (name, value) in layer_vars {
+                    vars.insert(name.clone(), value.clone());
+                }
             }
         }
         for (name, value) in &derived {

@@ -253,19 +253,13 @@ pub fn verse_tools(
         ))
         .child(bookmark_action(surah, ayah, source_id.clone()))
         .child(reading_bookmark_action(surah, ayah, source_id.clone()))
-        .child(shared_flash(COPY, tr(keys::READER_COPY), copy))
-        .child(shared_flash(SHARE, tr(keys::READER_SHARE), share_text))
-        .child(icon_svg_button(
-            SHARE_OPTIONS,
-            tr(keys::READER_SHARE_OPTIONS),
-            move || share_open.set(true),
-        ))
-        .child(route.is_some().then(|| {
-            icon_svg_button(FLAG, tr(keys::READER_REPORT_VERSE), move || {
-                report_open.set(true);
-            })
-        }))
         .child(note_action(surah, ayah, source_id))
+        .child(secondary_actions(
+            copy,
+            share_text,
+            share_open,
+            route.is_some().then_some(report_open),
+        ))
         .child(share::share_dialog(
             share_open,
             surah,
@@ -275,6 +269,60 @@ pub fn verse_tools(
         ))
         .child(crate::features::audio::verse_actions(surah, ayah))
         .child(route.map(|r| report_dialog(report_open, r.id(), format!("{surah}:{ayah}"))))
+        .into_element()
+}
+
+/// Copy, share, share as image and report: on the desktops one "more"
+/// menu after the row's stateful toggles (a Mac row keeps one visible
+/// overflow, not a strip of icons); on touch screens their own buttons.
+fn secondary_actions(
+    copy: std::rc::Rc<dyn Fn()>,
+    share_text: std::rc::Rc<dyn Fn()>,
+    share_open: Signal<bool>,
+    report_open: Option<Signal<bool>>,
+) -> AnyElement {
+    if is_desktop() {
+        let mut items = vec![
+            crate::ui::popups::menu_entry(tr(keys::READER_COPY), move || {
+                copy();
+                // The menu closes on select: the toast is the confirmation.
+                notify(tr(keys::READER_COPIED));
+            })
+            .into_element(),
+            crate::ui::popups::menu_entry(tr(keys::READER_SHARE), move || share_text())
+                .into_element(),
+            crate::ui::popups::menu_entry(tr(keys::READER_SHARE_OPTIONS), move || {
+                share_open.set(true);
+            })
+            .into_element(),
+        ];
+        if let Some(report_open) = report_open {
+            items.push(crate::ui::popups::menu_divider().into_element());
+            items.push(
+                crate::ui::popups::menu_entry(tr(keys::READER_REPORT_VERSE), move || {
+                    report_open.set(true);
+                })
+                .into_element(),
+            );
+        }
+        return crate::ui::popups::icon_menu(crate::ui::icons::MORE, "More", items).into_element();
+    }
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(2.0))
+        .child(shared_flash(COPY, tr(keys::READER_COPY), copy))
+        .child(shared_flash(SHARE, tr(keys::READER_SHARE), share_text))
+        .child(icon_svg_button(
+            SHARE_OPTIONS,
+            tr(keys::READER_SHARE_OPTIONS),
+            move || share_open.set(true),
+        ))
+        .child(report_open.map(|report_open| {
+            icon_svg_button(FLAG, tr(keys::READER_REPORT_VERSE), move || {
+                report_open.set(true);
+            })
+        }))
         .into_element()
 }
 

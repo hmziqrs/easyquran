@@ -75,12 +75,20 @@ pub fn page_heading_shown() -> bool {
     is_desktop() || !matches!(os(), Os::Ios | Os::Android)
 }
 
-/// A page's heading where it draws one (`page_heading_shown`).
+/// A page's heading where it draws one (`page_heading_shown`). On the
+/// desktops the window's toolbar already names the page, so a heading that
+/// only repeats that title is left out, as a Mac app shows it once; one
+/// that says more (a zikr's own name) stays.
 pub fn page_heading(heading: impl IntoReactive<SharedString> + 'static) -> impl IntoElement {
     let heading = heading.into_reactive();
-    when(page_heading_shown, move || {
-        title(heading.clone()).into_element()
-    })
+    let shown = {
+        let heading = heading.clone();
+        move || {
+            page_heading_shown()
+                && !(is_desktop() && heading.get() == crate::shell::nav::current().title())
+        }
+    };
+    when(shown, move || title(heading.clone()).into_element())
 }
 
 /// A page's opening: its heading (desktops and the web) over one line of

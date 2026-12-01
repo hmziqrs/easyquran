@@ -33,6 +33,10 @@ pub const GLASS_BUTTON: &str = "eq.kit-glass-button";
 pub const GLASS_BAR: &str = "eq.kit-glass-bar";
 pub const MATERIAL: &str = "eq.kit-material";
 
+/// An icon-only toolbar button's square, in points (AppKit's large control).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const ICON_BUTTON: f64 = 32.0;
+
 /// AppKit draws these controls here.
 pub fn on_macos() -> bool {
     cfg!(target_os = "macos") && os() == nsh_core::platform::Os::MacOs
@@ -1024,6 +1028,12 @@ mod macos {
                         if props.title.is_empty() {
                             // Before glass, a toolbar icon has no bezel.
                             let _: () = msg_send![view, setBordered: glass()];
+                            // NSControlSizeLarge, and (macOS 26)
+                            // NSControlBorderShapeCircle.
+                            let _: () = msg_send![view, setControlSize: 3_usize];
+                            if glass() {
+                                let _: () = msg_send![view, setBorderShape: 3_isize];
+                            }
                             if !props.text.is_empty() {
                                 let name = ns_string(&props.text);
                                 let _: () = msg_send![view, setToolTip: &*name];
@@ -1112,6 +1122,11 @@ mod macos {
                     Kind::Spinner => (32.0, 32.0),
                     // Each symbol button gets a 36 pt square on the pill.
                     Kind::GlassBar => (self.props.items.len() as f64 * 36.0 + 16.0, 44.0),
+                    // AppKit's fitting height for an image-only button is the
+                    // symbol's, which squashed the bezel to a sliver.
+                    Kind::GlassButton if self.props.title.is_empty() => {
+                        (super::ICON_BUTTON, super::ICON_BUTTON)
+                    }
                     Kind::Color => (size.width.max(44.0), size.height.max(24.0)),
                     _ => (size.width.max(0.0), size.height.max(0.0)),
                 };

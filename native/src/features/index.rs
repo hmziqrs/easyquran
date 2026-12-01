@@ -68,24 +68,29 @@ const TABS: [(IndexTab, i18n::Key, Route); 3] = [
 /// The index switcher: three chips, the active one filled. Made again on a
 /// locale switch (the chips' spoken names are fixed when made).
 fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
-    view()
-        .flex_row()
-        .items_center()
-        .gap_1p5()
-        .label(i18n::tr(l, keys::READER_BROWSE))
-        .children(TABS.iter().cloned().map(move |(tab, key, route)| {
-            let label = i18n::tr(l, key);
-            chip::filter_chip(
-                label,
-                label,
-                move || tab == active,
-                move || {
-                    if tab != active {
-                        nav::open(route.clone());
-                    }
-                },
-            )
-        }))
+    let items = TABS
+        .iter()
+        .map(|(_, key, _)| {
+            let label = i18n::tr(l, *key);
+            (SharedString::from(label), label)
+        })
+        .collect();
+    let at = TABS
+        .iter()
+        .position(|(tab, _, _)| *tab == active)
+        .unwrap_or(0);
+    crate::ui::native::segmented(
+        items,
+        i18n::tr(l, keys::READER_BROWSE),
+        move || at,
+        move |next| {
+            if next != at
+                && let Some((_, _, route)) = TABS.get(next)
+            {
+                nav::open(route.clone());
+            }
+        },
+    )
 }
 
 /// The bar above an index: the switcher, then the row count at the end.
@@ -230,15 +235,8 @@ fn SurahIndexView() -> impl IntoElement {
 /// The surah order control (`Sidebar.svelte` `SORTS`): mushaf or
 /// revelation order.
 fn sort_bar(sort: Signal<SurahSort>, l: Locale) -> impl IntoElement {
-    let option = move |value: SurahSort, key: i18n::Key| {
-        let label = i18n::tr(l, key);
-        chip::filter_chip(
-            label,
-            label,
-            move || sort.get() == value,
-            move || sort.set(value),
-        )
-    };
+    let mushaf = i18n::tr(l, keys::READER_SORT_MUSHAF);
+    let revelation = i18n::tr(l, keys::READER_SORT_REVELATION);
     view()
         .flex_row()
         .items_center()
@@ -250,8 +248,21 @@ fn sort_bar(sort: Signal<SurahSort>, l: Locale) -> impl IntoElement {
                 .text_xs()
                 .text_color(tokens::muted_text),
         )
-        .child(option(SurahSort::Mushaf, keys::READER_SORT_MUSHAF))
-        .child(option(SurahSort::Revelation, keys::READER_SORT_REVELATION))
+        .child(crate::ui::native::segmented(
+            vec![
+                (SharedString::from(mushaf), mushaf),
+                (SharedString::from(revelation), revelation),
+            ],
+            i18n::tr(l, keys::READER_SORT_LABEL),
+            move || usize::from(sort.get() == SurahSort::Revelation),
+            move |at| {
+                sort.set(if at == 1 {
+                    SurahSort::Revelation
+                } else {
+                    SurahSort::Mushaf
+                });
+            },
+        ))
 }
 
 fn name_of(s: &'static Surah) -> &'static str {
@@ -410,14 +421,19 @@ fn juz_row(index: impl Fn() -> u16 + Copy + 'static, pad_x: f32, pad_y: f32) -> 
             None,
             move || open_reader(ReaderScope::Hizb(number())),
         )
-        .flex_1()
+        .when(!is_desktop(), |b| b.flex_1())
     };
+    // Desktops: one row per juz, its two hizbs at the trailing edge as a
+    // list's row actions; phones stack them full width under the card.
+    let wide = is_desktop();
     view()
         .w_full()
-        .flex_col()
+        .when(wide, |v| v.flex_row().items_center())
+        .when(!wide, |v| v.flex_col())
         .gap_2()
         .child(
             layout::pressable_card("", move || open_reader(ReaderScope::Juz(juz())))
+                .when(wide, |c| c.flex_1().min_w(px(0.0)))
                 .accessibility_label(move || {
                     SharedString::from(range_item(keys::READER_JUZ_ITEM, index()))
                 })

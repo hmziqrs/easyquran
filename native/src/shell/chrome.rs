@@ -66,6 +66,13 @@ pub fn install() {
     });
 }
 
+/// Opens Settings (`mod+,` and the app menu, as every Mac app has it).
+pub fn open_settings() {
+    nav::open(Route::Settings(
+        crate::shell::routes::SettingsSection::Storage,
+    ));
+}
+
 /// Ends the app (the exit ask's command). Desktops only.
 pub fn exit() {
     quit();
@@ -92,6 +99,9 @@ fn menus(is_dark: bool) -> Vec<MenuItem> {
             crate::APP_NAME,
             [
                 MenuItem::role(MenuRole::About),
+                MenuItem::separator(),
+                MenuItem::new(format!("Settings…  {}", key_label("mod+,")))
+                    .on_select(open_settings),
                 MenuItem::separator(),
                 MenuItem::new(format!("Command Palette  {}", key_label("mod+k")))
                     .on_select(palette::toggle),

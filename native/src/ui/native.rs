@@ -170,6 +170,59 @@ pub fn native_segmented(items: &'static [&'static str], selected: Signal<usize>)
         .into_element()
 }
 
+/// A segmented switch between `items` (localized, so made per call): the
+/// system's `NSSegmentedControl` on a Mac desktop, where a page's scope or
+/// mode switch is one; elsewhere the app's chips. `selected` is read
+/// tracked; `on_select` gets the chosen index.
+pub fn segmented(
+    items: Vec<(SharedString, &'static str)>,
+    spoken: &'static str,
+    selected: impl Fn() -> usize + Copy + 'static,
+    on_select: impl Fn(usize) + Copy + 'static,
+) -> AnyElement {
+    let on_mac_desktop = is_native() && is_desktop() && os() == nsh_core::platform::Os::MacOs;
+    if !on_mac_desktop {
+        return view()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .label(spoken)
+            .children(
+                items
+                    .into_iter()
+                    .enumerate()
+                    .map(move |(at, (item, name))| {
+                        choice_button(
+                            item,
+                            name,
+                            move || selected() == at,
+                            false,
+                            move || on_select(at),
+                        )
+                    }),
+            )
+            .into_element();
+    }
+    let names: Vec<String> = items.iter().map(|(item, _)| item.to_string()).collect();
+    let control = nsh_core::element::native(SEGMENTED)
+        .prop("items", JsonValue::from(names))
+        .prop("selected", move || JsonValue::from(selected()))
+        .prop("tint", accent)
+        .on_native_event(move |e: &NativeEvent| {
+            if &*e.name == "change"
+                && let Some(at) = e.data["index"].as_u64()
+            {
+                on_select(at as usize);
+            }
+        })
+        .flex_shrink_0();
+    view()
+        .self_start()
+        .label(spoken)
+        .child(control)
+        .into_element()
+}
+
 /// The `tint` prop as a color's three components.
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 fn rgb(value: Option<&JsonValue>) -> Option<[f64; 3]> {

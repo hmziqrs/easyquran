@@ -1169,7 +1169,12 @@ pub fn translation_button(
                 .gap_2()
                 .px_3()
                 .py(px(6.0))
-                .min_h(px(36.0))
+                // A toolbar button's frame on the desktops (rows there are
+                // frameless); the touch card's height elsewhere.
+                .min_h(move || px(if is_desktop() { 28.0 } else { 36.0 }))
+                .border_1()
+                .border_color(move || nsh_base::theme().border)
+                .bg(crate::ui::tokens::surface)
                 .child(
                     text(t(keys::READER_TRANSLATIONS_OPEN))
                         .text_sm()

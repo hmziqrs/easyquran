@@ -11,6 +11,48 @@ use crate::{
     ui::{icons, native_kit::native_icon_button, nav::themed_header},
 };
 
+/// A page's own toolbar items, drawn in the window's toolbar after the
+/// title (a Mac app's unified toolbar), for the page whose route key it
+/// names. One page at a time: the top one sets it while mounted.
+#[derive(Clone, Default)]
+pub struct ToolbarItems(Option<(String, std::rc::Rc<dyn Fn() -> AnyElement>)>);
+
+impl PartialEq for ToolbarItems {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.0 == b.0 && std::rc::Rc::ptr_eq(&a.1, &b.1),
+            _ => false,
+        }
+    }
+}
+
+/// Puts `items` in the toolbar of the page on top while the caller is
+/// mounted; the slot empties when it goes. Desktops only draw it.
+pub fn set_toolbar_items(items: impl Fn() -> AnyElement + 'static) {
+    let key = untracked(|| nav::current().key());
+    global::<ToolbarItems>().set(ToolbarItems(Some((key.clone(), std::rc::Rc::new(items)))));
+    cleanup(move || {
+        global::<ToolbarItems>().update(|slot| {
+            if slot.0.as_ref().is_some_and(|(k, _)| *k == key) {
+                slot.0 = None;
+            }
+        });
+    });
+}
+
+/// The toolbar items set for the page with `key`. Tracked.
+fn toolbar_items(key: &str) -> Option<AnyElement> {
+    global::<ToolbarItems>()
+        .with(|slot| {
+            slot.0
+                .as_ref()
+                .filter(|(k, _)| k == key)
+                .map(|(_, items)| items.clone())
+        })
+        .map(|items| items())
+}
+
 /// The widest the page content grows, in points: past it, label and value
 /// columns drift too far apart to read as one row.
 const CONTENT_MAX: f32 = 1040.0;
@@ -31,15 +73,16 @@ pub fn page_screen(route: Route) -> Screen {
     // and blurs lightly as it slides under.
     let top_fade = os() == nsh_core::platform::Os::Ios && !is_desktop();
     let detail = route.is_detail();
-    // nav_page paints the platform's window color (macOS dark: #1e1e1e),
-    // so the content area takes the theme's own background on every page;
-    // wide windows center the content at a readable measure.
+    // nav_page paints the platform's window color (macOS dark: #1e1e1e).
+    // A Mac window keeps it, as AppKit apps do; elsewhere the content area
+    // takes the theme's own background. Wide windows center the content at
+    // a readable measure.
     let content = route.page();
     screen.header(page_header(route)).child(
         view()
             .flex_1()
             .items_center()
-            .bg(move || theme().background)
+            .when(!system_window(), |v| v.bg(move || theme().background))
             .child(
                 view()
                     .flex_1()
@@ -84,7 +127,7 @@ fn page_header(route: Route) -> impl IntoElement {
         .pr_3()
         .border_b_1()
         .border_color(move || theme().border)
-        .bg(move || theme().background)
+        .when(!system_window(), |v| v.bg(move || theme().background))
         .window_drag(true)
         .child(when(
             move || !chrome::sidebar_open(),
@@ -114,6 +157,10 @@ fn page_header(route: Route) -> impl IntoElement {
                 .number_of_lines(1)
                 .text_color(move || theme().foreground),
         )
+        .child({
+            let key = route.key();
+            dynamic(move || toolbar_items(&key).unwrap_or_else(|| view().into_element()))
+        })
         .when(is_desktop(), |header| {
             header.child(native_icon_button(
                 "magnifyingglass",
@@ -128,4 +175,10 @@ fn page_header(route: Route) -> impl IntoElement {
 /// replaces the page, so it has nothing to go back to.
 fn is_sidebar_root(route: &Route) -> bool {
     matches!(route, Route::Settings(_)) || Route::SIDEBAR.contains(route)
+}
+
+/// A Mac desktop window: pages and the toolbar sit on the system's window
+/// color instead of painting the theme's background.
+pub fn system_window() -> bool {
+    is_desktop() && crate::ui::native_kit::on_macos()
 }

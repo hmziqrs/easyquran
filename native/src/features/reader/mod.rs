@@ -435,19 +435,47 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         })
     });
 
+    // A Mac window draws the reader's controls in its toolbar, beside the
+    // title, as a document app does; elsewhere they are a row over the text.
+    let in_toolbar = crate::shell::page::system_window();
+    if in_toolbar {
+        let link = link.clone();
+        crate::shell::page::set_toolbar_items(move || {
+            header::reader_tools(
+                prefs,
+                top,
+                settings_open,
+                change_mode,
+                Some(translations::translation_button(
+                    link.clone(),
+                    top,
+                    prefs,
+                    replace_reader,
+                )),
+                false,
+            )
+            .into_element()
+        });
+    }
     view()
         .flex_1()
-        .child(header::reader_bar(
-            prefs,
-            top,
-            settings_open,
-            change_mode,
-            Some(translations::translation_button(
-                link,
-                top,
-                prefs,
-                replace_reader,
-            )),
+        .child(when(
+            move || !in_toolbar,
+            move || {
+                header::reader_bar(
+                    prefs,
+                    top,
+                    settings_open,
+                    change_mode,
+                    Some(translations::translation_button(
+                        link.clone(),
+                        top,
+                        prefs,
+                        replace_reader,
+                    )),
+                )
+                .into_element()
+            },
         ))
         .child(dynamic(move || match notice.get() {
             Some(n) => status::banner(n).into_element(),

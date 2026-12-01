@@ -1,0 +1,25 @@
+{
+  "comment": "macOS ground: AppKit's window, control and separator levels, so pages sit on the system window color with raised grouped surfaces (System Settings' boxes) instead of the web's black page and darker cards. Applied over the palette, under the user's custom seeds, on macOS only (ui::tokens::theme_json).",
+  "light": {
+    "background": "#ffffff",
+    "background-subtle": "#f5f5f5",
+    "surface": "#f5f5f5",
+    "surface-raised": "#ffffff",
+    "surface-hover": "#ebebeb",
+    "border": "#e0e0e0",
+    "border-strong": "#cccccc",
+    "reader-background": "#ffffff",
+    "reader-divider": "#ececec"
+  },
+  "dark": {
+    "background": "#1e1e1e",
+    "background-subtle": "#1a1a1a",
+    "surface": "#262626",
+    "surface-raised": "#2e2e2e",
+    "surface-hover": "#333333",
+    "border": "#353535",
+    "border-strong": "#444444",
+    "reader-background": "#1e1e1e",
+    "reader-divider": "#2c2c2c"
+  }
+}

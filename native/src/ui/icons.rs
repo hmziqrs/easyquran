@@ -19,5 +19,10 @@ pub const SIDEBAR: &str =
 /// `chevron-left`: back.
 pub const BACK: &str = lucide!(r#"<path d="m15 18-6-6 6-6"/>"#);
 
+/// `ellipsis`: more commands, in a menu.
+pub const MORE: &str = lucide!(
+    r#"<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>"#
+);
+
 /// `search`: the command palette.
 pub const SEARCH: &str = lucide!(r#"<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>"#);

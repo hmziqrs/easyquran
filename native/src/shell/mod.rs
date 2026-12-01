@@ -75,6 +75,7 @@ pub fn install() {
     on_key("mod+z", move |_| undo::undo());
     on_key("mod+shift+z", move |_| undo::redo());
     on_key("ctrl+mod+s", move |_| chrome::toggle_sidebar());
+    on_key("mod+,", move |_| chrome::open_settings());
     crate::features::audio::install_hotkeys();
     back::install();
     chrome::show_on_reopen();
@@ -186,6 +187,9 @@ fn desktop_shell() -> AnyElement {
     view()
         .flex_1()
         .flex_row()
+        // Interface text in the platform's UI font (SF on macOS), as the
+        // design guide asks; the Quran and translations keep their own faces.
+        .font_family("system-ui")
         .child(when(chrome::sidebar_open, sidebar))
         .child(
             view().flex_1().flex_col().child(
@@ -217,10 +221,14 @@ fn pushed() -> AnyElement {
 /// controls and the collapse toggle, then every page, the one on top
 /// selected.
 fn sidebar() -> impl IntoElement {
+    // macOS: the source list's own translucent material, as Finder's.
+    let material = crate::ui::native_kit::native_material("sidebar");
+    let native = material.is_some();
     view()
         .w(px(240.0))
         .flex_col()
-        .bg(move || theme().sidebar)
+        .children(material)
+        .when(!native, |v| v.bg(move || theme().sidebar))
         .border_e(px(1.0))
         .border_e_color(move || theme().sidebar_border)
         .child(
@@ -236,14 +244,6 @@ fn sidebar() -> impl IntoElement {
                     "Hide sidebar",
                     chrome::toggle_sidebar,
                 )),
-        )
-        .child(
-            // The brand heads the column, on the rows' leading spine.
-            view()
-                .ps_4()
-                .pe_3()
-                .pb_3()
-                .child(crate::ui::brand::brand(false)),
         )
         .child(
             scroll().flex_1().child(

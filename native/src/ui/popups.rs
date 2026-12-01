@@ -220,6 +220,34 @@ pub fn dropdown_menu(
         .children(items)
 }
 
+/// A ghost icon button (`svg_markup`, spoken `name`) opening a menu of
+/// `items`: a row's secondary commands behind one visible "more" action.
+pub fn icon_menu(
+    svg_markup: &'static str,
+    name: &'static str,
+    items: impl IntoIterator<Item = impl IntoElement>,
+) -> impl IntoElement {
+    use crate::ui::button::{IconButtonSize, IconButtonVariant, icon_button_with};
+    menu()
+        .offset(px(4.0))
+        // A row's trailing "more": the menu opens toward the content, its
+        // end on the button's, so it never runs past the window's edge.
+        .align(nsh_core::overlay::Align::End)
+        .popup_style(popup_surface)
+        .popup_class(popup_motion_class())
+        .popup_starting_class("opacity-0 scale-95")
+        .popup_ending_class("opacity-0 scale-95")
+        .backdrop_style(popup_backdrop)
+        .trigger(icon_button_with(
+            svg_markup,
+            name,
+            IconButtonVariant::Ghost,
+            IconButtonSize::Medium,
+            || (),
+        ))
+        .children(items)
+}
+
 /// Commands on the object under the pointer or finger: right click on the
 /// desktops, a held finger on touch screens.
 pub fn context_menu_of(

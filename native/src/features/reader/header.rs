@@ -58,28 +58,36 @@ fn mode_toggle(
     prefs: ReaderStore,
     change: impl Fn(ReaderMode) + Copy + 'static,
 ) -> impl IntoElement {
-    view()
-        .flex_row()
-        .items_center()
-        .gap_1()
-        .label(tr(keys::READER_READING_MODE))
-        .child(choice_button(
-            t(keys::READER_AYAHS),
-            tr(keys::READER_AYAH_BY_AYAH),
-            move || prefs.mode() == ReaderMode::Verse,
-            false,
-            move || change(ReaderMode::Verse),
-        ))
-        .child(choice_button(
-            t(keys::READER_READING),
-            tr(keys::READER_READING),
-            move || prefs.mode() == ReaderMode::Reading,
-            false,
-            move || change(ReaderMode::Reading),
-        ))
+    // Made again on a locale switch: the segments' names are fixed when made.
+    dynamic(move || {
+        let _ = locale();
+        crate::ui::native::segmented(
+            vec![
+                (
+                    SharedString::from(tr(keys::READER_AYAHS)),
+                    tr(keys::READER_AYAH_BY_AYAH),
+                ),
+                (
+                    SharedString::from(tr(keys::READER_READING)),
+                    tr(keys::READER_READING),
+                ),
+            ],
+            tr(keys::READER_READING_MODE),
+            move || usize::from(prefs.mode() == ReaderMode::Reading),
+            move |at| {
+                change(if at == 1 {
+                    ReaderMode::Reading
+                } else {
+                    ReaderMode::Verse
+                });
+            },
+        )
+    })
 }
 
-/// The bar above the text.
+/// The bar above the text: [`reader_tools`] in their own row (phones,
+/// the web, a narrow window); a Mac desktop draws the tools in the
+/// window's toolbar instead.
 pub fn reader_bar(
     prefs: ReaderStore,
     top: Signal<Option<(u16, u16)>>,
@@ -87,20 +95,35 @@ pub fn reader_bar(
     change_mode: impl Fn(ReaderMode) + Copy + 'static,
     leading: Option<AnyElement>,
 ) -> impl IntoElement {
-    view()
+    reader_tools(prefs, top, settings_open, change_mode, leading, true)
         .w_full()
-        .flex_row()
-        .items_center()
-        .gap_2()
         .px_4()
         .py_2()
         .border_b_1()
         .border_color(move || nsh_base::theme().border)
         .bg(move || nsh_base::theme().background)
+}
+
+/// The reader's controls: the translations button, where the reader is,
+/// play, the mode switch, the Arabic size and the settings. `fill`: the
+/// position takes the row's spare width (its own row) or keeps to its
+/// text (the toolbar, after the title).
+pub fn reader_tools(
+    prefs: ReaderStore,
+    top: Signal<Option<(u16, u16)>>,
+    settings_open: Signal<bool>,
+    change_mode: impl Fn(ReaderMode) + Copy + 'static,
+    leading: Option<AnyElement>,
+    fill: bool,
+) -> nsh_core::element::View {
+    view()
+        .flex_row()
+        .items_center()
+        .gap_2()
         .child(leading)
         .child(
             text(position_text(top))
-                .flex_1()
+                .when(fill, |t| t.flex_1())
                 .min_w(px(0.0))
                 .number_of_lines(1)
                 .text_xs()
@@ -129,9 +152,21 @@ pub fn reader_bar(
                     .disabled(move || !prefs.can_grow()),
                 ),
         )
-        .child(icon_button("⋯", tr(keys::READER_SETTINGS), move || {
-            settings_open.set(true);
-        }))
+        .child(if fill {
+            icon_button("⋯", tr(keys::READER_SETTINGS), move || {
+                settings_open.set(true);
+            })
+            .into_element()
+        } else {
+            // In the window's toolbar: a system symbol button, as its
+            // neighbours (back, search) are.
+            crate::ui::native_kit::native_icon_button(
+                "textformat.size",
+                crate::ui::icons::MORE,
+                tr(keys::READER_SETTINGS),
+                move || settings_open.set(true),
+            )
+        })
 }
 
 fn script_label(source: ArabicSource) -> eq_core::i18n::Key {
