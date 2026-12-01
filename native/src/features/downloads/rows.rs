@@ -21,8 +21,13 @@ use crate::{
     },
 };
 
-/// A grouped list: rows on the surface, hairlines between them.
+/// A grouped list: rows on the surface, hairlines between them. Phones
+/// draw it as an inset grouped list (iOS Settings): the raised fill with a
+/// soft hairline edge, the separators inset from the leading edge.
 pub fn list_card(rows: Vec<AnyElement>) -> View {
+    if !is_desktop() {
+        return grouped_card(rows);
+    }
     let mut card = view()
         .w_full()
         .flex_col()
@@ -40,9 +45,37 @@ pub fn list_card(rows: Vec<AnyElement>) -> View {
     card
 }
 
-/// One row's frame inside [`list_card`].
+/// [`list_card`] on phones.
+fn grouped_card(rows: Vec<AnyElement>) -> View {
+    let mut card = view()
+        .w_full()
+        .flex_col()
+        .overflow_hidden()
+        .rounded(tokens::radius_md)
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(tokens::surface_raised);
+    for (i, row) in rows.into_iter().enumerate() {
+        if i > 0 {
+            card = card.child(view().h(px(1.0)).ms(px(16.0)).bg(move || theme().border));
+        }
+        card = card.child(row);
+    }
+    card
+}
+
+/// One row's frame inside [`list_card`]; at least the 44-point touch row
+/// on phones.
 pub fn row_frame() -> View {
-    view().w_full().flex_col().gap_2().px_4().py(px(14.0))
+    view()
+        .w_full()
+        .flex_col()
+        .gap_2()
+        .px_4()
+        .when(!is_desktop(), |v| {
+            v.min_h(px(44.0)).justify_center().py(px(11.0))
+        })
+        .when(is_desktop(), |v| v.py(px(14.0)))
 }
 
 /// A label and a value on one row.
@@ -61,9 +94,15 @@ pub fn label_value(
         .into_element()
 }
 
-/// The row's label (14.5, medium).
+/// The row's label (14.5, medium; regular on phones, as a settings list
+/// sets its labels).
 pub fn row_label(label: impl IntoReactive<SharedString>) -> Text {
-    role(label, TextRole::Body).font_weight(FontWeight::MEDIUM)
+    let weight = if is_desktop() {
+        FontWeight::MEDIUM
+    } else {
+        FontWeight::NORMAL
+    };
+    role(label, TextRole::Body).font_weight(weight)
 }
 
 /// A muted caption.

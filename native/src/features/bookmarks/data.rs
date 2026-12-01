@@ -365,7 +365,7 @@ pub fn feedback_toast() -> impl IntoElement {
         .absolute()
         .left_0()
         .right_0()
-        .bottom(move || px(crate::features::audio::dock_top()))
+        .bottom(move || px(crate::features::audio::overlay_floor()))
         .items_center()
         .px_3()
         .pb_safe_area_plus(px(12.0))

@@ -97,8 +97,15 @@ fn mac() -> bool {
     crate::ui::native_kit::on_macos() && is_desktop()
 }
 
+/// The two- and three-value switches are segmented controls on a Mac
+/// desktop and on phones (UIKit's on iOS, Material's on Android); the other
+/// desktops keep the web's pills.
+fn segmented_rows() -> bool {
+    mac() || !is_desktop()
+}
+
 fn language_row() -> AnyElement {
-    if mac() {
+    if segmented_rows() {
         let control = crate::ui::native::segmented(
             Locale::ALL
                 .into_iter()
@@ -134,7 +141,7 @@ fn language_row() -> AnyElement {
 }
 
 fn mode_row(store: AppearanceStore) -> AnyElement {
-    if mac() {
+    if segmented_rows() {
         let control = dynamic(move || {
             let _ = locale::locale();
             crate::ui::native::segmented(
@@ -265,7 +272,8 @@ fn seed_row(store: AppearanceStore, key: SeedKey) -> AnyElement {
     };
     let trigger = nsh_base::button()
         .accessibility_label(tr(keys::TWEAKS_COLOUR_INPUT))
-        .size(px(32.0))
+        // The 44-point touch floor on phones; the desktops' compact well.
+        .size(if is_desktop() { px(32.0) } else { px(44.0) })
         .flex_shrink_0()
         .rounded(tokens::radius_sm)
         .border_1()

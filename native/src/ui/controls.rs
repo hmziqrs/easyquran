@@ -7,6 +7,114 @@ use nsh_base::{
 };
 use nsh_core::prelude::*;
 
+/// A switch alone, drawn as Material 3's (Android phones, where the row
+/// carries the label): a 52×32 outlined track whose thumb grows from 16
+/// to 24 points as it turns on. `name` is what screen readers hear; the
+/// flip goes to `on_change`.
+pub fn material_switch(
+    name: &'static str,
+    on: impl Fn() -> bool + 'static,
+    on_change: impl Fn(bool) + 'static,
+) -> nsh_base::SwitchElement {
+    switch()
+        .checked(on)
+        .accessibility_label(SharedString::from(name))
+        .on_change(move |next: &bool| on_change(*next))
+        .flex_shrink_0()
+        .hit_slop(EdgeInsets::all(px(6.0)))
+        .focus(|s| {
+            s.outline(px(2.0))
+                .outline_offset(px(2.0))
+                .outline_color(move || theme().ring)
+        })
+        .disabled_style(|s| s.opacity(0.38))
+        .track_style(|s| {
+            s.w(px(52.0))
+                .h(px(32.0))
+                .flex_row()
+                .items_center()
+                .pl(px(6.0))
+                .rounded_full()
+                .border_2()
+                .border_color(crate::ui::tokens::border_strong)
+                .bg(move || theme().muted)
+                .transition_colors()
+                .checked(|s| {
+                    s.bg(move || theme().primary)
+                        .border_color(move || theme().primary)
+                })
+        })
+        .thumb_style(|s| {
+            s.size(px(16.0))
+                .rounded_full()
+                .bg(move || theme().muted_foreground)
+                .transition_transform()
+                .checked(|s| {
+                    s.size(px(24.0))
+                        .translate_x(px(16.0))
+                        .bg(move || theme().primary_foreground)
+                })
+        })
+}
+
+/// Material 3 segmented buttons (Android phones): one outlined pill split
+/// into equal segments, the chosen one filled with the soft accent and
+/// marked with a check. `spoken` names the group; `selected` is read
+/// tracked; `on_select` gets the pressed index.
+pub fn material_segmented(
+    items: Vec<(SharedString, &'static str)>,
+    spoken: &'static str,
+    selected: impl Fn() -> usize + Copy + 'static,
+    on_select: impl Fn(usize) + Copy + 'static,
+) -> AnyElement {
+    let mut row = view()
+        .flex_row()
+        .items_stretch()
+        .self_start()
+        .min_h(px(44.0))
+        .overflow_hidden()
+        .rounded_full()
+        .border_1()
+        .border_color(crate::ui::tokens::border_strong)
+        .label(spoken);
+    for (at, (item, name)) in items.into_iter().enumerate() {
+        if at > 0 {
+            row = row.child(view().w(px(1.0)).bg(crate::ui::tokens::border_strong));
+        }
+        let chosen = move || selected() == at;
+        row = row.child(
+            nsh_base::button()
+                .on_press(move || on_select(at))
+                .accessibility_label(name)
+                .selected(chosen)
+                .flex_1()
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .gap_1p5()
+                .px_4()
+                .transition_colors()
+                .active(|s| s.bg(crate::ui::tokens::surface_hover))
+                .focus(crate::ui::button::focus_ring)
+                .selected_style(|s| s.bg(crate::ui::tokens::primary_soft))
+                .child(when(chosen, || {
+                    text("✓")
+                        .text_sm()
+                        .text_color(move || theme().foreground)
+                        .into_element()
+                }))
+                .child(
+                    text(item)
+                        .text_sm()
+                        .font_weight(FontWeight::MEDIUM)
+                        .number_of_lines(1)
+                        .text_color(move || theme().foreground),
+                ),
+        );
+    }
+    row.into_element()
+}
+
 /// A labelled switch row: the track and thumb are the app's to draw; the
 /// flip writes `checked`.
 pub fn switch_row(label: impl Into<SharedString>, checked: Signal<bool>) -> impl IntoElement {

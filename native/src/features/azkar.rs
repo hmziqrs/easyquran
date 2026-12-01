@@ -655,10 +655,15 @@ pub fn zikr_page(slug: String, translation: Option<TranslationRef>) -> impl Into
         .map(|t| t.name.clone());
     let groups = signal(Load::Loading);
     let tid = translation_id.clone();
-    spawn(async move {
-        let loaded = load_groups(sn, tid).await;
-        let _ = groups.try_set(loaded);
-    });
+    let load = move || {
+        let tid = tid.clone();
+        groups.set(Load::Loading);
+        spawn(async move {
+            let loaded = load_groups(sn, tid).await;
+            let _ = groups.try_set(loaded);
+        });
+    };
+    load();
     let thread = signal::<Option<ReadingThread>>(None);
     enter_thread(sn, translation_id.clone(), thread);
 
@@ -748,8 +753,22 @@ pub fn zikr_page(slug: String, translation: Option<TranslationRef>) -> impl Into
                 .child(panel)
                 .child(dynamic(move || match groups.get() {
                     Load::Loading => muted("…").into_element(),
-                    // The web page is prerendered; the app says the text is offline.
-                    Load::Failed => muted(t(keys::READER_OFFLINE_TITLE)).into_element(),
+                    // The web page is prerendered; the app says the text is
+                    // offline and offers another try.
+                    Load::Failed => view()
+                        .flex_col()
+                        .items_start()
+                        .gap_3()
+                        .child(muted(t(keys::READER_OFFLINE_TITLE)))
+                        .child(button_with(
+                            t(keys::READER_RETRY),
+                            ButtonVariant::Secondary,
+                            ButtonSize::Small,
+                            false,
+                            None,
+                            load.clone(),
+                        ))
+                        .into_element(),
                     Load::Ready(gs) => view()
                         .w_full()
                         .flex_col()

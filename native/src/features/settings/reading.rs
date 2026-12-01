@@ -67,6 +67,13 @@ fn mac_rows() -> bool {
     crate::ui::native_kit::on_macos() && is_desktop()
 }
 
+/// A phone settings row with one small control (a switch, a stepper):
+/// label leading, the control trailing, as iOS and Android settings lists
+/// lay them out. A row of choices keeps the label over its control.
+fn inline_rows() -> bool {
+    mac_rows() || !is_desktop()
+}
+
 fn choices(title: Key, items: Vec<AnyElement>, note: Option<AnyElement>) -> AnyElement {
     if mac_rows() {
         return row_frame()
@@ -107,9 +114,9 @@ fn stepper(
     shrink: impl Fn() + 'static,
     grow: impl Fn() + 'static,
 ) -> AnyElement {
-    let mac = mac_rows();
+    let inline = inline_rows();
     row_frame()
-        .when(mac, |r| {
+        .when(inline, |r| {
             r.flex_row().items_center().justify_between().gap_4()
         })
         .child(row_label(t(title)))
@@ -174,7 +181,7 @@ fn resume_row() -> AnyElement {
                 .child(row_label(t(keys::SETTINGS_READING_RESUME)))
                 .child(caption(t(keys::SETTINGS_READING_RESUME_NOTE))),
         )
-        .child(if mac_rows() {
+        .child(if inline_rows() {
             crate::ui::native::switch_control(
                 tr(keys::SETTINGS_READING_RESUME),
                 move || prefs.instant_resume(),
@@ -247,11 +254,8 @@ pub fn section() -> AnyElement {
             )
         })
         .collect();
-    let (modes, scripts, fonts, families) = if mac_rows() {
-        mac_controls(reader, env)
-    } else {
-        (modes, scripts, fonts, families)
-    };
+    let (modes, scripts, fonts, families) =
+        controls_for_platform(reader, env, (modes, scripts, fonts, families));
     section_frame(
         SettingsSection::Reading,
         keys::SETTINGS_READING_INTRO,
@@ -281,39 +285,42 @@ pub fn section() -> AnyElement {
     )
 }
 
-/// The Mac's controls for the reading choices: segmented for two values,
-/// pop-up buttons for the longer lists (unavailable scripts greyed).
-fn mac_controls(
+type Controls = (
+    Vec<AnyElement>,
+    Vec<AnyElement>,
+    Vec<AnyElement>,
+    Vec<AnyElement>,
+);
+
+/// The reading choices' controls for this platform: the Mac's (see
+/// [`mac_controls`]); on phones the two-value choices become segmented
+/// controls (UIKit's on iOS, Material's on Android) while the longer lists
+/// keep their pills; the other desktops keep `pills`.
+fn controls_for_platform(
     reader: ReaderStore,
     env: eq_core::quran::read::DataEnvironment,
-) -> (
-    Vec<AnyElement>,
-    Vec<AnyElement>,
-    Vec<AnyElement>,
-    Vec<AnyElement>,
-) {
-    use crate::ui::{native::segmented, native_kit::popup_choice};
-    let mode = segmented(
-        vec![
-            (
-                SharedString::from(tr(keys::READER_AYAH_BY_AYAH)),
-                tr(keys::READER_AYAH_BY_AYAH),
-            ),
-            (
-                SharedString::from(tr(keys::READER_READING)),
-                tr(keys::READER_READING),
-            ),
-        ],
-        tr(keys::READER_MODE),
-        move || usize::from(reader.mode() == ReaderMode::Reading),
-        move |at| {
-            reader.set_mode(if at == 1 {
-                ReaderMode::Reading
-            } else {
-                ReaderMode::Verse
-            });
-        },
-    );
+    pills: Controls,
+) -> Controls {
+    if mac_rows() {
+        return mac_controls(reader, env);
+    }
+    if is_desktop() {
+        return pills;
+    }
+    let (_, scripts, fonts, _) = pills;
+    (
+        vec![mode_control(reader)],
+        scripts,
+        fonts,
+        vec![family_control(reader)],
+    )
+}
+
+/// The Mac's controls for the reading choices: segmented for two values,
+/// pop-up buttons for the longer lists (unavailable scripts greyed).
+fn mac_controls(reader: ReaderStore, env: eq_core::quran::read::DataEnvironment) -> Controls {
+    use crate::ui::native_kit::popup_choice;
+    let mode = mode_control(reader);
     let script = popup_choice(
         ArabicSource::ALL
             .into_iter()
@@ -355,7 +362,38 @@ fn mac_controls(
         },
         || view().into_element(),
     );
-    let family = segmented(
+    let family = family_control(reader);
+    (vec![mode], vec![script], vec![font], vec![family])
+}
+
+/// Verse or reading mode, as a segmented control.
+fn mode_control(reader: ReaderStore) -> AnyElement {
+    crate::ui::native::segmented(
+        vec![
+            (
+                SharedString::from(tr(keys::READER_AYAH_BY_AYAH)),
+                tr(keys::READER_AYAH_BY_AYAH),
+            ),
+            (
+                SharedString::from(tr(keys::READER_READING)),
+                tr(keys::READER_READING),
+            ),
+        ],
+        tr(keys::READER_MODE),
+        move || usize::from(reader.mode() == ReaderMode::Reading),
+        move |at| {
+            reader.set_mode(if at == 1 {
+                ReaderMode::Reading
+            } else {
+                ReaderMode::Verse
+            });
+        },
+    )
+}
+
+/// The translation's font family, as a segmented control.
+fn family_control(reader: ReaderStore) -> AnyElement {
+    crate::ui::native::segmented(
         vec![
             (
                 SharedString::from(tr(family_key(TranslationFamily::Sans))),
@@ -375,6 +413,5 @@ fn mac_controls(
                 TranslationFamily::Sans
             });
         },
-    );
-    (vec![mode], vec![script], vec![font], vec![family])
+    )
 }

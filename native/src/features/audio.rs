@@ -135,6 +135,18 @@ pub fn dock_top() -> f32 {
     h + bottom_room()
 }
 
+/// Where a bottom overlay (the download bar, a toast, an offer) sits above
+/// the window's bottom edge (tracked): over the audio dock while it shows,
+/// else over the phone's floating tab bar on the pages that show it, else
+/// at the edge. The overlay adds the safe area itself.
+pub fn overlay_floor() -> f32 {
+    let dock = dock_top();
+    if dock > 0.0 {
+        return dock;
+    }
+    bottom_room()
+}
+
 /// `mod+shift+space` play/pause, `mod+shift+←/→` previous/next ayah (the
 /// dock's hotkeys on the web). Only while audio is enabled.
 pub fn install_hotkeys() {

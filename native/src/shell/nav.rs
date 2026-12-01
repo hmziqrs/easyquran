@@ -56,6 +56,21 @@ pub fn push(route: Route) {
     });
 }
 
+/// Swaps the top page for `route`, keeping the pages under it (a switch
+/// between siblings: the settings sections on phones), recorded for undo.
+/// With nothing pushed it opens `route`.
+pub fn replace_top(route: Route) {
+    if depth() == 0 {
+        open(route);
+        return;
+    }
+    record();
+    stack().update(|routes| {
+        routes.0.pop();
+        routes.0.push(route);
+    });
+}
+
 /// Pops the top page (the shell's back handler), recorded for undo.
 pub fn pop() {
     record();

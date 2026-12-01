@@ -5,9 +5,9 @@
 //! `SettingsShell.svelte`: the sections in the web's order (Storage,
 //! Appearance, Reading, App, Privacy, Your data, Account), one shown at a
 //! time. Desktop: the section list beside the pane. Phones: the web's pill
-//! row above the section (a pushed section page cannot work here: every
-//! section shares the settings route's stack slot, and `Settings(Storage)`
-//! is the tab itself).
+//! row above the section, each pill swapping the settings page for its
+//! section's route in the same stack slot (`nav::replace_top`), the
+//! sections set as an inset grouped list.
 //!
 //! Also public: [`update_toast`] (the update-available toast, PARITY K4,
 //! for the shell to mount once), [`installed_version`] / [`latest_version`]
@@ -30,7 +30,10 @@ pub use privacy::goal_reminders;
 
 use crate::{
     features::downloads::rows::heading,
-    shell::routes::SettingsSection,
+    shell::{
+        nav,
+        routes::{Route, SettingsSection},
+    },
     stores::locale::{t, tr},
     ui::{
         button::choice_button,
@@ -82,12 +85,33 @@ fn section_body(section: SettingsSection) -> AnyElement {
     }
 }
 
-/// A section's frame: its heading, its intro line, then its content.
+/// A section's frame: its heading, its intro line, then its content. Phones
+/// set it as a settings list's group: a small muted header over the rows,
+/// the intro as the group's footer note.
 pub(crate) fn section_frame(
     section: SettingsSection,
     intro: Key,
     content: impl IntoElement,
 ) -> AnyElement {
+    if !is_desktop() {
+        return view()
+            .w_full()
+            .flex_col()
+            .gap_2()
+            .child(
+                role(t(section_key(section)), TextRole::Caption)
+                    .px_4()
+                    .text_color(tokens::muted_text)
+                    .role(nsh_core::element::AccessibilityRole::Header),
+            )
+            .child(content)
+            .child(
+                role(t(intro), TextRole::Caption)
+                    .px_4()
+                    .text_color(tokens::muted_text),
+            )
+            .into_element();
+    }
     view()
         .w_full()
         .flex_col()
@@ -117,7 +141,10 @@ pub(crate) fn pill(
     choice_button(label, name, selected, false, on_press).into_element()
 }
 
-fn phone_pills(active: Signal<SettingsSection>) -> AnyElement {
+/// The phones' section pills. Each section is its own route, so a pill
+/// swaps the open settings page for its section's (the pages under it
+/// stay): back, undo and a restored stack all keep the section.
+fn phone_pills(active: SettingsSection) -> AnyElement {
     scroll()
         .horizontal()
         .w_full()
@@ -126,25 +153,19 @@ fn phone_pills(active: Signal<SettingsSection>) -> AnyElement {
                 .flex_row()
                 .gap_1p5()
                 .label(tr(keys::SETTINGS_SECTIONS_LABEL))
-                .children(SettingsSection::ALL.into_iter().map(|s| {
-                    pill(
-                        t(section_key(s)),
-                        nav_test_id(s),
-                        move || active.get() == s,
-                        move || active.set(s),
-                    )
+                .children(SettingsSection::ALL.into_iter().map(move |s| {
+                    pill(t(section_key(s)), nav_test_id(s), s == active, move || {
+                        if s != active {
+                            nav::replace_top(Route::Settings(s));
+                        }
+                    })
                 })),
         )
         .into_element()
 }
 
-fn pane(active: Signal<SettingsSection>) -> AnyElement {
-    dynamic(move || section_body(active.get())).into_element()
-}
-
 pub fn page(section: SettingsSection) -> impl IntoElement {
     crate::features::downloads::dev_capture();
-    let active = signal(section);
     // Desktops: the sections are nested under Settings in the window's
     // sidebar (one navigation column, as System Settings has), so the page
     // is the section alone.
@@ -152,17 +173,19 @@ pub fn page(section: SettingsSection) -> impl IntoElement {
         return scroll()
             .flex_1()
             .content_inset(page_insets(0.0))
-            .child(page_body().max_w(px(780.0)).child(pane(active)))
+            .child(page_body().max_w(px(780.0)).child(section_body(section)))
             .into_element();
     }
+    // Phones: a grouped settings list on the grouped ground.
     scroll()
         .flex_1()
+        .bg(tokens::background_subtle)
         .content_inset(page_insets(0.0))
         .child(
             page_body()
                 .child(page_heading(t(keys::SETTINGS_TITLE)))
-                .child(phone_pills(active))
-                .child(pane(active)),
+                .child(phone_pills(section))
+                .child(section_body(section)),
         )
         .into_element()
 }

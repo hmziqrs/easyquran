@@ -40,7 +40,7 @@ fn min_height(size: ButtonSize) -> impl IntoReactive<Length> + use<> {
     move || {
         px(match (size, touch) {
             (ButtonSize::Small, false) => 24.0,
-            (ButtonSize::Small, true) => 40.0,
+            (ButtonSize::Small, true) => 44.0,
             (ButtonSize::Medium, false) => 28.0,
             (ButtonSize::Medium, true) => 44.0,
             (ButtonSize::Large, false) => 34.0,
@@ -227,7 +227,7 @@ pub enum IconButtonVariant {
     Primary,
 }
 
-/// An icon button's size: target and glyph move together (web 36/44/48
+/// An icon button's size: target and glyph move together (phones 44/44/48
 /// with 18/20/24 glyphs; desktops 24/28/32 with 14/16/18).
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum IconButtonSize {
@@ -245,7 +245,9 @@ fn icon_metrics(size: IconButtonSize) -> (f32, f32) {
         (IconButtonSize::Small, true) => (24.0, 14.0),
         (IconButtonSize::Medium, true) => (28.0, 16.0),
         (IconButtonSize::Large, true) => (32.0, 18.0),
-        (IconButtonSize::Small, false) => (36.0, 18.0),
+        // Touch screens never go under the 44-point floor; Small keeps
+        // its smaller glyph.
+        (IconButtonSize::Small, false) => (44.0, 18.0),
         (IconButtonSize::Medium, false) => (44.0, 20.0),
         (IconButtonSize::Large, false) => (48.0, 24.0),
     }
