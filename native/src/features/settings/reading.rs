@@ -61,7 +61,30 @@ fn family_key(family: TranslationFamily) -> Key {
     }
 }
 
+/// A Mac settings row: label (and note) leading, the control trailing,
+/// as System Settings lays them out; elsewhere the label over the control.
+fn mac_rows() -> bool {
+    crate::ui::native_kit::on_macos() && is_desktop()
+}
+
 fn choices(title: Key, items: Vec<AnyElement>, note: Option<AnyElement>) -> AnyElement {
+    if mac_rows() {
+        return row_frame()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_4()
+            .child(
+                view()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_0p5()
+                    .child(row_label(t(title)))
+                    .children(note),
+            )
+            .child(view().flex_row().items_center().gap_2().children(items))
+            .into_element();
+    }
     row_frame()
         .child(row_label(t(title)))
         .child(
@@ -84,7 +107,9 @@ fn stepper(
     shrink: impl Fn() + 'static,
     grow: impl Fn() + 'static,
 ) -> AnyElement {
+    let mac = mac_rows();
     row_frame()
+        .when(mac, |r| r.flex_row().items_center().justify_between().gap_4())
         .child(row_label(t(title)))
         .child(
             view()
@@ -147,12 +172,20 @@ fn resume_row() -> AnyElement {
                 .child(row_label(t(keys::SETTINGS_READING_RESUME)))
                 .child(caption(t(keys::SETTINGS_READING_RESUME_NOTE))),
         )
-        .child(pill(
-            label,
-            tr(keys::SETTINGS_READING_RESUME),
-            move || prefs.instant_resume(),
-            move || prefs.set_instant_resume(!prefs.instant_resume()),
-        ))
+        .child(if mac_rows() {
+            crate::ui::native::switch_control(
+                tr(keys::SETTINGS_READING_RESUME),
+                move || prefs.instant_resume(),
+                move |on| prefs.set_instant_resume(on),
+            )
+        } else {
+            pill(
+                label,
+                tr(keys::SETTINGS_READING_RESUME),
+                move || prefs.instant_resume(),
+                move || prefs.set_instant_resume(!prefs.instant_resume()),
+            )
+        })
         .into_element()
 }
 
@@ -212,6 +245,11 @@ pub fn section() -> AnyElement {
             )
         })
         .collect();
+    let (modes, scripts, fonts, families) = if mac_rows() {
+        mac_controls(reader, env)
+    } else {
+        (modes, scripts, fonts, families)
+    };
     section_frame(
         SettingsSection::Reading,
         keys::SETTINGS_READING_INTRO,
@@ -239,4 +277,70 @@ pub fn section() -> AnyElement {
             resume_row(),
         ]),
     )
+}
+
+/// The Mac's controls for the reading choices: segmented for two values,
+/// pop-up buttons for the longer lists (unavailable scripts greyed).
+fn mac_controls(
+    reader: ReaderStore,
+    env: eq_core::quran::read::DataEnvironment,
+) -> (Vec<AnyElement>, Vec<AnyElement>, Vec<AnyElement>, Vec<AnyElement>) {
+    use crate::ui::{native::segmented, native_kit::popup_choice};
+    let mode = segmented(
+        vec![
+            (SharedString::from(tr(keys::READER_AYAH_BY_AYAH)), tr(keys::READER_AYAH_BY_AYAH)),
+            (SharedString::from(tr(keys::READER_READING)), tr(keys::READER_READING)),
+        ],
+        tr(keys::READER_MODE),
+        move || usize::from(reader.mode() == ReaderMode::Reading),
+        move |at| {
+            reader.set_mode(if at == 1 {
+                ReaderMode::Reading
+            } else {
+                ReaderMode::Verse
+            });
+        },
+    );
+    let script = popup_choice(
+        ArabicSource::ALL
+            .into_iter()
+            .map(|s| (SharedString::from(tr(script_key(s))), is_script_enabled(s, env)))
+            .collect(),
+        move || ArabicSource::ALL.iter().position(|s| *s == reader.script()).unwrap_or(0),
+        move |at| {
+            if let Some(s) = ArabicSource::ALL.get(at) {
+                reader.set_script(*s);
+            }
+        },
+        || view().into_element(),
+    );
+    let font = popup_choice(
+        ArabicFont::ALL
+            .into_iter()
+            .map(|f| (SharedString::from(tr(font_key(f))), true))
+            .collect(),
+        move || ArabicFont::ALL.iter().position(|f| *f == reader.arabic_font()).unwrap_or(0),
+        move |at| {
+            if let Some(f) = ArabicFont::ALL.get(at) {
+                reader.set_arabic_font(*f);
+            }
+        },
+        || view().into_element(),
+    );
+    let family = segmented(
+        vec![
+            (SharedString::from(tr(family_key(TranslationFamily::Sans))), tr(family_key(TranslationFamily::Sans))),
+            (SharedString::from(tr(family_key(TranslationFamily::Serif))), tr(family_key(TranslationFamily::Serif))),
+        ],
+        tr(keys::SETTINGS_READING_TRANSLATION_FONT),
+        move || usize::from(reader.translation_family() == TranslationFamily::Serif),
+        move |at| {
+            reader.set_translation_family(if at == 1 {
+                TranslationFamily::Serif
+            } else {
+                TranslationFamily::Sans
+            });
+        },
+    );
+    (vec![mode], vec![script], vec![font], vec![family])
 }

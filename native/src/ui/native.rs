@@ -136,6 +136,40 @@ pub fn native_switch(label: &'static str, on: Signal<bool>) -> AnyElement {
         .into_element()
 }
 
+/// The system's switch alone (no label), for a settings row that draws
+/// its own: reads `on`, calls `set` with the new state. Elsewhere the
+/// app's switch.
+pub fn switch_control(
+    name: &'static str,
+    on: impl Fn() -> bool + Copy + 'static,
+    set: impl Fn(bool) + Copy + 'static,
+) -> AnyElement {
+    if !is_native() {
+        let value = signal(untracked(on));
+        effect(move || value.set(on()));
+        effect(move || {
+            let next = value.get();
+            if next != untracked(on) {
+                set(next);
+            }
+        });
+        return crate::ui::controls::switch_row(name, value).into_element();
+    }
+    view()
+        .label(name)
+        .child(
+            nsh_core::element::native(SWITCH)
+                .prop("on", move || JsonValue::from(on()))
+                .prop("tint", accent)
+                .on_native_event(move |e: &NativeEvent| {
+                    if &*e.name == "change" {
+                        set(e.data["on"].as_bool().unwrap_or_default());
+                    }
+                }),
+        )
+        .into_element()
+}
+
 /// A system segmented control over `items`, writing the chosen index to
 /// `selected`.
 pub fn native_segmented(items: &'static [&'static str], selected: Signal<usize>) -> AnyElement {
