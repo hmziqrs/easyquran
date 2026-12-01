@@ -1233,7 +1233,7 @@ pub fn translation_button(
                 .items_center()
                 .gap_2()
                 .px_3()
-                .py(px(6.0))
+                .py(move || px(if is_desktop() { 2.0 } else { 6.0 }))
                 // A toolbar button's frame on the desktops (rows there are
                 // frameless); the touch card's height elsewhere.
                 .min_h(move || px(if is_desktop() { 28.0 } else { 36.0 }))

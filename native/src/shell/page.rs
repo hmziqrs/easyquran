@@ -60,6 +60,11 @@ const CONTENT_MAX: f32 = 1040.0;
 /// The route's page as the stack shows it.
 pub fn page_screen(route: Route) -> Screen {
     let mut screen = themed_header(nav_page().key(route.key()).title(route.title()));
+    // Desktops swap the content in place with a short cross-fade, as a Mac
+    // window does; the slide in from the edge is the phones' push.
+    if is_desktop() {
+        screen = screen.animation(nsh_core::ScreenAnimation::Fade);
+    }
     // A detail over the tab bar's pages keeps the bar out while it is up.
     if route.is_detail() {
         screen = screen.hides_bottom_bar_when_pushed(true);
