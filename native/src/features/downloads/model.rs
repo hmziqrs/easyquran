@@ -115,6 +115,8 @@ pub enum RowState {
     Queued,
     Downloading(Progress),
     Ready,
+    /// Ships with the app and is on the device: never downloaded or removed.
+    Included,
     Missing,
     Failed,
 }
@@ -125,6 +127,7 @@ impl RowState {
             RowState::Queued => keys::DOWNLOADS_STATE_QUEUED,
             RowState::Downloading(_) => keys::DOWNLOADS_STATE_DOWNLOADING,
             RowState::Ready => keys::DOWNLOADS_STATE_READY,
+            RowState::Included => keys::NATIVE_DOWNLOADS_INCLUDED,
             RowState::Missing | RowState::Failed => keys::DOWNLOADS_STATE_MISSING,
         }
     }
@@ -135,6 +138,7 @@ pub fn row_state(quran: QuranStore, id: &str) -> RowState {
     match quran.downloads().get(id) {
         Some(DownloadStatus::Running(p)) => RowState::Downloading(*p),
         Some(DownloadStatus::Failed { .. }) => RowState::Failed,
+        None if quran.is_installed(id) && catalogue::is_bundled(id) => RowState::Included,
         None if quran.is_installed(id) => RowState::Ready,
         None if pack().with(|p| p.requested) && is_arabic(id) => RowState::Queued,
         None => RowState::Missing,
@@ -201,6 +205,14 @@ pub struct Pack {
 
 pub fn pack() -> Signal<Pack> {
     global::<Pack>()
+}
+
+/// Every script this build offers ships with the app and is on the
+/// device: the pack has nothing to download or remove (tracked).
+pub fn pack_included(quran: QuranStore) -> bool {
+    arabic_targets()
+        .iter()
+        .all(|s| catalogue::is_bundled(s.id()) && quran.is_installed(s.id()))
 }
 
 /// The pack's state now (tracked).

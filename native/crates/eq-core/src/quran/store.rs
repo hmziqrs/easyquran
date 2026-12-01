@@ -397,7 +397,7 @@ impl ArtifactStore {
         let _ = fs::remove_file(self.temp_path(id));
     }
 
-    /// Installs `id` from bytes in hand (the bundled default script on first
+    /// Installs `id` from bytes in hand (a bundled artifact on first
     /// launch). Same checks as a download; no-op when already present.
     pub fn seed(&self, id: &str, bytes: &[u8]) -> Result<PathBuf, StoreError> {
         let artifact = Self::artifact(id)?;
@@ -519,8 +519,9 @@ impl ArtifactStore {
     }
 
     /// Evicts translations past the retention rules (`pruneTranslations`):
-    /// oldest-used first, until within count, bytes and TTL. Arabic sources
-    /// and `pinned` ids are never evicted. Returns the evicted ids.
+    /// oldest-used first, until within count, bytes and TTL. Arabic sources,
+    /// the bundled translation and `pinned` ids are never evicted. Returns
+    /// the evicted ids.
     pub fn prune(&self, now_ms: i64, pinned: &[String]) -> Vec<String> {
         let used = self.read_last_used();
         let candidates: Vec<(String, u64)> = self
@@ -528,7 +529,8 @@ impl ArtifactStore {
             .artifacts
             .into_iter()
             .filter(|(id, _)| {
-                catalogue::artifact(id).is_some_and(|a| a.kind == ArtifactKind::Translation)
+                !catalogue::is_bundled(id)
+                    && catalogue::artifact(id).is_some_and(|a| a.kind == ArtifactKind::Translation)
             })
             .collect();
         let evict = compute_evictions(&candidates, &used, now_ms, pinned);

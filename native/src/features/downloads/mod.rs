@@ -17,8 +17,8 @@ use nsh_core::{element::AnyElement, prelude::*};
 
 pub use bar::download_bar;
 use model::{
-    PackStatus, arabic_targets, is_arabic, pack_hidden, pack_percent, pack_status, quran_hidden,
-    quran_run_fraction, running, show_popup, to_percent, toggle_pack,
+    PackStatus, arabic_targets, is_arabic, pack_hidden, pack_included, pack_percent, pack_status,
+    quran_hidden, quran_run_fraction, running, show_popup, to_percent, toggle_pack,
 };
 use rows::{
     caption, database_row, heading, label_value, list_card, progress_bar, row_frame, row_label,
@@ -37,8 +37,27 @@ use crate::{
 };
 
 /// The offline pack panel (web `OfflinePack.svelte`): heading, status,
-/// the toggle; `with_progress` adds the bar while it downloads.
+/// the toggle; `with_progress` adds the bar while it downloads. When every
+/// script ships with the app there is nothing to toggle: one quiet line
+/// says so.
 pub(crate) fn pack_panel(with_progress: bool) -> AnyElement {
+    let quran = quran_store();
+    dynamic(move || {
+        if pack_included(quran) {
+            return view()
+                .w_full()
+                .flex_col()
+                .gap_1()
+                .child(row_label(t(keys::SETTINGS_STORAGE_PACK_HEADING)))
+                .child(caption(t(keys::NATIVE_DOWNLOADS_PACK_INCLUDED)))
+                .into_element();
+        }
+        pack_toggle(with_progress)
+    })
+    .into_element()
+}
+
+fn pack_toggle(with_progress: bool) -> AnyElement {
     let quran = quran_store();
     let status = move || pack_status(quran);
     let status_key = move || match status() {
@@ -101,7 +120,22 @@ pub(crate) fn pack_panel(with_progress: bool) -> AnyElement {
     panel.into_element()
 }
 
+/// "n of m ready" with the bar: only while a script is still missing (a
+/// full bar under bundled scripts says nothing).
 fn overall_row() -> AnyElement {
+    let quran = quran_store();
+    let missing = move || {
+        arabic_targets()
+            .into_iter()
+            .any(|s| !quran.is_installed(s.id()))
+    };
+    when(missing, || {
+        list_card(vec![overall_progress()]).into_element()
+    })
+    .into_element()
+}
+
+fn overall_progress() -> AnyElement {
     let quran = quran_store();
     let total = arabic_targets().len();
     let ready = move || {
@@ -226,12 +260,9 @@ pub fn page() -> impl IntoElement {
     dev_capture();
     let quran = quran_store();
     quran.refresh();
-    let databases: Vec<AnyElement> = std::iter::once(overall_row())
-        .chain(
-            arabic_targets()
-                .into_iter()
-                .map(|s: ArabicSource| database_row(s.id().to_owned())),
-        )
+    let databases: Vec<AnyElement> = arabic_targets()
+        .into_iter()
+        .map(|s: ArabicSource| database_row(s.id().to_owned()))
         .collect();
     scroll().flex_1().content_inset(page_insets(0.0)).child(
         page_body()
@@ -240,19 +271,34 @@ pub fn page() -> impl IntoElement {
                 t(keys::DOWNLOADS_INTRO),
             ))
             .child(popup_hidden_note())
-            .child(
-                section(
-                    keys::DOWNLOADS_QURAN_HEADING,
-                    Some(keys::DOWNLOADS_QURAN_NOTE),
-                    list_card(databases).into_element(),
-                )
-                .child(row_label(t(keys::DOWNLOADS_TRANSLATIONS_HEADING)))
-                .child(translations_card()),
-            )
             .child(section(
-                keys::DOWNLOADS_PACK_HEADING,
-                Some(keys::SETTINGS_STORAGE_OFFLINE_PACK_NOTE),
-                list_card(vec![row_frame().child(pack_panel(true)).into_element()]).into_element(),
+                keys::DOWNLOADS_QURAN_HEADING,
+                Some(keys::DOWNLOADS_QURAN_NOTE),
+                view()
+                    .w_full()
+                    .flex_col()
+                    .gap_3()
+                    .child(overall_row())
+                    .child(list_card(databases))
+                    .into_element(),
+            ))
+            .child(section(
+                keys::DOWNLOADS_TRANSLATIONS_HEADING,
+                None,
+                translations_card(),
+            ))
+            // Nothing to fetch when every script ships with the app.
+            .child(when(
+                move || !pack_included(quran),
+                || {
+                    section(
+                        keys::DOWNLOADS_PACK_HEADING,
+                        Some(keys::SETTINGS_STORAGE_OFFLINE_PACK_NOTE),
+                        list_card(vec![row_frame().child(pack_panel(true)).into_element()])
+                            .into_element(),
+                    )
+                    .into_element()
+                },
             ))
             .child(section(
                 keys::DOWNLOADS_APP_HEADING,

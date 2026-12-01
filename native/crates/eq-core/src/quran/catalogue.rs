@@ -164,6 +164,43 @@ pub fn arabic_profile(source: ArabicSource) -> &'static ArabicProfile {
 /// (`DEFAULT_QURAN_SOURCE_PLAN.reader`).
 pub const DEFAULT_READER_SOURCE: ArabicSource = ArabicSource::AnnotatedUthmani;
 
+/// The English translation the app ships (Saheeh International): English
+/// reading and search work offline from the first launch.
+pub const BUNDLED_TRANSLATION: &str = "en.sahih";
+
+/// The artifacts the app ships under `assets/quran/` (`just quran-bundle`),
+/// in install order: the reader's default script first, then the search
+/// script, the other scripts, the English translation. Every Arabic script
+/// any build offers is here (~7.8 MB), plus one translation (~1 MB); every
+/// other translation is fetched on demand.
+pub const BUNDLED_IDS: [&str; 6] = [
+    "uthmani-annotated",
+    "uthmani",
+    "simple-clean",
+    BUNDLED_TRANSLATION,
+    "indopak",
+    "tajweed",
+];
+
+/// Whether `id` ships with the app (never downloaded, never removed).
+pub fn is_bundled(id: &str) -> bool {
+    BUNDLED_IDS.contains(&id)
+}
+
+/// The file name a bundled artifact ships under in `assets/quran/`: the
+/// last segment of its artifact path. `None` for an id not bundled.
+pub fn bundled_file(id: &str) -> Option<String> {
+    if !is_bundled(id) {
+        return None;
+    }
+    let artifact = artifact(id)?;
+    let file = artifact
+        .path
+        .rsplit_once('/')
+        .map_or(artifact.path.as_str(), |(_, file)| file);
+    Some(file.to_owned())
+}
+
 /// Text direction of a translation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -566,6 +603,29 @@ mod tests {
                 profile.source.id()
             );
         }
+    }
+
+    /// The bundle covers every Arabic script, and `just quran-bundle` copies
+    /// each bundled file checked against this map's size.
+    #[test]
+    fn bundle_matches_catalogue_and_justfile() {
+        const JUSTFILE: &str = include_str!("../../../../justfile");
+        for p in &ARABIC_PROFILES {
+            assert!(is_bundled(p.source.id()), "{} not bundled", p.source.id());
+        }
+        for id in BUNDLED_IDS {
+            let size = artifact(id)
+                .expect("bundled id in the catalogue")
+                .size_bytes;
+            let file = bundled_file(id).unwrap();
+            assert!(
+                JUSTFILE.contains(&format!("{file}:{size}")),
+                "justfile quran-bundle lacks {file}:{size}"
+            );
+        }
+        assert_eq!(bundled_file("uthmani").unwrap(), "quran-uthmani.sqlite");
+        assert_eq!(bundled_file("en.sahih").unwrap(), "en.sahih.sqlite");
+        assert!(bundled_file("en.yusufali").is_none());
     }
 
     #[test]

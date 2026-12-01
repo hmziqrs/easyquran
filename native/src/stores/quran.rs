@@ -10,7 +10,7 @@ use eq_core::{
     clock::{Clock, SystemClock},
     net::Transport,
     quran::{
-        catalogue::{self, DEFAULT_READER_SOURCE},
+        catalogue::{self, BUNDLED_IDS},
         meta::meta,
         online::{ApiAvailability, QuranApi, api_serves},
         read::{OpenSources, ReadError, ScopeRead, ServedBy, SourceRead, scope_range},
@@ -42,21 +42,30 @@ struct Shared {
     transport: Rc<dyn Transport>,
     api: QuranApi,
     availability: RefCell<ApiAvailability>,
-    seed_waiters: RefCell<Option<Vec<oneshot::Sender<()>>>>,
+    /// Bundled ids whose install from the app's assets has not been tried
+    /// yet, each with the reads and downloads waiting on it.
+    seed_pending: RefCell<BTreeMap<String, Vec<oneshot::Sender<()>>>>,
 }
 
 impl Shared {
+    /// Waits until `id`'s bundled copy has been installed (or found
+    /// missing); returns at once for an id not bundled or already tried.
     async fn wait_for_seed(&self, id: &str) {
-        if id != DEFAULT_READER_SOURCE.id() {
-            return;
-        }
-        let receiver = self.seed_waiters.borrow_mut().as_mut().map(|waiters| {
+        let receiver = self.seed_pending.borrow_mut().get_mut(id).map(|waiters| {
             let (sender, receiver) = oneshot::channel();
             waiters.push(sender);
             receiver
         });
         if let Some(receiver) = receiver {
             let _ = receiver.await;
+        }
+    }
+
+    /// Marks `id`'s seed as tried and wakes what waits on it.
+    fn seed_done(&self, id: &str) {
+        let waiters = self.seed_pending.borrow_mut().remove(id);
+        for waiter in waiters.into_iter().flatten() {
+            let _ = waiter.send(());
         }
     }
 }
@@ -75,10 +84,37 @@ fn join_error(e: impl std::fmt::Display) -> String {
     format!("worker: {e}")
 }
 
+/// Installs bundled `id` from the app's assets when the device has no
+/// complete copy. A missing asset (a development build without
+/// `just quran-bundle`) leaves it to download as any other artifact.
+async fn seed_one(shared: &Shared, id: &'static str) {
+    let Some(file) = catalogue::bundled_file(id) else {
+        return;
+    };
+    let store = shared.store.clone();
+    let present = blocking(move || store.path_for(id).is_some()).await;
+    if !matches!(present, Ok(false)) {
+        return;
+    }
+    let bytes = match files::read_asset(&format!("quran/{file}")).await {
+        Ok(bytes) => bytes,
+        Err(e) => {
+            log::info!("quran seed {id}: no bundled asset ({e})");
+            return;
+        }
+    };
+    let store = shared.store.clone();
+    match blocking(move || store.seed(id, &bytes)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => log::warn!("quran seed {id}: {e}"),
+        Err(e) => log::warn!("quran seed {id}: {}", join_error(e)),
+    }
+}
+
 impl QuranStore {
     /// Makes the store under the current owner: the artifact directory is
     /// `${dataDir}/quran` (development: `EQ_QURAN_DIR` read in place). Reads
-    /// the inventory and seeds the bundled default script on first launch.
+    /// the inventory and installs the bundled Quran set on first launch.
     pub fn new(transport: Rc<dyn Transport>, api: QuranApi) -> Self {
         let root = files::quran_dir()
             .unwrap_or_else(|| std::env::temp_dir().join("easyquran").join("quran"));
@@ -106,7 +142,12 @@ impl QuranStore {
                 transport,
                 api,
                 availability: RefCell::new(ApiAvailability::default()),
-                seed_waiters: RefCell::new(Some(Vec::new())),
+                seed_pending: RefCell::new(
+                    BUNDLED_IDS
+                        .iter()
+                        .map(|id| ((*id).to_owned(), Vec::new()))
+                        .collect(),
+                ),
             })),
         };
         store.seed_bundled();
@@ -167,39 +208,19 @@ impl QuranStore {
         });
     }
 
-    /// Installs the bundled default script (`just quran-bundle`) when the
-    /// device has none, then refreshes the inventory.
+    /// Installs each bundled artifact (`just quran-bundle`) the device does
+    /// not have yet, one at a time in [`BUNDLED_IDS`] order, so the reader
+    /// and search read every script and the English translation offline.
+    /// A copy already there (an earlier launch or a download) is kept.
     fn seed_bundled(&self) {
         let this = *self;
         let shared = self.shared();
         spawn(async move {
-            let id = DEFAULT_READER_SOURCE.id();
-            let artifact = catalogue::arabic_profile(DEFAULT_READER_SOURCE);
-            let store = shared.store.clone();
-            let present = blocking(move || store.path_for(id).is_some()).await;
-            if matches!(present, Ok(false)) {
-                let file = artifact
-                    .r2_path
-                    .rsplit_once('/')
-                    .map(|(_, file)| file)
-                    .unwrap_or(artifact.r2_path);
-                match files::read_asset(&format!("quran/{file}")).await {
-                    Ok(bytes) => {
-                        let store = shared.store.clone();
-                        match blocking(move || store.seed(id, &bytes)).await {
-                            Ok(Ok(_)) => {}
-                            Ok(Err(e)) => log::warn!("quran seed {id}: {e}"),
-                            Err(e) => log::warn!("quran seed {id}: {}", join_error(e)),
-                        }
-                    }
-                    Err(e) => log::info!("quran seed {id}: no bundled asset ({e})"),
-                }
+            for id in BUNDLED_IDS {
+                seed_one(&shared, id).await;
+                shared.seed_done(id);
+                this.refresh();
             }
-            // First reads and downloads of the bundled id wait for its install attempt.
-            for waiter in shared.seed_waiters.take().into_iter().flatten() {
-                let _ = waiter.send(());
-            }
-            this.refresh();
         });
     }
 
@@ -294,8 +315,13 @@ impl QuranStore {
             .map(|_| ())
     }
 
-    /// Deletes a downloaded artifact (never a development file).
+    /// Deletes a downloaded artifact (never a development file, never one
+    /// that ships with the app).
     pub fn delete(&self, id: &str) {
+        if catalogue::is_bundled(id) {
+            log::info!("quran delete {id}: ships with the app, kept");
+            return;
+        }
         let this = *self;
         let shared = self.shared();
         let id = id.to_owned();

@@ -39,19 +39,37 @@ package: quran-bundle
     nsh package --target ios-simulator
     nsh package --target android
 
-# Bundles the default Arabic script (the reader's default source,
-# uthmani-annotated) into assets/quran/ so a first launch reads offline.
-# Copies from the monorepo's provisioned db/quran (read-only, never edited);
-# assets/quran/ is gitignored. The size must match the baked map.
+# Bundles the core Quran set into assets/quran/ so the app reads offline from
+# its first launch: every Arabic script (the reader's five) plus the English
+# translation (Saheeh International), ~8.8 MB. Every other translation is
+# fetched on demand. Copies from the monorepo's provisioned db/quran
+# (read-only, never edited); assets/quran/ is gitignored. Each entry is
+# `<path under db/quran>:<bytes>`, the size from the baked id map
+# (eq-core `catalogue::BUNDLED_IDS`; a test checks this list against it).
 quran-bundle:
     #!/usr/bin/env bash
     set -euo pipefail
     # EQ_QURAN_DIR overrides the source tree (a worktree has no db/).
-    src="${EQ_QURAN_DIR:-../db/quran}/arabic/quran-uthmani-annotated.sqlite"
-    expected=1605632
-    if [ ! -f "$src" ]; then echo "missing $src (provision db/quran from R2 first)" >&2; exit 1; fi
-    size=$(wc -c < "$src" | tr -d ' ')
-    if [ "$size" != "$expected" ]; then echo "$src is $size bytes, expected $expected" >&2; exit 1; fi
+    root="${EQ_QURAN_DIR:-../db/quran}"
+    files=(
+        arabic/quran-uthmani-annotated.sqlite:1605632
+        arabic/quran-uthmani.sqlite:1593344
+        arabic/quran-simple-clean.sqlite:929792
+        translations/sqlite/en.sahih.sqlite:1048576
+        arabic/quran-indopak.sqlite:1634304
+        arabic/quran-tajweed.sqlite:2015232
+    )
     mkdir -p assets/quran
-    cp "$src" assets/quran/quran-uthmani-annotated.sqlite
-    echo "bundled assets/quran/quran-uthmani-annotated.sqlite ($size bytes)"
+    total=0
+    for entry in "${files[@]}"; do
+        rel="${entry%%:*}"
+        expected="${entry##*:}"
+        src="$root/$rel"
+        if [ ! -f "$src" ]; then echo "missing $src (provision db/quran from R2 first)" >&2; exit 1; fi
+        size=$(wc -c < "$src" | tr -d ' ')
+        if [ "$size" != "$expected" ]; then echo "$src is $size bytes, expected $expected" >&2; exit 1; fi
+        cp "$src" "assets/quran/$(basename "$rel")"
+        total=$((total + size))
+        echo "bundled assets/quran/$(basename "$rel") ($size bytes)"
+    done
+    echo "bundled ${#files[@]} files, $total bytes"

@@ -3,7 +3,7 @@
 //! (web `UsageBar.svelte`), a database row and the stored-translation row
 //! with its inline remove confirmation (web `StorageArtifactRow.svelte`).
 
-use eq_core::i18n::keys;
+use eq_core::{i18n::keys, quran::catalogue};
 use nsh_base::theme;
 use nsh_core::{element::AnyElement, prelude::*};
 
@@ -264,7 +264,9 @@ fn state_badge(state: RowState) -> impl IntoElement {
     let tone = match state {
         RowState::Downloading(_) => BadgeTone::Primary,
         RowState::Failed => BadgeTone::Danger,
-        RowState::Queued | RowState::Ready | RowState::Missing => BadgeTone::Neutral,
+        RowState::Queued | RowState::Ready | RowState::Included | RowState::Missing => {
+            BadgeTone::Neutral
+        }
     };
     badge(t(state.key()), tone)
 }
@@ -337,7 +339,7 @@ pub fn database_row(id: String) -> AnyElement {
                     .items_center()
                     .gap_3()
                     .child(
-                        caption(t(keys::DOWNLOADS_QURAN_ERROR))
+                        caption(t(keys::NATIVE_DOWNLOADS_FAILED))
                             .flex_1()
                             .text_color(tokens::danger),
                     )
@@ -359,10 +361,34 @@ pub fn database_row(id: String) -> AnyElement {
     .into_element()
 }
 
+/// Asks the system to confirm removing `id` (phones: an alert, not a
+/// drawn strip); runs `remove` on yes.
+fn confirm_remove(id: String, remove: impl Fn() + 'static) {
+    spawn(async move {
+        let title = eq_core::i18n::tr_args(
+            crate::stores::locale::locale(),
+            keys::SETTINGS_STORAGE_REMOVE_CONFIRM_TITLE,
+            &[("name", super::model::artifact_name(&id).into())],
+        );
+        let answer = nsh_base::alert_dialog()
+            .title(title)
+            .cancel("cancel", tr(keys::SETTINGS_STORAGE_REMOVE_CANCEL))
+            .destructive("confirm", tr(keys::SETTINGS_STORAGE_REMOVE_CONFIRM_ACTION))
+            .show()
+            .await;
+        if matches!(answer, Ok(result) if result.action.as_deref() == Some("confirm")) {
+            remove();
+        }
+    });
+}
+
 /// A stored translation: name, language, where it lives, size, and Remove
-/// with an inline confirmation. `on_removed` gets the removed name.
+/// with a confirmation (inline on desktop, the system alert on phones).
+/// One that ships with the app shows "Included" and no Remove.
+/// `on_removed` gets the removed name.
 pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static) -> AnyElement {
     let quran = quran_store();
+    let bundled = catalogue::is_bundled(&id);
     let confirming = signal(false);
     let name = {
         let id = id.clone();
@@ -383,47 +409,61 @@ pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static)
             on_removed(name);
         }
     };
-    let actions = dynamic(move || {
-        if confirming.get() {
-            let remove = remove.clone();
-            let title_id = title_id.clone();
-            let title = t_args(keys::SETTINGS_STORAGE_REMOVE_CONFIRM_TITLE, move || {
-                vec![("name", artifact_name(&title_id).into())]
-            });
-            return view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .justify_end()
-                .gap_2()
-                .child(caption(title))
-                .child(button_with(
-                    t(keys::SETTINGS_STORAGE_REMOVE_CONFIRM_ACTION),
-                    ButtonVariant::Danger,
-                    ButtonSize::Small,
-                    false,
-                    None,
-                    remove,
-                ))
-                .child(button_with(
-                    t(keys::SETTINGS_STORAGE_REMOVE_CANCEL),
-                    ButtonVariant::Outline,
-                    ButtonSize::Small,
-                    false,
-                    None,
-                    move || confirming.set(false),
-                ))
-                .into_element();
+    let ask = {
+        let id = id.clone();
+        let remove = remove.clone();
+        move || {
+            if is_desktop() {
+                confirming.set(true);
+                return;
+            }
+            confirm_remove(id.clone(), remove.clone());
         }
-        button_with(
-            t(keys::SETTINGS_STORAGE_REMOVE),
-            ButtonVariant::Outline,
-            ButtonSize::Small,
-            false,
-            None,
-            move || confirming.set(true),
-        )
-        .into_element()
+    };
+    // A bundled translation has nothing to remove: no action slot at all.
+    let actions = (!bundled).then(|| {
+        dynamic(move || {
+            if confirming.get() {
+                let remove = remove.clone();
+                let title_id = title_id.clone();
+                let title = t_args(keys::SETTINGS_STORAGE_REMOVE_CONFIRM_TITLE, move || {
+                    vec![("name", artifact_name(&title_id).into())]
+                });
+                return view()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_center()
+                    .justify_end()
+                    .gap_2()
+                    .child(caption(title))
+                    .child(button_with(
+                        t(keys::SETTINGS_STORAGE_REMOVE_CONFIRM_ACTION),
+                        ButtonVariant::Danger,
+                        ButtonSize::Small,
+                        false,
+                        None,
+                        remove,
+                    ))
+                    .child(button_with(
+                        t(keys::SETTINGS_STORAGE_REMOVE_CANCEL),
+                        ButtonVariant::Outline,
+                        ButtonSize::Small,
+                        false,
+                        None,
+                        move || confirming.set(false),
+                    ))
+                    .into_element();
+            }
+            button_with(
+                t(keys::SETTINGS_STORAGE_REMOVE),
+                ButtonVariant::Outline,
+                ButtonSize::Small,
+                false,
+                None,
+                ask.clone(),
+            )
+            .into_element()
+        })
     });
     row_frame()
         .flex_row()
@@ -446,13 +486,14 @@ pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static)
                         .children(
                             language.map(|l| badge(SharedString::from(l), BadgeTone::Neutral)),
                         )
-                        .child(badge(
-                            t(keys::SETTINGS_STORAGE_STORE_OPFS),
-                            BadgeTone::Neutral,
-                        )),
+                        // Every row here is on the device; only the one that
+                        // ships with the app says so (no "On disk" on each).
+                        .children(bundled.then(|| {
+                            badge(t(keys::NATIVE_DOWNLOADS_INCLUDED), BadgeTone::Neutral)
+                        })),
                 )
                 .child(caption(size).tabular_nums()),
         )
-        .child(actions)
+        .children(actions)
         .into_element()
 }

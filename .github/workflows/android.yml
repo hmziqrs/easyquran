@@ -14,9 +14,10 @@
 #   ANDROID_KEY_ALIAS          the key's alias
 #
 # db/ is gitignored: deploy/fetch-quran-db.sh pulls the Arabic set from the public R2
-# base, and `just quran-bundle`'s copy puts the default script into native/assets/quran
-# so a first launch reads offline. The corpus is immutable, so the cache key tracks the
-# baked map that names the files, never their bytes.
+# base, the English translation the app ships (en.sahih) is fetched beside it, and
+# `just quran-bundle` copies the core set (every Arabic script + en.sahih, sizes checked
+# against the baked map) into native/assets/quran so a first launch reads offline. The
+# corpus is immutable, so the cache key tracks the files that name the set, never bytes.
 name: android
 
 on:
@@ -82,20 +83,26 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: db/quran
-          key: quran-db-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts') }}
+          key: quran-db-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts', 'native/justfile') }}
 
       - name: Provision Quran databases
-        run: deploy/fetch-quran-db.sh
-
-      - name: Bundle the offline Arabic script
-        working-directory: native
         run: |
-          src=../db/quran/arabic/quran-uthmani-annotated.sqlite
-          expected=1605632
-          size=$(wc -c < "$src" | tr -d ' ')
-          if [ "$size" != "$expected" ]; then echo "::error::$src is $size bytes, expected $expected"; exit 1; fi
-          mkdir -p assets/quran
-          cp "$src" assets/quran/
+          deploy/fetch-quran-db.sh
+          # The bundled English translation (not in the script's Arabic mode).
+          out=db/quran/translations/sqlite/en.sahih.sqlite
+          if [ ! -s "$out" ]; then
+            mkdir -p "$(dirname "$out")"
+            curl -fsSL --retry 3 --retry-connrefused -o "$out.part" \
+              https://r2.easyquran.fyi/tanzil/translations/sqlite/en.sahih.sqlite
+            mv "$out.part" "$out"
+          fi
+
+      - name: Install just
+        run: brew install just
+
+      - name: Bundle the offline Quran set
+        working-directory: native
+        run: just quran-bundle
 
       - name: Package
         working-directory: native
