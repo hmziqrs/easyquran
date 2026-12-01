@@ -15,13 +15,51 @@
 //! The session header is added by `eq_core::api`; nothing here logs a
 //! request or response.
 
+use std::{future::Future, pin::Pin, task::Poll, time::Duration};
+
 use eq_core::net::{NetError, NetFuture, Request, Response, Transport};
-use nsh_core::element::{HttpRequest, fetch};
+use nsh_core::element::{HttpRequest, fetch, timer};
 
 /// Headers a native request must never carry (devices.md D6).
 fn forbidden(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name == "cookie" || name == "origin" || name.starts_with("sec-fetch-")
+}
+
+/// How long an API call may take before it counts as offline: a stalled
+/// network fails into the offline states instead of spinning forever.
+const API_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// A ranged download chunk (Quran artifacts, 512 KiB) gets longer on a
+/// slow line; a timed-out chunk resumes where it stopped.
+const CHUNK_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The time limit for `request`: the engine's `fetch` has none of its own.
+fn time_limit(request: &HttpRequest) -> Duration {
+    let ranged = request
+        .headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("range"));
+    if ranged { CHUNK_TIMEOUT } else { API_TIMEOUT }
+}
+
+/// `call`'s output, or [`NetError::Offline`] once `limit` passes first
+/// (dropping the call).
+async fn within<F: Future + Unpin>(limit: Duration, mut call: F) -> Result<F::Output, NetError> {
+    let mut deadline = Box::pin(timer(limit));
+    std::future::poll_fn(move |cx| {
+        if let Poll::Ready(out) = Pin::new(&mut call).poll(cx) {
+            return Poll::Ready(Ok(out));
+        }
+        if deadline.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(Err(NetError::Offline(format!(
+                "timed out after {}s",
+                limit.as_secs()
+            ))));
+        }
+        Poll::Pending
+    })
+    .await
 }
 
 /// [`Transport`] over the engine's `fetch`.
@@ -39,8 +77,9 @@ impl Transport for NshTransport {
         if !request.body.is_empty() {
             http = http.body(request.body);
         }
+        let limit = time_limit(&http);
         Box::pin(async move {
-            let response = fetch(http).await.map_err(|reason| {
+            let response = within(limit, fetch(http)).await?.map_err(|reason| {
                 // `Fetch` merges a capability refusal into its message.
                 if reason.contains("capabilit") || reason.contains("not granted") {
                     return NetError::Refused(reason);
