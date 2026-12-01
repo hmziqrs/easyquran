@@ -8,9 +8,9 @@
 //! [`verse_row`] takes `extra_lanes` (more elements under the lanes) and
 //! `actions` (the row's tool strip).
 
-use eq_core::i18n::keys;
+use eq_core::i18n::{self, keys};
 use eq_core::quran::{
-    meta::{Place, meta},
+    meta::{DivisionPosition, Place, SajdaKind, meta},
     types::QuranScript as Script,
     view::{
         VerseView,
@@ -21,11 +21,18 @@ use nsh_core::LineHeight;
 use nsh_core::element::{AnyElement, Text, View, WritingDirection};
 use nsh_core::prelude::*;
 
-use super::model::{LaneText, Opener};
+use super::model::{LaneText, Opener, position_of};
 use crate::{
-    stores::{locale::t_args, reader::ReaderStore},
+    stores::{
+        locale::{locale, t, t_args, tr},
+        reader::ReaderStore,
+    },
     ui::{
-        arabic::{ArabicSegment, ArabicStyle, QuranScript, ayah_ornament, ayah_text},
+        arabic::{
+            ArabicSegment, ArabicStyle, HAFS_FAMILY, QuranScript, arabic_digits, ayah_ornament,
+            ayah_text,
+        },
+        popups::span_card_of,
         tokens::{self, TajweedClass},
     },
 };
@@ -73,11 +80,12 @@ pub fn arabic_of(verse: &VerseView, prefs: ReaderStore) -> Text {
     let script = ui_script(verse.script);
     let style = move || prefs.style_for(script);
     let Some(ending) = verse.indopak() else {
-        return ayah_text(
-            runs_of(&verse.body, verse.script),
-            Some(u32::from(verse.ayah)),
+        return ayah_text(runs_of(&verse.body, verse.script), None, style).child(ornament(
+            verse.surah,
+            verse.ayah,
+            script,
             style,
-        );
+        ));
     };
     let mut paragraph = ayah_text(
         vec![
@@ -106,11 +114,126 @@ pub fn arabic_of(verse: &VerseView, prefs: ReaderStore) -> Text {
     } else if !tail.is_empty() {
         paragraph = paragraph.child(text(tail));
     }
-    paragraph.child(ayah_ornament(
-        u32::from(verse.ayah),
+    paragraph.child(ornament(
+        verse.surah,
+        verse.ayah,
         QuranScript::IndoPak,
         style,
     ))
+}
+
+/// The ayah-end ornament with its card (`AyahOrnament`): the glyph as
+/// [`ayah_ornament`] draws it; the card is built only when it opens.
+fn ornament(
+    surah: u16,
+    ayah: u16,
+    script: QuranScript,
+    style: impl Fn() -> ArabicStyle + Copy + 'static,
+) -> Text {
+    span_card_of(ayah_ornament(u32::from(ayah), script, style), move || {
+        ornament_card(surah, ayah)
+    })
+}
+
+/// The card's content: "Al-Baqarah 2:255 The Cow", "البقرة · ٢:٢٥٥",
+/// "Medinan · Page 42 · Juz 3 · Hizb 5", and the sajda's kind when the
+/// verse has one.
+fn ornament_card(surah: u16, ayah: u16) -> AnyElement {
+    let key = format!("{surah}:{ayah}");
+    let Some(entry) = meta().surah(surah) else {
+        return text(key)
+            .text_size(px(12.5))
+            .text_color(tokens::muted_text)
+            .into_element();
+    };
+    let place = place_label(entry.place);
+    let position = position_of(surah, ayah);
+    let sajda = meta().sajda_at(surah, ayah).map(|s| sajda_label(s.kind));
+    view()
+        .items_start()
+        .gap(px(6.0))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_baseline()
+                .gap_x(px(8.0))
+                .child(
+                    text(entry.name.clone())
+                        .text_size(px(13.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || nsh_base::theme().foreground),
+                )
+                .child(
+                    text(key)
+                        .text_size(px(12.5))
+                        .tabular_nums()
+                        .text_color(tokens::muted_text),
+                )
+                .child(
+                    text(entry.meaning.clone())
+                        .text_xs()
+                        .text_color(tokens::muted_text),
+                ),
+        )
+        .child(
+            text(format!(
+                "{} · {}:{}",
+                entry.arabic,
+                arabic_digits(u32::from(surah)),
+                arabic_digits(u32::from(ayah))
+            ))
+            .font_family(HAFS_FAMILY)
+            .writing_direction(WritingDirection::Rtl)
+            .text_size(px(15.0))
+            .text_color(move || nsh_base::theme().foreground),
+        )
+        .child(
+            text(move || {
+                let mut out = tr(place).to_owned();
+                if let Some(p) = position {
+                    out.push_str(" · ");
+                    out.push_str(&position_label(p));
+                }
+                SharedString::from(out)
+            })
+            .text_size(px(11.5))
+            .text_color(tokens::muted_text),
+        )
+        .child(sajda.map(|label| {
+            view()
+                .mt(px(2.0))
+                .px_2()
+                .py_1()
+                .rounded(tokens::radius_sm)
+                .bg(tokens::primary_soft)
+                .child(
+                    text(t(label))
+                        .text_size(px(11.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || nsh_base::theme().foreground),
+                )
+        }))
+        .into_element()
+}
+
+/// "Page 42 · Juz 3 · Hizb 5" in the current locale (`positionLabel`).
+fn position_label(p: DivisionPosition) -> String {
+    let l = locale();
+    let part = |key, name, n: u16| i18n::tr_args(l, key, &[(name, i64::from(n).into())]);
+    format!(
+        "{} · {} · {}",
+        part(keys::READER_POSITION_PAGE, "page", p.global_page),
+        part(keys::READER_POSITION_JUZ, "juz", u16::from(p.juz)),
+        part(keys::READER_POSITION_HIZB, "hizb", u16::from(p.hizb)),
+    )
+}
+
+fn sajda_label(kind: SajdaKind) -> eq_core::i18n::Key {
+    match kind {
+        SajdaKind::Obligatory => keys::SEARCH_NAV_SAJDA_OBLIGATORY,
+        SajdaKind::Recommended => keys::SEARCH_NAV_SAJDA_RECOMMENDED,
+    }
 }
 
 /// A translation lane (`StackedLanes`): verbatim text in the reader's

@@ -6,7 +6,7 @@ use nsh_base::{
     OpenChangeReason, PopoverEvent, button as base_button, context_menu, hover_card, menu,
     menu_item, menu_separator, popover, submenu, theme, tooltip,
 };
-use nsh_core::element::StyleRefinement;
+use nsh_core::element::{StyleRefinement, Text, View};
 use nsh_core::prelude::*;
 
 /// The app's popup surface, shared by its menus, popovers and hover
@@ -330,4 +330,56 @@ pub fn was_cancelled(reason: &OpenChangeReason) -> bool {
         reason,
         OpenChangeReason::Cancel | OpenChangeReason::PressOutside | OpenChangeReason::BackdropPress
     )
+}
+
+/// A card about a span of a text (an ayah's ornament), which has no frame
+/// of its own: on the desktops it shows where the pointer rested on the
+/// span (after the hint delay) and goes when the pointer leaves or
+/// presses it; on touch screens a press on the span shows it there and a
+/// press anywhere else (or back) hides it. `content` runs only while the
+/// card shows, so a text with thousands of such spans builds no card until
+/// one is asked for. The span's characters, and so the text's shaping,
+/// are unchanged: the card is an overlay child of the span, outside its
+/// text.
+pub fn span_card_of(span: Text, content: impl Fn() -> AnyElement + 'static) -> Text {
+    let open = signal(false);
+    let card = overlay()
+        .hint(nsh_core::overlay::HINT_DELAY)
+        .placement(Placement::Top)
+        .offset(px(10.0))
+        .margin(px(8.0))
+        .pointer_events(PointerEvents::None)
+        .child(when(open, move || span_card_frame(content())));
+    if is_desktop() {
+        let card = card
+            .on_hint_show(move |_: &HintReason| open.set(true))
+            .on_hint_hide(move |_: &HintReason| open.set(false));
+        return span.child(card);
+    }
+    let at = signal(Point::<Points>::default());
+    let card = card
+        .hint_open(move || Some(open.get()))
+        .anchor_point(move || at.get())
+        .on_press_outside(move |_: &Point<Points>| open.set(false))
+        .on_cancel(move || open.set(false));
+    span.on_press(move |e: &PressEvent| {
+        at.set(e.page_position);
+        open.set(true);
+    })
+    .child(card)
+}
+
+/// The card's frame: the popup surface's tokens, a reading card's
+/// padding (the web's `rounded-lg border bg-surface px-4 py-3 shadow-lg`).
+fn span_card_frame(content: AnyElement) -> View {
+    view()
+        .max_w(px(340.0))
+        .px_4()
+        .py_3()
+        .rounded(crate::ui::tokens::radius_md)
+        .border_1()
+        .border_color(move || theme().border)
+        .bg(crate::ui::tokens::surface)
+        .shadow_lg()
+        .child(content)
 }
