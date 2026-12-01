@@ -4,7 +4,7 @@
 //! land at their end without moving when the system asks for less motion;
 //! style transitions here stay short color and scale changes.
 
-use nsh_core::animation::MotionPreset;
+use nsh_core::animation::{Easing, KeyframeTiming, MotionChannel, MotionSpec};
 use nsh_core::element::Motion;
 use nsh_core::prelude::*;
 
@@ -24,10 +24,8 @@ pub const PRESS_SCALE_ICON: f32 = 0.92;
 /// press shrink of any pressable surface. Put it on the element whose
 /// `.hover`/`.active` styles change.
 pub fn eased<S: Styled>(el: S) -> S {
-    el.transition_colors()
-        .transition_transform()
-        .duration(FAST)
-        .ease_out()
+    // One `transition()`: each `transition_*` call replaces the last.
+    el.transition().duration(FAST).ease_out()
 }
 
 /// The press shrink of a control, as an `.active` refinement:
@@ -48,18 +46,28 @@ pub fn handle() -> Motion {
     motion()
 }
 
-/// Plays the "done" beat on `m`: a short pop.
+fn timed(ms: f32) -> MotionSpec {
+    MotionSpec::new(KeyframeTiming::new(ms).easing(Easing::EaseOut))
+}
+
+/// Plays the "done" beat on `m`: the view swells a little and settles,
+/// staying visible throughout.
 pub fn acknowledge(m: &Motion) {
-    let _ = m.play(MotionPreset::PopIn);
+    let _ = m.play(timed(SLOW).values(MotionChannel::Scale, [1.0, 1.18, 1.0]));
 }
 
-/// Plays the "undone / removed" beat on `m`: a small head shake would
-/// read as an error, so a soft pulse.
+/// Plays the "undone / removed" beat on `m`: a small dip and back (a
+/// shake would read as an error).
 pub fn release(m: &Motion) {
-    let _ = m.play(MotionPreset::Pulse);
+    let _ = m.play(timed(BASE).values(MotionChannel::Scale, [1.0, 0.88, 1.0]));
 }
 
-/// A view entering: a short fade up, for toasts, banners and panels.
+/// A view entering: a short fade up by a few points, for toasts, banners
+/// and panels.
 pub fn entering() -> Motion {
-    motion().entering(MotionPreset::FadeInUp)
+    motion().entering(
+        timed(SLOW)
+            .values(MotionChannel::Opacity, [0.0, 1.0])
+            .values(MotionChannel::TranslateY, [8.0, 0.0]),
+    )
 }
