@@ -88,9 +88,18 @@ pub fn install() {
 /// The shell: the layout of the window's width, with the palette, the
 /// exit ask and the toast host over it all.
 pub fn shell() -> impl IntoElement {
+    // A Mac desktop window is glass (chrome::install): nothing paints the
+    // root, so the sidebar shows the window's material.
+    let glass = move || desktop() && crate::ui::native_kit::on_macos();
     view()
         .flex_1()
-        .bg(move || theme().background)
+        .bg(move || {
+            if glass() {
+                nsh_core::element::AdaptiveColor::TRANSPARENT
+            } else {
+                theme().background
+            }
+        })
         .child(when(desktop, desktop_shell).otherwise(phone_shell))
         .child(palette::palette_dialog())
         .child(command_bar::bridge())
@@ -223,8 +232,10 @@ fn sidebar() -> impl IntoElement {
     // macOS: the system's translucent source list running edge to edge
     // under the window controls, no frame of its own (the material itself
     // sets it apart from the page); elsewhere the sidebar fill.
-    let material = crate::ui::native_kit::native_material("sidebar");
-    let native = material.is_some();
+    // macOS: the window's own glass shows through (no material of the
+    // sidebar's own on top of it).
+    let native = crate::ui::native_kit::on_macos();
+    let material: Option<AnyElement> = None;
     let pane = view()
         .flex_1()
         .flex_col()

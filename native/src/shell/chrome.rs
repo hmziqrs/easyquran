@@ -60,6 +60,17 @@ pub fn install() {
         let window = window.clone();
         cleanup(move || set_title_bar(&window, TitleBarStyle::Default, None));
     });
+    // macOS: the window itself is see-through glass (the system's sidebar
+    // material behind all of it); the sidebar paints nothing over it and
+    // only the content column paints the page's background.
+    if crate::ui::native_kit::on_macos() {
+        let window = current_window();
+        effect(move || {
+            set_glass(&window, true);
+            let window = window.clone();
+            cleanup(move || set_glass(&window, false));
+        });
+    }
     effect(move || {
         // Read so the menu (its appearance item's check mark) follows; the
         // labels' `tr` reads the locale, so a switch rebuilds it too.
@@ -180,3 +191,13 @@ const HELP: [Route; 5] = [
     Route::Privacy,
     Route::Terms,
 ];
+
+/// Makes `window` transparent over the system's sidebar material, or
+/// opaque again.
+fn set_glass(window: &nsh_core::element::desktop::WindowRef, on: bool) {
+    use nsh_core::desktop::{Backdrop, WindowAttributes};
+    let mut attributes = WindowAttributes::default();
+    attributes.transparent = Some(on);
+    attributes.backdrop = Some(if on { Backdrop::Sidebar } else { Backdrop::None });
+    window.set(attributes);
+}
