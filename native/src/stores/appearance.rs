@@ -103,6 +103,10 @@ pub struct Prefs {
     /// Reopen the last reading position at launch (persisted here as on
     /// the web; the reading area owns what it does).
     pub instant_resume: bool,
+    /// macOS dark mode on the system's gray window ground instead of the
+    /// palette's black (native only: `darkGround: "system"`; black is the
+    /// default, as on the web).
+    pub system_gray_dark: bool,
 }
 
 impl Default for Prefs {
@@ -113,6 +117,7 @@ impl Default for Prefs {
             custom: Seeds::default(),
             legacy_accent: "emerald".to_owned(),
             instant_resume: false,
+            system_gray_dark: false,
         }
     }
 }
@@ -163,6 +168,7 @@ impl Prefs {
             },
             legacy_accent,
             instant_resume: stored["instantResume"] == serde_json::Value::Bool(true),
+            system_gray_dark: text("darkGround") == Some("system"),
         }
     }
 
@@ -183,6 +189,7 @@ impl Prefs {
             "mode": self.mode.id(),
             "custom": custom,
             "instantResume": self.instant_resume,
+            "darkGround": if self.system_gray_dark { "system" } else { "black" },
         })
         .to_string()
     }
@@ -229,10 +236,14 @@ impl AppearanceStore {
             store.prefs.set(Prefs::from_json(&saved));
         }
         // Palette and seeds change the tokens; the mode alone does not.
-        let look = computed(move || store.prefs.with(|p| (p.palette, p.custom.clone())));
+        let look = computed(move || {
+            store
+                .prefs
+                .with(|p| (p.palette, p.custom.clone(), p.system_gray_dark))
+        });
         effect(move || {
-            let (palette, seeds) = look.get();
-            match tokens::tokens_for(palette, &seeds) {
+            let (palette, seeds, system_gray_dark) = look.get();
+            match tokens::tokens_for(palette, &seeds, system_gray_dark) {
                 Ok(tokens) => set_tokens(tokens),
                 Err(error) => log::warn!("appearance: theme not applied: {error}"),
             }
@@ -271,6 +282,16 @@ impl AppearanceStore {
     /// system). Tracked.
     pub fn is_dark(&self) -> bool {
         dark()
+    }
+
+    /// Whether macOS dark mode sits on the system gray (else black). Tracked.
+    pub fn system_gray_dark(&self) -> bool {
+        self.prefs.with(|p| p.system_gray_dark)
+    }
+
+    /// Picks the dark ground: the system's gray or the palette's black.
+    pub fn set_system_gray_dark(&self, on: bool) {
+        self.write(|p| p.system_gray_dark = on);
     }
 
     /// The instant-resume preference. Tracked.

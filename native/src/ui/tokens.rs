@@ -138,7 +138,7 @@ impl Seeds {
 /// mode). Names the derived tokens write are the web's custom properties
 /// without `--`; the legacy ramp (`--bg`, `--line`, ...) has no reader
 /// here and is left out.
-pub fn theme_json(palette: Palette, seeds: &Seeds) -> String {
+pub fn theme_json(palette: Palette, seeds: &Seeds, system_gray_dark: bool) -> String {
     let mut base: serde_json::Value = serde_json::from_str(BASE_THEME).unwrap_or_default();
     let overrides: serde_json::Value = serde_json::from_str(palette.file()).unwrap_or_default();
     let ground: serde_json::Value = if crate::ui::native_kit::on_macos() {
@@ -151,7 +151,13 @@ pub fn theme_json(palette: Palette, seeds: &Seeds) -> String {
         let Some(vars) = base["cssVars"][mode].as_object_mut() else {
             continue;
         };
+        // The Mac's dark ground only when chosen: black reads better for
+        // many, and it is the palette's (and the web's) default.
+        let ground_mode = mode == "light" || system_gray_dark;
         for layer in [&overrides, &ground] {
+            if std::ptr::eq(layer, &ground) && !ground_mode {
+                continue;
+            }
             if let Some(layer_vars) = layer[mode].as_object() {
                 for (name, value) in layer_vars {
                     vars.insert(name.clone(), value.clone());
@@ -167,8 +173,12 @@ pub fn theme_json(palette: Palette, seeds: &Seeds) -> String {
 
 /// The design tokens of `palette` with `seeds`: what
 /// `nsh_core::element::set_tokens` takes.
-pub fn tokens_for(palette: Palette, seeds: &Seeds) -> Result<nsh_core::element::Tokens, String> {
-    nsh_base::tokens_of(Some(&theme_json(palette, seeds)))
+pub fn tokens_for(
+    palette: Palette,
+    seeds: &Seeds,
+    system_gray_dark: bool,
+) -> Result<nsh_core::element::Tokens, String> {
+    nsh_base::tokens_of(Some(&theme_json(palette, seeds, system_gray_dark)))
 }
 
 /// `color` as the current appearance shows it: for a value that must be

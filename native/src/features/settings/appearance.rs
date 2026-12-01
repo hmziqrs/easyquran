@@ -172,6 +172,30 @@ fn mode_row(store: AppearanceStore) -> AnyElement {
     row(keys::SETTINGS_SECTION_APPEARANCE, pills)
 }
 
+/// macOS: dark mode on black (the default, the palette's) or on the
+/// system's gray window ground.
+fn ground_row(store: AppearanceStore) -> AnyElement {
+    // i18n: settings_dark_ground* (shared catalogue, swapped in with the i18n pass)
+    let control = crate::ui::native::segmented(
+        vec![
+            (SharedString::from("Black"), "Black"),
+            (SharedString::from("System gray"), "System gray"),
+        ],
+        "Dark background",
+        move || usize::from(store.system_gray_dark()),
+        move |at| store.set_system_gray_dark(at == 1),
+    );
+    row_frame()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .justify_between()
+        .gap_4()
+        .child(row_label("Dark background"))
+        .child(control)
+        .into_element()
+}
+
 fn palette_row(store: AppearanceStore) -> AnyElement {
     let options = Palette::ALL.into_iter().map(move |p| {
         let (label, note) = palette_keys(p);
@@ -374,12 +398,18 @@ pub fn section() -> AnyElement {
             .w_full()
             .flex_col()
             .gap_4()
-            .child(list_card(vec![
-                language_row(),
-                mode_row(store),
-                palette_row(store),
-                custom_row(store),
-            ]))
+            .child(list_card(
+                [
+                    Some(language_row()),
+                    Some(mode_row(store)),
+                    mac().then(|| ground_row(store)),
+                    Some(palette_row(store)),
+                    Some(custom_row(store)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+            ))
             .child(actions),
     )
 }
