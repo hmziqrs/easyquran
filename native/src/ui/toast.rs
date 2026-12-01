@@ -67,14 +67,17 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
             shown,
             |(id, _, _)| *id,
             move |item, _| {
+                let reduce = reduce_motion();
                 toast()
                     .transition_status(move || item.get().2)
                     .accessibility_label(move || Some(item.get().1.clone()))
                     .on_dismiss_request(move || {
                         manager.with(|m| m.dismiss(&item.get().0, now()));
                     })
-                    .flex_col()
-                    .rounded_xl()
+                    .flex_row()
+                    .items_center()
+                    .min_h(px(crate::ui::button::TOUCH_TARGET))
+                    .rounded(crate::ui::tokens::radius_xl)
                     .px_4()
                     .py_3()
                     .bg(move || theme().card)
@@ -82,24 +85,32 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
                     .border_color(move || theme().border)
                     .shadow_lg()
                     .transition_all()
-                    .duration(200.0)
+                    // A surface entering: the vocabulary's slow beat.
+                    .duration(crate::ui::motion::SLOW)
                     // While swiped, no transition: the toast tracks the
                     // pointer, not an eased value behind it.
                     .swiping_class("transition-none")
-                    .starting_class("opacity-0 translate-y-4")
-                    .ending_class("opacity-0 scale-95")
+                    // Reduced motion: a fade only, no rise or shrink.
+                    .starting_class(if reduce {
+                        "opacity-0"
+                    } else {
+                        "opacity-0 translate-y-4"
+                    })
+                    .ending_class(if reduce {
+                        "opacity-0"
+                    } else {
+                        "opacity-0 scale-95"
+                    })
+                    // The message alone (up to three lines): a second line
+                    // spelling out the swipe was noise on every toast (and
+                    // wrong under a pointer).
                     .child(
                         text(move || item.get().1.clone())
-                            .text_sm()
+                            .flex_1()
+                            .text_size(px(crate::ui::text::body_size()))
                             .font_weight(FontWeight::MEDIUM)
+                            .number_of_lines(3)
                             .text_color(move || theme().card_foreground),
-                    )
-                    .child(
-                        text(crate::stores::locale::t(
-                            eq_core::i18n::keys::NATIVE_TOAST_SWIPE_DISMISS,
-                        ))
-                        .text_xs()
-                        .text_color(move || theme().muted_foreground),
                     )
             },
         ));
@@ -114,7 +125,7 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
         .right_0()
         .bottom(move || px(crate::features::audio::overlay_floor()))
         .items_center()
-        .px_3()
+        .px_4()
         .pb_safe_area_plus(px(12.0))
         .pointer_events(nsh_core::PointerEvents::BoxNone)
         .child(view().w_full().max_w(px(340.0)).child(stack.w_full()))

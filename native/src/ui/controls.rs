@@ -10,6 +10,12 @@ use nsh_core::prelude::*;
 
 use crate::ui::motion;
 
+/// A labelled selection row's height: the 44-point touch target on touch
+/// screens (the row is the target), 24 on the desktops.
+fn row_height() -> f32 {
+    if is_desktop() { 24.0 } else { 44.0 }
+}
+
 /// A checkbox's box: an 18-point square whose edge strengthens under the
 /// pointer and which fills with the primary, eased, when checked.
 fn box_indicator(s: StyleRefinement) -> StyleRefinement {
@@ -202,6 +208,7 @@ pub fn switch_row_with(
         .on_change(move |next: &bool| on_change(*next))
         .flex_row()
         .items_center()
+        .min_h(px(row_height()))
         .gap_3()
         .rounded_sm()
         .focus_visible(crate::ui::button::focus_ring)
@@ -237,7 +244,7 @@ pub fn switch_row_with(
         })
         .child(
             text(label.into_reactive())
-                .text_sm()
+                .text_size(px(crate::ui::text::body_size()))
                 .text_color(move || theme().foreground),
         )
 }
@@ -252,6 +259,7 @@ pub fn checkbox_row(label: impl Into<SharedString>, checked: Signal<bool>) -> im
         .on_change(move |next: &bool| checked.set(*next))
         .flex_row()
         .items_center()
+        .min_h(px(row_height()))
         .gap_2()
         .rounded_sm()
         .focus_visible(crate::ui::button::focus_ring)
@@ -269,7 +277,7 @@ pub fn checkbox_row(label: impl Into<SharedString>, checked: Signal<bool>) -> im
         ))
         .child(
             text(label.into_reactive())
-                .text_sm()
+                .text_size(px(crate::ui::text::body_size()))
                 .text_color(move || theme().foreground),
         )
 }
@@ -283,6 +291,7 @@ pub fn checkbox_mark(label: impl Into<SharedString>, checked: Signal<bool>) -> i
         .accessibility_label(label)
         .on_change(move |next: &bool| checked.set(*next))
         .p_1()
+        .hit_slop(crate::ui::button::touch_slop(26.0, true))
         .rounded_sm()
         .focus_visible(crate::ui::button::focus_ring)
         .disabled_style(|s| s.opacity(0.5))
@@ -324,12 +333,20 @@ pub fn checkbox_bound(
             checked,
         ));
     if !labelled {
-        return base.p_1().into_element();
+        return base
+            .p_1()
+            .hit_slop(crate::ui::button::touch_slop(26.0, true))
+            .into_element();
     }
     base.flex_row()
         .items_center()
+        .min_h(px(row_height()))
         .gap_2()
-        .child(text(label).text_sm().text_color(move || theme().foreground))
+        .child(
+            text(label)
+                .text_size(px(crate::ui::text::body_size()))
+                .text_color(move || theme().foreground),
+        )
         .into_element()
 }
 
@@ -347,6 +364,7 @@ pub fn checkbox_tri_state(
         .on_change(move |all: &bool| selected.set(if *all { total } else { 0 }))
         .flex_row()
         .items_center()
+        .min_h(px(row_height()))
         .gap_2()
         .rounded_sm()
         .focus_visible(crate::ui::button::focus_ring)
@@ -374,7 +392,7 @@ pub fn checkbox_tri_state(
         ))
         .child(
             text(label.into_reactive())
-                .text_sm()
+                .text_size(px(crate::ui::text::body_size()))
                 .text_color(move || theme().foreground),
         )
 }
@@ -429,6 +447,7 @@ pub fn radio_row(
         .on_change(move |next: &bool| checked.set(*next))
         .flex_row()
         .items_center()
+        .min_h(px(row_height()))
         .gap_2()
         .rounded_sm()
         .focus_visible(crate::ui::button::focus_ring)
@@ -437,7 +456,7 @@ pub fn radio_row(
         .child(radio_mark(move || checked.get()))
         .child(
             text(label.into_reactive())
-                .text_sm()
+                .text_size(px(crate::ui::text::body_size()))
                 .text_color(move || theme().foreground),
         )
 }
@@ -457,6 +476,7 @@ pub fn radio_group_control(
                 .on_change(move |_: &bool| value.set(SharedString::from(option)))
                 .flex_row()
                 .items_center()
+                .min_h(px(row_height()))
                 .gap_2()
                 .rounded_sm()
                 .focus_visible(crate::ui::button::focus_ring)
@@ -465,7 +485,7 @@ pub fn radio_group_control(
                 .child(radio_mark(move || value.get().as_ref() == option))
                 .child(
                     text(option)
-                        .text_sm()
+                        .text_size(px(crate::ui::text::body_size()))
                         .text_color(move || theme().foreground),
                 )
         }))

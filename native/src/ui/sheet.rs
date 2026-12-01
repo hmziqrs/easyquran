@@ -123,7 +123,7 @@ fn native_sheet(
                     .flex_1()
                     .flex_col()
                     .gap_3()
-                    .px_5()
+                    .px_4()
                     .pt_6()
                     .pb_safe_area_plus(px(16.0))
                     .child(content()),

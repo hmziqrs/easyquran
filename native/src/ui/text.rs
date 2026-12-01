@@ -8,45 +8,64 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 
 /// A page or screen title: 20pt semibold.
-pub fn title(label: impl IntoReactive<SharedString>) -> impl IntoElement {
+pub fn title(label: impl IntoReactive<SharedString>) -> Text {
     text(label.into_reactive())
         .text_xl()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(move || theme().foreground)
 }
 
-/// A section header inside a page: 16pt semibold.
-pub fn section_title(label: impl IntoReactive<SharedString>) -> impl IntoElement {
+/// The body size: 15 points on touch screens (held at arm's length), 14
+/// on the desktops.
+pub fn body_size() -> f32 {
+    if is_desktop() { 14.0 } else { 15.0 }
+}
+
+/// The small size of labels, hints and validation messages: 13 points on
+/// touch screens, 12 on the desktops.
+pub fn small_size() -> f32 {
+    if is_desktop() { 12.0 } else { 13.0 }
+}
+
+/// The heading size of section and dialog titles: 17 points on touch
+/// screens (a clear step over the 15-point body), 16 on the desktops.
+pub fn heading_size() -> f32 {
+    if is_desktop() { 16.0 } else { 17.0 }
+}
+
+/// A section header inside a page: semibold at [`heading_size`].
+pub fn section_title(label: impl IntoReactive<SharedString>) -> Text {
     text(label.into_reactive())
-        .text_base()
+        .text_size(px(heading_size()))
         .font_weight(FontWeight::SEMIBOLD)
+        .role(nsh_core::element::AccessibilityRole::Header)
         .text_color(move || theme().foreground)
 }
 
-/// Body copy: 14pt, the reading size for lists and cards.
-pub fn body(label: impl IntoReactive<SharedString>) -> impl IntoElement {
+/// Body copy at [`body_size`], the reading size for lists and cards.
+pub fn body(label: impl IntoReactive<SharedString>) -> Text {
     text(label.into_reactive())
-        .text_sm()
+        .text_size(px(body_size()))
         .text_color(move || theme().foreground)
 }
 
 /// Secondary text: hints, captions, metadata.
-pub fn muted(label: impl IntoReactive<SharedString>) -> impl IntoElement {
+pub fn muted(label: impl IntoReactive<SharedString>) -> Text {
     text(label.into_reactive())
         .text_sm()
         .text_color(move || theme().muted_foreground)
 }
 
-/// The small label above a form field: 12pt medium.
-pub fn label(label: impl IntoReactive<SharedString>) -> impl IntoElement {
+/// The small label above a form field: [`small_size`], medium.
+pub fn label(label: impl IntoReactive<SharedString>) -> Text {
     text(label.into_reactive())
-        .text_xs()
+        .text_size(px(small_size()))
         .font_weight(FontWeight::MEDIUM)
         .text_color(move || theme().foreground)
 }
 
 /// Inline code and identifiers: monospaced, in an inset surface.
-pub fn code(label: impl IntoReactive<SharedString>) -> impl IntoElement {
+pub fn code(label: impl IntoReactive<SharedString>) -> Text {
     text(label.into_reactive())
         .text_xs()
         .font_family(mono_family)

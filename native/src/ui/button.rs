@@ -35,21 +35,57 @@ pub enum ButtonSize {
     Large,
 }
 
-/// The touch floor is a physical bound: 44 points on touch screens. The
-/// desktops use the platform's own control heights (AppKit: 22, 28, 34).
-fn min_height(size: ButtonSize) -> impl IntoReactive<Length> + use<> {
-    let touch = !is_desktop();
-    move || {
-        px(match (size, touch) {
-            (ButtonSize::Small, false) => 24.0,
-            (ButtonSize::Small, true) => 44.0,
-            (ButtonSize::Medium, false) => 28.0,
-            (ButtonSize::Medium, true) => 44.0,
-            (ButtonSize::Large, false) => 34.0,
-            (ButtonSize::Large, true) => 48.0,
-        })
+/// A button's geometry at one size: the visual height, the side padding,
+/// the gap between an icon and the label, and the label's size. Touch
+/// screens: 36 / 44 / 50 points tall with 14 / 18 / 22 points at the sides
+/// and 15 / 16 / 17-point labels (the 44-point target comes from
+/// [`touch_slop`], not a taller pill). Desktops: AppKit's control heights
+/// (24, 28, 34) with 12-14-point labels.
+#[derive(Clone, Copy)]
+struct Metrics {
+    height: f32,
+    pad_x: f32,
+    gap: f32,
+    label: f32,
+}
+
+fn metrics(size: ButtonSize, touch: bool) -> Metrics {
+    let (height, pad_x, gap, label) = match (size, touch) {
+        (ButtonSize::Small, false) => (24.0, 8.0, 4.0, 12.0),
+        (ButtonSize::Medium, false) => (28.0, 12.0, 6.0, 13.0),
+        (ButtonSize::Large, false) => (34.0, 16.0, 6.0, 14.0),
+        (ButtonSize::Small, true) => (36.0, 14.0, 6.0, 15.0),
+        (ButtonSize::Medium, true) => (44.0, 18.0, 8.0, 16.0),
+        (ButtonSize::Large, true) => (50.0, 22.0, 8.0, 17.0),
+    };
+    Metrics {
+        height,
+        pad_x,
+        gap,
+        label,
     }
 }
+
+/// The touch floor is a physical bound: 44 points on touch screens. A
+/// control drawn smaller than that takes presses this far past its top
+/// and bottom (and sides, when `narrow`), so the target stays 44 while the
+/// visual stays compact. Nothing on the desktops (a pointer is precise).
+pub fn touch_slop(visual: f32, narrow: bool) -> EdgeInsets {
+    if is_desktop() || visual >= TOUCH_TARGET {
+        return EdgeInsets::default();
+    }
+    let reach = px((TOUCH_TARGET - visual) / 2.0);
+    let sides = if narrow { reach } else { px(0.0) };
+    EdgeInsets {
+        top: reach,
+        right: sides,
+        bottom: reach,
+        left: sides,
+    }
+}
+
+/// The smallest press target a finger gets on a touch screen.
+pub const TOUCH_TARGET: f32 = 44.0;
 
 /// Controls are pills (the web's §13 geometry, `--radius-pill`).
 /// On the desktops a Mac push button's corners (6 points); touch screens
@@ -151,8 +187,8 @@ fn styled_button(
     chosen: Option<Reactive<bool>>,
     on_press: impl Fn() + 'static,
 ) -> ButtonElement {
-    let small = size == ButtonSize::Small;
     let touch = !is_desktop();
+    let m = metrics(size, touch);
     let disabled = disabled.into_reactive();
     // The frame is decided once; the variants only add fill and a label.
     let base = move || {
@@ -162,13 +198,10 @@ fn styled_button(
             None => named,
         };
         named
-            .min_h(min_height(size))
-            .px(match (size, touch) {
-                (ButtonSize::Small, _) => px(8.0),
-                (ButtonSize::Medium, false) => px(12.0),
-                _ => px(16.0),
-            })
-            .gap(if small { px(4.0) } else { px(6.0) })
+            .hit_slop(touch_slop(m.height, false))
+            .min_h(px(m.height))
+            .px(px(m.pad_x))
+            .gap(px(m.gap))
             .flex_row()
             .items_center()
             .justify_center()
@@ -308,8 +341,9 @@ pub enum IconButtonVariant {
     Primary,
 }
 
-/// An icon button's size: target and glyph move together (phones 44/44/48
-/// with 18/20/24 glyphs; desktops 24/28/32 with 14/16/18).
+/// An icon button's size: target and glyph move together (phones 36/44/48
+/// with 18/20/24 glyphs, the small disc reaching 44 through its slop;
+/// desktops 24/28/32 with 14/16/18).
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum IconButtonSize {
     /// Dense rows.
@@ -326,9 +360,9 @@ fn icon_metrics(size: IconButtonSize) -> (f32, f32) {
         (IconButtonSize::Small, true) => (24.0, 14.0),
         (IconButtonSize::Medium, true) => (28.0, 16.0),
         (IconButtonSize::Large, true) => (32.0, 18.0),
-        // Touch screens never go under the 44-point floor; Small keeps
-        // its smaller glyph.
-        (IconButtonSize::Small, false) => (44.0, 18.0),
+        // Touch: the small disc is drawn at 36 and takes presses out to
+        // the 44-point floor through its slop.
+        (IconButtonSize::Small, false) => (36.0, 18.0),
         (IconButtonSize::Medium, false) => (44.0, 20.0),
         (IconButtonSize::Large, false) => (48.0, 24.0),
     }
@@ -347,6 +381,7 @@ pub fn icon_button_with(
     let frame = base_button()
         .on_press(on_press)
         .accessibility_label(name)
+        .hit_slop(touch_slop(side, true))
         .size(px(side))
         .flex_row()
         .items_center()
@@ -467,19 +502,12 @@ fn label_text(
     color: impl Fn() -> AdaptiveColor + 'static,
     size: ButtonSize,
 ) -> impl IntoElement {
-    let base = text(label.into_reactive())
+    // AppKit sets control labels at 12-14 points; touch labels are
+    // 15-17 so a tap target reads at body size (see [`metrics`]).
+    text(label.into_reactive())
         .text_color(color)
         .font_weight(FontWeight::MEDIUM)
         .letter_spacing(px(-0.1))
-        .number_of_lines(1);
-    // AppKit sets control labels at 13 points (11 small); touch keeps the
-    // type scale.
-    match (size, is_desktop()) {
-        (ButtonSize::Small, true) => base.text_size(px(12.0)).into_element(),
-        (ButtonSize::Medium, true) => base.text_size(px(13.0)).into_element(),
-        (ButtonSize::Large, true) => base.text_size(px(14.0)).into_element(),
-        (ButtonSize::Small, false) => base.text_xs().into_element(),
-        (ButtonSize::Medium, false) => base.text_sm().into_element(),
-        (ButtonSize::Large, false) => base.text_base().into_element(),
-    }
+        .number_of_lines(1)
+        .text_size(px(metrics(size, !is_desktop()).label))
 }

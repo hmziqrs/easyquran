@@ -56,7 +56,7 @@ pub fn nav_row(
                 .child(
                     text(label)
                         .flex_1()
-                        .text_sm()
+                        .text_size(px(crate::ui::text::body_size()))
                         .font_weight(FontWeight::MEDIUM)
                         .number_of_lines(1)
                         .text_color(move || theme().foreground),

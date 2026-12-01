@@ -18,23 +18,24 @@ pub fn field(
 ) -> impl IntoElement {
     view()
         .flex_col()
-        .gap_1p5()
+        .gap_2()
         .child(crate::ui::text::label(label))
         .child(control)
 }
 
 /// The input frame (`input.svelte`): a pill on the surface with a
-/// hairline, min height by target type (44 touch, 36 pointer), the focus
-/// ring, the caret and placeholder from the theme.
+/// hairline, the focus ring, the caret and placeholder from the theme.
+/// Touch screens: 46 points tall, 14 at the sides, 16-point text (the
+/// body a thumb types at). Desktops: AppKit's text field, 28 points with
+/// small corners and 14-point text.
 fn frame(input: Input) -> Input {
     let touch = !is_desktop();
-    // Desktops: AppKit's text field, 28 points with small corners; touch
-    // screens: the web's 44-point pill.
+    let input = if touch {
+        input.min_h(px(46.0)).px(px(14.0)).py(px(10.0)).text_base()
+    } else {
+        input.min_h(px(28.0)).px(px(8.0)).py(px(4.0)).text_sm()
+    };
     input
-        .min_h(move || px(if touch { 44.0 } else { 28.0 }))
-        .px(move || px(if touch { 16.0 } else { 8.0 }))
-        .py(move || px(if touch { 8.0 } else { 4.0 }))
-        .text_sm()
         .text_color(move || theme().foreground)
         .rounded(move || {
             if touch {
@@ -57,9 +58,10 @@ fn frame(input: Input) -> Input {
         .caret_color(move || color(theme().foreground))
 }
 
-/// The multi-line frame (`textarea.svelte`): a 10-point block, not a pill.
+/// The multi-line frame (`textarea.svelte`): a 10-point block, not a
+/// pill, with the single-line frame's side padding.
 fn block(input: Input) -> Input {
-    frame(input).px_3().rounded(crate::ui::tokens::radius_md)
+    frame(input).rounded(crate::ui::tokens::radius_md)
 }
 
 /// Marks a field invalid while `invalid` holds (`aria-invalid`): the
@@ -74,13 +76,15 @@ pub fn field_message(
     message: impl IntoReactive<SharedString>,
     error: impl Fn() -> bool + 'static,
 ) -> impl IntoElement {
-    text(message.into_reactive()).text_xs().text_color(move || {
-        if error() {
-            crate::ui::tokens::danger()
-        } else {
-            theme().muted_foreground
-        }
-    })
+    text(message.into_reactive())
+        .text_size(px(crate::ui::text::small_size()))
+        .text_color(move || {
+            if error() {
+                crate::ui::tokens::danger()
+            } else {
+                theme().muted_foreground
+            }
+        })
 }
 
 /// A single-line field bound to `value`; typing writes the signal.

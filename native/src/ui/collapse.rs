@@ -87,7 +87,7 @@ pub fn accordion_of(
                             })
                             .child(
                                 text(entry.title)
-                                    .text_sm()
+                                    .text_size(px(crate::ui::text::body_size()))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(move || theme().card_foreground),
                             )
@@ -111,7 +111,7 @@ pub fn accordion_of(
                         .child(
                             view().pb_2p5().child(
                                 text(entry.content.clone())
-                                    .text_sm()
+                                    .text_size(px(crate::ui::text::body_size()))
                                     .text_color(move || theme().muted_foreground),
                             ),
                         ),

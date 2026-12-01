@@ -36,9 +36,11 @@ pub struct ThemedTab {
 
 /// A Material 3 navigation bar drawn in the theme's colors, for Android:
 /// the system bar paints its own surface color and takes no app colors, so
-/// it stood out from every page as a hard band. This one sits on the page's
-/// background with a hairline above, reaches under the gesture bar, and
-/// marks the selected tab with the primary color and a soft pill.
+/// it stood out from every page as a hard band. This one is the page's own
+/// background, opaque (Android has no backdrop blur, and a translucent bar
+/// let list text show through behind its labels), with a hairline above;
+/// it reaches under the gesture bar and marks the selected tab with the
+/// primary color and a soft pill.
 pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoElement {
     use nsh_base::theme;
     use nsh_core::element::ImageSrc;
@@ -46,13 +48,11 @@ pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoE
     let mut bar = view()
         .w_full()
         .flex_row()
-        .pt_1p5()
-        .pb_safe_area_plus(px(6.0))
+        .pt_2()
+        .pb_safe_area_plus(px(8.0))
         .border_t_1()
-        .border_color(move || theme().border.opacity(0.6))
-        // Floats over the page, which shows faintly through it as it
-        // scrolls under (Android has no backdrop blur to soften it more).
-        .bg(move || theme().background.opacity(0.95));
+        .border_color(move || theme().border)
+        .bg(move || theme().background);
     for (index, tab) in tabs.into_iter().enumerate() {
         let index = index as u32;
         let on = move || selected.get() == index;
@@ -69,6 +69,7 @@ pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoE
                 .accessible(true)
                 .label(tab.label)
                 .flex_1()
+                .min_h(px(crate::ui::button::TOUCH_TARGET))
                 .items_center()
                 .gap_1()
                 // A group: the pill answers the press of the whole tab.
@@ -79,7 +80,7 @@ pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoE
                     // the chosen icon; a pressed tab's pill tints and gives.
                     view()
                         .w(px(56.0))
-                        .h(px(30.0))
+                        .h(px(32.0))
                         .rounded_full()
                         .items_center()
                         .justify_center()

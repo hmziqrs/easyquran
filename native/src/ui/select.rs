@@ -91,19 +91,26 @@ pub fn combobox_field(
         // The base draws the closed control itself (its input): the
         // frame styles go on the input, and no trigger_button beside it.
         .input_style(|s| {
-            s.min_h(px(36.0))
-                .px_3()
-                .text_sm()
+            s.flex_1()
+                .text_size(px(crate::ui::text::body_size()))
                 .text_color(move || theme().foreground)
         })
         .footer_style(|s| s.border_t_1().border_color(move || theme().border))
-        .h(px(36.0))
-        .px_3()
+        // The text field's frame: 46 points with 14 at the sides on touch,
+        // AppKit's 28 with 8 on the desktops.
+        .min_h(move || px(if is_desktop() { 28.0 } else { 46.0 }))
+        .px(move || px(if is_desktop() { 8.0 } else { 14.0 }))
         .w_full()
-        .rounded(move || theme().radius)
+        .rounded(move || {
+            if is_desktop() {
+                px(6.0).into()
+            } else {
+                crate::ui::tokens::radius_pill()
+            }
+        })
         .border_1()
-        .border_color(move || theme().input)
-        .bg(move || theme().background)
+        .border_color(move || theme().border)
+        .bg(crate::ui::tokens::surface)
         .hover(|s| s.border_color(crate::ui::tokens::border_strong))
         .active(|s| s.bg(move || theme().accent))
         .transition()

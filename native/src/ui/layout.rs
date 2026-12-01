@@ -478,7 +478,7 @@ pub fn divider_vertical() -> impl IntoElement {
 
 /// A small section label (`Eyebrow`): the caption role, medium, muted,
 /// sentence case (no spaced-out uppercase).
-pub fn eyebrow(label: impl IntoReactive<SharedString>) -> impl IntoElement {
+pub fn eyebrow(label: impl IntoReactive<SharedString>) -> Text {
     crate::ui::text::role(label, crate::ui::text::TextRole::Caption)
         .font_weight(FontWeight::MEDIUM)
         .text_color(crate::ui::tokens::muted_text)

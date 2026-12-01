@@ -102,7 +102,7 @@ pub fn dialog_card(
                     .w_full()
                     .max_w(px(448.0))
                     .flex_col()
-                    .gap_5()
+                    .gap_4()
                     .rounded(crate::ui::tokens::radius_xl)
                     .bg(move || theme().popover)
                     .border_1()
@@ -111,8 +111,8 @@ pub fn dialog_card(
                     .shadow_lg()
                     .child(
                         text(title.clone())
-                            .text_base()
-                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(px(crate::ui::text::heading_size()))
+                            .font_weight(FontWeight::SEMIBOLD)
                             .role(nsh_core::element::AccessibilityRole::Header)
                             .text_color(move || theme().popover_foreground),
                     )
