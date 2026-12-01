@@ -175,23 +175,24 @@ fn mode_row(store: AppearanceStore) -> AnyElement {
 /// macOS: dark mode on black (the default, the palette's) or on the
 /// system's gray window ground.
 fn ground_row(store: AppearanceStore) -> AnyElement {
-    // i18n: settings_dark_ground* (shared catalogue, swapped in with the i18n pass)
-    let control = crate::ui::native::segmented(
-        vec![
-            (SharedString::from("Black"), "Black"),
-            (SharedString::from("System gray"), "System gray"),
-        ],
-        "Dark background",
-        move || usize::from(store.system_gray_dark()),
-        move |at| store.set_system_gray_dark(at == 1),
-    );
+    let control = dynamic(move || {
+        let _ = locale::locale();
+        let black = tr(keys::SETTINGS_DARK_GROUND_BLACK);
+        let gray = tr(keys::SETTINGS_DARK_GROUND_SYSTEM);
+        crate::ui::native::segmented(
+            vec![(SharedString::from(black), black), (SharedString::from(gray), gray)],
+            tr(keys::SETTINGS_DARK_GROUND),
+            move || usize::from(store.system_gray_dark()),
+            move |at| store.set_system_gray_dark(at == 1),
+        )
+    });
     row_frame()
         .flex_row()
         .flex_wrap()
         .items_center()
         .justify_between()
         .gap_4()
-        .child(row_label("Dark background"))
+        .child(row_label(t(keys::SETTINGS_DARK_GROUND)))
         .child(control)
         .into_element()
 }

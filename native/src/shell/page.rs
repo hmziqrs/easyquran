@@ -3,11 +3,13 @@
 //! header slot for the desktops and the web, which carry the back button
 //! and the palette.
 
+use eq_core::i18n::keys;
 use nsh_base::{nav_page, theme};
 use nsh_core::{element::Screen, prelude::*};
 
 use crate::{
     shell::{chrome, nav, palette, routes::Route},
+    stores::locale::{t, tr},
     ui::{icons, native_kit::native_icon_button, nav::themed_header},
 };
 
@@ -141,7 +143,7 @@ fn page_header(route: Route) -> impl IntoElement {
                 native_icon_button(
                     "sidebar.left",
                     icons::SIDEBAR,
-                    "Show sidebar",
+                    tr(keys::NATIVE_SHOW_SIDEBAR),
                     chrome::toggle_sidebar,
                 )
             },
@@ -150,12 +152,12 @@ fn page_header(route: Route) -> impl IntoElement {
             header.child(native_icon_button(
                 "chevron.left",
                 icons::BACK,
-                "Back",
+                tr(keys::NATIVE_BACK),
                 nav::pop,
             ))
         })
         .child(
-            text(route.title())
+            text(t(route.label_key()))
                 .flex_1()
                 .px_1()
                 .text_sm()
@@ -171,7 +173,7 @@ fn page_header(route: Route) -> impl IntoElement {
             header.child(native_icon_button(
                 "magnifyingglass",
                 icons::SEARCH,
-                "Commands",
+                tr(keys::NATIVE_COMMANDS),
                 palette::toggle,
             ))
         })

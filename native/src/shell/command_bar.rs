@@ -14,7 +14,10 @@
 
 use nsh_core::{JsonValue, element::NativeEvent, prelude::*};
 
+use eq_core::i18n::{Key, keys};
+
 use crate::shell::{palette, routes::Route};
+use crate::stores::locale::tr;
 
 /// The bridge's name among the native components.
 pub const BRIDGE: &str = "eq.command-bar";
@@ -49,12 +52,17 @@ struct Command {
 }
 
 fn commands() -> Vec<Command> {
+    commands_in(tr)
+}
+
+/// The commands, with `text` giving each catalogue key its words.
+fn commands_in(text: impl Fn(Key) -> &'static str) -> Vec<Command> {
     let mut list: Vec<Command> = Route::DESTINATIONS
         .iter()
         .map(|route| Command {
             id: route.key_str(),
-            title: route.label_str(),
-            group: "Go to",
+            title: text(route.label_key()),
+            group: text(keys::NATIVE_PALETTE_GROUP_GO_TO),
             symbol: route.symbol(),
             shortcut: "",
             front: true,
@@ -63,24 +71,24 @@ fn commands() -> Vec<Command> {
     list.extend([
         Command {
             id: "action:undo",
-            title: "Undo",
-            group: "Action",
+            title: text(keys::NATIVE_UNDO),
+            group: text(keys::NATIVE_COMMAND_GROUP_ACTION),
             symbol: "arrow.uturn.backward",
             shortcut: "⌘Z",
             front: false,
         },
         Command {
             id: "action:redo",
-            title: "Redo",
-            group: "Action",
+            title: text(keys::NATIVE_REDO),
+            group: text(keys::NATIVE_COMMAND_GROUP_ACTION),
             symbol: "arrow.uturn.forward",
             shortcut: "⇧⌘Z",
             front: false,
         },
         Command {
             id: "action:appearance",
-            title: "Toggle appearance",
-            group: "Action",
+            title: text(keys::NATIVE_COMMAND_TOGGLE_APPEARANCE),
+            group: text(keys::NATIVE_COMMAND_GROUP_ACTION),
             symbol: "circle.lefthalf.filled",
             shortcut: "",
             front: false,
@@ -107,6 +115,18 @@ fn commands_json() -> JsonValue {
     )
 }
 
+/// The bar's own text (its query field, empty list, menu bar item), in the
+/// current locale.
+fn copy_json() -> JsonValue {
+    serde_json::json!({
+        "placeholder": tr(keys::NATIVE_COMMAND_BAR_PLACEHOLDER),
+        "empty": tr(keys::NATIVE_COMMAND_BAR_EMPTY),
+        "open": tr(keys::NATIVE_COMMAND_BAR_OPEN),
+        "show": tr(keys::NATIVE_COMMAND_BAR_SHOW),
+        "quit": tr(keys::NATIVE_COMMAND_BAR_QUIT),
+    })
+}
+
 /// The hidden element joining the shell to the bar; nothing elsewhere.
 pub fn bridge() -> AnyElement {
     if !available() {
@@ -114,7 +134,9 @@ pub fn bridge() -> AnyElement {
     }
     let requests = global::<Requests>();
     nsh_core::element::native(BRIDGE)
-        .prop("items", commands_json())
+        // Closures: `tr` reads the locale, so a switch resends the text.
+        .prop("items", commands_json)
+        .prop("copy", copy_json)
         .prop("open", move || JsonValue::from(requests.get().0))
         .on_native_event(move |e: &NativeEvent| {
             if &*e.name == "run"
@@ -224,9 +246,35 @@ mod macos {
         list: Retained<AnyObject>,
     }
 
+    /// The bar's own text, as the bridge sent it.
+    #[derive(Clone)]
+    struct BarCopy {
+        placeholder: String,
+        empty: String,
+        open: String,
+        show: String,
+        quit: String,
+    }
+
+    impl Default for BarCopy {
+        fn default() -> Self {
+            Self {
+                placeholder: "Search pages and actions…".into(),
+                empty: "No pages or actions match".into(),
+                open: "Open Command Bar".into(),
+                show: "Show easyquran".into(),
+                quit: "Quit easyquran".into(),
+            }
+        }
+    }
+
     #[derive(Default)]
     struct State {
         items: Vec<Item>,
+        copy: BarCopy,
+        /// The menu bar item's entries (open, show, quit), retitled when
+        /// the copy changes.
+        entries: Vec<Retained<AnyObject>>,
         /// The listed items, best match first.
         shown: Vec<usize>,
         selected: usize,
@@ -503,6 +551,7 @@ mod macos {
         /// The menu bar item and the global shortcut, once per app.
         fn install(&self) {
             register_hot_key();
+            let copy = self.ivars().borrow().copy.clone();
             // SAFETY: NSStatusBar, NSStatusItem and NSMenu's documented
             // API, on the main thread.
             let status = unsafe {
@@ -529,23 +578,50 @@ mod macos {
                     let _: () = msg_send![&*entry, setTarget: self];
                     entry
                 };
-                let open = add("Open Command Bar", sel!(openBar:), " ");
+                let open = add(&copy.open, sel!(openBar:), " ");
                 // NSEventModifierFlagOption: shown beside the entry.
                 let _: () = msg_send![&*open, setKeyEquivalentModifierMask: 1_usize << 19];
-                add("Show easyquran", sel!(showMain:), "");
+                let show = add(&copy.show, sel!(showMain:), "");
                 let separator: Retained<AnyObject> = msg_send![class(c"NSMenuItem"), separatorItem];
                 let _: () = msg_send![&*menu, addItem: &*separator];
                 // No target: `terminate:` goes up the responder chain to NSApp.
-                let _: Retained<AnyObject> = msg_send![
+                let quit: Retained<AnyObject> = msg_send![
                     &*menu,
-                    addItemWithTitle: &*ns_string("Quit easyquran"),
+                    addItemWithTitle: &*ns_string(&copy.quit),
                     action: sel!(terminate:),
                     keyEquivalent: &*ns_string("q")
                 ];
                 let _: () = msg_send![&*item, setMenu: &*menu];
-                item
+                (item, vec![open, show, quit])
             };
-            self.ivars().borrow_mut().status = Some(status);
+            let mut state = self.ivars().borrow_mut();
+            state.status = Some(status.0);
+            state.entries = status.1;
+        }
+
+        /// Puts the current copy on the menu bar item's entries and the
+        /// query field (a field made later reads it from the state).
+        fn apply_copy(&self) {
+            let (copy, entries, field) = {
+                let state = self.ivars().borrow();
+                (
+                    state.copy.clone(),
+                    state.entries.clone(),
+                    state.views.as_ref().map(|v| v.field.clone()),
+                )
+            };
+            let titles = [&copy.open, &copy.show, &copy.quit];
+            // SAFETY: NSMenuItem's `setTitle:` and NSTextField's
+            // `setPlaceholderString:`, on the main thread.
+            unsafe {
+                for (entry, title) in entries.iter().zip(titles) {
+                    let _: () = msg_send![&**entry, setTitle: &*ns_string(title)];
+                }
+                if let Some(field) = field {
+                    let _: () =
+                        msg_send![&*field, setPlaceholderString: &*ns_string(&copy.placeholder)];
+                }
+            }
         }
 
         /// The panel and its views, made on first use.
@@ -553,6 +629,7 @@ mod macos {
             if let Some(views) = &self.ivars().borrow().views {
                 return (views.panel.clone(), views.field.clone());
             }
+            let placeholder = self.ivars().borrow().copy.placeholder.clone();
             // SAFETY: NSPanel, NSGlassEffectView (or NSVisualEffectView),
             // NSTextField, NSScrollView and NSBox's documented API, on the
             // main thread; frames are in each superview's coordinates.
@@ -674,7 +751,7 @@ mod macos {
                 let _: () = msg_send![&*field, setFont: &*font];
                 let _: () = msg_send![
                     &*field,
-                    setPlaceholderString: &*ns_string("Search pages and actions…")
+                    setPlaceholderString: &*ns_string(&placeholder)
                 ];
                 let _: () = msg_send![&*field, setDelegate: self];
                 let _: () = msg_send![&*content, addSubview: &*field];
@@ -810,10 +887,15 @@ mod macos {
         }
 
         fn draw_rows(&self) {
-            let (list, shown, items) = {
+            let (list, shown, items, empty_text) = {
                 let state = self.ivars().borrow();
                 let Some(views) = &state.views else { return };
-                (views.list.clone(), state.shown.clone(), state.items.clone())
+                (
+                    views.list.clone(),
+                    state.shown.clone(),
+                    state.items.clone(),
+                    state.copy.empty.clone(),
+                )
             };
             let mut rows = Vec::new();
             // SAFETY: NSView, NSBox, NSImageView, NSTextField and NSButton's
@@ -832,7 +914,7 @@ mod macos {
                 let _: () = msg_send![&*list, setFrameSize: NSSize::new(WIDTH, height)];
                 if shown.is_empty() {
                     let empty = label(
-                        "No pages or actions match",
+                        &empty_text,
                         rect(24.0, 24.0, WIDTH - 48.0, 20.0),
                         14.0,
                         true,
@@ -1067,6 +1149,23 @@ mod macos {
                         .unwrap_or_default();
                     bar.ivars().borrow_mut().items = items;
                 }
+                "copy" => {
+                    if let Some(value) = value {
+                        let old = bar.ivars().borrow().copy.clone();
+                        let text = |k: &str, fallback: String| {
+                            value[k].as_str().map_or(fallback, str::to_owned)
+                        };
+                        let copy = BarCopy {
+                            placeholder: text("placeholder", old.placeholder),
+                            empty: text("empty", old.empty),
+                            open: text("open", old.open),
+                            show: text("show", old.show),
+                            quit: text("quit", old.quit),
+                        };
+                        bar.ivars().borrow_mut().copy = copy;
+                        bar.apply_copy();
+                    }
+                }
                 "open" => {
                     let seen = value.and_then(JsonValue::as_u64).unwrap_or_default();
                     if seen > self.opened {
@@ -1138,7 +1237,8 @@ mod tests {
 
     #[test]
     fn every_route_and_action_is_a_command() {
-        let ids: Vec<&str> = commands().iter().map(|c| c.id).collect();
+        let english = |key| eq_core::i18n::tr(eq_core::i18n::Locale::En, key);
+        let ids: Vec<&str> = commands_in(english).iter().map(|c| c.id).collect();
         for route in Route::DESTINATIONS.iter() {
             assert!(ids.contains(&route.key_str()), "{route:?} missing");
         }

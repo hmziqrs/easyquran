@@ -9,22 +9,31 @@ import {
   type UserProfile,
 } from "#lib/auth/auth-client.js";
 import {
-  ACCOUNT_EXISTS_RESEND,
-  ALREADY_SIGNED_IN_RESET,
-  CREDENTIAL_FAILURE,
+  accountExistsResend,
+  alreadySignedInReset,
+  credentialFailureMessage,
   classifyAuthError,
   type BanNotice,
-  GENERIC_TRY_AGAIN,
+  genericTryAgain,
   isVerifiedOnlyError,
-  NETWORK_ERROR,
-  RESET_CODE_SENT,
-  RESET_SUCCESS,
-  TWO_FA_NEXT,
-  VERIFY_EMAIL_NEXT,
+  networkError,
+  resetCodeSent,
+  resetSuccess,
+  twoFaNext,
+  verifyEmailNext,
 } from "#lib/auth/auth-copy.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
 import type { AuthTransitionContext } from "#lib/auth/auth-state.svelte.js";
-import { FRESH_AUTH_REQUIRED, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
+import {
+  auth_confirm_mismatch_server,
+  auth_invalid_totp,
+  auth_reset_expired,
+  auth_session_expired,
+  auth_sign_in_expired,
+  auth_sign_out_failed,
+  auth_two_fa_confirmation_expired,
+} from "#lib/i18n/m/auth.js";
+import { freshAuthRequired, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
 import {
   createOAuthFlow,
   type OAuthFlow,
@@ -127,13 +136,13 @@ function credentialFailure(
   fields: ReadonlyArray<string>,
 ): CredentialFailure {
   if (status === 0) {
-    return { genericError: NETWORK_ERROR, fieldErrors: {}, banned: null };
+    return { genericError: networkError(), fieldErrors: {}, banned: null };
   }
   const c = classifyAuthError(status, error, fields);
   if (c.kind === "banned") {
     return { genericError: null, fieldErrors: {}, banned: c.banNotice ?? null };
   } else if (c.kind === "credential") {
-    return { genericError: CREDENTIAL_FAILURE, fieldErrors: {}, banned: null };
+    return { genericError: credentialFailureMessage(), fieldErrors: {}, banned: null };
   } else if (c.kind === "field") {
     return { genericError: null, fieldErrors: c.fieldErrors, banned: null };
   }
@@ -224,7 +233,7 @@ export class LoginFlow {
         this.#totpToken = totp.totpToken;
         this.step = "totp";
         this.state.setTwoFaPending(true);
-        this.genericError = TWO_FA_NEXT;
+        this.genericError = twoFaNext();
         return false;
       }
       if (!res.rotated) {
@@ -234,7 +243,7 @@ export class LoginFlow {
       }
       const user = decodeUser(res.data);
       if (!user) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       await this.state.transition({ kind: "login" });
@@ -254,7 +263,7 @@ export class LoginFlow {
     if (this.pending) return false;
     if (!this.#totpToken) {
       this.cancelTotp();
-      this.genericError = "Your sign-in session expired. Please start again.";
+      this.genericError = auth_sign_in_expired();
       return false;
     }
     this.pending = true;
@@ -280,7 +289,7 @@ export class LoginFlow {
           res.status === 403 ||
           res.status === 422
         ) {
-          this.fieldErrors = { code: "Invalid authentication code." };
+          this.fieldErrors = { code: auth_invalid_totp() };
           this.genericError = null;
         }
         return false;
@@ -292,7 +301,7 @@ export class LoginFlow {
       }
       const user = decodeUser(res.data);
       if (!user) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       const token = this.#totpToken;
@@ -337,7 +346,7 @@ export class RegisterFlow {
   private fail(status: number, error: AuthErrorEnvelope | null): void {
     const f = credentialFailure(status, error, REGISTER_FIELDS);
     // Registration never reaches the banned branch; keep a visible error if it ever does.
-    this.genericError = f.banned ? GENERIC_TRY_AGAIN : f.genericError;
+    this.genericError = f.banned ? genericTryAgain() : f.genericError;
     this.fieldErrors = f.fieldErrors;
   }
 
@@ -345,7 +354,7 @@ export class RegisterFlow {
     if (this.pending) return false;
     if (this.password !== this.confirmPassword) {
       this.genericError = null;
-      this.fieldErrors = { confirm_password: "Password and confirm password do not match" };
+      this.fieldErrors = { confirm_password: auth_confirm_mismatch_server() };
       return false;
     }
     this.pending = true;
@@ -409,7 +418,7 @@ export class RegisterFlow {
       this.login.adoptTotpToken(totp.totpToken);
       this.step = "totp";
       this.state.setTwoFaPending(true);
-      this.genericError = TWO_FA_NEXT;
+      this.genericError = twoFaNext();
       return false;
     }
     if (!res.rotated) {
@@ -419,7 +428,7 @@ export class RegisterFlow {
     }
     const user = decodeUser(res.data);
     if (!user) {
-      this.genericError = GENERIC_TRY_AGAIN;
+      this.genericError = genericTryAgain();
       this.step = "form";
       return false;
     }
@@ -459,9 +468,9 @@ export class VerifyEmailFlow {
       });
       if (!res.ok) {
         if (res.status === 0) {
-          this.genericError = NETWORK_ERROR;
+          this.genericError = networkError();
         } else if (res.status === 401) {
-          this.genericError = "Your session expired. Please log in again.";
+          this.genericError = auth_session_expired();
         } else if (res.status === 403 || isVerifiedOnlyError(res.error)) {
           this.alreadyVerified = true;
           this.genericError = null;
@@ -472,10 +481,10 @@ export class VerifyEmailFlow {
         return false;
       }
       this.lastResentAt = Date.now();
-      this.successMessage = ACCOUNT_EXISTS_RESEND;
+      this.successMessage = accountExistsResend();
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.resendPending = false;
@@ -495,9 +504,9 @@ export class VerifyEmailFlow {
       });
       if (!res.ok) {
         if (res.status === 0) {
-          this.genericError = NETWORK_ERROR;
+          this.genericError = networkError();
         } else if (res.status === 401) {
-          this.genericError = "Your session expired. Please log in again.";
+          this.genericError = auth_session_expired();
           this.fieldErrors = {};
         } else if (res.status === 403 || isVerifiedOnlyError(res.error)) {
           this.alreadyVerified = true;
@@ -518,7 +527,7 @@ export class VerifyEmailFlow {
       await this.state.probe();
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;
@@ -570,14 +579,14 @@ export class ForgotPasswordFlow {
       });
       if (!res.ok) {
         if (res.status === 0) {
-          this.genericError = NETWORK_ERROR;
+          this.genericError = networkError();
           return false;
         }
         // Password reset is meaningless with a live session — the API's
         // unauthenticated guard answers 409; tell the user instead of a code
         // step that can never verify.
         if (res.status === 409 && res.error?.type === "AUTH_ALREADY_AUTHENTICATED") {
-          this.genericError = ALREADY_SIGNED_IN_RESET;
+          this.genericError = alreadySignedInReset();
           return false;
         }
         const c = classifyAuthError(res.status, res.error, FORGOT_REQUEST_FIELDS);
@@ -590,10 +599,10 @@ export class ForgotPasswordFlow {
       }
       this.step = "verify";
       this.genericError = null;
-      this.successMessage = RESET_CODE_SENT;
+      this.successMessage = resetCodeSent();
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;
@@ -613,7 +622,7 @@ export class ForgotPasswordFlow {
       });
       if (!res.ok) {
         if (res.status === 0) {
-          this.genericError = NETWORK_ERROR;
+          this.genericError = networkError();
           return false;
         }
         const c = classifyAuthError(res.status, res.error, FORGOT_VERIFY_FIELDS);
@@ -629,7 +638,7 @@ export class ForgotPasswordFlow {
       // eslint-disable-next-line anti-slop/no-runtime-typeof -- narrowing an opaque JSON field to string at the I/O boundary.
       const token = data && typeof data.reset_token === "string" ? data.reset_token : null;
       if (!token) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       this.#resetToken = token;
@@ -637,7 +646,7 @@ export class ForgotPasswordFlow {
       this.genericError = null;
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;
@@ -648,7 +657,7 @@ export class ForgotPasswordFlow {
     if (this.pending) return false;
     if (!this.#resetToken) {
       this.step = "request";
-      this.genericError = "Your reset session expired. Please start again.";
+      this.genericError = auth_reset_expired();
       return false;
     }
     this.pending = true;
@@ -666,7 +675,7 @@ export class ForgotPasswordFlow {
       });
       if (!res.ok) {
         if (res.status === 0) {
-          this.genericError = NETWORK_ERROR;
+          this.genericError = networkError();
           return false;
         }
         const c = classifyAuthError(res.status, res.error, RESET_FIELDS);
@@ -679,10 +688,10 @@ export class ForgotPasswordFlow {
       }
       this.#resetToken = null;
       this.step = "done";
-      this.genericError = RESET_SUCCESS;
+      this.genericError = resetSuccess();
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;
@@ -737,11 +746,11 @@ export class TwoFactorFlow {
       const res = await this.client.unsafeRequest<unknown>("/auth/v1/2fa/setup", init);
       if (!res.ok) {
         if (res.status === 0) {
-          this.genericError = NETWORK_ERROR;
+          this.genericError = networkError();
         } else if (isFreshAuthenticationRequired(res.error)) {
-          this.genericError = FRESH_AUTH_REQUIRED;
+          this.genericError = freshAuthRequired();
         } else if (res.status === 403 || isVerifiedOnlyError(res.error)) {
-          this.genericError = VERIFY_EMAIL_NEXT;
+          this.genericError = verifyEmailNext();
         } else {
           const c = classifyAuthError(res.status, res.error, []);
           this.genericError = c.message;
@@ -758,7 +767,7 @@ export class TwoFactorFlow {
       const backupCodes =
         data && Array.isArray(data.backup_codes) ? (data.backup_codes as unknown[]) : [];
       if (!secret || !otpauthUrl) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       this.#setup = {
@@ -770,7 +779,7 @@ export class TwoFactorFlow {
       this.step = "verify";
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;
@@ -789,21 +798,21 @@ export class TwoFactorFlow {
       });
       if (!res.ok) {
         if (res.status === 0) {
-          this.genericError = NETWORK_ERROR;
+          this.genericError = networkError();
         } else if (isFreshAuthenticationRequired(res.error)) {
           this.#setup = null;
           this.step = "idle";
           this.verifyCode = "";
           this.genericError =
-            "Confirmation expired. Confirm your identity in Security confirmation, then start 2FA setup again.";
+            auth_two_fa_confirmation_expired();
         } else if (res.status === 403 || isVerifiedOnlyError(res.error)) {
-          this.genericError = VERIFY_EMAIL_NEXT;
+          this.genericError = verifyEmailNext();
         } else {
           const c = classifyAuthError(res.status, res.error, TWO_FA_VERIFY_FIELDS);
           if (c.kind === "field") {
             this.fieldErrors = c.fieldErrors;
           } else if (res.status === 400 || res.status === 401 || res.status === 403) {
-            this.fieldErrors = { code: "Invalid authentication code." };
+            this.fieldErrors = { code: auth_invalid_totp() };
           } else {
             this.genericError = c.message;
           }
@@ -814,7 +823,7 @@ export class TwoFactorFlow {
       this.#setup = null;
       if (!user) {
         this.step = "idle";
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       await this.state.transition({ kind: "two-fa-verify" });
@@ -822,7 +831,7 @@ export class TwoFactorFlow {
       this.step = "enabled";
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;
@@ -841,17 +850,17 @@ export class TwoFactorFlow {
       });
       if (!res.ok) {
         if (res.status === 0) {
-          this.genericError = NETWORK_ERROR;
+          this.genericError = networkError();
         } else if (isFreshAuthenticationRequired(res.error)) {
-          this.genericError = FRESH_AUTH_REQUIRED;
+          this.genericError = freshAuthRequired();
         } else if (res.status === 403 || isVerifiedOnlyError(res.error)) {
-          this.genericError = VERIFY_EMAIL_NEXT;
+          this.genericError = verifyEmailNext();
         } else {
           const c = classifyAuthError(res.status, res.error, TWO_FA_DISABLE_FIELDS);
           if (c.kind === "field") {
             this.fieldErrors = c.fieldErrors;
           } else if (res.status === 400 || res.status === 401 || res.status === 403) {
-            this.fieldErrors = { code: "Invalid authentication code." };
+            this.fieldErrors = { code: auth_invalid_totp() };
             this.genericError = null;
           } else {
             this.genericError = c.message;
@@ -862,7 +871,7 @@ export class TwoFactorFlow {
       const user = decodeUser(res.data);
       this.disableCode = "";
       if (!user) {
-        this.genericError = GENERIC_TRY_AGAIN;
+        this.genericError = genericTryAgain();
         return false;
       }
       await this.state.transition({ kind: "two-fa-disable" });
@@ -870,7 +879,7 @@ export class TwoFactorFlow {
       this.step = "disabled";
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;
@@ -900,7 +909,7 @@ export class LogoutFlow {
         method: "POST",
       });
       if (!res.ok && res.status !== 401 && res.status !== 403) {
-        this.genericError = "Sign out failed. Please try again.";
+        this.genericError = auth_sign_out_failed();
         return false;
       }
       this.client.clearCsrf();
@@ -914,7 +923,7 @@ export class LogoutFlow {
       this.anonymous = probe?.kind === "anonymous";
       return true;
     } catch {
-      this.genericError = NETWORK_ERROR;
+      this.genericError = networkError();
       return false;
     } finally {
       this.pending = false;

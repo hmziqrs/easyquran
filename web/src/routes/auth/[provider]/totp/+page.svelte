@@ -1,4 +1,9 @@
 <script lang="ts">
+  import {
+    auth_totp_finishing,
+    auth_totp_resume_failed,
+    auth_totp_retry,
+  } from "#lib/i18n/m/auth.js";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -67,11 +72,11 @@
   <SignInForm {flow} onsuccess={complete} />
 {:else if failed}
   <div role="status" class="flex flex-col gap-3 text-center">
-    <p>Sign-in couldn't continue. Try again.</p>
+    <p>{auth_totp_resume_failed()}</p>
     <button type="button" class="text-primary hover:underline" onclick={loadPendingProof}>
-      Try again
+      {auth_totp_retry()}
     </button>
   </div>
 {:else}
-  <p role="status" class="text-center">Finishing your sign-in…</p>
+  <p role="status" class="text-center">{auth_totp_finishing()}</p>
 {/if}

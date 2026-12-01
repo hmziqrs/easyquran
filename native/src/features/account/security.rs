@@ -1,8 +1,7 @@
 //! Two-factor setup and disable (`TwoFactorControls.svelte`, the
 //! `TwoFactorFlow` of `flows.svelte.ts`, PARITY I3) and the security
 //! confirmation (`FreshAuthControls.svelte`, `fresh-auth-client.ts`,
-//! PARITY I6). The web writes this copy as English literals, not
-//! catalogue messages; they stay literals here (`Msg::Lit`).
+//! PARITY I6). The copy is the shared catalogue's (`web/messages/auth`).
 
 use eq_core::{
     api::{
@@ -10,7 +9,7 @@ use eq_core::{
         account::is_identity_provider,
         types::{FreshAuthStatus, OAuthProvider, TwoFaSetup},
     },
-    i18n::keys,
+    i18n::{Key, keys},
 };
 use nsh_core::{element::AnyElement, prelude::*};
 
@@ -25,6 +24,7 @@ use crate::{
         oauth,
     },
     shell::routes::Route,
+    stores::locale::{t, t_args, tr},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
         collapse::collapsible_section,
@@ -36,65 +36,61 @@ use crate::{
 };
 
 mod copy {
-    pub const FRESH_AUTH_REQUIRED: &str =
-        "Confirm your identity in Security confirmation, then try again.";
-    pub const CONFIRMATION_EXPIRED: &str = "Confirmation expired. Confirm your identity in Security confirmation, then start 2FA setup again.";
+    use eq_core::i18n::{Key, keys};
 
-    pub const VERIFY_HEADING: &str = "Enter your authenticator code";
-    pub const VERIFY_BODY: &str =
-        "Add this secret to your authenticator app, then enter the 6-digit code it generates.";
-    pub const SECRET_LABEL: &str = "Secret (keep private)";
-    pub const BACKUP_WARNING: &str =
-        "Save these somewhere safe — each code works once and they cannot be shown again.";
-    pub const SHOW_BACKUP: &str = "Show backup codes";
-    pub const CODE_LABEL: &str = "Authentication code";
-    pub const VERIFYING: &str = "Verifying…";
-    pub const CONFIRM_ENABLE: &str = "Confirm and enable";
-    pub const SETUP_HEADING: &str = "Two-factor authentication";
-    pub const SETUP_BODY: &str = "Add a second step at sign-in using an authenticator app.";
-    pub const STARTING: &str = "Starting…";
-    pub const SET_UP: &str = "Set up 2FA";
-    pub const ON_HEADING: &str = "Two-factor authentication is on";
-    pub const ON_BODY: &str = "Confirm your identity in Security confirmation first. If you used your authenticator there, wait for its next code before entering it here to disable two-factor authentication.";
-    pub const DISABLE_HINT: &str = "Your 6-digit code or a backup code.";
-    pub const DISABLING: &str = "Disabling…";
-    pub const DISABLE: &str = "Disable 2FA";
-    pub const OFF_HEADING: &str = "Two-factor authentication is off";
-    pub const OFF_BODY: &str = "Two-factor authentication has been disabled.";
-
-    pub const FRESH_HEADING: &str = "Security confirmation";
-    pub const FRESH_BODY: &str = "Confirm your identity before changing sign-in methods or security settings. Each confirmation permits one change within five minutes.";
-    pub const FRESH_READY: &str = "Ready for one security change.";
-    pub const CURRENT_PASSWORD: &str = "Current password";
-    pub const AUTH_OR_BACKUP: &str = "Authenticator or backup code";
-    pub const CONFIRMING: &str = "Confirming…";
-    pub const CONFIRM_IDENTITY: &str = "Confirm identity";
-    pub const PROVIDER_HINT: &str = "Use your linked provider account. If you enabled two-factor authentication, finish that step too.";
-    pub const SIGN_IN_AGAIN_BODY: &str =
-        "Sign out and sign in again, then return to Account to make your security change.";
-    pub const SIGN_IN_AGAIN: &str = "Sign in again";
-    pub const CHECK: &str = "Check confirmation";
-    pub const CHECK_FAILED: &str = "Couldn't check confirmation. Try again.";
-    pub const CONFIRM_FAILED: &str = "Confirmation failed. Try again.";
-    pub const TOO_MANY: &str = "Too many attempts. Wait, then try again.";
-    pub const CHECK_CREDENTIALS: &str = "Check your password and authentication code.";
-    pub const PROVIDER_FAILED: &str = "Sign-in couldn't start. Try again.";
+    pub const FRESH_AUTH_REQUIRED: Key = keys::AUTH_FRESH_REQUIRED;
+    pub const CONFIRMATION_EXPIRED: Key = keys::AUTH_TWO_FA_CONFIRMATION_EXPIRED;
+    pub const VERIFY_HEADING: Key = keys::AUTH_TWO_FA_VERIFY_HEADING;
+    pub const VERIFY_BODY: Key = keys::AUTH_TWO_FA_VERIFY_BODY;
+    pub const SECRET_LABEL: Key = keys::AUTH_TWO_FA_SECRET_LABEL;
+    pub const BACKUP_WARNING: Key = keys::AUTH_TWO_FA_BACKUP_WARNING;
+    pub const SHOW_BACKUP: Key = keys::AUTH_TWO_FA_SHOW_BACKUP;
+    pub const CODE_LABEL: Key = keys::AUTH_FIELD_AUTHENTICATION_CODE;
+    pub const VERIFYING: Key = keys::AUTH_TWO_FA_VERIFYING;
+    pub const CONFIRM_ENABLE: Key = keys::AUTH_TWO_FA_CONFIRM_ENABLE;
+    pub const SETUP_HEADING: Key = keys::AUTH_TWO_FA_SETUP_HEADING;
+    pub const SETUP_BODY: Key = keys::AUTH_TWO_FA_SETUP_BODY;
+    pub const STARTING: Key = keys::AUTH_TWO_FA_STARTING;
+    pub const SET_UP: Key = keys::AUTH_TWO_FA_SET_UP;
+    pub const ON_HEADING: Key = keys::AUTH_TWO_FA_ON_HEADING;
+    pub const ON_BODY: Key = keys::AUTH_TWO_FA_ON_BODY;
+    pub const DISABLE_HINT: Key = keys::AUTH_TWO_FA_DISABLE_HINT;
+    pub const DISABLING: Key = keys::AUTH_TWO_FA_DISABLING;
+    pub const DISABLE: Key = keys::AUTH_TWO_FA_DISABLE;
+    pub const OFF_HEADING: Key = keys::AUTH_TWO_FA_OFF_HEADING;
+    pub const OFF_BODY: Key = keys::AUTH_TWO_FA_OFF_BODY;
+    pub const FRESH_HEADING: Key = keys::AUTH_FRESH_HEADING;
+    pub const FRESH_BODY: Key = keys::AUTH_FRESH_BODY;
+    pub const FRESH_READY: Key = keys::AUTH_FRESH_READY;
+    pub const CURRENT_PASSWORD: Key = keys::AUTH_FRESH_CURRENT_PASSWORD;
+    pub const AUTH_OR_BACKUP: Key = keys::AUTH_FRESH_CODE_LABEL;
+    pub const CONFIRMING: Key = keys::AUTH_FRESH_CONFIRMING;
+    pub const CONFIRM_IDENTITY: Key = keys::AUTH_FRESH_CONFIRM;
+    pub const PROVIDER_HINT: Key = keys::AUTH_FRESH_PROVIDER_HINT;
+    pub const SIGN_IN_AGAIN_BODY: Key = keys::AUTH_FRESH_SIGN_IN_AGAIN_BODY;
+    pub const SIGN_IN_AGAIN: Key = keys::AUTH_SIGN_IN_AGAIN;
+    pub const CHECK: Key = keys::AUTH_FRESH_CHECK;
+    pub const CHECK_FAILED: Key = keys::AUTH_FRESH_CHECK_FAILED;
+    pub const CONFIRM_FAILED: Key = keys::AUTH_FRESH_CONFIRM_FAILED;
+    pub const TOO_MANY: Key = keys::AUTH_FRESH_TOO_MANY;
+    pub const CHECK_CREDENTIALS: Key = keys::AUTH_FRESH_CHECK_CREDENTIALS;
+    pub const PROVIDER_FAILED: Key = keys::AUTH_FRESH_PROVIDER_FAILED;
 }
 
-fn lit(s: &'static str) -> impl Fn() -> SharedString + Copy + 'static {
-    move || SharedString::from(s)
+fn lit(key: Key) -> impl Fn() -> SharedString + Copy + 'static {
+    t(key)
 }
 
-fn sub_heading(s: &'static str) -> impl IntoElement {
-    text(s).text_base().font_weight(FontWeight::MEDIUM)
+fn sub_heading(key: Key) -> impl IntoElement {
+    text(t(key)).text_base().font_weight(FontWeight::MEDIUM)
 }
 
-fn heading_block(title: &'static str, body: &'static str) -> impl IntoElement {
+fn heading_block(title: Key, body: Key) -> impl IntoElement {
     view()
         .flex_col()
         .gap_1()
         .child(sub_heading(title))
-        .child(muted(body))
+        .child(muted(t(body)))
 }
 
 // --- two-factor ------------------------------------------------------------------
@@ -124,14 +120,14 @@ struct TwoFactor {
 /// the call's own rule decides.
 pub(super) fn common_failure(err: &ApiError) -> Option<Msg> {
     if err.status() == 0 && matches!(err, ApiError::Net(_)) {
-        return Some(Msg::Lit(form::copy::NETWORK_ERROR));
+        return Some(Msg::Key(form::copy::NETWORK_ERROR));
     }
     if needs_fresh_auth(err) {
-        return Some(Msg::Lit(copy::FRESH_AUTH_REQUIRED));
+        return Some(Msg::Key(copy::FRESH_AUTH_REQUIRED));
     }
     let verified_only = err.http().is_some_and(|h| h.is_verification_required());
     if err.status() == 403 || verified_only {
-        return Some(Msg::Lit(VERIFY_EMAIL_NEXT));
+        return Some(Msg::Key(VERIFY_EMAIL_NEXT));
     }
     None
 }
@@ -139,7 +135,7 @@ pub(super) fn common_failure(err: &ApiError) -> Option<Msg> {
 fn message_of(failure: Failure) -> Msg {
     match failure {
         Failure::Message(msg) => msg,
-        Failure::Fields(_) | Failure::Banned(_) => Msg::Lit(form::copy::GENERIC_TRY_AGAIN),
+        Failure::Fields(_) | Failure::Banned(_) => Msg::Key(form::copy::GENERIC_TRY_AGAIN),
     }
 }
 
@@ -151,7 +147,7 @@ fn code_failure(state: FormState, error: Signal<Option<Msg>>, err: &ApiError) {
         _ if matches!(err.status(), 400 | 401 | 403) => {
             state
                 .server
-                .set([("code".to_owned(), form::copy::INVALID_TOTP.to_owned())].into());
+                .set([("code".to_owned(), tr(form::copy::INVALID_TOTP).to_owned())].into());
             error.set(None);
         }
         other => error.set(Some(message_of(other))),
@@ -234,7 +230,7 @@ impl TwoFactor {
                     self.setup.set(None);
                     self.step.set(Step::Idle);
                     self.verify_code.set(String::new());
-                    self.error.set(Some(Msg::Lit(copy::CONFIRMATION_EXPIRED)));
+                    self.error.set(Some(Msg::Key(copy::CONFIRMATION_EXPIRED)));
                 }
                 Err(err) => match common_failure(&err) {
                     Some(msg) => self.error.set(Some(msg)),
@@ -313,9 +309,9 @@ fn verify_panel(s: TwoFactor, data: TwoFaSetup) -> AnyElement {
         view()
             .flex_col()
             .gap_1p5()
-            .child(label(copy::BACKUP_WARNING))
+            .child(label(t(copy::BACKUP_WARNING)))
             .child(collapsible_section(
-                copy::SHOW_BACKUP,
+                t(copy::SHOW_BACKUP),
                 s.backup_open,
                 view()
                     .flex_row()
@@ -337,7 +333,7 @@ fn verify_panel(s: TwoFactor, data: TwoFaSetup) -> AnyElement {
             view()
                 .flex_col()
                 .gap_1()
-                .child(label(copy::SECRET_LABEL))
+                .child(label(t(copy::SECRET_LABEL)))
                 .child(code(SharedString::from(data.secret.expose().to_owned()))),
         )
         .child(backup_block)
@@ -392,7 +388,7 @@ fn enabled_panel(s: TwoFactor) -> AnyElement {
             move || backup_rule(&code_value.get()),
         ))
         .child(
-            text(copy::DISABLE_HINT)
+            text(t(copy::DISABLE_HINT))
                 .text_xs()
                 .text_color(tokens::muted_text),
         )
@@ -412,7 +408,7 @@ fn enabled_panel(s: TwoFactor) -> AnyElement {
         .into_element()
 }
 
-fn notice_panel(s: TwoFactor, title: &'static str, body: &'static str) -> AnyElement {
+fn notice_panel(s: TwoFactor, title: Key, body: Key) -> AnyElement {
     view()
         .w_full()
         .flex_col()
@@ -462,7 +458,7 @@ pub(super) fn two_factor() -> AnyElement {
         )
     });
     dynamic(move || match current.get() {
-        Panel::Unverified => muted(VERIFY_EMAIL_NEXT).into_element(),
+        Panel::Unverified => muted(t(VERIFY_EMAIL_NEXT)).into_element(),
         Panel::Verify => match s.setup.get_untracked() {
             Some(data) => verify_panel(s, data),
             None => view().into_element(),
@@ -523,7 +519,7 @@ impl FreshAuth {
             let providers = linked.iter().filter_map(|p| provider_of(p)).collect();
             let _ = self.providers.try_set(providers);
             if status.is_none() {
-                let _ = self.error.try_set(Some(Msg::Lit(copy::CHECK_FAILED)));
+                let _ = self.error.try_set(Some(Msg::Key(copy::CHECK_FAILED)));
             }
             let _ = self.status.try_set(status);
         });
@@ -558,7 +554,7 @@ impl FreshAuth {
                 Err(_) => Some(copy::CONFIRM_FAILED),
             };
             match failure {
-                Some(text) => self.error.set(Some(Msg::Lit(text))),
+                Some(text) => self.error.set(Some(Msg::Key(text))),
                 None => self.refresh(),
             }
         });
@@ -579,7 +575,7 @@ impl FreshAuth {
                 Ok(SignInStep::Done(_)) => self.refresh(),
                 Ok(SignInStep::TotpRequired) => replace_top(Route::Totp),
                 Err(()) => {
-                    let _ = self.error.try_set(Some(Msg::Lit(copy::PROVIDER_FAILED)));
+                    let _ = self.error.try_set(Some(Msg::Key(copy::PROVIDER_FAILED)));
                 }
             }
         });
@@ -637,9 +633,9 @@ fn provider_block(f: FreshAuth) -> AnyElement {
             return view()
                 .flex_col()
                 .gap_3()
-                .child(muted(copy::SIGN_IN_AGAIN_BODY))
+                .child(muted(t(copy::SIGN_IN_AGAIN_BODY)))
                 .child(start(button_with(
-                    copy::SIGN_IN_AGAIN,
+                    t(copy::SIGN_IN_AGAIN),
                     ButtonVariant::Secondary,
                     ButtonSize::Medium,
                     move || f.logout.get(),
@@ -658,7 +654,9 @@ fn provider_block(f: FreshAuth) -> AnyElement {
                     .gap_2()
                     .children(providers.into_iter().map(|p| {
                         button_with(
-                            SharedString::from(format!("Confirm with {}", oauth::label(p))),
+                            t_args(keys::AUTH_FRESH_CONFIRM_WITH, move || {
+                                vec![("provider", oauth::label(p).into())]
+                            }),
                             ButtonVariant::Secondary,
                             ButtonSize::Small,
                             move || f.pending.get(),
@@ -669,7 +667,7 @@ fn provider_block(f: FreshAuth) -> AnyElement {
                     })),
             )
             .child(
-                text(copy::PROVIDER_HINT)
+                text(t(copy::PROVIDER_HINT))
                     .text_xs()
                     .text_color(tokens::muted_text),
             )
@@ -714,19 +712,19 @@ pub(super) fn fresh_auth() -> AnyElement {
             view()
                 .flex_col()
                 .gap_1()
-                .child(crate::features::downloads::rows::heading(
+                .child(crate::features::downloads::rows::heading(t(
                     copy::FRESH_HEADING,
-                ))
-                .child(muted(copy::FRESH_BODY)),
+                )))
+                .child(muted(t(copy::FRESH_BODY))),
         )
         .child(when(ready, || {
-            notice_line(signal(Some(Msg::Lit(copy::FRESH_READY)))).into_element()
+            notice_line(signal(Some(Msg::Key(copy::FRESH_READY)))).into_element()
         }))
         .child(when(has_password, move || password_form(f)))
         .child(provider_block(f))
         .child(error_line(f.error))
         .child(start(button_with(
-            copy::CHECK,
+            t(copy::CHECK),
             ButtonVariant::Ghost,
             ButtonSize::Small,
             move || f.pending.get(),
@@ -738,5 +736,5 @@ pub(super) fn fresh_auth() -> AnyElement {
 
 /// The refusal text other account controls show for a fresh-auth refusal.
 pub(super) fn fresh_auth_required() -> Msg {
-    Msg::Lit(copy::FRESH_AUTH_REQUIRED)
+    Msg::Key(copy::FRESH_AUTH_REQUIRED)
 }

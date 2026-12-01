@@ -13,9 +13,10 @@ use nsh_core::{
     prelude::*,
 };
 
-// nsh_core 0.5.0's prelude has a `t!` of its own; the app translates with rust-i18n.
+use eq_core::i18n::keys;
 
 use crate::shell::{nav, palette, routes::Route, undo};
+use crate::stores::locale::tr;
 use crate::ui::desktop::set_title_bar;
 
 /// The unified toolbar's height, as macOS draws one: the window controls
@@ -60,7 +61,8 @@ pub fn install() {
         cleanup(move || set_title_bar(&window, TitleBarStyle::Default, None));
     });
     effect(move || {
-        // Read so the menu (its appearance item's check mark) follows.
+        // Read so the menu (its appearance item's check mark) follows; the
+        // labels' `tr` reads the locale, so a switch rebuilds it too.
         let dark = dark();
         set_application_menu(Some(menus(dark)));
     });
@@ -100,15 +102,29 @@ fn menus(is_dark: bool) -> Vec<MenuItem> {
             [
                 MenuItem::role(MenuRole::About),
                 MenuItem::separator(),
-                MenuItem::new(format!("Settings…  {}", key_label("mod+,")))
-                    .on_select(open_settings),
+                MenuItem::new(format!(
+                    "{}  {}",
+                    tr(keys::NATIVE_MENU_SETTINGS),
+                    key_label("mod+,")
+                ))
+                .on_select(open_settings),
                 MenuItem::separator(),
-                MenuItem::new(format!("Command Palette  {}", key_label("mod+k")))
-                    .on_select(palette::toggle),
-                MenuItem::new(format!("Undo  {}", key_label("mod+z"))).on_select(undo::undo),
-                MenuItem::new(format!("Redo  {}", key_label("mod+shift+z"))).on_select(undo::redo),
+                MenuItem::new(format!(
+                    "{}  {}",
+                    tr(keys::NATIVE_MENU_COMMAND_PALETTE),
+                    key_label("mod+k")
+                ))
+                .on_select(palette::toggle),
+                MenuItem::new(format!("{}  {}", tr(keys::NATIVE_UNDO), key_label("mod+z")))
+                    .on_select(undo::undo),
+                MenuItem::new(format!(
+                    "{}  {}",
+                    tr(keys::NATIVE_REDO),
+                    key_label("mod+shift+z")
+                ))
+                .on_select(undo::redo),
                 MenuItem::separator(),
-                MenuItem::new("Toggle Appearance")
+                MenuItem::new(tr(keys::NATIVE_MENU_TOGGLE_APPEARANCE))
                     .checked(is_dark)
                     .on_select(crate::shell::toggle_appearance),
                 MenuItem::separator(),
@@ -116,14 +132,16 @@ fn menus(is_dark: bool) -> Vec<MenuItem> {
             ],
         ),
         MenuItem::submenu(
-            "View",
-            [
-                MenuItem::new(format!("Toggle Sidebar  {}", key_label("ctrl+mod+s")))
-                    .on_select(toggle_sidebar),
-            ],
+            tr(keys::NATIVE_MENU_VIEW),
+            [MenuItem::new(format!(
+                "{}  {}",
+                tr(keys::READER_TOGGLE_SIDEBAR),
+                key_label("ctrl+mod+s")
+            ))
+            .on_select(toggle_sidebar)],
         ),
         MenuItem::submenu(
-            "Go",
+            tr(keys::NATIVE_MENU_GO),
             Route::DESTINATIONS
                 .iter()
                 .filter(|route| !HELP.contains(route))
@@ -132,7 +150,7 @@ fn menus(is_dark: bool) -> Vec<MenuItem> {
                 .collect::<Vec<_>>(),
         ),
         MenuItem::submenu(
-            "Window",
+            tr(keys::NATIVE_MENU_WINDOW),
             [
                 MenuItem::role(MenuRole::Minimize),
                 MenuItem::role(MenuRole::Zoom),
@@ -140,7 +158,7 @@ fn menus(is_dark: bool) -> Vec<MenuItem> {
             ],
         ),
         MenuItem::submenu(
-            "Help",
+            tr(keys::NATIVE_MENU_HELP),
             [
                 go(Route::About),
                 go(Route::Faq),

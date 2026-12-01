@@ -15,7 +15,7 @@ import type {
   IdentitySummary,
   LinkedIdentity,
 } from "#lib/auth/account-client.js";
-import { GENERIC_TRY_AGAIN } from "#lib/auth/auth-copy.js";
+import { genericTryAgain } from "#lib/auth/auth-copy.js";
 import { getAuthCopy } from "#lib/i18n/auth-copy.js";
 
 import ConnectedAccounts from "../ConnectedAccounts.svelte";
@@ -325,7 +325,7 @@ describe("ConnectedAccounts unlink flow", () => {
     // not outlive the newer unlink snapshot.
     failedLoad.resolve({ status: "error", httpStatus: 500, data: null, error: null });
     await settle();
-    expect(errorTexts()).toContain(GENERIC_TRY_AGAIN);
+    expect(errorTexts()).toContain(genericTryAgain());
 
     unlinkResult.resolve(ok(postUnlink));
     await settle();
@@ -455,7 +455,7 @@ describe("ConnectedAccounts transport failures", () => {
       .mockResolvedValueOnce(ok(summary({ identities: [identity("github")], passkeyCount: 1 })));
     await mountWith(getIdentities, vi.fn());
 
-    expect(errorTexts()).toContain(GENERIC_TRY_AGAIN);
+    expect(errorTexts()).toContain(genericTryAgain());
     expect(target.textContent).not.toContain(copy.connectedLoading);
 
     button("Retry").click();

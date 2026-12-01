@@ -1,4 +1,21 @@
 <script lang="ts">
+  import {
+    auth_fresh_body,
+    auth_fresh_check,
+    auth_fresh_check_failed,
+    auth_fresh_code_label,
+    auth_fresh_confirm,
+    auth_fresh_confirm_failed,
+    auth_fresh_confirm_with,
+    auth_fresh_confirming,
+    auth_fresh_current_password,
+    auth_fresh_heading,
+    auth_fresh_provider_failed,
+    auth_fresh_provider_hint,
+    auth_fresh_ready,
+    auth_fresh_sign_in_again_body,
+    auth_sign_in_again,
+  } from "#lib/i18n/m/auth.js";
   import { goto } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -44,9 +61,9 @@
       } else {
         providers = linked;
       }
-      if (!next) error = "Couldn't check confirmation. Try again.";
+      if (!next) error = auth_fresh_check_failed();
     } catch {
-      if (current === sequence) error = "Couldn't check confirmation. Try again.";
+      if (current === sequence) error = auth_fresh_check_failed();
     }
   }
 
@@ -66,7 +83,7 @@
       }
       await refresh();
     } catch {
-      if (owner === authState.user?.id) error = "Confirmation failed. Try again.";
+      if (owner === authState.user?.id) error = auth_fresh_confirm_failed();
     } finally {
       pending = false;
     }
@@ -75,7 +92,7 @@
   async function providerSignIn(provider: IdentityProvider): Promise<void> {
     const { createOAuthFlow } = await import("#lib/auth/oauth-flow.svelte.js");
     const flow = createOAuthFlow(provider);
-    if (!(await flow.begin("/account"))) error = "Sign-in couldn't start. Try again.";
+    if (!(await flow.begin("/account"))) error = auth_fresh_provider_failed();
   }
 
   async function signInAgain(): Promise<void> {
@@ -85,40 +102,40 @@
 
 <section class="flex flex-col gap-4 rounded-xl border border-line-2 bg-bg-2 p-5">
   <div class="flex flex-col gap-1">
-    <h2 class="text-lg font-medium">Security confirmation</h2>
-    <p class="text-sm text-fg-2">Confirm your identity before changing sign-in methods or security settings. Each confirmation permits one change within five minutes.</p>
+    <h2 class="text-lg font-medium">{auth_fresh_heading()}</h2>
+    <p class="text-sm text-fg-2">{auth_fresh_body()}</p>
   </div>
   {#if status?.ready}
-    <p role="status" class="text-sm text-accent">Ready for one security change.</p>
+    <p role="status" class="text-sm text-accent">{auth_fresh_ready()}</p>
   {/if}
   {#if status?.has_password}
     <form class="flex flex-col gap-3" onsubmit={(event) => { event.preventDefault(); void confirm(); }}>
       <div class="flex flex-col gap-1.5">
-        <Label for="fresh-auth-password">Current password</Label>
+        <Label for="fresh-auth-password">{auth_fresh_current_password()}</Label>
         <Input id="fresh-auth-password" type="password" autocomplete="current-password" minlength={12} maxlength={256} required bind:value={password} disabled={pending} />
       </div>
       {#if status.two_fa_enabled}
         <div class="flex flex-col gap-1.5">
-          <Label for="fresh-auth-code">Authenticator or backup code</Label>
+          <Label for="fresh-auth-code">{auth_fresh_code_label()}</Label>
           <Input id="fresh-auth-code" type="text" autocomplete="one-time-code" maxlength={64} required bind:value={code} disabled={pending} />
         </div>
       {/if}
-      <Button type="submit" variant="accent" class="self-start" disabled={pending}>{pending ? "Confirming…" : "Confirm identity"}</Button>
+      <Button type="submit" variant="accent" class="self-start" disabled={pending}>{pending ? auth_fresh_confirming() : auth_fresh_confirm()}</Button>
     </form>
   {/if}
   {#if providers.length > 0}
     <div class="flex flex-wrap gap-2">
       {#each providers as provider (provider)}
-        <Button variant="secondary" size="sm" disabled={pending} onclick={() => providerSignIn(provider)}>Confirm with {identityProviderLabel(provider)}</Button>
+        <Button variant="secondary" size="sm" disabled={pending} onclick={() => providerSignIn(provider)}>{auth_fresh_confirm_with({ provider: identityProviderLabel(provider) })}</Button>
       {/each}
     </div>
-    <p class="text-xs text-fg-3">Use your linked provider account. If you enabled two-factor authentication, finish that step too.</p>
+    <p class="text-xs text-fg-3">{auth_fresh_provider_hint()}</p>
   {:else if status && !status.has_password}
-    <p class="text-sm text-fg-2">Sign out and sign in again, then return to Account to make your security change.</p>
-    <Button variant="secondary" class="self-start" disabled={logout.pending} onclick={signInAgain}>Sign in again</Button>
+    <p class="text-sm text-fg-2">{auth_fresh_sign_in_again_body()}</p>
+    <Button variant="secondary" class="self-start" disabled={logout.pending} onclick={signInAgain}>{auth_sign_in_again()}</Button>
   {/if}
   {#if error}
     <p role="alert" class="text-sm text-destructive">{error}</p>
   {/if}
-  <Button variant="ghost" size="sm" class="self-start" disabled={pending} onclick={refresh}>Check confirmation</Button>
+  <Button variant="ghost" size="sm" class="self-start" disabled={pending} onclick={refresh}>{auth_fresh_check()}</Button>
 </section>

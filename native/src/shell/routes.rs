@@ -6,9 +6,9 @@
 //! into closures, compare by reference, iterate the static lists with
 //! `.iter().cloned()`.
 //!
-//! Labels are English literals until the i18n foundation lands; each one is
-//! marked `// i18n: F-i18n` where it is written.
+//! Labels come from the shared catalogue (`Route::label_key`).
 
+use eq_core::i18n::{Key, keys};
 use nsh_core::{element::AnyElement, prelude::*};
 
 pub use eq_core::routes::{ReaderLink, ReaderMode, ReaderScope, ReaderTarget, TranslationRef};
@@ -203,45 +203,53 @@ impl Route {
         }
     }
 
-    /// What the sidebar, the tabs, the palette and the tests call it.
+    /// What the sidebar, the tabs, the palette and the tests call it, in
+    /// the current locale (reading it subscribes inside a binding).
     pub fn label(&self) -> String {
         self.label_str().into()
     }
 
-    /// The label as a literal (static contexts: tabs, palette entries).
-    // i18n: F-i18n — every literal below moves to the catalogue.
+    /// The label as a `&'static str` (static contexts: tabs, palette
+    /// entries), in the current locale.
     pub fn label_str(&self) -> &'static str {
+        crate::stores::locale::tr(self.label_key())
+    }
+
+    /// The catalogue key of the label: a web key where the web shows the
+    /// same word for the same page, else the native-only namespace
+    /// (`web/messages/native`).
+    pub fn label_key(&self) -> Key {
         match self {
-            Route::Home => "Home",
-            Route::SurahIndex => "Read",
-            Route::JuzIndex => "Juz",
-            Route::PagesIndex => "Pages",
-            Route::Reader(_) => "Reader",
-            Route::Search => "Search",
-            Route::Bookmarks => "Bookmarks",
-            Route::Yours => "Yours",
-            Route::YoursCard(_) => "Card",
-            Route::Azkar => "Azkar",
-            Route::Zikr { .. } => "Zikr",
-            Route::DailyAyah => "Daily ayah",
-            Route::Downloads => "Downloads",
-            Route::Settings(_) => "Settings",
-            Route::Account => "Account",
-            Route::Login => "Log in",
-            Route::Register => "Create account",
-            Route::VerifyEmail => "Verify email",
-            Route::ForgotPassword => "Forgot password",
-            Route::Totp => "Two-factor code",
-            Route::Appeal(_) => "Appeal",
-            Route::Report => "Report",
-            Route::NewsletterConfirm { .. } => "Newsletter",
-            Route::About => "About",
-            Route::Faq => "FAQ",
-            Route::Contact => "Contact",
-            Route::Privacy => "Privacy",
-            Route::Terms => "Terms",
-            Route::Diagnostics => "Diagnostics",
-            Route::NotFound(_) => "Not found",
+            Route::Home => keys::READER_SEO_HOME,
+            Route::SurahIndex => keys::NATIVE_ROUTE_READ,
+            Route::JuzIndex => keys::NAV_JUZ,
+            Route::PagesIndex => keys::NAV_PAGES,
+            Route::Reader(_) => keys::NATIVE_ROUTE_READER,
+            Route::Search => keys::NAV_SEARCH_PAGE,
+            Route::Bookmarks => keys::NAV_BOOKMARKS,
+            Route::Yours => keys::NAV_YOURS,
+            Route::YoursCard(_) => keys::NATIVE_ROUTE_CARD,
+            Route::Azkar => keys::NATIVE_ROUTE_AZKAR,
+            Route::Zikr { .. } => keys::READER_CARDS_KIND_ZIKR,
+            Route::DailyAyah => keys::NATIVE_ROUTE_DAILY_AYAH,
+            Route::Downloads => keys::DOWNLOADS_TITLE,
+            Route::Settings(_) => keys::NAV_SETTINGS,
+            Route::Account => keys::NAV_ACCOUNT,
+            Route::Login => keys::NATIVE_ROUTE_LOG_IN,
+            Route::Register => keys::AUTH_CREATE_ACCOUNT,
+            Route::VerifyEmail => keys::NATIVE_ROUTE_VERIFY_EMAIL,
+            Route::ForgotPassword => keys::NATIVE_ROUTE_FORGOT_PASSWORD,
+            Route::Totp => keys::AUTH_TOTP_HEADING,
+            Route::Appeal(_) => keys::NATIVE_ROUTE_APPEAL,
+            Route::Report => keys::REPORT_HEADING,
+            Route::NewsletterConfirm { .. } => keys::NATIVE_ROUTE_NEWSLETTER,
+            Route::About => keys::FOOTER_ABOUT,
+            Route::Faq => keys::FOOTER_FAQ,
+            Route::Contact => keys::FOOTER_CONTACT,
+            Route::Privacy => keys::NATIVE_ROUTE_PRIVACY,
+            Route::Terms => keys::NATIVE_ROUTE_TERMS,
+            Route::Diagnostics => keys::NATIVE_ROUTE_DIAGNOSTICS,
+            Route::NotFound(_) => keys::NATIVE_ROUTE_NOT_FOUND,
         }
     }
 

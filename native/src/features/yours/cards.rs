@@ -382,7 +382,7 @@ fn badge_pill(due: bool, label: String) -> impl IntoElement {
 
 /// The count hero: "40 of 33" never shows; past the target the count
 /// stands alone with "Target reached".
-pub(crate) fn count_line(count: i64, target: Option<i64>, of_key: Key) -> impl IntoElement {
+pub(crate) fn count_line(count: i64, target: Option<i64>) -> impl IntoElement {
     let done = target.is_some_and(|t| count >= t);
     view()
         .w_full()
@@ -402,11 +402,10 @@ pub(crate) fn count_line(count: i64, target: Option<i64>, of_key: Key) -> impl I
                         .text_color(move || theme().foreground),
                 )
                 .child(target.filter(|_| !done).map(|t| {
-                    let label = if of_key == keys::READER_ZIKR_OF_TARGET {
-                        fmt(of_key, &[("target", t.to_string().into())])
-                    } else {
-                        format!("of {t}") // i18n: none (web CardTile literal)
-                    };
+                    let label = fmt(
+                        keys::READER_ZIKR_OF_TARGET,
+                        &[("target", t.to_string().into())],
+                    );
                     text(label).text_sm().text_color(tokens::muted_text)
                 })),
         )
@@ -597,7 +596,7 @@ pub(crate) fn card_tile(card: Value, menu: bool, on_edit: Option<fn(Value)>) -> 
                 )
                 .child(badge.map(|(due, label)| badge_pill(due, label)))
         }))
-        .child(count_line(count, target, keys::READER_CARDS_TARGET_LABEL))
+        .child(count_line(count, target))
         .child(target_bar(count, target))
         .child(
             view()
@@ -1651,7 +1650,7 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
                 ))
                 .child(stat(keys::READER_CARDS_LAST_RECITED, last)),
         )
-        .child(count_line(count, target, keys::READER_CARDS_TARGET_LABEL))
+        .child(count_line(count, target))
         .child(target_bar(count, target))
         .child(recite_button(id, done, copy.title.clone()))
         .child(

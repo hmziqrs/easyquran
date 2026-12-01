@@ -8,7 +8,7 @@ vi.mock("$app/env/public", () => ({
 }));
 
 import type { AuthClient, AuthRequestResult, UserProfile } from "#lib/auth/auth-client.js";
-import { PASSKEY_UNAVAILABLE } from "#lib/auth/auth-copy.js";
+import { passkeyUnavailable } from "#lib/auth/auth-copy.js";
 import { createPasskeyFlow } from "#lib/auth/passkey-flow.svelte.js";
 
 const PROFILE: UserProfile = {
@@ -468,7 +468,7 @@ describe("PasskeyFlow unsupported environment", () => {
     expect(flow.cancelled).toBe(false);
     // WebAuthn missing entirely is a capability failure — the copy must not
     // send the user off to debug their connection.
-    expect(flow.genericError).toBe(PASSKEY_UNAVAILABLE);
+    expect(flow.genericError).toBe(passkeyUnavailable());
   });
 
   it("register with no credentials API -> generic error", async () => {
@@ -476,7 +476,7 @@ describe("PasskeyFlow unsupported environment", () => {
     const flow = createPasskeyFlow({ client, state: mockState(), credentials: undefined });
     const res = await flow.register();
     expect(res).toBe(false);
-    expect(flow.genericError).toBe(PASSKEY_UNAVAILABLE);
+    expect(flow.genericError).toBe(passkeyUnavailable());
   });
 });
 
@@ -491,7 +491,7 @@ describe("PasskeyFlow WebAuthn-unavailable error mapping", () => {
     const res = await flow.login();
     expect(res).toBe(false);
     expect(flow.cancelled).toBe(false);
-    expect(flow.genericError).toBe(PASSKEY_UNAVAILABLE);
+    expect(flow.genericError).toBe(passkeyUnavailable());
   });
 
   it("SecurityError from credentials.create -> passkeys-unavailable copy", async () => {
@@ -504,7 +504,7 @@ describe("PasskeyFlow WebAuthn-unavailable error mapping", () => {
     const res = await flow.register();
     expect(res).toBe(false);
     expect(flow.cancelled).toBe(false);
-    expect(flow.genericError).toBe(PASSKEY_UNAVAILABLE);
+    expect(flow.genericError).toBe(passkeyUnavailable());
   });
 
   it("unrelated errors from credentials.get still surface the network copy", async () => {
@@ -516,7 +516,7 @@ describe("PasskeyFlow WebAuthn-unavailable error mapping", () => {
     const flow = createPasskeyFlow({ client, state: mockState(), credentials: creds });
     const res = await flow.login();
     expect(res).toBe(false);
-    expect(flow.genericError).not.toBe(PASSKEY_UNAVAILABLE);
+    expect(flow.genericError).not.toBe(passkeyUnavailable());
     expect(flow.genericError).toBeTruthy();
   });
 });

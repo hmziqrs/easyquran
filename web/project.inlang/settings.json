@@ -9,7 +9,8 @@
       "./messages/reader/{locale}.json",
       "./messages/auth/{locale}.json",
       "./messages/account/{locale}.json",
-      "./messages/appeal/{locale}.json"
+      "./messages/appeal/{locale}.json",
+      "./messages/native/{locale}.json"
     ]
   }
 }
