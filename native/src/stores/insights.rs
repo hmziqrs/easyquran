@@ -343,14 +343,35 @@ fn summarize(rollup: &Rollup) -> AnalyticsSummary {
 }
 
 /// The summary: this device's rollup signed out, else the server's after a
-/// flush. `None` when the server could not answer.
+/// flush. `None` when the server could not answer ([`load_summary`] says
+/// why).
 pub async fn fetch_summary() -> Option<AnalyticsSummary> {
+    load_summary().await.ok()
+}
+
+/// Why the server's summary is missing: an empty summary is "nothing read
+/// yet", these are not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SummaryError {
+    /// No reply: offline, a timeout, the platform refused the request.
+    /// The view says it is offline and offers a retry.
+    Offline,
+    /// The server answered with an error or a body it could not read.
+    Failed,
+}
+
+/// The summary, as [`fetch_summary`], with the failure kept apart from an
+/// empty result.
+pub async fn load_summary() -> Result<AnalyticsSummary, SummaryError> {
     let auth = auth_store();
     let Some(client) = auth.client().filter(|_| auth.user().is_some()) else {
-        return Some(summarize(&read_rollup()));
+        return Ok(summarize(&read_rollup()));
     };
     flush_now().await;
-    client.analytics_summary().await.ok()
+    client.analytics_summary().await.map_err(|e| match e {
+        eq_core::api::ApiError::Net(_) => SummaryError::Offline,
+        _ => SummaryError::Failed,
+    })
 }
 
 /// Day totals `from..=to`: the rollup signed out, else the server's.
