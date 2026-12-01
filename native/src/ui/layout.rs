@@ -531,3 +531,42 @@ pub fn page_insets(top: f32) -> impl Fn() -> nsh_core::EdgeInsets + 'static {
         }
     }
 }
+
+/// A virtualized page's side and top inset: the same 16pt `page_body`
+/// pads with, as the list's content padding.
+pub const PAGE_LIST_PAD: f32 = 16.0;
+
+/// A virtualized page's bottom inset: `page_body`'s 24pt past the safe
+/// area, as the list's content padding.
+pub fn page_list_end() -> nsh_core::Points {
+    px(24.0 + safe_area().bottom.0)
+}
+
+/// One row of a framed list (a rounded, bordered card of rows) drawn cell
+/// by cell, so the rows can live in a `virtual_list`: the sides always,
+/// the top edge and corners on the first row, the bottom edge and corners
+/// on the last. `first` / `last` are read in bindings, so a recycled cell
+/// reshapes for its new row. The row inside draws its own divider.
+pub fn framed_cell(
+    first: impl Fn() -> bool + Copy + 'static,
+    last: impl Fn() -> bool + Copy + 'static,
+    border: impl Fn() -> AdaptiveColor + Copy + 'static,
+) -> nsh_core::element::View {
+    let radius = |on: bool| -> Length {
+        if on {
+            return crate::ui::tokens::radius_md();
+        }
+        px(0.0).into()
+    };
+    view()
+        .w_full()
+        .flex_col()
+        .overflow_hidden()
+        .border_x(px(1.0))
+        .border_t(move || px(if first() { 1.0 } else { 0.0 }))
+        .border_b(move || px(if last() { 1.0 } else { 0.0 }))
+        .rounded_t(move || radius(first()))
+        .rounded_b(move || radius(last()))
+        .border_color(border)
+        .bg(crate::ui::tokens::surface)
+}

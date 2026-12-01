@@ -33,7 +33,7 @@ use crate::{
     },
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        layout::{card, eyebrow, page_body, page_insets, skeleton_of},
+        layout::{PAGE_LIST_PAD, card, eyebrow, page_insets, page_list_end, skeleton_of},
         text::{body, page_heading},
         tokens,
     },
@@ -147,7 +147,7 @@ pub(crate) fn bookmarks_preview(
                         .child(each(
                             rows,
                             |b| b.id.clone(),
-                            move |b, _| bookmark_row(b, actions),
+                            move |b, _| bookmark_row(computed(move || b.get()), actions),
                         )),
                 )
                 .child(view().flex_row().child(button_with(
@@ -290,42 +290,79 @@ pub fn page() -> impl IntoElement {
                 .into_element()
         });
     }
-    scroll().flex_1().content_inset(page_insets(0.0)).child(
-        page_body()
-            .child(sync_notices())
-            // iOS: the system bar carries the title and Customize.
-            .child((!in_toolbar && !ios).then(|| {
-                view()
-                    .w_full()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .child(page_heading(t(keys::READER_INDEX_YOURS_TITLE)))
-                    .child(
-                        view()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_1p5()
-                            .child(when(
-                                move || !is_desktop() && !ios,
-                                || index_links().into_element(),
-                            ))
-                            .child((!ios).then(|| edit_toggle(editing))),
-                    )
-            }))
-            .child((!in_toolbar).then(|| view_tabs(notes_view)))
-            .child(widgets::reading_choice_line())
-            .child(widgets::hidden_widgets(data, editing))
-            .child(feedback_bar())
-            .child(
-                when(notes_view, notes::notes_library)
-                    .otherwise(move || overview(data, editing, notes_view)),
-            )
-            .text_color(move || theme().foreground),
-    )
+    // One virtualized list owns the page's scroll: the Notes tab's notes
+    // are its rows; the title, tabs and the Overview (a few widgets) or
+    // the Notes tab's search sit in its header.
+    let library = notes::NotesLibrary::new();
+    let rows = move || {
+        if notes_view.get() {
+            return library.count();
+        }
+        0
+    };
+    let header = view()
+        .w_full()
+        .flex_col()
+        .gap_6()
+        .text_color(move || theme().foreground)
+        .on_press(|| dismiss_keyboard())
+        // The Notes tab's 12pt gap before its first note.
+        .style_when(move || rows() > 0, |s| s.pb_3())
+        .child(sync_notices())
+        // iOS: the system bar carries the title and Customize.
+        .child((!in_toolbar && !ios).then(|| {
+            view()
+                .w_full()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(page_heading(t(keys::READER_INDEX_YOURS_TITLE)))
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1p5()
+                        .child(when(
+                            move || !is_desktop() && !ios,
+                            || index_links().into_element(),
+                        ))
+                        .child((!ios).then(|| edit_toggle(editing))),
+                )
+        }))
+        .child((!in_toolbar).then(|| view_tabs(notes_view)))
+        .child(widgets::reading_choice_line())
+        .child(widgets::hidden_widgets(data, editing))
+        .child(feedback_bar())
+        .child(
+            when(notes_view, move || notes::notes_controls(library))
+                .otherwise(move || overview(data, editing, notes_view)),
+        );
+    let footer = when(notes_view, || {
+        view().w_full().pt_3().child(notes::notes_footer())
+    });
+    virtual_list(rows, move |at| notes::note_cell(library, at))
+        .keys(move || {
+            if notes_view.get() {
+                return library.keys();
+            }
+            Vec::new()
+        })
+        .header(header)
+        .footer(footer)
+        // A note: its verse, source line and up to three lines of text.
+        .estimated_item_size(px(96.0))
+        .content_padding_x(px(PAGE_LIST_PAD))
+        .content_padding_top(px(PAGE_LIST_PAD))
+        .content_padding_bottom(page_list_end)
+        .content_inset(page_insets(0.0))
+        // The Notes tab's search and note editor: a drag or a tap outside
+        // a control puts the keyboard away.
+        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+        .on_press(|| dismiss_keyboard())
+        .flex_1()
 }
 
 pub fn card_page(id: String) -> impl IntoElement {

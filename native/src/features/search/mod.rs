@@ -43,9 +43,7 @@ use crate::{
         button::{ButtonSize, ButtonVariant, button_with},
         chip::{ChipTone, chip},
         field::text_field,
-        icons,
-        layout::{empty_state, page_body, page_insets, pressable_card},
-        motion,
+        layout::{PAGE_LIST_PAD, page_insets, page_list_end, pressable_card},
         text::{label, page_heading},
         tokens,
     },
@@ -247,6 +245,8 @@ fn recents(engine: Engine) -> impl IntoElement {
             view()
                 .flex_col()
                 .gap_2()
+                // 20pt below what is above it, as the page's sections.
+                .pt_5()
                 .child(
                     view()
                         .flex_row()
@@ -325,6 +325,8 @@ fn nav_suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> impl 
             view()
                 .flex_col()
                 .gap_2()
+                // 20pt below what is above it, as the page's sections.
+                .pt_5()
                 .child(label(t(keys::SEARCH_SECTION_NAV)))
                 .child(view().flex_row().flex_wrap().gap_2().children(chips))
                 .into_element(),
@@ -379,6 +381,8 @@ fn surah_suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> imp
             view()
                 .flex_col()
                 .gap_2()
+                // 20pt below what is above it, as the page's sections.
+                .pt_5()
                 .child(label(t(keys::SEARCH_SECTION_SURAHS)))
                 .child(view().flex_col().gap_2().children(rows))
                 .into_element(),
@@ -419,33 +423,37 @@ fn shown(engine: Engine, store: SearchStore) -> Shown {
     Shown::Sections(ordered)
 }
 
-/// The idle and empty states, faded up as they come in. Remade only when
-/// the message changes (the memo above), so typing does not replay it.
-fn prompt(message: eq_core::i18n::Key) -> AnyElement {
-    let enter = motion::entering();
-    view()
-        .w_full()
-        .bind_motion(&enter)
-        .child(empty_state(
-            Some(icons::SEARCH),
-            t(keys::SEARCH_TITLE),
-            t(message),
-            None,
-        ))
-        .into_element()
+/// The page's lines: the open picker's, the suggestions, then the
+/// results (the prompt, or the shown sections' lines).
+fn page_lines(
+    engine: Engine,
+    state: Memo<Shown>,
+    picker_open: Signal<bool>,
+    filter: Signal<String>,
+) -> Vec<results::Line> {
+    let mut out = Vec::new();
+    if picker_open.get() {
+        let selection = SearchStore::get().selection();
+        filter.with(|f| picker::picker_lines(f, &selection, &mut out));
+    }
+    out.push(results::Line::Suggestions);
+    match state.get() {
+        Shown::Prompt(message) => out.push(results::Line::Prompt(message)),
+        Shown::Sections(ids) => out.extend(results::lines(engine, &ids)),
+    }
+    out
 }
 
-fn results(engine: Engine) -> impl IntoElement {
-    let store = SearchStore::get();
-    let state = computed(move || shown(engine, store));
-    dynamic(move || match state.get() {
-        Shown::Prompt(message) => vec![untracked(|| prompt(message))],
-        Shown::Sections(ids) => untracked(|| {
-            ids.into_iter()
-                .map(|id| results::section_view(engine, id))
-                .collect()
-        }),
-    })
+/// Recents and the nav and surah suggestions, one line of the page's
+/// list; each block sits 20pt below what is above it.
+fn suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> AnyElement {
+    view()
+        .w_full()
+        .flex_col()
+        .child(recents(engine))
+        .child(nav_suggestions(engine, ctx))
+        .child(surah_suggestions(engine, ctx))
+        .into_element()
 }
 
 /// The search page.
@@ -490,30 +498,46 @@ pub fn page() -> impl IntoElement {
         let _ = quran_store().installed();
         untracked(|| engine.artifacts_changed());
     });
-    // A tap on the page outside a control, or a drag, puts the keyboard
-    // away (controls take their own presses first).
-    scroll()
-        .flex_1()
-        .content_inset(page_insets(0.0))
-        .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+    let state = computed(move || shown(engine, store));
+    // The picker's filter: page state, its rows are lines of the list.
+    let filter = signal(String::new());
+    // Each opening starts unfiltered, as the panel made afresh did.
+    effect(move || {
+        if !picker_open.get() && !filter.with_untracked(String::is_empty) {
+            filter.set(String::new());
+        }
+    });
+    let lines = computed(move || page_lines(engine, state, picker_open, filter));
+    // One virtualized list owns the page's scroll: the query box, picker,
+    // recents and suggestions are its header, the results its rows. A tap
+    // on the page outside a control, or a drag, puts the keyboard away
+    // (controls take their own presses first).
+    let header = view()
+        .w_full()
+        .flex_col()
+        .text_color(move || theme().foreground)
         .on_press(|| dismiss_keyboard())
-        .child(
-            page_body()
-                .min_h(Percentage(1.0))
-                .on_press(|| dismiss_keyboard())
-                .gap_5()
-                .child(page_heading(t(keys::SEARCH_TITLE)))
-                .child(controls(engine, picker_open))
-                .child(when(move || picker_open.get(), picker::picker))
-                .child(recents(engine))
-                .child(nav_suggestions(engine, suggest_ctx))
-                .child(surah_suggestions(engine, suggest_ctx))
-                .child(
-                    view()
-                        .flex_col()
-                        .gap_6()
-                        .label(t(keys::SEARCH_RESULTS_LABEL))
-                        .child(results(engine)),
-                ),
-        )
+        .gap_5()
+        .child(page_heading(t(keys::SEARCH_TITLE)))
+        .child(controls(engine, picker_open))
+        .child(when(
+            move || picker_open.get(),
+            move || picker::picker_top(filter),
+        ));
+    virtual_list(
+        move || lines.with(Vec::len),
+        move |at| results::line_cell(engine, lines, at, move || suggestions(engine, suggest_ctx)),
+    )
+    .keys(move || lines.with(|l| l.iter().map(results::Line::key).collect::<Vec<_>>()))
+    .header(header)
+    .label(t(keys::SEARCH_RESULTS_LABEL))
+    // A result card: its reference, then two or three lines of text.
+    .estimated_item_size(px(120.0))
+    .content_padding_x(px(PAGE_LIST_PAD))
+    .content_padding_top(px(PAGE_LIST_PAD))
+    .content_padding_bottom(page_list_end)
+    .content_inset(page_insets(0.0))
+    .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+    .on_press(|| dismiss_keyboard())
+    .flex_1()
 }

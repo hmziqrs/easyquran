@@ -47,5 +47,7 @@
   "settings_dark_ground_system": "System gray",
   "native_menu_more": "More",
   "native_insights_failed": "Couldn't load your insights.",
-  "native_reader_script_fallback": "This script isn't on the device yet — showing Uthmani (annotated) until you're online."
+  "native_reader_script_fallback": "This script isn't on the device yet — showing Uthmani (annotated) until you're online.",
+  "native_reader_online_only": "Reading online — not on this device",
+  "native_reader_script_fallback_short": "Showing Uthmani (annotated) for now"
 }

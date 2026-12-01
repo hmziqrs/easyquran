@@ -1,4 +1,4 @@
-//! The reader's states around the text: the status banner
+//! The reader's states around the text: the status notice
 //! (`ReaderStatusBanner`, `reader-degradation`), the full-page failure,
 //! the resume pill (`ResumePill`) and the neighbour navigation
 //! (`ReaderPageNav`, the range readers' prev/next row).
@@ -15,12 +15,18 @@ use crate::{
     shell::{nav, routes::Route},
     stores::locale::{t, t_args, tr},
     ui::{
-        button::{ButtonSize, ButtonVariant, button_with},
+        button::{
+            ButtonSize, ButtonVariant, IconButtonSize, IconButtonVariant, button_with,
+            icon_button_with,
+        },
+        icons::lucide,
         motion, tokens,
     },
 };
 
-/// What the banner says under the bar while the text shows.
+const CLOSE: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
+
+/// What the notice says under the bar while the text shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Notice {
     /// The script is not on the device: read from the network.
@@ -53,36 +59,77 @@ fn downloads_button() -> impl IntoElement {
     )
 }
 
-/// The one-line banner (`ReaderStatusBanner`).
-pub fn banner(notice: Notice) -> impl IntoElement {
+/// The notices the reader closed this session: a closed one stays closed
+/// until the app starts again, whatever page is open.
+#[derive(Debug, Clone, Default)]
+struct ClosedNotices(Vec<Notice>);
+
+/// Whether `notice` was closed this session. Tracked.
+pub fn closed(notice: Notice) -> bool {
+    global::<ClosedNotices>().with(|c| c.0.contains(&notice))
+}
+
+fn close(notice: Notice) {
+    global::<ClosedNotices>().update(|c| {
+        if !c.0.contains(&notice) {
+            c.0.push(notice);
+        }
+    });
+}
+
+/// The notice as a small pill under the bar (`ReaderStatusBanner`): one
+/// short line, Downloads when the fix is a download, and a close button.
+/// Closing it keeps it away for the session ([`closed`]).
+pub fn notice_pill(notice: Notice) -> impl IntoElement {
     let (message, downloads) = match notice {
-        Notice::OnlineOnly => (keys::READER_OFFLINE_COPY_UNAVAILABLE, true),
+        Notice::OnlineOnly => (keys::NATIVE_READER_ONLINE_ONLY, true),
         Notice::TranslationMissing => (keys::READER_RANGE_TRANSLATION_UNAVAILABLE, false),
-        Notice::ScriptFallback => (keys::NATIVE_READER_SCRIPT_FALLBACK, true),
+        Notice::ScriptFallback => (keys::NATIVE_READER_SCRIPT_FALLBACK_SHORT, true),
     };
     // It arrives after the text has drawn: a short fade up, not a jump.
     let enter = motion::entering();
-    view()
-        .bind_motion(&enter)
-        .w_full()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .gap_3()
-        .px_4()
-        .py_2()
-        .border_b_1()
-        .border_color(move || nsh_base::theme().border)
-        .bg(tokens::background_subtle)
-        .role(AccessibilityRole::Summary)
-        .child(
-            text(t(message))
-                .flex_1()
-                .min_w(px(0.0))
-                .text_sm()
-                .text_color(tokens::foreground_secondary),
-        )
-        .child(downloads.then(downloads_button))
+    view().w_full().items_center().px_4().py_1().child(
+        view()
+            .bind_motion(&enter)
+            .max_w(relative(1.0))
+            .flex_row()
+            .items_center()
+            .gap_1()
+            // Logical sides: the text's side gets the room, the close
+            // button's side stays tight, mirrored right to left.
+            .ps(px(12.0))
+            .pe(px(2.0))
+            .rounded_full()
+            .border_1()
+            .border_color(move || nsh_base::theme().border)
+            .bg(tokens::background_subtle)
+            .role(AccessibilityRole::Summary)
+            .child(
+                text(t(message))
+                    .flex_shrink(1.0)
+                    .min_w(px(0.0))
+                    .number_of_lines(1)
+                    .text_xs()
+                    .text_color(tokens::foreground_secondary),
+            )
+            .child(downloads.then(|| {
+                button_with(
+                    t(keys::DOWNLOADS_TITLE),
+                    ButtonVariant::Ghost,
+                    ButtonSize::Small,
+                    false,
+                    None,
+                    || nav::push(Route::Downloads),
+                )
+            }))
+            .child(icon_button_with(
+                CLOSE,
+                tr(keys::READER_DISMISS_NOTIFICATION),
+                IconButtonVariant::Ghost,
+                IconButtonSize::Small,
+                move || close(notice),
+            )),
+    )
 }
 
 /// The page when the Arabic could not be read: why, Retry, and Downloads

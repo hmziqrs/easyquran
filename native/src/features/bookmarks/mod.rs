@@ -52,7 +52,7 @@ use crate::{
     stores::locale::{t, tr},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        layout::{page_body, page_insets, skeleton_of},
+        layout::{PAGE_LIST_PAD, framed_cell, page_insets, page_list_end, skeleton_of},
         popups::{Action, action_menu},
         text::{body, muted, page_heading},
         tokens,
@@ -253,21 +253,170 @@ fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> im
         ))
 }
 
-/// A framed list of rows.
-fn row_list(rows: impl Fn() -> Vec<Bookmark> + 'static, actions: RowActions) -> impl IntoElement {
+/// One line of the bookmarks list, flattened so the page is one
+/// `virtual_list`: a folder's heading and its empty note (grouped view),
+/// or a bookmark row with its place in its framed card.
+#[derive(Clone, PartialEq)]
+enum Line {
+    Head {
+        id: String,
+        label: String,
+        count: usize,
+        first: bool,
+    },
+    FolderEmpty {
+        id: String,
+    },
+    Row {
+        bookmark: Bookmark,
+        first: bool,
+        last: bool,
+    },
+}
+
+/// What a cell draws: it is rebuilt only when this changes, and rebinds
+/// in place while it holds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineKind {
+    Head,
+    FolderEmpty,
+    Row,
+}
+
+impl Line {
+    fn kind(&self) -> LineKind {
+        match self {
+            Self::Head { .. } => LineKind::Head,
+            Self::FolderEmpty { .. } => LineKind::FolderEmpty,
+            Self::Row { .. } => LineKind::Row,
+        }
+    }
+
+    /// The line's identity, stable across sorts and filters.
+    fn key(&self) -> String {
+        match self {
+            Self::Head { id, .. } => format!("h:{id}"),
+            Self::FolderEmpty { id } => format!("e:{id}"),
+            Self::Row { bookmark, .. } => format!("r:{}", bookmark.id),
+        }
+    }
+}
+
+/// `rows` as one framed card's lines.
+fn row_lines(rows: Vec<Bookmark>, out: &mut Vec<Line>) {
+    let last = rows.len().saturating_sub(1);
+    out.extend(
+        rows.into_iter()
+            .enumerate()
+            .map(|(at, bookmark)| Line::Row {
+                bookmark,
+                first: at == 0,
+                last: at == last,
+            }),
+    );
+}
+
+/// The grouped view's lines: each folder's heading, then its rows or its
+/// empty note.
+fn group_lines(groups: Vec<Group>) -> Vec<Line> {
+    let mut out = Vec::new();
+    for (at, group) in groups.into_iter().enumerate() {
+        out.push(Line::Head {
+            id: group.id.clone(),
+            label: group.label,
+            count: group.rows.len(),
+            first: at == 0,
+        });
+        if group.rows.is_empty() {
+            out.push(Line::FolderEmpty { id: group.id });
+            continue;
+        }
+        row_lines(group.rows, &mut out);
+    }
+    out
+}
+
+/// A folder's heading in the grouped view: its name and count, 24pt
+/// above every group but the first, 8pt above its card.
+fn head_cell(line: Memo<Option<Line>>) -> AnyElement {
+    let field = move |f: fn(&str, usize) -> SharedString| {
+        line.with(|l| match l {
+            Some(Line::Head { label, count, .. }) => f(label, *count),
+            _ => SharedString::default(),
+        })
+    };
+    let first = move || line.with(|l| matches!(l, Some(Line::Head { first: true, .. })));
     view()
         .w_full()
-        .flex_col()
-        .overflow_hidden()
-        .rounded(tokens::radius_md)
-        .border_1()
-        .border_color(tokens::border_strong)
-        .bg(tokens::surface)
-        .child(each(
-            rows,
-            |b| b.id.clone(),
-            move |b, _| bookmark_row(b, actions),
-        ))
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .pb_2()
+        .style_when(move || !first(), |s| s.pt_6())
+        .child(
+            text(move || field(|label, _| SharedString::from(label.to_owned())))
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(tokens::muted_text),
+        )
+        .child(
+            text(move || field(|_, count| SharedString::from(count.to_string())))
+                .text_xs()
+                .text_color(tokens::muted_text),
+        )
+        .into_element()
+}
+
+/// A bookmark row in its framed card. The row reads its bookmark from the
+/// line, so a recycled cell rebinds to its new row.
+fn row_cell(line: Memo<Option<Line>>, actions: RowActions) -> AnyElement {
+    let place = move |f: fn(bool, bool) -> bool| {
+        line.with(|l| match l {
+            Some(Line::Row { first, last, .. }) => f(*first, *last),
+            _ => false,
+        })
+    };
+    // Built while the line is a row: that row stands in for the moment the
+    // cell turns into another kind, before it is rebuilt.
+    let Some(Line::Row {
+        bookmark: initial, ..
+    }) = line.get_untracked()
+    else {
+        return view().into_element();
+    };
+    let bookmark = computed(move || {
+        line.with(|l| match l {
+            Some(Line::Row { bookmark, .. }) => bookmark.clone(),
+            _ => initial.clone(),
+        })
+    });
+    framed_cell(
+        move || place(|first, _| first),
+        move || place(|_, last| last),
+        tokens::border_strong,
+    )
+    .child(bookmark_row(bookmark, actions))
+    .into_element()
+}
+
+/// The cell at one position of the page's list.
+fn line_cell(lines: Memo<Vec<Line>>, at: Position, actions: RowActions) -> impl IntoElement {
+    let line = computed(move || lines.with(|l| l.get(at.index()).cloned()));
+    let kind = computed(move || line.with(|l| l.as_ref().map(Line::kind)));
+    view()
+        .w_full()
+        .text_color(move || theme().foreground)
+        .child(dynamic(move || {
+            let kind = kind.get();
+            untracked(|| match kind {
+                Some(LineKind::Head) => head_cell(line),
+                Some(LineKind::FolderEmpty) => {
+                    muted(t(keys::READER_BOOKMARKS_FOLDER_EMPTY)).into_element()
+                }
+                Some(LineKind::Row) => row_cell(line, actions),
+                None => view().into_element(),
+            })
+        }))
 }
 
 /// The folder filter: "All folders" or one folder.
@@ -392,10 +541,6 @@ pub fn page() -> impl IntoElement {
         on_move: move_one,
         on_remove: remove_one,
     };
-    let in_folder_actions = RowActions {
-        show_folder: signal(false),
-        ..actions
-    };
 
     // A Mac window shows the sync state in its toolbar, beside the title.
     let in_toolbar = crate::shell::page::system_window();
@@ -486,59 +631,21 @@ pub fn page() -> impl IntoElement {
             )
     };
 
-    let list = move || {
-        dynamic(move || {
-            if sort_mode(sort.get()) == SortMode::Folder {
-                return view()
-                    .w_full()
-                    .flex_col()
-                    .gap_6()
-                    .child(each(
-                        groups,
-                        |g| g.id.clone(),
-                        move |group, _| {
-                            let rows = move || group.with(|g| g.rows.clone());
-                            view()
-                                .w_full()
-                                .flex_col()
-                                .gap_2()
-                                .child(
-                                    view()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_1()
-                                        .child(
-                                            text(move || {
-                                                SharedString::from(group.with(|g| g.label.clone()))
-                                            })
-                                            .text_sm()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(tokens::muted_text),
-                                        )
-                                        .child(
-                                            text(move || {
-                                                SharedString::from(
-                                                    group.with(|g| g.rows.len()).to_string(),
-                                                )
-                                            })
-                                            .text_xs()
-                                            .text_color(tokens::muted_text),
-                                        ),
-                                )
-                                .child(
-                                    when(
-                                        move || group.with(|g| g.rows.is_empty()),
-                                        || muted(t(keys::READER_BOOKMARKS_FOLDER_EMPTY)),
-                                    )
-                                    .otherwise(move || row_list(rows, in_folder_actions)),
-                                )
-                        },
-                    ))
-                    .into_element();
-            }
-            row_list(flat_rows, actions).into_element()
-        })
-    };
+    // The list's lines: the grouped view's headings and rows, or the flat
+    // rows. None while loading or with nothing saved (the header holds the
+    // skeleton and the empty state then).
+    let lines = computed(move || {
+        if loading() || !has_any() {
+            return Vec::new();
+        }
+        if sort_mode(sort.get()) == SortMode::Folder {
+            return group_lines(groups());
+        }
+        let mut out = Vec::new();
+        row_lines(flat_rows(), &mut out);
+        out
+    });
+    let has_lines = move || lines.with(|l| !l.is_empty());
 
     let sign_in_note = || {
         view()
@@ -585,34 +692,61 @@ pub fn page() -> impl IntoElement {
                 move || selected.with(|s| !s.is_empty()),
                 move || selection_bar(shelf, selected),
             ))
-            .child(when(has_any, move || {
-                view()
-                    .w_full()
-                    .flex_col()
-                    .gap_6()
-                    .child(controls())
-                    .child(list())
-            }))
-            .child(when(move || !authed() && !auth_unknown(), sign_in_note))
+            .child(when(has_any, controls))
     };
 
-    scroll().flex_1().content_inset(page_insets(0.0)).child(
-        page_body()
-            .child(sync_notices())
-            .child((!in_toolbar).then_some(header))
-            .child(feedback_bar())
-            .child(
-                when(loading, || {
-                    view()
-                        .flex_col()
-                        .gap_3()
-                        .label(tr(keys::READER_BOOKMARKS_LOADING))
-                        .child(skeleton_of(64.0))
-                        .child(skeleton_of(64.0))
-                        .child(skeleton_of(64.0))
-                })
-                .otherwise(content),
-            )
-            .text_color(move || theme().foreground),
+    // One virtualized list owns the page's scroll: what sits above the
+    // rows is its header, the sign-in note its footer.
+    let list_header = view()
+        .w_full()
+        .flex_col()
+        .gap_6()
+        // The page's 24pt section gap before the first row.
+        .style_when(has_lines, |s| s.pb_6())
+        .text_color(move || theme().foreground)
+        .on_press(|| dismiss_keyboard())
+        .child(sync_notices())
+        .child((!in_toolbar).then_some(header))
+        .child(feedback_bar())
+        .child(
+            when(loading, || {
+                view()
+                    .flex_col()
+                    .gap_3()
+                    .label(tr(keys::READER_BOOKMARKS_LOADING))
+                    .child(skeleton_of(64.0))
+                    .child(skeleton_of(64.0))
+                    .child(skeleton_of(64.0))
+            })
+            .otherwise(content),
+        );
+    let footer = when(
+        move || !loading() && !authed() && !auth_unknown(),
+        move || {
+            view()
+                .w_full()
+                .pt_6()
+                .text_color(move || theme().foreground)
+                .child(sign_in_note())
+        },
+    );
+
+    virtual_list(
+        move || lines.with(Vec::len),
+        move |at| line_cell(lines, at, actions),
     )
+    .keys(move || lines.with(|l| l.iter().map(Line::key).collect::<Vec<_>>()))
+    .header(list_header)
+    .footer(footer)
+    // A bookmark row: name, folder pill, saved line.
+    .estimated_item_size(px(64.0))
+    .content_padding_x(px(PAGE_LIST_PAD))
+    .content_padding_top(px(PAGE_LIST_PAD))
+    .content_padding_bottom(page_list_end)
+    .content_inset(page_insets(0.0))
+    // Folder names are typed on this page: a drag or a tap outside a
+    // control puts the keyboard away.
+    .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
+    .on_press(|| dismiss_keyboard())
+    .flex_1()
 }

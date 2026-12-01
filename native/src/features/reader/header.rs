@@ -1,11 +1,12 @@
-//! The reader's bar (web `ReaderShell.svelte`'s sticky header):
-//! translation slot, live position (`PositionIndicator`), the
-//! Ayah-by-Ayah / Reading toggle (`ReaderModeToggle`), A−/A+ and the
-//! reader settings sheet (script, face, size: the web's settings
-//! "Reading" section, reachable from the reader on native).
+//! The reader's bar (web `ReaderShell.svelte`'s sticky header): the
+//! translations trigger, live position (`PositionIndicator`), and the
+//! reader settings sheet (the Ayah-by-Ayah / Reading toggle
+//! `ReaderModeToggle`, script, face, A−/A+: the web's settings "Reading"
+//! section, reachable from the reader on native).
 //!
-//! Seam: [`reader_bar`] takes `leading`, the translation button the
-//! translations slice adds.
+//! Phones: one navigation bar (back, the surah, trailing buttons) and a
+//! small position line under it ([`phone_bar`]). Desktops: the window's
+//! toolbar ([`reader_tools`]).
 
 use eq_core::{
     i18n::keys,
@@ -86,36 +87,49 @@ fn mode_toggle(
     })
 }
 
-/// The bar above the text: [`reader_tools`] in their own row (phones,
-/// the web, a narrow window); a Mac desktop draws the tools in the
-/// window's toolbar instead.
-pub fn reader_bar(
-    prefs: ReaderStore,
+/// A phone's line under the navigation bar: where the reader is, as the
+/// bar's subtitle, small and centred. Android's bar has no slot for page
+/// buttons, so there the line also carries the translations and settings
+/// icons; on iOS they are the navigation bar's own buttons.
+pub fn phone_bar(
     top: Signal<Option<(u16, u16)>>,
     settings_open: Signal<bool>,
-    change_mode: impl Fn(ReaderMode) + Copy + 'static,
-    leading: Option<AnyElement>,
+    translations: Option<AnyElement>,
 ) -> impl IntoElement {
-    reader_tools(prefs, top, settings_open, change_mode, leading, true)
+    let buttons = !ios_phone();
+    view()
         .w_full()
+        .flex_row()
+        .items_center()
+        .gap_1()
         .px_4()
-        .py_2()
-        .border_b_1()
-        .border_color(move || nsh_base::theme().border)
-        .bg(move || nsh_base::theme().background)
+        .min_h(px(if buttons { 40.0 } else { 20.0 }))
+        .child(
+            text(position_text(top))
+                .flex_1()
+                .min_w(px(0.0))
+                .number_of_lines(1)
+                .when(!buttons, |t| t.text_center())
+                .text_xs()
+                .tabular_nums()
+                .text_color(tokens::muted_text),
+        )
+        .child(translations)
+        .child(buttons.then(|| {
+            icon_button("Aa", tr(keys::READER_SETTINGS), move || {
+                settings_open.set(true);
+            })
+        }))
 }
 
-/// The reader's controls: the translations button, where the reader is,
-/// play, the mode switch, the Arabic size and the settings. `fill`: the
-/// position takes the row's spare width (its own row) or keeps to its
-/// text (the toolbar, after the title).
+/// The reader's controls in the window's toolbar, after the title (the
+/// desktops): the translations button, where the reader is, play and the
+/// settings. The mode and the Arabic size live in the settings
+/// inspector, so the bar never crowds.
 pub fn reader_tools(
-    prefs: ReaderStore,
     top: Signal<Option<(u16, u16)>>,
     settings_open: Signal<bool>,
-    change_mode: impl Fn(ReaderMode) + Copy + 'static,
     leading: Option<AnyElement>,
-    fill: bool,
 ) -> nsh_core::element::View {
     view()
         .flex_row()
@@ -124,7 +138,6 @@ pub fn reader_tools(
         .child(leading)
         .child(
             text(position_text(top))
-                .when(fill, |t| t.flex_1())
                 .min_w(px(0.0))
                 .number_of_lines(1)
                 .text_xs()
@@ -134,59 +147,17 @@ pub fn reader_tools(
         .child(crate::features::audio::surah_action(move || {
             top.get().map(|(surah, _)| surah)
         }))
-        // The window's toolbar keeps to the essentials (translations, where
-        // you are, play, settings): the mode and the Arabic size live in the
-        // settings inspector there, so the bar never crowds.
-        // Phones keep the row to what fits a narrow screen: the mode and
-        // the Arabic size are in the settings sheet.
-        .child((fill && is_desktop()).then(|| mode_toggle(prefs, change_mode)))
-        .child((fill && is_desktop()).then(|| {
-            // A− and A+ as one stepper: a shared hairline says they are a
-            // pair acting on one value.
-            view()
-                .flex_row()
-                .items_center()
-                .gap(px(2.0))
-                .px(px(2.0))
-                .rounded_full()
-                .border_1()
-                .border_color(move || nsh_base::theme().border)
-                .label(tr(keys::READER_ARABIC_TEXT_SIZE))
-                .child(
-                    icon_button("A−", tr(keys::READER_SMALLER_ARABIC_TEXT), move || {
-                        prefs.smaller();
-                    })
-                    .disabled(move || !prefs.can_shrink()),
-                )
-                .child(
-                    icon_button("A+", tr(keys::READER_LARGER_ARABIC_TEXT), move || {
-                        prefs.bigger();
-                    })
-                    .disabled(move || !prefs.can_grow()),
-                )
-        }))
-        // iOS: the settings are the navigation bar's own button.
-        .child(if fill && ios_phone() {
-            view().into_element()
-        } else if fill {
-            icon_button("⋯", tr(keys::READER_SETTINGS), move || {
-                settings_open.set(true);
-            })
-            .into_element()
-        } else {
-            // In the window's toolbar: a system symbol button, as its
-            // neighbours (back, search) are.
-            crate::ui::native_kit::native_icon_button(
-                "textformat.size",
-                crate::ui::icons::MORE,
-                tr(keys::READER_SETTINGS),
-                move || settings_open.set(true),
-            )
-        })
+        // A system symbol button, as its neighbours (back, search) are.
+        .child(crate::ui::native_kit::native_icon_button(
+            "textformat.size",
+            crate::ui::icons::MORE,
+            tr(keys::READER_SETTINGS),
+            move || settings_open.set(true),
+        ))
 }
 
 /// An iPhone (or iPad): the system navigation bar carries page buttons.
-fn ios_phone() -> bool {
+pub fn ios_phone() -> bool {
     os() == nsh_core::platform::Os::Ios && !is_desktop()
 }
 

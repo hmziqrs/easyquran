@@ -296,6 +296,43 @@ pub fn checkbox_mark(label: impl Into<SharedString>, checked: Signal<bool>) -> i
         ))
 }
 
+/// A controlled checkbox for a recycled list row: the value is read from
+/// the page's data (`checked`), a press reports the next one to
+/// `on_change`, and the label follows the row. No signal of its own, so a
+/// cell reused for another row shows that row's value. `labelled` draws
+/// the label beside the box (desktop rows); otherwise the box stands alone
+/// and the label is only what screen readers hear.
+pub fn checkbox_bound(
+    label: impl Fn() -> SharedString + Copy + 'static,
+    checked: impl Fn() -> bool + Copy + 'static,
+    on_change: impl Fn(bool) + 'static,
+    labelled: bool,
+) -> AnyElement {
+    let base = checkbox()
+        .checked(checked)
+        .accessibility_label(move || Some(label()))
+        .on_change(move |next: &bool| on_change(*next))
+        .rounded_sm()
+        .focus_visible(crate::ui::button::focus_ring)
+        .disabled_style(|s| s.opacity(0.5))
+        .group()
+        .indicator_style(box_indicator)
+        .indicator(tick(
+            text("✓")
+                .text_xs()
+                .text_color(move || theme().primary_foreground),
+            checked,
+        ));
+    if !labelled {
+        return base.p_1().into_element();
+    }
+    base.flex_row()
+        .items_center()
+        .gap_2()
+        .child(text(label).text_sm().text_color(move || theme().foreground))
+        .into_element()
+}
+
 /// A checkbox's three states for a "select all" over a partial selection.
 pub fn checkbox_tri_state(
     label: impl Into<SharedString>,

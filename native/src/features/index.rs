@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 use eq_core::i18n::{self, Locale, keys};
 use eq_core::quran::meta::{Place, RangeEntry, RangeKind, Surah, SurahSort, meta};
 use nsh_base::theme;
-use nsh_core::prelude::*;
+use nsh_core::{JsonValue, color::Rgba, element::NativeEvent, prelude::*};
 
 use crate::shell::{
     nav,
@@ -77,21 +77,81 @@ const TABS: [(IndexTab, i18n::Key, Route); 3] = [
 #[derive(Clone, Copy)]
 struct IndexSwitch(Signal<IndexTab>);
 
-/// The index switcher: three chips, the active one filled. Made again on a
-/// locale switch (the chips' spoken names are fixed when made).
+/// The theme's accent as `[r, g, b]` from 0 to 1, the tint the system
+/// segmented control takes (as `ui::native::segmented` tints its own).
+fn segment_tint() -> JsonValue {
+    let primary = theme().primary;
+    let c = Rgba::from(if dark() { primary.dark } else { primary.light });
+    JsonValue::from(vec![f64::from(c.r), f64::from(c.g), f64::from(c.b)])
+}
+
+/// A segmented switch over `items`. Desktops keep the app's compact
+/// toolbar control ([`crate::ui::native::segmented`]). Phones span the
+/// content width with equal segments, as iOS lays out a primary scope
+/// switch: the system `UISegmentedControl` stretched to the width on an
+/// iPhone (its segments share the frame equally), equal-width choice pills
+/// elsewhere. `selected` is read tracked; `on_select` gets the index.
+fn wide_segmented(
+    items: Vec<&'static str>,
+    spoken: &'static str,
+    selected: impl Fn() -> usize + Copy + 'static,
+    on_select: impl Fn(usize) + Copy + 'static,
+) -> AnyElement {
+    if is_desktop() {
+        let items = items
+            .into_iter()
+            .map(|item| (SharedString::from(item), item))
+            .collect();
+        return crate::ui::native::segmented(items, spoken, selected, on_select);
+    }
+    if crate::ui::native::native_controls() {
+        // The shared wrapper pins the control to its intrinsic width; a
+        // width from the style wins over the component's own size.
+        let control = nsh_core::element::native(crate::ui::native::SEGMENTED)
+            .prop("items", JsonValue::from(items))
+            .prop("selected", move || JsonValue::from(selected()))
+            .prop("tint", segment_tint)
+            .on_native_event(move |e: &NativeEvent| {
+                if &*e.name == "change"
+                    && let Some(at) = e.data["index"]
+                        .as_u64()
+                        .and_then(|at| usize::try_from(at).ok())
+                {
+                    on_select(at);
+                }
+            })
+            .w_full();
+        return view().w_full().label(spoken).child(control).into_element();
+    }
+    view()
+        .w_full()
+        .flex_row()
+        .items_stretch()
+        .gap_2()
+        .label(spoken)
+        .children(items.into_iter().enumerate().map(move |(at, item)| {
+            button::choice_button(
+                item,
+                item,
+                move || selected() == at,
+                false,
+                move || on_select(at),
+            )
+            .flex_1()
+            .min_w(px(0.0))
+        }))
+        .into_element()
+}
+
+/// The index switcher: Surahs / Juz / Pages. Made again on a locale switch
+/// (the segments' names are fixed when made).
 fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
-    let items = TABS
-        .iter()
-        .map(|(_, key, _)| {
-            let label = i18n::tr(l, *key);
-            (SharedString::from(label), label)
-        })
-        .collect();
+    let items = TABS.iter().map(|(_, key, _)| i18n::tr(l, *key)).collect();
     let at = TABS
         .iter()
         .position(|(tab, _, _)| *tab == active)
         .unwrap_or(0);
-    crate::ui::native::segmented(
+    wide_segmented(
         items,
         i18n::tr(l, keys::READER_BROWSE),
         move || at,
@@ -114,20 +174,53 @@ fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
     )
 }
 
-/// The bar above an index: the switcher, then `trailing` at the end (the
-/// row count, or the pages index's jump controls).
-fn index_bar(active: IndexTab, trailing: impl IntoElement) -> impl IntoElement {
-    view()
+/// The bar above an index. Desktops: one toolbar row, the switcher at the
+/// start and `trailing` (the row count, or the pages index's jump tools)
+/// at the end. Phones: the switcher spans the width, and `trailing` (only
+/// the pages index's jump row) sits full width under it; counts move into
+/// the list's own header there, so nothing floats beside the control.
+fn index_bar(active: IndexTab, trailing: Option<AnyElement>) -> AnyElement {
+    let tabs = dynamic(move || index_tabs(active, locale()).into_element());
+    if is_desktop() {
+        let bar = view()
+            .w_full()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .px_4()
+            .py_2()
+            .child(tabs)
+            .child(view().flex_1());
+        return match trailing {
+            Some(end) => bar.child(end).into_element(),
+            None => bar.into_element(),
+        };
+    }
+    let bar = view()
         .w_full()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .gap_2()
-        .px_4()
-        .py_2()
-        .child(dynamic(move || index_tabs(active, locale()).into_element()))
-        .child(view().flex_1())
-        .child(trailing)
+        .flex_col()
+        .gap_3()
+        .px(px(LIST_PAD))
+        .pt_2()
+        .pb_3()
+        .child(tabs);
+    match trailing {
+        Some(below) => bar.child(below).into_element(),
+        None => bar.into_element(),
+    }
+}
+
+/// A phone list's caption above its first row: the quiet count the
+/// desktops show at the end of the bar.
+fn list_caption(label: impl Fn() -> SharedString + 'static) -> impl IntoElement {
+    // The list's row gap spaces it from the first row.
+    view().w_full().child(
+        text(label)
+            .text_xs()
+            .tabular_nums()
+            .text_color(tokens::muted_text),
+    )
 }
 
 /// The quiet row count at the end of an index bar.
@@ -285,65 +378,77 @@ fn SurahIndexView() -> impl IntoElement {
     });
     let (pad_x, pad_y) = row_pad();
     let row_h = surah_row_height();
+    let list = virtual_list(
+        move || order.with(Vec::len),
+        move |at| {
+            let surah = computed(move || order.with(|o| o.get(at.index()).copied()));
+            let row = move || surah.get().and_then(|n| meta().surah(n));
+            surah_row(row, pad_x, pad_y).h(px(row_h))
+        },
+    )
+    .keys(move || order.get())
+    // Every row is exactly this tall: the estimate is the size, so
+    // no measurement moves the scroll offset.
+    .estimated_item_size(px(row_h))
+    .content_padding_x(px(LIST_PAD))
+    .content_padding_bottom(px(list_end()))
+    .row_gap(px(8.0))
+    .flex_1();
+    if !is_desktop() {
+        // Phones: the order switch heads the list, full width, and
+        // scrolls away with it; the bar above holds the index switch only.
+        return view()
+            .flex_1()
+            .flex_col()
+            .child(index_bar(IndexTab::Surah, None))
+            .child(list.header(dynamic(move || sort_bar(sort, locale()).into_element())))
+            .into_element();
+    }
     view()
         .flex_1()
         .flex_col()
         .child(index_bar(
             IndexTab::Surah,
-            count_label(move || meta().surahs().len().to_string().into()),
+            Some(count_label(move || meta().surahs().len().to_string().into()).into_element()),
         ))
         .child(dynamic(move || sort_bar(sort, locale()).into_element()))
-        .child(
-            virtual_list(
-                move || order.with(Vec::len),
-                move |at| {
-                    let surah = computed(move || order.with(|o| o.get(at.index()).copied()));
-                    let row = move || surah.get().and_then(|n| meta().surah(n));
-                    surah_row(row, pad_x, pad_y).h(px(row_h))
-                },
-            )
-            .keys(move || order.get())
-            // Every row is exactly this tall: the estimate is the size, so
-            // no measurement moves the scroll offset.
-            .estimated_item_size(px(row_h))
-            .content_padding_x(px(16.0))
-            .content_padding_bottom(px(list_end()))
-            .row_gap(px(8.0))
-            .flex_1(),
-        )
+        .child(list)
+        .into_element()
 }
 
 /// The surah order control (`Sidebar.svelte` `SORTS`): mushaf or
-/// revelation order.
+/// revelation order. Desktops: the label, then the compact switch, in line
+/// with the bar above. Phones: the switch alone, full width, at the head
+/// of the list (its spoken name carries the label).
 fn sort_bar(sort: Signal<SurahSort>, l: Locale) -> impl IntoElement {
-    let mushaf = i18n::tr(l, keys::READER_SORT_MUSHAF);
-    let revelation = i18n::tr(l, keys::READER_SORT_REVELATION);
+    let spoken = i18n::tr(l, keys::READER_SORT_LABEL);
+    let control = wide_segmented(
+        vec![
+            i18n::tr(l, keys::READER_SORT_MUSHAF),
+            i18n::tr(l, keys::READER_SORT_REVELATION),
+        ],
+        spoken,
+        move || usize::from(sort.get() == SurahSort::Revelation),
+        move |at| {
+            sort.set(if at == 1 {
+                SurahSort::Revelation
+            } else {
+                SurahSort::Mushaf
+            });
+        },
+    );
+    if !is_desktop() {
+        // The list's row gap spaces it from the first row.
+        return view().w_full().pb_1().child(control);
+    }
     view()
         .flex_row()
         .items_center()
         .gap_2()
         .px_4()
         .pb_2()
-        .child(
-            text(i18n::tr(l, keys::READER_SORT_LABEL))
-                .text_xs()
-                .text_color(tokens::muted_text),
-        )
-        .child(crate::ui::native::segmented(
-            vec![
-                (SharedString::from(mushaf), mushaf),
-                (SharedString::from(revelation), revelation),
-            ],
-            i18n::tr(l, keys::READER_SORT_LABEL),
-            move || usize::from(sort.get() == SurahSort::Revelation),
-            move |at| {
-                sort.set(if at == 1 {
-                    SurahSort::Revelation
-                } else {
-                    SurahSort::Mushaf
-                });
-            },
-        ))
+        .child(text(spoken).text_xs().text_color(tokens::muted_text))
+        .child(control)
 }
 
 fn name_of(s: &'static Surah) -> &'static str {
@@ -505,27 +610,38 @@ fn JuzIndexView() -> impl IntoElement {
     let count = juz_infos().len();
     let (pad_x, pad_y) = row_pad();
     let row_h = juz_row_height();
+    let count_text = move || -> SharedString {
+        i18n::tr_args(locale(), keys::READER_JUZ_COUNT, &[("count", count.into())]).into()
+    };
+    let list = virtual_list(count, move |at| {
+        let index = computed(move || u16::try_from(at.index() + 1).unwrap_or(1));
+        juz_row(move || index.get(), pad_x, pad_y, row_h)
+    })
+    // Rows are exactly `row_h`: the estimate is the size.
+    .estimated_item_size(px(row_h))
+    .content_padding_x(px(LIST_PAD))
+    .content_padding_bottom(px(list_end()))
+    .row_gap(px(if is_desktop() { 8.0 } else { 12.0 }))
+    .flex_1();
+    if !is_desktop() {
+        // Phones: the count captions the list instead of floating beside
+        // the full-width switch.
+        return view()
+            .flex_1()
+            .flex_col()
+            .child(index_bar(IndexTab::Juz, None))
+            .child(list.header(list_caption(count_text)))
+            .into_element();
+    }
     view()
         .flex_1()
         .flex_col()
         .child(index_bar(
             IndexTab::Juz,
-            count_label(move || {
-                i18n::tr_args(locale(), keys::READER_JUZ_COUNT, &[("count", count.into())]).into()
-            }),
+            Some(count_label(count_text).into_element()),
         ))
-        .child(
-            virtual_list(count, move |at| {
-                let index = computed(move || u16::try_from(at.index() + 1).unwrap_or(1));
-                juz_row(move || index.get(), pad_x, pad_y, row_h)
-            })
-            // Rows are exactly `row_h`: the estimate is the size.
-            .estimated_item_size(px(row_h))
-            .content_padding_x(px(16.0))
-            .content_padding_bottom(px(list_end()))
-            .row_gap(px(if is_desktop() { 8.0 } else { 12.0 }))
-            .flex_1(),
-        )
+        .child(list)
+        .into_element()
 }
 
 /// "Al-Fatihah 1:1".
@@ -933,7 +1049,10 @@ fn PagesIndexView() -> impl IntoElement {
         .flex_col()
         .child(index_bar(
             IndexTab::Pages,
-            dynamic(move || pages_tools(locale(), marks.last_read, jump).into_element()),
+            Some(
+                dynamic(move || pages_tools(locale(), marks.last_read, jump).into_element())
+                    .into_element(),
+            ),
         ))
         .child(
             view()
@@ -1006,7 +1125,8 @@ fn pages_list(
 }
 
 /// The bar's tools on the pages index: "Continue reading" while a last
-/// read is known, then the jump field and its button. Made again on a
+/// read is known and the jump field with its button (phones: the jump row
+/// first, full width, then "Continue reading" under it). Made again on a
 /// locale switch.
 fn pages_tools(
     l: Locale,
@@ -1028,10 +1148,36 @@ fn pages_tools(
         }
     };
     let input = field::numeric_field(draft, i18n::tr(l, keys::READER_PAGE_ABBREVIATION))
-        .w(px(if is_desktop() { 64.0 } else { 80.0 }))
         .on_submit(move |_: &str| go());
-    // Wraps on a phone, where the bar is narrower than the continue
-    // button, the field and the jump button side by side.
+    let input = field::invalid_when(input, move || {
+        !draft.with(String::is_empty) && parsed().is_none()
+    });
+    let jump_button = button::button_with(
+        i18n::tr(l, keys::READER_JUMP),
+        button::ButtonVariant::Secondary,
+        button::ButtonSize::Small,
+        move || parsed().is_none(),
+        None,
+        go,
+    );
+    if !is_desktop() {
+        // Phones: one full-width row, the field taking the room and the
+        // jump button at its end, then "Continue reading" full width while
+        // a last read is known. It stays in the bar, not the list's head:
+        // the list opens scrolled to the last-read page, which would hide
+        // a head at once.
+        let row = view()
+            .w_full()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(input.flex_1().min_w(px(0.0)))
+            .child(jump_button.flex_none());
+        return view().w_full().flex_col().gap_2().child(row).child(when(
+            move || last_read.get().is_some(),
+            move || continue_button(l, last_read).w_full(),
+        ));
+    }
     view()
         .flex_row()
         .flex_wrap()
@@ -1041,22 +1187,13 @@ fn pages_tools(
             move || last_read.get().is_some(),
             move || continue_button(l, last_read),
         ))
-        .child(field::invalid_when(input, move || {
-            !draft.with(String::is_empty) && parsed().is_none()
-        }))
-        .child(button::button_with(
-            i18n::tr(l, keys::READER_JUMP),
-            button::ButtonVariant::Secondary,
-            button::ButtonSize::Small,
-            move || parsed().is_none(),
-            None,
-            go,
-        ))
+        .child(input.w(px(64.0)))
+        .child(jump_button)
 }
 
 /// "Continue reading — Al-Baqarah 2:255": the reader where the last
 /// thread left off, with its translation context (the palette's resume).
-fn continue_button(l: Locale, last_read: Signal<Option<LastRead>>) -> impl IntoElement {
+fn continue_button(l: Locale, last_read: Signal<Option<LastRead>>) -> nsh_base::ButtonElement {
     button::button_with(
         move || {
             let reference = last_read

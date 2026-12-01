@@ -1195,18 +1195,114 @@ fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
         .into_element()
 }
 
-/// The translations control in the reader bar (`TranslationButton`): the
-/// label and the count of stacked texts not already on screen; it opens
-/// the picker. `go` opens a reader link (the row's go-to arrow).
+/// How the picker's trigger shows.
+#[derive(Debug, Clone, Copy)]
+pub enum Trigger {
+    /// A framed "Translations" button with the count (the desktop toolbar).
+    Label,
+    /// An icon button (a phone's bar, where the system header has no slot).
+    Icon,
+    /// No trigger of its own: the iPhone navigation bar's button sets
+    /// `open`.
+    External(Signal<bool>),
+}
+
+/// The SF Symbol of the iPhone navigation bar's translations button.
+pub const SYMBOL: &str = "character.book.closed";
+
+const LANGUAGES: &str = lucide!(
+    r#"<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>"#
+);
+
+/// The count of stacked texts not already on screen, as a small badge.
+fn hidden_badge(hidden: impl Fn() -> usize + 'static) -> AnyElement {
+    dynamic(move || {
+        let n = hidden();
+        if n == 0 {
+            return view().into_element();
+        }
+        view()
+            .min_w(px(20.0))
+            .h(px(20.0))
+            .px(px(6.0))
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(move || nsh_base::theme().primary)
+            .child(
+                text(n.to_string())
+                    .text_xs()
+                    .tabular_nums()
+                    .text_color(move || nsh_base::theme().primary_foreground),
+            )
+            .into_element()
+    })
+    .into_element()
+}
+
+/// The framed trigger: the label and the count.
+fn label_trigger(open: Signal<bool>, hidden: impl Fn() -> usize + 'static) -> AnyElement {
+    // Its resting fill is the card's own hover tint, so it takes the
+    // rows' stronger hover and press to answer the pointer.
+    super::rows::row_feedback(pressable_card(
+        tr(keys::READER_TRANSLATIONS_OPEN),
+        move || open.set(true),
+    ))
+    .flex_row()
+    .items_center()
+    .gap_2()
+    .px_3()
+    .py(move || px(if is_desktop() { 2.0 } else { 6.0 }))
+    // A toolbar button's frame on the desktops (rows there are
+    // frameless); the touch card's height elsewhere.
+    .min_h(move || px(if is_desktop() { 28.0 } else { 36.0 }))
+    .border_1()
+    .border_color(move || nsh_base::theme().border)
+    .bg(crate::ui::tokens::surface)
+    .hover(|s| s.border_color(crate::ui::tokens::border_strong))
+    .child(
+        text(t(keys::READER_TRANSLATIONS_OPEN))
+            .text_sm()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(move || nsh_base::theme().foreground),
+    )
+    .child(hidden_badge(hidden))
+    .into_element()
+}
+
+/// The icon trigger, the count beside it.
+fn icon_trigger(open: Signal<bool>, hidden: impl Fn() -> usize + 'static) -> AnyElement {
+    view()
+        .flex_row()
+        .items_center()
+        .child(icon_svg_button(
+            LANGUAGES,
+            tr(keys::READER_TRANSLATIONS_OPEN),
+            move || open.set(true),
+        ))
+        .child(hidden_badge(hidden))
+        .into_element()
+}
+
+/// The translations control (`TranslationButton`): its trigger (see
+/// [`Trigger`]) and the picker it opens. `go` opens a reader link (the
+/// row's go-to arrow).
 pub fn translation_button(
     link: ReaderLink,
     top: Signal<Option<(u16, u16)>>,
     prefs: ReaderStore,
     go: impl Fn(ReaderLink) + 'static,
+    trigger: Trigger,
 ) -> AnyElement {
     let stack = StackStore::get();
+    let open = match trigger {
+        Trigger::External(open) => open,
+        Trigger::Label | Trigger::Icon => signal(false),
+    };
     // Debug builds: `EQ_OPEN_TRANSLATIONS` opens the picker (screenshots).
-    let open = signal(cfg!(debug_assertions) && std::env::var_os("EQ_OPEN_TRANSLATIONS").is_some());
+    if cfg!(debug_assertions) && std::env::var_os("EQ_OPEN_TRANSLATIONS").is_some() {
+        open.set(true);
+    }
     let route_id = link.target.translation.as_ref().map(TranslationRef::id);
     let hidden = move || {
         stack
@@ -1228,55 +1324,14 @@ pub fn translation_button(
         expanded: signal(Vec::new()),
         go,
     };
+    let shown = match trigger {
+        Trigger::Label => Some(label_trigger(open, hidden)),
+        Trigger::Icon => Some(icon_trigger(open, hidden)),
+        Trigger::External(_) => None,
+    };
     view()
         .flex_shrink_0()
-        .child(
-            // Its resting fill is the card's own hover tint, so it takes the
-            // rows' stronger hover and press to answer the pointer.
-            super::rows::row_feedback(pressable_card(
-                tr(keys::READER_TRANSLATIONS_OPEN),
-                move || open.set(true),
-            ))
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py(move || px(if is_desktop() { 2.0 } else { 6.0 }))
-            // A toolbar button's frame on the desktops (rows there are
-            // frameless); the touch card's height elsewhere.
-            .min_h(move || px(if is_desktop() { 28.0 } else { 36.0 }))
-            .border_1()
-            .border_color(move || nsh_base::theme().border)
-            .bg(crate::ui::tokens::surface)
-            .hover(|s| s.border_color(crate::ui::tokens::border_strong))
-            .child(
-                text(t(keys::READER_TRANSLATIONS_OPEN))
-                    .text_sm()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(move || nsh_base::theme().foreground),
-            )
-            .child(dynamic(move || {
-                let n = hidden();
-                if n == 0 {
-                    return view().into_element();
-                }
-                view()
-                    .min_w(px(20.0))
-                    .h(px(20.0))
-                    .px(px(6.0))
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .bg(move || nsh_base::theme().primary)
-                    .child(
-                        text(n.to_string())
-                            .text_xs()
-                            .tabular_nums()
-                            .text_color(move || nsh_base::theme().primary_foreground),
-                    )
-                    .into_element()
-            })),
-        )
+        .child(shown)
         .child(dialog_sheet(
             open,
             move || open.set(false),

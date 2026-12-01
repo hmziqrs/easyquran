@@ -379,7 +379,8 @@ fn opener_view(opener: &Opener, prefs: ReaderStore) -> View {
 }
 
 /// A surah's band (`ReaderHeader` strip): number, name, Arabic name,
-/// "Meccan · 286 ayahs", then the opener when the run starts at verse 1.
+/// "Meccan · 286 ayahs" (and Play surah on phones), then the opener when
+/// the run starts at verse 1.
 pub fn surah_header(surah: u16, opener: Option<&Opener>, prefs: ReaderStore) -> View {
     let Some(s) = meta().surah(surah) else {
         return view();
@@ -433,6 +434,14 @@ pub fn surah_header(surah: u16, opener: Option<&Opener>, prefs: ReaderStore) -> 
                     text(move || format!("{} · {}", crate::stores::locale::tr(place), meta_line()))
                         .text_sm()
                         .text_color(tokens::foreground_secondary),
+                )
+                // Phones: the navigation bar keeps to the text's tools, so
+                // the surah's own play sits on its band (the desktops'
+                // toolbar has it).
+                .child(
+                    (!is_desktop())
+                        .then(|| crate::features::audio::surah_action(move || Some(surah)))
+                        .flatten(),
                 ),
         )
         .child(opener.map(|o| opener_view(o, prefs)))

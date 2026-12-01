@@ -17,7 +17,7 @@ use crate::{
     },
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
-        controls::{checkbox_mark, checkbox_row},
+        controls::checkbox_bound,
         icons::lucide,
         layout::pressable_card,
         motion,
@@ -79,46 +79,41 @@ pub(crate) struct RowActions {
     pub on_remove: fn(String),
 }
 
-/// The checkbox of one row, bound to the page's selection by id.
-fn select_box(item: ReadSignal<Bookmark>, selected: Signal<BTreeSet<String>>) -> impl IntoElement {
-    let checked = signal(false);
-    // Selection -> box.
-    effect(move || {
+/// The checkbox of one row, bound to the page's selection by id. It reads
+/// the selection and the row where it shows them and keeps no state, so a
+/// recycled cell shows its new row's value.
+fn select_box(item: Memo<Bookmark>, selected: Signal<BTreeSet<String>>) -> impl IntoElement {
+    let checked = move || {
         let id = item.with(|b| b.id.clone());
-        let on = selected.with(|s| s.contains(&id));
-        if checked.get_untracked() != on {
-            checked.set(on);
-        }
-    });
-    // Box -> selection.
-    effect(move || {
-        let on = checked.get();
-        let id = untracked(|| item.with(|b| b.id.clone()));
+        selected.with(|s| s.contains(&id))
+    };
+    let on_change = move |on: bool| {
+        let id = item.with_untracked(|b| b.id.clone());
         let has = selected.with_untracked(|s| s.contains(&id));
-        if has != on {
-            selected.update(|s| {
-                if on {
-                    s.insert(id);
-                } else {
-                    s.remove(&id);
-                }
-            });
+        if has == on {
+            return;
         }
-    });
-    let label = item.with_untracked(|b| {
-        fmt(
-            keys::READER_BOOKMARKS_SELECT_LABEL,
-            &[("reference", reference(b).into())],
-        )
-    });
-    if is_desktop() {
-        return checkbox_row(label, checked).into_element();
-    }
-    checkbox_mark(label, checked).into_element()
+        selected.update(|s| {
+            if on {
+                s.insert(id);
+            } else {
+                s.remove(&id);
+            }
+        });
+    };
+    let label = move || {
+        item.with(|b| {
+            SharedString::from(fmt(
+                keys::READER_BOOKMARKS_SELECT_LABEL,
+                &[("reference", reference(b).into())],
+            ))
+        })
+    };
+    checkbox_bound(label, checked, on_change, is_desktop())
 }
 
 /// The "Move to…" menu of a row; rebuilt when the folders change.
-fn move_menu(item: ReadSignal<Bookmark>, actions: RowActions) -> impl IntoElement {
+fn move_menu(item: Memo<Bookmark>, actions: RowActions) -> impl IntoElement {
     action_menu(
         || SharedString::from(tr(keys::READER_BOOKMARKS_MOVE_TO)),
         move || {
@@ -140,7 +135,7 @@ fn move_menu(item: ReadSignal<Bookmark>, actions: RowActions) -> impl IntoElemen
 }
 
 /// One bookmark row.
-pub(crate) fn bookmark_row(item: ReadSignal<Bookmark>, actions: RowActions) -> AnyElement {
+pub(crate) fn bookmark_row(item: Memo<Bookmark>, actions: RowActions) -> AnyElement {
     let name_line = move || {
         item.with(|b| SharedString::from(format!("{} · {}", surah_name(b.surah), ayah_label(b))))
     };

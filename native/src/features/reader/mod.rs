@@ -15,7 +15,7 @@
 //! that verse in view: the list is remade scrolled to it.
 //!
 //! Seams for the next reader slice (translations UI, verse tools, word
-//! view), each a new file here: `header::reader_bar(.., leading)` (the
+//! view), each a new file here: `header::reader_tools(.., leading)` (the
 //! translation button), `rows::verse_row(.., actions, extra_lanes)`, and
 //! `model::route_translations` (the lanes this route stacks).
 
@@ -450,7 +450,8 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
     });
 
     // Phones: the navigation bar names the surah being read and, on iOS,
-    // carries the reader settings as its own button.
+    // carries translations and the reader settings as its own buttons.
+    let translations_open = signal(false);
     if !is_desktop() {
         crate::shell::page::set_page_title(move || {
             top.get()
@@ -461,61 +462,54 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
                 )
         });
         crate::shell::page::set_header_items(move || {
+            use eq_core::i18n::keys;
+            use nsh_core::element::header::HeaderItem;
             vec![
-                nsh_core::element::header::HeaderItem::symbol("textformat.size")
+                HeaderItem::symbol("textformat.size")
                     .key("reader-settings")
-                    .label(crate::stores::locale::tr(
-                        eq_core::i18n::keys::READER_SETTINGS,
-                    ))
+                    .label(crate::stores::locale::tr(keys::READER_SETTINGS))
                     .on_press(move || settings_open.set(true)),
+                HeaderItem::symbol(translations::SYMBOL)
+                    .key("reader-translations")
+                    .label(crate::stores::locale::tr(keys::READER_TRANSLATIONS_OPEN))
+                    .on_press(move || translations_open.set(true)),
             ]
         });
     }
-    // A Mac window draws the reader's controls in its toolbar, beside the
-    // title, as a document app does; elsewhere they are a row over the text.
-    let in_toolbar = crate::shell::page::system_window();
-    if in_toolbar {
+    // Desktops draw the reader's controls in the window's toolbar, beside
+    // the title, as a document app does; phones keep one navigation bar and
+    // a small position line under it.
+    let desktop = is_desktop();
+    let picker = {
         let link = link.clone();
+        move |trigger: translations::Trigger| {
+            translations::translation_button(link.clone(), top, prefs, replace_reader, trigger)
+        }
+    };
+    if desktop {
+        let picker = picker.clone();
         crate::shell::page::set_toolbar_items(move || {
             header::reader_tools(
-                prefs,
                 top,
                 settings_open,
-                change_mode,
-                Some(translations::translation_button(
-                    link.clone(),
-                    top,
-                    prefs,
-                    replace_reader,
-                )),
-                false,
+                Some(picker(translations::Trigger::Label)),
             )
             .into_element()
         });
     }
+    let phone_trigger = if header::ios_phone() {
+        translations::Trigger::External(translations_open)
+    } else {
+        translations::Trigger::Icon
+    };
     view()
         .flex_1()
-        .child(when(
-            move || !in_toolbar,
-            move || {
-                header::reader_bar(
-                    prefs,
-                    top,
-                    settings_open,
-                    change_mode,
-                    Some(translations::translation_button(
-                        link.clone(),
-                        top,
-                        prefs,
-                        replace_reader,
-                    )),
-                )
-                .into_element()
-            },
-        ))
+        .child(
+            (!desktop).then(|| header::phone_bar(top, settings_open, Some(picker(phone_trigger)))),
+        )
         .child(dynamic(move || match notice.get() {
-            Some(n) => status::banner(n).into_element(),
-            None => view().into_element(),
+            Some(n) if !status::closed(n) => status::notice_pill(n).into_element(),
+            _ => view().into_element(),
         }))
         .child(when(offer, move || {
             status::resume_pill(

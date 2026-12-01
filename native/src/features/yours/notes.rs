@@ -16,7 +16,7 @@ use crate::{
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
         field::{multiline_field, text_field},
-        layout::pressable_card,
+        layout::{framed_cell, pressable_card},
         select::{choice, select_field},
         text::muted,
         tokens,
@@ -88,7 +88,7 @@ fn remove_note(entry: &NoteEntry) {
 }
 
 fn note_row(
-    item: ReadSignal<NoteEntry>,
+    item: Memo<NoteEntry>,
     editing: Signal<Option<String>>,
     draft: Signal<String>,
 ) -> impl IntoElement {
@@ -235,19 +235,53 @@ fn note_row(
         ))
 }
 
-/// The Notes tab.
-pub(crate) fn notes_library() -> impl IntoElement {
-    let query = signal(String::new());
-    let sort = signal(Some(SharedString::from("verse")));
-    let editing = signal(None::<String>);
-    let draft = signal(String::new());
+/// The Notes tab's state: the search, the sort, the note being edited and
+/// its draft, and the notes they show. Owned by the Yours page, so the
+/// rows (cells of its list) keep none.
+#[derive(Clone, Copy)]
+pub(crate) struct NotesLibrary {
+    query: Signal<String>,
+    sort: Signal<Option<SharedString>>,
+    editing: Signal<Option<String>>,
+    draft: Signal<String>,
+    visible: Memo<Vec<NoteEntry>>,
+}
+
+impl NotesLibrary {
+    pub(crate) fn new() -> Self {
+        let query = signal(String::new());
+        let sort = signal(Some(SharedString::from("verse")));
+        let visible = computed(move || {
+            sort_notes(
+                filter_notes(notes_store().entries(), &query.get()),
+                note_sort(sort.get()),
+            )
+        });
+        Self {
+            query,
+            sort,
+            editing: signal(None::<String>),
+            draft: signal(String::new()),
+            visible,
+        }
+    }
+
+    /// How many rows the list shows.
+    pub(crate) fn count(self) -> usize {
+        self.visible.with(Vec::len)
+    }
+
+    /// The rows' identities.
+    pub(crate) fn keys(self) -> Vec<String> {
+        self.visible
+            .with(|v| v.iter().map(|e| e.key.clone()).collect())
+    }
+}
+
+/// The Notes tab above its rows: search and sort, then why there are no
+/// rows when there are none.
+pub(crate) fn notes_controls(lib: NotesLibrary) -> impl IntoElement {
     let all_count = move || notes_store().count();
-    let visible = move || {
-        sort_notes(
-            filter_notes(notes_store().entries(), &query.get()),
-            note_sort(sort.get()),
-        )
-    };
     view()
         .w_full()
         .flex_col()
@@ -259,7 +293,7 @@ pub(crate) fn notes_library() -> impl IntoElement {
                 .items_center()
                 .gap_2()
                 .child(
-                    text_field(query, tr(keys::READER_NOTES_SEARCH_PLACEHOLDER))
+                    text_field(lib.query, tr(keys::READER_NOTES_SEARCH_PLACEHOLDER))
                         .label(tr(keys::READER_NOTES_SEARCH_LABEL))
                         .flex_1()
                         .min_w(px(160.0)),
@@ -271,37 +305,51 @@ pub(crate) fn notes_library() -> impl IntoElement {
                         choice("newest", tr(keys::READER_NOTES_SORT_NEWEST)),
                         choice("oldest", tr(keys::READER_NOTES_SORT_OLDEST)),
                     ],
-                    sort,
+                    lib.sort,
                     tr(keys::READER_NOTES_SORT_VERSE),
                 )),
         )
         .child(dynamic(move || {
             if all_count() == 0 {
-                return muted(t(keys::READER_WIDGET_NOTES_EMPTY)).into_element();
+                return Some(muted(t(keys::READER_WIDGET_NOTES_EMPTY)).into_element());
             }
-            if visible().is_empty() {
-                return muted(t(keys::READER_NOTES_EMPTY_SEARCH)).into_element();
+            if lib.count() == 0 {
+                return Some(muted(t(keys::READER_NOTES_EMPTY_SEARCH)).into_element());
             }
-            view()
-                .w_full()
-                .flex_col()
-                .overflow_hidden()
-                .rounded(tokens::radius_md)
-                .border_1()
-                .border_color(move || theme().border)
-                .bg(tokens::surface)
-                .child(each(
-                    visible,
-                    |e| e.key.clone(),
-                    move |item, _| note_row(item, editing, draft),
-                ))
-                .into_element()
+            None
         }))
-        .child(
-            text(t(keys::READER_NOTES_DEVICE))
-                .text_xs()
-                .text_color(tokens::muted_text),
-        )
+}
+
+/// One note of the Notes tab, a cell of the Yours page's list: it reads its
+/// note by position, so a recycled cell rebinds to its new row.
+pub(crate) fn note_cell(lib: NotesLibrary, at: Position) -> impl IntoElement {
+    let entry = computed(move || lib.visible.with(|v| v.get(at.index()).cloned()));
+    let shown = computed(move || entry.with(Option::is_some));
+    let place = move || (at.index() == 0, at.index() + 1 >= at.count());
+    view()
+        .w_full()
+        .text_color(move || theme().foreground)
+        .child(dynamic(move || {
+            if !shown.get() {
+                return None;
+            }
+            // Made once per cell while it shows a note; the note stands in
+            // for the moment the list empties, before the cell goes.
+            let initial = untracked(|| entry.get())?;
+            let item = computed(move || entry.get().unwrap_or_else(|| initial.clone()));
+            Some(
+                framed_cell(move || place().0, move || place().1, move || theme().border)
+                    .child(note_row(item, lib.editing, lib.draft))
+                    .into_element(),
+            )
+        }))
+}
+
+/// Below the Notes tab's rows: notes stay on this device.
+pub(crate) fn notes_footer() -> impl IntoElement {
+    text(t(keys::READER_NOTES_DEVICE))
+        .text_xs()
+        .text_color(tokens::muted_text)
 }
 
 /// The Overview's notes preview: the first five, first line each.

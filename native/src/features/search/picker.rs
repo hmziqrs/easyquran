@@ -11,6 +11,7 @@ use eq_core::{
 use nsh_base::theme;
 use nsh_core::prelude::*;
 
+use super::results::Line;
 use crate::{
     app::quran_store,
     shell::{nav, routes::Route, routes::SettingsSection},
@@ -124,13 +125,30 @@ fn row(entry: &TranslationEntry, selected: bool) -> AnyElement {
             )
             .child(rtl.then(|| muted(t(keys::SEARCH_RTL_DISABLED)))),
     )
-    .child(status(entry));
+    .child({
+        let id = entry.id.clone();
+        dynamic(move || catalogue::translation(&id).map(status))
+    });
     card.into_element()
 }
 
-/// The picker panel.
-pub(super) fn picker() -> AnyElement {
-    let filter = signal(String::new());
+/// The picker's frame around one of its lines: the panel's sides and
+/// fill, with its 16pt inset. The top (title, filter) is in the page's
+/// header, the bottom edge on [`end_line`].
+fn frame() -> View {
+    view()
+        .w_full()
+        .flex_col()
+        .px_4()
+        .border_x(px(1.0))
+        .border_color(move || theme().border)
+        .bg(tokens::surface)
+}
+
+/// The picker's top, in the search page's header: title and filter, the
+/// panel's top edge. Its rows are lines of the page's list
+/// ([`picker_lines`]).
+pub(super) fn picker_top(filter: Signal<String>) -> AnyElement {
     // The panel opens under the controls with a short fade up.
     let enter = motion::entering();
     view()
@@ -138,8 +156,10 @@ pub(super) fn picker() -> AnyElement {
         .flex_col()
         .gap_3()
         .p_4()
-        .rounded(tokens::radius_md)
-        .border_1()
+        .pb_0()
+        .rounded_t(tokens::radius_md)
+        .border_x(px(1.0))
+        .border_t_1()
         .border_color(move || theme().border)
         .bg(tokens::surface)
         .child(
@@ -149,40 +169,70 @@ pub(super) fn picker() -> AnyElement {
                 .text_color(move || theme().foreground),
         )
         .child(text_field(filter, tr(keys::SEARCH_FILTER_PLACEHOLDER)))
-        .child(dynamic(move || {
-            let q = filter.get().trim().to_lowercase();
-            let selection = SearchStore::get().selection();
-            let mut groups: Vec<(String, Vec<&'static TranslationEntry>)> = Vec::new();
-            for entry in catalogue::translations().iter().filter(|e| matches(e, &q)) {
-                match groups.iter_mut().find(|(l, _)| *l == entry.language) {
-                    Some((_, list)) => list.push(entry),
-                    None => groups.push((entry.language.clone(), vec![entry])),
-                }
-            }
-            if groups.is_empty() {
-                return vec![muted(t(keys::SEARCH_FILTER_NONE)).into_element()];
-            }
-            groups
-                .into_iter()
-                .map(|(language, entries)| {
-                    view()
-                        .flex_col()
-                        .gap_1p5()
-                        .child(
-                            text(language)
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(tokens::muted_text),
-                        )
-                        .children(
-                            entries
-                                .into_iter()
-                                .map(|e| row(e, selection.contains(&e.id))),
-                        )
-                        .into_element()
-                })
-                .collect::<Vec<_>>()
-        }))
+        .into_element()
+}
+
+/// The picker's lines: the catalogue filtered by `filter` and grouped by
+/// language, each entry ticked when selected, then the foot.
+pub(super) fn picker_lines(filter: &str, selection: &[String], out: &mut Vec<Line>) {
+    let q = filter.trim().to_lowercase();
+    let mut groups: Vec<(String, Vec<&'static TranslationEntry>)> = Vec::new();
+    for entry in catalogue::translations().iter().filter(|e| matches(e, &q)) {
+        match groups.iter_mut().find(|(l, _)| *l == entry.language) {
+            Some((_, list)) => list.push(entry),
+            None => groups.push((entry.language.clone(), vec![entry])),
+        }
+    }
+    if groups.is_empty() {
+        out.push(Line::PickNone);
+    }
+    for (language, entries) in groups {
+        out.push(Line::PickLang { language });
+        out.extend(entries.into_iter().map(|e| Line::PickEntry {
+            id: e.id.clone(),
+            selected: selection.contains(&e.id),
+        }));
+    }
+    out.push(Line::PickEnd);
+}
+
+/// A language's heading: 12pt below the group above, 6pt above its rows.
+pub(super) fn lang_line(language: String) -> AnyElement {
+    frame()
+        .pt_3()
+        .child(
+            text(language)
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(tokens::muted_text),
+        )
+        .into_element()
+}
+
+/// One translation, 6pt below the line above. Its download state follows
+/// the store.
+pub(super) fn entry_line(id: &str, selected: bool) -> AnyElement {
+    let Some(entry) = catalogue::translation(id) else {
+        return frame().into_element();
+    };
+    frame().pt_1p5().child(row(entry, selected)).into_element()
+}
+
+/// The filter matched nothing.
+pub(super) fn none_line() -> AnyElement {
+    frame()
+        .pt_3()
+        .child(muted(t(keys::SEARCH_FILTER_NONE)))
+        .into_element()
+}
+
+/// The picker's foot: Manage storage, and the panel's bottom edge.
+pub(super) fn end_line() -> AnyElement {
+    frame()
+        .pt_3()
+        .pb_4()
+        .border_b_1()
+        .rounded_b(tokens::radius_md)
         .child(
             button_with(
                 t(keys::SEARCH_MANAGE_STORAGE),
