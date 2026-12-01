@@ -278,10 +278,15 @@ pub(crate) fn offer(
             action: Rc::new(action),
         });
     });
-    set_timeout(OFFER_FOR, move || {
-        if slot().with_untracked(|s| s.current.as_ref().is_some_and(|o| o.id == id)) {
-            slot().update(|s| s.current = None);
-        }
+    // Detached: offers are made from write callbacks whose owner is gone by
+    // the time the timer would fire, and a timer under it never fired (the
+    // offer stayed up until the next one).
+    Owner::detached().run(|| {
+        set_timeout(OFFER_FOR, move || {
+            if slot().with_untracked(|s| s.current.as_ref().is_some_and(|o| o.id == id)) {
+                slot().update(|s| s.current = None);
+            }
+        });
     });
 }
 

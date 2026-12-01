@@ -78,16 +78,17 @@ pub fn page_screen(route: Route) -> Screen {
     // and blurs lightly as it slides under.
     let top_fade = os() == nsh_core::platform::Os::Ios && !is_desktop();
     let detail = route.is_detail();
-    // nav_page paints the platform's window color (macOS dark: #1e1e1e).
-    // A Mac window keeps it, as AppKit apps do; elsewhere the content area
-    // takes the theme's own background. Wide windows center the content at
-    // a readable measure.
+    // nav_page paints the platform's window color, which follows the
+    // system's appearance, not the app's own light/dark choice; the content
+    // area takes the theme's background (on macOS the AppKit window colors,
+    // `themes/macos.json`). Wide windows center the content at a readable
+    // measure.
     let content = route.page();
     screen.header(page_header(route)).child(
         view()
             .flex_1()
             .items_center()
-            .when(!system_window(), |v| v.bg(move || theme().background))
+            .bg(move || theme().background)
             .child(
                 view()
                     .flex_1()
@@ -132,7 +133,7 @@ fn page_header(route: Route) -> impl IntoElement {
         .pr_3()
         .border_b_1()
         .border_color(move || theme().border)
-        .when(!system_window(), |v| v.bg(move || theme().background))
+        .bg(move || theme().background)
         .window_drag(true)
         .child(when(
             move || !chrome::sidebar_open(),
@@ -182,8 +183,8 @@ fn is_sidebar_root(route: &Route) -> bool {
     matches!(route, Route::Settings(_)) || Route::SIDEBAR.contains(route)
 }
 
-/// A Mac desktop window: pages and the toolbar sit on the system's window
-/// color instead of painting the theme's background.
+/// A Mac desktop window: page controls go in the window's toolbar and
+/// switches are the system's.
 pub fn system_window() -> bool {
     is_desktop() && crate::ui::native_kit::on_macos()
 }
