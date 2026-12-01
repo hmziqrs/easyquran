@@ -648,6 +648,8 @@ pub fn zikr_page(slug: String, translation: Option<TranslationRef>) -> impl Into
             .child(page_body().child(muted(t(keys::READER_CARDS_NOT_FOUND))))
             .into_element();
     };
+    // The navigation bar names the zikr (phones draw no page heading).
+    crate::shell::page::set_page_title(move || SharedString::from(localized(&sn.title)));
     let translation_id = translation.as_ref().map(TranslationRef::id);
     let translation_name = translation_id
         .as_deref()

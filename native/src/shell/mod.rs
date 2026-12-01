@@ -157,7 +157,17 @@ fn phone_shell() -> AnyElement {
                 .left_0()
                 .right_0()
                 .bottom_0()
-                .style_when(move || nav::current().is_detail(), |s| s.hidden())
+                // Off a detail page it slides below the screen and fades
+                // rather than leaving the layout: a hidden glass bar left a
+                // stray patch of its blur on the page above it.
+                .style_when(
+                    move || nav::current().is_detail(),
+                    |s| {
+                        s.opacity(0.0)
+                            .translate_y(px(160.0))
+                            .pointer_events(nsh_core::PointerEvents::None)
+                    },
+                )
                 .child(
                     when(
                         || os() == nsh_core::platform::Os::Android,
