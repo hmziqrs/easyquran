@@ -200,7 +200,7 @@ describe("createSearchEngine", () => {
   it("records committed queries at or above MIN_QUERY_LEN into local recents", async () => {
     engine.run("mercy");
     await commit();
-    expect(h.recentsRecord).toHaveBeenCalledWith("mercy");
+    expect(h.recentsRecord).toHaveBeenCalledWith("mercy", undefined, undefined);
 
     h.recentsRecord.mockClear();
     engine.run("ab");
