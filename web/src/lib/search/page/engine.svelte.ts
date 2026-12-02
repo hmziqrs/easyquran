@@ -37,6 +37,10 @@ const SEARCH_DEBOUNCE_MS = 140;
 /** Room for the full sajda list plus coordinate matches beside it. */
 const NAV_LIMIT = 18;
 
+function refines(prev: string, next: string): boolean {
+  return next.startsWith(prev) || prev.startsWith(next);
+}
+
 export interface SearchEngine {
   get inputQuery(): string;
   set inputQuery(value: string);
@@ -47,6 +51,7 @@ export interface SearchEngine {
   readonly surahSuggestions: readonly SurahSuggestion[];
   readonly navSuggestions: readonly NavMatch[];
   run(query: string): void;
+  runWhole(query: string): void;
   loadMore(sectionId: string): void;
   retry(sectionId: string): void;
   onArtifactsChanged(): void;
@@ -108,6 +113,7 @@ class Engine implements SearchEngine {
   #sections = new Map<string, SectionState>();
 
   #seq = 0;
+  #typing: string | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #dataPromise: Promise<QuranData> | null = null;
 
@@ -128,12 +134,23 @@ class Engine implements SearchEngine {
     }, SEARCH_DEBOUNCE_MS);
   }
 
+  runWhole(query: string): void {
+    this.#typing = null;
+    this.run(query);
+  }
+
   async #commit(rawQuery: string): Promise<void> {
     const query = rawQuery.trim();
     const seq = ++this.#seq;
     this.committedQuery = query;
     // Executed searches land in local recents; the store owns pause/cap/dedupe.
-    if (query.length >= MIN_QUERY_LEN) searchRecents.record(query);
+    if (query.length >= MIN_QUERY_LEN) {
+      const prev = this.#typing !== null && refines(this.#typing, query) ? this.#typing : undefined;
+      searchRecents.record(query, undefined, prev);
+      this.#typing = query;
+    } else {
+      this.#typing = null;
+    }
     this.surahSuggestions = [];
     this.navSuggestions = [];
     if (query.length < MIN_QUERY_LEN) {

@@ -72,7 +72,7 @@
       }),
     );
     adoptedSelection = true;
-    if (initial.q.length > 0) engine.run(initial.q);
+    if (initial.q.length > 0) engine.runWhole(initial.q);
     void loadQuranData().then(
       (data) => {
         quranData = data;
@@ -176,7 +176,7 @@
             {#each searchRecents.queries as q (q)}
               <button
                 type="button"
-                onclick={() => engine.run(q)}
+                onclick={() => engine.runWhole(q)}
                 class="rounded-pill border border-border px-3 py-1.5 text-[12.5px] text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
               >
                 {q}

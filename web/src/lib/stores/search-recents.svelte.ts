@@ -120,10 +120,13 @@ export class SearchRecentsStore {
    * timestamp (consecutive repeats never duplicate), caps the list at
    * SEARCH_RECENTS_MAX. No-op while paused.
    */
-  record(q: string, at: number = Date.now()): void {
+  record(q: string, at: number = Date.now(), replacing?: string): void {
     const query = q.trim();
     if (this.#paused || query.length === 0 || query.length > SEARCH_RECENTS_QUERY_MAX) return;
-    const rest = this.#entries.filter((entry) => entry.q !== query);
+    const prev = replacing?.trim();
+    const rest = this.#entries.filter(
+      (entry) => entry.q !== query && (prev === undefined || entry.q !== prev),
+    );
     this.#commit([{ q: query, at }, ...rest].slice(0, SEARCH_RECENTS_MAX), this.#paused);
   }
 
