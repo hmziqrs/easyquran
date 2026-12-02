@@ -26,7 +26,8 @@ Load skills `caveman`, `nsh`, `nsh-design-guides`, `nsh-native-ux` (where presen
 - Shortcuts: `mod` is Cmd on macOS, Ctrl elsewhere; never `ctrl+mod` (a rejected keystroke fails the whole root: blank app).
 - Screens with a text field dismiss the keyboard on a background tap and on drag.
 - Phones: primary segmented controls full width; one header row (back, title + subtitle, actions); notices compact and dismissible.
-- Done = seen on the iOS simulator, the Android phone (wireless adb `192.168.8.130:5555`, never the emulator) and macOS, plus `cargo check --target aarch64-apple-ios-sim`.
+- Async work outlives the view that starts it: `spawn`/`set_timeout`/store jobs die with `Owner::current()`. `SyncStore` runs jobs under the app root and drops `then` for a gone caller; work whose callback must still run (Undo, global flags, timers, alerts) goes under `Owner::detached().run(..)`, and UI hides inside the callback, not before the call.
+- Done = seen on the iOS simulator, the Android phone (wireless adb, e.g. `192.168.100.130:5555`; never the emulator) and macOS, plus `cargo check --target aarch64-apple-ios-sim`.
 
 ## Layout
 
