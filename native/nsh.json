@@ -40,6 +40,7 @@
     "share": true
   },
   "dependencies": {
-    "nsh-extra": { "version": "^0.7.1", "features": ["push", "speech"] }
+    "nsh-extra": { "version": "^0.8.0", "features": ["push", "share", "speech"] },
+    "nsh-oauth2": "^0.2.0"
   }
 }

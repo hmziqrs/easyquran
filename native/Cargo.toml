@@ -40,15 +40,16 @@ application = [
 libraries = ["src/services/push/android/fcm.jar"]
 
 [dependencies]
+nsh-extra = { version = "0.8.0", features = ["push", "share", "speech"] }
 eq-core = { path = "crates/eq-core" }
 # `svg`: SVG images (every icon) are an opt-in feature of nsh-core.
-nsh-core = { version = "0.7.1", features = ["svg"] }
-nsh-base = "0.7.1"
+nsh-core = { version = "0.8.0", features = ["svg"] }
+nsh-base = "0.8.0"
 # Voice search (PARITY E5): speech recognition moved here from nsh-core in 0.7.
 # Remote push (PARITY M2, `services::push`): APNs registration, deliveries, presses.
-nsh-extra = { version = "0.7.1", features = ["push", "speech"] }
 # Update check (PARITY K4): `Config::check` over the manifest the app fetches.
-nsh-updater = "0.7.1"
+nsh-updater = "0.8.0"
+nsh-oauth2 = "0.2.0"
 # SuperNSH crates come from their repositories, pinned by commit, until their
 # NSH 0.7 releases are on crates.io. Not `nsh add`: 0.7.1 wants the crate at the
 # repository's root, and these are workspaces.
@@ -96,23 +97,23 @@ dispatch2 = "0.3.1"
 libc = "0.2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
-nsh-platform-ios = { version = "0.7.1", default-features = false }
+nsh-platform-ios = { version = "0.8.0", default-features = false }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIResponder", "UIView", "UIViewController", "UIWindow", "UIScrollView", "UIGeometry"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "0.7.1", default-features = false }
+nsh-platform-linux = { version = "0.8.0", default-features = false }
 # MPRIS and the screen saver's inhibition, the version nsh-secure-storage uses.
 zbus = "5.19.0"
 async-io = "2.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.7.1", default-features = false }
+nsh-platform-macos = { version = "0.8.0", default-features = false }
 # Presses of the notifications NSH did not show (`services::notifications`).
-nsh-platform-apple = "0.7.1"
+nsh-platform-apple = "0.8.0"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "0.7.1", default-features = false }
+nsh-platform-windows = { version = "0.8.0", default-features = false }
 # Scheduled reminder toasts (`services::notifications`), the version NSH uses.
 windows = { version = "0.62", features = ["Foundation", "Media", "Media_Playback", "Data_Xml_Dom", "Globalization", "UI_Notifications", "Win32_Foundation", "Win32_Storage_Packaging_Appx", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell"] }
 
@@ -120,7 +121,7 @@ windows = { version = "0.62", features = ["Foundation", "Media", "Media_Playback
 [target.'cfg(target_os = "android")'.dependencies]
 # The media session (`services::media_session`): its `with_env` and interface
 # proxies.
-nsh-platform-android = { version = "0.7.1", default-features = false }
+nsh-platform-android = { version = "0.8.0", default-features = false }
 jni = "0.21"
 ndk-context = "0.1"
 
@@ -133,5 +134,27 @@ default-features = false
 features = ["windows-native"]
 
 [dev-dependencies]
-nsh-engine = "0.7.1"
-nsh-testing = { version = "0.7.1", default-features = false }
+nsh-engine = "0.8.0"
+nsh-testing = { version = "0.8.0", default-features = false }
+
+[patch."https://github.com/SuperNSH/query"]
+nsh-query = { path = "../../../nsh/query/crates/nsh-query" }
+
+[patch."https://github.com/SuperNSH/form"]
+nsh-form = { path = "../../../nsh/form/crates/nsh-form" }
+
+[patch."https://github.com/SuperNSH/secure-storage"]
+nsh-secure-storage = { path = "../../../nsh/secure-storage/crates/nsh-secure-storage" }
+
+[patch."https://github.com/SuperNSH/auth"]
+nsh-auth = { path = "../../../nsh/auth/crates/nsh-auth" }
+
+[patch."https://github.com/SuperNSH/connectivity"]
+nsh-connectivity = { path = "../../../nsh/connectivity/crates/nsh-connectivity" }
+
+[patch."https://github.com/SuperNSH/deep-links"]
+nsh-deep-links = { path = "../../../nsh/deep-links/crates/nsh-deep-links" }
+
+[patch."https://github.com/SuperNSH/firebase"]
+nsh-firebase-core = { path = "../../../nsh/firebase/crates/nsh-firebase-core" }
+nsh-firebase-analytics = { path = "../../../nsh/firebase/crates/nsh-firebase-analytics" }
