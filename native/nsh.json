@@ -14,6 +14,10 @@
     { "host": "www.easyquran.fyi" }
   ],
   "handoff": true,
+  "updater": {
+    "url": "https://easyquran.fyi/updates/latest.json",
+    "publicKey": "REPLACE_WITH_NSH_KEYGEN_PUBLIC_KEY_BASE64"
+  },
   "ios": {
     "entitlements": {
       "com.apple.developer.associated-domains": ["webcredentials:easyquran.fyi"]
