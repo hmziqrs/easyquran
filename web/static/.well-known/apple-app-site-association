@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID.fyi.easyquran.app"],
+        "components": [{ "/": "*" }]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["TEAMID.fyi.easyquran.app"]
+  }
+}
