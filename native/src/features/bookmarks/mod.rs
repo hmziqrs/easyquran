@@ -36,8 +36,8 @@ use nsh_base::theme;
 use nsh_core::prelude::*;
 
 pub(crate) use data::{
-    Shelf, ayah_count, fmt, medium_date, now_ms, offer, open_verse, open_verse_chosen, shelf, source_label, store,
-    surah_name, write,
+    Shelf, ayah_count, fmt, medium_date, now_ms, offer, open_verse, open_verse_chosen, shelf,
+    source_label, store, surah_name, write,
 };
 pub use data::{feedback_bar, feedback_toast};
 pub use note::{follow_notes_owner, note_editor, note_editor_in, note_sheet};
