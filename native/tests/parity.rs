@@ -856,7 +856,15 @@ fn account_sign_out_quarantines_and_deletion_purges_local_data() -> Result<(), S
         d.route = Some(Route::Settings(SettingsSection::Privacy))
     });
     app.wait_for("label:Goal reminders")?;
-    app.wait_for("text:on")?;
+    app.wait_until(
+        "goal reminders switch on",
+        Duration::from_secs(5),
+        |screen| {
+            screen
+                .accessibility_state("label:Goal reminders")
+                .is_ok_and(|state| state.checked == Some(nsh_core::Checked::True))
+        },
+    )?;
     #[cfg(debug_assertions)]
     app.wait_until(
         "synced daily reminder scheduled at 08:00 UTC",
