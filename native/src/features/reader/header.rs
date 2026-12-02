@@ -118,6 +118,7 @@ pub fn phone_bar(
                 .text_color(tokens::muted_text),
         )
         .child(translations)
+        .child(crate::features::bookmarks::pins_drawer())
         .child(buttons.then(|| {
             icon_button("Aa", tr(keys::READER_SETTINGS), move || {
                 settings_open.set(true);
@@ -139,6 +140,7 @@ pub fn reader_tools(
         .items_center()
         .gap_2()
         .child(leading)
+        .child(crate::features::bookmarks::pins_drawer())
         .child(
             text(position_text(top))
                 .min_w(px(0.0))
