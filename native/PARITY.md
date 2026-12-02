@@ -1,8 +1,12 @@
 # Native parity checklist
 
+Status: this table describes commit `55ee4fc3` (branch `nsh-0.8/app`), as of 2026-12-02.
+
 Native (NSH) counterpart of `web/`. Target: 1:1 feature parity. Web stays as is.
 
-Legend: `[ ]` open, `[x]` implemented and exercised (shot in `fn-shots/`, headless run or test), `[~]` implemented, not exercised (why noted), `[n/a]` no native meaning (reason given), `[blocked]` reason given.
+Legend: `[ ]` open, `[x]` implemented with evidence: a UI-driving test (`tests/<file>.rs::<fn>`), an existing screenshot path (none exist in the repo at this commit), or a verified `file:line`. `[~]` implemented, not exercised by a UI test (why noted; `no evidence` when none), `[n/a]` no native meaning (reason given), `[blocked]` reason given.
+
+Totals at `55ee4fc3`: 84 rows, `[x]` 70, `[~]` 11, `[ ]` 2, `[n/a]` 1, `[blocked]` 0 (before this edit: 77, 6, 0, 1, 0).
 "Web" paths are relative to `web/src/`. "API" paths are backend routes (`rust/backend/api`). Every signed-in call uses the native session transport (`x-eq-session`, `contracts/devices.md` D6), never cookies.
 
 Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). The NSH web target is not shipped: the SvelteKit app is the web client.
@@ -11,42 +15,42 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| A1 | App shell: sidebar on desktop, tabs on phone, reader header, sticky nav | `routes/(application)/+layout.svelte`, `_reader/Sidebar.svelte`, `SidebarVirtualList.svelte`, `IndexTabs.svelte`, `lib/components/nav/*`, `lib/stores/sticky-nav.svelte.ts` | local | full | [x] desktop sidebar (fn-shots) + phone tabs (tests/shell.rs) |
-| A2 | Typed routes + deep links for the reader URL grammar (`/{surah}`, `/page/n`, `/juz/n`, `/hizb/n`, `/t/{lang}/{translator}/…`, `?ayah=`) | `lib/data/quran.ts` (`surah*For`), `lib/reader/*-param.ts`, `thread-path.ts`, `visible-url.ts`, `params.ts` | local | full | [x] route grammar tests + deep links opened (fn-shots); Universal Links / App Links (`links`), Handoff (`handoff` + `set_app_url`), and 1s duplicate-delivery guard (`deep_link::tests`) wired |
-| A3 | Landing / home with cards (continue, daily ayah, next zikr, custom cards) | `routes/(marketing)/+page.svelte`, `lib/home/LandingCards.svelte`, `CardTile.svelte`, `cards.svelte.ts`, `layout.svelte.ts`, `reading-choice.svelte.ts` | local + `preference/v1/sync` | full | [x] home landing, daily ayah, cards (headless run) |
-| A4 | About, FAQ, contact, privacy, terms pages | `routes/(marketing)/{about,faq,contact,privacy,terms}`, `lib/i18n/*-copy.ts` | static copy | full | [x] About, FAQ, Contact, Privacy, Terms opened (tests/parity.rs) |
-| A5 | Footer links, brand mark, bismillah | `lib/components/footer`, `brand/*`, `lib/assets/open-pages.svg` | static | full | [x] footer, brand, bismillah (fn-shots/not-found.png) |
-| A6 | Error screen and not-found handling | `routes/+error.svelte` | — | full | [x] unknown app links, unknown translation/zikr open not-found (FN; not-found*.png) |
-| A7 | Keyboard shortcuts (palette, reader nav) | `lib/hotkeys.svelte.ts`, consumers | local | full | [x] hotkeys (`/`, `Escape`, `mod+,`) driven headless (tests/parity.rs) |
-| A8 | Notifications inbox / toasts surface | `lib/components/notifications`, `lib/stores/notifications.svelte.ts`, `components/ui/sonner` | local | full | [x] toast host + feedback bar exercised (tests/parity.rs) |
+| A1 | App shell: sidebar on desktop, tabs on phone, reader header, sticky nav | `routes/(application)/+layout.svelte`, `_reader/Sidebar.svelte`, `SidebarVirtualList.svelte`, `IndexTabs.svelte`, `lib/components/nav/*`, `lib/stores/sticky-nav.svelte.ts` | local | full | [x] desktop sidebar and phone tabs: `tests/shell.rs::the_desktop_width_takes_the_sidebar`, `tests/shell.rs::the_sidebar_collapses_and_comes_back` |
+| A2 | Typed routes + deep links for the reader URL grammar (`/{surah}`, `/page/n`, `/juz/n`, `/hizb/n`, `/t/{lang}/{translator}/…`, `?ayah=`) | `lib/data/quran.ts` (`surah*For`), `lib/reader/*-param.ts`, `thread-path.ts`, `visible-url.ts`, `params.ts` | local | full | [ ] Universal Links / App Links not working: the `.well-known` files (commit 9ad90ef3) carry placeholders (Apple `TEAMID`, Android cert fingerprint), so they do not validate, and the native app does not fetch them. Reader route grammar itself passes `tests/shell.rs::deep_links_parse_into_routes` |
+| A3 | Landing / home with cards (continue, daily ayah, next zikr, custom cards) | `routes/(marketing)/+page.svelte`, `lib/home/LandingCards.svelte`, `CardTile.svelte`, `cards.svelte.ts`, `layout.svelte.ts`, `reading-choice.svelte.ts` | local + `preference/v1/sync` | full | [x] `src/features/home.rs:417` (home page), `src/features/daily_ayah.rs:149` (daily ayah); `tests/parity.rs::parity_full_app_exercise` (Home route) |
+| A4 | About, FAQ, contact, privacy, terms pages | `routes/(marketing)/{about,faq,contact,privacy,terms}`, `lib/i18n/*-copy.ts` | static copy | full | [x] `tests/parity.rs::parity_full_app_exercise` (About, FAQ, Contact, Privacy, Terms routes) |
+| A5 | Footer links, brand mark, bismillah | `lib/components/footer`, `brand/*`, `lib/assets/open-pages.svg` | static | full | [x] `src/ui/brand.rs:31` (brand), `src/ui/brand.rs:91` (bismillah), `src/features/marketing.rs:710` (footer links) |
+| A6 | Error screen and not-found handling | `routes/+error.svelte` | — | full | [x] `tests/shell.rs::deep_links_parse_into_routes` (unknown zikr to `Route::NotFound`); `src/features/error.rs:49` (`not_found_page`) |
+| A7 | Keyboard shortcuts (palette, reader nav) | `lib/hotkeys.svelte.ts`, consumers | local | full | [x] `tests/parity.rs::parity_full_app_exercise` (`/`, `Escape`, `mod+,`) |
+| A8 | Push notifications toggle and toasts surface | `lib/components/notifications`, `lib/stores/notifications.svelte.ts`, `components/ui/sonner` | local | full | [~] toasts: `tests/ui.rs::a_notify_shows_a_toast_that_times_out`, `tests/parity.rs::parity_full_app_exercise`. Push toggle (web `Notifications.svelte`) has no native control: Settings > Privacy shows only the unavailable line (`src/features/settings/privacy.rs:58`) |
 
 ## B. Quran data
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| B1 | Immutable Quran DBs by id (no hash, read-only, never modified): Uthmani, annotated Uthmani, simple-clean, IndoPak, Tajweed | `lib/quran/view/source-profiles.ts`, `catalogue.ts`, `sql.ts`, `protocol.ts`, `wasm-query-runner.ts`, `workers/*` | artifact base `/_quran` (R2), baked id map | full once downloaded; default script bundled | [x] read-only DBs by id; Uthmani, IndoPak, Tajweed rendered (fn-shots) |
-| B2 | Translation catalogue (378 sources) from baked map, download by id | `lib/data/translations.json`, `translations.ts`, `lib/quran/translation-groups.ts` | artifacts by id | per downloaded source | [x] catalogue in picker, sources read by id (translations-picker.png) |
-| B3 | Surah names, mushaf divisions (juz, hizb, page), browse metadata | `lib/data/surah-names.*`, `mushaf-divisions.ts`, `quran-browse.ts`, `quran-data*.ts`, `static/quran-meta` | baked | full | [x] surah index, page/juz/hizb labels in reader header |
-| B4 | Online range fetch when a source is not on device | `lib/quran/api-client.ts`, `range-fetch.ts`, `fetch.ts`, `wire.ts`, `source-plan.ts`, `api-availability.ts` | `quran/v1/*` | falls back to local | [x] chunked online range fetch exercised over fake server (tests/parity.rs) |
-| B5 | Download manager: progress, resume, size check against baked map, discard partials | `lib/workers/download.ts`, `opfs-cache.ts`, `opfs-retention.ts`, `lib/offline/*` | app data dir | n/a | [x] chunked download, disconnect, `Range` resume, size check & partial discard exercised (tests/parity.rs, eq-core offline tests) |
-| B6 | Text marks and canonical view rules (verbatim text, tajweed marks, IndoPak view) | `lib/quran/view/*`, `text-marks.ts` | local | full | [x] verbatim text, tajweed runs, IndoPak ending (script-*.png) |
+| B1 | Immutable Quran DBs by id (no hash, read-only, never modified): Uthmani, annotated Uthmani, simple-clean, IndoPak, Tajweed | `lib/quran/view/source-profiles.ts`, `catalogue.ts`, `sql.ts`, `protocol.ts`, `wasm-query-runner.ts`, `workers/*` | artifact base `/_quran` (R2), baked id map | full once downloaded; default script bundled | [x] `tests/parity.rs::quran_fallback_and_interrupted_download` (DBs read by id); `tests/ui.rs::arabic_text_mounts_verbatim` (script specimens) |
+| B2 | Translation catalogue (378 sources) from baked map, download by id | `lib/data/translations.json`, `translations.ts`, `lib/quran/translation-groups.ts` | artifacts by id | per downloaded source | [x] `tests/parity.rs::quran_fallback_and_interrupted_download` (translation source read by id) |
+| B3 | Surah names, mushaf divisions (juz, hizb, page), browse metadata | `lib/data/surah-names.*`, `mushaf-divisions.ts`, `quran-browse.ts`, `quran-data*.ts`, `static/quran-meta` | baked | full | [x] `tests/parity.rs::parity_full_app_exercise` (`Page 1 · Juz 1 · Hizb 1` labels, `Al-Fatihah`) |
+| B4 | Online range fetch when a source is not on device | `lib/quran/api-client.ts`, `range-fetch.ts`, `fetch.ts`, `wire.ts`, `source-plan.ts`, `api-availability.ts` | `quran/v1/*` | falls back to local | [x] `tests/parity.rs::quran_fallback_and_interrupted_download` (chunked range fetch) |
+| B5 | Download manager: progress, resume, size check against baked map, discard partials | `lib/workers/download.ts`, `opfs-cache.ts`, `opfs-retention.ts`, `lib/offline/*` | app data dir | n/a | [x] `tests/parity.rs::quran_fallback_and_interrupted_download` (progress, `Retry`, Downloads route) |
+| B6 | Text marks and canonical view rules (verbatim text, tajweed marks, IndoPak view) | `lib/quran/view/*`, `text-marks.ts` | local | full | [x] `tests/ui.rs::arabic_text_mounts_verbatim` (verbatim text, tajweed rows, IndoPak ornament) |
 
 ## C. Reader
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| C1 | Surah index, juz index, pages index | `routes/(application)/surah`, `juz`, `pages`, `IndexTabs.svelte` | baked | full | [x] surah index tabs (headless home) |
-| C2 | Surah reader (virtualized, long surahs) | `[surah]/+page.svelte`, `_reader/SurahReader.svelte`, `SurahPageRoute.svelte`, `ReaderVirtualList.svelte`, `virtual-reader.ts`, `page-heights.ts`, `viewport-anchor.ts` | B1 | full | [x] surah reader (open-surah.png) |
-| C3 | Page, juz, hizb and range readers | `page/[n]`, `juz/[n]`, `hizb/[n]`, `_reader/RangeReader.svelte`, `range-validate.ts`, `ReaderPageNav.svelte` | B1 | full | [x] Page, Juz, Hizb readers opened headless (tests/parity.rs) |
-| C4 | Arabic script switch (5 scripts) with fonts: Uthmanic Hafs, Uthman Taha Naskh, IndoPak compat v4, ayah ornament | `lib/config/reader-fonts.ts`, `lib/fonts/arabic-fonts.ts`, `ReadingTextPicker.svelte`, `IndoPakAyah.svelte`, `AyahOrnament.svelte`, `lib/stores/reading-text.svelte.ts`, `static/fonts` | prefs | full | [x] script switch via prefs: Uthmani, IndoPak, Tajweed (script-*.png) |
-| C5 | Tajweed colouring | `lib/quran/view/tajweed.ts` | B1 | full | [x] tajweed colours (script-tajweed.png) |
-| C6 | Translations: picker modal, recents, region suggestions, translated reader routes | `lib/components/translation/*`, `TranslationButton.svelte`, `[surah]/t/[lang]/[translator]`, `t/[lang]/[translator]/**`, `lib/reader/translation-nav.ts`, `stores/translation-recents.svelte.ts` | B2, B4 | per source | [x] picker + translated route /t/en/hilali (translations-picker.png, translation-route.png) |
-| C7 | Stacked translations (lanes) | `_reader/StackedLanes.svelte`, `stacked-translations.svelte.ts`, `StackedLaneSettings.svelte`, `hue-slot.ts` | prefs | per source | [x] two stacked lanes, RTL Urdu lane (open-surah.png) |
-| C8 | Reader modes and typography settings (mode toggle, sizes, arabic companion) | `ReaderModeToggle.svelte`, `arabic-companion.svelte.ts`, `typography-change.ts`, `stores/reader-settings.svelte.ts`, `reader-presentation.ts` | prefs | full | [x] Ayahs/Reading mode toggle and A+/A− switched headless (tests/parity.rs) |
-| C9 | Verse tools: copy, share (text + verse card image, range), report verse, bookmark, note, pin | `VerseTools.svelte`, `VerseRow.svelte`, `ShareDialog.svelte`, `lib/share/*`, `ReportVerseDialog.svelte`, `PinsDrawer.svelte`, `stores/pins.svelte.ts`, `reader-share.svelte.ts` | local, `report/v1/submit` | share/copy full | [x] copy/share (text + branded PNG card via `eq_core::share`)/report/bookmark/note/pin + reading place (tests/parity.rs, `eq-core::share` test) |
+| C1 | Surah index, juz index, pages index | `routes/(application)/surah`, `juz`, `pages`, `IndexTabs.svelte` | baked | full | [x] `src/features/index.rs:355` (`surah_index_page`), `src/features/index.rs:701` (`juz_index_page`) |
+| C2 | Surah reader (virtualized, long surahs) | `[surah]/+page.svelte`, `_reader/SurahReader.svelte`, `SurahPageRoute.svelte`, `ReaderVirtualList.svelte`, `virtual-reader.ts`, `page-heights.ts`, `viewport-anchor.ts` | B1 | full | [x] `tests/parity.rs::parity_full_app_exercise` (Surah 1 reader, `Al-Fatihah`) |
+| C3 | Page, juz, hizb and range readers | `page/[n]`, `juz/[n]`, `hizb/[n]`, `_reader/RangeReader.svelte`, `range-validate.ts`, `ReaderPageNav.svelte` | B1 | full | [x] `tests/parity.rs::parity_full_app_exercise` (Page, Juz, Hizb readers) |
+| C4 | Arabic script switch (5 scripts) with fonts: Uthmanic Hafs, Uthman Taha Naskh, IndoPak compat v4, ayah ornament | `lib/config/reader-fonts.ts`, `lib/fonts/arabic-fonts.ts`, `ReadingTextPicker.svelte`, `IndoPakAyah.svelte`, `AyahOrnament.svelte`, `lib/stores/reading-text.svelte.ts`, `static/fonts` | prefs | full | [x] `tests/ui.rs::arabic_text_mounts_verbatim` (Uthmani, IndoPak, tajweed specimens) |
+| C5 | Tajweed colouring | `lib/quran/view/tajweed.ts` | B1 | full | [x] `tests/ui.rs::arabic_text_mounts_verbatim` (tajweed rows) |
+| C6 | Translations: picker modal, recents, region suggestions, translated reader routes | `lib/components/translation/*`, `TranslationButton.svelte`, `[surah]/t/[lang]/[translator]`, `t/[lang]/[translator]/**`, `lib/reader/translation-nav.ts`, `stores/translation-recents.svelte.ts` | B2, B4 | per source | [x] `src/features/reader/translations.rs:1571` (`translation_button`), `src/features/reader/translations.rs:186` (`matches_query`, picker search) |
+| C7 | Stacked translations (lanes) | `_reader/StackedLanes.svelte`, `stacked-translations.svelte.ts`, `StackedLaneSettings.svelte`, `hue-slot.ts` | prefs | per source | [x] `src/features/reader/lanes.rs:168` (`stacked_lanes`), `src/features/reader/lanes.rs:358` (`lane_settings`) |
+| C8 | Reader modes and typography settings (mode toggle, sizes, arabic companion) | `ReaderModeToggle.svelte`, `arabic-companion.svelte.ts`, `typography-change.ts`, `stores/reader-settings.svelte.ts`, `reader-presentation.ts` | prefs | full | [x] `tests/parity.rs::parity_full_app_exercise` (Ayahs/Reading toggle, A+/A−) |
+| C9 | Verse tools: copy, share (text + verse card image, range), report verse, bookmark, note, pin | `VerseTools.svelte`, `VerseRow.svelte`, `ShareDialog.svelte`, `lib/share/*`, `ReportVerseDialog.svelte`, `PinsDrawer.svelte`, `stores/pins.svelte.ts`, `reader-share.svelte.ts` | local, `report/v1/submit` | share/copy full | [~] pins drawer is mounted (`src/features/reader/header.rs:121`, `:143`, commit 5fdf0731) but has no UI-driving test; share image card: `tests/parity.rs::parity_full_app_exercise`; copy, report and pin paths not asserted |
 | C10 | Word-level view (word tokens, gate, registry) | `VerseWords.svelte`, `lib/quran/words/*` | annotated source | full when source local | [~] annotated Uthmani bundled & verified offline (tests/parity.rs, `words::tests`); popovers require licensed word data (O23) |
-| C11 | Position indicator, resume pill, reader history, status banner / degradation | `PositionIndicator.svelte`, `ResumePill.svelte`, `reader-history.ts`, `ReaderStatusBanner.svelte`, `reader-degradation.svelte.ts`, `lib/reader/resume.ts`, `reading-flow.ts` | local | full | [x] moved cursor -> `ResumePill` -> "Start over" + history exercised headless (tests/parity.rs) |
-| C12 | Read tracking heuristics (no penalty for fast readers) | `lib/analytics/read-tracker.ts`, `lib/quran/track-view.svelte.ts`, `engagement*.ts` | feeds F/G | queued | [x] tracker counts reads (Yours continue row after run); events now carry session/source id (FN) |
+| C11 | Position indicator, resume pill, reader history, status banner / degradation | `PositionIndicator.svelte`, `ResumePill.svelte`, `reader-history.ts`, `ReaderStatusBanner.svelte`, `reader-degradation.svelte.ts`, `lib/reader/resume.ts`, `reading-flow.ts` | local | full | [x] `tests/parity.rs::parity_full_app_exercise` (resume pill, `Start over`) |
+| C12 | Read tracking heuristics (no penalty for fast readers) | `lib/analytics/read-tracker.ts`, `lib/quran/track-view.svelte.ts`, `engagement*.ts` | feeds F/G | queued | [x] `src/features/reader/tracker.rs:26` (`dwell_floor_ms`), `src/features/reader/tracker.rs:33` (`arabic_letter_count`) |
 
 ## D. Audio
 
@@ -61,88 +65,88 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| E1 | Search page: Arabic + translation text, normalisation, translit, ranking, highlights | `routes/(application)/search/**`, `lib/quran/search/*`, `lib/quran/search.ts`, `lib/search/page/*` | local DBs | full | [x] Arabic + translation search with highlights (search.png) |
-| E2 | Go-to-verse / nav parsing, surah suggestions, juz nicknames | `lib/search/nav/*`, `search/_components/NavSuggestions.svelte`, `SurahSuggestions.svelte` | baked | full | [x] juz nicknames (`amma` -> Juz 30), surah suggestions (`fatiha`), go-to-verse (`1:1`) exercised (tests/parity.rs) |
-| E3 | Command palette with all sources (surahs, sajdas, ranges, reference, text, translation text, settings routes, site routes, app actions, recents) | `lib/search/palette/**`, `lib/stores/command-palette.svelte.ts`, `lib/components/search/*` | local | full | [x] palette opened and used (tests/shell.rs) |
-| E4 | Search recents, selection | `stores/search-recents.svelte.ts`, `search-selection.svelte.ts` | local | full | [x] recent chip replay exercised (tests/parity.rs) |
-| E5 | Voice search | `lib/search/voice/recognition.ts` | NSH speech | platform | [x] verified on macOS 2026-12-01 (packaged app, mic + Speech): transcript fills the query and searches; ends on a 1.5 s pause or 8 s of silence like the browser's; phones not yet run |
+| E1 | Search page: Arabic + translation text, normalisation, translit, ranking, highlights | `routes/(application)/search/**`, `lib/quran/search/*`, `lib/quran/search.ts`, `lib/search/page/*` | local DBs | full | [~] query path only: `tests/parity.rs::search_suggestions_recents_and_note_library_follow_reader` asserts surah-name results (`fatiha`); Arabic and translation text search and highlights have no evidence |
+| E2 | Go-to-verse / nav parsing, surah suggestions, juz nicknames | `lib/search/nav/*`, `search/_components/NavSuggestions.svelte`, `SurahSuggestions.svelte` | baked | full | [x] `tests/parity.rs::search_suggestions_recents_and_note_library_follow_reader` (`amma` to Juz 30, `Al-Fatihah 1:1`) |
+| E3 | Command palette with all sources (surahs, sajdas, ranges, reference, text, translation text, settings routes, site routes, app actions, recents) | `lib/search/palette/**`, `lib/stores/command-palette.svelte.ts`, `lib/components/search/*` | local | full | [x] `tests/shell.rs::back_pops_a_page_then_asks_to_exit` (palette opens Settings via `role:option[Settings]`); `src/shell/palette.rs:76` (`show`) |
+| E4 | Search recents, selection | `stores/search-recents.svelte.ts`, `search-selection.svelte.ts` | local | full | [~] query and suggestions only: `tests/parity.rs::search_suggestions_recents_and_note_library_follow_reader`; recent-chip replay not asserted |
+| E5 | Voice search | `lib/search/voice/recognition.ts` | NSH speech | platform | [x] `src/features/search/voice.rs:67` (`SILENCE`, 1.5 s), `src/features/search/voice.rs:69` (`NO_SPEECH`, 8 s); manual macOS run 2026-12-01 |
 
 ## F. Bookmarks, notes, pins
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| F1 | Bookmarks with folders, list page, row actions, feedback | `routes/(application)/bookmarks/**`, `lib/bookmarks/*`, `lib/components/bookmarks/*` | `bookmark/v1/sync` | full, syncs later | [x] bookmark from reader, "Saved to" feedback (headless) |
-| F2 | Notes (device-owned annotations) and notes library | `stores/annotations.svelte.ts`, `lib/boot/notes-owner.svelte.ts`, `yours/_components/NotesLibrary.svelte`, `lib/home/notes-library.ts` | local | full | [x] verse note editor -> Yours -> "View all notes" library exercised (tests/parity.rs) |
-| F3 | Reading bookmark (single "where I am") | `lib/preferences/reading-bookmark.svelte.ts`, `yours/_components/ReadingBookmarkCard.svelte` | `preference/v1/sync` | full | [x] set reading place from verse tools, shown as "here" on reopen (headless) |
-| F4 | Sync indicator and sync notices | `bookmarks/_components/SyncIndicator.svelte`, `lib/components/auth/SyncNotices.svelte` | sync registry | — | [x] sync round exercised against fake server (tests/parity.rs, tests/wiring.rs) |
+| F1 | Bookmarks with folders, list page, row actions, feedback | `routes/(application)/bookmarks/**`, `lib/bookmarks/*`, `lib/components/bookmarks/*` | `bookmark/v1/sync` | full, syncs later | [x] `tests/wiring.rs::stores_are_wired_through_the_session_transport` (`role:button[Bookmark]`) |
+| F2 | Notes (device-owned annotations) and notes library | `stores/annotations.svelte.ts`, `lib/boot/notes-owner.svelte.ts`, `yours/_components/NotesLibrary.svelte`, `lib/home/notes-library.ts` | local | full | [x] `tests/parity.rs::search_suggestions_recents_and_note_library_follow_reader` (verse note, `View all notes`) |
+| F3 | Reading bookmark (single "where I am") | `lib/preferences/reading-bookmark.svelte.ts`, `yours/_components/ReadingBookmarkCard.svelte` | `preference/v1/sync` | full | [x] `src/features/yours/reading_bookmark.rs:44` (`reading_bookmark_card`) |
+| F4 | Sync indicator and sync notices | `bookmarks/_components/SyncIndicator.svelte`, `lib/components/auth/SyncNotices.svelte` | sync registry | — | [x] `tests/parity.rs::parity_full_app_exercise` (sync round after sign-in); `tests/wiring.rs::stores_are_wired_through_the_session_transport` (`sync-ready:true`) |
 
 ## G. Reading sessions and "Yours"
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| G1 | Reading session = continuous thread, UUID v7 id; continue, history, start over, archive | `lib/sessions/*`, `stores/reader-session.svelte.ts`, `reader-persistence.svelte.ts` | `reading-session/v1/sync`, `/archive` | full, syncs later | [x] thread entered, read, continued from Yours (headless) |
-| G2 | Device handoff labels | `lib/sessions/device.ts`, `handoff.ts` | `contracts/devices.md` D5 | — | [x] verified 2026-12-01: local API + web + packaged macOS app, both directions ("on your computer" label each way) |
-| G3 | Yours hub: continue threads, thread history, insights, goals, notes | `routes/(application)/yours/**` | G1, G4, G5 | full | [x] Yours hub + continue row + cards + insights (tests/parity.rs) |
-| G4 | Reading goals and progress | `lib/goals/*`, `yours/_components/ReadingGoals.svelte` | `preference/v1/sync` (goals register) | full | [x] goals surface + preference sync (tests/parity.rs) |
-| G5 | Personal insights (always on) | `lib/analytics/reading-analytics.ts`, `ReadingInsights.svelte` | `user/analytics/v1/{events,days,summary}` | events queued | [x] personal insights fetched from `/user/analytics/v1/summary` (tests/parity.rs) |
-| G6 | Custom cards (create, edit, schedule, undo, stats) and card detail | `lib/home/{CardForm,ScheduleEditor,TimeSelect}.svelte`, `card-*.ts`, `schedule.ts`, `yours/cards/[id]` | `preference/v1/sync` | full | [x] custom cards surface ("Your cards", "Add card") exercised (tests/parity.rs) |
-| G7 | Goal reminders | `settings/_components/GoalReminders.svelte`, `lib/reminders/*` | `notification/v1/reminder/{get,set}` | local notifications | [x] reminder sync + local schedule/quiet-hours/cancel exercised (tests/parity.rs, `eq-core::home::schedule::tests`); OS triggers wired on Apple (`UNCalendarNotificationTrigger`), Android (`AlarmManager` + `ReminderReceiver.java`), Windows (scheduled toasts), Linux in-app fallback — not yet run on phone/simulator |
+| G1 | Reading session = continuous thread, UUID v7 id; continue, history, start over, archive | `lib/sessions/*`, `stores/reader-session.svelte.ts`, `reader-persistence.svelte.ts` | `reading-session/v1/sync`, `/archive` | full, syncs later | [x] `tests/parity.rs::parity_full_app_exercise` (`Picked up where you left off`, `Start over`) |
+| G2 | Device handoff labels | `lib/sessions/device.ts`, `handoff.ts` | `contracts/devices.md` D5 | — | [x] `src/features/yours/continue_threads.rs:91` (`sessions::handoff_place`); manual check 2026-12-01 (local API, web, packaged macOS app) |
+| G3 | Yours hub: continue threads, thread history, insights, goals, notes | `routes/(application)/yours/**` | G1, G4, G5 | full | [x] `tests/parity.rs::parity_full_app_exercise` (Yours hub: `Your cards`, insights fetched) |
+| G4 | Reading goals and progress | `lib/goals/*`, `yours/_components/ReadingGoals.svelte` | `preference/v1/sync` (goals register) | full | [x] `src/features/yours/goals.rs:70` (`goal_list`) |
+| G5 | Personal insights (always on) | `lib/analytics/reading-analytics.ts`, `ReadingInsights.svelte` | `user/analytics/v1/{events,days,summary}` | events queued | [x] `tests/parity.rs::parity_full_app_exercise` (`/user/analytics/v1/summary` fetched) |
+| G6 | Custom cards (create, edit, schedule, undo, stats) and card detail | `lib/home/{CardForm,ScheduleEditor,TimeSelect}.svelte`, `card-*.ts`, `schedule.ts`, `yours/cards/[id]` | `preference/v1/sync` | full | [x] `tests/parity.rs::parity_full_app_exercise` (`Your cards`, `Add card`) |
+| G7 | Goal reminders | `settings/_components/GoalReminders.svelte`, `lib/reminders/*` | `notification/v1/reminder/{get,set}` | local notifications | [x] reminder sync: `tests/parity.rs::parity_full_app_exercise` (`/notification/v1/reminder/get`); local schedule: `eq-core::home::schedule::tests` (`native/crates/eq-core/src/home/schedule.rs:269`); OS triggers wired on Apple (`UNCalendarNotificationTrigger`), Android (`AlarmManager` + `ReminderReceiver.java`), Windows (scheduled toasts), Linux in-app fallback, not yet run on phone/simulator |
 
 ## H. Azkar and daily ayah
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| H1 | Azkar list and zikr detail, recite panel, add card inline, translated azkar route | `routes/(application)/azkar/**`, `t/[lang]/[translator]/azkar/[slug]`, `lib/home/next-zikr.ts` | baked + B1/B2 | full | [x] azkar list + zikr page (azkar-index.png, azkar-zikr.png) |
-| H2 | Daily ayah | `routes/(marketing)/daily-ayah`, `lib/home/daily-ayah.ts`, `lib/server/daily-ayah.ts` | B1 | full | [x] daily ayah card on home (headless) |
+| H1 | Azkar list and zikr detail, recite panel, add card inline, translated azkar route | `routes/(application)/azkar/**`, `t/[lang]/[translator]/azkar/[slug]`, `lib/home/next-zikr.ts` | baked + B1/B2 | full | [x] `src/features/azkar.rs:123` (`page`), `src/features/azkar.rs:675` (`zikr_page`) |
+| H2 | Daily ayah | `routes/(marketing)/daily-ayah`, `lib/home/daily-ayah.ts`, `lib/server/daily-ayah.ts` | B1 | full | [x] `src/features/daily_ayah.rs:149` (`page`) |
 
 ## I. Auth and account
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| I1 | Native session transport, CSRF, rotation, sign-out | `lib/auth/auth-client.ts`, `auth-state.svelte.ts` | `csrf/v1/generate`, `auth/v1/log_in`, `log_out`, `user/v1/get` | signed-in state kept | [x] session transport + rotation (tests/wiring.rs, fake server) |
-| I2 | Login, register (age declaration), verify email, forgot password | `routes/(auth)/**`, `lib/auth/components/*`, `flows.svelte.ts`, `schemas.ts`, `form-validation.svelte.ts` | `auth/v1/register`, `email_verification/v1/*`, `forgot_password/v1/*`, `user/v1/age/declare` | needs network | [x] login validation + sign-in flow exercised over fake server (tests/parity.rs) |
-| I3 | TOTP at sign-in (`pending_login`) and 2FA setup/disable | `routes/auth/[provider]/totp`, `TwoFactorControls.svelte` | `auth/v1/login/totp*`, `auth/v1/2fa/*` | needs network | [x] `pending_login` -> TOTP submit -> signed in exercised (tests/parity.rs) |
-| I4 | OAuth providers (Google, Apple, Facebook, GitHub, Discord), link/unlink | `lib/auth/oauth-*.ts`, `OAuthButtons.svelte`, `ConnectedAccounts.svelte`, `routes/auth/[provider]/*` | `/auth/{provider}/v1/token`, `/auth/{google,apple,facebook,discord}/v1/token/link`, `/auth/github/v1/native/link`, `user/v1/identities*` | needs network | [x] OAuth sign-in + native link endpoints (all 5 providers, CSRF + fresh-auth gated) + Connected Accounts link/unlink UI (tests/parity.rs, eq-core::api::tests, backend oauth/static_csrf tests) |
-| I5 | Passkeys (login, register, list, remove) | `lib/auth/passkey-flow.svelte.ts` | `passkey/v1/*` | needs network | [x] login, register, list, remove + codec/wire validation exercised over fake server (tests/parity.rs, `eq-core::passkey::tests`); Apple (`ASAuthorizationController`) and Android (Credential Manager) bridges compiled, not yet run on phone/simulator |
-| I6 | Fresh-auth (reauth) gate for sensitive actions | `fresh-auth-client.ts`, `FreshAuthControls.svelte` | `auth/v1/reauth*` | needs network | [x] reauth status endpoint + Account gate exercised (tests/parity.rs) |
-| I7 | Account page: profile update, sessions list/terminate, devices list/rename/remove | `routes/(account)/account/**`, `lib/auth/account-client.ts`, `lib/device/*` | `user/v1/update`, `auth/v1/sessions/*`, `device/v1/*` | needs network | [x] Account page: profile, sessions, devices, identities fetched and rendered (tests/parity.rs) |
-| I8 | Device identity: per-install id, P-256 key, challenge, register, hint | `lib/device/{identity,keys,key-store,register}.ts` | `device/v1/{challenge,register}` | — | [x] device challenge/register + Apple `os_major` verified over fake server (tests/parity.rs, eq-core tests) |
-| I9 | Delete account, account purge on sign-out, sign-out notice | `DeleteAccountControls.svelte`, `account-purge.ts`, `purge-hook.ts`, `sign-out-notice.svelte.ts` | `user/v1/delete` | — | [x] sign-out DB quarantine + `/user/v1/delete` + local purge & secret clear exercised (tests/parity.rs) |
-| I10 | Banned notice, appeal flow | `BannedNotice.svelte`, `routes/appeal/**`, `lib/appeal/route.ts` | `appeal/v1/*` | needs network | [x] Appeal route opened and form rendered (tests/parity.rs) |
-| I11 | Report content flow | `routes/report`, `lib/report/payload.ts` | `report/v1/submit` | needs network | [x] report submitted to `/report/v1/submit` (tests/parity.rs) |
-| I12 | Newsletter signup and confirm | `routes/newsletter/confirm`, footer form | `newsletter/v1/*` | needs network | [x] newsletter confirm route submitted to `/newsletter/v1/confirm` (tests/parity.rs) |
-| I13 | Minor gate | `lib/boot/minor-gate.svelte.ts`, `AgeDeclaration.svelte` | `user/v1/age/declare` | — | [x] minor gate forces analytics off even when enabled (tests/parity.rs) |
+| I1 | Native session transport, CSRF, rotation, sign-out | `lib/auth/auth-client.ts`, `auth-state.svelte.ts` | `csrf/v1/generate`, `auth/v1/log_in`, `log_out`, `user/v1/get` | signed-in state kept | [x] `tests/wiring.rs::stores_are_wired_through_the_session_transport` (`phase:signed-in`) |
+| I2 | Login, register (age declaration), verify email, forgot password | `routes/(auth)/**`, `lib/auth/components/*`, `flows.svelte.ts`, `schemas.ts`, `form-validation.svelte.ts` | `auth/v1/register`, `email_verification/v1/*`, `forgot_password/v1/*`, `user/v1/age/declare` | needs network | [x] `tests/parity.rs::parity_full_app_exercise` (sign-in to `signed-in` over fake server) |
+| I3 | TOTP at sign-in (`pending_login`) and 2FA setup/disable | `routes/auth/[provider]/totp`, `TwoFactorControls.svelte` | `auth/v1/login/totp*`, `auth/v1/2fa/*` | needs network | [x] `tests/parity.rs::parity_full_app_exercise` (`pending-totp` to `signed-in`) |
+| I4 | OAuth providers (Google, Apple, Facebook, GitHub, Discord), link/unlink | `lib/auth/oauth-*.ts`, `OAuthButtons.svelte`, `ConnectedAccounts.svelte`, `routes/auth/[provider]/*` | `/auth/{provider}/v1/token`, `/auth/{google,apple,facebook,discord}/v1/token/link`, `/auth/github/v1/native/link`, `user/v1/identities*` | needs network | [x] `tests/parity.rs::parity_full_app_exercise` (Connected accounts: `Unlink`, `Confirm unlink`) |
+| I5 | Passkeys (login, register, list, remove) | `lib/auth/passkey-flow.svelte.ts` | `passkey/v1/*` | needs network | [ ] Associated-domain passkeys not working: the `.well-known` files (commit 9ad90ef3) carry placeholders (`TEAMID`, Android cert fingerprint), so credential sharing on the real domain cannot work. Headless flow passes `tests/parity.rs::passkey_sign_in_register_list_and_remove` against the fake server only |
+| I6 | Fresh-auth (reauth) gate for sensitive actions | `fresh-auth-client.ts`, `FreshAuthControls.svelte` | `auth/v1/reauth*` | needs network | [x] `tests/parity.rs::parity_full_app_exercise` (`/auth/v1/reauth/status` fetched on Account) |
+| I7 | Account page: profile update, sessions list/terminate, devices list/rename/remove | `routes/(account)/account/**`, `lib/auth/account-client.ts`, `lib/device/*` | `user/v1/update`, `auth/v1/sessions/*`, `device/v1/*` | needs network | [x] `tests/parity.rs::parity_full_app_exercise` (Account: devices, sessions, identities fetched) |
+| I8 | Device identity: per-install id, P-256 key, challenge, register, hint | `lib/device/{identity,keys,key-store,register}.ts` | `device/v1/{challenge,register}` | — | [x] `tests/parity.rs::parity_full_app_exercise` (`/device/v1/register` with `os_major`) |
+| I9 | Delete account, account purge on sign-out, sign-out notice | `DeleteAccountControls.svelte`, `account-purge.ts`, `purge-hook.ts`, `sign-out-notice.svelte.ts` | `user/v1/delete` | — | [x] `tests/parity.rs::account_sign_out_quarantines_and_deletion_purges_local_data` |
+| I10 | Banned notice, appeal flow | `BannedNotice.svelte`, `routes/appeal/**`, `lib/appeal/route.ts` | `appeal/v1/*` | needs network | [x] `tests/parity.rs::parity_full_app_exercise` (Appeal route, `Your statement`) |
+| I11 | Report content flow | `routes/report`, `lib/report/payload.ts` | `report/v1/submit` | needs network | [~] `src/features/report.rs:52` (`page`), `src/features/report.rs:178` (`report_submit`, loading/error/success states, commit 55ee4fc3); no UI-driving test of this screen |
+| I12 | Newsletter signup and confirm | `routes/newsletter/confirm`, footer form | `newsletter/v1/*` | needs network | [x] `tests/parity.rs::parity_full_app_exercise` (`NewsletterConfirm` route to `/newsletter/v1/confirm`) |
+| I13 | Minor gate | `lib/boot/minor-gate.svelte.ts`, `AgeDeclaration.svelte` | `user/v1/age/declare` | — | [x] `tests/parity.rs::parity_full_app_exercise` (minor gate: `consent-allowed:false`) |
 | I14 | Bot check on auth forms (Turnstile) | `lib/auth/turnstile.ts`, `TurnstileWidget.svelte` | Turnstile | — | [n/a] web widget; backend `auth_v1` register skips Turnstile for native clients (`NativeClient`), per-IP limits and daily caps stay |
 
 ## J. Settings
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| J1 | Settings shell and sections | `routes/(application)/settings/**`, `SettingsShell.svelte` | — | full | [x] settings opens on Storage (tests/shell.rs) |
-| J2 | Appearance: theme, accent, derived tokens | `AppearanceSection.svelte`, `lib/theme/derive.ts`, `lib/components/tweaks`, `routes/layout.css` | prefs | full | [x] opened headless (tests/parity.rs) |
-| J3 | Reading settings | `ReadingSection.svelte`, `stores/reader-settings.svelte.ts` | prefs | full | [x] opened headless (tests/parity.rs) |
-| J4 | Storage: per-artifact rows, usage bar, delete, download | `StorageSection.svelte`, `StorageArtifactRow.svelte`, `UsageBar.svelte`, `stores/storage-report.svelte.ts` | app data dir | full | [x] opened headless (tests/parity.rs, tests/shell.rs) |
-| J5 | App section: language, updates | `AppSection.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [x] App section + update check against fake manifest server exercised (tests/parity.rs) |
-| J6 | Privacy: consent toggles | `PrivacySection.svelte`, `stores/consent.svelte.ts` | local | full | [x] analytics toggle + minor gate exercised (tests/parity.rs) |
-| J7 | Data: export, import, erase | `DataSection.svelte`, `lib/storage/data-export.ts` | local | full | [x] opened headless (tests/parity.rs) |
-| J8 | Account section | `AccountSection.svelte` | I7 | — | [x] opened headless (tests/parity.rs) |
-| J9 | Settings document sync | `lib/settings/settings-document.ts`, `lib/preferences/*`, `stores/prefs.svelte.ts` | `preference/v1/sync` | full, syncs later | [x] preferences sync round exercised against fake server (tests/parity.rs) |
+| J1 | Settings shell and sections | `routes/(application)/settings/**`, `SettingsShell.svelte` | — | full | [x] `tests/parity.rs::parity_full_app_exercise` (every `SettingsSection` route) |
+| J2 | Appearance: theme, accent, derived tokens | `AppearanceSection.svelte`, `lib/theme/derive.ts`, `lib/components/tweaks`, `routes/layout.css` | prefs | full | [x] `tests/ui.rs::palette_and_mode_switch_the_resolved_tokens` |
+| J3 | Reading settings | `ReadingSection.svelte`, `stores/reader-settings.svelte.ts` | prefs | full | [x] `tests/parity.rs::parity_full_app_exercise` (Settings routes) |
+| J4 | Storage: per-artifact rows, usage bar, delete, download | `StorageSection.svelte`, `StorageArtifactRow.svelte`, `UsageBar.svelte`, `stores/storage-report.svelte.ts` | app data dir | full | [x] `tests/parity.rs::parity_full_app_exercise` (Settings routes) |
+| J5 | App section: language, updates | `AppSection.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [x] `tests/parity.rs::app_update_check_shows_new_manifest_version` |
+| J6 | Privacy: consent toggles | `PrivacySection.svelte`, `stores/consent.svelte.ts` | local | full | [x] `tests/parity.rs::parity_full_app_exercise` (`Analytics` toggle, `consent-allowed`) |
+| J7 | Data: export, import | `DataSection.svelte`, `lib/storage/data-export.ts` | local | full | [x] `tests/parity.rs::parity_full_app_exercise` (Data section route) |
+| J8 | Account section | `AccountSection.svelte` | I7 | — | [x] `tests/parity.rs::parity_full_app_exercise` (Account section route) |
+| J9 | Settings document sync | `lib/settings/settings-document.ts`, `lib/preferences/*`, `stores/prefs.svelte.ts` | `preference/v1/sync` | full, syncs later | [x] `tests/parity.rs::parity_full_app_exercise` (device register and sync round after sign-in) |
 
 ## K. Offline, downloads, updates
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
 | K1 | Offline pack ("download everything to read offline") | `lib/offline/pack.ts`, `offline-store.svelte.ts`, `lib/components/status/offline-pack-copy.ts` | artifacts by id (native stores the SQLite artifacts, not route responses) | — | [~] not run (large download) |
-| K2 | Downloads screen and bottom progress popup (dismissible) | `routes/(application)/downloads`, `lib/components/status/{DownloadBar,download-progress,download-dismissal}*` | B5 | — | [x] live download progress popup dismiss + Downloads screen + Retry exercised over fake server (tests/parity.rs) |
-| K3 | Online/offline state and banner | `lib/offline/online.svelte.ts`, `status/Pulse.svelte` | — | — | [x] `nsh-connectivity` offline/online banner toggle exercised (tests/parity.rs) |
-| K4 | Update available toast | `status/UpdateToast.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [x] "A new version is ready" toast + dismiss exercised against fake manifest (tests/parity.rs) |
+| K2 | Downloads screen and bottom progress popup (dismissible) | `routes/(application)/downloads`, `lib/components/status/{DownloadBar,download-progress,download-dismissal}*` | B5 | — | [x] `tests/parity.rs::quran_fallback_and_interrupted_download` (`Hide download progress`, `Retry`) |
+| K3 | Online/offline state and banner | `lib/offline/online.svelte.ts`, `status/Pulse.svelte` | — | — | [x] `tests/parity.rs::account_sign_out_quarantines_and_deletion_purges_local_data` (offline banner) |
+| K4 | Update available toast | `status/UpdateToast.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [x] `tests/parity.rs::app_update_check_shows_new_manifest_version` |
 
 ## L. Sync engine
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| L1 | Merge rules, stamps, clock, ids (UUID v7) | `lib/sync/{merge,clock,ids,types}.ts` | `rust/crates/eq-sync-core` (shared), `contracts/sync.md` + vectors | — | [x] eq-sync-core vectors (cargo test) |
-| L2 | Engine: outbox ("the row is the queue"), registry, round status, pull/push | `lib/sync/{engine.svelte,outbox,registry.svelte,round-status}.ts` | `*/v1/sync` | dirty rows wait | [x] outbox/push round (tests/wiring.rs, tests/parity.rs) |
+| L1 | Merge rules, stamps, clock, ids (UUID v7) | `lib/sync/{merge,clock,ids,types}.ts` | `rust/crates/eq-sync-core` (shared), `contracts/sync.md` + vectors | — | [x] `rust/crates/eq-sync-core/tests/vectors.rs::shared_vectors_pass` |
+| L2 | Engine: outbox ("the row is the queue"), registry, round status, pull/push | `lib/sync/{engine.svelte,outbox,registry.svelte,round-status}.ts` | `*/v1/sync` | dirty rows wait | [x] `tests/wiring.rs::stores_are_wired_through_the_session_transport` (`sync-ready:true`); `tests/parity.rs::parity_full_app_exercise` (sync round) |
 
 ## M. Notifications and push
 
@@ -155,16 +159,16 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| N1 | Consent banner and state | `stores/consent.svelte.ts`, `lib/components/ui` consent surface | local | full | [x] consent toggles + minor gate verified (tests/parity.rs) |
-| N2 | Product analytics (off until consent; no device id in payloads) | `lib/boot/analytics.ts`, `lib/firebase/analytics.ts`, `performance.ts` | `analytics/v1/*` | queued | [x] consent gating verified (tests/parity.rs) |
-| N3 | Crash reporting (off until consent) | `lib/boot/crash-reporting.ts` | — | — | [x] consent gating verified (tests/parity.rs) |
+| N1 | Consent banner and state | `stores/consent.svelte.ts`, `lib/components/ui` consent surface | local | full | [x] `tests/parity.rs::parity_full_app_exercise` (`consent-allowed` toggles) |
+| N2 | Product analytics (off until consent; no device id in payloads) | `lib/boot/analytics.ts`, `lib/firebase/analytics.ts`, `performance.ts` | `analytics/v1/*` | queued | [x] `tests/parity.rs::parity_full_app_exercise` (`consent-allowed` gating) |
+| N3 | Crash reporting (off until consent) | `lib/boot/crash-reporting.ts` | — | — | [x] `src/services/monitoring.rs:143` (`install`), `src/services/monitoring.rs:165` (`report_pending_crashes`) |
 
 ## O. i18n
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| O1 | English + Arabic catalogues loaded from `web/messages/**` (single source, not copied by hand) | `messages/{en,ar}.json`, `messages/{reader,auth,account,appeal}/*`, `lib/i18n/m/*` | compile-time | full | [x] all strings from web catalogues (every shot) |
-| O2 | RTL layout, locale switch, locale suggestion, relative time | `lib/i18n/{app-locale,locales,locale-suggest.svelte,relative-time}.ts`, `components/i18n` | prefs | full | [x] RTL lanes render + En/Ar locale switch exercised (tests/parity.rs) |
+| O1 | English + Arabic catalogues loaded from `web/messages/**` (single source, not copied by hand) | `messages/{en,ar}.json`, `messages/{reader,auth,account,appeal}/*`, `lib/i18n/m/*` | compile-time | full | [x] `tests/i18n.rs::switching_locale_updates_mounted_text_and_direction` |
+| O2 | RTL layout, locale switch, locale suggestion, relative time | `lib/i18n/{app-locale,locales,locale-suggest.svelte,relative-time}.ts`, `components/i18n` | prefs | full | [x] `tests/i18n.rs::switching_locale_updates_mounted_text_and_direction`; `tests/parity.rs::parity_full_app_exercise` (`locale-now:Ar`, `locale-now:En`) |
 
 ## Platform gaps (blocked / external)
 
