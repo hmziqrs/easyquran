@@ -959,8 +959,8 @@ describe("UpdateStore registration retry", () => {
     setServiceWorker(container.toContainer());
     registerSwMock.mockResolvedValue(null);
     const store = createUpdate();
-    interact();
     store.hydrate();
+    interact();
     await flush();
     expect(registerSwMock).toHaveBeenCalledTimes(1);
     expect(store.available).toBe(false);
