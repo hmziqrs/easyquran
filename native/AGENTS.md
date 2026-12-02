@@ -18,16 +18,60 @@ Load skills `caveman`, `nsh`, `nsh-design-guides`, `nsh-native-ux` (where presen
 - Subagents do not commit, branch, stash or reset. The lead commits.
 - Other agents build on this Mac. Never `killall`, never kill a process you did not start, never erase simulators.
 
-## UX rules (each one shipped a bug once)
+## Native UX rules
 
-- Growable lists are `virtual_list` (header/footer for page content, rows hold no signals, `estimated_item_size` = real row height); `scroll()` + `each()` only for small bounded content.
-- Phones get platform controls: menus through `ui::popups::action_menu` / `action_icon_menu` (iPhone `UIMenu`, Android list dialog), confirmations and renames through `alert_dialog()`. Never `dropdown_menu` / `icon_menu` / `select_field` on a phone. iOS `alert_dialog().action_sheet()` shows only its first action: use `action_menu`.
-- Segmented controls switch a local signal in place; never push or replace a route for them (`nav::replace_top` at depth 0 pushes).
-- Shortcuts: `mod` is Cmd on macOS, Ctrl elsewhere; never `ctrl+mod` (a rejected keystroke fails the whole root: blank app).
-- Screens with a text field dismiss the keyboard on a background tap and on drag.
-- Phones: primary segmented controls full width; one header row (back, title + subtitle, actions); notices compact and dismissible.
-- Async work outlives the view that starts it: `spawn`/`set_timeout`/store jobs die with `Owner::current()`. `SyncStore` runs jobs under the app root and drops `then` for a gone caller; work whose callback must still run (Undo, global flags, timers, alerts) goes under `Owner::detached().run(..)`, and UI hides inside the callback, not before the call.
-- Done = seen on the iOS simulator, the Android phone (wireless adb, e.g. `192.168.100.130:5555`; never the emulator) and macOS, plus `cargo check --target aarch64-apple-ios-sim`.
+Each rule below shipped a bug once when it was broken. Follow them alongside the `nsh` and `nsh-design-guides` skills.
+
+### Lists: virtualize by default
+
+- Anything that can grow (surahs, juz, pages, bookmarks, history, notes, search results, recents, catalogue, sessions, cards) is a `virtual_list`, never `scroll()` + `each()`/`children` over a `Vec`.
+- Page content above or below the list goes in the list's `.header(...)` / `.footer(...)`, not in an outer `scroll()` (one scroll owner per screen).
+- Rows keep no state: no `signal`/`effect` created in a row. A row reads its data through `computed(move || data.with(|d| d.get(at.index())))`.
+- Give `estimated_item_size` = the real row height (fixed-height rows), and make the row's content fit that height (padding + lines + gaps).
+- `scroll()` + `each()` only for small, bounded content (a settings section, a 5-chip row).
+- Why: Home and Pages built all 114/604 rows eagerly and scrolled with lag.
+
+### Phones get platform controls, not drawn desktop ones
+
+- Menus: `ui::popups::action_menu` / `action_icon_menu` with `Action`s (`.destructive()`, `.checked()`, `Action::submenu`). iPhone: native `UIMenu`; Android: system list dialog; desktop: drawn menu.
+- Never use `dropdown_menu` / `icon_menu` / `select_field` on a phone: the drawn popover lands as a one-row strip under the tab bar.
+- Confirmations and renames on phones: `nsh_base::alert_dialog()` (with `.input(...)` for a name), not a drawn dialog card.
+- Why: the folder ⋯ menu shipped as a broken "Rename" strip on iPhone.
+
+### Segmented controls switch state, never routes
+
+- A segmented control (Surahs / Juz / Pages, Mushaf / Revelation) sets a local `signal` and swaps content in place under the same title.
+- Routes are for what Back should undo. `nav::replace_top` at stack depth 0 pushes (falls back to `open`): never use it to emulate in-place swaps.
+- Pattern: a parent component owns `signal(Tab)` and renders `dynamic(match tab.get() { ... })`; children reach it via context.
+- Why: tapping "Pages" pushed a whole new "Pages" screen.
+
+### Shortcuts must parse on every OS
+
+- `mod` = Cmd on macOS and Ctrl everywhere else. Never combine `ctrl` with `mod` (Ctrl twice on Android/Windows/Linux). Pick per OS in a helper (`shell::chrome::sidebar_key()`).
+- A rejected keystroke fails the whole root: the app shows a blank screen.
+- Why: `ctrl+mod+s` blanked the Android app.
+
+### Text fields: the keyboard must go away
+
+- Every screen with a text field: its scroll sets `.keyboard_dismiss_mode(KeyboardDismissMode::Interactive)` and a tap on the page background calls `dismiss_keyboard()` (`.on_press(|| dismiss_keyboard())` on the scroll and the page body; controls take their own presses first). A drag on the list dismisses it too.
+- Why: the Search keyboard could not be closed.
+
+### Layout on phones
+
+- Primary segmented controls span the content width (equal segments). Counts and secondary labels go in a section header, not floating beside the control.
+- One header row: back, title (+ small subtitle), trailing actions. No second toolbar row stacked under the nav bar. Status notices are compact and dismissible, not full-width banners above content.
+
+### Async work outlives the view that starts it
+
+- `spawn`, `set_timeout` and store jobs belong to `Owner::current()`; disposing that owner cancels them before their first poll. A press that hides its own subtree (a toast's Undo, a pill, a menu row, a sheet, a `nav::pop`) and then starts async work silently loses it.
+- `SyncStore::run/write` already run jobs under the app root; only `then` follows the caller (skipped once it is disposed or re-ran). Callbacks that must still run (Undo offers, global loading flags, timers, alerts) go under `Owner::detached().run(..)` and touch only globals or `try_set`.
+- Hide the UI inside the callback, not before the call.
+- Why: "Start over" and Undo did nothing; bulk remove and history clear dropped their writes.
+
+### Done means seen on the devices
+
+- `cargo check` is not verification. After a UI change, tap through the changed screen in every state on: the iOS simulator (`nsh package --target ios-simulator` + install), the Android phone (wireless adb, currently `192.168.100.130:5555`; never the emulator; CI APK from the `android-latest` release), and macOS.
+- Also run `cargo check --target aarch64-apple-ios-sim` (iOS-only code paths sit behind `cfg(target_os = "ios")`).
 
 ## Layout
 
