@@ -23,7 +23,7 @@ use nsh_core::{
     time::Clock,
 };
 use nsh_engine::{EngineConfig, Root};
-use nsh_testing::Headless;
+use nsh_testing::{DialogAnswer, Headless};
 
 /// A phone-sized app on a manual clock, as a headless run behaves (the
 /// engine reports its build's mobile OS).
@@ -180,16 +180,24 @@ fn back_pops_a_page_then_asks_to_exit() {
     })
     .unwrap();
 
-    // Back at Home asks before the platform could exit the app.
+    // Back at Home asks before the platform could exit the app; the ask is
+    // the system's alert, so the test answers it.
+    app.answer_dialogs_myself();
     app.back().unwrap();
-    app.wait_for("text:Exit EasyQuran?").unwrap();
-    app.press("role:button[Cancel]").unwrap();
-    app.wait_for_gone("text:Exit EasyQuran?", Duration::from_secs(5))
+    assert_eq!(
+        app.pending_dialog().and_then(|ask| ask.title.as_deref()),
+        Some("Exit EasyQuran?")
+    );
+    app.answer_dialog(DialogAnswer::Press("Cancel".into()))
         .unwrap();
+    assert!(app.pending_dialog().is_none());
 
     // The ask comes again: canceling did not arm the exit.
     app.back().unwrap();
-    app.wait_for("text:Exit EasyQuran?").unwrap();
+    assert_eq!(
+        app.pending_dialog().and_then(|ask| ask.title.as_deref()),
+        Some("Exit EasyQuran?")
+    );
 }
 
 #[test]
