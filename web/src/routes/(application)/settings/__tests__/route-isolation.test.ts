@@ -194,7 +194,7 @@ describe("settings URL param suppression", () => {
     // what 500'd /search and /settings in the first preview cut).
     expect(src).toContain('if (pathname === "/bookmarks" || pathname === "/yours") {');
     expect(src).toContain('return locale === "en" ? "/surah" : "/ar/surah";');
-    expect(src).toContain('if (pathname === "/search" || pathname === "/settings") {');
+    expect(src).toContain('if (pathname === "/search" || pathname === "/settings" || pathname === "/downloads") {');
     expect(src).toContain('return locale === "en" ? pathname : `/ar${pathname}`;');
   });
 });
