@@ -334,6 +334,8 @@ fn custom_form(
     let minutes = signal("15".to_owned());
     let start = signal(now.clone());
     let end = signal(goals::add_days(&now, 29));
+    // A write in flight: a second tap would add the goal twice.
+    let saving = signal(false);
     let draft = move || {
         let kind = if kind.get().as_deref() == Some(GoalKind::FinishQuran.as_str()) {
             GoalKind::FinishQuran
@@ -415,14 +417,35 @@ fn custom_form(
                     t(keys::READER_GOALS_CREATE),
                     ButtonVariant::Outline,
                     ButtonSize::Small,
-                    move || problem().is_some(),
+                    move || problem().is_some() || saving.get(),
                     None,
                     move || {
+                        if saving.get_untracked() {
+                            return;
+                        }
+                        saving.set(true);
                         let d = untracked(draft);
-                        write_goals(move |s| goals::add(s, &d), error);
-                        // Created: the form folds away, the new goal
-                        // shows in the list above.
-                        open.set(false);
+                        // Fold the form away only once the goal is stored
+                        // and valid: closing first unmounts this owner and
+                        // drops the write; a problem keeps the form open.
+                        store().write(
+                            Area::Goals,
+                            move |s| goals::add(s, &d),
+                            move |r| match r {
+                                Ok(problem) => {
+                                    saving.set(false);
+                                    let created = problem.is_none();
+                                    error.set(problem);
+                                    if created {
+                                        open.set(false);
+                                    }
+                                }
+                                Err(e) => {
+                                    saving.set(false);
+                                    log::warn!("goals write failed: {e}");
+                                }
+                            },
+                        );
                     },
                 ))
                 .child(dynamic(move || {

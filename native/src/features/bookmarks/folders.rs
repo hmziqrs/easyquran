@@ -12,6 +12,7 @@ use nsh_core::prelude::*;
 
 use super::{
     data::{Shelf, fmt, offer, write},
+    lasting_write,
     row::{FOLDER_ICON, divided},
 };
 use crate::{
@@ -92,30 +93,34 @@ fn delete_title(name: &str, count: usize) -> String {
 /// Renames on phones: the system's alert with the name in its field, as
 /// Notes and Files rename a folder.
 fn rename_in_alert(id: String, name: String) {
-    spawn(async move {
-        let answer = nsh_base::alert_dialog()
-            .title(tr(keys::READER_BOOKMARKS_RENAME_LABEL))
-            .input(
-                nsh_base::AlertDialogInput::new()
-                    .default_value(name)
-                    .select_text_on_focus(true)
-                    .required(true),
-            )
-            .cancel("cancel", tr(keys::NATIVE_CANCEL))
-            .action("save", tr(keys::READER_BOOKMARKS_SAVE))
-            .show()
-            .await;
-        let Ok(result) = answer else { return };
-        if result.action.as_deref() != Some("save") {
-            return;
-        }
-        let name: String = result
-            .value
-            .map(|v| v.trim().chars().take(NAME_MAX as usize).collect())
-            .unwrap_or_default();
-        if !name.is_empty() {
-            write(move |s| bookmarks::rename_folder(s, &id, &name), |_| ());
-        }
+    // Detached: the alert outlives the menu (or a row a sync round
+    // rebuilds) it was opened from; its answer only writes the store.
+    Owner::detached().run(|| {
+        spawn(async move {
+            let answer = nsh_base::alert_dialog()
+                .title(tr(keys::READER_BOOKMARKS_RENAME_LABEL))
+                .input(
+                    nsh_base::AlertDialogInput::new()
+                        .default_value(name)
+                        .select_text_on_focus(true)
+                        .required(true),
+                )
+                .cancel("cancel", tr(keys::NATIVE_CANCEL))
+                .action("save", tr(keys::READER_BOOKMARKS_SAVE))
+                .show()
+                .await;
+            let Ok(result) = answer else { return };
+            if result.action.as_deref() != Some("save") {
+                return;
+            }
+            let name: String = result
+                .value
+                .map(|v| v.trim().chars().take(NAME_MAX as usize).collect())
+                .unwrap_or_default();
+            if !name.is_empty() {
+                lasting_write(move |s| bookmarks::rename_folder(s, &id, &name), |_| ());
+            }
+        })
     });
 }
 
@@ -195,8 +200,10 @@ fn folder_row(
             return;
         }
         let id = folder.with_untracked(|f| f.id.clone());
-        write(move |s| bookmarks::rename_folder(s, &id, &name), |_| ());
+        // Closing the form unmounts the Save this was pressed on; the
+        // write is detached, so it still lands.
         renaming.set(None);
+        lasting_write(move |s| bookmarks::rename_folder(s, &id, &name), |_| ());
     };
     let row = crate::ui::motion::eased(
         view()
@@ -289,7 +296,8 @@ fn folder_row(
 /// Deletes the folder, then offers Undo; `on_deleted` gets the id.
 fn delete_now(id: String, on_deleted: impl Fn(&str)) {
     on_deleted(&id);
-    write(
+    // Detached: the dialog's Delete (or the alert's task) is gone by now.
+    lasting_write(
         move |s| bookmarks::delete_folder(s, &id),
         |deleted| {
             let Some(deleted) = deleted else {
@@ -300,7 +308,7 @@ fn delete_now(id: String, on_deleted: impl Fn(&str)) {
                 tr(keys::READER_BOOKMARKS_UNDO),
                 move || {
                     let deleted = deleted.clone();
-                    write(move |s| bookmarks::restore_folder(s, &deleted), |_| ());
+                    lasting_write(move |s| bookmarks::restore_folder(s, &deleted), |_| ());
                 },
             );
         },
@@ -322,17 +330,22 @@ fn delete_dialog(
             untracked(|| deleting.set(None));
             let count = untracked(|| shelf.with(|s| s.count_in(&folder.id)));
             let title = delete_title(&folder.name, count);
-            spawn(async move {
-                let answer = nsh_base::alert_dialog()
-                    .title(title)
-                    .description(tr(keys::READER_BOOKMARKS_DELETE_FOLDER_BODY))
-                    .cancel("cancel", tr(keys::READER_BOOKMARKS_CANCEL))
-                    .destructive("delete", tr(keys::READER_BOOKMARKS_DELETE_FOLDER))
-                    .show()
-                    .await;
-                if answer.is_ok_and(|r| r.action.as_deref() == Some("delete")) {
-                    delete_now(folder.id, on_deleted);
-                }
+            // Detached: writing `deleting` re-runs this effect, whose
+            // cleanup would cancel a task spawned under it before the
+            // alert ever shows.
+            Owner::detached().run(|| {
+                spawn(async move {
+                    let answer = nsh_base::alert_dialog()
+                        .title(title)
+                        .description(tr(keys::READER_BOOKMARKS_DELETE_FOLDER_BODY))
+                        .cancel("cancel", tr(keys::READER_BOOKMARKS_CANCEL))
+                        .destructive("delete", tr(keys::READER_BOOKMARKS_DELETE_FOLDER))
+                        .show()
+                        .await;
+                    if answer.is_ok_and(|r| r.action.as_deref() == Some("delete")) {
+                        delete_now(folder.id, on_deleted);
+                    }
+                })
             });
         });
         // Nothing drawn: an empty region, not a view the panel's gap
@@ -380,6 +393,8 @@ fn delete_dialog(
                         false,
                         None,
                         move || {
+                            // Closes this dialog (and this button's owner);
+                            // `delete_now` writes detached, so it lands.
                             deleting.set(None);
                             delete_now(id.clone(), on_deleted);
                         },
@@ -440,31 +455,33 @@ pub(crate) fn folders_panel(
                     .key("bookmarks-new-folder")
                     .label(tr(keys::READER_BOOKMARKS_CREATE_FOLDER))
                     .on_press(|| {
-                        spawn(async {
-                            let answer = nsh_base::alert_dialog()
-                                .title(tr(keys::READER_BOOKMARKS_NEW_FOLDER_LABEL))
-                                .input(
-                                    nsh_base::AlertDialogInput::new()
-                                        .placeholder(tr(
-                                            keys::READER_BOOKMARKS_NEW_FOLDER_PLACEHOLDER,
-                                        ))
-                                        .required(true),
-                                )
-                                .cancel("cancel", tr(keys::NATIVE_CANCEL))
-                                .action("create", tr(keys::READER_BOOKMARKS_CREATE_FOLDER))
-                                .show()
-                                .await;
-                            let Ok(result) = answer else { return };
-                            if result.action.as_deref() != Some("create") {
-                                return;
-                            }
-                            let name: String = result
-                                .value
-                                .map(|v| v.trim().chars().take(NAME_MAX as usize).collect())
-                                .unwrap_or_default();
-                            if !name.is_empty() {
-                                create_folder(name);
-                            }
+                        Owner::detached().run(|| {
+                            spawn(async {
+                                let answer = nsh_base::alert_dialog()
+                                    .title(tr(keys::READER_BOOKMARKS_NEW_FOLDER_LABEL))
+                                    .input(
+                                        nsh_base::AlertDialogInput::new()
+                                            .placeholder(tr(
+                                                keys::READER_BOOKMARKS_NEW_FOLDER_PLACEHOLDER,
+                                            ))
+                                            .required(true),
+                                    )
+                                    .cancel("cancel", tr(keys::NATIVE_CANCEL))
+                                    .action("create", tr(keys::READER_BOOKMARKS_CREATE_FOLDER))
+                                    .show()
+                                    .await;
+                                let Ok(result) = answer else { return };
+                                if result.action.as_deref() != Some("create") {
+                                    return;
+                                }
+                                let name: String = result
+                                    .value
+                                    .map(|v| v.trim().chars().take(NAME_MAX as usize).collect())
+                                    .unwrap_or_default();
+                                if !name.is_empty() {
+                                    create_folder(name);
+                                }
+                            })
                         });
                     }),
             ]

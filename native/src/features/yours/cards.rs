@@ -1626,7 +1626,11 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
             }
             actions.push(
                 Action::new(tr(keys::READER_CARDS_REMOVE), move || {
-                    home::remove_card(remove_snapshot.clone());
+                    // Detached: the pop disposes this page (and the menu
+                    // this runs under); the removal's write and its undo
+                    // expiry timer must outlive it.
+                    let snapshot = remove_snapshot.clone();
+                    Owner::detached().run(move || home::remove_card(snapshot));
                     nav::pop();
                 })
                 .destructive(),

@@ -97,9 +97,23 @@ fn by_verse(a: &Bookmark, b: &Bookmark) -> std::cmp::Ordering {
     (a.surah, a.ayah).cmp(&(b.surah, b.ayah))
 }
 
+/// A bookmark write that outlives the view it was started from. The
+/// commands that start one (a row's menu, the selection bar, the Undo on
+/// the feedback bar, a folder's rename form) unmount with the press, and a
+/// write spawned under their owner would be cancelled before it ran.
+/// Callbacks touch only globals or guard with `try_set`.
+pub(super) fn lasting_write<T: Send + 'static>(
+    job: impl FnOnce(&mut eq_core::store::AppStore) -> Result<T, eq_core::store::StoreError>
+    + Send
+    + 'static,
+    then: impl FnOnce(T) + 'static,
+) {
+    Owner::detached().run(|| write(job, then));
+}
+
 /// Optimistic removal with one Undo (rapid removes share it).
 pub(crate) fn remove_rows(ids: Vec<String>) {
-    write(
+    lasting_write(
         move |s| bookmarks::remove_many(s, &ids),
         |removed| {
             if removed.is_empty() {
@@ -115,14 +129,14 @@ pub(crate) fn remove_rows(ids: Vec<String>) {
             };
             offer(message, tr(keys::READER_BOOKMARKS_UNDO), move || {
                 let rows = removed.clone();
-                write(move |s| bookmarks::restore(s, &rows), |_| ());
+                lasting_write(move |s| bookmarks::restore(s, &rows), |_| ());
             });
         },
     );
 }
 
 fn move_one(id: String, folder_id: String) {
-    write(
+    lasting_write(
         move |s| bookmarks::move_to_folder(s, &id, &folder_id),
         |_| (),
     );
@@ -135,8 +149,10 @@ fn remove_one(id: String) {
 /// Bulk move with one Undo: Undo puts every moved row back in its folder.
 fn move_selected(selected: Signal<BTreeSet<String>>, folder_id: String, folder_name: String) {
     let ids: Vec<String> = selected.get_untracked().into_iter().collect();
+    // Clearing unmounts the selection bar this was pressed on; the write
+    // is detached, so it still runs.
     selected.set(BTreeSet::new());
-    write(
+    lasting_write(
         move |s| bookmarks::move_many(s, &ids, &folder_id),
         move |moved| {
             if moved.is_empty() {
@@ -151,7 +167,7 @@ fn move_selected(selected: Signal<BTreeSet<String>>, folder_id: String, folder_n
             );
             offer(message, tr(keys::READER_BOOKMARKS_UNDO), move || {
                 let rows = moved.clone();
-                write(move |s| bookmarks::restore(s, &rows), |_| ());
+                lasting_write(move |s| bookmarks::restore(s, &rows), |_| ());
             });
         },
     );
@@ -217,6 +233,7 @@ fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> im
     };
     let remove = move || {
         let ids: Vec<String> = selected.get_untracked().into_iter().collect();
+        // Unmounts this bar; `remove_rows` writes detached.
         selected.set(BTreeSet::new());
         remove_rows(ids);
     };

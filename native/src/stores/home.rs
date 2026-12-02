@@ -185,10 +185,14 @@ pub fn undo_state() -> Signal<CardUndo> {
 
 fn schedule_expiry(generation: u64) {
     let state = undo_state();
-    set_timeout(UNDO_WINDOW, move || {
-        if state.with_untracked(|u| u.generation) == generation {
-            state.set(CardUndo::default());
-        }
+    // Detached: the removal re-read drops the tile (and its menu) whose
+    // owner this runs under, and a timer under it would never fire.
+    Owner::detached().run(|| {
+        set_timeout(UNDO_WINDOW, move || {
+            if state.with_untracked(|u| u.generation) == generation {
+                state.set(CardUndo::default());
+            }
+        });
     });
 }
 
@@ -207,7 +211,9 @@ fn arm(card: Value, failed: bool) {
 pub fn remove_card(card: Value) {
     let id = card_id(&card).to_owned();
     arm(card, false);
-    fire(move |s| home::remove_card(s, &id));
+    // Detached: called from the tile's menu, which closes (and is disposed)
+    // with the press; a write under it would be cancelled unpolled.
+    Owner::detached().run(|| fire(move |s| home::remove_card(s, &id)));
 }
 
 /// Restores the snapshot (appended last); a full store re-arms the banner
@@ -217,12 +223,16 @@ pub fn undo_removal() {
         return;
     };
     let snapshot = card.clone();
-    add_card(card, move |added| match added {
-        Some(_) => undo_state().set(CardUndo {
-            generation: undo_state().with_untracked(|u| u.generation) + 1,
-            ..CardUndo::default()
-        }),
-        None => arm(snapshot, true),
+    // Detached: the banner this is pressed on may expire (and unmount)
+    // before the write returns; its outcome must still land.
+    Owner::detached().run(|| {
+        add_card(card, move |added| match added {
+            Some(_) => undo_state().set(CardUndo {
+                generation: undo_state().with_untracked(|u| u.generation) + 1,
+                ..CardUndo::default()
+            }),
+            None => arm(snapshot, true),
+        });
     });
 }
 

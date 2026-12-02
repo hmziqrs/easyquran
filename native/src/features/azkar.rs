@@ -391,12 +391,17 @@ fn add_card_inline(slug: String, created: Signal<Option<String>>) -> impl IntoEl
         }
         home::add_card(card, move |added| match added {
             Some(id) => {
+                // Local state first: `created` re-runs the panel, which
+                // disposes this subtree and its signals. `try_set` covers a
+                // home reload that already swapped the panel.
+                let _ = open.try_set(false);
+                let _ = target.try_set(None);
                 crate::ui::toast::notify(tr(keys::READER_CARDS_ADDED));
                 created.set(Some(id));
-                open.set(false);
-                target.set(None);
             }
-            None => full.set(true),
+            None => {
+                let _ = full.try_set(true);
+            }
         });
     };
     view()

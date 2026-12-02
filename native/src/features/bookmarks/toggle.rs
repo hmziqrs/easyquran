@@ -77,6 +77,13 @@ fn request_marks(version: u64) {
         return;
     }
     marks().update(|m| m.loading = Some(version));
+    // Detached: the read starts from a virtualized row's effect, and a row
+    // that recycles before it returns would drop the callback, leaving
+    // `loading` set so no row ever asks for this version again.
+    Owner::detached().run(|| read_marks(version));
+}
+
+fn read_marks(version: u64) {
     crate::features::bookmarks::store().run(
         |store| {
             let folders = bookmarks::folders(store)?
@@ -93,13 +100,13 @@ fn request_marks(version: u64) {
             Ok(read)
         },
         move |out| {
-            let Ok((folders, keys)) = out else {
-                return;
-            };
             marks().update(|m| {
                 if m.loading == Some(version) {
                     m.loading = None;
                 }
+                let Ok((folders, keys)) = out else {
+                    return;
+                };
                 if m.version.is_none_or(|v| v <= version) {
                     m.version = Some(version);
                     m.keys = keys;

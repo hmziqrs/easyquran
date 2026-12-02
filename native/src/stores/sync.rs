@@ -13,9 +13,24 @@
 //!   Nothing depends on background work.
 //!
 //! The HTTP side comes from the API client through [`SyncStore::set_transport`].
+//!
+//! # Ownership
+//!
+//! NSH's `spawn` and `set_timeout` belong to the owner current when they are
+//! called, and disposing that owner cancels them, even before their first
+//! poll. A press handler that unmounts its own view (a `when`, a nav pop, a
+//! toast that closes) and then writes would lose the write. So the store
+//! never runs its own work under the caller: every store job, the write
+//! bookkeeping (version bump, status, edit-flush timer) and every flush run
+//! under the owner current at [`SyncStore::new`] (the app root), which
+//! outlives every screen. Only the caller's `then` callback belongs to the
+//! caller: it runs under the caller's owner, and is skipped once that owner
+//! is gone. Account changes (sign-in, sign-out, purge) also run one at a
+//! time, in call order.
 
 use std::{
     cell::RefCell,
+    collections::VecDeque,
     path::PathBuf,
     rc::Rc,
     sync::{Arc, Mutex},
@@ -100,6 +115,41 @@ struct Shared {
     /// One pending edit-flush per domain.
     scheduled: Vec<(SyncDomain, Spawned<()>)>,
     last_phase: Option<Lifecycle>,
+    /// Account changes waiting for the one in flight ([`SyncStore::account_job`]).
+    account_queue: VecDeque<AccountJob>,
+    /// True while an account change runs.
+    account_busy: bool,
+}
+
+/// A queued account change: starts its store job, and calls the given
+/// `done` once that job and its bookkeeping finished.
+type AccountJob = Box<dyn FnOnce(Box<dyn FnOnce()>)>;
+
+/// Whether a `then` recorded under `caller` may still run: an unowned caller
+/// always may; a view's owner only while it is live (never the disposed
+/// sentinel a handler sees after closing its own view).
+fn caller_live(caller: Owner) -> bool {
+    caller == Owner::detached() || caller.is_live()
+}
+
+/// Set once the caller's owner runs again or goes (an effect re-ran, a
+/// view unmounted): that call's answer is stale and its `then` is dropped,
+/// so an older read can never land over a newer one. The job itself still
+/// runs. Under no owner the cleanup never runs and `then` always does.
+fn superseded() -> std::rc::Rc<std::cell::Cell<bool>> {
+    let gone = std::rc::Rc::new(std::cell::Cell::new(false));
+    let flag = gone.clone();
+    cleanup(move || flag.set(true));
+    gone
+}
+
+/// Hands `out` to the caller's `then`, under the caller's owner (so what it
+/// spawns belongs to the view), or drops it once that owner is gone or ran
+/// again since the call.
+fn deliver<T>(caller: Owner, gone: &std::cell::Cell<bool>, then: impl FnOnce(T), out: T) {
+    if !gone.get() && caller_live(caller) {
+        caller.run(|| then(out));
+    }
 }
 
 /// Runs store jobs on the runtime's blocking threads.
@@ -150,12 +200,17 @@ pub struct SyncStore {
     open_error: Signal<Option<String>>,
     ready: Signal<bool>,
     shared: Stored<Shared>,
+    /// The owner the store was made under (the app root): its jobs, timers
+    /// and flushes run under it, never under a caller's view.
+    owner: Owner,
 }
 
 impl SyncStore {
-    /// Makes the store's signals under the current owner (the root).
+    /// Makes the store's signals under the current owner (the root), and
+    /// keeps that owner for every job, timer and flush it starts later.
     pub fn new(client: ClientInfo) -> Self {
         Self {
+            owner: Owner::current(),
             status: signal(RoundStatus::default()),
             versions: [signal(0), signal(0), signal(0), signal(0), signal(0)],
             settings_inbox: signal(Vec::new()),
@@ -169,6 +224,8 @@ impl SyncStore {
                 online: true,
                 scheduled: Vec::new(),
                 last_phase: None,
+                account_queue: VecDeque::new(),
+                account_busy: false,
             }),
         }
     }
@@ -183,7 +240,7 @@ impl SyncStore {
     /// injected data directory, a temp directory in tests.
     pub fn open_at(self, dir: Option<PathBuf>) {
         let this = self;
-        spawn(async move {
+        self.spawn_owned(async move {
             match open_db(dir).await {
                 Ok(store) => {
                     this.shared
@@ -202,8 +259,13 @@ impl SyncStore {
         self.shared.with(|s| s.post = Some(post));
     }
 
-    /// Wires the poll timer and the resume trigger. Call once at the root.
+    /// Wires the poll timer and the resume trigger, under the store's owner
+    /// wherever it is called from.
     pub fn start(self) {
+        self.owner.run(|| self.start_owned());
+    }
+
+    fn start_owned(self) {
         set_interval(POLL_TICK, move || self.poll());
         effect(move || {
             let phase = lifecycle();
@@ -266,87 +328,160 @@ impl SyncStore {
         self.shared.with(|s| s.db.clone())
     }
 
+    /// Spawns `future` under the store's owner (the root), so it outlives
+    /// the view that asked for it.
+    fn spawn_owned(self, future: impl std::future::Future<Output = ()> + 'static) {
+        self.owner.run(|| {
+            spawn(future);
+        });
+    }
+
+    /// Runs `job` on a blocking thread under the store's owner, then `done`
+    /// with its result on the engine thread, still under the store's owner.
+    /// With no database open `done` gets the error at once.
+    fn spawn_job<T: Send + 'static>(
+        self,
+        job: impl FnOnce(&mut AppStore) -> Result<T, StoreError> + Send + 'static,
+        done: impl FnOnce(Result<T, StoreError>) + 'static,
+    ) {
+        let Some(db) = self.db() else {
+            done(Err(StoreError::Unavailable("store not open".into())));
+            return;
+        };
+        self.spawn_owned(async move {
+            let out = run_job(db, Box::new(job)).await.and_then(|r| r);
+            done(out);
+        });
+    }
+
     /// Runs `job` on a blocking thread, then `then` with its result on the
     /// engine thread. Reads use this directly.
+    ///
+    /// The job runs under the store's owner, so it completes even when the
+    /// caller's view is disposed meanwhile, or already was (a handler that
+    /// closed its own view, an undo after its toast left). `then` runs under
+    /// the caller's owner only while that owner is live; otherwise it is
+    /// skipped.
     pub fn run<T: Send + 'static>(
         self,
         job: impl FnOnce(&mut AppStore) -> Result<T, StoreError> + Send + 'static,
         then: impl FnOnce(Result<T, StoreError>) + 'static,
     ) {
-        let Some(db) = self.db() else {
-            then(Err(StoreError::Unavailable("store not open".into())));
-            return;
-        };
-        spawn(async move {
-            let out = run_job(db, Box::new(job)).await.and_then(|r| r);
-            then(out);
-        });
+        let caller = Owner::current();
+        let gone = superseded();
+        self.spawn_job(job, move |out| deliver(caller, &gone, then, out));
     }
 
     /// A write: runs `job`, then bumps `area`'s version and schedules its
     /// domain's flush (the dirty rows are already on disk).
+    ///
+    /// The job and that bookkeeping always happen once called, whatever
+    /// becomes of the caller's view; only `then` follows the caller's owner,
+    /// as in [`SyncStore::run`].
     pub fn write<T: Send + 'static>(
         self,
         area: Area,
         job: impl FnOnce(&mut AppStore) -> Result<T, StoreError> + Send + 'static,
         then: impl FnOnce(Result<T, StoreError>) + 'static,
     ) {
-        self.run(job, move |out| {
+        let caller = Owner::current();
+        let gone = superseded();
+        self.spawn_job(job, move |out| {
             self.bump(area);
             self.refresh_status();
             if out.is_ok() {
                 self.schedule_flush(area.domain());
             }
-            then(out);
+            deliver(caller, &gone, then, out);
         });
     }
 
-    /// Sign-in or account switch: folds signed-out rows in, then syncs.
+    /// Queues an account change: account changes run one at a time, in call
+    /// order (a sign-out followed by a sign-in must not race on the blocking
+    /// threads). `start` gets the `done` to call once its job and bookkeeping
+    /// finished; the next change starts then.
+    fn account_job(self, start: impl FnOnce(Box<dyn FnOnce()>) + 'static) {
+        let idle = self.shared.with(|s| {
+            s.account_queue.push_back(Box::new(start));
+            !std::mem::replace(&mut s.account_busy, true)
+        });
+        if idle {
+            self.next_account_job();
+        }
+    }
+
+    /// Starts the next queued account change, or marks the queue idle.
+    fn next_account_job(self) {
+        let next = self.shared.with(|s| {
+            let next = s.account_queue.pop_front();
+            s.account_busy = next.is_some();
+            next
+        });
+        if let Some(start) = next {
+            start(Box::new(move || self.next_account_job()));
+        }
+    }
+
+    /// Sign-in or account switch: folds signed-out rows in, then syncs. The
+    /// fold, the bump and the sync round happen whatever becomes of the
+    /// caller; `then` follows the caller's owner, as in [`SyncStore::run`].
     pub fn sign_in(
         self,
         user_id: i64,
         device_id: String,
         then: impl FnOnce(Result<SignInReport, StoreError>) + 'static,
     ) {
-        self.shared
-            .with(|s| s.engine.borrow_mut().reset_for_account());
-        self.run(
-            move |store| store.sign_in(user_id, &device_id),
-            move |out| {
-                self.bump_all();
-                self.kick();
-                then(out);
-            },
-        );
+        let caller = Owner::current();
+        self.account_job(move |done| {
+            self.shared
+                .with(|s| s.engine.borrow_mut().reset_for_account());
+            self.spawn_job(
+                move |store| store.sign_in(user_id, &device_id),
+                move |out| {
+                    self.bump_all();
+                    self.kick();
+                    done();
+                    deliver(caller, &std::cell::Cell::new(false), then, out);
+                },
+            );
+        });
     }
 
     /// Sign-out, expiry, revoke: the account's dirty rows wait in its file.
     pub fn sign_out(self) {
         self.cancel_scheduled();
-        self.shared
-            .with(|s| s.engine.borrow_mut().reset_for_account());
-        self.run(
-            |store| {
-                store.sign_out();
-                Ok(())
-            },
-            move |_| {
-                self.bump_all();
-                self.refresh_status();
-            },
-        );
+        self.account_job(move |done| {
+            self.cancel_scheduled();
+            self.shared
+                .with(|s| s.engine.borrow_mut().reset_for_account());
+            self.spawn_job(
+                |store| {
+                    store.sign_out();
+                    Ok(())
+                },
+                move |_| {
+                    self.bump_all();
+                    self.refresh_status();
+                    done();
+                },
+            );
+        });
     }
 
     /// Account deleted: its file goes, dirty rows included.
     pub fn purge(self, user_id: i64) {
         self.cancel_scheduled();
-        self.run(
-            move |store| store.purge_account(user_id),
-            move |_| {
-                self.bump_all();
-                self.refresh_status();
-            },
-        );
+        self.account_job(move |done| {
+            self.cancel_scheduled();
+            self.spawn_job(
+                move |store| store.purge_account(user_id),
+                move |_| {
+                    self.bump_all();
+                    self.refresh_status();
+                    done();
+                },
+            );
+        });
     }
 
     // --- sync triggers ---
@@ -398,7 +533,9 @@ impl SyncStore {
             SyncDomain::Sessions => SESSION_FLUSH_DELAY,
             _ => EDIT_FLUSH_DELAY,
         };
-        let task = set_timeout(delay, move || self.kick_domain(domain));
+        let task = self
+            .owner
+            .run(|| set_timeout(delay, move || self.kick_domain(domain)));
         let previous = self.shared.with(|s| {
             let at = s.scheduled.iter().position(|(d, _)| *d == domain);
             let old = at.map(|i| s.scheduled.remove(i).1);
@@ -424,7 +561,7 @@ impl SyncStore {
         let (Some(db), Some(post)) = (db, post) else {
             return;
         };
-        spawn(async move {
+        self.spawn_owned(async move {
             let runner = BlockingRunner(db);
             let now = now_ms;
             let report = engine::flush(
@@ -467,7 +604,7 @@ impl SyncStore {
 
     fn refresh_status(self) {
         let engine = self.shared.with(|s| s.engine.clone());
-        self.run(
+        self.spawn_job(
             |store| store_counts(store),
             move |counts| {
                 let counts = counts.unwrap_or_default();
@@ -504,4 +641,56 @@ pub fn provide(store: SyncStore) {
 /// The sync store [`provide`] made available.
 pub fn sync_store() -> Option<SyncStore> {
     use_context::<SyncStore>()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nsh_engine::{EngineConfig, Root};
+    use nsh_testing::Headless;
+
+    /// A button that closes its own view, then writes: the write must land
+    /// (the job and the version bump), while its `then` is skipped as the
+    /// view that asked for it is gone.
+    #[component]
+    fn ClosingWriter() -> impl IntoElement {
+        let sync = SyncStore::new(ClientInfo::default());
+        sync.open_at(None);
+        let shown = signal(true);
+        let then_ran = signal(false);
+        view()
+            .child(when(
+                move || shown.get(),
+                move || {
+                    crate::ui::button::button("Save", move || {
+                        shown.set(false);
+                        sync.write(
+                            Area::Bookmarks,
+                            |store| Ok(store.new_id()),
+                            move |_| {
+                                then_ran.set(true);
+                            },
+                        );
+                    })
+                },
+            ))
+            .child(text(move || {
+                format!(
+                    "ready:{} v:{} then:{}",
+                    sync.ready(),
+                    sync.version(Area::Bookmarks),
+                    then_ran.get()
+                )
+            }))
+    }
+
+    #[test]
+    fn a_write_outlives_the_view_that_made_it() -> Result<(), String> {
+        let mut app = Headless::start(EngineConfig::new(Root::of::<ClosingWriter>()))
+            .map_err(|e| e.to_string())?;
+        app.wait_for("text:ready:true v:1 then:false")?;
+        app.press("role:button[Save]")?;
+        app.wait_for("text:ready:true v:2 then:false")?;
+        Ok(())
+    }
 }

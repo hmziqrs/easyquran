@@ -118,16 +118,23 @@ fn request_place(version: u64) {
         return;
     }
     place().update(|p| p.loading = Some(version));
+    // Detached: the read starts from a virtualized row's effect; a row that
+    // recycles before it returns would drop the callback and leave `loading`
+    // set, so no row would ask for this version again.
+    Owner::detached().run(|| read_place(version));
+}
+
+fn read_place(version: u64) {
     crate::features::bookmarks::store().run(
         |s| preferences::reading_bookmark(s),
         move |out| {
-            let Ok(next) = out else {
-                return;
-            };
             place().update(|p| {
                 if p.loading == Some(version) {
                     p.loading = None;
                 }
+                let Ok(next) = out else {
+                    return;
+                };
                 if p.version.is_none_or(|v| v <= version) {
                     p.version = Some(version);
                     p.at = next.map(|b| (b.surah, b.ayah));

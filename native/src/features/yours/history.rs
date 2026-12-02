@@ -181,68 +181,88 @@ async fn load_whole(archive: Signal<Archive>) {
     }
 }
 
-fn clear_all(archive: Signal<Archive>) {
-    spawn(async move {
-        load_whole(archive).await;
-        let (loaded, complete, items) =
-            archive.with_untracked(|a| (a.loaded, a.next.is_none(), a.items.clone()));
-        if !loaded || !complete {
-            notify(tr(keys::READER_THREADS_CLEAR_FAILED));
-            return;
-        }
-        crate::features::bookmarks::store().write(
-            Area::Sessions,
-            move |s| sessions::clear_history(s, Some(&items)),
-            move |r| match r {
-                Ok(Some(cleared)) => {
-                    let _ = archive.try_set(Archive {
-                        loaded: true,
-                        ..Archive::default()
-                    });
-                    offer(
-                        tr(keys::READER_THREADS_CLEARED),
-                        tr(keys::READER_BOOKMARKS_UNDO),
-                        move || restore(archive, cleared.clone()),
-                    );
-                }
-                _ => notify(tr(keys::READER_THREADS_CLEAR_FAILED)),
-            },
-        );
+/// Reads the whole history, then clears it. `section` is the History
+/// section's owner: the task spans awaits, and the "Clear all" button it is
+/// pressed on goes as soon as the first page reloads, which would cancel a
+/// task spawned under it; the section's owner lives as long as `archive`.
+fn clear_all(section: Owner, archive: Signal<Archive>) {
+    section.run(|| {
+        spawn(async move {
+            load_whole(archive).await;
+            let (loaded, complete, items) =
+                archive.with_untracked(|a| (a.loaded, a.next.is_none(), a.items.clone()));
+            if !loaded || !complete {
+                notify(tr(keys::READER_THREADS_CLEAR_FAILED));
+                return;
+            }
+            // Detached: the clear and its Undo offer land even if History
+            // goes while the write runs; the answer only uses `try_set`
+            // and the global offer.
+            Owner::detached().run(|| {
+                crate::features::bookmarks::store().write(
+                    Area::Sessions,
+                    move |s| sessions::clear_history(s, Some(&items)),
+                    move |r| match r {
+                        Ok(Some(cleared)) => {
+                            let _ = archive.try_set(Archive {
+                                loaded: true,
+                                ..Archive::default()
+                            });
+                            offer(
+                                tr(keys::READER_THREADS_CLEARED),
+                                tr(keys::READER_BOOKMARKS_UNDO),
+                                move || restore(archive, cleared.clone()),
+                            );
+                        }
+                        _ => notify(tr(keys::READER_THREADS_CLEAR_FAILED)),
+                    },
+                )
+            });
+        })
     });
 }
 
 /// Undo: the threads back, and the view back to exactly that snapshot.
+/// Detached: pressed on the feedback bar, which closes with the press, and
+/// the threads must come back even if History is gone (`try_set` then).
 fn restore(archive: Signal<Archive>, cleared: HistoryClear) {
     let mut items = cleared.threads.clone();
-    crate::features::bookmarks::store().write(
-        Area::Sessions,
-        move |s| sessions::restore_history(s, &cleared),
-        move |r| {
-            if r.is_err() {
-                return;
-            }
-            items.sort_by(sessions::by_newest);
-            let _ = archive.try_set(Archive {
-                items,
-                next: None,
-                loading: false,
-                loaded: true,
-            });
-        },
-    );
+    Owner::detached().run(|| {
+        crate::features::bookmarks::store().write(
+            Area::Sessions,
+            move |s| sessions::restore_history(s, &cleared),
+            move |r| {
+                if r.is_err() {
+                    return;
+                }
+                items.sort_by(sessions::by_newest);
+                let _ = archive.try_set(Archive {
+                    items,
+                    next: None,
+                    loading: false,
+                    loaded: true,
+                });
+            },
+        )
+    });
 }
 
-fn remove(archive: Signal<Archive>, thread: ReadingThread) {
+/// Deletes one thread. Dropping it from `archive` unmounts its row (and the
+/// menu this was pressed on), so the write runs under `section`, the History
+/// section's owner, not the row's.
+fn remove(section: Owner, archive: Signal<Archive>, thread: ReadingThread) {
     archive.update(|a| a.items.retain(|t| t.id != thread.id));
-    crate::features::bookmarks::store().write(
-        Area::Sessions,
-        move |s| sessions::remove(s, &thread.id, Some(&thread)),
-        |r| {
-            if let Err(e) = r {
-                log::warn!("history remove failed: {e}");
-            }
-        },
-    );
+    section.run(|| {
+        crate::features::bookmarks::store().write(
+            Area::Sessions,
+            move |s| sessions::remove(s, &thread.id, Some(&thread)),
+            |r| {
+                if let Err(e) = r {
+                    log::warn!("history remove failed: {e}");
+                }
+            },
+        );
+    });
 }
 
 fn status_badge(item: ReadSignal<ReadingThread>) -> impl IntoElement {
@@ -255,6 +275,7 @@ fn status_badge(item: ReadSignal<ReadingThread>) -> impl IntoElement {
 }
 
 fn history_row(
+    section: Owner,
     archive: Signal<Archive>,
     item: ReadSignal<ReadingThread>,
     index: ReadSignal<usize>,
@@ -305,7 +326,7 @@ fn history_row(
             move || {
                 vec![
                     Action::new(tr(keys::READER_THREADS_DELETE), move || {
-                        remove(archive, item.get_untracked());
+                        remove(section, archive, item.get_untracked());
                     })
                     .destructive(),
                 ]
@@ -317,6 +338,8 @@ fn history_row(
 pub(crate) fn thread_history(limit: usize) -> impl IntoElement {
     let archive = signal(Archive::default());
     let expanded = signal(false);
+    // Outlives the list's rebuilds; long writes and "Clear all" run under it.
+    let section = Owner::current();
     // First page now, and again when the account changes.
     effect(move || {
         let _ = signed_in_id();
@@ -345,8 +368,12 @@ pub(crate) fn thread_history(limit: usize) -> impl IntoElement {
         spawn(async move { load(archive, false).await });
     };
     let loading = move || archive.with(|a| a.loading);
+    // Only (loaded, empty): the list is rebuilt when it appears or goes,
+    // not on every archive change (a reload would dispose "Clear all"
+    // mid-press).
+    let shape = computed(move || archive.with(|a| (a.loaded, a.items.is_empty())));
     dynamic(move || {
-        let (loaded, empty) = archive.with(|a| (a.loaded, a.items.is_empty()));
+        let (loaded, empty) = shape.get();
         if loaded && empty {
             return Some(muted(t(keys::READER_THREADS_HISTORY_EMPTY)).into_element());
         }
@@ -370,7 +397,7 @@ pub(crate) fn thread_history(limit: usize) -> impl IntoElement {
                         .child(each(
                             items,
                             |t| t.id.clone(),
-                            move |item, index| history_row(archive, item, index),
+                            move |item, index| history_row(section, archive, item, index),
                         )),
                 )
                 // Under the list: "Show more" leading, "Clear all" at the
@@ -399,7 +426,7 @@ pub(crate) fn thread_history(limit: usize) -> impl IntoElement {
                             ButtonSize::Small,
                             loading,
                             None,
-                            move || clear_all(archive),
+                            move || clear_all(section, archive),
                         )),
                 )
                 .into_element(),

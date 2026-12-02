@@ -351,8 +351,10 @@ fn offer_card(floating: bool) -> AnyElement {
         false,
         None,
         move || {
+            // Taking the offer unmounts this bar, so the action (a store
+            // write) runs detached or its task is cancelled unpolled.
             if let Some(offer) = take_offer() {
-                (offer.action)();
+                Owner::detached().run(|| (offer.action)());
             }
         },
     ))
