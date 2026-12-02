@@ -5,7 +5,7 @@
 
 use eq_core::i18n::keys;
 use nsh_base::{nav_page, theme};
-use nsh_core::{element::Screen, prelude::*};
+use nsh_core::{element::NavPage, prelude::*};
 
 use crate::{
     shell::{chrome, nav, palette, routes::Route},
@@ -282,7 +282,7 @@ fn header_items(key: &str) -> Vec<nsh_core::element::header::HeaderItem> {
 const CONTENT_MAX: f32 = 1040.0;
 
 /// The route's page as the stack shows it.
-pub fn page_screen(route: Route) -> Screen {
+pub fn page_screen(route: Route) -> NavPage {
     let key = route.key();
     let fallback = route.title();
     let title_key = key.clone();

@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use nsh_base::{nav_page, theme};
-use nsh_core::element::{AccessibilityRole, Screen, SharedString};
+use nsh_core::element::{AccessibilityRole, NavPage, SharedString};
 use nsh_core::prelude::*;
 
 use nsh_base::ButtonElement;
@@ -23,7 +23,7 @@ const TAIL_LINES: usize = 6;
 /// The diagnostics page, ready for the shell to route to: system header
 /// title on iOS and Android, the app's header on desktops and the web.
 /// The `Screen` return is what lets the shell attach `.on_dismiss`.
-pub fn diagnostics_page() -> Screen {
+pub fn diagnostics_page() -> NavPage {
     nav_page()
         .title("Diagnostics")
         .header(super::page_header("Diagnostics"))

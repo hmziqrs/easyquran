@@ -27,8 +27,8 @@ use eq_core::{
 use nsh_core::{
     file_dialog::{FileFilter, SaveDialog},
     prelude::*,
-    share::{ShareAction, ShareRequest},
 };
+use nsh_extra::share::{ShareAction, ShareRequest, available as share_available, show as share};
 
 use crate::{
     services::files,

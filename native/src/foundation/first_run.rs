@@ -3,7 +3,7 @@
 //! into the typed config.
 
 use nsh_base::{nav_page, theme};
-use nsh_core::element::Screen;
+use nsh_core::element::NavPage;
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 
@@ -32,7 +32,7 @@ pub fn complete() -> Result<(), AppError> {
 /// The first-run page: a short welcome, a display-name field, and one
 /// button. `on_complete` runs after completion persisted, so the caller
 /// can swap the page out; the page itself never decides what shows.
-pub fn first_run_page(on_complete: impl Fn() + 'static) -> Screen {
+pub fn first_run_page(on_complete: impl Fn() + 'static) -> NavPage {
     let name = signal(String::new());
     let get_started = move || {
         let display_name = name.get_untracked().trim().to_owned();

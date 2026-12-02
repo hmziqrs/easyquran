@@ -33,7 +33,7 @@ pub mod validation;
 use std::sync::LazyLock;
 
 use nsh_base::{nav_page, nav_stack, theme};
-use nsh_core::element::{AccessibilityRole, Screen, SharedString, Signal};
+use nsh_core::element::{AccessibilityRole, NavPage, SharedString, Signal};
 use nsh_core::prelude::*;
 use serde_json::Value;
 
@@ -157,7 +157,7 @@ fn demo_stack(routes: Signal<Vec<DemoRoute>>) -> impl IntoElement {
 }
 
 /// The demo root's index: the page the shell's real index replaces.
-fn demo_index(routes: Signal<Vec<DemoRoute>>) -> Screen {
+fn demo_index(routes: Signal<Vec<DemoRoute>>) -> NavPage {
     nav_page()
         .title("Foundation")
         .header(page_header("Foundation"))

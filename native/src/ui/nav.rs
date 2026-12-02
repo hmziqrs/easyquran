@@ -87,7 +87,10 @@ pub fn chevron() -> View {
 /// own glass as it scrolls, and the title shrinks into the bar, as in
 /// Apple's apps. A page whose top is not a scroll view turns it off with
 /// `.header_large_title(false)`.
-pub fn themed_header(screen: nsh_core::element::Screen, large: bool) -> nsh_core::element::Screen {
+pub fn themed_header(
+    screen: nsh_core::element::NavPage,
+    large: bool,
+) -> nsh_core::element::NavPage {
     let screen = screen.bg(move || theme().background);
     if os() == nsh_core::platform::Os::Ios {
         // A transparent header: the page draws its own fade-in blur under

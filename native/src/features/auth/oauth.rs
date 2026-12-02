@@ -439,8 +439,8 @@ fn authorize_url(id: ProviderId, url: &str, api_nonce: Option<&str>) -> Result<S
 }
 
 async fn scheme_session(url: String, scheme: &str) -> Result<String, ()> {
-    use nsh_core::auth_session::{AuthSessionOutcome, AuthSessionRequest};
-    match nsh_core::element::open_auth_session(AuthSessionRequest::new(url, scheme)).await {
+    use nsh_oauth2::{AuthSessionOutcome, AuthSessionRequest};
+    match nsh_oauth2::open_auth_session(AuthSessionRequest::new(url, scheme)).await {
         Ok(AuthSessionOutcome::Completed(callback)) => Ok(callback),
         _ => Err(()),
     }

@@ -23,8 +23,8 @@ use nsh_core::{
     file_dialog::{FileFilter, SaveDialog},
     picker::FilePickRequest,
     prelude::*,
-    share::ShareRequest,
 };
+use nsh_extra::share::{ShareRequest, available as share_available, show as share};
 
 use super::{
     kit::{group, pressable_row},
