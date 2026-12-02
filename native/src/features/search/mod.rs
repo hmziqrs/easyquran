@@ -454,7 +454,15 @@ fn page_lines(
         let selection = SearchStore::get().selection();
         filter.with(|f| picker::picker_lines(f, &selection, &mut out));
     }
-    out.push(results::Line::Suggestions);
+    out.push(results::Line::Suggestions {
+        recents: if engine.input.get().is_empty() {
+            SearchStore::get().recents().len()
+        } else {
+            0
+        },
+        nav: engine.nav.get().len(),
+        surahs: engine.surahs.get().len(),
+    });
     match state.get() {
         Shown::Prompt(message) => out.push(results::Line::Prompt(message)),
         Shown::Sections(ids) => {

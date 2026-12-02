@@ -195,7 +195,11 @@ pub(super) enum Line {
     /// The picker's foot: Manage storage, and the frame's bottom edge.
     PickEnd,
     /// Recents and the nav and surah suggestions (each its own block).
-    Suggestions,
+    Suggestions {
+        recents: usize,
+        nav: usize,
+        surahs: usize,
+    },
     /// An English query with no translation to search: the offer of one,
     /// `picked` the selection, `downloading` while one is being fetched.
     Offer {
@@ -242,7 +246,11 @@ impl Line {
             Self::PickEntry { id, .. } => format!("pe:{id}"),
             Self::PickNone => "pn".to_owned(),
             Self::PickEnd => "pend".to_owned(),
-            Self::Suggestions => "suggest".to_owned(),
+            Self::Suggestions {
+                recents,
+                nav,
+                surahs,
+            } => format!("suggest:{recents}:{nav}:{surahs}"),
             Self::Offer { .. } => "offer".to_owned(),
             Self::Prompt(_) => "prompt".to_owned(),
             Self::Head { id, .. } => format!("h:{id}"),
@@ -386,7 +394,7 @@ fn line_view(
         Line::PickEntry { id, selected } => super::picker::entry_line(&id, selected),
         Line::PickNone => super::picker::none_line(),
         Line::PickEnd => super::picker::end_line(),
-        Line::Suggestions => suggestions(),
+        Line::Suggestions { .. } => suggestions(),
         Line::Offer {
             picked,
             downloading,
