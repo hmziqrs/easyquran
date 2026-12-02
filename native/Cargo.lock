@@ -3500,6 +3500,7 @@ dependencies = [
 [[package]]
 name = "nsh-auth"
 version = "0.1.0"
+source = "git+https://github.com/SuperNSH/auth?rev=46498d97d5dfb727986521f69d5998e1c804161d#46498d97d5dfb727986521f69d5998e1c804161d"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.2.17",
@@ -3549,6 +3550,7 @@ dependencies = [
 [[package]]
 name = "nsh-connectivity"
 version = "0.0.1"
+source = "git+https://github.com/SuperNSH/connectivity?rev=eaf90f19cfa5f41d05ad2629792f6f4a47f2e646#eaf90f19cfa5f41d05ad2629792f6f4a47f2e646"
 dependencies = [
  "block2",
  "dispatch2",
@@ -3613,6 +3615,7 @@ dependencies = [
 [[package]]
 name = "nsh-deep-links"
 version = "0.1.0"
+source = "git+https://github.com/SuperNSH/deep-links?rev=51edc7e36b2c0d560b71e561b9449f7473ed070c#51edc7e36b2c0d560b71e561b9449f7473ed070c"
 dependencies = [
  "dispatch2",
  "jni 0.22.4",
@@ -3688,6 +3691,7 @@ dependencies = [
 [[package]]
 name = "nsh-firebase-analytics"
 version = "0.1.0"
+source = "git+https://github.com/SuperNSH/firebase?rev=583eb5dc49e2a5a0f7109700805652a10299807c#583eb5dc49e2a5a0f7109700805652a10299807c"
 dependencies = [
  "nsh-core",
  "nsh-firebase-core",
@@ -3697,6 +3701,7 @@ dependencies = [
 [[package]]
 name = "nsh-firebase-core"
 version = "0.1.0"
+source = "git+https://github.com/SuperNSH/firebase?rev=583eb5dc49e2a5a0f7109700805652a10299807c#583eb5dc49e2a5a0f7109700805652a10299807c"
 dependencies = [
  "nsh-core",
  "serde_json",
@@ -3705,6 +3710,7 @@ dependencies = [
 [[package]]
 name = "nsh-form"
 version = "0.1.0"
+source = "git+https://github.com/SuperNSH/form?rev=9299c36b3a9985164850f86a34a729a3c4ef164c#9299c36b3a9985164850f86a34a729a3c4ef164c"
 dependencies = [
  "freeoxide-gpui-form-core",
  "nsh-base",
@@ -3953,6 +3959,7 @@ dependencies = [
 [[package]]
 name = "nsh-query"
 version = "0.1.0"
+source = "git+https://github.com/SuperNSH/query?rev=36be027a4aa6588ce6e6bb5b900d7b22145b6505#36be027a4aa6588ce6e6bb5b900d7b22145b6505"
 dependencies = [
  "gpui-query",
  "nsh-core",
@@ -3961,6 +3968,7 @@ dependencies = [
 [[package]]
 name = "nsh-secure-storage"
 version = "0.1.0"
+source = "git+https://github.com/SuperNSH/secure-storage?rev=28eae2c1e456dd9f284d470d42cc1ad7787423b1#28eae2c1e456dd9f284d470d42cc1ad7787423b1"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
