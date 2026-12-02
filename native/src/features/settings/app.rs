@@ -44,8 +44,15 @@ struct Update {
     available: Option<(String, String)>,
     /// The version the toast was dismissed for.
     dismissed: Option<String>,
-    /// The last check found no answer (no updater config, or the network).
+    /// The last check found no answer (a bad config, the network or the feed).
     failed: bool,
+    /// The package carries no updater config.
+    unconfigured: bool,
+}
+
+enum Failure {
+    Unconfigured,
+    Failed,
 }
 
 fn state() -> Signal<Update> {
@@ -101,8 +108,9 @@ pub fn check_now() {
         let outcome = run_check().await;
         state().update(|u| {
             u.checking = false;
-            u.failed = outcome.is_none();
-            if let Some((packaged, latest, available)) = outcome {
+            u.failed = matches!(outcome, Err(Failure::Failed));
+            u.unconfigured = matches!(outcome, Err(Failure::Unconfigured));
+            if let Ok((packaged, latest, available)) = outcome {
                 u.packaged = Some(packaged);
                 u.latest = Some(latest);
                 u.available = available;
@@ -113,41 +121,44 @@ pub fn check_now() {
 
 type CheckOutcome = (String, String, Option<(String, String)>);
 
-async fn run_check() -> Option<CheckOutcome> {
+async fn run_check() -> Result<CheckOutcome, Failure> {
     let raw = match nsh_core::prelude::fetch(format!("asset:/{}", nsh_updater::CONFIG_ASSET)).await
     {
         Ok(raw) if raw.ok() => raw.body,
         Ok(raw) => {
             log::info!("update check: no updater config (HTTP {})", raw.status());
-            return None;
+            return Err(Failure::Unconfigured);
         }
         Err(e) => {
             log::info!("update check: no updater config ({e})");
-            return None;
+            return Err(Failure::Unconfigured);
         }
     };
     let config = match nsh_updater::Config::parse(&raw) {
         Ok(c) => c,
         Err(e) => {
             log::warn!("update check: {e}");
-            return None;
+            return Err(Failure::Failed);
         }
     };
-    let manifest = fetch(config.manifest_url()).await?;
+    if !config.has_source() {
+        return Err(Failure::Unconfigured);
+    }
+    let manifest = fetch(config.manifest_url()).await.ok_or(Failure::Failed)?;
     let signature = match config.signature_url() {
-        Some(url) => Some(fetch(url).await?),
+        Some(url) => Some(fetch(url).await.ok_or(Failure::Failed)?),
         None => None,
     };
     match config.check(&manifest, signature.as_deref(), &nsh_updater::platform()) {
-        Ok(Some(found)) => Some((
+        Ok(Some(found)) => Ok((
             config.version.clone(),
             found.version.clone(),
             Some((found.version, found.url)),
         )),
-        Ok(None) => Some((config.version.clone(), config.version.clone(), None)),
+        Ok(None) => Ok((config.version.clone(), config.version.clone(), None)),
         Err(e) => {
             log::warn!("update check: {e}");
-            None
+            Err(Failure::Failed)
         }
     }
 }
@@ -174,6 +185,9 @@ fn status_text() -> SharedString {
     }
     if u.latest.is_some() && u.latest == u.packaged {
         return tr(keys::SETTINGS_APP_STATUS_UP_TO_DATE).into();
+    }
+    if u.unconfigured {
+        return tr(keys::NATIVE_SETTINGS_APP_NOT_CONFIGURED).into();
     }
     if u.failed {
         return tr(keys::NATIVE_SETTINGS_APP_CHECK_FAILED).into();
