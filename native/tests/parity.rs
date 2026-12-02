@@ -1147,7 +1147,7 @@ fn parity_full_app_exercise() -> Result<(), String> {
     app.press_key("Escape")?;
     app.wait_for_gone("text:Go to", Duration::from_secs(5))?;
     app.press_key("mod+,")?;
-    app.wait_for("label:settings-nav-appearance")?;
+    app.wait_for("role:button[Appearance]")?;
 
     // --- A8: Toast host ---
     send_drive(&mut app, |d| d.toast = Some("Parity toast live".into()));
