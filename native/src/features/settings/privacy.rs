@@ -7,12 +7,11 @@ use nsh_core::{element::AnyElement, prelude::*};
 
 use super::{
     groups,
-    kit::{Tone, action_row, control_row, group, group_note},
+    kit::{Tone, action_row, control_row, group, group_note, value_row},
     section_frame,
 };
 use crate::{
     app::auth_store,
-    features::downloads::rows::caption,
     shell::routes::SettingsSection,
     stores::{
         consent::ConsentStore,
@@ -55,12 +54,11 @@ fn analytics_row() -> AnyElement {
 }
 
 /// Native push is not configured in this build: the web's "unavailable"
-/// line, as the row's value.
+/// line, as the row's value (under the label once it is long).
 fn notifications_row() -> AnyElement {
-    control_row(
+    value_row(
         t(keys::READER_NOTIFICATIONS),
-        None,
-        caption(t(keys::READER_NOTIFICATIONS_UNAVAILABLE)),
+        t(keys::READER_NOTIFICATIONS_UNAVAILABLE),
     )
 }
 

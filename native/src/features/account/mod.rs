@@ -32,7 +32,7 @@ use crate::{
     app::auth_store,
     features::{
         auth::form::{Msg, replace_top},
-        settings::kit::{Tone, action_row, group},
+        settings::kit::{Tone, action_row, group, grouped_ground},
     },
     shell::{nav, routes::Route},
     stores::locale::t,
@@ -40,7 +40,6 @@ use crate::{
         button::{ButtonSize, ButtonVariant, button_with},
         layout::{page_body, page_insets},
         text::{TextRole, muted, page_heading, role, title},
-        tokens,
     },
 };
 
@@ -310,7 +309,7 @@ pub fn page() -> impl IntoElement {
     // the grouped ground, as the settings pages.
     scroll()
         .flex_1()
-        .when(!is_desktop(), |s| s.bg(tokens::background_subtle))
+        .when(!is_desktop(), |s| s.bg(grouped_ground))
         .content_inset(page_insets(0.0))
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
         .on_press(|| dismiss_keyboard())

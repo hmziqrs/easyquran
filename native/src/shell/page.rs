@@ -13,43 +13,62 @@ use crate::{
     ui::{icons, native_kit::native_icon_button, nav::themed_header},
 };
 
-/// The pages' own toolbar items, drawn in the window's toolbar after the
-/// title (a Mac app's unified toolbar), keyed by the route key of the page
-/// that set them: a page below keeps its items while another is pushed
-/// over it, and one page swapping its content in place (the Read tab's
-/// indexes) hands the slot over without the old content's cleanup
-/// clearing the new one's items.
-#[derive(Clone, Default)]
-pub struct ToolbarItems(
-    std::rc::Rc<std::collections::HashMap<String, (u64, std::rc::Rc<dyn Fn() -> AnyElement>)>>,
+type ElementFn = std::rc::Rc<dyn Fn() -> AnyElement>;
+
+/// Elements a page puts in a slot of its frame, keyed by the route key of
+/// the page that set them: a page below keeps its own while another is
+/// pushed over it, and one page swapping its content in place (the Read
+/// tab's indexes) hands the slot over without the old content's cleanup
+/// clearing the new one's. `M` names the slot ([`Toolbar`],
+/// [`AndroidHeader`]), so each is its own global.
+pub struct ElementSlots<M>(
+    std::rc::Rc<std::collections::HashMap<String, (u64, ElementFn)>>,
+    std::marker::PhantomData<M>,
 );
 
-impl PartialEq for ToolbarItems {
+impl<M> Clone for ElementSlots<M> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone(), std::marker::PhantomData)
+    }
+}
+
+impl<M> Default for ElementSlots<M> {
+    fn default() -> Self {
+        Self(std::rc::Rc::default(), std::marker::PhantomData)
+    }
+}
+
+impl<M> PartialEq for ElementSlots<M> {
     fn eq(&self, other: &Self) -> bool {
         std::rc::Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
-/// Which `set_toolbar_items` call made an entry, so a cleanup only takes
-/// away its own.
-#[derive(Clone, Copy, Default, PartialEq)]
-struct ToolbarSerial(u64);
+/// The window's toolbar, after the title (a Mac app's unified toolbar).
+pub struct Toolbar;
 
-/// Puts `items` in the toolbar of the page being mounted while the caller
-/// is mounted; they go when it goes. Desktops only draw it.
-pub fn set_toolbar_items(items: impl Fn() -> AnyElement + 'static) {
+/// The Android header's end, before the tab's own actions.
+pub struct AndroidHeader;
+
+/// Which registration made an entry, so a cleanup only takes away its own.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct SlotSerial(u64);
+
+/// Puts `items` in slot `M` of the page being mounted while the caller is
+/// mounted; they go when it goes.
+fn set_slot<M: 'static>(items: impl Fn() -> AnyElement + 'static) {
     let key = untracked(|| nav::current().key());
-    let serial = global::<ToolbarSerial>();
+    let serial = global::<SlotSerial>();
     serial.update(|s| s.0 += 1);
     let mine = serial.get_untracked().0;
-    let f: std::rc::Rc<dyn Fn() -> AnyElement> = std::rc::Rc::new(items);
-    global::<ToolbarItems>().update(|slots| {
+    let f: ElementFn = std::rc::Rc::new(items);
+    global::<ElementSlots<M>>().update(|slots| {
         let mut map = (*slots.0).clone();
         map.insert(key.clone(), (mine, f));
         slots.0 = std::rc::Rc::new(map);
     });
     cleanup(move || {
-        global::<ToolbarItems>().update(|slots| {
+        global::<ElementSlots<M>>().update(|slots| {
             if slots.0.get(&key).is_some_and(|(id, _)| *id == mine) {
                 let mut map = (*slots.0).clone();
                 map.remove(&key);
@@ -59,11 +78,35 @@ pub fn set_toolbar_items(items: impl Fn() -> AnyElement + 'static) {
     });
 }
 
-/// The toolbar items set for the page with `key`. Tracked.
-fn toolbar_items(key: &str) -> Option<AnyElement> {
-    global::<ToolbarItems>()
+/// The slot `M` elements set for the page with `key`. Tracked.
+fn slot_items<M: 'static>(key: &str) -> Option<AnyElement> {
+    global::<ElementSlots<M>>()
         .with(|slots| slots.0.get(key).map(|(_, items)| items.clone()))
         .map(|items| items())
+}
+
+/// Puts `items` in the toolbar of the page being mounted while the caller
+/// is mounted; they go when it goes. Desktops only draw it.
+pub fn set_toolbar_items(items: impl Fn() -> AnyElement + 'static) {
+    set_slot::<Toolbar>(items);
+}
+
+/// The toolbar items set for the page with `key`. Tracked.
+fn toolbar_items(key: &str) -> Option<AnyElement> {
+    slot_items::<Toolbar>(key)
+}
+
+/// Android's counterpart of [`set_header_items`] (its header has no system
+/// bar buttons): the page being mounted puts `items` (the app's own text
+/// or icon buttons) at its header's end, before the tab's own actions,
+/// while mounted. Only the routes whose frame carries an Android header end
+/// show it (the tab roots with actions, [`android_tab_actions`]); a no-op
+/// elsewhere than on an Android phone.
+pub fn set_android_header_actions(items: impl Fn() -> AnyElement + 'static) {
+    if os() != nsh_core::platform::Os::Android || is_desktop() {
+        return;
+    }
+    set_slot::<AndroidHeader>(items);
 }
 
 type TitleFn = std::rc::Rc<dyn Fn() -> SharedString>;
@@ -181,6 +224,46 @@ fn tab_items(route: &Route) -> Vec<nsh_core::element::header::HeaderItem> {
     }
 }
 
+/// Android's header has no system items (`header_right_items` is iOS
+/// only): the tabs' trailing actions as the app's own buttons at the
+/// header's end. Home's "More" opens the system list dialog.
+fn android_tab_actions(route: &Route) -> Option<AnyElement> {
+    use crate::ui::popups::{Action, action_icon_menu};
+    let open = |route: Route| {
+        let label = route.label();
+        Action::new(label, move || nav::open(route.clone()))
+    };
+    match route {
+        Route::Home => Some(action_icon_menu(
+            icons::MORE,
+            tr(keys::NATIVE_MENU_MORE),
+            move || {
+                vec![
+                    open(Route::Azkar),
+                    open(Route::DailyAyah),
+                    open(Route::Downloads),
+                    open(Route::SettingsHome),
+                    open(Route::Account),
+                    open(Route::About),
+                    open(Route::Faq),
+                    open(Route::Contact),
+                    open(Route::Privacy),
+                    open(Route::Terms),
+                ]
+            },
+        )),
+        Route::Yours => Some(
+            crate::ui::button::icon_svg_button(
+                icons::SETTINGS,
+                Route::SettingsHome.label_str(),
+                || nav::open(Route::SettingsHome),
+            )
+            .into_element(),
+        ),
+        _ => None,
+    }
+}
+
 fn page_title(key: &str) -> Option<SharedString> {
     global::<HeaderSlots>()
         .with(|slots| slots.titles.get(key).cloned())
@@ -220,6 +303,23 @@ pub fn page_screen(route: Route) -> Screen {
             items.extend(tab_items(&base));
             items
         });
+    }
+    // Android: the page's own actions (registered after this frame is
+    // built, so read reactively) then the tab's.
+    if os() == nsh_core::platform::Os::Android
+        && !is_desktop()
+        && let Some(actions) = android_tab_actions(&route)
+    {
+        let actions_key = key.clone();
+        screen = screen.header_right(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                // No items, no child: the gap stays out of an empty slot.
+                .child(dynamic(move || slot_items::<AndroidHeader>(&actions_key)))
+                .child(actions),
+        );
     }
     // Desktops swap the content in place with a short cross-fade, as a Mac
     // window does; the slide in from the edge is the phones' push.

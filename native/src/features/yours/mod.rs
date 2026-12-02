@@ -327,6 +327,27 @@ pub fn page() -> impl IntoElement {
             ]
         });
     }
+    // Android: Edit / Done in the header too, beside the settings gear
+    // (the frame's own action), so the switch below spans the page.
+    let android = os() == nsh_core::platform::Os::Android && !is_desktop();
+    if android {
+        crate::shell::page::set_android_header_actions(move || {
+            button_with(
+                move || {
+                    if editing.get() {
+                        return t(keys::READER_HOME_DONE)();
+                    }
+                    t(keys::READER_HOME_EDIT)()
+                },
+                ButtonVariant::Ghost,
+                ButtonSize::Small,
+                false,
+                None,
+                move || editing.set(!editing.get_untracked()),
+            )
+            .into_element()
+        });
+    }
     if in_toolbar {
         crate::shell::page::set_toolbar_items(move || {
             view()
@@ -357,8 +378,8 @@ pub fn page() -> impl IntoElement {
         // The Notes tab's 12pt gap before its first note.
         .style_when(move || rows() > 0, |s| s.pb_3())
         .child(sync_notices())
-        // A Mac window: the toolbar holds the switch and Customize. iOS:
-        // the system bar holds the title and Customize, the switch spans
+        // A Mac window: the toolbar holds the switch and Customize. iOS
+        // and Android: the system bar holds Customize, the switch spans
         // the page. Elsewhere one row: the switch, then Customize at the
         // end (the tab bar and the sidebar already reach the indexes).
         .child((!in_toolbar && !ios).then(|| page_heading(t(keys::READER_INDEX_YOURS_TITLE))))
@@ -375,7 +396,7 @@ pub fn page() -> impl IntoElement {
                         .flex_row()
                         .child(view_tabs(notes_view)),
                 )
-                .child((!ios).then(|| edit_toggle(editing)))
+                .child((!ios && !android).then(|| edit_toggle(editing)))
         }))
         .child(widgets::reading_choice_line())
         .child(widgets::hidden_widgets(data, editing))

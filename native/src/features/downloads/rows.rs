@@ -9,6 +9,7 @@ use nsh_core::{element::AnyElement, prelude::*};
 
 use super::model::{
     RowState, artifact_language, artifact_name, format_bytes, is_arabic, row_state, size_of,
+    source_name,
 };
 use crate::{
     app::quran_store,
@@ -282,8 +283,34 @@ fn row_percent(state: RowState, size: u64) -> u32 {
     (((p.loaded as f64 / total as f64) * 100.0).round() as u32).min(100)
 }
 
-/// One database: name, state badge, size or progress, the bar while it
-/// downloads, Retry after a failure. Rebuilt when its state moves.
+/// A row's main line: the title (two lines at most) over one muted meta
+/// line, and a trailing slot (a badge or an action) centered against both.
+/// Every downloads row uses it, so scripts and translations line up.
+fn row_main(
+    title: impl IntoReactive<SharedString>,
+    meta: impl IntoReactive<SharedString>,
+    trailing: Option<AnyElement>,
+) -> View {
+    view()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .child(
+            view()
+                .flex_1()
+                .min_w_0()
+                .flex_col()
+                .gap_0p5()
+                .child(role(title, TextRole::Body).number_of_lines(2))
+                .child(caption(meta).number_of_lines(1).tabular_nums()),
+        )
+        .children(trailing.map(|el| view().flex_none().flex_row().items_center().child(el)))
+}
+
+/// One database: name over its size or progress, the state badge at the
+/// end, the bar while it downloads, Retry after a failure. Rebuilt when its
+/// state moves.
 pub fn database_row(id: String) -> AnyElement {
     let quran = quran_store();
     dynamic(move || {
@@ -307,28 +334,11 @@ pub fn database_row(id: String) -> AnyElement {
             }
             _ => format_bytes(size),
         };
-        let mut frame = row_frame().child(
-            view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_4()
-                .child(
-                    view()
-                        .flex_1()
-                        .min_w_0()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_1p5()
-                        .child(
-                            role(SharedString::from(artifact_name(id)), TextRole::Body)
-                                .number_of_lines(1),
-                        )
-                        .child(state_badge(state)),
-                )
-                .child(caption(SharedString::from(detail)).tabular_nums()),
-        );
+        let mut frame = row_frame().child(row_main(
+            SharedString::from(artifact_name(id)),
+            SharedString::from(detail),
+            Some(state_badge(state).into_element()),
+        ));
         if matches!(state, RowState::Downloading(_)) {
             frame = frame.child(progress_bar(move || pct));
         }
@@ -382,10 +392,11 @@ fn confirm_remove(id: String, remove: impl Fn() + 'static) {
     });
 }
 
-/// A stored translation: name, language, where it lives, size, and Remove
-/// with a confirmation (inline on desktop, the system alert on phones).
-/// One that ships with the app shows "Included" and no Remove.
-/// `on_removed` gets the removed name.
+/// A stored translation: the name over "language · size · source", and
+/// Remove at the end with a confirmation (inline under the row on desktop,
+/// the system alert on phones). One that ships with the app shows
+/// "Included" in that slot and no Remove. `on_removed` gets the removed
+/// name.
 pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static) -> AnyElement {
     let quran = quran_store();
     let bundled = catalogue::is_bundled(&id);
@@ -394,11 +405,19 @@ pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static)
         let id = id.clone();
         move || SharedString::from(artifact_name(&id))
     };
-    let size = {
-        let id = id.clone();
-        move || SharedString::from(format_bytes(size_of(&id, &quran.usage())))
-    };
     let language = artifact_language(&id);
+    let source = source_name(&id);
+    let meta = {
+        let id = id.clone();
+        move || {
+            let size = format_bytes(size_of(&id, &quran.usage()));
+            let parts: Vec<&str> = [language.as_deref(), Some(size.as_str()), Some(source)]
+                .into_iter()
+                .flatten()
+                .collect();
+            SharedString::from(parts.join(" · "))
+        }
+    };
     let title_id = id.clone();
     let remove = {
         let id = id.clone();
@@ -420,16 +439,39 @@ pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static)
             confirm_remove(id.clone(), remove.clone());
         }
     };
-    // A bundled translation has nothing to remove: no action slot at all.
-    let actions = (!bundled).then(|| {
-        dynamic(move || {
-            if confirming.get() {
+    // Every row here is on the device; only the one that ships with the
+    // app says so, and it has nothing to remove.
+    let trailing = if bundled {
+        badge(t(keys::NATIVE_DOWNLOADS_INCLUDED), BadgeTone::Neutral).into_element()
+    } else {
+        when(
+            move || !confirming.get(),
+            move || {
+                button_with(
+                    t(keys::SETTINGS_STORAGE_REMOVE),
+                    ButtonVariant::Outline,
+                    ButtonSize::Small,
+                    false,
+                    None,
+                    ask.clone(),
+                )
+                .into_element()
+            },
+        )
+        .into_element()
+    };
+    // Desktop only: the confirmation sits under the row, right-aligned.
+    let confirm = (!bundled).then(|| {
+        when(
+            move || confirming.get(),
+            move || {
                 let remove = remove.clone();
                 let title_id = title_id.clone();
                 let title = t_args(keys::SETTINGS_STORAGE_REMOVE_CONFIRM_TITLE, move || {
                     vec![("name", artifact_name(&title_id).into())]
                 });
-                return view()
+                view()
+                    .w_full()
                     .flex_row()
                     .flex_wrap()
                     .items_center()
@@ -452,48 +494,13 @@ pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static)
                         None,
                         move || confirming.set(false),
                     ))
-                    .into_element();
-            }
-            button_with(
-                t(keys::SETTINGS_STORAGE_REMOVE),
-                ButtonVariant::Outline,
-                ButtonSize::Small,
-                false,
-                None,
-                ask.clone(),
-            )
-            .into_element()
-        })
+                    .into_element()
+            },
+        )
+        .into_element()
     });
     row_frame()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .gap_4()
-        .child(
-            view()
-                .flex_1()
-                .min_w_0()
-                .flex_col()
-                .gap_0p5()
-                .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_1p5()
-                        .child(role(name, TextRole::Body).number_of_lines(1))
-                        .children(
-                            language.map(|l| badge(SharedString::from(l), BadgeTone::Neutral)),
-                        )
-                        // Every row here is on the device; only the one that
-                        // ships with the app says so (no "On disk" on each).
-                        .children(bundled.then(|| {
-                            badge(t(keys::NATIVE_DOWNLOADS_INCLUDED), BadgeTone::Neutral)
-                        })),
-                )
-                .child(caption(size).tabular_nums()),
-        )
-        .children(actions)
+        .child(row_main(name, meta, Some(trailing)))
+        .children(confirm)
         .into_element()
 }

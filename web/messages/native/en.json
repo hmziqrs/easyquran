@@ -52,6 +52,8 @@
   "native_reader_online_only": "Reading online — not on this device",
   "native_reader_script_fallback_short": "Showing Uthmani (annotated) for now",
   "native_downloads_included": "Included",
+  "native_settings_app_not_checked": "Not checked yet",
+  "native_settings_app_check_failed": "Couldn't check for updates.",
   "native_downloads_failed": "The download stopped.",
   "native_downloads_pack_included": "Every script comes with the app and reads offline.",
   "native_reader_other_sources": "Other sources",
@@ -63,5 +65,6 @@
   "native_search_offer_body": "Your search is in English letters. Add a translation to search its words.",
   "native_search_offer_more": "More translations",
   "native_search_idle": "Search the Quran and the translations you pick.",
-  "native_search_remove_translation": "Remove {name}"
+  "native_search_remove_translation": "Remove {name}",
+  "native_page_jump_placeholder": "Page 1–604"
 }

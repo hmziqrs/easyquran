@@ -35,6 +35,18 @@ const PLUS_ICON: &str = lucide!(r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#);
 /// `x`.
 pub(crate) const CLOSE_ICON: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
 
+/// The ground under the settings and account pages on phones: iOS
+/// sets its inset grouped lists on the grouped ground (`background-subtle`);
+/// Android's settings sit on the window's own background, the color its
+/// header already takes (`ui::nav::themed_header`), so bar and page read as
+/// one surface, the cards still raised on it.
+pub(crate) fn grouped_ground() -> AdaptiveColor {
+    if os() == nsh_core::platform::Os::Android && !is_desktop() {
+        return theme().background;
+    }
+    tokens::background_subtle()
+}
+
 /// The side inset of a group's header and footnote: the row labels' on
 /// phones (the card's own 16), a hair on the desktops.
 fn note_inset() -> f32 {
@@ -183,10 +195,34 @@ pub(crate) fn check_row(
 
 /// A label leading and `control` trailing on one row; `note` under the
 /// label.
+///
+/// The label column keeps its automatic minimum width (its longest word),
+/// so a label never breaks mid-word. The control keeps its intrinsic size:
+/// a native control (the iPhone menu button, a switch, a stepper, a
+/// segmented control) is never squeezed below what it measures. Only a
+/// text value shrinks, through [`value_row`].
 pub(crate) fn control_row(
     label: impl IntoReactive<SharedString>,
     note: Option<Text>,
     control: impl IntoElement,
+) -> AnyElement {
+    trailing_row(label, note, view().flex_shrink_0().child(control))
+}
+
+/// [`control_row`] with a text value that may shrink down to its own
+/// longest word (it wraps, right-aligned, rather than crowd the label).
+fn text_value_row(label: impl IntoReactive<SharedString>, value: Text) -> AnyElement {
+    trailing_row(
+        label,
+        None,
+        view().flex_shrink(1.0).items_end().child(value),
+    )
+}
+
+fn trailing_row(
+    label: impl IntoReactive<SharedString>,
+    note: Option<Text>,
+    trailing: View,
 ) -> AnyElement {
     row_frame()
         .flex_row()
@@ -195,14 +231,36 @@ pub(crate) fn control_row(
         .child(
             view()
                 .flex_1()
-                .min_w_0()
                 .flex_col()
                 .gap_0p5()
                 .child(row_label(label))
                 .children(note),
         )
-        .child(view().flex_shrink_0().child(control))
+        .child(trailing)
         .into_element()
+}
+
+/// The longest text value a [`value_row`] keeps beside its label; a
+/// longer one goes under it.
+const INLINE_VALUE_MAX: usize = 24;
+
+/// A label and a read-only text value: the value trails the label while
+/// it is short, and sits under it as a muted second line once it is long
+/// (a long value never crushes the label).
+pub(crate) fn value_row(
+    label: impl Fn() -> SharedString + Copy + 'static,
+    value: impl Fn() -> SharedString + Copy + 'static,
+) -> AnyElement {
+    dynamic(move || {
+        if value().chars().count() > INLINE_VALUE_MAX {
+            return row_frame()
+                .gap_0p5()
+                .child(row_label(label))
+                .child(caption(value))
+                .into_element();
+        }
+        text_value_row(label, caption(value).text_right())
+    })
 }
 
 /// The spoken names of a [`stepper`]: the whole control, then its −

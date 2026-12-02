@@ -6,7 +6,7 @@ use nsh_base::{
     OpenChangeReason, PopoverEvent, button as base_button, context_menu, hover_card, menu,
     menu_item, menu_separator, popover, submenu, theme, tooltip,
 };
-use nsh_core::element::{StyleRefinement, Text, View};
+use nsh_core::element::{ImageSrc, StyleRefinement, Text, View};
 use nsh_core::prelude::*;
 
 use crate::ui::motion;
@@ -268,6 +268,52 @@ fn dropdown_trigger(
     )
 }
 
+/// The phone picker trigger (Android: it opens the system list dialog):
+/// the field's pill on the surface with a hairline, the current choice
+/// start-aligned and truncated, a trailing chevron-down. 36 points drawn,
+/// a 44-point target through the hit slop.
+fn picker_trigger(
+    trigger_label: impl IntoReactive<SharedString>,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    const HEIGHT: f32 = 36.0;
+    motion::eased(
+        base_button()
+            .on_press(on_press)
+            .hit_slop(crate::ui::button::touch_slop(HEIGHT, false))
+            .min_h(px(HEIGHT))
+            .max_w(px(220.0))
+            .pl_3p5()
+            .pr_2p5()
+            .flex_row()
+            .items_center()
+            .justify_start()
+            .gap_1p5()
+            .rounded(crate::ui::tokens::radius_pill)
+            .border_1()
+            .border_color(move || theme().border)
+            .bg(crate::ui::tokens::surface),
+    )
+    .hover(|s| s.border_color(crate::ui::tokens::border_strong))
+    .active(|s| motion::pressed(s.bg(crate::ui::tokens::surface_hover)))
+    .focus_visible(crate::ui::button::focus_ring)
+    .child(
+        text(trigger_label.into_reactive())
+            .flex_shrink(1.0)
+            .min_w_0()
+            .number_of_lines(1)
+            .text_sm()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(move || theme().foreground),
+    )
+    .child(
+        svg(ImageSrc::svg_markup(crate::ui::icons::CHEVRON_DOWN))
+            .flex_shrink_0()
+            .size(px(16.0))
+            .text_color(crate::ui::tokens::muted_text),
+    )
+}
+
 /// A menu off a trigger: the overflow for secondary commands.
 pub fn dropdown_menu(
     trigger_label: impl IntoReactive<SharedString>,
@@ -486,7 +532,7 @@ pub fn action_menu(
         return ios_menu(Some(label), "chevron.up.chevron.down", "", actions);
     }
     if sheet_menus() {
-        return dropdown_trigger(trigger_label, move || show_action_sheet(None, actions()))
+        return picker_trigger(trigger_label, move || show_action_sheet(None, actions()))
             .into_element();
     }
     let label = std::rc::Rc::new(trigger_label);

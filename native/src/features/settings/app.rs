@@ -44,6 +44,8 @@ struct Update {
     available: Option<(String, String)>,
     /// The version the toast was dismissed for.
     dismissed: Option<String>,
+    /// The last check found no answer (no updater config, or the network).
+    failed: bool,
 }
 
 fn state() -> Signal<Update> {
@@ -60,12 +62,19 @@ pub fn installed_version() -> impl Fn() -> SharedString + Copy + 'static {
     }
 }
 
-/// The latest known version, "—" before a check answered (tracked).
+/// The latest known version, empty before a check answered (tracked);
+/// the page hides its row until then.
 pub fn latest_version() -> SharedString {
     state()
         .with(|u| u.latest.clone())
-        .unwrap_or_else(|| "—".to_owned())
+        .unwrap_or_default()
         .into()
+}
+
+/// Whether an update check has answered with the latest version
+/// (tracked); before then there is no latest version row to show.
+pub fn latest_known() -> bool {
+    state().with(|u| u.latest.is_some())
 }
 
 async fn fetch(url: String) -> Option<Vec<u8>> {
@@ -92,6 +101,7 @@ pub fn check_now() {
         let outcome = run_check().await;
         state().update(|u| {
             u.checking = false;
+            u.failed = outcome.is_none();
             if let Some((packaged, latest, available)) = outcome {
                 u.packaged = Some(packaged);
                 u.latest = Some(latest);
@@ -165,7 +175,10 @@ fn status_text() -> SharedString {
     if u.latest.is_some() && u.latest == u.packaged {
         return tr(keys::SETTINGS_APP_STATUS_UP_TO_DATE).into();
     }
-    tr(keys::SETTINGS_APP_STATUS_UNKNOWN).into()
+    if u.failed {
+        return tr(keys::NATIVE_SETTINGS_APP_CHECK_FAILED).into();
+    }
+    tr(keys::NATIVE_SETTINGS_APP_NOT_CHECKED).into()
 }
 
 pub fn section() -> AnyElement {
@@ -177,14 +190,19 @@ pub fn section() -> AnyElement {
         }
         tokens::foreground_secondary()
     };
-    let versions = group(
-        None,
-        vec![
-            label_value(t(keys::SETTINGS_APP_INSTALLED), installed_version()),
-            label_value(t(keys::SETTINGS_APP_LATEST), latest_version),
-        ],
-        None,
-    );
+    // The latest version shows once a check answered (no placeholder
+    // dash before then).
+    let latest_known = computed(latest_known);
+    let versions = dynamic(move || {
+        let mut rows = vec![label_value(
+            t(keys::SETTINGS_APP_INSTALLED),
+            installed_version(),
+        )];
+        if latest_known.get() {
+            rows.push(label_value(t(keys::SETTINGS_APP_LATEST), latest_version));
+        }
+        group(None, rows, None)
+    });
     // Desktops: one row, the status leading and the push buttons
     // trailing (a card of bare buttons reads as an empty panel).
     if is_desktop() {

@@ -52,6 +52,8 @@
   "native_reader_online_only": "قراءة عبر الإنترنت — غير محفوظ على هذا الجهاز",
   "native_reader_script_fallback_short": "يُعرض الرسم العثماني (المشكول) مؤقتًا",
   "native_downloads_included": "مضمَّن",
+  "native_settings_app_not_checked": "لم يُتحقَّق بعد",
+  "native_settings_app_check_failed": "تعذّر التحقق من التحديثات.",
   "native_downloads_failed": "توقّف التنزيل.",
   "native_downloads_pack_included": "كل الرسوم مضمَّنة في التطبيق وتعمل دون اتصال.",
   "native_reader_other_sources": "مصادر أخرى",
@@ -63,5 +65,6 @@
   "native_search_offer_body": "بحثك بحروف إنجليزية. أضف ترجمة للبحث في كلماتها.",
   "native_search_offer_more": "ترجمات أخرى",
   "native_search_idle": "ابحث في القرآن وفي الترجمات التي تختارها.",
-  "native_search_remove_translation": "إزالة {name}"
+  "native_search_remove_translation": "إزالة {name}",
+  "native_page_jump_placeholder": "صفحة 1–604"
 }

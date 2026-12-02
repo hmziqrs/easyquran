@@ -27,7 +27,7 @@ use rows::{
 
 use crate::{
     app::quran_store,
-    features::settings::{installed_version, latest_version},
+    features::settings::{installed_version, latest_known, latest_version},
     stores::locale::{t, t_args},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
@@ -259,6 +259,7 @@ pub(crate) fn dev_capture() {
 pub fn page() -> impl IntoElement {
     dev_capture();
     let quran = quran_store();
+    let known = computed(latest_known);
     quran.refresh();
     let databases: Vec<AnyElement> = arabic_targets()
         .into_iter()
@@ -303,11 +304,18 @@ pub fn page() -> impl IntoElement {
             .child(section(
                 keys::DOWNLOADS_APP_HEADING,
                 None,
-                list_card(vec![
-                    label_value(t(keys::SETTINGS_APP_INSTALLED), installed_version()),
-                    label_value(t(keys::SETTINGS_APP_LATEST), latest_version),
-                ])
-                .into_element(),
+                // The latest version row shows once an update check
+                // answered (no empty row before then).
+                dynamic(move || {
+                    let mut rows = vec![label_value(
+                        t(keys::SETTINGS_APP_INSTALLED),
+                        installed_version(),
+                    )];
+                    if known.get() {
+                        rows.push(label_value(t(keys::SETTINGS_APP_LATEST), latest_version));
+                    }
+                    list_card(rows)
+                }),
             ))
             .child(section(
                 keys::SETTINGS_SECTION_STORAGE,

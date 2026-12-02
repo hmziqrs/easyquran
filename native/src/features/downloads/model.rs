@@ -98,6 +98,16 @@ pub fn artifact_language(id: &str) -> Option<String> {
     catalogue::translation(id).map(|e| e.language.clone())
 }
 
+/// Where a translation comes from, by its id (proper names, not
+/// translated: the picker shows the same).
+pub fn source_name(id: &str) -> &'static str {
+    match catalogue::provenance_of(id) {
+        catalogue::Provenance::Qul => "QUL",
+        catalogue::Provenance::QuranEnc => "QuranEnc",
+        catalogue::Provenance::Tanzil => "Tanzil",
+    }
+}
+
 /// Bytes on the device for `id`, else the catalogue's size.
 pub fn size_of(id: &str, usage: &Usage) -> u64 {
     usage

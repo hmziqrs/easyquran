@@ -1303,8 +1303,15 @@ fn pages_tools(
             dismiss_keyboard();
         }
     };
-    let input = field::numeric_field(draft, i18n::tr(l, keys::READER_PAGE_ABBREVIATION))
-        .label(i18n::tr(l, keys::READER_PAGE_ABBREVIATION))
+    // "Page 1–604" on phones, where the field takes the row; the toolbar's
+    // narrow field keeps the short "Pg".
+    let placeholder_key = if toolbar {
+        keys::READER_PAGE_ABBREVIATION
+    } else {
+        keys::NATIVE_PAGE_JUMP_PLACEHOLDER
+    };
+    let input = field::numeric_field(draft, i18n::tr(l, placeholder_key))
+        .label(i18n::tr(l, keys::NATIVE_PAGE_JUMP_PLACEHOLDER))
         .on_submit(move |_: &str| go());
     let input = field::invalid_when(input, move || {
         !draft.with(String::is_empty) && parsed().is_none()

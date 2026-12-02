@@ -15,7 +15,7 @@ use nsh_core::{element::AnyElement, prelude::*};
 
 use super::{
     groups,
-    kit::{self, control_row, group, group_header, group_note},
+    kit::{self, control_row, group, group_header},
     pill, section_frame,
 };
 use crate::{
@@ -219,10 +219,9 @@ fn font_menu(reader: ReaderStore) -> AnyElement {
 pub fn section() -> AnyElement {
     let reader = ReaderStore::get();
     let env = data_environment();
-    let disabled_note = ArabicSource::ALL
-        .into_iter()
-        .any(|s| !is_script_enabled(s, env))
-        .then(|| group_note(t(keys::SETTINGS_READING_SCRIPT_DISABLED_NOTE)));
+    // The gated scripts are simply not offered: no note about the gate
+    // (release builds would show a developer's note to every reader, and
+    // development builds gate nothing).
     let phone = !is_desktop();
     let (modes, scripts, fonts, families) = controls_for_platform(reader, env);
     let arabic_size = stepper(
@@ -269,7 +268,7 @@ pub fn section() -> AnyElement {
             group(
                 Some(group_header(t(keys::READER_READING_ARABIC))),
                 vec![script_row, font_row, arabic_size],
-                disabled_note,
+                None,
             ),
             group(
                 Some(group_header(t(keys::READER_READING_TRANSLATION))),

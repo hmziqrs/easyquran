@@ -6,7 +6,10 @@
 //! the quota, persistent storage, the IndexedDB note and "Clear cached
 //! pages" (native caches no pages).
 
-use eq_core::i18n::keys;
+use eq_core::{
+    i18n::keys,
+    quran::{catalogue, types::ArabicSource},
+};
 use nsh_core::{element::AnyElement, prelude::*};
 
 use super::{
@@ -17,7 +20,7 @@ use super::{
 use crate::{
     app::quran_store,
     features::downloads::{
-        model::{format_bytes, is_arabic, size_of},
+        model::{arabic_targets, format_bytes, is_arabic, size_of},
         pack_panel,
         rows::{caption, row_frame, translation_row, usage_block},
     },
@@ -28,6 +31,7 @@ use crate::{
     stores::locale::{locale, t, tr},
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
+        layout::{BadgeTone, badge},
         toast::notify,
     },
 };
@@ -36,21 +40,29 @@ fn fmt(key: eq_core::i18n::Key, args: &[(&str, eq_core::i18n::Arg<'_>)]) -> Stri
     eq_core::i18n::tr_args(locale(), key, args)
 }
 
+/// The Arabic scripts on the device that this build can read (a gated
+/// script's copy is not listed), each with its size; one that ships with
+/// the app says "Included", as Downloads does.
 fn required_rows() -> Vec<AnyElement> {
     let quran = quran_store();
     let usage = quran.usage();
+    let targets = arabic_targets();
     quran
         .installed()
         .iter()
-        .filter(|id| is_arabic(id))
+        .filter(|id| ArabicSource::from_id(id).is_some_and(|s| targets.contains(&s)))
         .map(|id| {
             let bytes = size_of(id, &usage);
             let name = crate::features::downloads::model::artifact_name(id);
-            control_row(
-                SharedString::from(name),
-                None,
-                caption(SharedString::from(format_bytes(bytes))).tabular_nums(),
-            )
+            let included = catalogue::is_bundled(id)
+                .then(|| badge(t(keys::NATIVE_DOWNLOADS_INCLUDED), BadgeTone::Neutral));
+            let value = view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .children(included)
+                .child(caption(SharedString::from(format_bytes(bytes))).tabular_nums());
+            control_row(SharedString::from(name), None, value)
         })
         .collect()
 }

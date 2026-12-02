@@ -24,7 +24,7 @@ mod storage;
 use eq_core::i18n::{Key, keys};
 use nsh_core::{element::AnyElement, prelude::*};
 
-pub use app::{installed_version, latest_version, update_toast};
+pub use app::{installed_version, latest_known, latest_version, update_toast};
 pub(crate) use data::export as export_data;
 pub use privacy::goal_reminders;
 
@@ -154,7 +154,7 @@ pub fn home() -> impl IntoElement {
     };
     scroll()
         .flex_1()
-        .bg(tokens::background_subtle)
+        .bg(kit::grouped_ground)
         .content_inset(page_insets(0.0))
         .child(
             page_body().child(crate::features::downloads::rows::list_card(
@@ -183,7 +183,7 @@ pub fn page(section: SettingsSection) -> impl IntoElement {
     // the keyboard away (rows take their own presses first).
     scroll()
         .flex_1()
-        .bg(tokens::background_subtle)
+        .bg(kit::grouped_ground)
         .content_inset(page_insets(0.0))
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
         .on_press(|| dismiss_keyboard())
