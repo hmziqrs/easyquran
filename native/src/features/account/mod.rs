@@ -312,7 +312,7 @@ pub fn page() -> impl IntoElement {
         .when(!is_desktop(), |s| s.bg(grouped_ground))
         .content_inset(page_insets(0.0))
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
-        .on_press(|| dismiss_keyboard())
+        .on_press(dismiss_keyboard)
         .child(
             view()
                 .w_full()

@@ -286,7 +286,7 @@ fn secondary_actions(
     // row's subtree is remade with its verse, so the handle never outlives
     // the verse it belongs to.
     let beat = motion::handle();
-    let bound = beat.clone();
+    let bound = beat;
     let copied: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
         motion::acknowledge(&beat);
         notify(tr(keys::READER_COPIED));

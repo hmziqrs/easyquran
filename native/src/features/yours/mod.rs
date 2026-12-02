@@ -374,7 +374,7 @@ pub fn page() -> impl IntoElement {
         .flex_col()
         .gap_6()
         .text_color(move || theme().foreground)
-        .on_press(|| dismiss_keyboard())
+        .on_press(dismiss_keyboard)
         // The Notes tab's 12pt gap before its first note.
         .style_when(move || rows() > 0, |s| s.pb_3())
         .child(sync_notices())
@@ -426,7 +426,7 @@ pub fn page() -> impl IntoElement {
         // The Notes tab's search and note editor: a drag or a tap outside
         // a control puts the keyboard away.
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
-        .on_press(|| dismiss_keyboard())
+        .on_press(dismiss_keyboard)
         .flex_1()
 }
 

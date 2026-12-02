@@ -739,7 +739,7 @@ pub fn page() -> impl IntoElement {
         // The page's 24pt section gap before the first row.
         .style_when(has_lines, |s| s.pb_6())
         .text_color(move || theme().foreground)
-        .on_press(|| dismiss_keyboard())
+        .on_press(dismiss_keyboard)
         .child(sync_notices())
         .child((!in_toolbar).then_some(header))
         .child(feedback_bar())
@@ -782,6 +782,6 @@ pub fn page() -> impl IntoElement {
     // Folder names are typed on this page: a drag or a tap outside a
     // control puts the keyboard away.
     .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
-    .on_press(|| dismiss_keyboard())
+    .on_press(dismiss_keyboard)
     .flex_1()
 }

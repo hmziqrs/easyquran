@@ -376,7 +376,7 @@ pub fn lane_settings(stack: StackStore, prefs: ReaderStore) -> AnyElement {
                 can_grow: move || stack.lane_step(&c) < LANE_STEP_MAX,
             }
             .view(
-                move |grow| stack.step_lane(&d, if grow { 1 } else { -1 }),
+                move |grow| stack.step_lane(d, if grow { 1 } else { -1 }),
                 |t| t,
             );
             setting_row(name, size).into_element()

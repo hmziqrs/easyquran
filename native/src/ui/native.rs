@@ -160,8 +160,7 @@ pub fn switch_control(
     if !is_native() {
         // Phones: the row draws the label, so the switch stands alone.
         if !is_desktop() {
-            return crate::ui::controls::material_switch(name, on, move |next| set(next))
-                .into_element();
+            return crate::ui::controls::material_switch(name, on, set).into_element();
         }
         let value = signal(untracked(on));
         effect(move || value.set(on()));

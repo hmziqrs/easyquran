@@ -1787,10 +1787,10 @@ pub(crate) fn card_page(id: String) -> impl IntoElement {
         .flex_1()
         .content_inset(page_insets(0.0))
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
-        .on_press(|| dismiss_keyboard())
+        .on_press(dismiss_keyboard)
         .child(
             page_body()
-                .on_press(|| dismiss_keyboard())
+                .on_press(dismiss_keyboard)
                 .child(undo_banner())
                 .child(dynamic(move || {
                     if !data.with(|d| d.loaded) {

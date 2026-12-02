@@ -961,7 +961,7 @@ fn selected_row(stack: StackStore, id: &'static str, first: bool, last: bool) ->
             name,
             IconButtonVariant::Ghost,
             IconButtonSize::Small,
-            move || run(),
+            run,
         )
     };
     let desktop = is_desktop();
@@ -1314,7 +1314,7 @@ impl Body {
         .estimated_item_size(px(if is_desktop() { 40.0 } else { 56.0 }))
         .content_padding_bottom(px(if is_desktop() { 12.0 } else { 24.0 }))
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
-        .on_press(|| dismiss_keyboard())
+        .on_press(dismiss_keyboard)
         .flex_1()
         .into_element()
     }
@@ -1449,7 +1449,7 @@ fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
                 .pt_3()
                 .pb_2()
                 .gap_3()
-                .on_press(|| dismiss_keyboard())
+                .on_press(dismiss_keyboard)
                 .child(
                     view()
                         .flex_row()

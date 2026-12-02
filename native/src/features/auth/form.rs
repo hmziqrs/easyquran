@@ -310,12 +310,12 @@ pub fn auth_screen(content: impl IntoElement) -> impl IntoElement {
         .flex_1()
         .content_inset(page_insets(0.0))
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
-        .on_press(|| dismiss_keyboard())
+        .on_press(dismiss_keyboard)
         .child(
             view()
                 .w_full()
                 .items_center()
-                .on_press(|| dismiss_keyboard())
+                .on_press(dismiss_keyboard)
                 .child(
                     page_body()
                         .max_w(px(400.0))

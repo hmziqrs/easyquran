@@ -178,7 +178,7 @@ pub fn page(section: SettingsSection) -> impl IntoElement {
     // Phones: the section's page, pushed from the settings' list (titled
     // by the section in the navigation bar); a grouped list on the grouped
     // ground.
-    crate::shell::page::set_page_title(move || t(section_key(section))().into());
+    crate::shell::page::set_page_title(move || t(section_key(section))());
     // Goal reminders take typed times: a drag or a tap on the ground puts
     // the keyboard away (rows take their own presses first).
     scroll()
@@ -186,7 +186,7 @@ pub fn page(section: SettingsSection) -> impl IntoElement {
         .bg(kit::grouped_ground)
         .content_inset(page_insets(0.0))
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
-        .on_press(|| dismiss_keyboard())
+        .on_press(dismiss_keyboard)
         .child(page_body().child(section_body(section)))
         .into_element()
 }

@@ -60,7 +60,7 @@ pub fn page(token: Option<String>) -> impl IntoElement {
         view()
             .flex_col()
             .gap_4()
-            .on_press(|| dismiss_keyboard())
+            .on_press(dismiss_keyboard)
             .child(page_heading(t(keys::APPEAL_PAGE_TITLE)))
             .child(content),
     )

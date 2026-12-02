@@ -189,7 +189,7 @@ fn font_label(font: ArabicFont) -> eq_core::i18n::Key {
 /// pulse as it changes, so the step reads even before the text reflows.
 fn size_stepper(prefs: ReaderStore) -> AnyElement {
     let beat = motion::handle();
-    let pulse = beat.clone();
+    let pulse = beat;
     Stepper {
         value: move || SharedString::from(format!("{:.0}", prefs.font_size())),
         smaller: Box::new(t(keys::READER_SMALLER_ARABIC_TEXT)),

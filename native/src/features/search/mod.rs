@@ -615,7 +615,7 @@ pub fn page() -> impl IntoElement {
         .w_full()
         .flex_col()
         .text_color(move || theme().foreground)
-        .on_press(|| dismiss_keyboard())
+        .on_press(dismiss_keyboard)
         .gap_4()
         .child(page_heading(t(keys::SEARCH_TITLE)))
         .child(controls(engine, picker_open))
@@ -641,6 +641,6 @@ pub fn page() -> impl IntoElement {
     .content_padding_bottom(page_list_end)
     .content_inset(page_insets(0.0))
     .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
-    .on_press(|| dismiss_keyboard())
+    .on_press(dismiss_keyboard)
     .flex_1()
 }
