@@ -244,7 +244,7 @@ fn the_sidebar_collapses_and_comes_back() {
     app.press("label:Show sidebar").unwrap();
     app.wait_for("id:nav-settings").unwrap();
     // The platform shortcut does the same.
-    app.press_key("ctrl+mod+s").unwrap();
+    app.press_key("mod+alt+s").unwrap();
     app.wait_for_gone("id:nav-settings", Duration::from_secs(1))
         .unwrap();
 }
