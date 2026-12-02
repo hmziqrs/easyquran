@@ -2,6 +2,9 @@ import { browser } from "$app/env";
 
 import { authClient } from "#lib/auth/auth-client.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
+import { hizbRange } from "#lib/data/mushaf-divisions.js";
+import { RangeKind } from "#lib/data/quran-data.js";
+import { peekQuranData } from "#lib/data/quran-data-client.js";
 import { deviceIdFor } from "#lib/device/identity.js";
 import {
   asObject,
@@ -279,6 +282,22 @@ function rangeStart(scope: string): { surah: number; ayah: number } | null {
   return match?.[1] !== undefined ? parseVerseKey(match[1]) : null;
 }
 
+function scopeStart(scope: string): { surah: number; ayah: number } | null {
+  const range = rangeStart(scope);
+  if (range !== null) return range;
+  const [kind, ref] = scope.split(":");
+  const n = Number(ref);
+  if (!Number.isSafeInteger(n) || n < 1) return null;
+  if (kind === "surah") return n <= 114 ? { surah: n, ayah: 1 } : null;
+  const data = peekQuranData();
+  if (data === undefined) return null;
+  let first: string | undefined;
+  if (kind === "page") first = data.rangeByIndex(RangeKind.Page, n)?.first;
+  else if (kind === "juz") first = data.rangeByIndex(RangeKind.Juz, n)?.first;
+  else if (kind === "hizb") first = hizbRange(data, n)?.first;
+  return first === undefined ? null : parseVerseKey(first);
+}
+
 /** The sessionStorage tab record, or undefined when absent / unreadable. */
 function parseTabRecord(raw: string | null) {
   if (raw === null || raw.length === 0) return undefined;
@@ -527,7 +546,7 @@ export class SessionsStore {
     if (thread === null) return null;
     this.#offer = null;
     if (thread !== this.#draft) this.#end(thread, "restarted");
-    const start = rangeStart(thread.scope);
+    const start = scopeStart(thread.scope);
     const draft = this.#newThread({
       origin: thread.origin,
       originRef: thread.originRef,
