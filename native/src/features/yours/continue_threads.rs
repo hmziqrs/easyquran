@@ -98,10 +98,10 @@ pub(crate) fn where_label(thread: &ReadingThread, here: Option<&HereDevice>) -> 
     }
 }
 
-/// Opens the reader where the thread stands, in its translation (else
-/// Arabic).
+/// Opens the reader where the thread stands, in its translation (else the
+/// "Read in" choice, else Arabic).
 pub(crate) fn resume(thread: &ReadingThread) {
-    crate::features::bookmarks::open_verse(thread.surah, thread.ayah, thread.source_id.as_deref());
+    crate::features::bookmarks::open_verse_chosen(thread.surah, thread.ayah, thread.source_id.as_deref());
 }
 
 fn dismiss(id: String) {

@@ -90,6 +90,17 @@ pub(crate) fn open_verse(surah: i64, ayah: i64, source_id: Option<&str>) {
     }
 }
 
+/// Opens the reader at a verse in its saved translation, else in the
+/// translation chosen under "Read in", else Arabic.
+pub(crate) fn open_verse_chosen(surah: i64, ayah: i64, source_id: Option<&str>) {
+    let ctx = saved_ctx(source_id).or_else(|| {
+        crate::stores::home::choice_context(crate::stores::home::reading_choice().as_ref())
+    });
+    if let Some(route) = verse_route(surah, ayah, ctx) {
+        nav::push(route);
+    }
+}
+
 /// "Saved 3 days ago" from an ISO stamp; `None` for an empty or bad stamp.
 pub(crate) fn saved_label(iso: &str) -> Option<String> {
     let at = ms_from_iso(iso)?;
