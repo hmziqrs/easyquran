@@ -98,6 +98,15 @@ pub struct Engine {
     pub nav: Signal<Vec<NavMatch>>,
     typed: Signal<u64>,
     run_seq: Signal<u64>,
+    /// The recent this typing recorded last: a later debounce that extends
+    /// or trims it replaces it, so recents keep the settled query only.
+    typing: Signal<Option<String>>,
+}
+
+/// `next` refines `prev` (one extends the other): the same typing, not a
+/// new search.
+fn refines(prev: &str, next: &str) -> bool {
+    next.starts_with(prev) || prev.starts_with(next)
 }
 
 fn chars(s: &str) -> usize {
@@ -120,6 +129,7 @@ impl Engine {
             nav: signal(Vec::new()),
             typed: signal(0),
             run_seq: signal(0),
+            typing: signal(None),
         }
     }
 
@@ -137,6 +147,13 @@ impl Engine {
         });
     }
 
+    /// Runs a whole query (a recent, a voice result): a search of its own,
+    /// never folded into the typing before it.
+    pub fn run_whole(self, query: String) {
+        self.typing.set(None);
+        self.run(query);
+    }
+
     fn current(self, seq: u64) -> bool {
         self.run_seq.get_untracked() == seq
     }
@@ -147,7 +164,12 @@ impl Engine {
         let seq = self.run_seq.get_untracked();
         self.committed.set(query.clone());
         if chars(&query) >= MIN_QUERY_LEN {
-            SearchStore::get().record(&query);
+            let prev = self.typing.get_untracked().filter(|p| refines(p, &query));
+            SearchStore::get().record_replacing(&query, prev.as_deref());
+            self.typing.set(Some(query.clone()));
+        } else {
+            // A cleared box ends the typing; the next query stands alone.
+            self.typing.set(None);
         }
         self.surahs.set(Vec::new());
         self.nav.set(Vec::new());

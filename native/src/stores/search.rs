@@ -116,6 +116,15 @@ impl SearchStore {
         }
     }
 
+    /// Records a debounced search that refines `replacing` (the query this
+    /// typing recorded last), which it supersedes.
+    pub fn record_replacing(self, q: &str, replacing: Option<&str>) {
+        let mut recents = self.held.with_untracked(|h| h.recents.clone());
+        if recents.record_replacing(q, SystemClock.unix_ms(), replacing) {
+            self.save_recents(recents);
+        }
+    }
+
     /// Clears the history.
     pub fn clear_recents(self) {
         let mut recents = self.held.with_untracked(|h| h.recents.clone());

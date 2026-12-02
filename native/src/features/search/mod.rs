@@ -173,7 +173,7 @@ fn controls(engine: Engine, picker_open: Signal<bool>) -> impl IntoElement {
             ]
         });
     }
-    let voice = voice::voice(move |q| engine.run(q));
+    let voice = voice::voice(move |q| engine.run_whole(q));
     let field = if ios {
         view()
             .flex_1()
@@ -308,7 +308,7 @@ fn recents(engine: Engine) -> impl IntoElement {
                     SharedString::from(q.clone()),
                     tr(keys::SEARCH_RECENTS_HEADING),
                     || false,
-                    move || engine.run(q.clone()),
+                    move || engine.run_whole(q.clone()),
                 )
                 // The query itself, not the section's name, on every chip.
                 .accessibility_label(spoken)
@@ -577,7 +577,7 @@ pub fn page() -> impl IntoElement {
         ));
     });
     if let Some(q) = SearchStore::take_seed() {
-        engine.run(q);
+        engine.run_whole(q);
     }
     // A selection change re-runs the committed query.
     let last_selection = signal(None::<Vec<String>>);

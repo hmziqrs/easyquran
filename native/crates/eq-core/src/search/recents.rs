@@ -109,6 +109,19 @@ impl Recents {
         true
     }
 
+    /// [`record`](Self::record), dropping `replacing` first: the entry an
+    /// earlier debounce of the same typing recorded, so one typed query
+    /// never leaves its prefixes ("Bak", "Baka", "Bakr") behind.
+    pub fn record_replacing(&mut self, q: &str, at: i64, replacing: Option<&str>) -> bool {
+        if self.paused {
+            return false;
+        }
+        if let Some(prev) = replacing.map(str::trim).filter(|p| *p != q.trim()) {
+            self.entries.retain(|e| e.q != prev);
+        }
+        self.record(q, at)
+    }
+
     /// `clear`. Returns whether anything changed.
     pub fn clear(&mut self) -> bool {
         if self.entries.is_empty() {
