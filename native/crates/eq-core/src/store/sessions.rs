@@ -803,6 +803,29 @@ fn range_start(scope: &str) -> Option<(i64, i64)> {
     parse_verse_key(start)
 }
 
+/// Where a scope begins: a range's first verse, else the first verse of
+/// the surah, page, juz or hizb it names. "Start over" goes back here,
+/// never to the cursor's surah (a surah thread read on past its end has
+/// its cursor in the next surah).
+fn scope_start(scope: &str) -> Option<(i64, i64)> {
+    use crate::routes::ReaderScope;
+    if let Some(start) = range_start(scope) {
+        return Some(start);
+    }
+    let (kind, n) = scope.split_once(':')?;
+    let scope = match kind {
+        "surah" => ReaderScope::Surah(n.parse().ok()?),
+        "page" => ReaderScope::Page(n.parse().ok()?),
+        "juz" => ReaderScope::Juz(n.parse().ok()?),
+        "hizb" => ReaderScope::Hizb(n.parse().ok()?),
+        _ => return None,
+    };
+    let meta = crate::quran::meta::meta();
+    let (from, _) = crate::quran::read::scope_range(meta, &scope)?;
+    let (surah, ayah) = meta.verse_at_global(from)?;
+    Some((i64::from(surah), i64::from(ayah)))
+}
+
 fn open_in_scope(
     store: &AppStore,
     scope: &str,
@@ -1070,7 +1093,7 @@ pub fn start_over(store: &mut AppStore) -> Result<Option<ReadingThread>, StoreEr
     if !is_draft {
         end(store, thread.clone(), "restarted")?;
     }
-    let start = range_start(&thread.scope);
+    let start = scope_start(&thread.scope);
     let draft = new_thread(
         store,
         NewThread {
@@ -1721,6 +1744,28 @@ mod tests {
         )
         .unwrap();
         assert_ne!(new.thread.id, resumed.thread.id);
+    }
+
+    #[test]
+    fn start_over_returns_to_the_scope_start_not_the_cursor_surah() {
+        let (mut store, clock) = memory_store(9);
+        enter(&mut store, &target("surah:1", 1, 1, false), None, false).unwrap();
+        note_read(&mut store, 1, 7).unwrap();
+        // "Next surah" keeps the thread: its cursor moves into surah 2.
+        enter(&mut store, &target("surah:2", 2, 1, false), None, true).unwrap();
+        cursor(&mut store, 2, 5, None).unwrap();
+        clock.advance(1000);
+        // Later: Fatihah tapped again resumes that thread (cursor in 2),
+        // the reader reopens at 2 (from the reader), then "Start over".
+        let back = enter(&mut store, &target("surah:1", 1, 1, false), None, false).unwrap();
+        assert!(back.resumed, "{back:?}");
+        enter(&mut store, &target("surah:2", 2, 5, true), None, true).unwrap();
+        let fresh = start_over(&mut store).unwrap().unwrap();
+        assert_eq!(fresh.scope, "surah:1");
+        assert_eq!((fresh.surah, fresh.ayah), (1, 1));
+        assert_eq!(scope_start("juz:2"), Some((2, 142)));
+        assert_eq!(scope_start("range:2:5-2:9"), Some((2, 5)));
+        assert_eq!(scope_start("nonsense"), None);
     }
 
     #[test]

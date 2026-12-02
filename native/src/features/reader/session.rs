@@ -41,6 +41,27 @@ pub fn mark_from_reader() {
     global::<FromReader>().set(FromReader(true));
 }
 
+/// Set when a whole-surah entry resumed a thread that had moved on to
+/// another surah and the reader is about to reopen there: the next
+/// reader shows the "Resumed · Start over" pill, so landing in another
+/// surah than the one tapped is explained and one tap undoes it.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct ResumedElsewhere(pub bool);
+
+/// Reads and clears the flag.
+pub fn take_resumed_elsewhere() -> bool {
+    let flag = global::<ResumedElsewhere>();
+    let was = flag.get_untracked().0;
+    if was {
+        flag.set(ResumedElsewhere(false));
+    }
+    was
+}
+
+pub fn mark_resumed_elsewhere() {
+    global::<ResumedElsewhere>().set(ResumedElsewhere(true));
+}
+
 /// `sessions.enter` for the route, then the offer the store holds.
 pub fn enter(
     sync: SyncStore,

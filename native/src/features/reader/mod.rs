@@ -103,6 +103,7 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
     let sync = crate::app::sync_store();
     let prefs = ReaderStore::get();
     let came_from_reader = session::take_from_reader();
+    let resumed_elsewhere = session::take_resumed_elsewhere();
 
     let scope = link.target.scope;
     // `?mode=` wins over the stored mode (the layout's param sync).
@@ -299,6 +300,7 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
                             if model::in_scope(&scope, s, a) {
                                 scroll_to(s, a);
                             } else {
+                                session::mark_resumed_elsewhere();
                                 replace_reader(model::link_to(
                                     &link,
                                     ReaderScope::Surah(s),
@@ -307,7 +309,7 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
                             }
                         }
                     }
-                    offer.set(offered.is_some());
+                    offer.set(offered.is_some() || resumed_elsewhere);
                 }
                 entered.set(true);
             });
@@ -514,12 +516,24 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         .child(when(offer, move || {
             status::resume_pill(
                 move || {
-                    offer.set(false);
+                    // The pill hides once the store answers: hiding it
+                    // first unmounts this button's owner, and the answer
+                    // would be dropped with it.
                     session::start_over(sync, move |place| {
+                        offer.set(false);
                         let first = model::first_verse(&scope);
-                        if let Some((s, a)) = place.or(first) {
+                        let Some((s, a)) = place.or(first) else {
+                            return;
+                        };
+                        // A thread resumed in another surah starts over
+                        // where it began: reopen there.
+                        if model::in_scope(&scope, s, a) {
                             scroll_to(s, a);
+                            return;
                         }
+                        replace_reader(
+                            held_link.with(|l| model::link_to(l, ReaderScope::Surah(s), Some(a))),
+                        );
                     });
                 },
                 move || {
