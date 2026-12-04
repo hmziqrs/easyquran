@@ -6,7 +6,7 @@ Native (NSH) counterpart of `web/`. Target: 1:1 feature parity. Web stays as is.
 
 Legend: `[ ]` open, `[x]` implemented with evidence: a UI-driving test (`tests/<file>.rs::<fn>`), an existing screenshot path (none exist in the repo yet), or a verified `file:line`. `[~]` implemented, not exercised by a UI test (why noted; `no evidence` when none), `[n/a]` no native meaning (reason given), `[blocked]` reason given.
 
-Totals on `nsh-0.8/app` (2026-12-04): 84 rows, `[x]` 72, `[~]` 9, `[ ]` 2, `[n/a]` 1, `[blocked]` 0.
+Totals on `nsh-0.8/app` (2026-12-04): 84 rows, `[x]` 73, `[~]` 8, `[ ]` 2, `[n/a]` 1, `[blocked]` 0.
 "Web" paths are relative to `web/src/`. "API" paths are backend routes (`rust/backend/api`). Every signed-in call uses the native session transport (`x-eq-session`, `contracts/devices.md` D6), never cookies.
 
 Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). The NSH web target is not shipped: the SvelteKit app is the web client.
@@ -136,7 +136,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| K1 | Offline pack ("download everything to read offline") | `lib/offline/pack.ts`, `offline-store.svelte.ts`, `lib/components/status/offline-pack-copy.ts` | artifacts by id (native stores the SQLite artifacts, not route responses) | — | [~] not run (large download) |
+| K1 | Offline pack ("download everything to read offline") | `lib/offline/pack.ts`, `offline-store.svelte.ts`, `lib/components/status/offline-pack-copy.ts` | artifacts by id (native stores the SQLite artifacts, not route responses) | — | [x] the native pack is the bundled SQLite set: all six `BUNDLED_IDS` artifacts (every enabled script, plus the English translation) install from the app assets on first launch, so there is no large download and no toggle; the web's route-response pack has no native counterpart. `tests/parity.rs::offline_pack_reports_included_when_every_script_is_bundled` (Downloads shows `Offline pack` + "Every script comes with the app and reads offline.", no `Download for offline`) |
 | K2 | Downloads screen and bottom progress popup (dismissible) | `routes/(application)/downloads`, `lib/components/status/{DownloadBar,download-progress,download-dismissal}*` | B5 | — | [x] `tests/parity.rs::quran_fallback_and_interrupted_download` (`Hide download progress`, `Retry`) |
 | K3 | Online/offline state and banner | `lib/offline/online.svelte.ts`, `status/Pulse.svelte` | — | — | [x] `tests/parity.rs::account_sign_out_quarantines_and_deletion_purges_local_data` (offline banner) |
 | K4 | Update available toast | `status/UpdateToast.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [~] `tests/parity.rs::app_update_check_shows_new_manifest_version`; the test injects a fake updater config asset (`UpdateConfigAsset`), while the shipped `nsh.json` `updater.publicKey` is still the `REPLACE_WITH_NSH_KEYGEN_PUBLIC_KEY_BASE64` placeholder, so the live update feed cannot validate |

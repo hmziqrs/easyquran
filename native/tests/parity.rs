@@ -712,6 +712,21 @@ fn start_headless(config: EngineConfig) -> Result<Headless, String> {
 }
 
 #[test]
+fn offline_pack_reports_included_when_every_script_is_bundled() -> Result<(), String> {
+    let _suite = suite();
+    let _dir = TestDir::new("offline-pack");
+    let mut app = start_headless(desktop_config("offline-pack", false))?;
+    send_drive(&mut app, |d| d.route = Some(Route::Downloads));
+    app.wait_for("text:Offline pack")?;
+    app.wait_for("text:Every script comes with the app and reads offline.")?;
+    // Nothing is left to download: the bundled set is already on the device,
+    // so the web pack's "download everything" toggle must not be offered.
+    app.wait_for_gone("text:Download for offline", Duration::from_secs(5))?;
+    app.wait_for("text:Included")?;
+    Ok(())
+}
+
+#[test]
 fn quran_fallback_and_interrupted_download() -> Result<(), String> {
     let _suite = suite();
     let dir = TestDir::new("artifacts");

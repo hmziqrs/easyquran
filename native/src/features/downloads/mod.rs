@@ -288,18 +288,12 @@ pub fn page() -> impl IntoElement {
                 None,
                 translations_card(),
             ))
-            // Nothing to fetch when every script ships with the app.
-            .child(when(
-                move || !pack_included(quran),
-                || {
-                    section(
-                        keys::DOWNLOADS_PACK_HEADING,
-                        Some(keys::SETTINGS_STORAGE_OFFLINE_PACK_NOTE),
-                        list_card(vec![row_frame().child(pack_panel(true)).into_element()])
-                            .into_element(),
-                    )
-                    .into_element()
-                },
+            // The web always shows this section; when every script ships with
+            // the app the panel says so instead of offering a download.
+            .child(section(
+                keys::DOWNLOADS_PACK_HEADING,
+                Some(keys::SETTINGS_STORAGE_OFFLINE_PACK_NOTE),
+                list_card(vec![row_frame().child(pack_panel(true)).into_element()]).into_element(),
             ))
             .child(section(
                 keys::DOWNLOADS_APP_HEADING,
