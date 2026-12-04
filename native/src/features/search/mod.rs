@@ -572,8 +572,10 @@ pub fn page() -> impl IntoElement {
             suggest_ctx.set(Some(TranslationRef::from_id(id)));
         }
         // With nothing picked or last read, the English translation the
-        // app ships, so an English query searches a text at once.
-        let shipped: Vec<String> = untracked(|| quran_store().is_installed(PREFERRED_ENGLISH))
+        // app ships, so an English query searches a text at once. The baked
+        // bundle list is the authority, not the store's inventory: that scan
+        // is async and may still be empty when this callback runs.
+        let shipped: Vec<String> = catalogue::is_bundled(PREFERRED_ENGLISH)
             .then(|| PREFERRED_ENGLISH.to_owned())
             .into_iter()
             .collect();

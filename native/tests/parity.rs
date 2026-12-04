@@ -1094,6 +1094,29 @@ fn passkey_sign_in_register_list_and_remove() -> Result<(), String> {
 }
 
 #[test]
+fn search_finds_arabic_and_translation_text() -> Result<(), String> {
+    let _suite = suite();
+    let _dir = TestDir::new("search-text");
+    let mut app = start_headless(desktop_config("search-text", false))?;
+    send_drive(&mut app, |d| d.route = Some(Route::Search));
+    let query = "label:Search query";
+
+    // Arabic text: the query normalises onto Al-Fatihah 1:1's bismillah.
+    app.type_text(query, "بسم")?;
+    app.wait_for("text:Arabic")?;
+    app.wait_for("role:button[Al-Fatihah 1:1]")?;
+
+    // Translation text: "mercy" comes from the shipped Saheeh International.
+    // Its section is headed by the translation's name; the first ranked
+    // verse is not 1:1, so only a card shape is asserted.
+    app.clear(query)?;
+    app.type_text(query, "mercy")?;
+    app.wait_for("text:Saheeh International")?;
+    app.wait_for("role:button[/\\d+:\\d+/]")?;
+    Ok(())
+}
+
+#[test]
 fn search_suggestions_recents_and_note_library_follow_reader() -> Result<(), String> {
     let _suite = suite();
     let _dir = TestDir::new("search");

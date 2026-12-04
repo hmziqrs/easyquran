@@ -6,7 +6,7 @@ Native (NSH) counterpart of `web/`. Target: 1:1 feature parity. Web stays as is.
 
 Legend: `[ ]` open, `[x]` implemented with evidence: a UI-driving test (`tests/<file>.rs::<fn>`), an existing screenshot path (none exist in the repo yet), or a verified `file:line`. `[~]` implemented, not exercised by a UI test (why noted; `no evidence` when none), `[n/a]` no native meaning (reason given), `[blocked]` reason given.
 
-Totals on `nsh-0.8/app` (2026-12-04): 84 rows, `[x]` 70, `[~]` 11, `[ ]` 2, `[n/a]` 1, `[blocked]` 0.
+Totals on `nsh-0.8/app` (2026-12-04): 84 rows, `[x]` 71, `[~]` 10, `[ ]` 2, `[n/a]` 1, `[blocked]` 0.
 "Web" paths are relative to `web/src/`. "API" paths are backend routes (`rust/backend/api`). Every signed-in call uses the native session transport (`x-eq-session`, `contracts/devices.md` D6), never cookies.
 
 Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). The NSH web target is not shipped: the SvelteKit app is the web client.
@@ -65,7 +65,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| E1 | Search page: Arabic + translation text, normalisation, translit, ranking, highlights | `routes/(application)/search/**`, `lib/quran/search/*`, `lib/quran/search.ts`, `lib/search/page/*` | local DBs | full | [~] query path only: `tests/parity.rs::search_suggestions_recents_and_note_library_follow_reader` asserts surah-name results (`fatiha`); Arabic and translation text search and highlights have no evidence |
+| E1 | Search page: Arabic + translation text, normalisation, translit, ranking, highlights | `routes/(application)/search/**`, `lib/quran/search/*`, `lib/quran/search.ts`, `lib/search/page/*` | local DBs | full | [x] Arabic and translation text: `tests/parity.rs::search_finds_arabic_and_translation_text` (`بسم` → `Al-Fatihah 1:1`; `mercy` → the `Saheeh International` section with a ranked card). Normalisation, ranking and highlights: `eq-core` `search::tests::arabic_normalisation_parity_corpus`, `search::tests::latin_normalisation`, `search::tests::translation_ranking_and_highlights_point_into_verbatim_text`, `search::tests::highlight_segments_partition_without_rewriting`, `search::tests::highlight_segments_sort_clamp_merge_and_drop_bad_ranges`; translit folding: `search::tests::surah_names_fold_across_spellings_and_scripts`, `search::tests::juz_nicknames_anywhere`. Highlights are visual, so the UI test asserts cards only |
 | E2 | Go-to-verse / nav parsing, surah suggestions, juz nicknames | `lib/search/nav/*`, `search/_components/NavSuggestions.svelte`, `SurahSuggestions.svelte` | baked | full | [x] `tests/parity.rs::search_suggestions_recents_and_note_library_follow_reader` (`amma` to Juz 30, `Al-Fatihah 1:1`) |
 | E3 | Command palette with all sources (surahs, sajdas, ranges, reference, text, translation text, settings routes, site routes, app actions, recents) | `lib/search/palette/**`, `lib/stores/command-palette.svelte.ts`, `lib/components/search/*` | local | full | [x] `tests/shell.rs::back_pops_a_page_then_asks_to_exit` (palette opens Settings via `role:option[Settings]`); `src/shell/palette.rs:76` (`show`) |
 | E4 | Search recents, selection | `stores/search-recents.svelte.ts`, `search-selection.svelte.ts` | local | full | [~] query and suggestions only: `tests/parity.rs::search_suggestions_recents_and_note_library_follow_reader`; recent-chip replay not asserted |
