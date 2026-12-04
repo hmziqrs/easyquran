@@ -1386,3 +1386,36 @@ fn report_screen_validates_and_submits() -> Result<(), String> {
     assert_eq!(submitted["reason"], json!("spam"));
     Ok(())
 }
+
+#[test]
+fn pin_verse_shows_in_the_pins_drawer_and_removes() -> Result<(), String> {
+    let _suite = suite();
+    let _dir = TestDir::new("pins");
+    let mut app = start_headless(desktop_config("pins", false))?;
+
+    // C9: the verse row's pin button is device-local, no sign-in.
+    let fatiha = ReaderLink::new(ReaderTarget::arabic(ReaderScope::Surah(1)));
+    send_drive(&mut app, move |d| d.route = Some(Route::Reader(fatiha)));
+    app.wait_for("text:Al-Fatihah")?;
+    let pin = "label:1:1 >> label:Pin verse";
+    app.wait_for(pin)?;
+    app.press(pin)?;
+
+    // The drawer's trigger appears only above zero, and its count reads 1.
+    app.wait_for("label:Pinned verses")?;
+    app.wait_for("label:Pinned verses (1)")?;
+
+    // The drawer shows the title, the pinned 1:1 row and its remove action.
+    app.press("label:Pinned verses")?;
+    app.wait_for("text:Pinned verses")?;
+    app.wait_for("text:1:1")?;
+    app.wait_for("label:Remove pin")?;
+
+    // Remove it from the drawer: the row goes, then the trigger with it.
+    app.press("label:Remove pin")?;
+    app.wait_for_gone("label:Remove pin", Duration::from_secs(5))?;
+    app.press_key("Escape")?;
+    app.wait_for_gone("text:Pinned verses", Duration::from_secs(5))?;
+    app.wait_for_gone("label:Pinned verses", Duration::from_secs(5))?;
+    Ok(())
+}
