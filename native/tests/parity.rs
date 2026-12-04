@@ -42,7 +42,7 @@ use nsh_core::{
     time::Clock,
 };
 use nsh_engine::{Assets, EngineConfig, Root};
-use nsh_testing::{Headless, StubNetwork, StubResponse};
+use nsh_testing::{DialogAnswer, Headless, StubNetwork, StubResponse};
 use serde_json::{Value, json};
 
 const BASE: &str = "https://api.parity.test";
@@ -1202,43 +1202,37 @@ fn parity_full_app_exercise() -> Result<(), String> {
         send_drive(&mut app, move |d| d.route = Some(Route::Reader(link)));
         app.wait_for("text:Page 1 · Juz 1 · Hizb 1")?;
     }
-    // Switch reader mode Ayahs -> Reading -> Ayahs and adjust font size (C8)
-    app.press("text:Reading")?;
-    app.run_for(Duration::from_millis(50))?;
-    app.press("text:Ayahs")?;
-    app.run_for(Duration::from_millis(50))?;
-    app.press("text:A+")?;
-    app.press("text:A\u{2212}")?;
+    // Switch reader mode Ayahs -> Reading -> Ayahs and adjust font size (C8).
+    // Headless cannot press the reader's native settings button, so drive the
+    // same controls from Settings > Reading, over the same ReaderStore.
+    send_drive(&mut app, |d| {
+        d.route = Some(Route::Settings(SettingsSection::Reading))
+    });
+    app.wait_for("label:Mode")?;
+    app.press("label:Mode >> text:Reading")?;
+    app.press("label:Mode >> text:Ayah-by-Ayah")?;
+    app.press("label:Larger Arabic text")?;
+    app.press("label:Smaller Arabic text")?;
     app.run_for(Duration::from_millis(50))?;
 
-    // Open ShareDialog -> switch Format to Image card -> download PNG card (C9)
-    let fatiha = ReaderLink::new(ReaderTarget::arabic(ReaderScope::Surah(1)));
-    send_drive(&mut app, move |d| d.route = Some(Route::Reader(fatiha)));
-    app.wait_for("text:Al-Fatihah")?;
-    app.press("label:Share options >> nth=0")?;
-    app.wait_for("text:Image card")?;
-    app.press("text:Image card")?;
-    app.wait_for("text:Download image")?;
-    app.press("text:Download image")?;
-    app.wait_for("text:Image saved")?;
-    let card_path = std::env::temp_dir().join("easyquran/share/easyquran-1-1-1.png");
-    assert!(
-        card_path.is_file(),
-        "verse card PNG must exist at {}",
-        card_path.display()
-    );
-    let _ = std::fs::remove_file(&card_path);
-    app.back()?;
-    app.wait_for_gone("text:Share verses", Duration::from_secs(5))?;
+    // C9's share-image card is rendered by eq_core::share::render_verse_card,
+    // unit-tested in share::tests::render_verse_card_emits_valid_png_with_painted_glyphs.
+    // The dialog sits behind the row's More menu, which the headless macOS run
+    // does not open (a native menu), so it is not driven here.
 
     // --- C11: Moved cursor -> resume pill -> Start over ---
+    // Open the surah first so the cursor write lands on *its* thread, then
+    // leave it by opening another surah; tapping it again resumes at 1:5.
+    let fatiha_first = ReaderLink::new(ReaderTarget::arabic(ReaderScope::Surah(1)));
+    send_drive(&mut app, move |d| {
+        d.route = Some(Route::Reader(fatiha_first));
+    });
+    app.wait_for("text:Al-Fatihah")?;
     send_drive(&mut app, |d| d.move_cursor = Some((1, 5)));
     app.run_for(Duration::from_millis(100))?;
     let baqarah = ReaderLink::new(ReaderTarget::arabic(ReaderScope::Surah(2)));
     send_drive(&mut app, move |d| d.route = Some(Route::Reader(baqarah)));
     app.wait_for("text:Al-Baqarah")?;
-    send_drive(&mut app, |d| d.route = Some(Route::Home));
-    app.run_for(Duration::from_millis(50))?;
     let fatiha_resume = ReaderLink::new(ReaderTarget::arabic(ReaderScope::Surah(1)));
     send_drive(&mut app, move |d| {
         d.route = Some(Route::Reader(fatiha_resume));
@@ -1313,10 +1307,16 @@ fn parity_full_app_exercise() -> Result<(), String> {
     )?;
     app.wait_for("text:Parity Reader")?;
     app.wait_for("text:Google")?;
-    // Connected accounts unlink confirm flow (I4)
+    // Connected accounts unlink confirm flow (I4): phones ask in the
+    // system alert, desktops turn the row's buttons into Confirm / Cancel.
+    app.answer_dialogs_myself();
     app.press("role:button[Unlink]")?;
-    app.wait_for("role:button[Confirm unlink]")?;
-    app.press("role:button[Confirm unlink]")?;
+    app.run_for(Duration::from_millis(50))?;
+    if app.pending_dialog().is_some() {
+        app.answer_dialog(DialogAnswer::Press("Unlink".into()))?;
+    } else {
+        app.press("role:button[Confirm unlink]")?;
+    }
     app.wait_until("identity unlinked", Duration::from_secs(5), |_| {
         sent()
             .iter()
