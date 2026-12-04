@@ -274,7 +274,7 @@ fn block(
         .into_element()
 }
 
-fn recents(engine: Engine) -> impl IntoElement {
+fn recents(engine: Engine, page: Owner) -> impl IntoElement {
     let store = SearchStore::get();
     dynamic(move || {
         let queries = store.recents();
@@ -308,7 +308,9 @@ fn recents(engine: Engine) -> impl IntoElement {
                     SharedString::from(q.clone()),
                     tr(keys::SEARCH_RECENTS_HEADING),
                     || false,
-                    move || engine.run_whole(q.clone()),
+                    // The press refills the box and hides this block, so
+                    // the debounced search runs under the page, not the chip.
+                    move || page.run(|| engine.run_whole(q.clone())),
                 )
                 // The query itself, not the section's name, on every chip.
                 .accessibility_label(spoken)
@@ -547,11 +549,11 @@ pub(super) fn pick_offered(id: &str) {
 
 /// Recents and the nav and surah suggestions, one line of the page's
 /// list; each block sits 24pt below what is above it.
-fn suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> AnyElement {
+fn suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>, page: Owner) -> AnyElement {
     view()
         .w_full()
         .flex_col()
-        .child(recents(engine))
+        .child(recents(engine, page))
         .child(nav_suggestions(engine, ctx))
         .child(surah_suggestions(engine, ctx))
         .into_element()
@@ -561,6 +563,9 @@ fn suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> AnyElemen
 pub fn page() -> impl IntoElement {
     dev_hooks();
     let engine = Engine::new();
+    // The page's owner: what a press that hides its own block starts (a
+    // recent's search) must outlive that block.
+    let page_owner = Owner::current();
     let picker_open = signal(false);
     // The suggestions open in the last-read source, else Arabic.
     let suggest_ctx = signal(None::<TranslationRef>);
@@ -637,7 +642,7 @@ pub fn page() -> impl IntoElement {
         move || lines.with(Vec::len),
         move |at| {
             results::line_cell(engine, lines, at, picker_open, move || {
-                suggestions(engine, suggest_ctx)
+                suggestions(engine, suggest_ctx, page_owner)
             })
         },
     )

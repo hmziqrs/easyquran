@@ -1126,7 +1126,12 @@ fn search_suggestions_recents_and_note_library_follow_reader() -> Result<(), Str
     app.type_text(query, "amma")?;
     app.wait_for("role:button[Juz 30]")?;
     app.clear(query)?;
+    // Cleared: the recorded query is a recents chip (the nav chip is
+    // gone); pressing it replays the query.
+    app.wait_for("text:Recent searches")?;
+    app.wait_for_gone("role:button[Juz 30]", Duration::from_secs(5))?;
     app.press("role:button[amma]")?;
+    app.wait_for("text:amma")?;
     app.wait_for("role:button[Juz 30]")?;
     app.clear(query)?;
     app.type_text(query, "fatiha")?;
