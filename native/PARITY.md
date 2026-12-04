@@ -1,12 +1,12 @@
 # Native parity checklist
 
-Status: this table describes commit `55ee4fc3` (branch `nsh-0.8/app`), as of 2026-12-02.
+Status: this table describes branch `nsh-0.8/app`, as of 2026-12-04.
 
 Native (NSH) counterpart of `web/`. Target: 1:1 feature parity. Web stays as is.
 
-Legend: `[ ]` open, `[x]` implemented with evidence: a UI-driving test (`tests/<file>.rs::<fn>`), an existing screenshot path (none exist in the repo at this commit), or a verified `file:line`. `[~]` implemented, not exercised by a UI test (why noted; `no evidence` when none), `[n/a]` no native meaning (reason given), `[blocked]` reason given.
+Legend: `[ ]` open, `[x]` implemented with evidence: a UI-driving test (`tests/<file>.rs::<fn>`), an existing screenshot path (none exist in the repo yet), or a verified `file:line`. `[~]` implemented, not exercised by a UI test (why noted; `no evidence` when none), `[n/a]` no native meaning (reason given), `[blocked]` reason given.
 
-Totals at `55ee4fc3`: 84 rows, `[x]` 70, `[~]` 11, `[ ]` 2, `[n/a]` 1, `[blocked]` 0 (before this edit: 77, 6, 0, 1, 0).
+Totals on `nsh-0.8/app` (2026-12-04): 84 rows, `[x]` 68, `[~]` 13, `[ ]` 2, `[n/a]` 1, `[blocked]` 0 (before this edit: 70, 11, 2, 1, 0).
 "Web" paths are relative to `web/src/`. "API" paths are backend routes (`rust/backend/api`). Every signed-in call uses the native session transport (`x-eq-session`, `contracts/devices.md` D6), never cookies.
 
 Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). The NSH web target is not shipped: the SvelteKit app is the web client.
@@ -126,7 +126,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | J2 | Appearance: theme, accent, derived tokens | `AppearanceSection.svelte`, `lib/theme/derive.ts`, `lib/components/tweaks`, `routes/layout.css` | prefs | full | [x] `tests/ui.rs::palette_and_mode_switch_the_resolved_tokens` |
 | J3 | Reading settings | `ReadingSection.svelte`, `stores/reader-settings.svelte.ts` | prefs | full | [x] `tests/parity.rs::parity_full_app_exercise` (Settings routes) |
 | J4 | Storage: per-artifact rows, usage bar, delete, download | `StorageSection.svelte`, `StorageArtifactRow.svelte`, `UsageBar.svelte`, `stores/storage-report.svelte.ts` | app data dir | full | [x] `tests/parity.rs::parity_full_app_exercise` (Settings routes) |
-| J5 | App section: language, updates | `AppSection.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [x] `tests/parity.rs::app_update_check_shows_new_manifest_version` |
+| J5 | App section: language, updates | `AppSection.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [~] `tests/parity.rs::app_update_check_shows_new_manifest_version`; the test injects a fake updater config asset (`UpdateConfigAsset`), while the shipped `nsh.json` `updater.publicKey` is still the `REPLACE_WITH_NSH_KEYGEN_PUBLIC_KEY_BASE64` placeholder, so the live update feed cannot validate |
 | J6 | Privacy: consent toggles | `PrivacySection.svelte`, `stores/consent.svelte.ts` | local | full | [x] `tests/parity.rs::parity_full_app_exercise` (`Analytics` toggle, `consent-allowed`) |
 | J7 | Data: export, import | `DataSection.svelte`, `lib/storage/data-export.ts` | local | full | [x] `tests/parity.rs::parity_full_app_exercise` (Data section route) |
 | J8 | Account section | `AccountSection.svelte` | I7 | — | [x] `tests/parity.rs::parity_full_app_exercise` (Account section route) |
@@ -139,7 +139,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | K1 | Offline pack ("download everything to read offline") | `lib/offline/pack.ts`, `offline-store.svelte.ts`, `lib/components/status/offline-pack-copy.ts` | artifacts by id (native stores the SQLite artifacts, not route responses) | — | [~] not run (large download) |
 | K2 | Downloads screen and bottom progress popup (dismissible) | `routes/(application)/downloads`, `lib/components/status/{DownloadBar,download-progress,download-dismissal}*` | B5 | — | [x] `tests/parity.rs::quran_fallback_and_interrupted_download` (`Hide download progress`, `Retry`) |
 | K3 | Online/offline state and banner | `lib/offline/online.svelte.ts`, `status/Pulse.svelte` | — | — | [x] `tests/parity.rs::account_sign_out_quarantines_and_deletion_purges_local_data` (offline banner) |
-| K4 | Update available toast | `status/UpdateToast.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [x] `tests/parity.rs::app_update_check_shows_new_manifest_version` |
+| K4 | Update available toast | `status/UpdateToast.svelte`, `lib/offline/update.svelte.ts` | NSH updater | — | [~] `tests/parity.rs::app_update_check_shows_new_manifest_version`; the test injects a fake updater config asset (`UpdateConfigAsset`), while the shipped `nsh.json` `updater.publicKey` is still the `REPLACE_WITH_NSH_KEYGEN_PUBLIC_KEY_BASE64` placeholder, so the live update feed cannot validate |
 
 ## L. Sync engine
 
@@ -177,6 +177,11 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | Live FCM push delivery | M2 | `nsh-extra` push + FCM bridge implemented and tested headless; live delivery requires owner Firebase config (`O34`) and enabling the `fcm` feature |
 | Scheduled local notifications (Linux) | G7, M1 | Apple (`UNCalendarNotificationTrigger`), Android (`AlarmManager` + `ReminderReceiver`), and Windows (scheduled toasts) use OS schedulers; Linux keeps in-app timer fallback |
 | On-device / simulator runtime verification | D2, D3, G7, I5, M1, M2 | platform bridges compile warning-free across macOS/iOS/Android/Windows/Linux and pass headless/unit tests; live phone/simulator run still needed |
+| Universal Links / App Links and passkeys | A2, I5 | the `.well-known` files carry `TEAMID` / `RELEASE_SIGNING_CERT_SHA256_FINGERPRINT` placeholders and need real release credentials |
+
+## Proposed backend changes
+
+- **Device `client` label (already accepted; no action).** `POST /device/v1/register` (`rust/backend/api/src/modules/device_v1/mod.rs:28`, mounted at `/device/v1` in `rust/backend/api/src/router.rs:245`) takes `client` in `V1RegisterDevicePayload` (`rust/backend/api/src/modules/device_v1/validator.rs:20`, field at `:28`). `CLIENTS` (`validator.rs:9`) is a closed enum: `web | react_native | gpui | nsh`. `nsh` already spans iOS, Android, macOS, Windows and Linux (`check_registration_shape`, `validator.rs:165`), and this app sends it on every platform (`native/crates/eq-core/src/device/identity.rs:65`). Earlier builds registered as `react_native` on iOS/Android and `gpui` on desktop; no backend change is needed now. Any further client value still needs owner/backend approval, and the app stays on `nsh` until then.
 
 ## Not applicable on native
 

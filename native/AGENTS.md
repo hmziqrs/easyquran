@@ -1,6 +1,6 @@
 # native/AGENTS.md
 
-EasyQuran native app on Native Shell (NSH 0.7.1), Rust mode. One crate graph for macOS, iOS, Android (Linux/Windows from the same code). Counterpart of `web/` at 1:1 feature parity; the checklist is [PARITY.md](PARITY.md). The monorepo's root `AGENTS.MD` hard rules bind here too.
+EasyQuran native app on Native Shell (NSH 0.8.0), Rust mode. One crate graph for macOS, iOS, Android (Linux/Windows from the same code). Counterpart of `web/` at 1:1 feature parity; the checklist is [PARITY.md](PARITY.md). The monorepo's root `AGENTS.MD` hard rules bind here too.
 
 ## Before any work
 
@@ -119,4 +119,4 @@ Domain logic goes in `crates/eq-core` (plain types, injected transport and stora
 - `Signal::update` needs `T: Clone` and always notifies.
 - `blocking`/`background` closures cannot capture signals: return a value, write it in `spawn`.
 - SQLite and file I/O are blocking: run through `blocking(..)`, never on the engine thread.
-- Device registration: the backend accepts `client` in `web | react_native | gpui` only. Until the owner approves a backend change, this app registers as `react_native` on iOS/Android and `gpui` on desktop (see PARITY.md "Proposed backend changes").
+- Device registration: the backend's `client` is a closed enum (`web | react_native | gpui | nsh`), and this app sends `nsh` on every platform (`eq_core::device::client_label`; see PARITY.md "Proposed backend changes").

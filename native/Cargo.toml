@@ -50,9 +50,9 @@ nsh-base = "0.8.0"
 # Update check (PARITY K4): `Config::check` over the manifest the app fetches.
 nsh-updater = "0.8.0"
 nsh-oauth2 = "0.2.0"
-# SuperNSH crates come from their repositories, pinned by commit, until their
-# NSH 0.7 releases are on crates.io. Not `nsh add`: 0.7.1 wants the crate at the
-# repository's root, and these are workspaces.
+# SuperNSH crates come from their repositories, pinned by commit, against NSH
+# 0.8. Not `nsh add`: these repositories are workspaces, not a crate at the
+# repository root.
 nsh-query = { git = "https://github.com/SuperNSH/query", rev = "36be027a4aa6588ce6e6bb5b900d7b22145b6505" }
 nsh-form = { git = "https://github.com/SuperNSH/form", rev = "9299c36b3a9985164850f86a34a729a3c4ef164c" }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
