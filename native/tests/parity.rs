@@ -1349,3 +1349,40 @@ fn parity_full_app_exercise() -> Result<(), String> {
 
     Ok(())
 }
+
+#[test]
+fn report_screen_validates_and_submits() -> Result<(), String> {
+    let _suite = suite();
+    let _dir = TestDir::new("report");
+    let mut app = start_headless(desktop_config("report", false))?;
+    app.wait_for("text:auth-phase:signed-out")?;
+    send_drive(&mut app, |d| d.sign_in_totp = true);
+    app.wait_for("text:auth-phase:signed-in")?;
+
+    send_drive(&mut app, |d| d.route = Some(Route::Report));
+    app.wait_for("text:Tell us what is wrong. You do not need an account.")?;
+
+    let submit = "role:button[Send report]";
+    app.press(submit)?;
+    app.wait_for("text:Enter a valid item ID.")?;
+    assert!(
+        !sent().iter().any(|r| path(r) == "/report/v1/submit"),
+        "an invalid target must not reach the server"
+    );
+
+    app.type_text("label:Item ID", "123")?;
+    app.press(submit)?;
+    app.wait_for("text:Thanks. Your report was received.")?;
+
+    let requests = sent();
+    let reports = requests
+        .iter()
+        .filter(|r| path(r) == "/report/v1/submit")
+        .collect::<Vec<_>>();
+    assert_eq!(reports.len(), 1, "one submit, one request");
+    let submitted = body(reports[0]);
+    assert_eq!(submitted["target_id"], json!("123"));
+    assert_eq!(submitted["target_kind"], json!("post"));
+    assert_eq!(submitted["reason"], json!("spam"));
+    Ok(())
+}

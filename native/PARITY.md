@@ -6,7 +6,7 @@ Native (NSH) counterpart of `web/`. Target: 1:1 feature parity. Web stays as is.
 
 Legend: `[ ]` open, `[x]` implemented with evidence: a UI-driving test (`tests/<file>.rs::<fn>`), an existing screenshot path (none exist in the repo yet), or a verified `file:line`. `[~]` implemented, not exercised by a UI test (why noted; `no evidence` when none), `[n/a]` no native meaning (reason given), `[blocked]` reason given.
 
-Totals on `nsh-0.8/app` (2026-12-04): 84 rows, `[x]` 68, `[~]` 13, `[ ]` 2, `[n/a]` 1, `[blocked]` 0 (before this edit: 70, 11, 2, 1, 0).
+Totals on `nsh-0.8/app` (2026-12-04): 84 rows, `[x]` 69, `[~]` 12, `[ ]` 2, `[n/a]` 1, `[blocked]` 0.
 "Web" paths are relative to `web/src/`. "API" paths are backend routes (`rust/backend/api`). Every signed-in call uses the native session transport (`x-eq-session`, `contracts/devices.md` D6), never cookies.
 
 Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). The NSH web target is not shipped: the SvelteKit app is the web client.
@@ -113,7 +113,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | I8 | Device identity: per-install id, P-256 key, challenge, register, hint | `lib/device/{identity,keys,key-store,register}.ts` | `device/v1/{challenge,register}` | — | [x] `tests/parity.rs::parity_full_app_exercise` (`/device/v1/register` with `os_major`) |
 | I9 | Delete account, account purge on sign-out, sign-out notice | `DeleteAccountControls.svelte`, `account-purge.ts`, `purge-hook.ts`, `sign-out-notice.svelte.ts` | `user/v1/delete` | — | [x] `tests/parity.rs::account_sign_out_quarantines_and_deletion_purges_local_data` |
 | I10 | Banned notice, appeal flow | `BannedNotice.svelte`, `routes/appeal/**`, `lib/appeal/route.ts` | `appeal/v1/*` | needs network | [x] `tests/parity.rs::parity_full_app_exercise` (Appeal route, `Your statement`) |
-| I11 | Report content flow | `routes/report`, `lib/report/payload.ts` | `report/v1/submit` | needs network | [~] `src/features/report.rs:52` (`page`), `src/features/report.rs:178` (`report_submit`, loading/error/success states, commit 55ee4fc3); no UI-driving test of this screen |
+| I11 | Report content flow | `routes/report`, `lib/report/payload.ts` | `report/v1/submit` | needs network | [x] `src/features/report.rs:52` (`page`), `src/features/report.rs:185` (`report_submit`, loading/error/success states, commit 55ee4fc3); `tests/parity.rs::report_screen_validates_and_submits` (invalid target, success, request body) |
 | I12 | Newsletter signup and confirm | `routes/newsletter/confirm`, footer form | `newsletter/v1/*` | needs network | [x] `tests/parity.rs::parity_full_app_exercise` (`NewsletterConfirm` route to `/newsletter/v1/confirm`) |
 | I13 | Minor gate | `lib/boot/minor-gate.svelte.ts`, `AgeDeclaration.svelte` | `user/v1/age/declare` | — | [x] `tests/parity.rs::parity_full_app_exercise` (minor gate: `consent-allowed:false`) |
 | I14 | Bot check on auth forms (Turnstile) | `lib/auth/turnstile.ts`, `TurnstileWidget.svelte` | Turnstile | — | [n/a] web widget; backend `auth_v1` register skips Turnstile for native clients (`NativeClient`), per-IP limits and daily caps stay |

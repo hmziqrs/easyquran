@@ -112,6 +112,7 @@ fn report_form() -> AnyElement {
                         invalid_when(
                             target_id
                                 .bind(text_field_frame(""))
+                                .label(t(keys::REPORT_TARGET_ID_LABEL))
                                 .keyboard_type(KeyboardType::Number)
                                 .auto_correct(false),
                             target_invalid,
@@ -129,7 +130,12 @@ fn report_form() -> AnyElement {
                     .gap_1p5()
                     .child(field(
                         t(keys::REPORT_DETAILS_LABEL),
-                        invalid_when(details.bind(multiline_field_frame("")), details_invalid),
+                        invalid_when(
+                            details
+                                .bind(multiline_field_frame(""))
+                                .label(t(keys::REPORT_DETAILS_LABEL)),
+                            details_invalid,
+                        ),
                     ))
                     .child(field_message(details_message, details_invalid)),
             )
@@ -137,6 +143,7 @@ fn report_form() -> AnyElement {
                 t(keys::REPORT_CONTACT_LABEL),
                 contact
                     .bind(text_field_frame(""))
+                    .label(t(keys::REPORT_CONTACT_LABEL))
                     .keyboard_type(KeyboardType::Email)
                     .auto_capitalize(AutoCapitalize::None)
                     .auto_correct(false),
