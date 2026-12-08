@@ -3,7 +3,18 @@
   "id": "fyi.easyquran.app",
   "version": "1.0.0",
   "build": 1,
-  "icon": "assets/icon.png",
+  "icon": {
+    "android": {
+      "foreground": "assets/android/foreground.png",
+      "background": "#315bd6",
+      "monochrome": "assets/android/monochrome.png"
+    },
+    "ios": "assets/icon.png",
+    "macos": "assets/icon.png",
+    "windows": "assets/icon.png",
+    "linux": "assets/icon.png",
+    "web": "assets/icon.png"
+  },
   "appearance": "system",
   "theme": "themes/theme.json",
   "rust": ".",
