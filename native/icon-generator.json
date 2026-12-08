@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "source": "../web/src/lib/assets/open-pages.svg",
+  "background": "#315bd6",
+  "platforms": {
+    "android": {
+      "size": 0.8116
+    }
+  }
+}

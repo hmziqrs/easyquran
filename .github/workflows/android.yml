@@ -27,6 +27,7 @@ on:
     paths:
       - "native/**"
       - "web/messages/**"
+      - "web/src/lib/assets/open-pages.svg"
       - "web/src/lib/components/translation/region-*.ts"
       - ".github/workflows/android.yml"
   workflow_dispatch:
@@ -96,6 +97,9 @@ jobs:
               https://r2.easyquran.fyi/tanzil/translations/sqlite/en.sahih.sqlite
             mv "$out.part" "$out"
           fi
+
+      - name: App icons match their config and source
+        run: native/scripts/icon-generator.sh check --cwd native --format github
 
       - name: Install just
         run: brew install just

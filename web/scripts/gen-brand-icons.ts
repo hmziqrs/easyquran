@@ -9,15 +9,6 @@ if (!pathElement) throw new Error("Open Pages SVG must contain a path element");
 const artwork = pathElement.replace(/\s+id="[^"]*"/u, "");
 const cobalt = "#315bd6";
 
-// Android adaptive icon layer: the mark alone on the 108dp canvas, sized to
-// sit well inside the 66dp safe zone every launcher mask keeps. The launcher
-// supplies the shape and `cobalt` (nsh.json icon.android.background) fills it.
-function adaptiveLayerSvg(fill: string): string {
-  const inset = 235;
-  const scale = (1024 - inset * 2) / 64;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><g fill="${fill}" transform="translate(${inset} ${inset}) scale(${scale})">${artwork}</g></svg>\n`;
-}
-
 function markSvg(fill: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64" fill="${fill}">${artwork}</svg>\n`;
 }
@@ -122,18 +113,5 @@ if (changed.length > 0) {
   console.log(
     `Icon bytes changed (${changed.join(", ")}); bumped manifest icon version to ?v=${next}`,
   );
-}
-// Native Android adaptive layers. Kept out of `outputs`: they are not web
-// assets and must not bump the manifest cache-buster.
-const nativeAssets = new URL("../../native/assets/android/", import.meta.url);
-await mkdir(nativeAssets, { recursive: true });
-for (const [filename, svg] of [
-  ["foreground.png", adaptiveLayerSvg("#fff")],
-  ["monochrome.png", adaptiveLayerSvg("#000")],
-] as const) {
-  const png = await renderPng(svg, 1024);
-  const target = new URL(filename, nativeAssets);
-  const existing = await readExisting(target);
-  if (!existing || !existing.equals(png)) await writeFile(target, png);
 }
 console.log("Generated web icons from src/lib/assets/open-pages.svg");
