@@ -4,7 +4,7 @@
 # arguments. vp staged appends file names; they are dropped (the tool reads its config).
 set -euo pipefail
 
-VERSION=0.1.0
+VERSION=0.2.0
 repo=SuperNSH/icon-generator
 
 case "$(uname -s)" in
