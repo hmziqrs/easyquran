@@ -108,6 +108,16 @@ jobs:
         working-directory: native
         run: just quran-bundle
 
+      # nsh refuses the placeholder updater key; the app treats a missing updater
+      # config as "status unknown". Does nothing once nsh.json has a real key.
+      - name: Drop the placeholder updater config
+        working-directory: native
+        run: |
+          if jq -e '.updater.publicKey | startswith("REPLACE_WITH")' nsh.json >/dev/null; then
+            jq 'del(.updater)' nsh.json > nsh.json.tmp && mv nsh.json.tmp nsh.json
+            echo "::warning::nsh.json updater.publicKey is a placeholder: packaged without an update feed"
+          fi
+
       - name: Package
         working-directory: native
         run: |
