@@ -1036,6 +1036,70 @@ fn push_registers_delivers_opens_and_withdraws_before_logout() -> Result<(), Str
 
 #[cfg(debug_assertions)]
 #[test]
+fn settings_privacy_notifications_toggle_disables_and_enables_push() -> Result<(), String> {
+    use easyquran::services::push::DebugPush;
+    use nsh_core::notifications::NotificationPermission;
+
+    let _suite = suite();
+    let _dir = TestDir::new("push_toggle");
+    PUSH_DELETIONS.store(0, Ordering::SeqCst);
+    let mut config = desktop_config("push_toggle", false);
+    config.context = config.context.with(DebugPush {
+        token: || Some("fixture:fcm-toggle-token".into()),
+        permission: || NotificationPermission::Granted,
+        delivery: || {},
+        deleted: |known| {
+            if known {
+                PUSH_DELETIONS.fetch_add(1, Ordering::SeqCst);
+            }
+        },
+    });
+    let mut app = start_headless(config)?;
+    app.wait_for("text:auth-phase:signed-out")?;
+    send_drive(&mut app, |d| d.sign_in_totp = true);
+    app.wait_for("text:auth-phase:signed-in")?;
+    app.wait_until("FCM token registered", Duration::from_secs(5), |_| {
+        sent().iter().any(|r| {
+            path(r) == "/device/v1/register" && body(r)["token"] == "fixture:fcm-toggle-token"
+        })
+    })?;
+    send_drive(&mut app, |d| {
+        d.route = Some(Route::Settings(SettingsSection::Privacy));
+    });
+    app.wait_for("text:On — you'll receive notifications.")?;
+    app.press("role:button[Disable]")?;
+    app.wait_for("text:Off.")?;
+    app.wait_until("token deleted on disable", Duration::from_secs(5), |_| {
+        sent().iter().any(|r| path(r) == "/device/v1/token/delete")
+            && PUSH_DELETIONS.load(Ordering::SeqCst) >= 1
+    })?;
+    let register_count_before = sent()
+        .iter()
+        .filter(|r| {
+            path(r) == "/device/v1/register" && body(r)["token"] == "fixture:fcm-toggle-token"
+        })
+        .count();
+    app.press("role:button[Enable]")?;
+    app.wait_for("text:On — you'll receive notifications.")?;
+    app.wait_until(
+        "token re-registered on enable",
+        Duration::from_secs(5),
+        |_| {
+            sent()
+                .iter()
+                .filter(|r| {
+                    path(r) == "/device/v1/register"
+                        && body(r)["token"] == "fixture:fcm-toggle-token"
+                })
+                .count()
+                > register_count_before
+        },
+    )?;
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
 fn passkey_sign_in_register_list_and_remove() -> Result<(), String> {
     use easyquran::services::passkeys::DebugAuthenticator;
     use eq_core::passkey::{Assertion, Attestation, Bytes, UserVerification};

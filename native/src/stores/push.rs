@@ -10,7 +10,9 @@ use eq_core::device::register::{forget_registered_token, registered_token};
 use nsh_core::{
     notifications::NotificationPermission,
     platform::Lifecycle,
-    prelude::{cleanup, effect, lifecycle, spawn, untracked},
+    prelude::{
+        cleanup, effect, global, lifecycle, request_notification_permission, spawn, untracked,
+    },
 };
 
 use crate::{
@@ -69,6 +71,46 @@ thread_local! {
 
 fn state<R>(f: impl FnOnce(&mut State) -> R) -> R {
     STATE.with_borrow_mut(f)
+}
+
+#[derive(Clone, Default)]
+struct PushUiState {
+    subscribed: bool,
+    busy: bool,
+    error: bool,
+}
+
+fn push_ui() -> nsh_core::prelude::Signal<PushUiState> {
+    global::<PushUiState>()
+}
+
+fn opt_out_key(account: i32) -> String {
+    format!("push_disabled:{account}")
+}
+
+fn is_opted_out(kv: &dyn eq_core::kv::KeyValue, account: i32) -> bool {
+    kv.get(&opt_out_key(account)).as_deref() == Some("1")
+}
+
+fn set_opted_out(kv: &dyn eq_core::kv::KeyValue, account: i32, opted_out: bool) {
+    let key = opt_out_key(account);
+    if opted_out {
+        let _ = kv.set(&key, "1");
+    } else {
+        let _ = kv.remove(&key);
+    }
+}
+
+pub fn subscribed() -> bool {
+    push_ui().with(|u| u.subscribed)
+}
+
+pub fn busy() -> bool {
+    push_ui().with(|u| u.busy)
+}
+
+pub fn has_error() -> bool {
+    push_ui().with(|u| u.error)
 }
 
 pub fn current_token() -> Option<String> {
@@ -157,7 +199,8 @@ pub fn listen(auth: AuthStore) {
                 permit.store(false, Ordering::Release);
             }
             *s = State::default();
-        })
+        });
+        push_ui().set(PushUiState::default());
     });
     if push::configured() {
         effect(move || {
@@ -214,10 +257,17 @@ fn update_account(account: Option<i32>) {
 }
 
 fn publish(token: Option<String>) {
+    let is_some = token.is_some();
     let changed = state(|s| {
-        let changed = s.registered.is_some() != token.is_some();
+        let changed = s.registered.is_some() != is_some;
         s.registered = token;
         changed
+    });
+    push_ui().update(|u| {
+        u.subscribed = is_some;
+        if is_some {
+            u.error = false;
+        }
     });
     if changed {
         push_token_changed();
@@ -331,6 +381,62 @@ async fn withdraw(auth: AuthStore, account: i32) {
     }
 }
 
+pub async fn enable(auth: AuthStore) {
+    if !push::configured() {
+        return;
+    }
+    let Some(user) = auth.user().filter(|user| !user.is_minor) else {
+        return;
+    };
+    push_ui().update(|u| {
+        u.busy = true;
+        u.error = false;
+    });
+    set_opted_out(auth.kv().as_ref(), user.id, false);
+    let mut permission = push::permission().await;
+    if permission == NotificationPermission::Default {
+        permission = request_notification_permission().await;
+    }
+    if permission != NotificationPermission::Granted {
+        push_ui().update(|u| u.busy = false);
+        return;
+    }
+    update_account(Some(user.id));
+    let permit = Arc::new(AtomicBool::new(true));
+    let generation = state(|s| {
+        if let Some(prev) = s.permit.replace(permit.clone()) {
+            prev.store(false, Ordering::Release);
+        }
+        s.gate.generation
+    });
+    refresh_token(auth, generation, user.id, user.is_minor, permit).await;
+    let delete = state(|s| {
+        s.permit = None;
+        std::mem::take(&mut s.delete_when_idle)
+    });
+    if let Some(known_token) = delete {
+        push::delete_token(known_token);
+    }
+    let failed = current_token().is_none();
+    push_ui().update(|u| {
+        u.busy = false;
+        u.error = failed;
+    });
+}
+
+pub async fn disable(auth: AuthStore) {
+    let Some(user) = auth.user() else {
+        return;
+    };
+    push_ui().update(|u| {
+        u.busy = true;
+        u.error = false;
+    });
+    set_opted_out(auth.kv().as_ref(), user.id, true);
+    withdraw(auth, user.id).await;
+    push_ui().update(|u| u.busy = false);
+}
+
 async fn refresh_token(
     auth: AuthStore,
     generation: u64,
@@ -344,7 +450,10 @@ async fn refresh_token(
     {
         return;
     }
-    if minor || permission != NotificationPermission::Granted {
+    if minor
+        || permission != NotificationPermission::Granted
+        || is_opted_out(auth.kv().as_ref(), account)
+    {
         withdraw(auth, account).await;
         return;
     }

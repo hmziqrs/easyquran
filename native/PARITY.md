@@ -1,12 +1,12 @@
 # Native parity checklist
 
-Status: this table describes branch `nsh-0.8/app`, as of 2026-12-04.
+Status: this table describes `master` on NSH 0.9.0, as of 2026-12-11.
 
 Native (NSH) counterpart of `web/`. Target: 1:1 feature parity. Web stays as is.
 
 Legend: `[ ]` open, `[x]` implemented with evidence: a UI-driving test (`tests/<file>.rs::<fn>`), an existing screenshot path (none exist in the repo yet), or a verified `file:line`. `[~]` implemented, not exercised by a UI test (why noted; `no evidence` when none), `[n/a]` no native meaning (reason given), `[blocked]` reason given.
 
-Totals on `nsh-0.8/app` (2026-12-04): 84 rows, `[x]` 73, `[~]` 8, `[ ]` 2, `[n/a]` 1, `[blocked]` 0.
+Totals on `master` (2026-12-11): 84 rows, `[x]` 74, `[~]` 7, `[ ]` 2, `[n/a]` 1, `[blocked]` 0.
 "Web" paths are relative to `web/src/`. "API" paths are backend routes (`rust/backend/api`). Every signed-in call uses the native session transport (`x-eq-session`, `contracts/devices.md` D6), never cookies.
 
 Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). The NSH web target is not shipped: the SvelteKit app is the web client.
@@ -22,7 +22,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | A5 | Footer links, brand mark, bismillah | `lib/components/footer`, `brand/*`, `lib/assets/open-pages.svg` | static | full | [x] `src/ui/brand.rs:31` (brand), `src/ui/brand.rs:91` (bismillah), `src/features/marketing.rs:710` (footer links) |
 | A6 | Error screen and not-found handling | `routes/+error.svelte` | — | full | [x] `tests/shell.rs::deep_links_parse_into_routes` (unknown zikr to `Route::NotFound`); `src/features/error.rs:49` (`not_found_page`) |
 | A7 | Keyboard shortcuts (palette, reader nav) | `lib/hotkeys.svelte.ts`, consumers | local | full | [x] `tests/parity.rs::parity_full_app_exercise` (`/`, `Escape`, `mod+,`) |
-| A8 | Push notifications toggle and toasts surface | `lib/components/notifications`, `lib/stores/notifications.svelte.ts`, `components/ui/sonner` | local | full | [~] toasts: `tests/ui.rs::a_notify_shows_a_toast_that_times_out`, `tests/parity.rs::parity_full_app_exercise`. Push toggle (web `Notifications.svelte`) has no native control: Settings > Privacy shows only the unavailable line (`src/features/settings/privacy.rs:58`) |
+| A8 | Push notifications toggle and toasts surface | `lib/components/notifications`, `lib/stores/notifications.svelte.ts`, `components/ui/sonner` | local | full | [x] toasts: `tests/ui.rs::a_notify_shows_a_toast_that_times_out`, `tests/parity.rs::parity_full_app_exercise`. Push toggle: Settings > Privacy (`src/features/settings/privacy.rs`, `src/stores/push.rs`) shows unavailable when unconfigured and enables/disables push with opt-out persistence when configured (`tests/parity.rs::settings_privacy_notifications_toggle_disables_and_enables_push`) |
 
 ## B. Quran data
 

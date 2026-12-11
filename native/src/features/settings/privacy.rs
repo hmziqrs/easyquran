@@ -1,9 +1,5 @@
-//! Privacy (PARITY J6, N1; web `PrivacySection.svelte`): the analytics
-//! consent toggle (held off for a minor account), the notifications line,
-//! goal reminders (a later slice: [`goal_reminders`]), sign out.
-
-use eq_core::i18n::keys;
-use nsh_core::{element::AnyElement, prelude::*};
+use eq_core::i18n::{Key, keys};
+use nsh_core::{element::AnyElement, notifications::NotificationPermission, prelude::*};
 
 use super::{
     groups,
@@ -12,10 +8,13 @@ use super::{
 };
 use crate::{
     app::auth_store,
+    features::downloads::rows::caption,
+    services::push as push_service,
     shell::routes::SettingsSection,
     stores::{
         consent::ConsentStore,
         locale::{t, tr},
+        push as push_store,
     },
     ui::{
         button::{ButtonSize, ButtonVariant, button_with},
@@ -23,8 +22,6 @@ use crate::{
     },
 };
 
-/// Goal reminders (web `GoalReminders.svelte`, between notifications and
-/// sign out): a later slice builds it and adds it to [`section`]'s card.
 pub fn goal_reminders() -> AnyElement {
     crate::features::reminders::goal_reminders()
 }
@@ -53,17 +50,129 @@ fn analytics_row() -> AnyElement {
     control_row(t(keys::READER_ANALYTICS), None, toggle)
 }
 
-/// Native push is not configured in this build: the web's "unavailable"
-/// line, as the row's value (under the label once it is long).
-fn notifications_row() -> AnyElement {
-    value_row(
-        t(keys::READER_NOTIFICATIONS),
-        t(keys::READER_NOTIFICATIONS_UNAVAILABLE),
-    )
+fn notification_status_key(
+    permission: Option<NotificationPermission>,
+    subscribed: bool,
+    has_error: bool,
+) -> Key {
+    let Some(permission) = permission else {
+        return keys::READER_NOTIFICATIONS_CHECKING;
+    };
+    if permission == NotificationPermission::Denied {
+        return keys::READER_NOTIFICATIONS_BLOCKED;
+    }
+    if has_error && !subscribed {
+        return keys::READER_NOTIFICATIONS_ERROR;
+    }
+    if subscribed {
+        return keys::READER_NOTIFICATIONS_ON;
+    }
+    if permission == NotificationPermission::Default {
+        return keys::READER_NOTIFICATIONS_OFF_UPDATES;
+    }
+    keys::READER_NOTIFICATIONS_OFF
 }
 
-/// Sign out, in its own group: a whole-row command in the danger ink on
-/// phones (as a settings list ends), the push button on the desktops.
+fn notification_action_key(
+    permission: Option<NotificationPermission>,
+    subscribed: bool,
+    busy: bool,
+) -> Key {
+    if busy {
+        return keys::SETTINGS_NOTIFICATIONS_BUSY;
+    }
+    if subscribed {
+        return keys::SETTINGS_NOTIFICATIONS_DISABLE;
+    }
+    if permission == Some(NotificationPermission::Denied) {
+        return keys::SETTINGS_NOTIFICATIONS_BLOCKED;
+    }
+    keys::SETTINGS_NOTIFICATIONS_ENABLE
+}
+
+fn notification_action_disabled(
+    permission: Option<NotificationPermission>,
+    subscribed: bool,
+    busy: bool,
+    can_subscribe: bool,
+) -> bool {
+    if busy {
+        return true;
+    }
+    if subscribed {
+        return false;
+    }
+    !can_subscribe
+        || !matches!(
+            permission,
+            Some(NotificationPermission::Granted | NotificationPermission::Default)
+        )
+}
+
+fn notifications_row() -> AnyElement {
+    if !push_service::configured() {
+        return value_row(
+            t(keys::READER_NOTIFICATIONS),
+            t(keys::READER_NOTIFICATIONS_UNAVAILABLE),
+        );
+    }
+    let auth = auth_store();
+    let permission = signal::<Option<NotificationPermission>>(None);
+    effect(move || {
+        let _ = lifecycle();
+        let _ = push_store::subscribed();
+        let _ = push_store::busy();
+        spawn(async move {
+            permission.set(Some(push_service::permission().await));
+        });
+    });
+    let status = move || {
+        SharedString::from(tr(notification_status_key(
+            permission.get(),
+            push_store::subscribed(),
+            push_store::has_error(),
+        )))
+    };
+    let action_label = move || {
+        SharedString::from(tr(notification_action_key(
+            permission.get(),
+            push_store::subscribed(),
+            push_store::busy(),
+        )))
+    };
+    let disabled = move || {
+        let can_subscribe = auth.user().is_some_and(|user| !user.is_minor);
+        notification_action_disabled(
+            permission.get(),
+            push_store::subscribed(),
+            push_store::busy(),
+            can_subscribe,
+        )
+    };
+    let toggle = button_with(
+        action_label,
+        ButtonVariant::Outline,
+        ButtonSize::Small,
+        disabled,
+        None,
+        move || {
+            let subscribed = push_store::subscribed();
+            Owner::detached().run(|| {
+                spawn(async move {
+                    if subscribed {
+                        push_store::disable(auth).await;
+                    } else {
+                        push_store::enable(auth).await;
+                    }
+                    let current = push_service::permission().await;
+                    let _ = permission.try_set(Some(current));
+                });
+            });
+        },
+    );
+    control_row(t(keys::READER_NOTIFICATIONS), Some(caption(status)), toggle)
+}
+
 fn sign_out_group() -> AnyElement {
     let auth = auth_store();
     let pending = signal(false);
@@ -82,8 +191,6 @@ fn sign_out_group() -> AnyElement {
         });
     };
     when(signed_in, move || {
-        // Desktops: the push button alone at the trailing edge (a card
-        // around one button reads as an empty panel).
         let command = if is_desktop() {
             view()
                 .w_full()
