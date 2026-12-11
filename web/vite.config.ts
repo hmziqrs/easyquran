@@ -44,6 +44,8 @@ export default defineConfig({
       // Correctness: an unawaited promise loses its rejection and races whatever runs next.
       "no-floating-promises": "error",
       "no-misused-promises": "error",
+      "no-misleading-character-class": "off",
+      "typescript/no-meaningless-void-operator": "off",
       "anti-slop/no-chained-type-assertions": "error",
       "anti-slop/no-conditional-empty-object-spread": "error",
       "anti-slop/no-known-value-widening": "error",

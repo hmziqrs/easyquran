@@ -10,16 +10,22 @@ UNUSED_ADVISORIES = {
     "RUSTSEC-2023-0071": "rsa",
 }
 
-# Reachable, but only at build time or with no fix upstream. Each stays printed on
-# every run; docs/plans/owner.md O36 holds the review. A new advisory still blocks.
 ACCEPTED_ADVISORIES = {
-    # utoipa-swagger-ui build script unpacks its own pinned asset, never user input.
+    # why: utoipa-swagger-ui build script unpacks its own pinned asset, never user input.
     "RUSTSEC-2026-0429": "zip",
     "RUSTSEC-2026-0367": "zip",
     "RUSTSEC-2026-0368": "zip",
     "RUSTSEC-2026-0369": "zip",
-    # Unmaintained notice, pulled in by aws-smithy-http. No newer release to take.
-    "RUSTSEC-2026-0441": "pin-utils",
+    "RUSTSEC-2026-0545": "zip",
+    "RUSTSEC-2026-0548": "zip",
+    # why: AVX-512 backend only; production target is aarch64 and ed25519-dalek 2.x has no 5.x release.
+    "RUSTSEC-2026-0620": "curve25519-dalek",
+    # why: pinned transitively by sqlx-sqlite 0.8.6 / sea-orm 1.1.20 with no 1.x upstream fix.
+    "RUSTSEC-2026-0459": "libsqlite3-sys",
+    # why: unmaintained notices only; sea-orm 1.x requires chrono.
+    "RUSTSEC-2026-0543": "chrono",
+    "RUSTSEC-2026-0555": "chrono-tz",
+    "RUSTSEC-2026-0559": "chrono-tz-build",
 }
 
 
@@ -47,7 +53,7 @@ def assess(audit, reachable):
         findings.extend(audit.get("warnings", {}).get(category, []))
     for finding in findings:
         package = finding["package"]
-        advisory = finding.get("advisory", {})
+        advisory = finding.get("advisory") or {}
         identifier = advisory.get("id", "yanked")
         item = f"{identifier}: {package['name']} {package['version']}"
         if (
