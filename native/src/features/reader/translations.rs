@@ -1294,7 +1294,7 @@ impl Body {
         let body = self.clone();
         let lines = computed(move || body.lines(inline_selection));
         let body = self.clone();
-        virtual_list(
+        list(
             move || lines.with(Vec::len),
             move |at| {
                 let line = computed(move || lines.with(|l| l.get(at.index()).cloned()));

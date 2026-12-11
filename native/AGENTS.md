@@ -1,6 +1,6 @@
 # native/AGENTS.md
 
-EasyQuran native app on Native Shell (NSH 0.8.0), Rust mode. One crate graph for macOS, iOS, Android (Linux/Windows from the same code). Counterpart of `web/` at 1:1 feature parity; the checklist is [PARITY.md](PARITY.md). The monorepo's root `AGENTS.MD` hard rules bind here too.
+EasyQuran native app on Native Shell (NSH 0.9.0), Rust mode. One crate graph for macOS, iOS, Android (Linux/Windows from the same code). Counterpart of `web/` at 1:1 feature parity; the checklist is [PARITY.md](PARITY.md). The monorepo's root `AGENTS.MD` hard rules bind here too.
 
 ## Before any work
 
@@ -24,7 +24,7 @@ Each rule below shipped a bug once when it was broken. Follow them alongside the
 
 ### Lists: virtualize by default
 
-- Anything that can grow (surahs, juz, pages, bookmarks, history, notes, search results, recents, catalogue, sessions, cards) is a `virtual_list`, never `scroll()` + `each()`/`children` over a `Vec`.
+- Anything that can grow (surahs, juz, pages, bookmarks, history, notes, search results, recents, catalogue, sessions, cards) is a `list` (`nsh_core::prelude::list`), never `scroll()` + `each()`/`children` over a `Vec`.
 - Page content above or below the list goes in the list's `.header(...)` / `.footer(...)`, not in an outer `scroll()` (one scroll owner per screen).
 - Rows keep no state: no `signal`/`effect` created in a row. A row reads its data through `computed(move || data.with(|d| d.get(at.index())))`.
 - Give `estimated_item_size` = the real row height (fixed-height rows), and make the row's content fit that height (padding + lines + gaps).

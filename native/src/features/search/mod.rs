@@ -638,7 +638,7 @@ pub fn page() -> impl IntoElement {
             move || picker_open.get(),
             move || picker::picker_top(filter),
         ));
-    virtual_list(
+    list(
         move || lines.with(Vec::len),
         move |at| {
             results::line_cell(engine, lines, at, picker_open, move || {

@@ -409,7 +409,7 @@ fn SurahIndexView() -> impl IntoElement {
     });
     let (pad_x, pad_y) = row_pad();
     let row_h = surah_row_height();
-    let list = virtual_list(
+    let list = nsh_core::prelude::list(
         move || order.with(Vec::len),
         move |at| {
             let surah = computed(move || order.with(|o| o.get(at.index()).copied()));
@@ -713,7 +713,7 @@ fn JuzIndexView() -> impl IntoElement {
     let count_text = move || -> SharedString {
         i18n::tr_args(locale(), keys::READER_JUZ_COUNT, &[("count", count.into())]).into()
     };
-    let list = virtual_list(count, move |at| {
+    let list = nsh_core::prelude::list(count, move |at| {
         let index = computed(move || u16::try_from(at.index() + 1).unwrap_or(1));
         juz_row(move || index.get(), pad_x, pad_y, row_h)
     })
@@ -1233,7 +1233,7 @@ fn pages_list(
     marks: PageMarks,
     top: Stored<u16>,
     list: ElementRef,
-) -> VirtualList {
+) -> List {
     let rows = pages_rows(cols);
     let headers: Vec<usize> = rows
         .iter()
@@ -1252,7 +1252,7 @@ fn pages_list(
     let start = start_page.map_or(0, |p| row_of_page(&rows, p).saturating_sub(1));
     let count = rows.len();
     let rows = stored(rows);
-    let built = virtual_list(count, move |at| {
+    let built = nsh_core::prelude::list(count, move |at| {
         let row = computed(move || rows.with(|r| r.get(at.index()).copied()));
         pages_cell(row, cols, m, marks)
     })

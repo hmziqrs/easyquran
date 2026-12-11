@@ -384,7 +384,7 @@ pub fn section() -> AnyElement {
         SharedString::from(tr(keys::READER_COPY_CSS))
     };
     let copy = move || {
-        drop(set_clipboard(store.css()));
+        drop(set_clipboard_text(store.css()));
         copied.set(true);
         notify(tr(keys::READER_COPIED));
         set_timeout(std::time::Duration::from_millis(1600), move || {

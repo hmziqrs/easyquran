@@ -408,7 +408,7 @@ pub fn page() -> impl IntoElement {
     let footer = when(notes_view, || {
         view().w_full().pt_3().child(notes::notes_footer())
     });
-    virtual_list(rows, move |at| notes::note_cell(library, at))
+    list(rows, move |at| notes::note_cell(library, at))
         .keys(move || {
             if notes_view.get() {
                 return library.keys();

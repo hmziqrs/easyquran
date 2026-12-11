@@ -171,7 +171,7 @@ pub async fn share_or_copy(title: String, text: String, link: String) -> ShareRe
     if !share_available().await {
         // The answer only says whether the system took it; the copy happens
         // whether or not it is awaited (so do the others here).
-        drop(set_clipboard(text));
+        drop(set_clipboard_text(text));
         return ShareResult::Copied;
     }
     let request = ShareRequest::new()
@@ -183,7 +183,7 @@ pub async fn share_or_copy(title: String, text: String, link: String) -> ShareRe
         Ok(_) => ShareResult::Shared,
         Err(e) => {
             log::info!("share failed: {}", e.code.as_deref().unwrap_or("none"));
-            drop(set_clipboard(link));
+            drop(set_clipboard_text(link));
             ShareResult::LinkCopied
         }
     }
@@ -213,7 +213,7 @@ pub fn share_verse(ctx: Option<&TranslationRef>, surah: u16, ayah: u16, text: &s
 
 /// `copyVerse`: text, reference, link to the clipboard.
 pub fn copy_verse(ctx: Option<&TranslationRef>, surah: u16, ayah: u16, text: &str) {
-    drop(set_clipboard(verse_share_text(
+    drop(set_clipboard_text(verse_share_text(
         text,
         surah,
         ayah,
@@ -412,7 +412,7 @@ fn share_body(
         let link = link.clone();
         move || match link() {
             Some(l) => {
-                drop(set_clipboard(l));
+                drop(set_clipboard_text(l));
                 notify(tr(keys::READER_COPIED));
             }
             None => notify(tr(keys::READER_SHARE_UNAVAILABLE)),
@@ -424,7 +424,7 @@ fn share_body(
             let (Some(list), Some(l)) = (verses.get_untracked(), link()) else {
                 return;
             };
-            drop(set_clipboard(range_share_text(
+            drop(set_clipboard_text(range_share_text(
                 surah,
                 &list,
                 &l,

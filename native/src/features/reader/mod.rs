@@ -400,7 +400,7 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
                 let initial = jump
                     .replace(None)
                     .and_then(|(s, a)| items.with(|v| row_for(v, s, a)));
-                let mut reader = virtual_list(
+                let mut reader = nsh_core::prelude::list(
                     move || items.with(Vec::len),
                     move |at| {
                         view().w_full().child(dynamic(move || {

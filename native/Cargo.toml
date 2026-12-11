@@ -40,33 +40,33 @@ application = [
 libraries = ["src/services/push/android/fcm.jar"]
 
 [dependencies]
-nsh-extra = { version = "0.8.0", features = ["push", "share", "speech"] }
+nsh-oauth2 = "0.3.0"
+nsh-extra = { version = "0.9.0", features = ["push", "share", "speech"] }
 eq-core = { path = "crates/eq-core" }
 # `svg`: SVG images (every icon) are an opt-in feature of nsh-core.
-nsh-core = { version = "0.8.0", features = ["svg"] }
-nsh-base = "0.8.0"
+nsh-core = { version = "0.9.0", features = ["svg"] }
+nsh-base = "0.9.0"
 # Voice search (PARITY E5): speech recognition moved here from nsh-core in 0.7.
 # Remote push (PARITY M2, `services::push`): APNs registration, deliveries, presses.
 # Update check (PARITY K4): `Config::check` over the manifest the app fetches.
-nsh-updater = "0.8.0"
-nsh-oauth2 = "0.2.0"
+nsh-updater = "0.9.0"
 # SuperNSH crates come from their repositories, pinned by commit, against NSH
-# 0.8. Not `nsh add`: these repositories are workspaces, not a crate at the
+# 0.9. Not `nsh add`: these repositories are workspaces, not a crate at the
 # repository root.
-nsh-query = { git = "https://github.com/SuperNSH/query", rev = "36be027a4aa6588ce6e6bb5b900d7b22145b6505" }
-nsh-form = { git = "https://github.com/SuperNSH/form", rev = "9299c36b3a9985164850f86a34a729a3c4ef164c" }
+nsh-query = { git = "https://github.com/SuperNSH/query", rev = "155949ae0a0b22f79abc5af91d9aac9042c501d1" }
+nsh-form = { git = "https://github.com/SuperNSH/form", rev = "fbae421a18851f552738c66f44e8754e11e3fe02" }
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 log = "0.4"
 env_logger = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Social sign-in (PARITY I4): provider authorize URLs, PKCE, code exchange.
-nsh-auth = { git = "https://github.com/SuperNSH/auth", rev = "46498d97d5dfb727986521f69d5998e1c804161d" }
+nsh-auth = { git = "https://github.com/SuperNSH/auth", rev = "69a3fcafdf8b4d92234a21955ea90f2cd76fd823" }
 url = "2"
 futures-channel = "0.3"
 # Push, analytics, crash reporting (PARITY M2, N2, N3).
-nsh-firebase-core = { git = "https://github.com/SuperNSH/firebase", rev = "583eb5dc49e2a5a0f7109700805652a10299807c" }
-nsh-firebase-analytics = { git = "https://github.com/SuperNSH/firebase", rev = "583eb5dc49e2a5a0f7109700805652a10299807c" }
+nsh-firebase-core = { git = "https://github.com/SuperNSH/firebase", rev = "9f6400605e5c0f4f209b046399a9bcab9b524abb" }
+nsh-firebase-analytics = { git = "https://github.com/SuperNSH/firebase", rev = "9f6400605e5c0f4f209b046399a9bcab9b524abb" }
 # OAuth PKCE and state for the relayed providers (Apple, GitHub) on every
 # platform: already in the graph via eq-core.
 sha2 = "0.10"
@@ -74,17 +74,17 @@ base64 = "0.22"
 getrandom = "0.2"
 # SuperNSH capability crates.
 # Network status for the sync engine and the "Offline" line.
-nsh-connectivity = { git = "https://github.com/SuperNSH/connectivity", rev = "eaf90f19cfa5f41d05ad2629792f6f4a47f2e646" }
+nsh-connectivity = { git = "https://github.com/SuperNSH/connectivity", rev = "b0300ce3b1d1846de93ef8a7d2f135460dccefd0" }
 # `easyquran://` links, Universal Links and App Links.
-nsh-deep-links = { git = "https://github.com/SuperNSH/deep-links", rev = "51edc7e36b2c0d560b71e561b9449f7473ed070c" }
+nsh-deep-links = { git = "https://github.com/SuperNSH/deep-links", rev = "61a0dce8fe522bde1fac9b3d3d2598850585841f" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # The session value and device key (contracts/devices.md D3): Keychain,
 # AndroidKeyStore, Credential Manager, Secret Service. Its store runs on a
 # worker thread with its own current-thread runtime (`services::storage`).
-nsh-secure-storage = { git = "https://github.com/SuperNSH/secure-storage", rev = "28eae2c1e456dd9f284d470d42cc1ad7787423b1" }
+nsh-secure-storage = { git = "https://github.com/SuperNSH/secure-storage", rev = "b190e3a1c2db2be91c94f0cfd125cf1808853548" }
 # The repeat's screen wake lock (`services::wake_lock`).
-nsh-wake-lock = { git = "https://github.com/SuperNSH/wake-lock", rev = "f0c5b3b0a8f31f4b1a8e495f61f4d7682333d066" }
+nsh-wake-lock = { git = "https://github.com/SuperNSH/wake-lock", rev = "68b51f692b6a6cf32caec8761f77c0e72eed6409" }
 tokio = { version = "1.54.1", default-features = false, features = ["rt"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
@@ -97,23 +97,23 @@ dispatch2 = "0.3.1"
 libc = "0.2"
 
 [target.'cfg(target_os = "ios")'.dependencies]
-nsh-platform-ios = { version = "0.8.0", default-features = false }
+nsh-platform-ios = { version = "0.9.0", default-features = false }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIResponder", "UIView", "UIViewController", "UIWindow", "UIScrollView", "UIGeometry"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-nsh-platform-linux = { version = "0.8.0", default-features = false }
+nsh-platform-linux = { version = "0.9.0", default-features = false }
 # MPRIS and the screen saver's inhibition, the version nsh-secure-storage uses.
 zbus = "5.19.0"
 async-io = "2.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "0.8.0", default-features = false }
+nsh-platform-macos = { version = "0.9.0", default-features = false }
 # Presses of the notifications NSH did not show (`services::notifications`).
-nsh-platform-apple = "0.8.0"
+nsh-platform-apple = "0.9.0"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "0.8.0", default-features = false }
+nsh-platform-windows = { version = "0.9.0", default-features = false }
 # Scheduled reminder toasts (`services::notifications`), the version NSH uses.
 windows = { version = "0.62", features = ["Foundation", "Media", "Media_Playback", "Data_Xml_Dom", "Globalization", "UI_Notifications", "Win32_Foundation", "Win32_Storage_Packaging_Appx", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell"] }
 
@@ -121,7 +121,7 @@ windows = { version = "0.62", features = ["Foundation", "Media", "Media_Playback
 [target.'cfg(target_os = "android")'.dependencies]
 # The media session (`services::media_session`): its `with_env` and interface
 # proxies.
-nsh-platform-android = { version = "0.8.0", default-features = false }
+nsh-platform-android = { version = "0.9.0", default-features = false }
 jni = "0.21"
 ndk-context = "0.1"
 
@@ -134,5 +134,5 @@ default-features = false
 features = ["windows-native"]
 
 [dev-dependencies]
-nsh-engine = "0.8.0"
-nsh-testing = { version = "0.8.0", default-features = false }
+nsh-engine = "0.9.0"
+nsh-testing = { version = "0.9.0", default-features = false }

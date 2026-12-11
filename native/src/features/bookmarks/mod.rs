@@ -766,7 +766,7 @@ pub fn page() -> impl IntoElement {
         },
     );
 
-    virtual_list(
+    list(
         move || lines.with(Vec::len),
         move |at| line_cell(lines, at, actions),
     )

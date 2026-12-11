@@ -420,7 +420,7 @@ pub fn page() -> impl IntoElement {
     let data = home_data();
     let width = signal(0.0_f32);
     let cols = computed(move || columns_for(width.get()));
-    virtual_list(meta().surahs().len(), surah_cell)
+    list(meta().surahs().len(), surah_cell)
         .header(home_header(data))
         // The web's site footer; desktops reach its pages from the Help menu.
         .footer(when(
