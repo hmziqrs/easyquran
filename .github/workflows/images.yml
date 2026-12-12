@@ -374,6 +374,6 @@ jobs:
           curl --fail-with-body --silent --show-error -K - \
             --header 'content-type: application/json' \
             --data "$body" \
-            "$DOKPLOY_API_URL/compose.redeploy" <<EOF
+            "$DOKPLOY_API_URL/compose.deploy" <<EOF
           header = "x-api-key: $DOKPLOY_API_KEY"
           EOF

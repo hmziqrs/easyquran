@@ -318,15 +318,16 @@ pub fn router(state: AppState) -> Router<AppState> {
     // media_v1 writes/deletes several R2 objects and runs the image optimizer, with
     // cleanup only on the error path; erasure walks every subject media object; seed
     // bulk-inserts by design.
-    router = router
-        .nest(
+    if crate::services::image_moderation::media_upload_enabled() {
+        router = router.nest(
             "/media/v1",
             media_v1::routes().layer(rate_limit::rate_limit_layer(&state, 30, 60)),
-        )
-        .nest(
-            "/user/v1",
-            user_v1::erase_routes().layer(rate_limit::rate_limit_layer(&state, 60, 60)),
         );
+    }
+    router = router.nest(
+        "/user/v1",
+        user_v1::erase_routes().layer(rate_limit::rate_limit_layer(&state, 60, 60)),
+    );
 
     #[cfg(feature = "seed-system")]
     {

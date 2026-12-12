@@ -17,9 +17,16 @@ use tracing::warn;
 
 use crate::config::settings::EnvClass;
 
-/// `media_v1` is nested unconditionally in `router.rs`. If that changes, pass the new
-/// truth to [`moderation_boot_gate`].
-pub const MEDIA_UPLOAD_MOUNTED: bool = true;
+pub fn media_upload_enabled() -> bool {
+    let default = !matches!(crate::config::settings::env_class(), EnvClass::Production);
+    match std::env::var("MEDIA_UPLOAD_ENABLED") {
+        Ok(val) => matches!(
+            val.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        ),
+        Err(_) => default,
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModerationVerdict {

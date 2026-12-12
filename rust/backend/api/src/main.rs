@@ -543,10 +543,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    // A37: production refuses to boot with media upload mounted and no moderator.
+    let media_upload_mounted = ruxlog::services::image_moderation::media_upload_enabled();
     if let Err(msg) = ruxlog::services::image_moderation::moderation_boot_gate(
         ruxlog::config::settings::env_class(),
-        ruxlog::services::image_moderation::MEDIA_UPLOAD_MOUNTED,
+        media_upload_mounted,
         image_moderator.is_some(),
     ) {
         eprintln!("Configuration error: {msg}");

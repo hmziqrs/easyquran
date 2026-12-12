@@ -10,7 +10,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use ruxlog::config::settings::EnvClass;
-use ruxlog::services::image_moderation::{moderation_boot_gate, MEDIA_UPLOAD_MOUNTED};
+use ruxlog::services::image_moderation::moderation_boot_gate;
 
 fn src_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")
@@ -29,14 +29,13 @@ fn collect(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn production_boot_refuses_media_upload_without_moderator() {
-    // Compile-time guard: fails the build if media_v1 is unmounted.
-    const _: () = assert!(MEDIA_UPLOAD_MOUNTED, "media_v1 is mounted in router.rs");
-    let refused = moderation_boot_gate(EnvClass::Production, MEDIA_UPLOAD_MOUNTED, false);
+    let refused = moderation_boot_gate(EnvClass::Production, true, false);
     assert!(
         refused.is_err(),
         "production must refuse the unsafe combination"
     );
-    assert!(moderation_boot_gate(EnvClass::Production, MEDIA_UPLOAD_MOUNTED, true).is_ok());
+    assert!(moderation_boot_gate(EnvClass::Production, true, true).is_ok());
+    assert!(moderation_boot_gate(EnvClass::Production, false, false).is_ok());
 }
 
 #[test]
