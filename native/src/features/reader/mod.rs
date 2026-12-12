@@ -607,7 +607,7 @@ fn render_item(item: Option<Item>, prefs: ReaderStore, row: Row) -> AnyElement {
         Some(Item::Verse { verse, lanes }) => {
             let tools = verse_tools::verse_tools(&verse, &lanes, row.route, prefs);
             let mut extra = vec![lanes::stacked_lanes(&lanes, &row.failed, &row.order, prefs)];
-            extra.extend(words::verse_words(prefs.script()));
+            extra.extend(words::verse_words(&verse, prefs.script()));
             rows::verse_row(&verse, &[], prefs, Some(tools), extra).into_element()
         }
         Some(Item::Flow { verses, .. }) => rows::flow_row(&verses, prefs).into_element(),

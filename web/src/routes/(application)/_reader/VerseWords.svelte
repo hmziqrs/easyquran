@@ -43,9 +43,10 @@
   let table = $state.raw<ReadonlyMap<WordKey, WordEntry> | null>(null);
   let failed = $state(false);
   let requested = false;
+  const resolves = $derived(source.resolveWord !== undefined);
 
   function warm(): void {
-    if (table !== null || requested) return;
+    if (resolves || table !== null || requested) return;
     requested = true;
     failed = false;
     void loadWordTable(source, surah).then(
@@ -65,7 +66,8 @@
     return { locale: getLocale() as UiLocale };
   }
 
-  function entryFor(word: number): WordEntry | undefined {
+  function entryFor(word: number, arabicWord: string): WordEntry | undefined {
+    if (source.resolveWord !== undefined) return source.resolveWord(arabicWord);
     if (table === null) return undefined;
     return lookupWord(table, { surah, ayah, word });
   }
@@ -87,20 +89,22 @@
         {/snippet}
       </PopoverTrigger>
       <PopoverContent class="word-popover" align="center">
-        {#if failed}
+        {#if !resolves && failed}
           <p class="word-popover__note">{reader_word_failed(undefined, locale())}</p>
-        {:else if table === null}
+        {:else if !resolves && table === null}
           <p class="word-popover__note">{reader_word_loading(undefined, locale())}</p>
         {:else}
-          {@const entry = entryFor(slice.word)}
+          {@const entry = entryFor(slice.word, slice.text)}
           {#if entry === undefined}
             <p class="word-popover__note">
               {reader_word_missing({ source: source.attribution }, locale())}
             </p>
           {:else}
             <dl class="word-popover__body">
-              <dt>{reader_word_meaning(undefined, locale())}</dt>
-              <dd lang={source.meaningLanguage} dir={source.meaningDirection}>{entry.meaning}</dd>
+              {#if entry.meaning !== ""}
+                <dt>{reader_word_meaning(undefined, locale())}</dt>
+                <dd lang={source.meaningLanguage} dir={source.meaningDirection}>{entry.meaning}</dd>
+              {/if}
               <dt>{reader_word_transliteration(undefined, locale())}</dt>
               <dd dir="ltr">{entry.transliteration}</dd>
             </dl>

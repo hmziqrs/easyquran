@@ -1,13 +1,27 @@
-import type { WordSource } from "./types.ts";
+import { transliterate } from "./transliterate.ts";
+import type { WordEntry, WordKey, WordSource } from "./types.ts";
 
-/**
- * Word sources. Empty until the owner licenses a source (O23). Add an entry
- * here only with its licence, attribution and a bundled table. While this is
- * empty, VerseRow loads no word code and renders exactly as before.
- */
-export const WORD_SOURCES: readonly WordSource[] = Object.freeze([]);
+const NO_TABLE: ReadonlyMap<WordKey, WordEntry> = new Map();
 
-/** Throws on any source that would ship without licence, credit or a valid id. */
+function resolveTransliteration(arabicWord: string): WordEntry | undefined {
+  const transliteration = transliterate(arabicWord);
+  if (transliteration === "") return undefined;
+  return { meaning: "", transliteration };
+}
+
+export const TRANSLITERATION_SOURCE: WordSource = Object.freeze({
+  id: "eq.translit.en",
+  meaningLanguage: "en",
+  meaningDirection: "ltr",
+  licence: "CC0-1.0",
+  attribution: "EasyQuran deterministic Arabic transliteration",
+  delivery: "bundled",
+  load: async () => NO_TABLE,
+  resolveWord: resolveTransliteration,
+});
+
+export const WORD_SOURCES: readonly WordSource[] = Object.freeze([TRANSLITERATION_SOURCE]);
+
 export function validateWordSources(sources: readonly WordSource[]): void {
   const seen = new Set<string>();
   for (const source of sources) {

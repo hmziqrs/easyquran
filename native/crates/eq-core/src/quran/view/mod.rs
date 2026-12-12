@@ -8,6 +8,7 @@ pub mod indopak;
 pub mod source_view;
 pub mod tajweed;
 pub mod text_marks;
+pub mod words;
 
 use crate::quran::{
     meta::{QuranMeta, SajdaKind},

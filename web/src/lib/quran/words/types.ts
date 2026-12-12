@@ -38,6 +38,7 @@ export interface WordSource {
   readonly delivery: "bundled";
   /** Per-surah table. Called once per surah and cached by the engine. */
   readonly load: (surah: number) => Promise<ReadonlyMap<WordKey, WordEntry>>;
+  readonly resolveWord?: (arabicWord: string) => WordEntry | undefined;
 }
 
 export function wordKey(coordinate: WordCoordinate): WordKey {

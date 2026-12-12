@@ -1,109 +1,114 @@
-//! Word view (PARITY C10): web `quran/words/{gate,registry,tokens,types}.ts`
-//! and `VerseWords.svelte`. Word tokens drive per-word popovers for the
-//! plain Arabic scripts only, and only once a licensed word source is
-//! registered. The web's registry is empty until the owner licenses one
-//! (O23), so the reader renders verses exactly as before; this module
-//! mirrors that gate.
+use eq_core::i18n::{self, keys};
+use eq_core::quran::{
+    types::ArabicSource,
+    view::{
+        VerseView,
+        words::{WORD_SOURCES, WordEntry, WordSource, slice_words, word_source_for},
+    },
+};
+use nsh_core::element::{AnyElement, WritingDirection};
+use nsh_core::prelude::*;
 
-use eq_core::quran::types::ArabicSource;
-use nsh_core::element::AnyElement;
+use crate::{
+    stores::locale::{locale, tr},
+    ui::{arabic::HAFS_FAMILY, tokens},
+};
 
-/// A licensed word source (`WordSource`): what a popover credits.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WordSource {
-    pub id: &'static str,
-    pub licence: &'static str,
-    pub attribution: &'static str,
-    pub meaning_language: &'static str,
-}
-
-/// `WORD_SOURCES`: empty until a source is licensed (O23).
-pub const WORD_SOURCES: &[WordSource] = &[];
-
-/// One slice of an ayah (`WordSlice`): an exact substring; word slices
-/// count from 1, whitespace slices carry `None`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WordSlice<'a> {
-    pub text: &'a str,
-    pub word: Option<u32>,
-    pub start: usize,
-    pub end: usize,
-}
-
-/// `sliceWords`: contiguous runs of whitespace / non-whitespace, so the
-/// slices join back to `text` byte for byte.
-pub fn slice_words(text: &str) -> Vec<WordSlice<'_>> {
-    let mut out = Vec::new();
-    let mut word = 0;
-    let mut start = 0;
-    let mut space: Option<bool> = None;
-    for (i, c) in text.char_indices() {
-        let is_space = c.is_whitespace();
-        if space.is_some_and(|s| s != is_space) {
-            out.push(slice(text, start, i, space == Some(true), &mut word));
-            start = i;
-        }
-        space = Some(is_space);
+pub fn verse_words(verse: &VerseView, script: ArabicSource) -> Option<AnyElement> {
+    let source = *word_source_for(script, WORD_SOURCES)?;
+    let words: Vec<AnyElement> = slice_words(&verse.body)
+        .into_iter()
+        .filter(|s| s.word.is_some())
+        .filter_map(|s| {
+            let entry = source.entry_for(s.text)?;
+            Some(word_token(s.text.to_owned(), entry, source))
+        })
+        .collect();
+    if words.is_empty() {
+        return None;
     }
-    if start < text.len() {
-        out.push(slice(
-            text,
-            start,
-            text.len(),
-            space == Some(true),
-            &mut word,
+    Some(
+        view()
+            .w_full()
+            .flex_row_reverse()
+            .flex_wrap()
+            .gap_x_3()
+            .gap_y_2()
+            .children(words)
+            .into_element(),
+    )
+}
+
+fn word_token(arabic: String, entry: WordEntry, source: WordSource) -> AnyElement {
+    let label = entry.transliteration.clone();
+    let shown = arabic.clone();
+    crate::ui::motion::eased(nsh_base::button())
+        .on_press(move || show_word(arabic.clone(), entry.clone(), source))
+        .accessibility_label(label.clone())
+        .flex_col()
+        .items_center()
+        .gap_0p5()
+        .px_1()
+        .py_1()
+        .border(px(0.0))
+        .rounded(tokens::radius_md)
+        .bg(tokens::tint_rest)
+        .hover(|s| s.bg(tokens::hover_tint))
+        .child(
+            text(shown)
+                .font_family(HAFS_FAMILY)
+                .writing_direction(WritingDirection::Rtl)
+                .text_lg()
+                .text_color(move || nsh_base::theme().foreground),
+        )
+        .child(
+            text(label)
+                .writing_direction(WritingDirection::Ltr)
+                .text_xs()
+                .text_color(tokens::muted_text),
+        )
+        .into_element()
+}
+
+fn popover_body(entry: &WordEntry, source: WordSource) -> String {
+    let lang = locale();
+    let mut lines: Vec<String> = Vec::new();
+    if !entry.meaning.is_empty() {
+        lines.push(format!(
+            "{}: {}",
+            i18n::tr(lang, keys::READER_WORD_MEANING),
+            entry.meaning
         ));
     }
-    out
+    lines.push(format!(
+        "{}: {}",
+        i18n::tr(lang, keys::READER_WORD_TRANSLITERATION),
+        entry.transliteration
+    ));
+    lines.push(format!(
+        "{} · {}",
+        i18n::tr_args(
+            lang,
+            keys::READER_WORD_ATTRIBUTION,
+            &[("attribution", source.attribution.into())]
+        ),
+        i18n::tr_args(
+            lang,
+            keys::READER_WORD_LICENCE,
+            &[("licence", source.licence.into())]
+        ),
+    ));
+    lines.join("\n")
 }
 
-fn slice<'a>(
-    text: &'a str,
-    start: usize,
-    end: usize,
-    is_space: bool,
-    word: &mut u32,
-) -> WordSlice<'a> {
-    if !is_space {
-        *word += 1;
-    }
-    WordSlice {
-        text: &text[start..end],
-        word: (!is_space).then_some(*word),
-        start,
-        end,
-    }
-}
-
-/// `wordSourceFor`: Uthmani and Simple Clean only (Tajweed carries inline
-/// markup, IndoPak has its own renderer).
-pub fn word_source_for(script: ArabicSource, sources: &[WordSource]) -> Option<&WordSource> {
-    match script {
-        ArabicSource::Uthmani | ArabicSource::AnnotatedUthmani | ArabicSource::SimpleClean => {
-            sources.first()
-        }
-        ArabicSource::IndoPak | ArabicSource::Tajweed => None,
-    }
-}
-
-/// The word-token view for a verse, when the script has a word source.
-/// None while the registry is empty: the row keeps its normal text.
-pub fn verse_words(script: ArabicSource) -> Option<AnyElement> {
-    word_source_for(script, WORD_SOURCES)?;
-    // A registered source would render `slice_words` tokens with popovers
-    // here; none is licensed, so this is unreachable today.
-    None
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn slices_join_back_verbatim() {
-        let text = "بِسْمِ  ٱللَّهِ\u{a0}ٱلرَّحْمَٰنِ ";
-        let slices = slice_words(text);
-        assert_eq!(slices.iter().map(|s| s.text).collect::<String>(), text);
-        assert_eq!(slices.iter().filter_map(|s| s.word).max(), Some(3));
-    }
+fn show_word(arabic: String, entry: WordEntry, source: WordSource) {
+    let body = popover_body(&entry, source);
+    spawn(async move {
+        let _ = nsh_base::alert_dialog()
+            .title(arabic)
+            .description(body)
+            .cancel("close", tr(keys::READER_TRANSLATIONS_CLOSE))
+            .show()
+            .await;
+    });
 }

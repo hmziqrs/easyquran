@@ -3,10 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { QuranScript } from "#lib/data/quran-types.js";
 import { clearWordTables, loadWordTable, lookupWord } from "#lib/quran/words/engine.js";
 import { wordSourceFor } from "#lib/quran/words/gate.js";
-import { validateWordSources, WORD_SOURCES } from "#lib/quran/words/registry.js";
+import {
+  TRANSLITERATION_SOURCE,
+  validateWordSources,
+  WORD_SOURCES,
+} from "#lib/quran/words/registry.js";
 import { wordKey, type WordEntry, type WordKey, type WordSource } from "#lib/quran/words/types.js";
 
-// Fake source for tests only. Registry stays empty in production.
 const FAKE_ENTRY: WordEntry = { meaning: "in", transliteration: "bi" };
 
 function fakeTable(surah: number): ReadonlyMap<WordKey, WordEntry> {
@@ -29,10 +32,28 @@ beforeEach(() => {
   clearWordTables();
 });
 
-describe("word registry (empty until O23)", () => {
-  it("ships no word source, so the reader path loads no word code", () => {
-    expect(WORD_SOURCES).toHaveLength(0);
-    expect(wordSourceFor(QuranScript.Uthmani, WORD_SOURCES)).toBeUndefined();
+describe("word registry", () => {
+  it("ships the bundled CC0 transliteration source and it validates", () => {
+    expect(WORD_SOURCES.map((source) => source.id)).toEqual(["eq.translit.en"]);
+    expect(() => validateWordSources(WORD_SOURCES)).not.toThrow();
+    expect(TRANSLITERATION_SOURCE).toMatchObject({
+      meaningLanguage: "en",
+      meaningDirection: "ltr",
+      licence: "CC0-1.0",
+      attribution: "EasyQuran deterministic Arabic transliteration",
+      delivery: "bundled",
+    });
+    expect(wordSourceFor(QuranScript.Uthmani, WORD_SOURCES)?.id).toBe("eq.translit.en");
+  });
+
+  it("resolves a word with an empty meaning and keeps table loads working", async () => {
+    expect(TRANSLITERATION_SOURCE.resolveWord?.("بِسْمِ")).toEqual({
+      meaning: "",
+      transliteration: "bismi",
+    });
+    expect(TRANSLITERATION_SOURCE.resolveWord?.("۞")).toBeUndefined();
+    const table = await loadWordTable(TRANSLITERATION_SOURCE, 1);
+    expect(table.size).toBe(0);
   });
 
   it("validates credit, licence and id on every source", () => {
