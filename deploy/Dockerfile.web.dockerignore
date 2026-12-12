@@ -10,7 +10,12 @@
 # resolved from /app at boot). Keep in sync with server.ts's non-build imports — a
 # missed line crashes the container at startup, not at build time.
 !web/src/lib/accept-parse.ts
+!web/src/lib/appeal/route.ts
 !web/src/lib/config/site-structure.ts
+!web/src/lib/server/client-identity.ts
+!web/src/lib/server/internal-quran-env.ts
+!web/src/lib/server/offline-pack-budget.ts
+!web/src/lib/server/ssr-limiter.ts
 
 # Never ship secrets or source maps' sibling env files even if they land in build/.
 # Must stay BELOW the re-include lines above: rules are last-match-wins.
