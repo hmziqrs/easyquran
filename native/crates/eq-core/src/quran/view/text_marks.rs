@@ -2,8 +2,8 @@
 //! which catalogue ids are tafsir, and the transliteration marks
 //! (`<u>` long vowel, `<b>` silent letter) parsed in the view layer.
 
-/// Tafsir works filed among the Arabic translations (TRX-01).
-pub const TAFSIR_TRANSLATION_IDS: [&str; 2] = ["ar.jalalayn", "ar.muyassar"];
+/// Tafsir works filed among the translations (TRX-01).
+pub const TAFSIR_TRANSLATION_IDS: [&str; 3] = ["ar.jalalayn", "ar.muyassar", "id.jalalayn"];
 
 /// Commentary, not a reading translation.
 pub fn is_tafsir_translation(id: &str) -> bool {
@@ -97,7 +97,12 @@ mod tests {
     #[test]
     fn tafsir_ids() {
         assert!(is_tafsir_translation("ar.jalalayn"));
+        assert!(is_tafsir_translation("ar.muyassar"));
+        assert!(is_tafsir_translation("id.jalalayn"));
         assert!(!is_tafsir_translation("en.sahih"));
+        assert!(!is_tafsir_translation("id.muntakhab"));
+        assert!(!is_tafsir_translation("qul.r151.tafsir-e-usmani"));
+        assert!(!is_tafsir_translation("ar.muyassar.v2"));
     }
 
     #[test]

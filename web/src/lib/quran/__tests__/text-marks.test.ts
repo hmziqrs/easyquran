@@ -20,9 +20,14 @@ describe("tafsir allow-list guard (F22)", () => {
 });
 
 describe("isTafsirTranslation (TRX-01 frozen allow-list)", () => {
-  it("marks exactly the two Arabic tafsir works filed among translations", () => {
+  it("marks exactly the pure tafsir works filed among translations", () => {
+    expect([...TAFSIR_TRANSLATION_IDS].toSorted()).toEqual(["ar.jalalayn", "ar.muyassar", "id.jalalayn"]);
     expect(isTafsirTranslation("ar.jalalayn")).toBe(true);
     expect(isTafsirTranslation("ar.muyassar")).toBe(true);
+    expect(isTafsirTranslation("id.jalalayn")).toBe(true);
+    expect(isTafsirTranslation("id.muntakhab")).toBe(false);
+    expect(isTafsirTranslation("qul.r151.tafsir-e-usmani")).toBe(false);
+    expect(isTafsirTranslation("ru.kuliev-alsaadi")).toBe(false);
     expect(isTafsirTranslation("en.sahih")).toBe(false);
     // Lookalikes and prefixes must not leak commentary into the kind test.
     expect(isTafsirTranslation("ar")).toBe(false);

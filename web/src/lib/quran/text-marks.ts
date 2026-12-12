@@ -7,11 +7,15 @@
  */
 
 /**
- * Tafsir works filed among the Arabic "translations" (TRX-01): commentary,
+ * Tafsir works filed among the "translations" (TRX-01): commentary,
  * never a reading translation. Frozen id allow-list — the catalogue itself
  * never changes (derive-only rule); every id maps to a baked row.
  */
-export const TAFSIR_TRANSLATION_IDS: ReadonlySet<string> = new Set(["ar.jalalayn", "ar.muyassar"]);
+export const TAFSIR_TRANSLATION_IDS: ReadonlySet<string> = new Set([
+  "ar.jalalayn",
+  "ar.muyassar",
+  "id.jalalayn",
+]);
 
 /**
  * True for catalogue ids that are commentary (tafsir), not translations.

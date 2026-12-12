@@ -18,7 +18,7 @@
     "quran:audit": "tsx scripts/quran/audit-qurancom-parity.ts",
     "quran:check": "bun run quran:typecheck && bun run quran:test",
     "quran:mirror": "tsx scripts/quran/mirror-qurancom.ts",
-    "quran:test": "tsx --test scripts/quran/upload.test.ts scripts/quran/qurancom-mirror.test.ts scripts/quran/qurancom-parity.test.ts",
+    "quran:test": "tsx --test scripts/quran/upload.test.ts scripts/quran/qurancom-mirror.test.ts scripts/quran/qurancom-parity.test.ts scripts/quran/import-quranenc-tafsir.test.ts",
     "quran:upload": "tsx scripts/quran/upload.ts",
     "quran:typecheck": "tsc --noEmit -p scripts/quran/tsconfig.json",
     "prepare": "vp config"
