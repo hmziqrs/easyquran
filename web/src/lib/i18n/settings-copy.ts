@@ -86,6 +86,7 @@ import {
   settings_reading_font_hafs,
   settings_reading_font_taha_v1,
   settings_reading_font_taha_v1_bold,
+  settings_reading_font_digitalkhatt_indopak,
   settings_reading_font_noto,
   settings_reading_font_sans,
   settings_reading_font_scheherazade,
@@ -326,6 +327,7 @@ export interface SettingsCopy {
       readonly hafs: string;
       readonly tahaV1: string;
       readonly tahaV1Bold: string;
+      readonly digitalkhattIndopak: string;
     };
     readonly translationFont: string;
     readonly fontFamilies: {
@@ -585,6 +587,7 @@ export function getSettingsCopy(locale: UiLocale = getLocale() as UiLocale): Set
         hafs: noArgs(settings_reading_font_hafs),
         tahaV1: noArgs(settings_reading_font_taha_v1),
         tahaV1Bold: noArgs(settings_reading_font_taha_v1_bold),
+        digitalkhattIndopak: noArgs(settings_reading_font_digitalkhatt_indopak),
       },
       translationFont: noArgs(settings_reading_translation_font),
       fontFamilies: {

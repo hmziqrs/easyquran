@@ -125,6 +125,7 @@
     if (fontId === "kfgqpc-hafs") return copy.fontNames.hafs;
     if (fontId === "kfgqpc-taha-v1") return copy.fontNames.tahaV1;
     if (fontId === "kfgqpc-taha-v1-bold") return copy.fontNames.tahaV1Bold;
+    if (fontId === "digitalkhatt-indopak") return copy.fontNames.digitalkhattIndopak;
     return copy.fontNames.notoNaskh;
   }
 

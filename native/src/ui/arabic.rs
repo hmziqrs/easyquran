@@ -94,20 +94,20 @@ pub enum ArabicFont {
     ScheherazadeNew,
     /// `noto-naskh-arabic` (not shipped natively).
     NotoNaskhArabic,
+    DigitalKhattIndopak,
 }
 
 impl ArabicFont {
-    /// Every face, in the web's order.
-    pub const ALL: [ArabicFont; 6] = [
+    pub const ALL: [ArabicFont; 7] = [
         ArabicFont::Amiri,
         ArabicFont::ScheherazadeNew,
         ArabicFont::NotoNaskhArabic,
         ArabicFont::KfgqpcHafs,
         ArabicFont::KfgqpcTahaV1,
         ArabicFont::KfgqpcTahaV1Bold,
+        ArabicFont::DigitalKhattIndopak,
     ];
 
-    /// The id the web persists.
     pub fn id(self) -> &'static str {
         match self {
             ArabicFont::KfgqpcHafs => "kfgqpc-hafs",
@@ -116,16 +116,14 @@ impl ArabicFont {
             ArabicFont::Amiri => "amiri",
             ArabicFont::ScheherazadeNew => "scheherazade-new",
             ArabicFont::NotoNaskhArabic => "noto-naskh-arabic",
+            ArabicFont::DigitalKhattIndopak => "digitalkhatt-indopak",
         }
     }
 
-    /// The face of a persisted id.
     pub fn from_id(id: &str) -> Option<ArabicFont> {
         ArabicFont::ALL.into_iter().find(|f| f.id() == id)
     }
 
-    /// The family the platform knows the face by (the font file's name
-    /// table, not the web's alias).
     pub fn family(self) -> &'static str {
         match self {
             ArabicFont::KfgqpcHafs => HAFS_FAMILY,
@@ -133,10 +131,10 @@ impl ArabicFont {
             ArabicFont::Amiri => "Amiri",
             ArabicFont::ScheherazadeNew => "Scheherazade New",
             ArabicFont::NotoNaskhArabic => "Noto Naskh Arabic",
+            ArabicFont::DigitalKhattIndopak => DIGITALKHATT_INDOPAK_FAMILY,
         }
     }
 
-    /// The weight that picks the face inside its family.
     pub fn weight(self) -> FontWeight {
         match self {
             ArabicFont::KfgqpcTahaV1Bold => FontWeight::BOLD,
@@ -144,11 +142,13 @@ impl ArabicFont {
         }
     }
 
-    /// Whether the app ships the face.
     pub fn shipped(self) -> bool {
         matches!(
             self,
-            ArabicFont::KfgqpcHafs | ArabicFont::KfgqpcTahaV1 | ArabicFont::KfgqpcTahaV1Bold
+            ArabicFont::KfgqpcHafs
+                | ArabicFont::KfgqpcTahaV1
+                | ArabicFont::KfgqpcTahaV1Bold
+                | ArabicFont::DigitalKhattIndopak
         )
     }
 }
@@ -161,6 +161,8 @@ pub const TAHA_FAMILY: &str = "KFGQPC Uthman Taha Naskh";
 pub const INDOPAK_FAMILY: &str = "IndoPak Reader Compat";
 /// `ayah-ornament.ttf`'s family (U+06DD and Arabic-Indic digits only).
 pub const ORNAMENT_FAMILY: &str = "Ayah Ornament";
+pub const DIGITALKHATT_INDOPAK_FAMILY: &str = "DigitalKhatt IndoPak";
+pub const NASTALIQ_URDU_FAMILY: &str = "Noto Nastaliq Urdu";
 
 /// The font files under `assets/fonts` of the source tree, read for a
 /// `cargo run` of the desktop binary (which has no asset host, so the

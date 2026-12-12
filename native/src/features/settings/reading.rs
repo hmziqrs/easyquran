@@ -53,6 +53,7 @@ fn font_key(font: ArabicFont) -> Key {
         ArabicFont::KfgqpcHafs => keys::SETTINGS_READING_FONT_HAFS,
         ArabicFont::KfgqpcTahaV1 => keys::SETTINGS_READING_FONT_TAHA_V1,
         ArabicFont::KfgqpcTahaV1Bold => keys::SETTINGS_READING_FONT_TAHA_V1_BOLD,
+        ArabicFont::DigitalKhattIndopak => keys::SETTINGS_READING_FONT_DIGITALKHATT_INDOPAK,
     }
 }
 

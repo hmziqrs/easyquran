@@ -6,7 +6,8 @@ export type ArabicFontId =
   | "noto-naskh-arabic"
   | "kfgqpc-hafs"
   | "kfgqpc-taha-v1"
-  | "kfgqpc-taha-v1-bold";
+  | "kfgqpc-taha-v1-bold"
+  | "digitalkhatt-indopak";
 export type TranslationFamily = "sans" | "serif";
 
 export interface ArabicFontDef {
@@ -36,6 +37,7 @@ export const ARABIC_FONT_IDS: readonly ArabicFontId[] = [
   "kfgqpc-hafs",
   "kfgqpc-taha-v1",
   "kfgqpc-taha-v1-bold",
+  "digitalkhatt-indopak",
 ];
 
 // Quran.com's ayah-column face is KFGQPC Uthmanic Hafs (they serve Ver18; our
@@ -104,6 +106,13 @@ export const ARABIC_FONTS: readonly ArabicFontDef[] = [
     family: "KFGQPC Uthman Taha Naskh v1 Bold",
     stack: `"KFGQPC Uthman Taha Naskh v1 Bold", "Amiri", ${ARABIC_FALLBACKS}`,
     file: () => Promise.resolve("/fonts/uthman-taha-naskh-v1-bold.woff2"),
+    productionEnabled: true,
+  },
+  {
+    id: "digitalkhatt-indopak",
+    family: "DigitalKhatt IndoPak",
+    stack: `"DigitalKhatt IndoPak", "Noto Nastaliq Urdu", "Amiri", ${ARABIC_FALLBACKS}`,
+    file: () => Promise.resolve("/fonts/digitalkhatt-indopak.woff2"),
     productionEnabled: true,
   },
 ];
