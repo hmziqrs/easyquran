@@ -16,7 +16,7 @@ use std::{
 
 use eq_core::audio::{
     catalogue::{self, AudioCatalogue, AudioRecording},
-    offline::CacheResult,
+    offline::{self, CacheResult},
     policy::{DEFAULT_PLAYBACK_RATE, nearest_rate, retry_delay_ms},
     queue::{PlayQueue, QueueItem, QueueSegment, build_queue},
     repeat::{RepeatAction, RepeatPlanInput, RepeatRun, RepeatStep, normalize_plan, plan_steps},
@@ -66,6 +66,7 @@ fn dev_recording(template: String) -> AudioRecording {
         label: "Development".into(),
         url_template: template,
         timing: VerseTiming::FilePerAyah,
+        offline_allowed: true,
         licence: AudioLicence {
             name: "Development".into(),
             url: "https://easyquran.fyi".into(),
@@ -524,7 +525,11 @@ async fn play_item(
         }
         progress().set(Progress::default());
         set_metadata(recording, item);
-        let local = player::local_file(&resolved.url).await;
+        let local = if offline::offline_allowed(recording) {
+            player::local_file(&resolved.url).await
+        } else {
+            None
+        };
         if !wait_for_play(generation).await {
             return Ok(Outcome::Aborted);
         }
@@ -1120,6 +1125,9 @@ impl AudioStore {
         let (Some(recording), Some(queue)) = (recording, queue) else {
             return CacheResult::Failed;
         };
+        if offline::admit_recording(&recording) != CacheResult::Ok {
+            return CacheResult::Failed;
+        }
         let mut urls: Vec<String> = Vec::new();
         for item in &queue.items {
             let at = AyahRef {

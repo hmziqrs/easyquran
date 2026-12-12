@@ -101,6 +101,7 @@ mod tests {
             label: "l".into(),
             url_template: "https://audio.example.org/{surah}/{surah}{ayah}.mp3".into(),
             timing,
+            offline_allowed: true,
             licence: AudioLicence {
                 name: "n".into(),
                 url: "https://l".into(),

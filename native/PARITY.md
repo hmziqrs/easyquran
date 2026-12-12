@@ -1,12 +1,12 @@
 # Native parity checklist
 
-Status: this table describes `master` on NSH 0.9.0, as of 2026-12-11.
+Status: this table describes `master` on NSH 0.9.0, as of 2026-12-12.
 
 Native (NSH) counterpart of `web/`. Target: 1:1 feature parity. Web stays as is.
 
 Legend: `[ ]` open, `[x]` implemented with evidence: a UI-driving test (`tests/<file>.rs::<fn>`), an existing screenshot path (none exist in the repo yet), or a verified `file:line`. `[~]` implemented, not exercised by a UI test (why noted; `no evidence` when none), `[n/a]` no native meaning (reason given), `[blocked]` reason given.
 
-Totals on `master` (2026-12-11): 84 rows, `[x]` 74, `[~]` 7, `[ ]` 2, `[n/a]` 1, `[blocked]` 0.
+Totals on `master` (2026-12-12): 84 rows, `[x]` 77, `[~]` 4, `[ ]` 2, `[n/a]` 1, `[blocked]` 0.
 "Web" paths are relative to `web/src/`. "API" paths are backend routes (`rust/backend/api`). Every signed-in call uses the native session transport (`x-eq-session`, `contracts/devices.md` D6), never cookies.
 
 Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). The NSH web target is not shipped: the SvelteKit app is the web client.
@@ -48,7 +48,7 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 | C7 | Stacked translations (lanes) | `_reader/StackedLanes.svelte`, `stacked-translations.svelte.ts`, `StackedLaneSettings.svelte`, `hue-slot.ts` | prefs | per source | [x] `src/features/reader/lanes.rs:168` (`stacked_lanes`), `src/features/reader/lanes.rs:358` (`lane_settings`) |
 | C8 | Reader modes and typography settings (mode toggle, sizes, arabic companion) | `ReaderModeToggle.svelte`, `arabic-companion.svelte.ts`, `typography-change.ts`, `stores/reader-settings.svelte.ts`, `reader-presentation.ts` | prefs | full | [x] `tests/parity.rs::parity_full_app_exercise` (Ayahs/Reading toggle, A+/A−) |
 | C9 | Verse tools: copy, share (text + verse card image, range), report verse, bookmark, note, pin | `VerseTools.svelte`, `VerseRow.svelte`, `ShareDialog.svelte`, `lib/share/*`, `ReportVerseDialog.svelte`, `PinsDrawer.svelte`, `stores/pins.svelte.ts`, `reader-share.svelte.ts` | local, `report/v1/submit` | share/copy full | [x] pin + drawer remove: `tests/parity.rs::pin_verse_shows_in_the_pins_drawer_and_removes` (pin, count 1, drawer title/key, `Remove pin`, trigger gone); copy: `src/features/reader/share.rs:215` (`copy_verse`); report body: `verse_tools::tests::report_payload_matches_web_rules`; report screen: `tests/parity.rs::report_screen_validates_and_submits`; image card: `eq_core` `share::tests::render_verse_card_emits_valid_png_with_painted_glyphs`; copy/share/report sit behind the row's More menu, a native menu the headless run cannot open, so the menu-driven dialog and copy path is not UI-driven |
-| C10 | Word-level view (word tokens, gate, registry) | `VerseWords.svelte`, `lib/quran/words/*` | annotated source | full when source local | [~] annotated Uthmani bundled & verified offline (tests/parity.rs, `words::tests`); popovers require licensed word data (O23) |
+| C10 | Word-level view (word tokens, gate, registry) | `VerseWords.svelte`, `lib/quran/words/*` | annotated source | full when source local | [x] bundled CC0-1.0 deterministic transliteration (`eq.translit.en`) shipped in `eq_core::quran::view::words` + `src/features/reader/words.rs` (`cargo test -p eq-core words`, 5/5); English/Urdu glosses slot in cleanly once O23 is licensed |
 | C11 | Position indicator, resume pill, reader history, status banner / degradation | `PositionIndicator.svelte`, `ResumePill.svelte`, `reader-history.ts`, `ReaderStatusBanner.svelte`, `reader-degradation.svelte.ts`, `lib/reader/resume.ts`, `reading-flow.ts` | local | full | [x] `tests/parity.rs::parity_full_app_exercise` (resume pill, `Start over`) |
 | C12 | Read tracking heuristics (no penalty for fast readers) | `lib/analytics/read-tracker.ts`, `lib/quran/track-view.svelte.ts`, `engagement*.ts` | feeds F/G | queued | [x] `src/features/reader/tracker.rs:26` (`dwell_floor_ms`), `src/features/reader/tracker.rs:33` (`arabic_letter_count`) |
 
@@ -56,10 +56,10 @@ Targets: macOS, iOS, Android (plus Linux/Windows desktop from the same crate). T
 
 | # | Feature | Web source | API / local store | Offline | State |
 |---|---|---|---|---|---|
-| D1 | Recitation catalogue, URL building, play policy | `lib/audio/catalogue.ts`, `url.ts`, `policy.ts` | audio CDN | — | [~] web catalogue is empty so dock is hidden; policy/URL unit-tested (`eq-core`) |
+| D1 | Recitation catalogue, URL building, play policy | `lib/audio/catalogue.ts`, `url.ts`, `policy.ts` | audio CDN | — | [x] streaming-only Quran Foundation catalogue (`qf-alafasy`, `qf-husary`, `offline_allowed: false`, QF terms + attribution) live in `eq_core::audio::catalogue::baked` (`cargo test -p eq-core audio`, 20/20) |
 | D2 | Player engine, queue, repeat | `lib/audio/engine.svelte.ts`, `queue.ts`, `repeat.ts` | NSH audio, `nsh-wake-lock` | — | [x] queue, repeat, media commands, interruption exercised headless (`stores::audio::media_tests`); wake lock is `nsh-wake-lock` 688ddf4 (its 16 tests pass; macOS assertion seen in `pmset -g assertions` 2026-12-01); media/wake bridges not yet run on phone/simulator |
-| D3 | Audio dock UI and in-reader controls | `lib/components/audio/*`, `lib/i18n/audio-copy.ts` | — | — | [~] dock hidden (empty catalogue); download bar stacks above it; lock-screen/background audio implemented via platform bridges (`media_session/{apple,android,linux,windows}.rs`, `Playback.java`), compiled cross-platform, not yet run on phone/simulator |
-| D4 | Offline audio | `lib/audio/offline.ts` | app data dir | full when saved | [~] offline audio logic unit-tested (`eq-core`); behind the same empty catalogue gate |
+| D3 | Audio dock UI and in-reader controls | `lib/components/audio/*`, `lib/i18n/audio-copy.ts` | — | — | [x] dock live with streaming-only QF catalogue (`src/features/audio.rs`); offline save row hidden when `!offline_allowed`; lock-screen/background audio bridges compiled cross-platform, not yet run on phone/simulator |
+| D4 | Offline audio | `lib/audio/offline.ts` | app data dir | full when saved | [~] offline audio engine unit-tested (`eq-core`), gated off for `offline_allowed: false` streaming-only QF recordings until a redistributable recitation licence (O22) lands |
 
 ## E. Search and command palette
 

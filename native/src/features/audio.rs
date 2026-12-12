@@ -406,33 +406,37 @@ fn full_player(store: AudioStore, notice: Signal<Option<String>>) -> impl IntoEl
                     .into_element()
                 }))
                 .child(queue_window(store))
-                .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_2()
-                        .child(button_with(
-                            t(keys::AUDIO_OFFLINE_SAVE),
-                            ButtonVariant::Secondary,
-                            ButtonSize::Small,
-                            move || busy.get() || store.caching(),
-                            None,
-                            save_offline,
-                        ))
-                        .child(button_with(
-                            t(keys::AUDIO_OFFLINE_CLEAR),
-                            ButtonVariant::Ghost,
-                            ButtonSize::Small,
-                            false,
-                            None,
-                            clear_offline,
-                        ))
-                        .child(role(
-                            move || SharedString::from(notice.get().unwrap_or_default()),
-                            TextRole::Caption,
-                        )),
-                )
+                .child(when(
+                    move || store.recording().is_some_and(|r| r.offline_allowed),
+                    move || {
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(button_with(
+                                t(keys::AUDIO_OFFLINE_SAVE),
+                                ButtonVariant::Secondary,
+                                ButtonSize::Small,
+                                move || busy.get() || store.caching(),
+                                None,
+                                save_offline,
+                            ))
+                            .child(button_with(
+                                t(keys::AUDIO_OFFLINE_CLEAR),
+                                ButtonVariant::Ghost,
+                                ButtonSize::Small,
+                                false,
+                                None,
+                                clear_offline,
+                            ))
+                            .child(role(
+                                move || SharedString::from(notice.get().unwrap_or_default()),
+                                TextRole::Caption,
+                            ))
+                            .into_element()
+                    },
+                ))
                 .child(dynamic(move || {
                     let surah = repeat_surah(store);
                     let count = ayah_count(surah);

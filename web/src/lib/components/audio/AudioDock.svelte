@@ -12,13 +12,9 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import RepeatPanel from "./RepeatPanel.svelte";
 
-  // Mounted by the application layout only when a recording is licensed and only
-  // in the browser. The engine is a module singleton, so this component can be
-  // remounted on navigation without stopping playback.
   const copy = getAudioCopy();
   const WINDOW = 30;
 
-  // Panel state lives in the engine so reader actions can open it.
   const expanded = $derived(audio.panelOpen);
   let notice = $state<string | null>(null);
   let busy = $state(false);
@@ -39,7 +35,6 @@
     if (!entry) return null;
     return surahAyahPathFor(routeContextFromParams(page.params), entry, item.ayah);
   });
-  // The repeat panel follows a range the reader requested, else the playing surah.
   const panelSurah = $derived(audio.repeatRequest?.surah ?? item?.surah ?? 0);
   const ayahCount = $derived(peekQuranData()?.surahByNum(panelSurah)?.ayahCount ?? 0);
   const windowItems = $derived.by(() => {
@@ -85,7 +80,6 @@
     audio.hydrate();
   });
 
-  // Published height so bottom-anchored overlays (download progress popup, toaster) stack above the dock.
   let dockHeight = $state(0);
   const docked = $derived(Boolean(queue && recording && item));
   $effect(() => {
@@ -236,6 +230,7 @@
           </ol>
         </section>
 
+        {#if recording.offlineAllowed}
         <div class="audio-dock__offline">
           <Button variant="secondary" size="sm" onclick={saveOffline} disabled={busy || audio.caching}
             >{copy.offlineSave}</Button
@@ -245,6 +240,7 @@
             <p role="status">{notice}</p>
           {/if}
         </div>
+        {/if}
 
         {#if ayahCount > 0}
           <RepeatPanel surah={panelSurah} {ayahCount} recordingId={recording.id} />

@@ -3,13 +3,13 @@ import { describe, expect, it } from "vite-plus/test";
 import type { AudioRecording } from "../catalogue";
 import { isAllowedAudioUrl, resolveAyahAudio } from "../url";
 
-// Fake catalogue entries, test-only. Hosts use the reserved .test TLD.
 const FAKE_PER_AYAH: AudioRecording = {
   id: "fake-per-ayah",
   reciterId: "fake-reciter",
   label: "Test per-ayah",
   urlTemplate: "https://audio.example.test/{surah}{ayah}.mp3",
   timing: { kind: "file-per-ayah" },
+  offlineAllowed: true,
   licence: { name: "Test licence", url: "https://licence.example.test/" },
   attribution: { en: "Test", ar: "اختبار", url: "https://source.example.test/" },
 };

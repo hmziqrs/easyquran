@@ -1,11 +1,3 @@
-/**
- * Recitation player engine. One module-level instance, so playback and the queue
- * survive SPA navigation. Loaded only through the dock's dynamic import, and only
- * once a recording is licensed (see `catalogue.ts`).
- *
- * Source-agnostic: every file URL comes from `resolveAyahAudio`, and every limit
- * from `policy.ts`. Nothing here names a reciter or a host.
- */
 import { clamp } from "es-toolkit";
 
 import type { JsonRecord, JsonValue } from "#lib/storage/decoders.js";
@@ -19,7 +11,7 @@ import {
 } from "#lib/storage/index.js";
 
 import { recordingById, reciterById, type AudioRecording } from "./catalogue";
-import { cacheAudioFile, cachedAudioObjectUrl, type CacheResult } from "./offline";
+import { cacheAudioFile, cachedAudioObjectUrl, offlineAllowed, type CacheResult } from "./offline";
 import { DEFAULT_PLAYBACK_RATE, nearestRate, retryDelayMs, type PlaybackRate } from "./policy";
 import {
   MAX_QUEUE_ITEMS,
@@ -46,10 +38,8 @@ import { isAllowedAudioUrl, resolveAyahAudio } from "./url";
 
 export type AudioStatus = "idle" | "loading" | "playing" | "paused" | "error";
 
-/** How one ayah play ended. */
 type Outcome = "ended" | "error" | "blocked" | "aborted";
 
-/** Thrown when an ayah still fails after every retry. */
 export class AudioLoadError extends Error {
   constructor() {
     super("audio-load-failed");
@@ -95,20 +85,13 @@ class AudioEngine {
   status = $state<AudioStatus>("idle");
   recordingId = $state<string | null>(null);
   queue = $state.raw<PlayQueue | null>(null);
-  /** The repeat step now playing, or null outside a repeat run. */
   repeatStep = $state.raw<RepeatStep | null>(null);
-  /** Seconds into the current ayah. */
   positionSec = $state(0);
-  /** Length of the current ayah in seconds. */
   durationSec = $state(0);
   rate = $state<PlaybackRate>(DEFAULT_PLAYBACK_RATE);
-  /** Retry number while retrying a failed load, else 0. */
   attempt = $state(0);
-  /** True while a queue is being saved for offline listening. */
   caching = $state(false);
-  /** Whether the full player panel is open. Owned here so reader actions can open it. */
   panelOpen = $state(false);
-  /** A range the reader asked the repeat panel to load. `seq` changes on every request. */
   repeatRequest = $state.raw<{
     readonly surah: number;
     readonly from: number;
@@ -134,7 +117,6 @@ class AudioEngine {
     return this.queue === null ? undefined : currentItem(this.queue);
   }
 
-  /** Restores the saved queue as paused. Never autoplays. Runs once per page load. */
   hydrate(): void {
     if (this.#hydrated) return;
     this.#hydrated = true;
@@ -148,7 +130,6 @@ class AudioEngine {
     this.status = "paused";
   }
 
-  /** Replaces the queue and starts it from its first ayah. */
   playQueue(recordingId: string, segments: readonly QueueSegment[]): boolean {
     if (!recordingById(recordingId)) return false;
     const queue = buildQueue(segments);
@@ -202,7 +183,6 @@ class AudioEngine {
     this.#moveTo(queueAt(this.queue, index));
   }
 
-  /** Seconds into the current ayah. Clamped to its length. */
   seek(sec: number): void {
     const el = this.#el;
     if (!el || !Number.isFinite(sec)) return;
@@ -221,26 +201,22 @@ class AudioEngine {
     this.panelOpen = open;
   }
 
-  /** Opens the full player with the repeat panel set to this range. */
   requestRepeat(surah: number, from: number, to: number): void {
     const seq = (this.repeatRequest?.seq ?? 0) + 1;
     this.repeatRequest = { surah, from, to, seq };
     this.panelOpen = true;
   }
 
-  /** Retries the current ayah after a failure. */
   retry(): void {
     if (this.queue) this.#runQueue();
   }
 
-  /** Stops playback and any repeat run. Keeps the queue so the dock stays put. */
   stop(): void {
     this.#cancel();
     this.repeatStep = null;
     this.status = this.queue ? "paused" : "idle";
   }
 
-  /** Starts a repeat run over the given range. False when the plan is invalid. */
   startRepeat(recordingId: string, input: RepeatPlanInput, ayahCount: number): boolean {
     const recording = recordingById(recordingId);
     const plan = recording ? normalizePlan(input, ayahCount) : null;
@@ -288,11 +264,10 @@ class AudioEngine {
     this.stop();
   }
 
-  /** Saves every file of the current queue for offline listening. */
   async cacheQueue(): Promise<CacheResult> {
     const recording = this.recording;
     const queue = this.queue;
-    if (!recording || !queue) return "failed";
+    if (!recording || !queue || !offlineAllowed(recording)) return "failed";
     const urls = new Set<string>();
     for (const item of queue.items) {
       const resolved = resolveAyahAudio(recording, item);
@@ -302,7 +277,7 @@ class AudioEngine {
     try {
       for (const url of urls) {
         if (!isAllowedAudioUrl(url)) return "failed";
-        const result = await cacheAudioFile(url);
+        const result = await cacheAudioFile(recording, url);
         if (result !== "ok") return result;
       }
       return "ok";
@@ -370,7 +345,7 @@ class AudioEngine {
       try {
         session.setActionHandler(action, handler);
       } catch {
-        // Browser does not support this action; the others still work.
+        // why: setActionHandler throws for actions this browser does not support.
       }
     }
   }
@@ -387,7 +362,7 @@ class AudioEngine {
         album: recording.label,
       });
     } catch {
-      // Metadata is decoration; playback does not depend on it.
+      // why: MediaMetadata is missing in some browsers, so the constructor throws there.
     }
   }
 
@@ -408,7 +383,6 @@ class AudioEngine {
     this.#releaseWake = null;
   }
 
-  /** Stops the active run (queue or repeat) and frees its resources. */
   #cancel(): void {
     this.#run?.abort();
     this.#run = null;
@@ -453,11 +427,6 @@ class AudioEngine {
     }
   }
 
-  /**
-   * Plays one ayah with retries. Resolves "ended" when it finishes, "aborted" when
-   * the signal cancels it, "blocked" when the browser refuses autoplay. Throws
-   * AudioLoadError once every retry has failed.
-   */
   async #playItem(
     recording: AudioRecording,
     item: { readonly surah: number; readonly ayah: number },
@@ -468,7 +437,7 @@ class AudioEngine {
       const resolved = resolveAyahAudio(recording, item);
       if (!resolved || !isAllowedAudioUrl(resolved.url)) throw new AudioLoadError();
       this.status = "loading";
-      const local = await cachedAudioObjectUrl(resolved.url);
+      const local = await cachedAudioObjectUrl(recording, resolved.url);
       if (signal.aborted) {
         if (local) URL.revokeObjectURL(local);
         return "aborted";

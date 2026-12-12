@@ -1,35 +1,23 @@
-//! Optional offline audio (web `lib/audio/offline.ts`). The web keeps files
-//! in the Cache API; here they are files under `${dataDir}/audio`, one per
-//! URL, named by [`offline_file_name`]. A device-local index (same key and
-//! shape as the web: `{ url: bytes }`) records each file's size so the
-//! budget in [`super::policy`] holds without reading every file. The app
-//! does the file I/O, off the engine thread.
-
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
+use super::catalogue::AudioRecording;
 use super::policy::{OFFLINE_AUDIO_MAX_FILE_BYTES, admit_offline_bytes};
 use crate::kv::KeyValue;
 
-/// `OFFLINE_AUDIO_INDEX_KEY`.
 pub const OFFLINE_AUDIO_INDEX_KEY: &str = "easyquran.audio.offlineIndex.v1";
-/// The folder under the app data dir (the web's `OFFLINE_AUDIO_CACHE`).
 pub const OFFLINE_AUDIO_DIR: &str = "audio";
 
-/// url -> stored bytes.
 pub type OfflineIndex = BTreeMap<String, u64>;
 
-/// `CacheResult`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CacheResult {
     Ok,
-    /// The file would break the budget.
     Limit,
     Failed,
 }
 
-/// `readIndex`: entries outside 1..=20 MB are dropped.
 pub fn parse_index(raw: &str) -> OfflineIndex {
     let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(raw) else {
         return OfflineIndex::new();
@@ -57,18 +45,26 @@ pub fn read_index(kv: &dyn KeyValue) -> OfflineIndex {
         .unwrap_or_default()
 }
 
-/// `writeIndex`: `false` when storage refuses.
 pub fn write_index(kv: &dyn KeyValue, index: &OfflineIndex) -> bool {
     kv.set(OFFLINE_AUDIO_INDEX_KEY, &encode_index(index))
         .is_ok()
 }
 
-/// `offlineBytesUsed`.
 pub fn bytes_used(index: &OfflineIndex) -> u64 {
     index.values().sum()
 }
 
-/// Whether a downloaded file of `bytes` may be stored next to `index`.
+pub fn offline_allowed(recording: &AudioRecording) -> bool {
+    recording.offline_allowed
+}
+
+pub fn admit_recording(recording: &AudioRecording) -> CacheResult {
+    if offline_allowed(recording) {
+        return CacheResult::Ok;
+    }
+    CacheResult::Failed
+}
+
 pub fn admit(index: &OfflineIndex, bytes: u64) -> CacheResult {
     if admit_offline_bytes(bytes_used(index), bytes) {
         return CacheResult::Ok;
@@ -76,9 +72,6 @@ pub fn admit(index: &OfflineIndex, bytes: u64) -> CacheResult {
     CacheResult::Limit
 }
 
-/// The file name a URL is stored under: ASCII letters, digits, `.` and `-`
-/// kept, every other byte written `_XX` (hex), so two URLs never share a
-/// name and no name holds a path separator.
 pub fn offline_file_name(url: &str) -> String {
     let mut out = String::with_capacity(url.len() + 8);
     for b in url.bytes() {
@@ -116,6 +109,14 @@ mod tests {
             admit(&index, OFFLINE_AUDIO_MAX_FILE_BYTES + 1),
             CacheResult::Limit
         );
+    }
+
+    #[test]
+    fn streaming_only_recordings_are_never_cached() {
+        for r in &crate::audio::catalogue::baked().recordings {
+            assert!(!offline_allowed(r));
+            assert_eq!(admit_recording(r), CacheResult::Failed);
+        }
     }
 
     #[test]

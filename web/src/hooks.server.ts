@@ -99,6 +99,7 @@ function buildCsp(nonce: string | undefined): string {
     "default-src 'self'",
     `script-src ${scriptSrc.join(" ")}`,
     `connect-src ${connectSrc.join(" ")}`,
+    "media-src 'self' blob: https://verses.quran.foundation https://mirrors.quranicaudio.com",
     "worker-src 'self' blob:",
     "img-src 'self' data: https:",
     "style-src 'self' 'unsafe-inline'",

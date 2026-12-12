@@ -1,16 +1,11 @@
-/**
- * Optional offline audio. Files live in the Cache API under one name, and a
- * device-local index records each file's size so the explicit budget in
- * `policy.ts` can be enforced without reading every cached blob.
- */
 import { asNumber, asObject, readJSON, tryWriteJSON } from "#lib/storage/index.js";
 
+import type { AudioRecording } from "./catalogue";
 import { OFFLINE_AUDIO_MAX_FILE_BYTES, admitOfflineBytes } from "./policy";
 
 export const OFFLINE_AUDIO_CACHE = "easyquran-audio-v1";
 export const OFFLINE_AUDIO_INDEX_KEY = "easyquran.audio.offlineIndex.v1";
 
-/** url -> stored bytes. */
 type OfflineIndex = Map<string, number>;
 
 function readIndex(): OfflineIndex {
@@ -40,11 +35,12 @@ export function offlineBytesUsed(): number {
 
 export type CacheResult = "ok" | "limit" | "failed";
 
-/**
- * Downloads one audio file into the offline cache. `limit` when the file would
- * break the budget (checked against the declared length before the body is read).
- */
-export async function cacheAudioFile(url: string): Promise<CacheResult> {
+export function offlineAllowed(recording: AudioRecording): boolean {
+  return recording.offlineAllowed;
+}
+
+export async function cacheAudioFile(recording: AudioRecording, url: string): Promise<CacheResult> {
+  if (!offlineAllowed(recording)) return "failed";
   if (!hasCacheStorage()) return "failed";
   const index = readIndex();
   if (index.has(url)) return "ok";
@@ -68,8 +64,11 @@ export async function cacheAudioFile(url: string): Promise<CacheResult> {
   }
 }
 
-/** Object URL for a cached file, or null when it is not cached. Caller revokes it. */
-export async function cachedAudioObjectUrl(url: string): Promise<string | null> {
+export async function cachedAudioObjectUrl(
+  recording: AudioRecording,
+  url: string,
+): Promise<string | null> {
+  if (!offlineAllowed(recording)) return null;
   if (!hasCacheStorage()) return null;
   if (!readIndex().has(url)) return null;
   try {
@@ -82,11 +81,15 @@ export async function cachedAudioObjectUrl(url: string): Promise<string | null> 
   }
 }
 
-export async function removeCachedAudioFiles(): Promise<void> {
+async function deleteCache(): Promise<boolean> {
   try {
-    if (hasCacheStorage()) await caches.delete(OFFLINE_AUDIO_CACHE);
+    return hasCacheStorage() && (await caches.delete(OFFLINE_AUDIO_CACHE));
   } catch {
-    // Storage blocked: the index is cleared below regardless.
+    return false;
   }
+}
+
+export async function removeCachedAudioFiles(): Promise<void> {
+  await deleteCache();
   writeIndex(new Map());
 }

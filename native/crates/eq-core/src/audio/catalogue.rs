@@ -1,94 +1,109 @@
-//! Recitation source catalogue (web `lib/audio/catalogue.ts`). EMPTY ON
-//! PURPOSE, as on the web: no recitation source is licensed yet (O22).
-//! While [`baked`] lists no recording, [`AudioCatalogue::enabled`] is false
-//! and no audio surface renders.
-//!
-//! Adding a source mirrors the web's steps: the reciter and recording go in
-//! [`baked`] (`url_template` must be `https://`, placeholders `{surah}` and
-//! `{ayah}`, 3-digit), its host goes in `native/nsh.json`'s
-//! `capabilities.network.hosts`, and a URL test goes next to the ones in
-//! `url.rs`. Nothing else in `eq_core::audio` names a reciter or a host.
-
 use std::collections::BTreeMap;
-
-/// `AudioLicence`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioLicence {
-    /// Short name shown to readers.
     pub name: String,
-    /// `https://` link to the licence text.
     pub url: String,
 }
-
-/// `AudioAttribution`: credit lines shown verbatim in the full player.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioAttribution {
     pub en: String,
     pub ar: String,
-    /// `https://` link to the source.
     pub url: String,
 }
-
-/// `AudioReciter`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioReciter {
     pub id: String,
     pub name: String,
 }
-
-/// `VerseTiming`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerseTiming {
-    /// Each ayah is its own file.
     FilePerAyah,
-    /// One file per surah; ayah number -> start offset in ms.
     SurahFile { ayah_start_ms: BTreeMap<u16, u64> },
 }
-
-/// `AudioRecording`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioRecording {
     pub id: String,
     pub reciter_id: String,
-    /// Display label, e.g. "Murattal, 128 kbps".
     pub label: String,
-    /// Template with `{surah}` and `{ayah}` placeholders.
     pub url_template: String,
     pub timing: VerseTiming,
+    pub offline_allowed: bool,
     pub licence: AudioLicence,
     pub attribution: AudioAttribution,
 }
-
-/// `AudioCatalogue`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AudioCatalogue {
     pub reciters: Vec<AudioReciter>,
     pub recordings: Vec<AudioRecording>,
 }
+fn quran_foundation_licence() -> AudioLicence {
+    AudioLicence {
+        name: "Quran Foundation Developer Terms (streaming)".into(),
+        url: "https://api-docs.quran.foundation/legal/developer-terms/".into(),
+    }
+}
 
-/// The shipped catalogue (`AUDIO_CATALOGUE`): empty until a source is
-/// licensed.
+fn quran_foundation_attribution() -> AudioAttribution {
+    AudioAttribution {
+        en: "Audio streamed via Quran Foundation (quran.foundation)".into(),
+        ar: "الصوت يُبث عبر مؤسسة القرآن (quran.foundation)".into(),
+        url: "https://quran.foundation".into(),
+    }
+}
+
+fn streaming_only(id: &str, reciter_id: &str, label: &str, url_template: &str) -> AudioRecording {
+    AudioRecording {
+        id: id.into(),
+        reciter_id: reciter_id.into(),
+        label: label.into(),
+        url_template: url_template.into(),
+        timing: VerseTiming::FilePerAyah,
+        // why: Quran Foundation Developer Terms allow in-app streaming with attribution, never offline redistribution.
+        offline_allowed: false,
+        licence: quran_foundation_licence(),
+        attribution: quran_foundation_attribution(),
+    }
+}
+
 pub fn baked() -> AudioCatalogue {
-    AudioCatalogue::default()
+    AudioCatalogue {
+        reciters: vec![
+            AudioReciter {
+                id: "alafasy".into(),
+                name: "Mishary Rashid Alafasy".into(),
+            },
+            AudioReciter {
+                id: "husary".into(),
+                name: "Mahmoud Khalil Al-Husary".into(),
+            },
+        ],
+        recordings: vec![
+            streaming_only(
+                "qf-alafasy",
+                "alafasy",
+                "Murattal, 128 kbps",
+                "https://verses.quran.foundation/Alafasy/mp3/{surah}{ayah}.mp3",
+            ),
+            streaming_only(
+                "qf-husary",
+                "husary",
+                "Murattal, 64 kbps",
+                "https://mirrors.quranicaudio.com/everyayah/Husary_64kbps/{surah}{ayah}.mp3",
+            ),
+        ],
+    }
 }
 
 impl AudioCatalogue {
-    /// `AUDIO_ENABLED`: gate for every audio surface.
     pub fn enabled(&self) -> bool {
         !self.recordings.is_empty()
     }
-
-    /// `defaultRecordingId`: the first recording listed.
     pub fn default_recording_id(&self) -> Option<&str> {
         self.recordings.first().map(|r| r.id.as_str())
     }
-
-    /// `recordingById`.
     pub fn recording_by_id(&self, id: &str) -> Option<&AudioRecording> {
         self.recordings.iter().find(|r| r.id == id)
     }
-
-    /// `reciterById`.
     pub fn reciter_by_id(&self, id: &str) -> Option<&AudioReciter> {
         self.reciters.iter().find(|r| r.id == id)
     }
@@ -98,10 +113,28 @@ impl AudioCatalogue {
 mod tests {
     use super::*;
 
+    use crate::audio::url::{AyahRef, is_allowed_audio_url, resolve_ayah_audio};
+
     #[test]
-    fn shipped_catalogue_is_dark() {
+    fn shipped_catalogue_streams_two_quran_foundation_recordings() {
         let c = baked();
-        assert!(!c.enabled());
-        assert_eq!(c.default_recording_id(), None);
+        assert!(c.enabled());
+        assert_eq!(c.default_recording_id(), Some("qf-alafasy"));
+        assert_eq!(c.recordings.len(), 2);
+        let first = AyahRef { surah: 1, ayah: 1 };
+        let expected = [
+            "https://verses.quran.foundation/Alafasy/mp3/001001.mp3",
+            "https://mirrors.quranicaudio.com/everyayah/Husary_64kbps/001001.mp3",
+        ];
+        for (r, url) in c.recordings.iter().zip(expected) {
+            assert!(!r.offline_allowed, "{} must stay streaming-only", r.id);
+            assert_eq!(r.timing, VerseTiming::FilePerAyah);
+            assert!(c.reciter_by_id(&r.reciter_id).is_some());
+            let got = resolve_ayah_audio(r, first, Some(7)).unwrap();
+            assert_eq!(got.url, url);
+            assert!(is_allowed_audio_url(&got.url));
+            assert!(r.licence.url.starts_with("https://"));
+            assert!(r.attribution.url.starts_with("https://"));
+        }
     }
 }
