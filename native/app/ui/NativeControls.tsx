@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "s
 import { Slider, type SliderValue } from "shadcn-nsh/slider";
 import { Switch } from "shadcn-nsh/switch";
 import type { SurfaceRole } from "shadcn-nsh/theme";
-import { Toggle, ToggleGroup } from "shadcn-nsh/toggle";
+import { Tabs, TabsList, TabsTrigger } from "shadcn-nsh/tabs";
 
 import { symbolIcon } from "./icons";
 import { onApple, onIos, onMacos, type HostProps } from "./platform";
@@ -125,27 +125,21 @@ export function PlatformSegmented(props: PlatformSegmentedProps) {
     );
   }
   return (
-    <ToggleGroup
-      orientation="horizontal"
-      accessibilityLabel={props.label}
-      class={props.class ? `w-full flex-row ${props.class}` : "w-full flex-row"}
+    <Tabs
+      value={String(props.selected)}
+      class={props.class}
       style={props.style}
-      testID={props.testID}
+      onValueChange={(value) => {
+        const next = Number(value);
+        if (Number.isInteger(next) && next >= 0 && next < props.items.length) props.onChange?.(next);
+      }}
     >
-      <Each of={props.items}>
-        {(item, index) => (
-          <Toggle
-            text
-            variant="outline"
-            class="flex-1 justify-center"
-            pressed={props.selected === index()}
-            onPressedChange={() => props.onChange?.(index())}
-          >
-            {item()}
-          </Toggle>
-        )}
-      </Each>
-    </ToggleGroup>
+      <TabsList fill accessibilityLabel={props.label} testID={props.testID}>
+        <Each of={props.items}>
+          {(item, index) => <TabsTrigger value={String(index())}>{item()}</TabsTrigger>}
+        </Each>
+      </TabsList>
+    </Tabs>
   );
 }
 
@@ -335,7 +329,7 @@ export function PlatformSearchField(props: PlatformSearchFieldProps) {
       value={props.text}
       placeholder={props.placeholder}
       accessibilityLabel={props.label}
-      class={props.class}
+      class={props.class ? `rounded-full ${props.class}` : "rounded-full"}
       style={props.style}
       testID={props.testID}
       onChange={(event) => props.onChange?.(event.value)}

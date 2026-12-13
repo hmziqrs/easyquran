@@ -3,15 +3,19 @@ import { computed, effect, List, Scroll, signal, Text, View, windowSize } from "
 import { EqQuran, EqRoutes, EqShare, type EqSync } from "eq-native";
 import { Share } from "nsh-extra";
 import { Pressable } from "shadcn-nsh/pressable";
+import { colors } from "shadcn-nsh/theme";
 import { toast } from "shadcn-nsh/toast";
 
-import { openRoute } from "../../shell/router";
+import { activeTabHidesBar, isDesktopLayout, openRoute } from "../../shell/router";
 import { getSync, PlatformStore, QuranStore, SyncStore, tr } from "../../stores/app";
 import {
   ArabicAyah,
+  Icon,
   NativeActionMenu,
   PlatformButton,
   plainSegments,
+  symbolIcon,
+  tabBarBottomInset,
   type ActionMenuChoice,
   type ActionMenuItem,
 } from "../../ui";
@@ -184,12 +188,13 @@ function SectionTitle(props: { title: string; children?: JSX.Element }): JSX.Ele
 function SearchPill(): JSX.Element {
   return (
     <Pressable
-      class="h-11 flex-row items-center rounded-full bg-muted px-4"
+      class="h-11 flex-row items-center gap-2.5 rounded-full border border-border bg-muted px-4"
       accessibilityLabel={tr("landing_search_label", "Search the Qur'an")}
       testID="home-search"
       onPress={() => openRoute("/search")}
     >
-      <Text class="text-base text-muted-foreground line-clamp-1">
+      <Icon icon={symbolIcon("magnifyingglass")} size={16} tint={colors.mutedForeground} />
+      <Text class="flex-1 text-sm text-muted-foreground line-clamp-1">
         {tr("landing_search_placeholder", "Try “Al-Kahf”, “Ya-Sin”, or “2:255”…")}
       </Text>
     </Pressable>
@@ -255,19 +260,28 @@ function HeroCard(props: {
 }): JSX.Element {
   return (
     <Pressable
-      class="gap-5 rounded-3xl border border-border bg-card p-5"
+      class="gap-4 rounded-2xl border border-border bg-card p-5"
       accessibilityLabel={`${props.eyebrow}: ${props.title}`}
       testID={props.testID}
       onPress={() => openRoute(props.path)}
     >
-      <View class="flex-row items-start gap-4">
-        <View class="flex-1 gap-1">
-          <Text class="text-xs font-semibold uppercase tracking-widest text-primary">{props.eyebrow}</Text>
-          <Text class="text-2xl font-semibold text-foreground line-clamp-1">{props.title}</Text>
-          <Text class="text-sm text-muted-foreground line-clamp-1">{props.subtitle}</Text>
-        </View>
+      <View class="flex-row items-center justify-between gap-3">
+        <Text class="text-xs font-semibold uppercase tracking-widest text-primary">{props.eyebrow}</Text>
         <If when={props.arabic}>
-          {(arabic) => <ArabicAyah segments={plainSegments(arabic())} size={34} label={props.title} />}
+          {(arabic) => (
+            <Text
+              class="text-2xl text-foreground"
+              style={{ fontFamily: "kfgqpc_hafs_uthmanic_script", writingDirection: "rtl" }}
+            >
+              {arabic()}
+            </Text>
+          )}
+        </If>
+      </View>
+      <View class="gap-1">
+        <Text class="text-2xl font-semibold text-foreground line-clamp-1">{props.title}</Text>
+        <If when={props.subtitle}>
+          <Text class="text-sm text-muted-foreground line-clamp-1">{props.subtitle}</Text>
         </If>
       </View>
       <If when={props.progress !== null}>
@@ -276,7 +290,7 @@ function HeroCard(props: {
           <Text class="text-xs text-muted-foreground">{props.caption}</Text>
         </View>
       </If>
-      <View class="flex-row">
+      <View class="flex-row pt-1">
         <PlatformButton variant="filled" symbol="book.closed" title={props.action} onPress={() => openRoute(props.path)} />
       </View>
     </Pressable>
@@ -664,7 +678,8 @@ export function HomeScreen(): JSX.Element {
       each={rows()}
       keyExtractor={(card) => card.id}
       class="flex-1 bg-background"
-      contentClass={wide() ? "gap-2 px-6 pb-10 pt-4" : "gap-2 px-4 pb-8 pt-3"}
+      contentClass={wide() ? "gap-2 px-6 pt-4" : "gap-2 px-4 pt-3"}
+      footer={<View style={{ height: tabBarBottomInset(activeTabHidesBar(), isDesktopLayout()) }} />}
       testID="home-list"
       header={
         <View class="gap-6 pb-2">

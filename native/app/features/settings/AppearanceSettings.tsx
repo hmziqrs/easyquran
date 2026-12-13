@@ -40,7 +40,7 @@ function transitionLabel(animation: ScreenAnimation): string {
   return tr(copy.key, copy.fallback);
 }
 
-function ThemePresetRow(props: { preset: ThemePresetInfo }): JSX.Element {
+function ThemePresetRow(props: { preset: ThemePresetInfo; last: boolean }): JSX.Element {
   const selected = () => activeThemePreset() === props.preset.id;
   return (
     <Pressable
@@ -50,7 +50,7 @@ function ThemePresetRow(props: { preset: ThemePresetInfo }): JSX.Element {
       testID={`theme-preset-${props.preset.id}`}
       onPress={() => setThemePreset(props.preset.id)}
     >
-      <View class="min-h-14 flex-row items-center gap-3 border-b border-border px-4 py-3">
+      <View class={props.last ? "min-h-14 flex-row items-center gap-3 px-4 py-3" : "min-h-14 flex-row items-center gap-3 border-b border-border px-4 py-3"}>
         <View class="flex-1 gap-0.5">
           <Text class="text-base text-foreground">{props.preset.label}</Text>
           <Text class="text-xs text-muted-foreground">{props.preset.note}</Text>
@@ -63,7 +63,7 @@ function ThemePresetRow(props: { preset: ThemePresetInfo }): JSX.Element {
   );
 }
 
-function PaletteRow(props: { palette: PaletteInfo }): JSX.Element {
+function PaletteRow(props: { palette: PaletteInfo; last: boolean }): JSX.Element {
   const selected = () => activePalette() === props.palette.id;
   return (
     <Pressable
@@ -73,7 +73,7 @@ function PaletteRow(props: { palette: PaletteInfo }): JSX.Element {
       testID={`palette-${props.palette.id}`}
       onPress={() => setPalette(props.palette.id)}
     >
-      <View class="min-h-14 flex-row items-center gap-3 border-b border-border px-4 py-3">
+      <View class={props.last ? "min-h-14 flex-row items-center gap-3 px-4 py-3" : "min-h-14 flex-row items-center gap-3 border-b border-border px-4 py-3"}>
         <View class="h-7 w-7 rounded-full border border-border" style={{ backgroundColor: paletteSwatch(props.palette.id) }} />
         <View class="flex-1 gap-0.5">
           <Text class="text-base text-foreground">{paletteLabel(props.palette.id)}</Text>
@@ -108,16 +108,21 @@ function selectLocale(index: number): void {
 }
 
 export function AppearanceSettings(): JSX.Element {
+  const allPalettes = palettes();
   return (
     <SettingsPage testID="settings-appearance">
       <Intro text={tr("settings_appearance_intro", "Language, theme style, palette and light or dark appearance.")} />
       <Section title="Theme Style">
-        <Each of={THEME_PRESETS}>{(preset) => <ThemePresetRow preset={preset()} />}</Each>
+        <Each of={THEME_PRESETS}>
+          {(preset, index) => <ThemePresetRow preset={preset()} last={index() === THEME_PRESETS.length - 1} />}
+        </Each>
       </Section>
       <Section title={tr("settings_palette", "Palette")}>
-        <Each of={palettes()}>{(palette) => <PaletteRow palette={palette()} />}</Each>
+        <Each of={allPalettes}>
+          {(palette, index) => <PaletteRow palette={palette()} last={index() === allPalettes.length - 1} />}
+        </Each>
       </Section>
-      <Section title={tr("reader_mode", "Mode")}>
+      <Section title={tr("reader_mode", "Mode")} bare>
         <SegmentRow
           label={tr("reader_mode", "Mode")}
           items={MODE_PREFERENCES.map(modeLabel)}
@@ -132,6 +137,7 @@ export function AppearanceSettings(): JSX.Element {
       <Section
         title={tr("settings_page_transition", "Page Transition")}
         note={tr("settings_page_transition_note", "How pages enter and leave. The sidebar and tab bar always stay put.")}
+        bare
       >
         <SegmentRow
           label={tr("settings_page_transition", "Page Transition")}
@@ -149,6 +155,7 @@ export function AppearanceSettings(): JSX.Element {
           title={tr("settings_language", "Language")}
           items={localeItems()}
           selected={localeIndex()}
+          last
           testID="appearance-language"
           onSelect={selectLocale}
         />

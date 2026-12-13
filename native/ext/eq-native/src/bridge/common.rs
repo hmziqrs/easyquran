@@ -148,7 +148,7 @@ impl Transport for BridgeTransport {
 }
 
 pub(crate) fn asset_url(path: &str) -> String {
-    format!("asset:/@app/{path}")
+    format!("asset:/@{}/{path}", env!("CARGO_PKG_NAME"))
 }
 
 pub(crate) async fn read_asset(path: &str) -> Result<Vec<u8>, String> {

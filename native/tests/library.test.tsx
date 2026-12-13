@@ -21,6 +21,7 @@ test("removed bookmark comes back on Undo", async () => {
   await app.press("id:bookmark-menu-2-255");
   await app.press("text:Remove");
   await until(app, "2:255", false);
+  await app.waitFor("text:Remove", { state: "gone", timeout: 3000 });
   await app.waitFor("text:Undo");
   await app.press("text:Undo");
   await until(app, "2:255");
@@ -33,6 +34,7 @@ test("deleted folder comes back on Undo", async () => {
   await app.press("id:folder-menu");
   await app.press("text:Delete folder");
   await until(app, "Study", false);
+  await app.waitFor("text:Delete folder", { state: "gone", timeout: 3000 });
   await app.press("text:Undo");
   await until(app, "Study");
   await until(app, "2:255");

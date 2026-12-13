@@ -73,6 +73,47 @@ const SYMBOL_ICONS: Record<string, IconNode> = {
     ["rect", { width: "18", height: "18", x: "3", y: "4", rx: "2" }],
     ["path", { d: "M3 10h18" }],
   ],
+  "arrow.down.circle": [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["path", { d: "M12 8v8" }],
+    ["path", { d: "m8 12 4 4 4-4" }],
+  ],
+  "textformat.size.smaller": [
+    ["path", { d: "M4 18 9 6l5 12" }],
+    ["path", { d: "M6 14h6" }],
+    ["path", { d: "M15 12h6" }],
+  ],
+  "textformat.size.larger": [
+    ["path", { d: "M4 18 9 6l5 12" }],
+    ["path", { d: "M6 14h6" }],
+    ["path", { d: "M15 12h6" }],
+    ["path", { d: "M18 9v6" }],
+  ],
+  "character.book.closed": [
+    ["path", { d: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" }],
+    ["path", { d: "M8 7h6" }],
+    ["path", { d: "M8 11h8" }],
+  ],
+  "speaker.wave.2.fill": [
+    ["polygon", { points: "11 5 6 9 2 9 2 15 6 15 11 19 11 5" }],
+    ["path", { d: "M15.54 8.46a5 5 0 0 1 0 7.07" }],
+    ["path", { d: "M19.07 4.93a10 10 0 0 1 0 14.14" }],
+  ],
+  "line.3.horizontal.decrease.circle": [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["path", { d: "M7 10h10" }],
+    ["path", { d: "M9 14h6" }],
+    ["path", { d: "M11 18h2" }],
+  ],
+  mic: [
+    ["path", { d: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" }],
+    ["path", { d: "M19 10v2a7 7 0 0 1-14 0v-2" }],
+    ["path", { d: "M12 19v3" }],
+  ],
+  "stop.circle": [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["rect", { width: "6", height: "6", x: "9", y: "9", rx: "1" }],
+  ],
 };
 
 export function symbolIcon(symbol: string, override?: IconSource | null): IconSource {

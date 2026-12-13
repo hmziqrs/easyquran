@@ -40,6 +40,7 @@ export function SettingsHub(): JSX.Element {
           title={tr("settings_section_account", "Account")}
           value={accountValue()}
           to={SETTINGS_ROUTES.account}
+          last
           testID="settings-nav-account"
         />
       </Section>
@@ -75,17 +76,18 @@ export function SettingsHub(): JSX.Element {
         <LinkRow
           title={tr("settings_section_app", "App")}
           to={SETTINGS_ROUTES.updates}
+          last
           testID="settings-nav-updates"
         />
       </Section>
       <Section title={tr("footer_company_heading", "Project")}>
         <LinkRow title={tr("footer_about", "About")} to="/about" testID="settings-nav-about" />
         <LinkRow title={tr("footer_faq", "FAQ")} to="/faq" testID="settings-nav-faq" />
-        <LinkRow title={tr("footer_contact", "Contact")} to="/contact" testID="settings-nav-contact" />
+        <LinkRow title={tr("footer_contact", "Contact")} to="/contact" last testID="settings-nav-contact" />
       </Section>
       <Section title={tr("footer_legal_heading", "Legal")}>
         <LinkRow title={tr("footer_privacy", "Privacy Policy")} to="/privacy" testID="settings-nav-privacy-policy" />
-        <LinkRow title={tr("footer_terms", "Terms of Service")} to="/terms" testID="settings-nav-terms" />
+        <LinkRow title={tr("footer_terms", "Terms of Service")} to="/terms" last testID="settings-nav-terms" />
       </Section>
     </SettingsPage>
   );

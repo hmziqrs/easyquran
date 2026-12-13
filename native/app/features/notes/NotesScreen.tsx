@@ -1,9 +1,9 @@
 import type { JSX } from "nsh";
 import { computed, Keyboard, List, signal, Text, View } from "nsh";
 
-import { openRoute } from "../../shell/router";
+import { activeTabHidesBar, isDesktopLayout, openRoute } from "../../shell/router";
 import { getSync, tr } from "../../stores/app";
-import { Button, Input, NativeActionMenu, PlatformSegmented, type ActionMenuChoice } from "../../ui";
+import { Button, Input, NativeActionMenu, PlatformSegmented, tabBarBottomInset, type ActionMenuChoice } from "../../ui";
 import { bumpLibrary, libraryVersion, offerUndo, reference, saveFailed, shortDate, trf, versePath } from "../bookmarks/library";
 
 export interface Note {
@@ -165,7 +165,7 @@ function NoteRow(props: { note: () => Note; onEdit: (note: Note) => void }): JSX
     if (choice.index === 2) setTimeout(() => deleteNote(note), 0);
   };
   return (
-    <View class="flex-row items-center gap-3 px-4" style={{ height: ROW_HEIGHT }} role="button" onPress={() => props.onEdit(props.note())}>
+    <View class="flex-row items-center gap-3 border-b border-border px-4" style={{ height: ROW_HEIGHT }} role="button" onPress={() => props.onEdit(props.note())}>
       <View class="flex-1 gap-0.5">
         <Text class="text-sm font-medium text-foreground line-clamp-1">{reference(props.note().surah, props.note().ayah)}</Text>
         <Text class="text-sm text-foreground line-clamp-2">{props.note().text}</Text>
@@ -229,6 +229,7 @@ export function NotesScreen(): JSX.Element {
         estimatedItemSize={ROW_HEIGHT}
         keyboardDismissMode="interactive"
         header={header}
+        footer={<View style={{ height: tabBarBottomInset(activeTabHidesBar(), isDesktopLayout()) }} />}
         empty={<Text class="px-6 py-10 text-center text-sm text-muted-foreground">{emptyText()}</Text>}
         testID="notes-list"
       >

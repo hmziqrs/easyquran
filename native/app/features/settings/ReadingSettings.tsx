@@ -3,6 +3,7 @@ import { Text, View } from "nsh";
 import { EqQuran } from "eq-native";
 
 import { tr } from "../../stores/app";
+import { ArabicAyah, plainSegments } from "../../ui";
 import { ChoiceRow, Intro, Section, SegmentRow, SettingsPage, SliderRow, SwitchRow } from "./kit";
 import { ARABIC_FONTS, ARABIC_SIZE, prefs, TRANSLATION_FONTS, TRANSLATION_SIZE, updatePrefs } from "./prefs";
 
@@ -52,11 +53,12 @@ export function ReadingSettings(): JSX.Element {
           min={ARABIC_SIZE.min}
           max={ARABIC_SIZE.max}
           step={ARABIC_SIZE.step}
+          last
           testID="reading-arabic-size"
           onChange={(value) => updatePrefs({ arabicSize: value })}
         />
       </Section>
-      <Section title={tr("settings_reading_translation_font", "Translation font")}>
+      <Section title={tr("settings_reading_translation_font", "Translation font")} bare>
         <SegmentRow
           label={tr("settings_reading_translation_font", "Translation font")}
           items={TRANSLATION_FONTS.map(fontLabel)}
@@ -64,21 +66,22 @@ export function ReadingSettings(): JSX.Element {
           testID="reading-translation-font"
           onChange={(index) => updatePrefs({ translationFont: TRANSLATION_FONTS[index] ?? prefs().translationFont })}
         />
+      </Section>
+      <Section>
         <SliderRow
           title={tr("settings_reading_translation_size", "Translation size")}
           value={prefs().translationSize}
           min={TRANSLATION_SIZE.min}
           max={TRANSLATION_SIZE.max}
           step={TRANSLATION_SIZE.step}
+          last
           testID="reading-translation-size"
           onChange={(value) => updatePrefs({ translationSize: value })}
         />
       </Section>
       <Section title={tr("settings_reading_preview", "Preview")}>
-        <View class="gap-2 px-4 py-4">
-          <Text class="text-right text-foreground" style={{ fontSize: prefs().arabicSize }}>
-            {tr("landing_bismillah", "")}
-          </Text>
+        <View class="gap-3 px-4 py-4">
+          <ArabicAyah segments={plainSegments(tr("landing_bismillah", ""))} size={prefs().arabicSize} />
           <Text class="text-foreground" style={{ fontSize: prefs().translationSize }}>
             {tr("settings_reading_sample", "Surely, with hardship comes ease.")}
           </Text>
@@ -89,6 +92,7 @@ export function ReadingSettings(): JSX.Element {
           title={tr("settings_reading_resume", "Resume instantly")}
           note={tr("settings_reading_resume_note", "Open straight to your last read verse.")}
           on={prefs().instantResume}
+          last
           testID="reading-resume"
           onChange={(on) => updatePrefs({ instantResume: on })}
         />

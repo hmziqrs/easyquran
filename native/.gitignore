@@ -6,6 +6,7 @@ node_modules/
 
 # Bundled Quran DBs are provisioned out of band (R2), never committed.
 assets/quran/
+ext/eq-native/assets/quran/
 
 # Firebase client configs are provisioned, never committed.
 google-services.json

@@ -2,7 +2,7 @@ import { computed, effect, List, signal, Text, View } from "nsh";
 import { EqQuran, type ReaderRoute } from "eq-native";
 import { NativeIconButton, PlatformButton, PlatformSegmented, PlatformSwitch } from "../../ui";
 import { replaceRoute, openRoute } from "../../shell/router";
-import { tr } from "../../stores/app";
+import { QuranStore, tr } from "../../stores/app";
 import { audioAvailable, currentAyah, playFrom, RepeatSheetState } from "../audio";
 import { isArabicSource, trArgs } from "./data";
 import { copyVerse, editNote, shareVerseCard, shareVerseText, toggleBookmark } from "./actions";
@@ -45,6 +45,7 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
   let loadToken = 0;
 
   effect(() => {
+    QuranStore.installed();
     const arabic = ReaderPrefs.tajweed() ? TAJWEED_SOURCE : EqQuran.defaultSource();
     loadToken += 1;
     const mine = loadToken;
@@ -137,7 +138,7 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
         testID="reader-mode"
         onChange={(index) => mode.set(MODES[index] ?? "verse")}
       />
-      <View class="flex-row flex-wrap items-center gap-x-4 gap-y-2">
+      <View class="flex-row flex-wrap items-center gap-x-5 gap-y-2">
         <View class="flex-row items-center gap-2">
           <PlatformSwitch
             on={ReaderPrefs.tajweed()}
@@ -156,7 +157,18 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
           />
           <Text class="text-sm text-foreground">{tr("reader_word_transliteration", "Transliteration")}</Text>
         </View>
-        <View class="flex-1" />
+      </View>
+      <View class="flex-row items-center gap-2">
+        <View class="flex-1">
+          <PlatformButton
+            variant="tinted"
+            symbol="character.book.closed"
+            title={translationTitle()}
+            class="w-full"
+            testID="reader-translations"
+            onPress={() => sheets.open({ kind: "translations" })}
+          />
+        </View>
         <NativeIconButton
           variant="ghost"
           size="sm"
@@ -172,13 +184,6 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
           onPress={() => ReaderPrefs.bumpArabic(ARABIC_SIZE.step)}
         />
       </View>
-      <PlatformButton
-        variant="tinted"
-        symbol="character.book.closed"
-        title={translationTitle()}
-        testID="reader-translations"
-        onPress={() => sheets.open({ kind: "translations" })}
-      />
       <If when={scope()?.fellBack === true}>
         <Text class="text-xs text-muted-foreground">{tr("native_reader_script_fallback_short", "Showing the built-in script.")}</Text>
       </If>

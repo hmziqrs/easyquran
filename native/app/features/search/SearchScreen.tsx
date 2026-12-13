@@ -4,8 +4,9 @@ import { EqRoutes } from "eq-native";
 import type { IconNode } from "shadcn-nsh";
 import { Pressable } from "shadcn-nsh/pressable";
 
+import { activeTabHidesBar, isDesktopLayout } from "../../shell/router";
 import { QuranStore, tr } from "../../stores/app";
-import { NativeActionMenu, NativeIconButton, PlatformButton, PlatformSearchField } from "../../ui";
+import { NativeActionMenu, NativeIconButton, PlatformButton, PlatformSearchField, tabBarBottomInset } from "../../ui";
 import { trArgs } from "../browse/copy";
 import { ayahPath, openPath, verseLabel, type SurahInfo } from "../browse/data";
 import {
@@ -31,7 +32,10 @@ const MIC_ICON: IconNode = [
   ["path", { d: "M12 19v3" }],
 ];
 
+const QUICK_QUERIES: readonly string[] = ["Al-Fatihah", "Al-Kahf", "Ya-Sin", "Ar-Rahman", "Al-Mulk", "2:255"];
+
 type SearchRow =
+  | { type: "idle"; key: string }
   | { type: "note"; key: string; text: string }
   | { type: "caption"; key: string; text: string }
   | { type: "surah"; key: string; surah: SurahInfo }
@@ -43,6 +47,7 @@ type SearchRow =
 interface RowContext {
   engine: SearchEngine;
   sources: () => readonly SearchSource[];
+  pickQuery: (text: string) => void;
 }
 
 function sectionTitle(id: string, sources: readonly SearchSource[]): string {
@@ -124,6 +129,32 @@ function HitRow(props: { source: string; hit: SearchHit }): JSX.Element {
 
 function renderRow(row: SearchRow, context: RowContext): JSX.Element {
   switch (row.type) {
+    case "idle":
+      return (
+        <View class="gap-4 pt-2">
+          <Text class="text-sm text-muted-foreground">
+            {tr("native_search_idle", "Search the Quran and the translations you pick.")}
+          </Text>
+          <View class="gap-2">
+            <Text class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {tr("search_section_surahs", "Surahs")}
+            </Text>
+            <View class="flex-row flex-wrap gap-2">
+              <Each of={QUICK_QUERIES}>
+                {(item) => (
+                  <Pressable
+                    class="h-9 justify-center rounded-full border border-border bg-card px-4"
+                    accessibilityLabel={item()}
+                    onPress={() => context.pickQuery(item())}
+                  >
+                    <Text class="text-sm font-medium text-foreground">{item()}</Text>
+                  </Pressable>
+                )}
+              </Each>
+            </View>
+          </View>
+        </View>
+      );
     case "note":
       return <Text class="py-2 text-sm text-muted-foreground">{row.text}</Text>;
     case "caption":
@@ -196,7 +227,7 @@ export function SearchScreen(): JSX.Element {
     const text = engine.activeQuery();
     const phase = engine.phase();
     if (phase === "idle") {
-      return [{ type: "note", key: "idle", text: tr("native_search_idle", "Search the Quran and the translations you pick.") }];
+      return [{ type: "idle", key: "idle" }];
     }
     const out: SearchRow[] = [];
     const surahs = surahSuggestions(text);
@@ -215,7 +246,7 @@ export function SearchScreen(): JSX.Element {
     return out;
   });
 
-  const context: RowContext = { engine, sources };
+  const context: RowContext = { engine, sources, pickQuery: (text) => query.set(text) };
 
   return (
     <View class="flex-1 bg-background">
@@ -253,7 +284,8 @@ export function SearchScreen(): JSX.Element {
         each={rows()}
         keyExtractor={(row) => row.key}
         class="flex-1"
-        contentClass="gap-2 px-4 pb-8"
+        contentClass="gap-2 px-4"
+        footer={<View style={{ height: tabBarBottomInset(activeTabHidesBar(), isDesktopLayout()) }} />}
         keyboardDismissMode="interactive"
         accessibilityLabel={tr("search_results_label", "Search results")}
         testID="search-results"

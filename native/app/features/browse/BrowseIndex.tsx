@@ -3,8 +3,9 @@ import { computed, List, signal, Text, View } from "nsh";
 import { EqRoutes, type DivisionKind } from "eq-native";
 import { Pressable } from "shadcn-nsh/pressable";
 
+import { activeTabHidesBar, isDesktopLayout } from "../../shell/router";
 import { tr } from "../../stores/app";
-import { PlatformSegmented } from "../../ui";
+import { PlatformSegmented, tabBarBottomInset } from "../../ui";
 import { trArgs } from "./copy";
 import { divisionList, openPath, surahList, verseLabel } from "./data";
 
@@ -115,25 +116,28 @@ function rowsFor(tab: BrowseTab): IndexRow[] {
 function IndexRowView(props: { row: () => IndexRow }): JSX.Element {
   return (
     <Pressable
-      class="flex-row items-center gap-3 rounded-lg px-3"
+      class="flex-row items-center gap-3 border-b border-border"
       style={{ height: ROW_HEIGHT }}
       accessibilityLabel={props.row().title}
       testID={`browse-row-${props.row().key}`}
       onPress={() => openPath(props.row().path)}
     >
       <View class="flex-1 flex-row items-center gap-3">
-        <View class="h-10 w-10 items-center justify-center rounded-full border border-border bg-muted">
-          <Text class="text-sm font-medium text-foreground">{String(props.row().number)}</Text>
+        <View class="h-9 w-9 items-center justify-center rounded-full border border-border bg-muted">
+          <Text class="text-xs font-semibold text-foreground">{String(props.row().number)}</Text>
         </View>
         <View class="flex-1 gap-0.5">
-          <Text class="text-sm font-medium text-foreground line-clamp-1">
+          <Text class="text-base font-medium text-foreground line-clamp-1">
             {props.row().title}
           </Text>
           <Text class="text-xs text-muted-foreground line-clamp-1">
             {props.row().detail}
           </Text>
         </View>
-        <Text class="text-lg text-foreground line-clamp-1" style={{ writingDirection: "rtl" }}>
+        <Text
+          class="text-xl text-foreground line-clamp-1"
+          style={{ fontFamily: "kfgqpc_hafs_uthmanic_script", writingDirection: "rtl" }}
+        >
           {props.row().trailing}
         </Text>
       </View>
@@ -171,10 +175,11 @@ export function BrowseIndex(props: BrowseIndexProps): JSX.Element {
         each={rows()}
         keyExtractor={(row) => row.key}
         class="flex-1"
-        contentClass="px-4 pb-6"
+        contentClass="px-4"
+        footer={<View style={{ height: tabBarBottomInset(activeTabHidesBar(), isDesktopLayout()) }} />}
         testID="browse-list"
         header={
-          <Text class="pb-2 text-xs font-medium uppercase text-muted-foreground" testID="browse-count">
+          <Text class="pb-1 pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" testID="browse-count">
             {caption()}
           </Text>
         }

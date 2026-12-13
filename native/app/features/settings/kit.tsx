@@ -3,7 +3,7 @@ import { Keyboard, Scroll, Text, View } from "nsh";
 import { Button, type ButtonVariant } from "shadcn-nsh/button";
 import { Pressable } from "shadcn-nsh";
 
-import { NativeActionMenu, PlatformSegmented, PlatformSlider, PlatformSwitch } from "../../ui";
+import { NativeActionMenu, PlatformSegmented, PlatformSlider, PlatformSwitch, tabBarBottomInset } from "../../ui";
 import { activeTabHidesBar, isDesktopLayout, openRoute } from "../../shell/router";
 
 export function dismissKeyboard(): void {
@@ -11,7 +11,7 @@ export function dismissKeyboard(): void {
 }
 
 export function SettingsPage(props: { children?: JSX.Element; testID?: string }): JSX.Element {
-  const bottomPad = () => (isDesktopLayout() || activeTabHidesBar() ? 48 : 124);
+  const bottomPad = () => tabBarBottomInset(activeTabHidesBar(), isDesktopLayout());
   return (
     <Scroll
       class="flex-1 bg-background"
@@ -19,7 +19,7 @@ export function SettingsPage(props: { children?: JSX.Element; testID?: string })
       keyboardShouldPersistTaps="handled"
       testID={props.testID}
     >
-      <View class="gap-6 px-4 pt-4" style={{ paddingBottom: bottomPad() }} onPress={dismissKeyboard}>
+      <View class="gap-5 px-4 pt-4" style={{ paddingBottom: bottomPad() }} onPress={dismissKeyboard}>
         {props.children}
       </View>
     </Scroll>
@@ -30,15 +30,20 @@ export function Intro(props: { text: string }): JSX.Element {
   return <Text class="px-1 text-sm text-muted-foreground">{props.text}</Text>;
 }
 
-export function Section(props: { title?: string; note?: string; children?: JSX.Element; testID?: string }): JSX.Element {
+export function Section(props: { title?: string; note?: string; bare?: boolean; children?: JSX.Element; testID?: string }): JSX.Element {
   return (
     <View class="gap-2" testID={props.testID}>
       <If when={props.title}>
-        <Text role="header" class="px-1 text-xs font-semibold uppercase text-muted-foreground">
+        <Text role="header" class="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {props.title}
         </Text>
       </If>
-      <View class="overflow-hidden rounded-xl border border-border bg-card">{props.children}</View>
+      <If
+        when={props.bare === true}
+        else={<View class="overflow-hidden rounded-xl border border-border bg-card">{props.children}</View>}
+      >
+        <View>{props.children}</View>
+      </If>
       <If when={props.note}>
         <Text class="px-1 text-xs text-muted-foreground">{props.note}</Text>
       </If>
@@ -58,18 +63,23 @@ function RowText(props: { title: string; note?: string | null; tone?: "default" 
   );
 }
 
-export function Row(props: { title: string; note?: string | null; children?: JSX.Element; testID?: string }): JSX.Element {
+function rowBorder(last: boolean | undefined): string {
+  if (last === true) return "";
+  return "border-b border-border ";
+}
+
+export function Row(props: { title: string; note?: string | null; last?: boolean; children?: JSX.Element; testID?: string }): JSX.Element {
   return (
-    <View class="min-h-12 flex-row items-center gap-3 border-b border-border px-4 py-3" testID={props.testID}>
+    <View class={`min-h-12 flex-row items-center gap-3 ${rowBorder(props.last)}px-4 py-3`} testID={props.testID}>
       <RowText title={props.title} note={props.note} />
       {props.children}
     </View>
   );
 }
 
-export function ValueRow(props: { title: string; value: string; testID?: string }): JSX.Element {
+export function ValueRow(props: { title: string; value: string; last?: boolean; testID?: string }): JSX.Element {
   return (
-    <Row title={props.title} testID={props.testID}>
+    <Row title={props.title} last={props.last} testID={props.testID}>
       <Text class="text-sm text-muted-foreground">{props.value}</Text>
     </Row>
   );
@@ -83,6 +93,7 @@ export function PressRow(props: {
   tone?: "default" | "destructive";
   role?: "link" | "button";
   disabled?: boolean;
+  last?: boolean;
   testID?: string;
   onPress: () => void;
 }): JSX.Element {
@@ -95,7 +106,7 @@ export function PressRow(props: {
       testID={props.testID}
       onPress={() => props.onPress()}
     >
-      <View class="min-h-12 flex-row items-center gap-3 border-b border-border px-4 py-3">
+      <View class={`min-h-12 flex-row items-center gap-3 ${rowBorder(props.last)}px-4 py-3`}>
         <RowText title={props.title} note={props.note} tone={props.tone} />
         <If when={props.trailing}>
           <Text class="text-sm text-muted-foreground">{props.trailing}</Text>
@@ -108,13 +119,14 @@ export function PressRow(props: {
   );
 }
 
-export function LinkRow(props: { title: string; note?: string | null; value?: string; to: string; testID?: string }): JSX.Element {
+export function LinkRow(props: { title: string; note?: string | null; value?: string; to: string; last?: boolean; testID?: string }): JSX.Element {
   return (
     <PressRow
       title={props.title}
       note={props.note}
       trailing={`${props.value ?? ""} ›`.trim()}
       role="link"
+      last={props.last}
       testID={props.testID}
       onPress={() => openRoute(props.to)}
     />
@@ -126,11 +138,12 @@ export function SwitchRow(props: {
   note?: string | null;
   on: boolean;
   disabled?: boolean;
+  last?: boolean;
   testID?: string;
   onChange: (on: boolean) => void;
 }): JSX.Element {
   return (
-    <Row title={props.title} note={props.note}>
+    <Row title={props.title} note={props.note} last={props.last}>
       <PlatformSwitch
         on={props.on}
         label={props.title}
@@ -147,12 +160,13 @@ export function ChoiceRow(props: {
   note?: string | null;
   items: readonly string[];
   selected: number;
+  last?: boolean;
   testID?: string;
   onSelect: (index: number) => void;
 }): JSX.Element {
   const current = () => props.items[props.selected] ?? "";
   return (
-    <Row title={props.title} note={props.note}>
+    <Row title={props.title} note={props.note} last={props.last}>
       <View class="flex-row items-center gap-1">
         <Text class="text-sm text-muted-foreground">{current()}</Text>
         <NativeActionMenu
@@ -174,11 +188,12 @@ export function SliderRow(props: {
   min: number;
   max: number;
   step: number;
+  last?: boolean;
   testID?: string;
   onChange: (value: number) => void;
 }): JSX.Element {
   return (
-    <View class="gap-2 border-b border-border px-4 py-3">
+    <View class={`gap-2 ${rowBorder(props.last)}px-4 py-3`}>
       <View class="flex-row items-center justify-between">
         <Text class="text-base text-foreground">{props.title}</Text>
         <Text class="text-sm text-muted-foreground">{String(props.value)}</Text>
@@ -200,11 +215,12 @@ export function SegmentRow(props: {
   label: string;
   items: readonly string[];
   selected: number;
+  inset?: boolean;
   testID?: string;
   onChange: (index: number) => void;
 }): JSX.Element {
   return (
-    <View class="px-4 py-3">
+    <View class={props.inset === true ? "px-4 py-3" : ""}>
       <PlatformSegmented
         class="w-full"
         items={props.items}

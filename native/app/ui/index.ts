@@ -36,4 +36,4 @@ export {
   type PlatformSwitchProps,
 } from "./NativeControls";
 export { NativeIconButton, type NativeIconButtonProps } from "./NativeIconButton";
-export { onAndroid, onApple, onIos, onMacos, type HostProps } from "./platform";
+export { onAndroid, onApple, onIos, onMacos, tabBarBottomInset, type HostProps } from "./platform";

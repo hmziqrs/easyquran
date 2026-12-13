@@ -7,6 +7,7 @@ pub mod views;
 #[native_module("eq-native")]
 fn exports(registry: &mut Registry) {
     // why: nsh check runs exports() in a headless describe binary with no reactive runtime; keep it pure registration.
+    registry.assets(assets!());
     bridge::register(registry);
     views::register(registry);
 }

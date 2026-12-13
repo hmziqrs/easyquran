@@ -87,8 +87,8 @@ function ItemRow(props: { item: DownloadItem; installed: ReadonlySet<string> }) 
 
 function SectionRow(props: { title: string }) {
   return (
-    <View class="justify-end px-4 pb-1" style={{ height: ROW_HEIGHT }}>
-      <Text class="text-xs font-semibold uppercase text-muted-foreground">{props.title}</Text>
+    <View class="px-4 pb-2 pt-5">
+      <Text class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{props.title}</Text>
     </View>
   );
 }
@@ -113,11 +113,11 @@ export function DownloadsScreen() {
     return out;
   });
   const header = (
-    <View class="gap-3 px-4 pb-2 pt-3">
+    <View class="gap-4 px-4 pb-2 pt-4">
       <Text class="text-sm text-muted-foreground">{tr("downloads_intro", "Text you download reads without a connection.")}</Text>
-      <View class="gap-1 rounded-xl bg-muted p-3" testID="downloads-usage">
-        <Text class="text-sm font-semibold text-foreground">{tr("settings_section_storage", "Storage")}</Text>
-        <Text class="text-sm text-foreground" testID="downloads-usage-total">
+      <View class="gap-1 rounded-xl border border-border bg-card px-4 py-3.5" testID="downloads-usage">
+        <Text class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tr("settings_section_storage", "Storage")}</Text>
+        <Text class="text-base font-medium text-foreground" testID="downloads-usage-total">
           {trArgs("settings_storage_used_of", "{used} used", { used: formatBytes(DownloadsStore.usage().totalBytes) })}
         </Text>
       </View>

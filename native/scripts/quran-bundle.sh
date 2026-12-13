@@ -11,7 +11,7 @@ while IFS= read -r line; do
 done < <(tr -d '\r' < justfile | sed -n 's/^[[:space:]]*\([A-Za-z0-9/._-]*\.sqlite\):\([0-9][0-9]*\)[[:space:]]*$/\1:\2/p')
 [ ${#entries[@]} -gt 0 ] || { echo "justfile quran-bundle lists no <path>:<bytes> entries" >&2; exit 1; }
 
-mkdir -p assets/quran
+mkdir -p assets/quran ext/eq-native/assets/quran
 total=0
 for entry in "${entries[@]}"; do
   rel="${entry%%:*}"
@@ -26,8 +26,10 @@ for entry in "${entries[@]}"; do
     echo "$src is $size bytes, expected $expected" >&2
     exit 1
   fi
-  cp "$src" "assets/quran/$(basename "$rel")"
+  base="$(basename "$rel")"
+  cp "$src" "assets/quran/$base"
+  cp "$src" "ext/eq-native/assets/quran/$base"
   total=$((total + size))
-  echo "bundled assets/quran/$(basename "$rel") ($size bytes)"
+  echo "bundled assets/quran/$base ($size bytes)"
 done
 echo "bundled ${#entries[@]} files, $total bytes"

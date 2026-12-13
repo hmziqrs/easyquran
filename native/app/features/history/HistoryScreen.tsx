@@ -1,9 +1,9 @@
 import type { JSX } from "nsh";
 import { computed, List, Text, View } from "nsh";
 
-import { openRoute } from "../../shell/router";
+import { activeTabHidesBar, isDesktopLayout, openRoute } from "../../shell/router";
 import { getSync, tr } from "../../stores/app";
-import { Badge, Button, NativeActionMenu, toast, type ActionMenuChoice } from "../../ui";
+import { Badge, Button, NativeActionMenu, tabBarBottomInset, toast, type ActionMenuChoice } from "../../ui";
 import {
   attempt,
   confirmAction,
@@ -135,7 +135,7 @@ function ThreadRow(props: { thread: Thread; archived: boolean }): JSX.Element {
     return tr("reader_threads_dismiss", "Remove from Continue");
   };
   return (
-    <View class="flex-row items-center gap-3 px-4" style={{ height: ROW_HEIGHT }} role="button" onPress={() => openThread(props.thread)}>
+    <View class="flex-row items-center gap-3 border-b border-border px-4" style={{ height: ROW_HEIGHT }} role="button" onPress={() => openThread(props.thread)}>
       <View class="flex-1 gap-0.5">
         <Text class="text-base font-medium text-foreground line-clamp-1">{reference(props.thread.surah, props.thread.ayah)}</Text>
         <Text class="text-xs text-muted-foreground line-clamp-1">{threadDetail(props.thread)}</Text>
@@ -256,6 +256,7 @@ export function HistoryScreen(): JSX.Element {
         keyExtractor={(item) => item.id}
         estimatedItemSize={ROW_HEIGHT}
         header={header}
+        footer={<View style={{ height: tabBarBottomInset(activeTabHidesBar(), isDesktopLayout()) }} />}
         empty={<Text class="px-6 py-10 text-center text-sm text-muted-foreground">{emptyText()}</Text>}
         testID="history-list"
       >

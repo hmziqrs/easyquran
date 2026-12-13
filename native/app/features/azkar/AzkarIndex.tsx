@@ -3,7 +3,9 @@ import { computed, List, Text, View } from "nsh";
 import { EqRoutes } from "eq-native";
 import { Pressable } from "shadcn-nsh/pressable";
 
+import { activeTabHidesBar, isDesktopLayout } from "../../shell/router";
 import { tr } from "../../stores/app";
+import { tabBarBottomInset } from "../../ui";
 import { openPath } from "../browse/data";
 import { snippetKindCopy, snippetList, type Snippet } from "./snippets";
 
@@ -38,7 +40,8 @@ export function AzkarIndex(): JSX.Element {
       each={snippets()}
       keyExtractor={(snippet) => snippet.slug}
       class="flex-1 bg-background"
-      contentClass="gap-2 px-4 pb-8 pt-3"
+      contentClass="gap-2 px-4 pt-3"
+      footer={<View style={{ height: tabBarBottomInset(activeTabHidesBar(), isDesktopLayout()) }} />}
       testID="azkar-list"
     >
       {(snippet) => <SnippetRow snippet={snippet} />}

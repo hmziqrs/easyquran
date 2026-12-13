@@ -1,9 +1,9 @@
 import type { JSX } from "nsh";
 import { computed, List, Scroll, signal, Text, View } from "nsh";
 
-import { openRoute } from "../../shell/router";
+import { activeTabHidesBar, isDesktopLayout, openRoute } from "../../shell/router";
 import { getSync, tr } from "../../stores/app";
-import { Badge, Button, NativeActionMenu, toast, type ActionMenuChoice, type ActionMenuItem } from "../../ui";
+import { Badge, Button, NativeActionMenu, tabBarBottomInset, toast, type ActionMenuChoice, type ActionMenuItem } from "../../ui";
 import {
   attempt,
   type Bookmark,
@@ -154,7 +154,7 @@ function onRowChoice(library: Library, mark: Bookmark, choice: ActionMenuChoice)
 
 function FolderChip(props: { label: string; selected: boolean; onPress: () => void; testID: string }): JSX.Element {
   return (
-    <Button size="sm" variant={props.selected ? "secondary" : "ghost"} selected={props.selected} onPress={props.onPress} testID={props.testID}>
+    <Button size="sm" variant={props.selected ? "secondary" : "outline"} selected={props.selected} onPress={props.onPress} testID={props.testID}>
       {props.label}
     </Button>
   );
@@ -171,7 +171,7 @@ function subtitle(library: Library, mark: Bookmark, showFolder: boolean): string
 function BookmarkRow(props: { mark: () => Bookmark; library: () => Library; showFolder: () => boolean }): JSX.Element {
   return (
     <View
-      class="flex-row items-center gap-3 px-4"
+      class="flex-row items-center gap-3 border-b border-border px-4"
       style={{ height: ROW_HEIGHT }}
       onPress={() => openRoute(versePath(props.mark().surah, props.mark().ayah, props.mark().sourceId))}
       role="button"
@@ -238,7 +238,7 @@ export function BookmarksScreen(): JSX.Element {
         </Button>
       </View>
       <Scroll horizontal scrollbar={false}>
-        <View class="flex-row gap-1">
+        <View class="flex-row gap-2">
           <FolderChip label={tr("reader_bookmarks_filter_all", "All folders")} selected={filter() === ALL} onPress={() => filter.set(ALL)} testID="folder-all" />
           <Each of={library().folders} key={(folder) => folder.id}>
             {(folder) => (
@@ -279,6 +279,7 @@ export function BookmarksScreen(): JSX.Element {
         keyExtractor={(mark) => mark.id}
         estimatedItemSize={ROW_HEIGHT}
         header={header}
+        footer={<View style={{ height: tabBarBottomInset(activeTabHidesBar(), isDesktopLayout()) }} />}
         empty={<Text class="px-6 py-10 text-center text-sm text-muted-foreground">{emptyText()}</Text>}
         testID="bookmarks-list"
       >
