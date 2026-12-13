@@ -1,0 +1,150 @@
+import { Text, View } from "nsh";
+import { ArabicAyah, NativeActionMenu, NativeIconButton, plainSegments, type ActionMenuItem } from "../../ui";
+import { tr } from "../../stores/app";
+import { surahInfo, trArgs } from "./data";
+import {
+  flowSegments,
+  transliterationLine,
+  verseSegments,
+  type FlowRow,
+  type HeaderRow,
+  type LaneData,
+  type ReaderRow,
+  type VerseData,
+  type VerseRow,
+} from "./model";
+
+export interface VerseAction {
+  title: string;
+  destructive?: boolean;
+  run: () => void;
+}
+
+export interface RowContext {
+  tajweed: () => boolean;
+  words: () => boolean;
+  arabicSize: () => number;
+  laneSize: () => number;
+  playing: () => string | null;
+  audio: () => boolean;
+  play: (verse: VerseData) => void;
+  actions: (verse: VerseData, lanes: readonly LaneData[]) => VerseAction[];
+}
+
+function menuItems(actions: readonly VerseAction[]): ActionMenuItem[] {
+  return actions.map((action) => ({ title: action.title, destructive: action.destructive }));
+}
+
+function VerseActions(props: { verse: VerseData; lanes: readonly LaneData[]; ctx: RowContext }) {
+  const actions = (): VerseAction[] => props.ctx.actions(props.verse, props.lanes);
+  return (
+    <View class="flex-row items-center gap-1">
+      <If when={props.ctx.audio()}>
+        <NativeIconButton
+          symbol={props.ctx.playing() === props.verse.key ? "speaker.wave.2.fill" : "play.fill"}
+          label={tr("audio_play_from_here", "Play from here")}
+          testID={`play-${props.verse.key}`}
+          onPress={() => props.ctx.play(props.verse)}
+        />
+      </If>
+      <NativeActionMenu
+        label={tr("native_menu_more", "More")}
+        title={props.verse.key}
+        items={menuItems(actions())}
+        testID={`menu-${props.verse.key}`}
+        onSelect={(choice) => actions()[choice.index]?.run()}
+      />
+    </View>
+  );
+}
+
+function HeaderView(props: { row: HeaderRow }) {
+  const info = (): ReturnType<typeof surahInfo> => surahInfo(props.row.surah);
+  return (
+    <View class="items-center gap-1 px-4 pb-2 pt-6" testID={`surah-header-${props.row.surah}`}>
+      <Text class="text-2xl text-foreground" style={{ writingDirection: "rtl" }}>
+        {info()?.arabic ?? ""}
+      </Text>
+      <Text class="text-base font-semibold text-foreground">{info()?.transliteration ?? ""}</Text>
+      <Text class="text-xs text-muted-foreground">
+        {trArgs("reader_index_ayah_count", "{count} ayahs", { count: info()?.ayahCount ?? 0 })}
+      </Text>
+      <If when={props.row.opener}>
+        {(opener) => <ArabicAyah class="pt-3" segments={plainSegments(opener())} size={26} label={opener()} />}
+      </If>
+    </View>
+  );
+}
+
+function LaneView(props: { lane: LaneData; size: number }) {
+  return (
+    <View class="gap-0.5">
+      <Text class="text-xs uppercase text-muted-foreground">
+        {props.lane.name}
+      </Text>
+      <Text
+        class="text-foreground"
+       
+        style={{ fontSize: props.size, lineHeight: props.size * 1.5, writingDirection: props.lane.rtl ? "rtl" : "ltr" }}
+      >
+        {props.lane.text === "" ? tr("reader_translation_empty_verse", "—") : props.lane.text}
+      </Text>
+    </View>
+  );
+}
+
+function VerseView(props: { row: VerseRow; ctx: RowContext }) {
+  return (
+    <View
+      class={`gap-3 border-b border-border px-4 py-4 ${props.ctx.playing() === props.row.key ? "bg-accent" : ""}`}
+      testID={`verse-${props.row.key}`}
+    >
+      <View class="flex-row items-center justify-between">
+        <Text class="text-xs font-semibold text-muted-foreground">{props.row.key}</Text>
+        <VerseActions verse={props.row.verse} lanes={props.row.lanes} ctx={props.ctx} />
+      </View>
+      <ArabicAyah
+        segments={verseSegments(props.row.verse, props.ctx.tajweed())}
+        number={props.row.verse.ayah}
+        size={props.ctx.arabicSize()}
+        script={props.row.verse.script}
+        label={props.row.key}
+        testID={`ayah-${props.row.key}`}
+      />
+      <If when={props.ctx.words()}>
+        <Text class="text-sm italic text-muted-foreground" testID={`translit-${props.row.key}`}>
+          {transliterationLine(props.row.verse)}
+        </Text>
+      </If>
+      <Each of={props.row.lanes} key={(lane) => lane.sourceId}>
+        {(lane) => <LaneView lane={lane()} size={props.ctx.laneSize()} />}
+      </Each>
+    </View>
+  );
+}
+
+function FlowView(props: { row: FlowRow; ctx: RowContext }) {
+  const first = (): VerseData | undefined => props.row.verses[0];
+  return (
+    <View class="gap-2 border-b border-border px-4 py-4" testID={`flow-${props.row.key}`}>
+      <View class="flex-row items-center justify-between">
+        <Text class="text-xs text-muted-foreground">
+          {trArgs("reader_position_page", "Page {page}", { page: props.row.page, n: props.row.page })}
+        </Text>
+        <If when={first()}>{(verse) => <VerseActions verse={verse()} lanes={[]} ctx={props.ctx} />}</If>
+      </View>
+      <ArabicAyah
+        segments={flowSegments(props.row.verses, props.ctx.tajweed())}
+        size={props.ctx.arabicSize()}
+        lineHeight={props.ctx.arabicSize() * 2}
+        script={first()?.script}
+      />
+    </View>
+  );
+}
+
+export function renderRow(row: ReaderRow, ctx: RowContext) {
+  if (row.kind === "header") return <HeaderView row={row} />;
+  if (row.kind === "verse") return <VerseView row={row} ctx={ctx} />;
+  return <FlowView row={row} ctx={ctx} />;
+}

@@ -1,0 +1,535 @@
+name: native-release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, equal to native/nsh.json's (1.2.0); the tag v1.2.0 is made at this commit
+        required: true
+        type: string
+      draft:
+        description: Leave the release a draft
+        type: boolean
+        default: true
+
+concurrency:
+  group: native-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # why: debug info fills the macOS runner's disk.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  NSH_VERSION: v0.9.0
+  LINUX_PACKAGES: dbus dbus-user-session libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev clang llvm
+  LINUX_PACKAGE_TOOLS: file libfuse2t64 desktop-file-utils appstream
+
+defaults:
+  run:
+    shell: bash
+    working-directory: native
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: version
+        env:
+          RAW: ${{ inputs.version || github.ref_name }}
+        run: |
+          version="$(scripts/release-version.sh "$RAW")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" ;; *) echo "prerelease=false" ;; esac >> "$GITHUB_OUTPUT"
+          echo "### Releasing EasyQuran native $version" >> "$GITHUB_STEP_SUMMARY"
+
+  ci-passed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      actions: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      # why: native-ci.yml filters by path, so a commit that did not touch native/ has no run; dispatching one checks this exact commit.
+      - name: Wait for native-ci.yml on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: |
+          dispatched=""
+          for attempt in $(seq 1 280); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/native-ci.yml/runs?head_sha=$GITHUB_SHA&per_page=1" \
+              --jq '.workflow_runs[0] // empty | "\(.status) \(.conclusion)"' || echo "api error")
+            echo "native-ci for $GITHUB_SHA: ${run:-no run}"
+            case "$run" in
+              "completed success") exit 0 ;;
+              completed*) echo "::error::native-ci.yml did not pass on $GITHUB_SHA: fix it, then tag a commit whose native CI passed"; exit 1 ;;
+              "")
+                if [ -z "$dispatched" ] && [ "$attempt" -gt 6 ]; then
+                  gh workflow run native-ci.yml --repo "$GITHUB_REPOSITORY" --ref "$REF"
+                  dispatched=1
+                elif [ -n "$dispatched" ] && [ "$attempt" -gt 30 ]; then
+                  echo "::error::no native-ci.yml run on $GITHUB_SHA even after dispatching one"
+                  exit 1
+                fi
+                ;;
+            esac
+            sleep 30
+          done
+          exit 1
+
+  notices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
+        with:
+          tool: cargo-about@0.9.3
+      - run: |
+          mkdir -p dist
+          scripts/notices.sh dist/THIRD_PARTY_NOTICES.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-notices
+          path: native/dist/THIRD_PARTY_NOTICES.md
+          if-no-files-found: error
+
+  desktop:
+    name: desktop (${{ matrix.name }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: macos, name: macos-aarch64 }
+          - { os: macos-15-intel, target: macos, name: macos-x86_64 }
+          - { os: ubuntu-latest, target: linux, name: linux-x86_64, flags: --format appimage }
+          - { os: ubuntu-24.04-arm, target: linux, name: linux-aarch64, flags: --format appimage }
+          - { os: windows-latest, target: windows, name: windows-x86_64 }
+          - { os: windows-11-arm, target: windows, name: windows-aarch64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES $LINUX_PACKAGE_TOOLS
+      - name: Install appimagetool
+        if: contains(matrix.flags, 'appimage')
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$(uname -m).AppImage"
+          chmod +x "$RUNNER_TEMP/bin/appimagetool"
+          echo "NSH_APPIMAGETOOL=$RUNNER_TEMP/bin/appimagetool" >> "$GITHUB_ENV"
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { Write-Output "::warning::Inno Setup did not install: this build has the .zip but no -setup.exe" }
+          }
+          exit 0
+      - name: Install NSH
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install NSH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          irm https://nsh.dev/install.ps1 | iex
+          "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: native-rust-${{ matrix.os }}
+          cache-key-prefix: kache-native-rust-${{ matrix.os }}
+          save-cache: false
+          pr-comment: false
+      - name: Cache the Quran databases
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: db/quran
+          key: quran-db-${{ runner.os }}-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts', 'native/justfile') }}
+      # why: db/ is gitignored and immutable, so identity is the file list and the byte sizes the scripts check, never a hash of the bytes.
+      - name: Provision the Quran databases
+        working-directory: .
+        run: |
+          deploy/fetch-quran-db.sh
+          out=db/quran/translations/sqlite/en.sahih.sqlite
+          if [ ! -s "$out" ]; then
+            mkdir -p "$(dirname "$out")"
+            curl -fsSL --retry 3 --retry-connrefused -o "$out.part" \
+              https://r2.easyquran.fyi/tanzil/translations/sqlite/en.sahih.sqlite
+            mv "$out.part" "$out"
+          fi
+      - name: Bundle the offline Quran set
+        run: scripts/quran-bundle.sh
+      # why: nsh refuses the placeholder updater key; the app treats a missing updater config as "status unknown".
+      - name: Drop the placeholder updater config
+        run: |
+          if jq -e '.updater.publicKey // "" | startswith("REPLACE_WITH")' nsh.json >/dev/null; then
+            jq 'del(.updater)' nsh.json > nsh.json.tmp && mv nsh.json.tmp nsh.json
+            echo "::warning::native/nsh.json updater.publicKey is a placeholder: packaged without an update feed"
+          fi
+      - name: Import the Developer ID certificate
+        if: runner.os == 'macOS'
+        env:
+          CERT: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          if [ -z "$CERT" ] || [ -z "$IDENTITY" ]; then
+            echo "::notice::MACOS_CERTIFICATE_P12 or MACOS_SIGN_IDENTITY is not set: the macOS app is ad hoc signed and not notarized"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password="$(openssl rand -hex 16)"
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "MACOS_SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+      - name: Package
+        env:
+          BUILD: ${{ github.run_number }}
+          FLAGS: ${{ matrix.flags }}
+        run: |
+          read -r -a flags <<<"$FLAGS"
+          if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then flags+=(--sign "$MACOS_SIGN_IDENTITY"); fi
+          scripts/release-package.sh ${{ matrix.target }} dist -- ${flags[@]+"${flags[@]}"}
+      - name: Disk image
+        if: runner.os == 'macOS'
+        run: |
+          apps=(.nsh/package/macos/*.app)
+          zips=(dist/*-macos-*.zip)
+          dmg="dist/$(basename "${zips[0]}" .zip).dmg"
+          hdiutil create -volname "$(basename "${apps[0]}" .app)" -srcfolder "${apps[0]}" -ov -format UDZO "$dmg"
+      - name: Notarize
+        if: runner.os == 'macOS'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "${MACOS_SIGN_IDENTITY:-}" ] || [ -z "$APPLE_ID" ] || [ -z "$APPLE_APP_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::notice::Notarization skipped: it needs the Developer ID certificate and APPLE_ID, APPLE_APP_PASSWORD, APPLE_TEAM_ID"
+            exit 0
+          fi
+          dmgs=(dist/*-macos-*.dmg)
+          dmg="${dmgs[0]}"
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+          xcrun stapler staple "$dmg"
+          # why: the ticket covers the app inside too; stapling and zipping it again lets the zip open offline.
+          apps=(.nsh/package/macos/*.app)
+          app="${apps[0]}"
+          xcrun stapler staple "$app"
+          zips=(dist/*-macos-*.zip)
+          zip="${zips[0]}"
+          rm "$zip"
+          ditto -c -k --keepParent "$app" "$zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-desktop-${{ matrix.name }}
+          path: native/dist/*
+          if-no-files-found: error
+
+  android:
+    needs: version
+    # why: nsh also builds a host-side part of the crate, which on Linux pulls in GTK; the macOS image has the Android SDK, NDK and JDK.
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$NSH_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Set ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS (native/scripts/android-ci-secrets.sh)"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Install NSH
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: native-android
+          cache-key-prefix: kache-native-android
+          save-cache: false
+          pr-comment: false
+      - name: Cache the Quran databases
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: db/quran
+          key: quran-db-${{ runner.os }}-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts', 'native/justfile') }}
+      # why: db/ is gitignored and immutable, so identity is the file list and the byte sizes the scripts check, never a hash of the bytes.
+      - name: Provision the Quran databases
+        working-directory: .
+        run: |
+          deploy/fetch-quran-db.sh
+          out=db/quran/translations/sqlite/en.sahih.sqlite
+          if [ ! -s "$out" ]; then
+            mkdir -p "$(dirname "$out")"
+            curl -fsSL --retry 3 --retry-connrefused -o "$out.part" \
+              https://r2.easyquran.fyi/tanzil/translations/sqlite/en.sahih.sqlite
+            mv "$out.part" "$out"
+          fi
+      - name: Bundle the offline Quran set
+        run: scripts/quran-bundle.sh
+      # why: nsh refuses the placeholder updater key; the app treats a missing updater config as "status unknown".
+      - name: Drop the placeholder updater config
+        run: |
+          if jq -e '.updater.publicKey // "" | startswith("REPLACE_WITH")' nsh.json >/dev/null; then
+            jq 'del(.updater)' nsh.json > nsh.json.tmp && mv nsh.json.tmp nsh.json
+            echo "::warning::native/nsh.json updater.publicKey is a placeholder: packaged without an update feed"
+          fi
+      - name: Package the APK and the App Bundle
+        env:
+          BUILD: ${{ github.run_number }}
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_arm64:-${JAVA_HOME_17_X64:-$JAVA_HOME}}"
+          nsh component add android
+          sign=(--keystore "$RUNNER_TEMP/release.jks" --key-alias "$ANDROID_KEY_ALIAS")
+          scripts/release-package.sh android dist -- --abi arm64-v8a,armeabi-v7a "${sign[@]}"
+          scripts/release-package.sh android dist -- --format aab "${sign[@]}"
+          rm -f "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-android
+          path: native/dist/*
+          if-no-files-found: error
+
+  ios:
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - name: Install NSH
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: native-ios
+          cache-key-prefix: kache-native-ios
+          save-cache: false
+          pr-comment: false
+      - name: Cache the Quran databases
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: db/quran
+          key: quran-db-${{ runner.os }}-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts', 'native/justfile') }}
+      # why: db/ is gitignored and immutable, so identity is the file list and the byte sizes the scripts check, never a hash of the bytes.
+      - name: Provision the Quran databases
+        working-directory: .
+        run: |
+          deploy/fetch-quran-db.sh
+          out=db/quran/translations/sqlite/en.sahih.sqlite
+          if [ ! -s "$out" ]; then
+            mkdir -p "$(dirname "$out")"
+            curl -fsSL --retry 3 --retry-connrefused -o "$out.part" \
+              https://r2.easyquran.fyi/tanzil/translations/sqlite/en.sahih.sqlite
+            mv "$out.part" "$out"
+          fi
+      - name: Bundle the offline Quran set
+        run: scripts/quran-bundle.sh
+      # why: nsh refuses the placeholder updater key; the app treats a missing updater config as "status unknown".
+      - name: Drop the placeholder updater config
+        run: |
+          if jq -e '.updater.publicKey // "" | startswith("REPLACE_WITH")' nsh.json >/dev/null; then
+            jq 'del(.updater)' nsh.json > nsh.json.tmp && mv nsh.json.tmp nsh.json
+            echo "::warning::native/nsh.json updater.publicKey is a placeholder: packaged without an update feed"
+          fi
+      - name: Package for the simulator
+        env:
+          BUILD: ${{ github.run_number }}
+        run: scripts/release-package.sh ios-simulator dist
+      - name: Package for devices (.ipa)
+        env:
+          BUILD: ${{ github.run_number }}
+          CERT: ${{ secrets.IOS_CERTIFICATE_P12 }}
+          CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.IOS_SIGN_IDENTITY }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          if [ -z "$CERT" ] || [ -z "$IDENTITY" ] || [ -z "$PROFILE" ]; then
+            echo "::notice::IOS_CERTIFICATE_P12, IOS_SIGN_IDENTITY or IOS_PROVISIONING_PROFILE_BASE64 is not set: no .ipa for devices"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/ios.keychain-db"
+          password="$(openssl rand -hex 16)"
+          echo "$CERT" | base64 --decode > "$RUNNER_TEMP/ios.p12"
+          echo "$PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/ios.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/ios.p12"
+          scripts/release-package.sh ios dist -- --sign "$IDENTITY" --profile "$RUNNER_TEMP/app.mobileprovision"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-ios
+          path: native/dist/*
+          if-no-files-found: error
+
+  manifest:
+    name: update manifest
+    needs: [version, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: release-desktop-*
+          path: native/dist
+          merge-multiple: true
+      - name: Check the key and the feed
+        id: check
+        env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::UPDATE_SIGNING_KEY is not set: no latest.json, so installed apps are not offered this version"
+          elif ! jq -e '.updater.url' nsh.json >/dev/null; then
+            echo "::notice::native/nsh.json has no \"updater\" block: no update manifest"
+          elif jq -e '.updater.publicKey // "" | startswith("REPLACE_WITH")' nsh.json >/dev/null; then
+            echo "::notice::native/nsh.json updater.publicKey is a placeholder: no update manifest"
+          else
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install NSH
+        if: steps.check.outputs.sign == 'true'
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Write and sign latest.json
+        if: steps.check.outputs.sign == 'true'
+        env:
+          KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/updates.secret"
+          scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          shopt -s nullglob
+          archives=(dist/*-"$VERSION"-macos-*.tar.gz dist/*-"$VERSION"-linux-*.tar.gz dist/*-"$VERSION"-windows-*.zip)
+          [ ${#archives[@]} -gt 0 ] || { echo "::error::no update archives in dist"; ls -la dist; exit 1; }
+          nsh update-manifest --key "$RUNNER_TEMP/updates.secret" --notes "$RUNNER_TEMP/notes.md" --out manifest "${archives[@]}"
+          rm "$RUNNER_TEMP/updates.secret"
+          ls -la manifest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.check.outputs.sign == 'true'
+        with:
+          name: release-manifest
+          path: native/manifest/*
+          if-no-files-found: error
+
+  publish:
+    needs: [version, ci-passed, notices, desktop, android, ios, manifest]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: release-*
+          path: native/dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          DRAFT: ${{ github.event_name == 'workflow_dispatch' && inputs.draft }}
+        run: |
+          tag="v$VERSION"
+          scripts/release-notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+          flags=(--title "EasyQuran $tag" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --draft)
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          # why: every file uploads while the release is a draft, which apps never read; it is published last.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" "${flags[@]}" --repo "$GITHUB_REPOSITORY" dist/*
+          fi
+          if [ "$DRAFT" != true ]; then
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          fi
+          {
+            echo "### $tag"
+            echo
+            (cd dist && ls -1)
+          } >> "$GITHUB_STEP_SUMMARY"

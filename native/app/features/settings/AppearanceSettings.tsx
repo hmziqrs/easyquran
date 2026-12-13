@@ -1,0 +1,86 @@
+import type { JSX } from "nsh";
+import { View } from "nsh";
+import { Pressable } from "shadcn-nsh";
+import { Text } from "nsh";
+
+import { I18nStore, tr } from "../../stores/app";
+import { activeMode, activePalette, MODE_PREFERENCES, palettes, paletteSwatch, type PaletteInfo } from "../../theme";
+import { ChoiceRow, Intro, Section, SegmentRow, SettingsPage } from "./kit";
+import { modeLabel, paletteLabel } from "./SettingsHub";
+import { prefs, setMode, setPalette, updatePrefs } from "./prefs";
+
+function PaletteRow(props: { palette: PaletteInfo }): JSX.Element {
+  const selected = () => activePalette() === props.palette.id;
+  return (
+    <Pressable
+      role="radio"
+      selected={selected()}
+      accessibilityLabel={paletteLabel(props.palette.id)}
+      testID={`palette-${props.palette.id}`}
+      onPress={() => setPalette(props.palette.id)}
+    >
+      <View class="min-h-14 flex-row items-center gap-3 border-b border-border px-4 py-3">
+        <View class="h-7 w-7 rounded-full border border-border" style={{ backgroundColor: paletteSwatch(props.palette.id) }} />
+        <View class="flex-1 gap-0.5">
+          <Text class="text-base text-foreground">{paletteLabel(props.palette.id)}</Text>
+          <Text class="text-xs text-muted-foreground">
+            {tr(`settings_palette_${props.palette.id}_note`, "")}
+          </Text>
+        </View>
+        <If when={selected()}>
+          <Text class="text-base font-semibold text-primary">✓</Text>
+        </If>
+      </View>
+    </Pressable>
+  );
+}
+
+function localeItems(): string[] {
+  return [tr("theme_system", "System"), ...I18nStore.locales().map((info) => info.endonym)];
+}
+
+function localeIndex(): number {
+  const chosen = prefs().locale;
+  if (chosen === null) return 0;
+  const at = I18nStore.locales().findIndex((info) => info.code === chosen);
+  return at + 1;
+}
+
+function selectLocale(index: number): void {
+  const info = I18nStore.locales()[index - 1];
+  const code = info?.code ?? null;
+  updatePrefs({ locale: code });
+  I18nStore.setLocale(code);
+}
+
+export function AppearanceSettings(): JSX.Element {
+  return (
+    <SettingsPage testID="settings-appearance">
+      <Intro text={tr("settings_appearance_intro", "Language, palette and light or dark appearance.")} />
+      <Section title={tr("settings_palette", "Palette")}>
+        <Each of={palettes()}>{(palette) => <PaletteRow palette={palette()} />}</Each>
+      </Section>
+      <Section title={tr("reader_mode", "Mode")}>
+        <SegmentRow
+          label={tr("reader_mode", "Mode")}
+          items={MODE_PREFERENCES.map(modeLabel)}
+          selected={MODE_PREFERENCES.indexOf(activeMode())}
+          testID="appearance-mode"
+          onChange={(index) => {
+            const mode = MODE_PREFERENCES[index];
+            if (mode !== undefined) setMode(mode);
+          }}
+        />
+      </Section>
+      <Section>
+        <ChoiceRow
+          title={tr("settings_language", "Language")}
+          items={localeItems()}
+          selected={localeIndex()}
+          testID="appearance-language"
+          onSelect={selectLocale}
+        />
+      </Section>
+    </SettingsPage>
+  );
+}

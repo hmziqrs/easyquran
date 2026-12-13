@@ -17,12 +17,17 @@
   },
   "appearance": "system",
   "theme": "themes/theme.json",
-  "rust": ".",
-  "root": "App",
-  "schemes": ["easyquran", "fyi.easyquran.app"],
+  "schemes": [
+    "easyquran",
+    "fyi.easyquran.app"
+  ],
   "links": [
-    { "host": "easyquran.fyi" },
-    { "host": "www.easyquran.fyi" }
+    {
+      "host": "easyquran.fyi"
+    },
+    {
+      "host": "www.easyquran.fyi"
+    }
   ],
   "handoff": true,
   "updater": {
@@ -31,12 +36,18 @@
   },
   "ios": {
     "entitlements": {
-      "com.apple.developer.associated-domains": ["webcredentials:easyquran.fyi"]
+      "com.apple.developer.associated-domains": [
+        "webcredentials:easyquran.fyi"
+      ]
     }
   },
   "android": {
-    "libraries": ["android/reminders/reminders.jar"],
-    "permissions": ["RECEIVE_BOOT_COMPLETED"],
+    "libraries": [
+      "android/reminders/reminders.jar"
+    ],
+    "permissions": [
+      "RECEIVE_BOOT_COMPLETED"
+    ],
     "application": [
       "<receiver android:name=\"fyi.easyquran.reminders.ReminderReceiver\" android:exported=\"false\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\"/><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\"/><action android:name=\"android.intent.action.TIME_SET\"/><action android:name=\"android.intent.action.TIMEZONE_CHANGED\"/></intent-filter></receiver>"
     ]
@@ -44,18 +55,77 @@
   "capabilities": {
     "windows": true,
     "application": true,
-    "network": { "hosts": ["easyquran.fyi", "localhost", "127.0.0.1", "10.0.2.2", "oauth2.googleapis.com", "discord.com", "graph.facebook.com","www.google-analytics.com","verses.quran.foundation","mirrors.quranicaudio.com"] },
+    "network": {
+      "hosts": [
+        "easyquran.fyi",
+        "localhost",
+        "127.0.0.1",
+        "10.0.2.2",
+        "oauth2.googleapis.com",
+        "discord.com",
+        "graph.facebook.com",
+        "www.google-analytics.com",
+        "verses.quran.foundation",
+        "mirrors.quranicaudio.com"
+      ]
+    },
     "audio": true,
     "notifications": true,
-    "openUrl": { "schemes": ["https", "mailto"] },
-    "fs": { "read": ["${dataDir}"], "write": ["${dataDir}"] },
+    "openUrl": {
+      "schemes": [
+        "https",
+        "mailto"
+      ]
+    },
+    "fs": {
+      "read": [
+        "${dataDir}"
+      ],
+      "write": [
+        "${dataDir}"
+      ]
+    },
     "clipboard": true,
     "picker": true,
     "speech": true,
     "share": true
   },
   "dependencies": {
-    "nsh-extra": { "version": "^0.9.0", "features": ["push", "share", "speech"] },
-    "nsh-oauth2": "^0.3.0"
+    "eq-native": {
+      "path": "ext/eq-native"
+    },
+    "nsh-extra": {
+      "version": "^0.9.0",
+      "features": [
+        "push",
+        "share",
+        "speech"
+      ]
+    },
+    "nsh-oauth2": "^0.3.0",
+    "shadcn-nsh": {
+      "github": "aningdev/shadcn-nsh",
+      "version": "^0.19.0"
+    },
+    "nsh-query": {
+      "github": "SuperNSH/query",
+      "version": "^0.2.1"
+    },
+    "nsh-form": {
+      "github": "SuperNSH/form",
+      "version": "^0.2.1"
+    },
+    "nsh-connectivity": {
+      "github": "SuperNSH/connectivity",
+      "version": "^0.1.0"
+    },
+    "nsh-deep-links": {
+      "github": "SuperNSH/deep-links",
+      "version": "^0.2.0"
+    },
+    "nsh-auth": {
+      "github": "SuperNSH/auth",
+      "version": "^0.2.0"
+    }
   }
 }

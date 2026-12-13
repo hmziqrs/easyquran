@@ -1,0 +1,41 @@
+name: native-cache-cleanup
+
+on:
+  pull_request_target:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number whose caches to delete
+        required: true
+        type: number
+      dry_run:
+        description: List them without deleting
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: native-cache-cleanup-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    name: delete the pull request's caches
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # why: pull_request_target runs with a write token, so only the base branch's script is checked out, never the PR's code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: native/scripts
+          persist-credentials: false
+      - name: Delete
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: native/scripts/delete-pr-caches.sh "$PR" "$GITHUB_REPOSITORY"

@@ -1,0 +1,181 @@
+use std::{
+    ffi::{CStr, c_void},
+    future::{Future, poll_fn},
+    pin::pin,
+    ptr,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    task::Poll,
+    time::Duration,
+};
+
+use block2::RcBlock;
+use dispatch2::DispatchQueue;
+use futures_channel::oneshot;
+use nsh_extra::push::DeviceToken;
+use objc2::{
+    msg_send,
+    rc::Retained,
+    runtime::{AnyClass, AnyObject},
+};
+use objc2_foundation::{NSError, NSString};
+
+use super::{DeleteGuard, Event, Permit};
+
+const APNS_TOKEN_TYPE_UNKNOWN: isize = 0;
+
+const TOKEN_REFRESHED: &str = "com.firebase.messaging.notif.fcm-token-refreshed";
+
+static STARTED: AtomicBool = AtomicBool::new(false);
+
+struct Config {
+    app_id: &'static str,
+    sender_id: &'static str,
+    api_key: &'static str,
+    project_id: &'static str,
+}
+
+fn config() -> Option<Config> {
+    let set = |value: Option<&'static str>| value.map(str::trim).filter(|v| !v.is_empty());
+    Some(Config {
+        app_id: set(option_env!("EQ_FIREBASE_IOS_APP_ID"))?,
+        sender_id: set(option_env!("EQ_FIREBASE_SENDER_ID"))?,
+        api_key: set(option_env!("EQ_FIREBASE_IOS_API_KEY"))?,
+        project_id: set(option_env!("EQ_FIREBASE_PROJECT_ID"))?,
+    })
+}
+
+fn class(name: &CStr) -> Option<&'static AnyClass> {
+    AnyClass::get(name)
+}
+
+pub(super) fn configured() -> bool {
+    config().is_some()
+        && [c"FIRApp", c"FIROptions", c"FIRMessaging"]
+            .into_iter()
+            .all(|name| class(name).is_some())
+}
+
+fn messaging() -> Option<Retained<AnyObject>> {
+    start()?;
+    // SAFETY: the SDK's documented class method, with the app configured.
+    unsafe { msg_send![class(c"FIRMessaging")?, messaging] }
+}
+
+fn start() -> Option<()> {
+    if STARTED.load(Ordering::Acquire) {
+        return Some(());
+    }
+    let config = config()?;
+    let (app, options) = (class(c"FIRApp")?, class(c"FIROptions")?);
+    // SAFETY: the SDK's documented initializer, properties and class method,
+    // with strings; the result of `alloc` goes to its initializer alone.
+    unsafe {
+        let existing: Option<Retained<AnyObject>> = msg_send![app, defaultApp];
+        if existing.is_none() {
+            let options: Retained<AnyObject> = {
+                let allocated: *mut AnyObject = msg_send![options, alloc];
+                let made: *mut AnyObject = msg_send![
+                    allocated,
+                    initWithGoogleAppID: &*NSString::from_str(config.app_id),
+                    GCMSenderID: &*NSString::from_str(config.sender_id)
+                ];
+                Retained::from_raw(made)?
+            };
+            let () = msg_send![&*options, setAPIKey: &*NSString::from_str(config.api_key)];
+            let () = msg_send![&*options, setProjectID: &*NSString::from_str(config.project_id)];
+            let () = msg_send![app, configureWithOptions: &*options];
+        }
+    }
+    STARTED.store(true, Ordering::Release);
+    hear_refreshes();
+    Some(())
+}
+
+fn hear_refreshes() {
+    let Some(center) = class(c"NSNotificationCenter") else {
+        return;
+    };
+    let heard = RcBlock::new(|_: *mut AnyObject| super::emit(Event::Refresh));
+    // SAFETY: the documented way to observe; the observer stays for the
+    // process's life, so its handle is not kept.
+    unsafe {
+        let center: Retained<AnyObject> = msg_send![center, defaultCenter];
+        let _: Retained<AnyObject> = msg_send![
+            &*center,
+            addObserverForName: &*NSString::from_str(TOKEN_REFRESHED),
+            object: ptr::null::<AnyObject>(),
+            queue: ptr::null::<AnyObject>(),
+            usingBlock: &*heard
+        ];
+    }
+}
+
+fn set_apns_token(messaging: &AnyObject, token: &DeviceToken) {
+    let Some(data) = class(c"NSData") else {
+        return;
+    };
+    let bytes = token.as_bytes();
+    // SAFETY: `NSData` copies the bytes; the SDK's documented setter.
+    unsafe {
+        let data: Retained<AnyObject> = msg_send![
+            data,
+            dataWithBytes: bytes.as_ptr().cast::<c_void>(),
+            length: bytes.len()
+        ];
+        let () = msg_send![messaging, setAPNSToken: &*data, type: APNS_TOKEN_TYPE_UNKNOWN];
+    }
+}
+
+pub(super) async fn request_token(permit: Permit) -> Option<String> {
+    let mut registration = pin!(nsh_extra::push::register());
+    let mut timeout = pin!(nsh_core::prelude::timer(Duration::from_secs(60)));
+    let apns = poll_fn(|cx| {
+        if let Poll::Ready(result) = registration.as_mut().poll(cx) {
+            return Poll::Ready(result.ok());
+        }
+        if timeout.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(None);
+        }
+        Poll::Pending
+    })
+    .await?;
+    let (answer, token) = oneshot::channel();
+    DispatchQueue::main().exec_async(move || {
+        if !permit.load(Ordering::Acquire) {
+            return;
+        }
+        let Some(messaging) = messaging() else { return };
+        set_apns_token(&messaging, &apns);
+        let answer = Mutex::new(Some(answer));
+        let done = RcBlock::new(move |token: *mut NSString, _: *mut NSError| {
+            // SAFETY: the string the SDK passes, or nil.
+            let token = unsafe { token.as_ref() }.map(ToString::to_string);
+            if let Some(answer) = answer.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                let _ = answer.send(token);
+            }
+        });
+        // SAFETY: the SDK's documented method and its block's signature.
+        let () = unsafe { msg_send![&*messaging, tokenWithCompletion: &*done] };
+    });
+    token.await.ok().flatten()
+}
+
+pub(super) fn delete_token(guard: DeleteGuard, known_token: bool) {
+    DispatchQueue::main().exec_async(move || {
+        if !known_token && !STARTED.load(Ordering::Acquire) {
+            return;
+        }
+        let Some(messaging) = messaging() else {
+            return;
+        };
+        let guard = Mutex::new(Some(guard));
+        let done = RcBlock::new(move |_: *mut NSError| {
+            drop(guard.lock().unwrap_or_else(|e| e.into_inner()).take());
+        });
+        // SAFETY: the SDK's documented method and its block's signature.
+        let () = unsafe { msg_send![&*messaging, deleteTokenWithCompletion: &*done] };
+    });
+}

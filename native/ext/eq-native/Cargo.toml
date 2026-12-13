@@ -1,0 +1,94 @@
+[package]
+name = "eq-native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[package.metadata.nsh.ios.infoPlist]
+UIBackgroundModes = ["audio"]
+
+[package.metadata.nsh.android]
+permissions = ["FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "WAKE_LOCK"]
+application = ['<service android:name="fyi.easyquran.media.Playback" android:exported="false" android:foregroundServiceType="mediaPlayback"/>']
+libraries = ["../../android/playback/playback.jar"]
+
+[features]
+fcm = []
+
+[package.metadata.nsh.features.fcm.ios.infoPlist]
+FirebaseAppDelegateProxyEnabled = false
+FirebaseMessagingAutoInitEnabled = false
+FirebaseDataCollectionDefaultEnabled = false
+
+[package.metadata.nsh.features.fcm.android]
+application = [
+  '<service android:name="fyi.easyquran.push.FcmService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>',
+  '<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/>',
+  '<meta-data android:name="firebase_data_collection_default_enabled" android:value="false"/>',
+  '<meta-data android:name="firebase_messaging_default_notification_channel_id" android:value="com.longbridge.nsh.notifications"/>',
+]
+libraries = ["../../src/services/push/android/fcm.jar"]
+
+[dependencies]
+eq-core = { path = "../../crates/eq-core" }
+nsh-core = { version = "0.9.0", features = ["svg"] }
+nsh-base = { version = "0.9.0", default-features = false }
+nsh-extra = { version = "0.9.0", features = ["push", "share", "speech"] }
+nsh-firebase-core = { git = "https://github.com/SuperNSH/firebase", rev = "e2ed0b759c8879a9edc5966bbd2032a0bb3ee9ee" }
+nsh-firebase-analytics = { git = "https://github.com/SuperNSH/firebase", rev = "e2ed0b759c8879a9edc5966bbd2032a0bb3ee9ee" }
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+futures-channel = "0.3"
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.2"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+nsh-secure-storage = { git = "https://github.com/SuperNSH/secure-storage", tag = "v0.2.0" }
+nsh-wake-lock = { git = "https://github.com/SuperNSH/wake-lock", tag = "v0.3.0" }
+tokio = { version = "1.54.1", default-features = false, features = ["rt"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSCalendar", "NSData", "NSError", "NSProcessInfo", "NSString"] }
+objc2-authentication-services = { version = "0.3.2", default-features = false, features = ["std", "ASAuthorization", "ASAuthorizationController", "ASAuthorizationCredential", "ASAuthorizationError", "ASAuthorizationPlatformPublicKeyCredentialAssertion", "ASAuthorizationPlatformPublicKeyCredentialAssertionRequest", "ASAuthorizationPlatformPublicKeyCredentialDescriptor", "ASAuthorizationPlatformPublicKeyCredentialProvider", "ASAuthorizationPlatformPublicKeyCredentialRegistration", "ASAuthorizationPlatformPublicKeyCredentialRegistrationRequest", "ASAuthorizationPublicKeyCredentialAssertion", "ASAuthorizationPublicKeyCredentialAssertionRequest", "ASAuthorizationPublicKeyCredentialConstants", "ASAuthorizationPublicKeyCredentialRegistration", "ASAuthorizationPublicKeyCredentialRegistrationRequest", "ASAuthorizationRequest", "ASPublicKeyCredential"] }
+block2 = "0.6"
+dispatch2 = "0.3.1"
+libc = "0.2"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+nsh-platform-ios = { version = "0.9.0", default-features = false }
+objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "UIResponder", "UIView", "UIViewController", "UIWindow", "UIScrollView", "UIGeometry"] }
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nsh-platform-linux = { version = "0.9.0", default-features = false }
+zbus = "5.19.0"
+async-io = "2.6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "0.9.0", default-features = false }
+nsh-platform-apple = "0.9.0"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+nsh-platform-windows = { version = "0.9.0", default-features = false }
+windows = { version = "0.62", features = ["Foundation", "Media", "Media_Playback", "Data_Xml_Dom", "Globalization", "UI_Notifications", "Win32_Foundation", "Win32_Storage_Packaging_Appx", "Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+nsh-platform-android = { version = "0.9.0", default-features = false }
+jni = "0.21"
+ndk-context = "0.1"
+
+[target.'cfg(target_os = "windows")'.dependencies.keyring]
+version = "3.6"
+default-features = false
+features = ["windows-native"]
+
+[dev-dependencies]
+nsh-engine = "0.9.0"
+nsh-testing = { version = "0.9.0", default-features = false }

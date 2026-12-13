@@ -1,0 +1,293 @@
+name: native-builds
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "native/**"
+      - "web/messages/**"
+      - "web/src/lib/assets/open-pages.svg"
+      - "web/src/lib/components/translation/region-*.ts"
+      - "web/src/lib/quran/view/source-profiles.ts"
+      - "deploy/fetch-quran-db.sh"
+      - ".github/workflows/native-builds.yml"
+  pull_request:
+    paths:
+      - "native/**"
+      - "web/messages/**"
+      - "web/src/lib/assets/open-pages.svg"
+      - "web/src/lib/components/translation/region-*.ts"
+      - "web/src/lib/quran/view/source-profiles.ts"
+      - "deploy/fetch-quran-db.sh"
+      - ".github/workflows/native-builds.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: native-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # why: debug info fills the macOS runner's disk.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  NSH_VERSION: v0.9.0
+  LINUX_PACKAGES: dbus dbus-user-session libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev clang llvm
+  LINUX_PACKAGE_TOOLS: file libfuse2t64 desktop-file-utils appstream
+
+defaults:
+  run:
+    shell: bash
+    working-directory: native
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          PR_MATRIX: '{"include":[{"os":"macos-latest","target":"macos","name":"macos-arm64"},{"os":"ubuntu-latest","target":"linux","name":"linux-x86_64"},{"os":"windows-latest","target":"windows","name":"windows-x86_64"}]}'
+          MASTER_MATRIX: '{"include":[{"os":"macos-latest","target":"macos","name":"macos-arm64"},{"os":"macos-15-intel","target":"macos","name":"macos-x86_64"},{"os":"ubuntu-latest","target":"linux","name":"linux-x86_64","flags":"--format appimage"},{"os":"ubuntu-24.04-arm","target":"linux","name":"linux-aarch64","flags":"--format appimage"},{"os":"windows-latest","target":"windows","name":"windows-x86_64"},{"os":"windows-11-arm","target":"windows","name":"windows-aarch64"},{"os":"macos-latest","target":"ios-simulator","name":"ios-sim","rust_targets":"aarch64-apple-ios-sim"}]}'
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            echo "matrix=$PR_MATRIX" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix=$MASTER_MATRIX" >> "$GITHUB_OUTPUT"
+          fi
+
+  package:
+    name: package (${{ matrix.name }})
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+          targets: ${{ matrix.rust_targets }}
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES $LINUX_PACKAGE_TOOLS
+      - name: Install appimagetool
+        if: contains(matrix.flags, 'appimage')
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL -o "$RUNNER_TEMP/bin/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$(uname -m).AppImage"
+          chmod +x "$RUNNER_TEMP/bin/appimagetool"
+          echo "NSH_APPIMAGETOOL=$RUNNER_TEMP/bin/appimagetool" >> "$GITHUB_ENV"
+      - name: Install NSH
+        if: runner.os != 'Windows'
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install NSH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          irm https://nsh.dev/install.ps1 | iex
+          "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      # why: packaging caches would fill GitHub's 10 GB cap and evict native-ci's; these jobs only read native-ci's.
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: native-rust-${{ matrix.os }}
+          cache-key-prefix: kache-native-rust-${{ matrix.os }}
+          save-cache: false
+          pr-comment: false
+      - name: Cache the Quran databases
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: db/quran
+          key: quran-db-${{ runner.os }}-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts', 'native/justfile') }}
+      # why: db/ is gitignored and immutable, so identity is the file list and the byte sizes the scripts check, never a hash of the bytes.
+      - name: Provision the Quran databases
+        working-directory: .
+        run: |
+          deploy/fetch-quran-db.sh
+          out=db/quran/translations/sqlite/en.sahih.sqlite
+          if [ ! -s "$out" ]; then
+            mkdir -p "$(dirname "$out")"
+            curl -fsSL --retry 3 --retry-connrefused -o "$out.part" \
+              https://r2.easyquran.fyi/tanzil/translations/sqlite/en.sahih.sqlite
+            mv "$out.part" "$out"
+          fi
+      - name: Bundle the offline Quran set
+        run: scripts/quran-bundle.sh
+      # why: nsh refuses the placeholder updater key; the app treats a missing updater config as "status unknown".
+      - name: Drop the placeholder updater config
+        run: |
+          if jq -e '.updater.publicKey // "" | startswith("REPLACE_WITH")' nsh.json >/dev/null; then
+            jq 'del(.updater)' nsh.json > nsh.json.tmp && mv nsh.json.tmp nsh.json
+            echo "::warning::native/nsh.json updater.publicKey is a placeholder: packaged without an update feed"
+          fi
+      - name: Package
+        env:
+          BUILD: ${{ github.run_number }}
+          FAST: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          FLAGS: ${{ matrix.flags }}
+        run: |
+          read -r -a flags <<<"$FLAGS"
+          scripts/release-package.sh ${{ matrix.target }} dist -- ${flags[@]+"${flags[@]}"}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_number }}-${{ matrix.name }}
+          path: native/dist/*
+          retention-days: 14
+          if-no-files-found: error
+      - name: Link the build from the summary
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NAME: ${{ matrix.name }}
+        run: |
+          {
+            echo "### $NAME build"
+            echo "Download it from the run's Artifacts: $RUN_URL"
+            echo
+            (cd dist && ls -1)
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  android:
+    name: package (android)
+    # why: nsh also builds a host-side part of the crate, which on Linux pulls in GTK; the macOS image has the Android SDK, NDK and JDK.
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # why: one stable release key, so each build installs over the last; a runner's debug key is new every run and Android refuses the update.
+      - name: Release keystore
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$NSH_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Set ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS (native/scripts/android-ci-secrets.sh)"
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android,armv7-linux-androideabi
+      - name: Install NSH
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
+        with:
+          version: v2.5.1
+          cache-dir: ${{ runner.temp }}/kache
+          manifest-key: native-android
+          cache-key-prefix: kache-native-android
+          save-cache: false
+          pr-comment: false
+      - name: Cache the Quran databases
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: db/quran
+          key: quran-db-${{ runner.os }}-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts', 'native/justfile') }}
+      # why: db/ is gitignored and immutable, so identity is the file list and the byte sizes the scripts check, never a hash of the bytes.
+      - name: Provision the Quran databases
+        working-directory: .
+        run: |
+          deploy/fetch-quran-db.sh
+          out=db/quran/translations/sqlite/en.sahih.sqlite
+          if [ ! -s "$out" ]; then
+            mkdir -p "$(dirname "$out")"
+            curl -fsSL --retry 3 --retry-connrefused -o "$out.part" \
+              https://r2.easyquran.fyi/tanzil/translations/sqlite/en.sahih.sqlite
+            mv "$out.part" "$out"
+          fi
+      - name: Bundle the offline Quran set
+        run: scripts/quran-bundle.sh
+      # why: nsh refuses the placeholder updater key; the app treats a missing updater config as "status unknown".
+      - name: Drop the placeholder updater config
+        run: |
+          if jq -e '.updater.publicKey // "" | startswith("REPLACE_WITH")' nsh.json >/dev/null; then
+            jq 'del(.updater)' nsh.json > nsh.json.tmp && mv nsh.json.tmp nsh.json
+            echo "::warning::native/nsh.json updater.publicKey is a placeholder: packaged without an update feed"
+          fi
+      - name: Package
+        env:
+          BUILD: ${{ github.run_number }}
+          FAST: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_arm64:-${JAVA_HOME_17_X64:-$JAVA_HOME}}"
+          nsh component add android
+          sign=()
+          if [ -n "${ANDROID_KEYSTORE:-}" ]; then
+            sign=(--keystore "$ANDROID_KEYSTORE" --key-alias "$ANDROID_KEY_ALIAS")
+          fi
+          scripts/release-package.sh android dist -- ${sign[@]+"${sign[@]}"}
+          rm -f "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.run_number }}-android
+          path: native/dist/*
+          retention-days: 14
+          if-no-files-found: error
+
+  android-latest:
+    name: publish android-latest
+    needs: android
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: native-android-latest
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: native-${{ github.run_number }}-android
+          path: dist
+      - name: Replace the rolling android-latest prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}
+          SHA: ${{ github.sha }}
+        run: |
+          apks=(dist/*.apk)
+          [ -f "${apks[0]}" ] || { echo "::error::no APK in dist"; ls -la dist; exit 1; }
+          cp "${apks[0]}" "$RUNNER_TEMP/easyquran.apk"
+          notes="Build $RUN from ${SHA:0:8}. Install over the last one; Android keeps your data."
+          if gh release view android-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload android-latest "$RUNNER_TEMP/easyquran.apk" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit android-latest --repo "$GITHUB_REPOSITORY" --notes "$notes" --target "$SHA"
+          else
+            gh release create android-latest "$RUNNER_TEMP/easyquran.apk" --repo "$GITHUB_REPOSITORY" \
+              --prerelease --title "Android (latest master)" --notes "$notes" --target "$SHA"
+          fi
