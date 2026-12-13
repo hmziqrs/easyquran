@@ -6,6 +6,7 @@
   import { SearchTrigger } from "#lib/components/search/index.js";
   import { surahPathFor } from "#lib/data/quran.js";
   import LandingCards from "#lib/home/LandingCards.svelte";
+  import LandingRecent from "#lib/home/LandingRecent.svelte";
   import { resolveLandingCopy } from "#lib/i18n/landing-copy.js";
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
@@ -106,12 +107,15 @@
       >
     {/each}
   </div>
-
-  <LandingCards />
 </Container>
 
+<LandingRecent />
+
+<LandingCards />
+
 <Container class="pb-16">
-  <nav aria-label={landing.indexLabel}>
+  <section aria-label={landing.indexLabel} class="flex flex-col gap-4">
+    <h2 class="text-sm font-medium text-muted-foreground">{landing.indexLabel}</h2>
     <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each exploreCards as card (card.id)}
         <li>
@@ -127,12 +131,12 @@
               />
             </div>
             <div class="flex flex-col gap-1">
-              <h2 class="text-lg font-medium text-foreground">{card.title}</h2>
+              <h3 class="text-lg font-medium text-foreground">{card.title}</h3>
               <p class="text-body text-muted-foreground">{card.description}</p>
             </div>
           </OutlineCard>
         </li>
       {/each}
     </ul>
-  </nav>
+  </section>
 </Container>

@@ -14,6 +14,7 @@ export default defineConfig({
         "src/lib/components/layout/PageHeader.svelte",
         "src/lib/components/nav",
         "src/lib/config/brand-site.ts",
+        "src/lib/home/LandingCards.svelte",
         "src/routes/(application)/_reader/IndexTabs.svelte",
         "src/routes/(marketing)/about/+page.svelte",
         "src/routes/(marketing)/contact/+page.svelte",
