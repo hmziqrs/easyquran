@@ -1,10 +1,17 @@
 <script lang="ts">
-  import { BrandIcon, ButtonLink, CopyButton, IconTile, SocialIcon } from "@hmziqrs/brand-svelte";
+  import {
+    BrandIcon,
+    ButtonLink,
+    CopyButton,
+    IconTile,
+    SitePage,
+    SocialIcon,
+  } from "@hmziqrs/brand-svelte";
   import * as recipes from "@hmziqrs/brand-core/recipes";
   import type { SocialPlatform } from "@hmziqrs/brand-core/social";
   import { siTiktok } from "simple-icons";
   import { page } from "$app/state";
-  import { Icon, Page, PageHeader, Seo } from "#lib/components/index.js";
+  import { Icon, Seo } from "#lib/components/index.js";
   import { SITE } from "#lib/config/site.js";
   import { resolveContactCopy } from "#lib/i18n/contact-copy.js";
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
@@ -72,9 +79,7 @@
   inLanguage={locale}
 />
 
-<Page measure="wide">
-  <PageHeader title={copy.heading} />
-
+<SitePage title={copy.heading} class="pt-12 pb-16 md:pt-24">
   <div class={cn("flex flex-col gap-8", recipes.measure)}>
     <p class="text-body text-foreground-secondary">{copy.intro}</p>
 
@@ -82,13 +87,13 @@
       {#each channels as channel (channel.id)}
         <li
           class={cn(
-            "group/channel relative isolate flex h-full min-h-[13.5rem] flex-col gap-2 overflow-hidden rounded-card p-6",
+            "group/channel relative isolate flex h-full min-h-[11rem] flex-col gap-2 overflow-hidden rounded-card p-6 sm:min-h-[13.5rem]",
             channel.primary
               ? "band-brand"
               : "ring-1 ring-foreground/10 transition-shadow hover:ring-primary/50 motion-reduce:transition-none",
           )}
         >
-          <span class="mb-auto flex items-start justify-between gap-3 pb-8">
+          <span class="mb-auto flex items-start justify-between gap-3 pb-6 sm:pb-8">
             <IconTile class="size-11 rounded-control">
               <SocialIcon platform={channel.platform} />
             </IconTile>
@@ -155,4 +160,4 @@
       </div>
     </section>
   </div>
-</Page>
+</SitePage>

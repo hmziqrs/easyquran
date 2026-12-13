@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { IconTile, OutlineCard } from "@hmziqrs/brand-svelte";
+  import { IconTile, OutlineCard, SitePage } from "@hmziqrs/brand-svelte";
   import { page } from "$app/state";
-  import { Icon, Page, PageHeader, Seo } from "#lib/components/index.js";
+  import { Icon, Seo } from "#lib/components/index.js";
   import type { IconName } from "#lib/components/icon/icons.js";
   import { SITE } from "#lib/config/site.js";
   import { resolveAboutCopy } from "#lib/i18n/about-copy.js";
@@ -57,9 +57,9 @@
   inLanguage={locale}
 />
 
-<Page measure="wide">
-  <PageHeader title={copy.heading} />
-  <p class="max-w-[46rem] text-body text-foreground-secondary">{copy.intro}</p>
+<SitePage title={copy.heading} class="pt-12 pb-16 md:pt-24">
+  <div class="flex flex-col gap-12">
+    <p class="max-w-[46rem] text-body text-foreground-secondary">{copy.intro}</p>
 
   <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
     {#each copy.features as feature, i (feature.id)}
@@ -113,4 +113,5 @@
       >oxlabs.dev</a
     >. <a class={link} href={publicHref("/contact")}>{copy.cta}</a>
   </p>
-</Page>
+  </div>
+</SitePage>

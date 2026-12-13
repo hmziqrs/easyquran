@@ -37,4 +37,8 @@
   inLanguage={locale}
 />
 
-<LegalDocument doc={legalDoc} note={`${copy.updated} · ${copy.placeholderNote}`} />
+<LegalDocument
+  doc={legalDoc}
+  note={`${copy.updated} · ${copy.placeholderNote}`}
+  class="pt-12 pb-16 md:pt-24"
+/>

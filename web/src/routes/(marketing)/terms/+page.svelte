@@ -30,4 +30,8 @@
 
 <Seo path="/terms" title={copy.seo.title} description={copy.seo.description} inLanguage={locale} />
 
-<LegalDocument doc={legalDoc} note={`${copy.updated} · ${copy.placeholderNote}`} />
+<LegalDocument
+  doc={legalDoc}
+  note={`${copy.updated} · ${copy.placeholderNote}`}
+  class="pt-12 pb-16 md:pt-24"
+/>
