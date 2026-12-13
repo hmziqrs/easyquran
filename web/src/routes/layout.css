@@ -102,16 +102,6 @@
   --text-micro--font-weight: 500;
   --text-micro--letter-spacing: 0;
 
-  /* Legacy sizes — unchanged. */
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-base: 0.9375rem;
-  --text-lg: 1.375rem;
-  --text-xl: 1.875rem;
-  --text-2xl: 2.625rem;
-  --text-3xl: 3.75rem;
-  --text-4xl: 5rem;
-
   /* §13 Radius (plan 03 geometry): controls pill 999; icon holders 8; blocks (rows, cards,
      panels, popovers, sheets) 10; large panels 14; headline highlight 16 (a pill at 76px
      becomes a lozenge and swallows the words). */
@@ -242,7 +232,7 @@
 
   --foreground: oklch(0.965 0 0);
   --foreground-secondary: oklch(0.775 0 0);
-  --muted-foreground: oklch(0.625 0 0);
+  --muted-foreground: oklch(0.708 0 0);
 
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
@@ -485,7 +475,7 @@
 
   --foreground: oklch(0.965 0 0);
   --foreground-secondary: oklch(0.775 0 0);
-  --muted-foreground: oklch(0.625 0 0);
+  --muted-foreground: oklch(0.708 0 0);
 
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
@@ -638,7 +628,7 @@
 
   --foreground: oklch(0.965 0 0);
   --foreground-secondary: oklch(0.775 0 0);
-  --muted-foreground: oklch(0.625 0 0);
+  --muted-foreground: oklch(0.708 0 0);
 
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
@@ -790,7 +780,7 @@
 
   --foreground: oklch(0.965 0 0);
   --foreground-secondary: oklch(0.775 0 0);
-  --muted-foreground: oklch(0.625 0 0);
+  --muted-foreground: oklch(0.708 0 0);
 
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);

@@ -4,6 +4,7 @@
     ButtonLink,
     CopyButton,
     IconTile,
+    Prose,
     SitePage,
     SocialIcon,
   } from "@hmziqrs/brand-svelte";
@@ -81,7 +82,9 @@
 
 <SitePage title={copy.heading} class="pt-12 pb-16 md:pt-24">
   <div class={cn("flex flex-col gap-8", recipes.measure)}>
-    <p class="text-body text-foreground-secondary">{copy.intro}</p>
+    <Prose size="page">
+      <p>{copy.intro}</p>
+    </Prose>
 
     <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {#each channels as channel (channel.id)}
