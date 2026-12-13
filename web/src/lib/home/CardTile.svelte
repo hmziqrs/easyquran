@@ -91,11 +91,7 @@
   const plusLabel = $derived(`${reader_cards_plus_one(undefined, msgOptions)}: ${view.title}`);
 </script>
 
-<div
-  class="relative flex h-full flex-col justify-between gap-4 rounded-card p-6 ring-1 transition-shadow {done
-    ? 'ring-primary'
-    : 'ring-foreground/10 hover:ring-foreground/25'}"
->
+<div class="relative flex h-full flex-col justify-between gap-4 rounded-card p-6">
   <div class="flex flex-col gap-1">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0 flex-1">
