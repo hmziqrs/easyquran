@@ -7,8 +7,8 @@ export const SITE = {
   makerUrl: "https://oxlabs.dev",
   owner: "hmziq.rs",
   ownerUrl: "https://hmziq.rs",
-  contactEmail: "support@easyquran.fyi",
-  abuseEmail: "abuse@easyquran.fyi",
+  contactEmail: "hello@easyquran.fyi",
+  abuseEmail: "hello@easyquran.fyi",
   tanzilUrl: "https://tanzil.net",
 } as const;
 

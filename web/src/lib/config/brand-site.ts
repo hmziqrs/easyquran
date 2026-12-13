@@ -9,4 +9,11 @@ export const BRAND_SITE: Site = defineSite({
   url: SITE.url,
   name: SITE.name,
   github: SITE.github,
+  socials: [
+    { platform: "instagram", href: "https://instagram.com/easyquranfyi", handle: "easyquranfyi" },
+    { platform: "x", href: "https://x.com/easyquranfyi", handle: "easyquranfyi" },
+    { platform: "facebook", href: "https://facebook.com/easyquranfyi", handle: "easyquranfyi" },
+    { platform: "threads", href: "https://threads.net/@easyquranfyi", handle: "easyquranfyi" },
+    { platform: "bluesky", href: "https://bsky.app/profile/easyquran.fyi", handle: "easyquran.fyi" },
+  ],
 });

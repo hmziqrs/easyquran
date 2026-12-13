@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { CopyButton, IconTile, SocialIcon } from "@hmziqrs/brand-svelte";
+  import { BrandIcon, ButtonLink, CopyButton, IconTile, SocialIcon } from "@hmziqrs/brand-svelte";
   import * as recipes from "@hmziqrs/brand-core/recipes";
+  import type { SocialPlatform } from "@hmziqrs/brand-core/social";
+  import { siTiktok } from "simple-icons";
   import { page } from "$app/state";
   import { Icon, Page, PageHeader, Seo } from "#lib/components/index.js";
   import { SITE } from "#lib/config/site.js";
@@ -8,10 +10,11 @@
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
   import { cn, externalLinkAttrs } from "#lib/utils.js";
 
-  let { data } = $props();
-
   const locale = $derived(marketingLocaleFromPath(page.url.pathname));
   const copy = $derived(resolveContactCopy(locale));
+
+  const HANDLE = "easyquranfyi";
+  const X_URL = `https://x.com/${HANDLE}`;
 
   interface ChannelCard {
     readonly id: string;
@@ -28,8 +31,8 @@
     {
       id: "x",
       name: copy.xTitle,
-      href: data.owner.x,
-      value: data.owner.xHandle,
+      href: X_URL,
+      value: `@${HANDLE}`,
       platform: "x",
       external: true,
       primary: true,
@@ -42,15 +45,23 @@
       platform: "mail",
       copyText: SITE.contactEmail,
     },
-    {
-      id: "abuse",
-      name: copy.abuseTitle,
-      href: `mailto:${SITE.abuseEmail}`,
-      value: SITE.abuseEmail,
-      platform: "mail",
-      copyText: SITE.abuseEmail,
-    },
   ]);
+
+  interface ElsewhereItem {
+    readonly label: string;
+    readonly href: string;
+    readonly platform?: SocialPlatform;
+    readonly logo?: { path: string };
+  }
+
+  const elsewhere: readonly ElsewhereItem[] = [
+    { label: "Instagram", href: `https://instagram.com/${HANDLE}`, platform: "instagram" },
+    { label: "X", href: X_URL, platform: "x" },
+    { label: "Facebook", href: `https://facebook.com/${HANDLE}`, platform: "facebook" },
+    { label: "TikTok", href: `https://tiktok.com/@${HANDLE}`, logo: siTiktok },
+    { label: "Threads", href: `https://threads.net/@${HANDLE}`, platform: "threads" },
+    { label: "Bluesky", href: "https://bsky.app/profile/easyquran.fyi", platform: "bluesky" },
+  ];
 </script>
 
 <Seo
@@ -64,10 +75,10 @@
 <Page measure="wide">
   <PageHeader title={copy.heading} />
 
-  <div class="flex flex-col gap-8">
-    <p class={cn("text-body text-foreground-secondary", recipes.measure)}>{copy.intro}</p>
+  <div class={cn("flex flex-col gap-8", recipes.measure)}>
+    <p class="text-body text-foreground-secondary">{copy.intro}</p>
 
-    <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {#each channels as channel (channel.id)}
         <li
           class={cn(
@@ -121,5 +132,27 @@
         </li>
       {/each}
     </ul>
+
+    <section aria-labelledby="contact-elsewhere" class="pt-4">
+      <h2 id="contact-elsewhere" class={recipes.type.label}>Elsewhere</h2>
+      <div class="mt-3 flex flex-wrap gap-2">
+        {#each elsewhere as item (item.label)}
+          <ButtonLink
+            href={item.href}
+            variant="outline"
+            size="sm"
+            target="_blank"
+            rel="me noopener noreferrer"
+          >
+            {#if item.platform}
+              <SocialIcon platform={item.platform} />
+            {:else if item.logo}
+              <BrandIcon icon={item.logo} class="size-4" />
+            {/if}
+            {item.label}
+          </ButtonLink>
+        {/each}
+      </div>
+    </section>
   </div>
 </Page>
