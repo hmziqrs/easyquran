@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { createClock, type ClockState, type ClockStorage } from "../clock";
 import { compareStamps, mergeRegister, parseStamp } from "../merge";

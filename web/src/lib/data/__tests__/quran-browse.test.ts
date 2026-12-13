@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { SurahSort, surahsInRevelationOrder, surahsInSortOrder } from "#lib/data/quran-browse.js";
 import { RangeKind } from "#lib/data/quran-data.js";

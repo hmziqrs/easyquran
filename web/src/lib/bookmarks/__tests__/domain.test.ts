@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AuthRequestResult, UnsafeRequestInit } from "#lib/auth/auth-client.js";
 import { SyncRetryAfterError, SyncSnapshotTooLargeError } from "#lib/sync/index.js";

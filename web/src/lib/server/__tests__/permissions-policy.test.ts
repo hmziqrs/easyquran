@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 /**
  * F15: the microphone is open to this origin only, so voice search works. Every

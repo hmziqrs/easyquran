@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Mutable $app/state stand-in: tests point the share at arabic or /t/** routes.
 const pageState = vi.hoisted(() => ({

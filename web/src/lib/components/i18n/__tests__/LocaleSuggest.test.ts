@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const trackMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("#lib/firebase/analytics.js", () => ({ track: trackMock }));

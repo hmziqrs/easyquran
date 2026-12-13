@@ -1,5 +1,5 @@
 import { mount, tick, unmount } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   createFolder: vi.fn((_name: string) => ({ id: "folder-1" })),

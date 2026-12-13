@@ -1,6 +1,6 @@
 import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
-import { describe, it, expect } from "vite-plus/test";
+import { describe, it, expect } from "vitest";
 
 import { observeMapSize } from "./reactive.probe.svelte";
 

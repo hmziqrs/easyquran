@@ -3,60 +3,13 @@ import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import adapter from "@sveltejs/adapter-bun";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig, lazyPlugins } from "vite-plus";
+import { defineConfig } from "vite";
 
 import { paraglideOptions } from "./paraglide.config.js";
 import { previewSecurityHeaders } from "./vite-plugin-preview-headers";
 import { quranArtifacts } from "./vite-plugin-quran";
 
 export default defineConfig({
-  fmt: {
-    printWidth: 100,
-    tabWidth: 2,
-    semi: true,
-    singleQuote: false,
-    trailingComma: "all",
-    sortImports: {},
-    sortTailwindcss: {},
-    // why: quran.com mirror payloads are verified by byte size, so formatting them fails verify.
-    ignorePatterns: ["static/qurancom/**"],
-  },
-  lint: {
-    jsPlugins: [
-      { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
-      { name: "anti-slop", specifier: "./.cache/anti-slop/index.ts" },
-    ],
-    rules: {
-      "vite-plus/prefer-vite-plus-imports": "error",
-      "no-nested-ternary": "error",
-      "unicorn/no-nested-ternary": "error",
-      "no-shadow": "error",
-      // why: IndexedDB's `tx.error` is nullable, so a raw reject drops the reason.
-      "prefer-promise-reject-errors": "error",
-      "unicorn/no-array-callback-reference": "error",
-      "unicorn/prefer-number-properties": "error",
-      "no-floating-promises": "error",
-      "no-misused-promises": "error",
-      "no-misleading-character-class": "off",
-      "typescript/no-meaningless-void-operator": "off",
-      "anti-slop/no-chained-type-assertions": "error",
-      "anti-slop/no-conditional-empty-object-spread": "error",
-      "anti-slop/no-known-value-widening": "error",
-      "anti-slop/no-module-mocking": "error",
-      "anti-slop/no-object-parameters": "error",
-      "anti-slop/no-reflect-apply": "error",
-      "anti-slop/no-reflect-get": "error",
-      "anti-slop/no-runtime-typeof": "error",
-      "anti-slop/no-shape-in-symbol-names": "error",
-      "anti-slop/no-unknown-parameters": "error",
-      "anti-slop/no-unknown-returns": "error",
-      "anti-slop/no-unknown-type-aliases": "error",
-      "anti-slop/no-unsafe-dictionary-type": "error",
-      "anti-slop/no-widen-then-assert": "error",
-      "anti-slop/require-safety-comment-for-type-assertion": "error",
-    },
-    options: { typeAware: true, typeCheck: true },
-  },
   // why: adapter-bun externalizes `dependencies`, but the web image ships no node_modules.
   ssr: {
     noExternal: [
@@ -89,7 +42,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: lazyPlugins(() => [
+  plugins: [
     previewSecurityHeaders(),
     quranArtifacts(),
     brandTextures({ emit: false }),
@@ -128,5 +81,5 @@ export default defineConfig({
         handleMissingId: "fail",
       },
     }),
-  ]),
+  ],
 });

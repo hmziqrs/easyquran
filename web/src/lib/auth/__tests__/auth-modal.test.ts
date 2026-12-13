@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { authModal } from "#lib/auth/auth-modal.svelte.js";
 import { getReturnTarget, setReturnTarget } from "#lib/auth/return-target.js";

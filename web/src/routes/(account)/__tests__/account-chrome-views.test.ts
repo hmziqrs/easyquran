@@ -1,5 +1,5 @@
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // SAFETY: the test drives only these three session states the layout branches on, so the literal union is exact.
 const h = vi.hoisted(() => ({

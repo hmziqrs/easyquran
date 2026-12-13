@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { parseTimeHHMM, SCHEDULE_PRESETS, slotStateFor, type ScheduleSlot } from "../schedule.js";
 

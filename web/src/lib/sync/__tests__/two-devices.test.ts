@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UnsafeRequestInit } from "#lib/auth/auth-client.js";
 import { asString, type JsonRecord } from "#lib/storage/decoders.js";

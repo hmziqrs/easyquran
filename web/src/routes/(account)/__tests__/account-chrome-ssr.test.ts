@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { createRawSnippet } from "svelte";
 import { render } from "svelte/server";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("$app/env", () => ({ browser: false, dev: false }));
 vi.mock("$app/env/public", () => ({

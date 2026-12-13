@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { getAccountCopy, type AccountCopy } from "#lib/i18n/account-copy.js";
 

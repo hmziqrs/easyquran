@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QuranScript } from "#lib/data/quran-types.js";
 import { clearWordTables, loadWordTable, lookupWord } from "#lib/quran/words/engine.js";

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // freshHarness() re-imports the whole graph per test (see comment below); the
 // first test pays the cold transform/import cost, which busts the default 5s

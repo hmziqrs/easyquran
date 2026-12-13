@@ -1,4 +1,4 @@
-import { afterAll } from "vite-plus/test";
+import { afterAll } from "vitest";
 
 // bits-ui's body-scroll-lock resets `document.body` on a 24ms timer after the
 // last lock dies (dialog, popover, and tooltip content all mount one, even when

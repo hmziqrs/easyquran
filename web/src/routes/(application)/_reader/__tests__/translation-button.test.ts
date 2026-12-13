@@ -1,5 +1,5 @@
 import { mount, unmount } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The badge tests mount the real TranslationButton, whose graph reaches the
 // shared TranslationModal (now #lib/components/translation) — the same mock

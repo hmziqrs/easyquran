@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { AUDIO_CATALOGUE, AUDIO_ENABLED, defaultRecordingId, recordingById } from "../catalogue";
 import { cacheAudioFile, cachedAudioObjectUrl, offlineAllowed } from "../offline";

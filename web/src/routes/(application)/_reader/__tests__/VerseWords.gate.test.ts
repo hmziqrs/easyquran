@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 // Source-scan guard (F21): VerseRow must not pull the word engine in statically.
 // Only the dynamic import of VerseWords.svelte is allowed, and it is gated on

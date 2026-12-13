@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { CARD_WIDTH, isArabicScript, layoutCard, wrapWords, type CardInput } from "../verse-card";
 

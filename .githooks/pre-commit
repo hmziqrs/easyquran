@@ -11,4 +11,13 @@ if [ -z "$DOCS_OVERRIDE" ]; then
     exit 1
   fi
 fi
-exec vp staged
+
+staged_web=$(git diff --cached --name-only -- web/ 2>/dev/null)
+if [ -n "$staged_web" ]; then
+  (cd web && bun run lint) || exit 1
+fi
+
+staged_icons=$(git diff --cached --name-only -- native/icon-generator.json native/nsh.json native/assets/icons/ web/src/lib/assets/open-pages.svg 2>/dev/null)
+if [ -n "$staged_icons" ]; then
+  native/scripts/icon-generator.sh check --cwd native || exit 1
+fi

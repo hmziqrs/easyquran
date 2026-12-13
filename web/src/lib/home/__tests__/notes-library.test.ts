@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { verseKey } from "#lib/data/quran.js";
 import type { NoteEntry } from "#lib/stores/annotations.svelte.js";

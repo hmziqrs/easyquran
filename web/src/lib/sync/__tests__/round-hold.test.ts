@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createSyncEngine } from "#lib/sync/engine.svelte.js";
 import { createOutbox, memoryQueueStorage } from "#lib/sync/outbox.js";

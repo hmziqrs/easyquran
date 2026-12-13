@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import { sliceWords } from "#lib/quran/words/tokens.js";
 import { transliterate } from "#lib/quran/words/transliterate.js";

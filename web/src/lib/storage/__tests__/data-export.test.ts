@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { verseKeyOf, type Bookmark, type BookmarkFolder } from "#lib/bookmarks/schema.js";
 import {

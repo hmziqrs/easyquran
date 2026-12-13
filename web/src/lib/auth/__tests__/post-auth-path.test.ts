@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vitest";
 
 import type { UserProfile } from "#lib/auth/auth-client.js";
 import { postAuthPath } from "#lib/auth/post-auth-path.js";
