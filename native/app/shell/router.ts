@@ -38,15 +38,30 @@ function makeTabStacks(): Record<TabId, NavStackState<string>> {
 export const tabStacks = makeTabStacks();
 export const desktopStack = createNavStack<string>([HOME]);
 
+export type LayoutTier = "mobile" | "tablet" | "desktop";
+
+export const TABLET_MIN = 700;
+export const DESKTOP_MIN = 1040;
+
 const activeTabSignal = signal<TabId>("home");
-const sidebarOpenSignal = signal(true);
+const pinnedSidebarSignal = signal(true);
+const drawerOpenSignal = signal(false);
 
-export const isDesktopLayout = computed(() => windowSize().width >= desktopBreakpoint());
-
-function desktopBreakpoint(): number {
-  if (platform.desktop) return 700;
-  return 900;
+function tierFor(width: number): LayoutTier {
+  if (width < TABLET_MIN) return "mobile";
+  if (width < DESKTOP_MIN) return "tablet";
+  return "desktop";
 }
+
+export const layoutTier = computed<LayoutTier>(() => tierFor(windowSize().width));
+
+export const isDesktopLayout = computed(() => layoutTier() !== "mobile");
+
+export const isDesktopTier = computed(() => layoutTier() === "desktop");
+
+export const isTabletTier = computed(() => layoutTier() === "tablet");
+
+export const hostIsDesktop = platform.desktop;
 
 export function activeTab(): TabId {
   return activeTabSignal();
@@ -76,11 +91,24 @@ export function activeTabHidesBar(): boolean {
 }
 
 export function sidebarOpen(): boolean {
-  return sidebarOpenSignal();
+  if (isTabletTier()) return drawerOpenSignal();
+  return pinnedSidebarSignal();
+}
+
+export function drawerOpen(): boolean {
+  return isTabletTier() && drawerOpenSignal();
+}
+
+export function closeDrawer(): void {
+  drawerOpenSignal.set(false);
 }
 
 export function toggleSidebar(): void {
-  sidebarOpenSignal.update((open) => !open);
+  if (isTabletTier()) {
+    drawerOpenSignal.update((open) => !open);
+    return;
+  }
+  pinnedSidebarSignal.update((open) => !open);
 }
 
 export function canonicalPath(path: string): string {
@@ -116,6 +144,7 @@ function pushOnto(stack: NavStackState<string>, target: string): void {
 
 export function openRoute(path: string): void {
   const target = canonicalPath(path);
+  drawerOpenSignal.set(false);
   if (isDesktopLayout()) {
     if (target === HOME) {
       desktopStack.popToRoot();

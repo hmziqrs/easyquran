@@ -31,6 +31,8 @@ export interface RowContext {
   actions: (verse: VerseData, lanes: readonly LaneData[]) => VerseAction[];
 }
 
+export const READING_COLUMN = { maxWidth: 740, alignSelf: "center", width: "100%" } as const;
+
 function menuItems(actions: readonly VerseAction[]): ActionMenuItem[] {
   return actions.map((action) => ({ title: action.title, destructive: action.destructive }));
 }
@@ -38,9 +40,11 @@ function menuItems(actions: readonly VerseAction[]): ActionMenuItem[] {
 function VerseActions(props: { verse: VerseData; lanes: readonly LaneData[]; ctx: RowContext }) {
   const actions = (): VerseAction[] => props.ctx.actions(props.verse, props.lanes);
   return (
-    <View class="flex-row items-center gap-1">
+    <View class="flex-row items-center gap-0.5 opacity-80">
       <If when={props.ctx.audio()}>
         <NativeIconButton
+          variant="ghost"
+          size="sm"
           symbol={props.ctx.playing() === props.verse.key ? "speaker.wave.2.fill" : "play.fill"}
           label={tr("audio_play_from_here", "Play from here")}
           testID={`play-${props.verse.key}`}
@@ -48,6 +52,8 @@ function VerseActions(props: { verse: VerseData; lanes: readonly LaneData[]; ctx
         />
       </If>
       <NativeActionMenu
+        variant="ghost"
+        symbol="ellipsis"
         label={tr("native_menu_more", "More")}
         title={props.verse.key}
         items={menuItems(actions())}
@@ -58,19 +64,27 @@ function VerseActions(props: { verse: VerseData; lanes: readonly LaneData[]; ctx
   );
 }
 
+function AyahBadge(props: { label: string }) {
+  return (
+    <View class="rounded-full bg-muted px-3 py-1">
+      <Text class="text-xs font-medium text-muted-foreground">{props.label}</Text>
+    </View>
+  );
+}
+
 function HeaderView(props: { row: HeaderRow }) {
   const info = (): ReturnType<typeof surahInfo> => surahInfo(props.row.surah);
   return (
-    <View class="items-center gap-1 px-4 pb-2 pt-6" testID={`surah-header-${props.row.surah}`}>
-      <Text class="text-2xl text-foreground" style={{ writingDirection: "rtl" }}>
+    <View class="items-center gap-1.5 px-5 pb-6 pt-10" style={READING_COLUMN} testID={`surah-header-${props.row.surah}`}>
+      <Text class="text-3xl text-foreground" style={{ writingDirection: "rtl" }}>
         {info()?.arabic ?? ""}
       </Text>
-      <Text class="text-base font-semibold text-foreground">{info()?.transliteration ?? ""}</Text>
-      <Text class="text-xs text-muted-foreground">
+      <Text class="text-lg font-semibold tracking-wide text-foreground">{info()?.transliteration ?? ""}</Text>
+      <Text class="text-xs uppercase tracking-widest text-muted-foreground">
         {trArgs("reader_index_ayah_count", "{count} ayahs", { count: info()?.ayahCount ?? 0 })}
       </Text>
       <If when={props.row.opener}>
-        {(opener) => <ArabicAyah class="pt-3" segments={plainSegments(opener())} size={26} label={opener()} />}
+        {(opener) => <ArabicAyah class="pt-5" segments={plainSegments(opener())} size={28} label={opener()} />}
       </If>
     </View>
   );
@@ -78,14 +92,13 @@ function HeaderView(props: { row: HeaderRow }) {
 
 function LaneView(props: { lane: LaneData; size: number }) {
   return (
-    <View class="gap-0.5">
-      <Text class="text-xs uppercase text-muted-foreground">
+    <View class="gap-1.5">
+      <Text class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {props.lane.name}
       </Text>
       <Text
         class="text-foreground"
-       
-        style={{ fontSize: props.size, lineHeight: props.size * 1.5, writingDirection: props.lane.rtl ? "rtl" : "ltr" }}
+        style={{ fontSize: props.size, lineHeight: props.size * 1.65, writingDirection: props.lane.rtl ? "rtl" : "ltr" }}
       >
         {props.lane.text === "" ? tr("reader_translation_empty_verse", "—") : props.lane.text}
       </Text>
@@ -96,11 +109,12 @@ function LaneView(props: { lane: LaneData; size: number }) {
 function VerseView(props: { row: VerseRow; ctx: RowContext }) {
   return (
     <View
-      class={`gap-3 border-b border-border px-4 py-4 ${props.ctx.playing() === props.row.key ? "bg-accent" : ""}`}
+      class={`gap-4 border-b border-border px-5 py-5 ${props.ctx.playing() === props.row.key ? "bg-accent" : ""}`}
+      style={READING_COLUMN}
       testID={`verse-${props.row.key}`}
     >
       <View class="flex-row items-center justify-between">
-        <Text class="text-xs font-semibold text-muted-foreground">{props.row.key}</Text>
+        <AyahBadge label={props.row.key} />
         <VerseActions verse={props.row.verse} lanes={props.row.lanes} ctx={props.ctx} />
       </View>
       <ArabicAyah
@@ -112,7 +126,7 @@ function VerseView(props: { row: VerseRow; ctx: RowContext }) {
         testID={`ayah-${props.row.key}`}
       />
       <If when={props.ctx.words()}>
-        <Text class="text-sm italic text-muted-foreground" testID={`translit-${props.row.key}`}>
+        <Text class="text-sm italic leading-relaxed text-muted-foreground" testID={`translit-${props.row.key}`}>
           {transliterationLine(props.row.verse)}
         </Text>
       </If>
@@ -126,17 +140,15 @@ function VerseView(props: { row: VerseRow; ctx: RowContext }) {
 function FlowView(props: { row: FlowRow; ctx: RowContext }) {
   const first = (): VerseData | undefined => props.row.verses[0];
   return (
-    <View class="gap-2 border-b border-border px-4 py-4" testID={`flow-${props.row.key}`}>
+    <View class="gap-3 border-b border-border px-5 py-5" style={READING_COLUMN} testID={`flow-${props.row.key}`}>
       <View class="flex-row items-center justify-between">
-        <Text class="text-xs text-muted-foreground">
-          {trArgs("reader_position_page", "Page {page}", { page: props.row.page, n: props.row.page })}
-        </Text>
+        <AyahBadge label={trArgs("reader_position_page", "Page {page}", { page: props.row.page, n: props.row.page })} />
         <If when={first()}>{(verse) => <VerseActions verse={verse()} lanes={[]} ctx={props.ctx} />}</If>
       </View>
       <ArabicAyah
         segments={flowSegments(props.row.verses, props.ctx.tajweed())}
         size={props.ctx.arabicSize()}
-        lineHeight={props.ctx.arabicSize() * 2}
+        lineHeight={2.15}
         script={first()?.script}
       />
     </View>

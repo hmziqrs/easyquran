@@ -21,9 +21,11 @@ export type TajweedClass =
   | "b"
   | "g";
 
+export type SegmentKind = TajweedClass | "ornament";
+
 export interface AyahSegment {
   text: string;
-  tajweed?: TajweedClass | null;
+  tajweed?: SegmentKind | null;
 }
 
 export interface ArabicAyahProps extends HostProps {
@@ -38,6 +40,10 @@ export interface ArabicAyahProps extends HostProps {
 
 export function plainSegments(text: string): AyahSegment[] {
   return [{ text }];
+}
+
+export function ornamentSegment(ayah: number): AyahSegment {
+  return { text: String(ayah), tajweed: "ornament" };
 }
 
 export function ArabicAyah(props: ArabicAyahProps) {

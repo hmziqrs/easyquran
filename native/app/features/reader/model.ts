@@ -1,6 +1,7 @@
 import { EqQuran, EqRoutes, type ReaderRoute, type ScopeKind } from "eq-native";
 import type { AyahSegment, TajweedClass } from "../../ui";
 import { plainSegments } from "../../ui";
+import { ornamentSegment } from "../../ui/ArabicAyah";
 import {
   asList,
   asRecord,
@@ -73,8 +74,6 @@ export interface LoadedScope {
 }
 
 export type LoadResult = { ok: true; scope: LoadedScope } | { ok: false; failure: Failure; message: string };
-
-const AYAH_END_MARK = "۝";
 
 function verseOf(value: unknown): VerseData | null {
   const record = asRecord(value);
@@ -242,10 +241,10 @@ export function plainText(verse: VerseData): string {
 
 export function flowSegments(verses: readonly VerseData[], tajweed: boolean): AyahSegment[] {
   const out: AyahSegment[] = [];
-  for (const verse of verses) {
-    out.push(...verseSegments(verse, tajweed));
-    out.push({ text: ` ${AYAH_END_MARK}${EqQuran.arabicDigits(verse.ayah)} ` });
-  }
+  verses.forEach((verse, at) => {
+    out.push(...verseSegments(verse, tajweed), ornamentSegment(verse.ayah));
+    if (at < verses.length - 1) out.push({ text: " " });
+  });
   return out;
 }
 

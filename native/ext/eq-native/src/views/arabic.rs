@@ -300,26 +300,56 @@ pub fn ornament_text(number: u32, digits: Digits) -> String {
         Digits::Arabic => arabic_digits(number),
         Digits::Urdu => urdu_digits(number),
     };
-    format!("\u{06DD}{numerals}")
+    format!("\u{00A0}\u{06DD}{numerals}")
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AyahPiece {
+    Run(ArabicSegment),
+    Ornament(SharedString),
+}
+
+pub const ORNAMENT_CLASS: &str = "ornament";
 
 pub fn ayah_text(
     segments: Vec<ArabicSegment>,
     number: Option<u32>,
     style: impl Fn() -> ArabicStyle + Copy + 'static,
 ) -> Text {
+    ayah_pieces(
+        segments.into_iter().map(AyahPiece::Run).collect(),
+        number,
+        style,
+    )
+}
+
+pub fn ayah_pieces(
+    pieces: Vec<AyahPiece>,
+    number: Option<u32>,
+    style: impl Fn() -> ArabicStyle + Copy + 'static,
+) -> Text {
     let initial = untracked(style);
     let script = initial.script;
     let mut paragraph = text("")
+        .w_full()
+        .text_right()
         .writing_direction(WritingDirection::Rtl)
         .font_family(move || SharedString::from(style().family()))
         .font_weight(initial.font.weight())
         .text_size(move || px(style().drawn_size()))
         .line_height(move || LineHeight::Multiple(style().line_height))
         .text_color(tokens::quran_foreground);
-    for segment in cluster_runs(segments) {
-        paragraph = paragraph.child(run(segment));
+    let mut pending = Vec::new();
+    for piece in pieces {
+        match piece {
+            AyahPiece::Run(segment) => pending.push(segment),
+            AyahPiece::Ornament(mark) => {
+                paragraph = with_runs(paragraph, std::mem::take(&mut pending));
+                paragraph = paragraph.child(ornament_span(mark, script, style));
+            }
+        }
     }
+    paragraph = with_runs(paragraph, pending);
     if let Some(number) = number {
         paragraph = paragraph.child(ayah_ornament(number, script, style));
     }
@@ -392,6 +422,13 @@ fn pull_cluster(out: &mut Vec<(String, Option<TajweedClass>)>, text: &mut String
     }
 }
 
+fn with_runs(mut paragraph: Text, segments: Vec<ArabicSegment>) -> Text {
+    for segment in cluster_runs(segments) {
+        paragraph = paragraph.child(run(segment));
+    }
+    paragraph
+}
+
 fn run(segment: ArabicSegment) -> Text {
     let span = text(segment.text);
     match segment.class {
@@ -405,13 +442,39 @@ pub fn ayah_ornament(
     script: QuranScript,
     style: impl Fn() -> ArabicStyle + Copy + 'static,
 ) -> Text {
+    ornament_span(
+        ornament_text(number, digits_for(script)).into(),
+        script,
+        style,
+    )
+}
+
+fn ornament_mark(raw: &str, script: QuranScript) -> SharedString {
+    let Ok(number) = raw.trim().parse::<u32>() else {
+        return SharedString::from(raw.to_string());
+    };
+    ornament_text(number, digits_for(script)).into()
+}
+
+fn digits_for(script: QuranScript) -> Digits {
     if script == QuranScript::IndoPak {
-        return text(ornament_text(number, Digits::Urdu))
+        return Digits::Urdu;
+    }
+    Digits::Arabic
+}
+
+fn ornament_span(
+    mark: SharedString,
+    script: QuranScript,
+    style: impl Fn() -> ArabicStyle + Copy + 'static,
+) -> Text {
+    if script == QuranScript::IndoPak {
+        return text(mark)
             .font_family(INDOPAK_FAMILY)
             .font_weight(FontWeight::NORMAL)
             .text_size(move || px(style().drawn_size() * INDOPAK_ORNAMENT_SCALE));
     }
-    text(ornament_text(number, Digits::Arabic))
+    text(mark)
         .font_family(ORNAMENT_FAMILY)
         .font_weight(FontWeight::NORMAL)
         .text_size(move || px(style().size * ORNAMENT_SCALE))
@@ -447,24 +510,30 @@ fn class_of(letter: Option<&String>) -> Option<TajweedClass> {
 pub fn ArabicAyah(props: ArabicAyahProps) -> impl IntoElement {
     dynamic(move || {
         let classes = props.classes.get();
-        let segments = props
+        let script = QuranScript::from_source_id(&props.script.get()).unwrap_or_default();
+        let pieces = props
             .segments
             .get()
             .into_iter()
             .enumerate()
-            .map(|(at, text)| ArabicSegment {
-                text: text.into(),
-                class: class_of(classes.get(at)),
+            .map(|(at, text)| {
+                if classes.get(at).map(String::as_str) == Some(ORNAMENT_CLASS) {
+                    return AyahPiece::Ornament(ornament_mark(&text, script));
+                }
+                AyahPiece::Run(ArabicSegment {
+                    text: text.into(),
+                    class: class_of(classes.get(at)),
+                })
             })
             .collect();
         let style = ArabicStyle {
-            script: QuranScript::from_source_id(&props.script.get()).unwrap_or_default(),
+            script,
             font: ArabicFont::from_id(&props.font.get()).unwrap_or_default(),
             size: props.size.get(),
             line_height: props.line_height.get(),
         };
         let number = props.number.get().filter(|n| *n >= 1.0).map(|n| n as u32);
-        ayah_text(segments, number, move || style)
+        ayah_pieces(pieces, number, move || style)
     })
 }
 

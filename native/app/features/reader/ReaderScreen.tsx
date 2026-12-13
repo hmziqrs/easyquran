@@ -8,7 +8,7 @@ import { isArabicSource, trArgs } from "./data";
 import { copyVerse, editNote, shareVerseCard, shareVerseText, toggleBookmark } from "./actions";
 import { buildRows, loadScope, neighbourPath, retargetPath, rowIndexOf, type Failure, type LoadedScope } from "./model";
 import { ARABIC_SIZE, ReaderPrefs, type ReaderMode } from "./prefs";
-import { renderRow, type RowContext, type VerseAction } from "./ReaderRows";
+import { READING_COLUMN, renderRow, type RowContext, type VerseAction } from "./ReaderRows";
 import { createSheetState } from "./sheets";
 import { TafsirSheet } from "./TafsirSheet";
 import { TranslationSheet } from "./TranslationSheet";
@@ -128,7 +128,7 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
   };
 
   const header = (
-    <View class="gap-3 px-4 pb-2 pt-3">
+    <View class="gap-4 px-5 pb-3 pt-4" style={READING_COLUMN}>
       <PlatformSegmented
         class="w-full"
         items={[tr("reader_ayah_by_ayah", "Ayah by ayah"), tr("reader_reading", "Reading")]}
@@ -137,7 +137,7 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
         testID="reader-mode"
         onChange={(index) => mode.set(MODES[index] ?? "verse")}
       />
-      <View class="flex-row flex-wrap items-center gap-3">
+      <View class="flex-row flex-wrap items-center gap-x-4 gap-y-2">
         <View class="flex-row items-center gap-2">
           <PlatformSwitch
             on={ReaderPrefs.tajweed()}
@@ -156,12 +156,17 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
           />
           <Text class="text-sm text-foreground">{tr("reader_word_transliteration", "Transliteration")}</Text>
         </View>
+        <View class="flex-1" />
         <NativeIconButton
+          variant="ghost"
+          size="sm"
           symbol="textformat.size.smaller"
           label={tr("reader_smaller_arabic_text", "Smaller Arabic text")}
           onPress={() => ReaderPrefs.bumpArabic(-ARABIC_SIZE.step)}
         />
         <NativeIconButton
+          variant="ghost"
+          size="sm"
           symbol="textformat.size.larger"
           label={tr("reader_larger_arabic_text", "Larger Arabic text")}
           onPress={() => ReaderPrefs.bumpArabic(ARABIC_SIZE.step)}
@@ -182,9 +187,9 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
       </If>
       <If when={notice()}>
         {(message) => (
-          <View class="flex-row items-center gap-2 rounded-lg bg-muted px-3 py-2" testID="reader-notice">
+          <View class="flex-row items-center gap-2 rounded-xl bg-muted px-4 py-2.5" testID="reader-notice">
             <Text class="flex-1 text-sm text-foreground">{message()}</Text>
-            <NativeIconButton symbol="xmark" label={tr("reader_dismiss_notification", "Dismiss")} onPress={() => notice.set(null)} />
+            <NativeIconButton variant="ghost" size="sm" symbol="xmark" label={tr("reader_dismiss_notification", "Dismiss")} onPress={() => notice.set(null)} />
           </View>
         )}
       </If>
@@ -192,7 +197,7 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
   );
 
   const footer = (
-    <View class="flex-row justify-between gap-2 px-4 pb-24 pt-4">
+    <View class="flex-row justify-between gap-3 px-5 pb-40 pt-6" style={READING_COLUMN}>
       <PlatformButton variant="gray" title={tr("reader_prev_surah", "Previous")} onPress={() => goNeighbour(-1)} />
       <PlatformButton variant="gray" title={tr("reader_next_surah", "Next")} onPress={() => goNeighbour(1)} />
     </View>

@@ -1,5 +1,5 @@
 import type { JSX } from "nsh";
-import { effect, keymap, platform, signal, Scroll, Text, View } from "nsh";
+import { effect, keymap, platform, safeArea, signal, Scroll, Text, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { BackHandler, Icon, TabBar, type TabBarItem } from "nsh/mobile";
@@ -7,18 +7,26 @@ import { CommandBar, type CommandBarItem, KitGlassButton, KitMaterial, SoftEdges
 import { Button } from "shadcn-nsh/button";
 import { Command, type CommandItem } from "shadcn-nsh/command";
 import { NavPage, NavStack, type NavPageSlot } from "shadcn-nsh/nav-stack";
+import { Pressable } from "shadcn-nsh/pressable";
 import { toast, Toaster } from "shadcn-nsh/toast";
 
 import { bootstrap, getSync, onDeepLink, reportRoute, tr } from "../stores/app";
 import { isDark } from "../theme";
 import { AudioDock } from "../features/audio";
+import { pageTransition } from "../features/settings/prefs";
+import { NativeIconButton } from "../ui";
 import { redo, undo } from "../stores/undo";
 import {
   activeTab,
   activeTabHidesBar,
+  closeDrawer,
   currentRoute,
   desktopStack,
+  drawerOpen,
+  hostIsDesktop,
   isDesktopLayout,
+  isDesktopTier,
+  isTabletTier,
   openRoute,
   popRoute,
   selectTab,
@@ -32,9 +40,13 @@ import {
 import { renderScreen, screenTitle } from "./screenRegistry";
 
 const TITLE_BAR = 52;
+const SIDEBAR_WIDTH = 240;
+const OVERLAY_SIDEBAR_WIDTH = 300;
+const READING_MAX = 820;
 const IS_MAC = platform.os === "macos";
 const IS_IOS = platform.os === "ios";
 const IS_ANDROID = platform.os === "android";
+const ANDROID_HEADER = IS_ANDROID ? "bg-background text-foreground tint-foreground" : undefined;
 
 const paletteOpen = signal(false);
 const commandBarRequests = signal(0);
@@ -160,6 +172,10 @@ function bindBack(): void {
       paletteOpen.set(false);
       return true;
     }
+    if (drawerOpen()) {
+      closeDrawer();
+      return true;
+    }
     if (popRoute()) return true;
     if (activeTab() !== "home" && !isDesktopLayout()) {
       selectTab("home");
@@ -178,6 +194,10 @@ function tabItems(): TabBarItem[] {
   });
 }
 
+function statusBarStyle(): { foreground: "light" | "dark" } {
+  return { foreground: isDark() ? "light" : "dark" };
+}
+
 function TabStack(props: { tab: TabSpec }): JSX.Element {
   const visible = (): boolean => activeTab() === props.tab.id;
   return (
@@ -191,11 +211,12 @@ function TabStack(props: { tab: TabSpec }): JSX.Element {
         <NavPage
           title={screenTitle(route)}
           class="bg-background"
-          headerClass={IS_ANDROID ? "bg-background text-foreground tint-foreground" : undefined}
+          animation={pageTransition()}
+          headerClass={ANDROID_HEADER}
           headerLargeTitle={IS_IOS && index() === 0}
           headerTransparent={IS_IOS && index() === 0}
           headerShadowVisible={IS_IOS ? false : undefined}
-          statusBar={{ foreground: isDark() ? "light" : "dark" }}
+          statusBar={statusBarStyle()}
           hidesBottomBarWhenPushed={index() > 0}
         >
           {renderScreen(route)}
@@ -228,29 +249,47 @@ function PhoneShell(): JSX.Element {
   );
 }
 
-function ToolbarButton(props: { symbol: string; label: string; onPress: () => void }): JSX.Element {
-  if (IS_MAC) return <KitGlassButton symbol={props.symbol} label={props.label} onPress={props.onPress} />;
+function ToolbarButton(props: { symbol: string; label: string; testID?: string; onPress: () => void }): JSX.Element {
+  if (IS_MAC) return <KitGlassButton symbol={props.symbol} label={props.label} testID={props.testID} onPress={props.onPress} />;
   return (
-    <Button variant="ghost" size="sm" accessibilityLabel={props.label} onPress={props.onPress}>
-      {props.label}
-    </Button>
+    <NativeIconButton
+      symbol={props.symbol}
+      label={props.label}
+      testID={props.testID}
+      variant="ghost"
+      size="sm"
+      onPress={props.onPress}
+    />
   );
 }
 
-function controlsInset(): number {
-  if (!IS_MAC || sidebarOpen() || !desktopAvailable) return 12;
+function trafficLightInset(): number {
+  if (!IS_MAC || !desktopAvailable) return 12;
   return currentWindow().titleBar().left + 8;
+}
+
+function controlsInset(): number {
+  if (isDesktopTier() && sidebarOpen()) return 12;
+  return trafficLightInset();
+}
+
+function sidebarToggleLabel(): string {
+  if (sidebarOpen()) return tr("native_hide_sidebar", "Hide sidebar");
+  return tr("native_show_sidebar", "Show sidebar");
 }
 
 function DesktopToolbar(props: { page: NavPageSlot; route: string }): JSX.Element {
   return (
     <View
-      class="flex-row items-center gap-2 pr-3"
+      class={IS_MAC ? "flex-row items-center gap-2 pr-3" : "flex-row items-center gap-2 pr-3 bg-background border-b border-border"}
       style={{ height: TITLE_BAR, paddingLeft: controlsInset() }}
       desktop={{ windowDrag: true }}
     >
-      <If when={!sidebarOpen()}>
-        <ToolbarButton symbol="sidebar.left" label={tr("native_show_sidebar", "Show sidebar")} onPress={toggleSidebar} />
+      <If when={IS_MAC}>
+        <KitMaterial material="header" class="absolute inset-0" />
+      </If>
+      <If when={!(isDesktopTier() && sidebarOpen())}>
+        <ToolbarButton symbol="sidebar.left" label={sidebarToggleLabel()} testID="toolbar-sidebar" onPress={toggleSidebar} />
       </If>
       <If when={props.page.pages() > 1}>
         <ToolbarButton symbol="chevron.left" label={tr("native_back", "Back")} onPress={props.page.back} />
@@ -287,21 +326,42 @@ function SidebarRow(props: { tab: TabSpec }): JSX.Element {
   );
 }
 
-function Sidebar(): JSX.Element {
+function sidebarClass(overlay: boolean): string {
+  if (overlay) return "absolute top-0 bottom-0 left-0 flex-col bg-sidebar border-r border-sidebar-border shadow-xl";
+  if (IS_MAC) return "flex-col";
+  return "flex-col bg-sidebar border-r border-sidebar-border";
+}
+
+function sidebarHeaderInset(overlay: boolean): number {
+  if (overlay) return trafficLightInset();
+  return 12;
+}
+
+function Sidebar(props: { overlay: boolean }): JSX.Element {
+  const topInset = (): number => {
+    if (hostIsDesktop) return 0;
+    return safeArea().top;
+  };
   return (
     <View
-      class={IS_MAC ? "flex-col" : "flex-col bg-sidebar border-r border-sidebar-border"}
-      style={{ width: 240 }}
+      class={sidebarClass(props.overlay)}
+      style={{ width: props.overlay ? OVERLAY_SIDEBAR_WIDTH : SIDEBAR_WIDTH, paddingTop: topInset() }}
+      testID={props.overlay ? "sidebar-drawer" : "sidebar-pinned"}
     >
-      <If when={IS_MAC}>
+      <If when={IS_MAC && !props.overlay}>
         <KitMaterial material="sidebar" class="absolute inset-0" />
       </If>
       <View
-        class="flex-row items-center justify-end px-3"
-        style={{ height: TITLE_BAR }}
+        class="flex-row items-center gap-2 pr-3"
+        style={{ height: TITLE_BAR, paddingLeft: sidebarHeaderInset(props.overlay) }}
         desktop={{ windowDrag: true }}
       >
-        <ToolbarButton symbol="sidebar.left" label={tr("native_hide_sidebar", "Hide sidebar")} onPress={toggleSidebar} />
+        <Text class="flex-1 text-sm font-semibold text-muted-foreground line-clamp-1">EasyQuran</Text>
+        <ToolbarButton
+          symbol={props.overlay ? "xmark" : "sidebar.left"}
+          label={tr("native_hide_sidebar", "Hide sidebar")}
+          onPress={toggleSidebar}
+        />
       </View>
       <Scroll class="flex-1">
         <View class="gap-1 px-2 pb-4">
@@ -327,20 +387,70 @@ function useDesktopChrome(): void {
   });
 }
 
-function DesktopShell(): JSX.Element {
+function SidebarHeaderButton(): JSX.Element {
+  return (
+    <NativeIconButton
+      symbol="sidebar.left"
+      label={sidebarToggleLabel()}
+      testID="header-sidebar"
+      onPress={toggleSidebar}
+    />
+  );
+}
+
+function ReadingPane(props: { children: JSX.Element }): JSX.Element {
+  return (
+    <View class="flex-1 w-full self-center" style={{ maxWidth: isTabletTier() ? READING_MAX : undefined }}>
+      {props.children}
+    </View>
+  );
+}
+
+function MainStack(): JSX.Element {
+  return (
+    <NavStack state={desktopStack} class="flex-1" testID="desktop-stack">
+      {(route, index) => (
+        <NavPage
+          title={screenTitle(route)}
+          animation={pageTransition()}
+          headerClass={ANDROID_HEADER}
+          headerShadowVisible={IS_IOS ? false : undefined}
+          statusBar={statusBarStyle()}
+          headerLeft={index() === 0 ? <SidebarHeaderButton /> : undefined}
+          header={(page) => <DesktopToolbar page={page} route={route} />}
+        >
+          <ReadingPane>{renderScreen(route)}</ReadingPane>
+        </NavPage>
+      )}
+    </NavStack>
+  );
+}
+
+function Drawer(): JSX.Element {
+  return (
+    <If when={drawerOpen()}>
+      <Pressable
+        class="absolute inset-0 bg-black/30"
+        accessibilityLabel={tr("native_hide_sidebar", "Hide sidebar")}
+        testID="sidebar-scrim"
+        onPress={closeDrawer}
+      />
+      <Sidebar overlay />
+    </If>
+  );
+}
+
+function WideShell(): JSX.Element {
   useDesktopChrome();
   return (
     <View class={IS_MAC ? "flex-1 flex-row" : "flex-1 flex-row bg-background"}>
-      <If when={sidebarOpen()}>
-        <Sidebar />
+      <If when={isDesktopTier() && sidebarOpen()}>
+        <Sidebar overlay={false} />
       </If>
       <View class="flex-1 bg-background">
-        <NavStack state={desktopStack} class="flex-1" testID="desktop-stack">
-          {(route) => (
-            <NavPage header={(page) => <DesktopToolbar page={page} route={route} />}>{renderScreen(route)}</NavPage>
-          )}
-        </NavStack>
+        <MainStack />
       </View>
+      <Drawer />
     </View>
   );
 }
@@ -377,7 +487,7 @@ export function Shell(): JSX.Element {
   return (
     <View class={IS_MAC && isDesktopLayout() ? "flex-1" : "flex-1 bg-background"}>
       <If when={isDesktopLayout()} else={<PhoneShell />}>
-        <DesktopShell />
+        <WideShell />
       </If>
       <Palette />
       <If when={IS_MAC}>

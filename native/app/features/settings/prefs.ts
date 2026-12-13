@@ -1,4 +1,4 @@
-import { signal, Storage } from "nsh";
+import { platform, signal, Storage, type ScreenAnimation } from "nsh";
 import { EqPlatform } from "eq-native";
 import {
   applyMode,
@@ -31,6 +31,19 @@ export const TRANSLATION_FONTS: readonly string[] = ["sans", "serif"];
 export const ARABIC_SIZE = { min: 20, max: 48, step: 2, initial: 30 } as const;
 export const TRANSLATION_SIZE = { min: 14, max: 26, step: 1, initial: 17 } as const;
 export const DEFAULT_REMINDER_MINUTE = 20 * 60;
+export const PAGE_TRANSITIONS: readonly ScreenAnimation[] = ["fade", "slide", "default", "none"];
+
+function defaultTransition(): ScreenAnimation {
+  // why: iOS keeps its native push; elsewhere a fade keeps the sidebar and tab bar still while pages change.
+  if (platform.os === "ios") return "default";
+  return "fade";
+}
+
+export const DEFAULT_PAGE_TRANSITION: ScreenAnimation = defaultTransition();
+
+function isScreenAnimation(value: unknown): value is ScreenAnimation {
+  return PAGE_TRANSITIONS.some((known) => known === value);
+}
 
 export interface SettingsPrefs {
   themePreset: ThemePresetId;
@@ -47,6 +60,7 @@ export interface SettingsPrefs {
   reminderOn: boolean;
   reminderMinute: number;
   pushOn: boolean;
+  pageTransition: ScreenAnimation;
 }
 
 const STORAGE_KEY = "easyquran.native.settings";
@@ -66,6 +80,7 @@ const DEFAULTS: SettingsPrefs = {
   reminderOn: false,
   reminderMinute: DEFAULT_REMINDER_MINUTE,
   pushOn: false,
+  pageTransition: DEFAULT_PAGE_TRANSITION,
 };
 
 const state = signal<SettingsPrefs>(DEFAULTS);
@@ -98,6 +113,7 @@ export function decodePrefs(raw: string | null): SettingsPrefs {
   const themePreset = source.themePreset;
   const palette = source.palette;
   const mode = source.mode;
+  const transition = source.pageTransition;
   return {
     themePreset: isThemePresetId(themePreset) ? themePreset : DEFAULTS.themePreset,
     palette: isPaletteId(palette) ? palette : DEFAULTS.palette,
@@ -118,6 +134,7 @@ export function decodePrefs(raw: string | null): SettingsPrefs {
     reminderOn: flag(source, "reminderOn"),
     reminderMinute: within(num(source, "reminderMinute"), 0, 24 * 60 - 1, DEFAULTS.reminderMinute),
     pushOn: flag(source, "pushOn"),
+    pageTransition: isScreenAnimation(transition) ? transition : DEFAULT_PAGE_TRANSITION,
   };
 }
 
@@ -162,6 +179,14 @@ export function setPalette(id: PaletteId): void {
 export function setMode(mode: ModePreference): void {
   updatePrefs({ mode });
   applyMode(mode);
+}
+
+export function pageTransition(): ScreenAnimation {
+  return state().pageTransition;
+}
+
+export function setPageTransition(animation: ScreenAnimation): void {
+  updatePrefs({ pageTransition: animation });
 }
 
 export function analyticsOn(): boolean {

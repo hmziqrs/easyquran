@@ -1,4 +1,4 @@
-import type { JSX } from "nsh";
+import type { JSX, ScreenAnimation } from "nsh";
 import { View } from "nsh";
 import { Pressable } from "shadcn-nsh";
 import { Text } from "nsh";
@@ -17,7 +17,28 @@ import {
 } from "../../theme";
 import { ChoiceRow, Intro, Section, SegmentRow, SettingsPage } from "./kit";
 import { modeLabel, paletteLabel } from "./SettingsHub";
-import { prefs, setMode, setPalette, setThemePreset, updatePrefs } from "./prefs";
+import {
+  PAGE_TRANSITIONS,
+  pageTransition,
+  prefs,
+  setMode,
+  setPageTransition,
+  setPalette,
+  setThemePreset,
+  updatePrefs,
+} from "./prefs";
+
+const TRANSITION_COPY: Record<ScreenAnimation, { key: string; fallback: string }> = {
+  fade: { key: "settings_transition_fade", fallback: "Fade" },
+  slide: { key: "settings_transition_slide", fallback: "Slide" },
+  default: { key: "settings_transition_system", fallback: "System" },
+  none: { key: "settings_transition_none", fallback: "None" },
+};
+
+function transitionLabel(animation: ScreenAnimation): string {
+  const copy = TRANSITION_COPY[animation];
+  return tr(copy.key, copy.fallback);
+}
 
 function ThemePresetRow(props: { preset: ThemePresetInfo }): JSX.Element {
   const selected = () => activeThemePreset() === props.preset.id;
@@ -105,6 +126,21 @@ export function AppearanceSettings(): JSX.Element {
           onChange={(index) => {
             const mode = MODE_PREFERENCES[index];
             if (mode !== undefined) setMode(mode);
+          }}
+        />
+      </Section>
+      <Section
+        title={tr("settings_page_transition", "Page Transition")}
+        note={tr("settings_page_transition_note", "How pages enter and leave. The sidebar and tab bar always stay put.")}
+      >
+        <SegmentRow
+          label={tr("settings_page_transition", "Page Transition")}
+          items={PAGE_TRANSITIONS.map(transitionLabel)}
+          selected={PAGE_TRANSITIONS.indexOf(pageTransition())}
+          testID="appearance-transition"
+          onChange={(index) => {
+            const animation = PAGE_TRANSITIONS[index];
+            if (animation !== undefined) setPageTransition(animation);
           }}
         />
       </Section>
