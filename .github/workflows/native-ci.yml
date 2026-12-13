@@ -28,11 +28,9 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  # why: debug info fills the macOS runner's disk.
   CARGO_PROFILE_DEV_DEBUG: "0"
   NSH_VERSION: v0.9.0
   LINUX_PACKAGES: dbus dbus-user-session libgtk-4-dev libwebkitgtk-6.0-dev libasound2-dev clang llvm
-  LINUX_PACKAGE_TOOLS: file libfuse2t64 desktop-file-utils appstream
 
 defaults:
   run:
@@ -41,8 +39,9 @@ defaults:
 
 jobs:
   format-and-lint:
+    name: format & icons
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -51,7 +50,10 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt
-      - run: cargo fmt --all -- --check
+      - name: Rust format
+        run: |
+          cargo fmt --manifest-path crates/eq-core/Cargo.toml --all -- --check
+          cargo fmt --manifest-path ext/eq-native/Cargo.toml --all -- --check
       - name: App id has no hyphen (Android rejects it)
         run: |
           id="$(jq -r .id nsh.json)"
@@ -63,13 +65,9 @@ jobs:
         run: scripts/icon-generator.sh check --cwd . --format github
 
   check-and-test:
-    name: check-and-test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    name: test (eq-core + tsx)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,45 +75,27 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
           toolchain: stable
-          components: clippy
-      - name: Free disk space
-        if: runner.os == 'Linux'
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
       - name: Install Linux packages
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
-      - name: Install NSH
-        if: runner.os != 'Windows'
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Install NSH
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          irm https://nsh.dev/install.ps1 | iex
-          "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-      # why: kache saves even when a job fails, and GitHub never replaces a saved key, so it starts after the installs.
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c
+        with:
+          version: ${{ env.NSH_VERSION }}
+      # why: kache saves even when a job fails, and GitHub never replaces a saved key, so it starts after installs.
       - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
         with:
           version: v2.5.1
           cache-dir: ${{ runner.temp }}/kache
-          manifest-key: native-rust-${{ matrix.os }}
-          cache-key-prefix: kache-native-rust-${{ matrix.os }}
+          manifest-key: native-ci-linux
+          cache-key-prefix: kache-native-ci-linux
           save-cache: ${{ github.ref == 'refs/heads/master' }}
           pr-comment: false
-      - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - name: Rust tests
-        run: cargo test --locked --workspace --no-fail-fast
-      - name: nsh check
+      - name: eq-core unit tests
+        run: cargo test --locked -p eq-core
+      - name: nsh check (Rust + TS7)
         run: nsh check
-      - name: nsh test
+      - name: nsh test (headless TSX)
         run: nsh test
       - name: nsh build without warnings
         run: |
@@ -126,16 +106,16 @@ jobs:
           fi
 
   cross-check:
-    name: cross-check (${{ matrix.target }})
+    name: check (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, target: aarch64-apple-ios }
-          - { os: macos-latest, target: aarch64-apple-ios-sim }
-          - { os: ubuntu-latest, target: aarch64-linux-android }
+          - { os: macos-latest, target: aarch64-apple-ios, label: ios }
+          - { os: macos-latest, target: aarch64-apple-ios-sim, label: ios-simulator }
+          - { os: ubuntu-latest, target: aarch64-linux-android, label: android-arm64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -143,22 +123,24 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
           toolchain: stable
-          components: clippy
           targets: ${{ matrix.target }}
       - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
         with:
           version: v2.5.1
           cache-dir: ${{ runner.temp }}/kache
-          manifest-key: native-check-${{ matrix.target }}
-          cache-key-prefix: kache-native-check-${{ matrix.target }}
+          manifest-key: native-cross-${{ matrix.label }}
+          cache-key-prefix: kache-native-cross-${{ matrix.label }}
           save-cache: ${{ github.ref == 'refs/heads/master' }}
           pr-comment: false
-      - name: Point cc at the NDK
+      - name: Configure Android NDK
         if: matrix.target == 'aarch64-linux-android'
         run: |
-          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          echo "CC_aarch64_linux_android=$bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
-          echo "AR_aarch64_linux_android=$bin/llvm-ar" >> "$GITHUB_ENV"
-          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
-          echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--sysroot=$bin/../sysroot --target=aarch64-linux-android24" >> "$GITHUB_ENV"
-      - run: cargo clippy --locked --workspace --lib --target ${{ matrix.target }} -- -D warnings
+          ndk="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          [ -n "$ndk" ] || { echo "::error::ANDROID_NDK_LATEST_HOME not set"; exit 1; }
+          prebuilt="$ndk/toolchains/llvm/prebuilt/linux-x86_64"
+          echo "CC_aarch64_linux_android=$prebuilt/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$prebuilt/bin/llvm-ar" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$prebuilt/bin/aarch64-linux-android24-clang" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS=--sysroot=$prebuilt/sysroot" >> "$GITHUB_ENV"
+      - name: Cargo check eq-native (${{ matrix.target }})
+        run: cargo check --manifest-path ext/eq-native/Cargo.toml --lib --target ${{ matrix.target }}

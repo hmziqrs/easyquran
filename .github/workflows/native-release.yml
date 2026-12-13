@@ -158,31 +158,22 @@ jobs:
             if ($LASTEXITCODE -ne 0) { Write-Output "::warning::Inno Setup did not install: this build has the .zip but no -setup.exe" }
           }
           exit 0
-      - name: Install NSH
-        if: runner.os != 'Windows'
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Install NSH
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          irm https://nsh.dev/install.ps1 | iex
-          "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c
+        with:
+          version: ${{ env.NSH_VERSION }}
       - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
         with:
           version: v2.5.1
           cache-dir: ${{ runner.temp }}/kache
-          manifest-key: native-rust-${{ matrix.os }}
-          cache-key-prefix: kache-native-rust-${{ matrix.os }}
+          manifest-key: native-pkg-${{ matrix.name }}
+          cache-key-prefix: kache-native-pkg-${{ matrix.name }}
           save-cache: false
           pr-comment: false
       - name: Cache the Quran databases
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: db/quran
-          key: quran-db-${{ runner.os }}-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts', 'native/justfile') }}
+          key: quran-db-native-${{ hashFiles('native/scripts/quran-bundle.sh', 'native/justfile') }}
       # why: db/ is gitignored and immutable, so identity is the file list and the byte sizes the scripts check, never a hash of the bytes.
       - name: Provision the Quran databases
         working-directory: .
@@ -272,8 +263,7 @@ jobs:
 
   android:
     needs: version
-    # why: nsh also builds a host-side part of the crate, which on Linux pulls in GTK; the macOS image has the Android SDK, NDK and JDK.
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -291,28 +281,31 @@ jobs:
           fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+      - name: Install Linux packages
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
           toolchain: stable
           targets: aarch64-linux-android,armv7-linux-androideabi
-      - name: Install NSH
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c
+        with:
+          version: ${{ env.NSH_VERSION }}
+          components: android
       - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
         with:
           version: v2.5.1
           cache-dir: ${{ runner.temp }}/kache
-          manifest-key: native-android
-          cache-key-prefix: kache-native-android
+          manifest-key: native-pkg-android-arm64
+          cache-key-prefix: kache-native-pkg-android-arm64
           save-cache: false
           pr-comment: false
       - name: Cache the Quran databases
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: db/quran
-          key: quran-db-${{ runner.os }}-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts', 'native/justfile') }}
+          key: quran-db-native-${{ hashFiles('native/scripts/quran-bundle.sh', 'native/justfile') }}
       # why: db/ is gitignored and immutable, so identity is the file list and the byte sizes the scripts check, never a hash of the bytes.
       - name: Provision the Quran databases
         working-directory: .
@@ -339,8 +332,7 @@ jobs:
           BUILD: ${{ github.run_number }}
           NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          export JAVA_HOME="${JAVA_HOME_17_arm64:-${JAVA_HOME_17_X64:-$JAVA_HOME}}"
-          nsh component add android
+          export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
           sign=(--keystore "$RUNNER_TEMP/release.jks" --key-alias "$ANDROID_KEY_ALIAS")
           scripts/release-package.sh android dist -- --abi arm64-v8a,armeabi-v7a "${sign[@]}"
           scripts/release-package.sh android dist -- --format aab "${sign[@]}"
@@ -363,24 +355,23 @@ jobs:
         with:
           toolchain: stable
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
-      - name: Install NSH
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c
+        with:
+          version: ${{ env.NSH_VERSION }}
+          components: ios
       - uses: kunobi-ninja/kache-action@061011817fd04b0e460f79d6bb3c115b1fc8f029
         with:
           version: v2.5.1
           cache-dir: ${{ runner.temp }}/kache
-          manifest-key: native-ios
-          cache-key-prefix: kache-native-ios
+          manifest-key: native-pkg-ios-simulator
+          cache-key-prefix: kache-native-pkg-ios-simulator
           save-cache: false
           pr-comment: false
       - name: Cache the Quran databases
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: db/quran
-          key: quran-db-${{ runner.os }}-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts', 'native/justfile') }}
+          key: quran-db-native-${{ hashFiles('native/scripts/quran-bundle.sh', 'native/justfile') }}
       # why: db/ is gitignored and immutable, so identity is the file list and the byte sizes the scripts check, never a hash of the bytes.
       - name: Provision the Quran databases
         working-directory: .
