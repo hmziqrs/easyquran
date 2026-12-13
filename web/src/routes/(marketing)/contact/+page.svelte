@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IconTile, OutlineCard } from "@hmziqrs/brand-svelte";
   import { page } from "$app/state";
   import { Icon, Page, PageHeader, Seo } from "#lib/components/index.js";
   import { SITE } from "#lib/config/site.js";
@@ -10,9 +11,6 @@
 
   const locale = $derived(marketingLocaleFromPath(page.url.pathname));
   const copy = $derived(resolveContactCopy(locale));
-
-  const row =
-    "group flex items-center gap-4 px-6 py-4 transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
 <Seo
@@ -23,63 +21,71 @@
   inLanguage={locale}
 />
 
-<Page>
-  <PageHeader title={copy.heading} lede={copy.intro} />
+<Page measure="wide">
+  <div class="max-w-[680px]">
+    <PageHeader title={copy.heading} lede={copy.intro} />
+  </div>
 
-  <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
+  <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
     <li>
-      <a href="mailto:{SITE.contactEmail}" class={row}>
-        <span
-          class="flex size-9 flex-none items-center justify-center rounded-control bg-background-subtle text-foreground"
-        >
-          <Icon name="mail" size={17} />
-        </span>
-        <span class="flex min-w-0 flex-col">
+      <OutlineCard href="mailto:{SITE.contactEmail}" class="group h-full gap-4">
+        <div class="flex items-center justify-between gap-3">
+          <IconTile tone="brand">
+            <Icon name="mail" size={18} />
+          </IconTile>
+          <Icon
+            name="arrow-right"
+            size={16}
+            class="text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
           <span class="text-sm text-muted-foreground">{copy.emailTitle}</span>
-          <span class="truncate text-body font-medium text-foreground">{SITE.contactEmail}</span>
-        </span>
-        <Icon
-          name="arrow-right"
-          size={15}
-          class="ms-auto flex-none text-muted-foreground group-hover:text-foreground"
-        />
-      </a>
+          <span class="truncate text-lg font-medium text-foreground">{SITE.contactEmail}</span>
+        </div>
+      </OutlineCard>
     </li>
+
     <li>
-      <a href="mailto:{SITE.abuseEmail}" class={row}>
-        <span
-          class="flex size-9 flex-none items-center justify-center rounded-control bg-background-subtle text-foreground"
-        >
-          <Icon name="mail" size={17} />
-        </span>
-        <span class="flex min-w-0 flex-col">
+      <OutlineCard href="mailto:{SITE.abuseEmail}" class="group h-full gap-4">
+        <div class="flex items-center justify-between gap-3">
+          <IconTile tone="brand">
+            <Icon name="mail" size={18} />
+          </IconTile>
+          <Icon
+            name="arrow-right"
+            size={16}
+            class="text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
           <span class="text-sm text-muted-foreground">{copy.abuseTitle}</span>
-          <span class="truncate text-body font-medium text-foreground">{SITE.abuseEmail}</span>
-        </span>
-        <Icon
-          name="arrow-right"
-          size={15}
-          class="ms-auto flex-none text-muted-foreground group-hover:text-foreground"
-        />
-      </a>
+          <span class="truncate text-lg font-medium text-foreground">{SITE.abuseEmail}</span>
+        </div>
+      </OutlineCard>
     </li>
+
     <li>
-      <a href={data.owner.x} {...externalLinkAttrs(data.owner.x, { me: true })} class={row}>
-        <span
-          class="flex size-9 flex-none items-center justify-center rounded-control bg-background-subtle text-foreground"
-        >
-          <Icon name="x-brand" size={15} />
-        </span>
-        <span class="flex min-w-0 flex-col">
+      <OutlineCard
+        href={data.owner.x}
+        {...externalLinkAttrs(data.owner.x, { me: true })}
+        class="group h-full gap-4"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <IconTile tone="brand">
+            <Icon name="x-brand" size={16} />
+          </IconTile>
+          <Icon
+            name="arrow-right"
+            size={16}
+            class="text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
           <span class="text-sm text-muted-foreground">{copy.xTitle}</span>
-          <span class="truncate text-body font-medium text-foreground">{data.owner.xHandle}</span>
-        </span>
-        <Icon
-          name="arrow-right"
-          size={15}
-          class="ms-auto flex-none text-muted-foreground group-hover:text-foreground"
-        />
-      </a>
+          <span class="truncate text-lg font-medium text-foreground">{data.owner.xHandle}</span>
+        </div>
+      </OutlineCard>
     </li>
   </ul>
 </Page>

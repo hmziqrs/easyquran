@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { LegalSection } from "@hmziqrs/brand-svelte";
   import { page } from "$app/state";
   import { Page, PageHeader, Seo } from "#lib/components/index.js";
   import { resolveTermsCopy } from "#lib/i18n/terms-copy.js";
@@ -18,18 +19,15 @@
     meta={`${copy.updated} · ${copy.placeholderNote}`}
   />
 
-  <div class="flex flex-col gap-6">
-    {#each copy.sections as section (section.id)}
-      <div class="flex flex-col gap-2">
-        <h2 class="text-lede font-medium text-foreground">{section.heading}</h2>
+  <div class="flex flex-col gap-8">
+    {#each copy.sections as section, i (section.id)}
+      <LegalSection n={i + 1} title={section.heading.replace(/^[0-9٠-٩]+\.\s*/, "")}>
         <p class="text-body text-foreground-secondary">{section.body}</p>
-      </div>
+      </LegalSection>
     {/each}
   </div>
 
-  <div class="h-px bg-border-strong"></div>
-
-  <p class="text-body text-foreground-secondary">
+  <p class="border-t border-border pt-6 text-body text-foreground-secondary">
     {copy.outroPrompt}
     <a
       href={publicHref("/privacy")}

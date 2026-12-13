@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { LegalSection, Notice } from "@hmziqrs/brand-svelte";
   import { page } from "$app/state";
-  import { Page, PageHeader, Panel, Seo } from "#lib/components/index.js";
+  import { Page, PageHeader, Seo } from "#lib/components/index.js";
   import { resolvePrivacyCopy, resolvePrivacySummary } from "#lib/i18n/privacy-copy.js";
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
@@ -24,22 +25,19 @@
     meta={`${copy.updated} · ${copy.placeholderNote}`}
   />
 
-  <Panel variant="soft" class="rounded-card border-0 px-6 py-4 text-body text-primary">
+  <Notice tone="info" title={copy.eyebrow}>
     {summary}
-  </Panel>
+  </Notice>
 
-  <div class="flex flex-col gap-6">
-    {#each copy.sections as section (section.id)}
-      <div class="flex flex-col gap-2">
-        <h2 class="text-lede font-medium text-foreground">{section.heading}</h2>
+  <div class="flex flex-col gap-8">
+    {#each copy.sections as section, i (section.id)}
+      <LegalSection n={i + 1} title={section.heading.replace(/^[0-9٠-٩]+\.\s*/, "")}>
         <p class="text-body text-foreground-secondary">{section.body}</p>
-      </div>
+      </LegalSection>
     {/each}
   </div>
 
-  <div class="h-px bg-border-strong"></div>
-
-  <p class="text-body text-foreground-secondary">
+  <p class="border-t border-border pt-6 text-body text-foreground-secondary">
     {copy.outroPrompt}
     <a
       href={publicHref("/contact")}

@@ -1,17 +1,10 @@
 <script lang="ts">
+  import { Question, Questions } from "@hmziqrs/brand-svelte";
   import { page } from "$app/state";
-  import { Icon, Page, PageHeader, Seo } from "#lib/components/index.js";
-  import {
-    Accordion,
-    AccordionContent,
-    AccordionItem,
-    AccordionTrigger,
-  } from "#lib/components/ui/accordion/index.js";
+  import { Page, PageHeader, Seo } from "#lib/components/index.js";
   import { resolveFaqCopy } from "#lib/i18n/faq-copy.js";
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
-
-  let value = $state<string | undefined>(undefined);
 
   const locale = $derived(marketingLocaleFromPath(page.url.pathname));
   const copy = $derived(resolveFaqCopy(locale));
@@ -25,29 +18,18 @@
   inLanguage={locale}
 />
 
-<Page>
-  <PageHeader eyebrow={copy.eyebrow} title={copy.heading} />
+<Page measure="wide">
+  <div class="max-w-[52rem]">
+    <PageHeader eyebrow={copy.eyebrow} title={copy.heading} />
+  </div>
 
-  <Accordion type="single" bind:value class="border-t border-border-strong">
+  <Questions>
     {#each copy.entries as entry, i (entry.id)}
-      {@const open = value === String(i)}
-      <AccordionItem value={String(i)} class="border-border-strong">
-        <AccordionTrigger
-          class="flex-row items-center gap-4 rounded-none border-0 px-1 py-6 hover:no-underline [&_[data-slot=accordion-trigger-icon]]:hidden"
-        >
-          <span class="flex-1 text-start text-lede font-medium text-foreground">{entry.q}</span>
-          <Icon
-            name={open ? "minus" : "plus"}
-            size={19}
-            class="shrink-0 text-muted-foreground"
-          />
-        </AccordionTrigger>
-        <AccordionContent class="px-1 pb-6 pe-12">
-          <p class="text-body text-foreground-secondary">{entry.a}</p>
-        </AccordionContent>
-      </AccordionItem>
+      <Question number={i + 1} question={entry.q} open={i === 0}>
+        <p class="text-body text-foreground-secondary">{entry.a}</p>
+      </Question>
     {/each}
-  </Accordion>
+  </Questions>
 
   <p class="text-body text-foreground-secondary">
     {copy.missingPrompt}
