@@ -255,16 +255,16 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  android-latest:
-    name: publish android-latest
-    needs: android
+  publish:
+    name: publish the latest build
+    needs: [package, android]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: write
     concurrency:
-      group: native-android-latest
+      group: native-publish-latest
       cancel-in-progress: false
     defaults:
       run:
@@ -272,22 +272,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: native-${{ github.run_number }}-android
           path: dist
-      - name: Replace the rolling android-latest prerelease
+          merge-multiple: true
+      - name: Replace the latest release
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           RUN: ${{ github.run_number }}
           SHA: ${{ github.sha }}
         run: |
-          apks=(dist/*.apk)
-          [ -f "${apks[0]}" ] || { echo "::error::no APK in dist"; ls -la dist; exit 1; }
-          cp "${apks[0]}" "$RUNNER_TEMP/easyquran.apk"
-          notes="Build $RUN from ${SHA:0:8}. Install over the last one; Android keeps your data."
-          if gh release view android-latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload android-latest "$RUNNER_TEMP/easyquran.apk" --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit android-latest --repo "$GITHUB_REPOSITORY" --notes "$notes" --target "$SHA"
-          else
-            gh release create android-latest "$RUNNER_TEMP/easyquran.apk" --repo "$GITHUB_REPOSITORY" \
-              --prerelease --title "Android (latest master)" --notes "$notes" --target "$SHA"
-          fi
+          ls -la dist
+          test "$(ls -1 dist | wc -l)" -ge 8 || { echo "::error::expected all 8 platform builds in dist"; exit 1; }
+          gh release delete latest --repo "$REPO" --cleanup-tag --yes || true
+          gh release create latest dist/* --repo "$REPO" --target "$SHA" --latest \
+            --title "Latest build" \
+            --notes "Builds from master at ${SHA:0:8} (run $RUN), replaced on every push to master. Android APK is signed with the release key; macOS and Windows builds are unsigned and will warn before opening; iOS runs in the simulator."

@@ -5,6 +5,6 @@ section `## [X.Y.Z]` below as its release notes; `native/nsh.json` `version` mus
 
 ## [Unreleased]
 
-## [1.0.0]
+## [0.1.0]
 
 - First native release of EasyQuran for macOS, Windows, Linux, Android and iOS.

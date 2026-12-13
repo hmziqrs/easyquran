@@ -97,7 +97,7 @@ fn set_opted_out(kv: &dyn eq_core::kv::KeyValue, account: i32, opted_out: bool) 
     if opted_out {
         let _ = kv.set(&key, "1");
     } else {
-        let _ = kv.remove(&key);
+        kv.remove(&key);
     }
 }
 
