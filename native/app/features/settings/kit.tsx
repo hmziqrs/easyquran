@@ -4,13 +4,14 @@ import { Button, type ButtonVariant } from "shadcn-nsh/button";
 import { Pressable } from "shadcn-nsh";
 
 import { NativeActionMenu, PlatformSegmented, PlatformSlider, PlatformSwitch } from "../../ui";
-import { openRoute } from "../../shell/router";
+import { activeTabHidesBar, isDesktopLayout, openRoute } from "../../shell/router";
 
 export function dismissKeyboard(): void {
   Keyboard.dismiss();
 }
 
 export function SettingsPage(props: { children?: JSX.Element; testID?: string }): JSX.Element {
+  const bottomPad = () => (isDesktopLayout() || activeTabHidesBar() ? 48 : 124);
   return (
     <Scroll
       class="flex-1 bg-background"
@@ -18,7 +19,7 @@ export function SettingsPage(props: { children?: JSX.Element; testID?: string })
       keyboardShouldPersistTaps="handled"
       testID={props.testID}
     >
-      <View class="gap-6 px-4 pb-10 pt-4" onPress={dismissKeyboard}>
+      <View class="gap-6 px-4 pt-4" style={{ paddingBottom: bottomPad() }} onPress={dismissKeyboard}>
         {props.children}
       </View>
     </Scroll>

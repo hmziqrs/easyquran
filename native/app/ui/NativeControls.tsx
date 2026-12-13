@@ -128,7 +128,7 @@ export function PlatformSegmented(props: PlatformSegmentedProps) {
     <ToggleGroup
       orientation="horizontal"
       accessibilityLabel={props.label}
-      class={props.class}
+      class={props.class ? `w-full flex-row ${props.class}` : "w-full flex-row"}
       style={props.style}
       testID={props.testID}
     >
@@ -137,6 +137,7 @@ export function PlatformSegmented(props: PlatformSegmentedProps) {
           <Toggle
             text
             variant="outline"
+            class="flex-1 justify-center"
             pressed={props.selected === index()}
             onPressedChange={() => props.onChange?.(index())}
           >

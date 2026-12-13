@@ -18,6 +18,7 @@ export const SETTINGS_ROUTES = {
 } as const;
 
 export function paletteLabel(id: string): string {
+  if (id === "default") return "Theme Default";
   return tr(`settings_palette_${id}_label`, id);
 }
 

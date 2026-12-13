@@ -3,13 +3,17 @@ import { EqPlatform } from "eq-native";
 import {
   applyMode,
   applyPalette,
+  applyThemePreset,
   applyAppearance,
   DEFAULT_MODE,
   DEFAULT_PALETTE,
+  DEFAULT_THEME_PRESET,
   isModePreference,
   isPaletteId,
+  isThemePresetId,
   type ModePreference,
   type PaletteId,
+  type ThemePresetId,
 } from "../../theme";
 import { PlatformStore } from "../../stores/app";
 import { asRecord, describeError, flag, num, str } from "./shape";
@@ -29,6 +33,7 @@ export const TRANSLATION_SIZE = { min: 14, max: 26, step: 1, initial: 17 } as co
 export const DEFAULT_REMINDER_MINUTE = 20 * 60;
 
 export interface SettingsPrefs {
+  themePreset: ThemePresetId;
   palette: PaletteId;
   mode: ModePreference;
   locale: string | null;
@@ -47,6 +52,7 @@ export interface SettingsPrefs {
 const STORAGE_KEY = "easyquran.native.settings";
 
 const DEFAULTS: SettingsPrefs = {
+  themePreset: DEFAULT_THEME_PRESET,
   palette: DEFAULT_PALETTE,
   mode: DEFAULT_MODE,
   locale: null,
@@ -89,9 +95,11 @@ export function decodePrefs(raw: string | null): SettingsPrefs {
   }
   const source = asRecord(parsed);
   if (source === null) return DEFAULTS;
+  const themePreset = source.themePreset;
   const palette = source.palette;
   const mode = source.mode;
   return {
+    themePreset: isThemePresetId(themePreset) ? themePreset : DEFAULTS.themePreset,
     palette: isPaletteId(palette) ? palette : DEFAULTS.palette,
     mode: isModePreference(mode) ? mode : DEFAULTS.mode,
     locale: str(source, "locale"),
@@ -136,9 +144,14 @@ export function loadPrefs(): Promise<void> {
     } catch (error) {
       PlatformStore.breadcrumb(`settings not loaded: ${describeError(error)}`);
     }
-    applyAppearance({ palette: state().palette, mode: state().mode });
+    applyAppearance({ preset: state().themePreset, palette: state().palette, mode: state().mode });
   })();
   return loading;
+}
+
+export function setThemePreset(preset: ThemePresetId): void {
+  updatePrefs({ themePreset: preset });
+  applyThemePreset(preset);
 }
 
 export function setPalette(id: PaletteId): void {

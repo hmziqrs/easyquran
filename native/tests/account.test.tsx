@@ -69,7 +69,7 @@ describe("auth rules", () => {
     expect(prefs.mode).toBe("dark");
     expect(prefs.arabicSize).toBe(30);
     expect(prefs.translationFont).toBe("sans");
-    expect(decodePrefs("{not json").palette).toBe("sacred");
+    expect(decodePrefs("{not json").palette).toBe("default");
   });
 });
 

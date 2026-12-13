@@ -4,10 +4,43 @@ import { Pressable } from "shadcn-nsh";
 import { Text } from "nsh";
 
 import { I18nStore, tr } from "../../stores/app";
-import { activeMode, activePalette, MODE_PREFERENCES, palettes, paletteSwatch, type PaletteInfo } from "../../theme";
+import {
+  activeMode,
+  activePalette,
+  activeThemePreset,
+  MODE_PREFERENCES,
+  palettes,
+  paletteSwatch,
+  THEME_PRESETS,
+  type PaletteInfo,
+  type ThemePresetInfo,
+} from "../../theme";
 import { ChoiceRow, Intro, Section, SegmentRow, SettingsPage } from "./kit";
 import { modeLabel, paletteLabel } from "./SettingsHub";
-import { prefs, setMode, setPalette, updatePrefs } from "./prefs";
+import { prefs, setMode, setPalette, setThemePreset, updatePrefs } from "./prefs";
+
+function ThemePresetRow(props: { preset: ThemePresetInfo }): JSX.Element {
+  const selected = () => activeThemePreset() === props.preset.id;
+  return (
+    <Pressable
+      role="radio"
+      selected={selected()}
+      accessibilityLabel={props.preset.label}
+      testID={`theme-preset-${props.preset.id}`}
+      onPress={() => setThemePreset(props.preset.id)}
+    >
+      <View class="min-h-14 flex-row items-center gap-3 border-b border-border px-4 py-3">
+        <View class="flex-1 gap-0.5">
+          <Text class="text-base text-foreground">{props.preset.label}</Text>
+          <Text class="text-xs text-muted-foreground">{props.preset.note}</Text>
+        </View>
+        <If when={selected()}>
+          <Text class="text-base font-semibold text-primary">✓</Text>
+        </If>
+      </View>
+    </Pressable>
+  );
+}
 
 function PaletteRow(props: { palette: PaletteInfo }): JSX.Element {
   const selected = () => activePalette() === props.palette.id;
@@ -56,7 +89,10 @@ function selectLocale(index: number): void {
 export function AppearanceSettings(): JSX.Element {
   return (
     <SettingsPage testID="settings-appearance">
-      <Intro text={tr("settings_appearance_intro", "Language, palette and light or dark appearance.")} />
+      <Intro text={tr("settings_appearance_intro", "Language, theme style, palette and light or dark appearance.")} />
+      <Section title="Theme Style">
+        <Each of={THEME_PRESETS}>{(preset) => <ThemePresetRow preset={preset()} />}</Each>
+      </Section>
       <Section title={tr("settings_palette", "Palette")}>
         <Each of={palettes()}>{(palette) => <PaletteRow palette={palette()} />}</Each>
       </Section>

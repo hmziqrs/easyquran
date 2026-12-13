@@ -10,6 +10,7 @@ import { NavPage, NavStack, type NavPageSlot } from "shadcn-nsh/nav-stack";
 import { toast, Toaster } from "shadcn-nsh/toast";
 
 import { bootstrap, getSync, onDeepLink, reportRoute, tr } from "../stores/app";
+import { isDark } from "../theme";
 import { AudioDock } from "../features/audio";
 import { redo, undo } from "../stores/undo";
 import {
@@ -187,7 +188,16 @@ function TabStack(props: { tab: TabSpec }): JSX.Element {
       style={{ display: visible() ? "flex" : "none" }}
     >
       {(route, index) => (
-        <NavPage title={screenTitle(route)} hidesBottomBarWhenPushed={index() > 0}>
+        <NavPage
+          title={screenTitle(route)}
+          class="bg-background"
+          headerClass={IS_ANDROID ? "bg-background text-foreground tint-foreground" : undefined}
+          headerLargeTitle={IS_IOS && index() === 0}
+          headerTransparent={IS_IOS && index() === 0}
+          headerShadowVisible={IS_IOS ? false : undefined}
+          statusBar={{ foreground: isDark() ? "light" : "dark" }}
+          hidesBottomBarWhenPushed={index() > 0}
+        >
           {renderScreen(route)}
         </NavPage>
       )}
@@ -205,7 +215,7 @@ function PhoneShell(): JSX.Element {
         <SoftEdges edge="bottom" class="absolute bottom-0 left-0 right-0" />
       </If>
       <TabBar
-        class="absolute bottom-0 left-0 right-0"
+        class={IS_ANDROID ? "absolute bottom-0 left-0 right-0 bg-background" : "absolute bottom-0 left-0 right-0"}
         items={tabItems()}
         selectedIndex={tabIndex(activeTab())}
         hidden={activeTabHidesBar()}

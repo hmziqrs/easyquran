@@ -12,9 +12,11 @@ import {
   type SurfaceRole,
   type SurfaceSpec,
 } from "shadcn-nsh/theme";
+import { apple, material, nshGallery, shadcn, solidGlass, winui } from "shadcn-nsh/themes";
 import { nativeTheme } from "shadcn-nsh/themes/native";
 
-export type PaletteId = "sacred" | "ink" | "sepia" | "sapphire";
+export type PaletteId = "default" | "sacred" | "ink" | "sepia" | "sapphire";
+export type ThemePresetId = "native" | "solid-glass" | "apple" | "material" | "winui" | "shadcn" | "nsh-gallery";
 export type ModePreference = Mode | "system";
 
 type Vars = Record<string, string>;
@@ -25,17 +27,45 @@ export interface PaletteInfo {
   readonly swatch: { readonly light: string; readonly dark: string };
 }
 
+export interface ThemePresetInfo {
+  readonly id: ThemePresetId;
+  readonly label: string;
+  readonly note: string;
+}
+
 export interface AppearanceChoice {
+  readonly preset?: ThemePresetId;
   readonly palette?: PaletteId;
   readonly mode?: ModePreference;
 }
 
-export const PALETTE_IDS: readonly PaletteId[] = ["sacred", "ink", "sepia", "sapphire"];
-export const DEFAULT_PALETTE: PaletteId = "sacred";
+export const THEME_PRESET_IDS: readonly ThemePresetId[] = [
+  "native",
+  "solid-glass",
+  "apple",
+  "material",
+  "winui",
+  "shadcn",
+  "nsh-gallery",
+];
+export const DEFAULT_THEME_PRESET: ThemePresetId = "native";
+export const THEME_PRESETS: readonly ThemePresetInfo[] = [
+  { id: "native", label: "Auto (Native)", note: "Apple on iOS/macOS, Material on Android, WinUI on Windows." },
+  { id: "solid-glass", label: "Solid Glass", note: "Translucent glass surfaces and soft highlights." },
+  { id: "apple", label: "Apple", note: "iOS & macOS proportions, hairlines and vibrancy." },
+  { id: "material", label: "Material", note: "Material 3 Expressive pills, surfaces and motion." },
+  { id: "winui", label: "WinUI 3", note: "Fluent acrylic/mica surfaces and crisp strokes." },
+  { id: "shadcn", label: "shadcn/ui", note: "Clean neutral monochrome shadcn aesthetic." },
+  { id: "nsh-gallery", label: "NSH Gallery", note: "Default NSH showcase theme." },
+];
+
+export const PALETTE_IDS: readonly PaletteId[] = ["default", "sacred", "ink", "sepia", "sapphire"];
+export const DEFAULT_PALETTE: PaletteId = "default";
 export const DEFAULT_MODE: ModePreference = "system";
 export const MODE_PREFERENCES: readonly ModePreference[] = ["light", "dark", "system"];
 
 const PALETTE_LABELS: Record<PaletteId, string> = {
+  default: "Theme Default",
   sacred: "Sacred",
   ink: "Ink",
   sepia: "Sepia",
@@ -74,6 +104,10 @@ function vars(value: unknown): Vars {
 
 export function isPaletteId(value: unknown): value is PaletteId {
   return typeof value === "string" && (PALETTE_IDS as readonly string[]).includes(value);
+}
+
+export function isThemePresetId(value: unknown): value is ThemePresetId {
+  return typeof value === "string" && (THEME_PRESET_IDS as readonly string[]).includes(value);
 }
 
 export function isModePreference(value: unknown): value is ModePreference {
@@ -180,36 +214,69 @@ function withEasyQuranVars(app: AppTheme, light: Vars, dark: Vars): AppTheme {
   };
 }
 
-function buildTheme(id: PaletteId): AppTheme {
+function basePresetTheme(preset: ThemePresetId): AppTheme {
+  switch (preset) {
+    case "apple":
+      return apple;
+    case "material":
+      return material;
+    case "winui":
+      return winui;
+    case "solid-glass":
+      return solidGlass;
+    case "shadcn":
+      return shadcn;
+    case "nsh-gallery":
+      return nshGallery;
+    case "native":
+      return nativeTheme();
+  }
+}
+
+function buildTheme(preset: ThemePresetId, id: PaletteId): AppTheme {
+  const base = basePresetTheme(preset);
+  if (id === "default") {
+    const lightEq = easyQuranVars("sacred", "light");
+    const darkEq = easyQuranVars("sacred", "dark");
+    return withEasyQuranVars(base, lightEq, darkEq);
+  }
   const light = easyQuranVars(id, "light");
   const dark = easyQuranVars(id, "dark");
   const app = defineTheme({
-    id: `easyquran-${id}`,
+    id: `easyquran-${preset}-${id}`,
     label: `EasyQuran ${PALETTE_LABELS[id]}`,
-    extends: nativeTheme().spec,
+    extends: base.spec,
     tokens: { light: corePalette(light), dark: corePalette(dark) },
     surfaces: glassGround ? GLASS_SURFACES : undefined,
   });
   return withEasyQuranVars(app, light, dark);
 }
 
-const built = new Map<PaletteId, AppTheme>();
+const built = new Map<string, AppTheme>();
 
-export function paletteTheme(id: PaletteId): AppTheme {
-  const cached = built.get(id);
+export function paletteTheme(id: PaletteId, preset: ThemePresetId = presetState()): AppTheme {
+  const key = `${preset}:${id}`;
+  const cached = built.get(key);
   if (cached) return cached;
-  const theme = buildTheme(id);
-  built.set(id, theme);
+  const theme = buildTheme(preset, id);
+  built.set(key, theme);
   return theme;
 }
 
 export function paletteIds(): PaletteId[] {
   const shipped = new Set(EqMeta.paletteIds());
-  return PALETTE_IDS.filter((id) => shipped.has(id));
+  return PALETTE_IDS.filter((id) => id === "default" || shipped.has(id));
 }
 
 export function palettes(): PaletteInfo[] {
   return paletteIds().map((id) => {
+    if (id === "default") {
+      return {
+        id,
+        label: PALETTE_LABELS.default,
+        swatch: { light: "#6366f1", dark: "#818cf8" },
+      };
+    }
     const swatch = vars(record(eqPalettes()[id])?.swatch);
     return {
       id,
@@ -219,15 +286,22 @@ export function palettes(): PaletteInfo[] {
   });
 }
 
+const presetState = signal<ThemePresetId>(DEFAULT_THEME_PRESET);
 const paletteState = signal<PaletteId>(DEFAULT_PALETTE);
 const modeState = signal<ModePreference>(DEFAULT_MODE);
 
+export const activeThemePreset = (): ThemePresetId => presetState();
 export const activePalette = (): PaletteId => paletteState();
 export const activeMode = (): ModePreference => modeState();
 
+export function applyThemePreset(preset: ThemePresetId): void {
+  presetState.set(preset);
+  selectTheme(paletteTheme(paletteState(), preset));
+}
+
 export function applyPalette(id: PaletteId): void {
   paletteState.set(id);
-  selectTheme(paletteTheme(id));
+  selectTheme(paletteTheme(id, presetState()));
 }
 
 export function applyMode(mode: ModePreference): void {
@@ -236,7 +310,11 @@ export function applyMode(mode: ModePreference): void {
 }
 
 export function applyAppearance(choice: AppearanceChoice = {}): void {
-  applyPalette(choice.palette ?? paletteState());
+  const nextPreset = choice.preset ?? presetState();
+  const nextPalette = choice.palette ?? paletteState();
+  presetState.set(nextPreset);
+  paletteState.set(nextPalette);
+  selectTheme(paletteTheme(nextPalette, nextPreset));
   applyMode(choice.mode ?? modeState());
 }
 
