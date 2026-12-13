@@ -91,7 +91,7 @@
   const plusLabel = $derived(`${reader_cards_plus_one(undefined, msgOptions)}: ${view.title}`);
 </script>
 
-<div class="relative flex h-full flex-col justify-between gap-4 rounded-card p-6">
+<div class="relative flex h-full flex-col justify-between gap-4 rounded-card border border-border p-6">
   <div class="flex flex-col gap-1">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0 flex-1">
@@ -191,21 +191,30 @@
   </div>
 
   <div class="flex flex-col gap-3">
-    <div class="flex items-baseline justify-between gap-3">
-      <span class="flex items-baseline gap-2">
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex items-baseline gap-2">
         <span class="text-section font-medium tabular-nums text-foreground">{card.count}</span>
         {#if card.target !== undefined && !done}
           <span class="text-sm text-muted-foreground"
             >{reader_zikr_of_target({ target: card.target }, msgOptions)}</span
           >
+        {:else if done}
+          <span class="inline-flex items-center gap-1 text-sm font-medium text-primary">
+            <Icon name="check" size={14} />
+            {reader_cards_target_done(undefined, msgOptions)}
+          </span>
         {/if}
-      </span>
-      {#if done}
-        <span class="flex flex-none items-center gap-1 text-sm font-medium text-primary">
-          <Icon name="check" size={14} />
-          {reader_cards_target_done(undefined, msgOptions)}
-        </span>
-      {/if}
+      </div>
+
+      <button
+        type="button"
+        aria-label={plusLabel}
+        onclick={() => homeCards.increment(card.id)}
+        class="inline-flex h-9 flex-none cursor-pointer touch-manipulation items-center gap-2 rounded-control border border-border px-3 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
+      >
+        <Icon name="plus" size={14} />
+        {reader_cards_plus_one(undefined, msgOptions)}
+      </button>
     </div>
 
     {#if card.target !== undefined}
@@ -219,17 +228,5 @@
         <div class="h-full bg-primary" style:width="{Math.round(fraction * 100)}%"></div>
       </div>
     {/if}
-
-    <button
-      type="button"
-      aria-label={plusLabel}
-      onclick={() => homeCards.increment(card.id)}
-      class="flex h-10 w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-button border text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring {done
-        ? 'border-transparent bg-primary-soft text-primary hover:bg-primary-hover/10'
-        : 'border-border text-foreground-secondary hover:border-border-strong hover:text-foreground'}"
-    >
-      <Icon name="plus" size={14} />
-      {reader_cards_plus_one(undefined, msgOptions)}
-    </button>
   </div>
 </div>
