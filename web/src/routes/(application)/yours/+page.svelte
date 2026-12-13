@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IconTile } from "@hmziqrs/brand-svelte";
   import { onMount } from "svelte";
   import { loadQuranData, peekQuranData } from "#lib/data/quran-data-client.js";
   import type { QuranData } from "#lib/data/quran-data.js";
@@ -338,7 +339,7 @@
     >
   {/snippet}
 
-<div class="max-w-[860px]">
+<div class="flex flex-col gap-8">
   <div>
     <Tabs
       value={view}
@@ -419,18 +420,14 @@
         >
       </div>
       {#if bookmarkCount === 0}
-        <div class="mt-2 flex items-center gap-3.5 rounded-md border border-border bg-surface px-4 py-4">
-          <span
-            class="flex size-11 flex-none items-center justify-center rounded-sm text-[var(--hue-2-legible)]"
-            style:background="var(--hue-2-soft)"
-            aria-hidden="true"
-          >
-            <Icon name="bookmark" size={20} />
-          </span>
-          <p class="text-[14.5px] leading-relaxed text-foreground-secondary">{h.bookmarksEmpty}</p>
+        <div class="mt-3 flex items-center gap-4 rounded-card border border-border p-6">
+          <IconTile tone="brand">
+            <Icon name="bookmark" size={18} />
+          </IconTile>
+          <p class="text-body text-foreground-secondary">{h.bookmarksEmpty}</p>
         </div>
       {:else if bookmarkRows.length > 0}
-        <ul class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
+        <ul class="mt-3 divide-y divide-border overflow-hidden rounded-card border border-border">
           {#each bookmarkRows as row (row.bookmark.id)}
             <!-- Shared row: same component as /bookmarks, folder badge included. -->
             <BookmarkRow
@@ -458,7 +455,7 @@
         <!-- count>0 but rows empty: names resolve only once quranData is in. Skeleton
              keeps the section from rendering no body mid-load (vanishing-sections fix). -->
         <ul
-          class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface"
+          class="mt-3 divide-y divide-border overflow-hidden rounded-card border border-border"
           aria-busy="true"
         >
           <li class="px-4 py-3"><Skeleton class="h-11 w-full" /></li>
@@ -480,9 +477,9 @@
         >
       </div>
       {#if notesRows.length === 0}
-        <p class="mt-2 text-[13px] text-muted-foreground">{h.notesEmpty}</p>
+        <p class="mt-3 text-sm text-muted-foreground">{h.notesEmpty}</p>
       {:else}
-        <ul class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
+        <ul class="mt-3 divide-y divide-border overflow-hidden rounded-card border border-border">
           {#each notesRows as note (note.key)}
             <li>
               <button
@@ -524,7 +521,7 @@
       </div>
       {#if dailyAyah}
         {@const surah = quranData?.surahByNum(dailyAyah.surah)}
-        <div class="mt-2 rounded-md border border-border bg-surface px-4 py-4 sm:px-5">
+        <div class="mt-3 rounded-card border border-border p-6">
           <p class="text-sm font-medium text-foreground">
             {surah?.name ?? `Surah ${dailyAyah.surah}`}
             <span class="font-normal text-muted-foreground">· {dailyAyah.surah}:{dailyAyah.ayah}</span>
@@ -604,24 +601,19 @@
       {/if}
 
       {#if homeCards.list.length === 0 && formCard === null}
-        <!-- Composed empty state: no dead end — the CTA opens the add form. -->
-        <div class="mt-2 flex flex-col gap-3 rounded-md border border-border bg-surface px-4 py-4">
-          <div class="flex items-center gap-3.5">
-            <span
-              class="flex size-11 flex-none items-center justify-center rounded-sm text-[var(--hue-2-legible)]"
-              style:background="var(--hue-2-soft)"
-              aria-hidden="true"
-            >
-              <Icon name="plus" size={20} />
-            </span>
-            <p class="text-[14.5px] leading-relaxed text-foreground-secondary">{h.cards.empty}</p>
+        <div class="mt-3 flex flex-col gap-4 rounded-card border border-border p-6">
+          <div class="flex items-center gap-4">
+            <IconTile tone="brand">
+              <Icon name="plus" size={18} />
+            </IconTile>
+            <p class="text-body text-foreground-secondary">{h.cards.empty}</p>
           </div>
           <div>
             <Button bind:ref={addCardButton} onclick={openAddForm}>{h.cards.add}</Button>
           </div>
         </div>
       {:else if homeCards.list.length > 0}
-        <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {#each homeCards.list as card (card.id)}
             <CardTile {card} quranData={quranData} menu onEdit={openEditForm} />
           {/each}

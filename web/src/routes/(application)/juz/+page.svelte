@@ -8,11 +8,10 @@
   import ReaderShell from "../_reader/ReaderShell.svelte";
   import IndexTabs from "../_reader/IndexTabs.svelte";
   import { reader } from "#lib/stores/reader.svelte.js";
-  import { HUE_LEGIBLE, HUE_SOFT, hueSlotFor } from "../_reader/hue-slot";
   import type { JuzBound, JuzSajdaRef } from "./+page";
+
   let { data } = $props();
 
-  // Rows carry the reader's active source after hydration; prerendered HTML stays Arabic.
   const ctx = $derived(resumeCtxFor(reader.lastRead, { kind: "arabic" }));
   const copy = getReaderUiCopy();
 
@@ -27,7 +26,6 @@
     return readerHrefFor(copy.locale, hizbPathFor(ctx, n));
   }
 
-  /** "Al-Fatihah 1:1" — the surah name reads faster than a bare verse key. */
   function boundLabel(bound: JuzBound): string {
     return `${bound.surahName} ${bound.key}`;
   }
@@ -55,62 +53,65 @@
     <IndexTabs active="juz" count={copy.range.juzCount(data.ajzur.length)} />
   {/snippet}
 
-  <!-- One card per juz: the juz itself (number, where it starts and ends, sajdas), then its
-       two hizbs — the half-juz units with their own reader routes. -->
-  <ul class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+  <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
     {#each data.ajzur as juz (juz.index)}
-      {@const hue = hueSlotFor(juz.index)}
       <li
-        class="flex flex-col overflow-hidden rounded-lg border border-border transition-colors hover:border-border-strong"
+        class="flex flex-col overflow-hidden rounded-card ring-1 ring-foreground/10 transition-shadow hover:ring-primary/50"
       >
         <a
           data-session-origin="index"
           href={publicHref(juzHref(juz.index))}
           data-sveltekit-preload-data="hover"
-          class="flex min-w-0 flex-1 items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
+          class="group flex flex-1 flex-col gap-4 p-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
         >
-          <span
-            class="flex h-9 min-w-11 flex-none items-center justify-center rounded-pill px-2.5 text-[15px] font-medium"
-            style:background={HUE_SOFT[hue]}
-            style:color={HUE_LEGIBLE[hue]}
-          >
-            {juz.index}
-          </span>
-          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span class="text-[15px] font-medium text-foreground"
-              >{copy.range.item("juz", juz.index)}</span
+          <div class="flex items-center justify-between gap-3">
+            <span
+              class="flex size-9 shrink-0 items-center justify-center rounded-control bg-brand/10 text-sm font-medium text-brand-ink tabular-nums dark:bg-brand/20"
             >
-            <span class="truncate text-[12.5px] text-muted-foreground">
+              {juz.index}
+            </span>
+            {#if juz.sajdas.length > 0}
+              <span
+                class="inline-flex shrink-0 items-center gap-1 rounded-pill bg-brand/10 px-2 py-1 text-xs font-medium text-brand-ink dark:bg-brand/20"
+                title={sajdaTitle(juz.sajdas)}
+              >
+                <Icon name="moon" size={11} />
+                {sajdaLabel(juz.sajdas.length)}
+              </span>
+            {:else}
+              <Icon
+                name="arrow-right"
+                size={16}
+                class="text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+              />
+            {/if}
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <span class="text-lg font-medium text-foreground">
+              {copy.range.item("juz", juz.index)}
+            </span>
+            <span class="truncate text-sm text-muted-foreground">
               {boundLabel(juz.first)} – {boundLabel(juz.last)}
             </span>
-          </span>
-          {#if juz.sajdas.length > 0}
-            <span
-              class="flex flex-none items-center gap-1 rounded-pill px-2 py-1 text-[11px] font-medium"
-              style:background={HUE_SOFT[hue]}
-              style:color={HUE_LEGIBLE[hue]}
-              title={sajdaTitle(juz.sajdas)}
-            >
-              <Icon name="moon" size={11} />
-              {sajdaLabel(juz.sajdas.length)}
-            </span>
-          {/if}
+          </div>
         </a>
-        <div class="grid grid-cols-2 border-t border-border">
+
+        <div class="grid grid-cols-2 border-t border-foreground/10">
           {#each juz.hizbs as hizb, hi (hizb.index)}
             <a
               data-session-origin="index"
               href={publicHref(hizbHref(hizb.index))}
               data-sveltekit-preload-data="hover"
               class={[
-                "flex min-h-11 items-center justify-between gap-2 px-4 py-2 transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
-                hi > 0 && "border-s border-border",
+                "flex items-center justify-between gap-2 px-4 py-3 text-sm transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
+                hi > 0 && "border-s border-foreground/10",
               ]}
             >
-              <span class="text-[12.5px] font-medium text-foreground-secondary"
-                >{copy.range.item("hizb", hizb.index)}</span
-              >
-              <span class="text-[12px] text-muted-foreground">{hizb.first}</span>
+              <span class="font-medium text-foreground-secondary">
+                {copy.range.item("hizb", hizb.index)}
+              </span>
+              <span class="text-xs text-muted-foreground tabular-nums">{hizb.first}</span>
             </a>
           {/each}
         </div>
