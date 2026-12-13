@@ -56,6 +56,7 @@ test("dismissed thread moves to history, and Clear all comes back on Undo", asyn
   await app.waitFor("id:thread-menu-open-18-10", { timeout: 8000 });
   await app.press("id:thread-menu-open-18-10");
   await app.press("text:Remove from Continue");
+  await app.waitFor("text:Remove from Continue", { state: "gone", timeout: 3000 });
   await app.waitFor("id:thread-menu-past-18-10", { timeout: 8000 });
   app.onDialog((dialog) => dialog.buttons.find((label) => label === "Clear all") ?? null);
   await app.press("id:history-clear");

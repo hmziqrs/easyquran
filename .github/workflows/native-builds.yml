@@ -3,12 +3,6 @@ name: native-builds
 on:
   push:
     branches: [master]
-    paths:
-      - "native/**"
-      - "web/messages/**"
-      - "web/src/lib/assets/open-pages.svg"
-      - "web/src/lib/components/translation/region-*.ts"
-      - ".github/workflows/native-builds.yml"
   pull_request:
     paths:
       - "native/**"
@@ -53,30 +47,26 @@ jobs:
       - id: set
         env:
           EVENT: ${{ github.event_name }}
-          PR_MATRIX: '[{"os":"macos-latest","target":"macos","name":"macos-aarch64"},{"os":"ubuntu-latest","target":"linux","name":"linux-x86_64","flags":"--format appimage"},{"os":"windows-latest","target":"windows","name":"windows-x86_64"}]'
-          MASTER_MATRIX: '[{"os":"macos-latest","target":"macos","name":"macos-aarch64"},{"os":"macos-15-intel","target":"macos","name":"macos-x86_64"},{"os":"ubuntu-latest","target":"linux","name":"linux-x86_64","flags":"--format appimage"},{"os":"ubuntu-24.04-arm","target":"linux","name":"linux-aarch64","flags":"--format appimage"},{"os":"windows-latest","target":"windows","name":"windows-x86_64"},{"os":"windows-11-arm","target":"windows","name":"windows-aarch64"},{"os":"macos-latest","target":"ios-simulator","name":"ios-simulator"}]'
+          PR_MATRIX: '[{"os":"macos-latest","target":"macos","name":"macos-arm64"},{"os":"ubuntu-latest","target":"linux","name":"linux-x86_64","flags":"--format appimage"},{"os":"windows-latest","target":"windows","name":"windows-x86_64"}]'
+          MASTER_MATRIX: '[{"os":"macos-latest","target":"macos","name":"macos-arm64"},{"os":"macos-15-intel","target":"macos","name":"macos-x86_64"},{"os":"ubuntu-latest","target":"linux","name":"linux-x86_64","flags":"--format appimage"},{"os":"ubuntu-24.04-arm","target":"linux","name":"linux-arm64","flags":"--format appimage"},{"os":"windows-latest","target":"windows","name":"windows-x86_64"},{"os":"windows-11-arm","target":"windows","name":"windows-arm64"},{"os":"macos-latest","target":"ios-simulator","name":"ios-simulator"}]'
         run: |
           if [ "$EVENT" = "pull_request" ]; then
             echo "matrix=$PR_MATRIX" >> "$GITHUB_OUTPUT"
           else
             echo "matrix=$MASTER_MATRIX" >> "$GITHUB_OUTPUT"
           fi
-      # why: ensure the rolling `latest` release exists before parallel build jobs upload their assets as each finishes.
-      - name: Ensure latest release exists
+      # why: recreate the rolling `latest` release cleanly with no version in title or assets, so each job uploads immediately as it finishes.
+      - name: Reset latest release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          RUN: ${{ github.run_number }}
           SHA: ${{ github.sha }}
         run: |
-          version="$(jq -r .version nsh.json)"
-          notes="Latest builds from master at ${SHA:0:8} (v${version}, run ${RUN}). Each platform uploads as soon as it finishes. Android APK is signed with the release key (arm64-v8a); macOS and Windows are unsigned; iOS is simulator."
-          if gh release view latest --repo "$REPO" >/dev/null 2>&1; then
-            gh release edit latest --repo "$REPO" --target "$SHA" --latest --title "Latest build (v${version})" --notes "$notes"
-          else
-            gh release create latest --repo "$REPO" --target "$SHA" --latest --title "Latest build (v${version})" --notes "$notes"
-          fi
+          gh release delete latest --repo "$REPO" --cleanup-tag --yes || true
+          gh release create latest --repo "$REPO" --target "$SHA" --latest \
+            --title "Latest build" \
+            --notes "Builds from master at $SHA, replaced on every push to master. Android APK is signed with the release key; macOS and Windows will warn before opening them; iOS runs only in the simulator."
 
   package:
     name: build (${{ matrix.name }})
@@ -145,10 +135,28 @@ jobs:
             jq 'del(.updater)' nsh.json > nsh.json.tmp && mv nsh.json.tmp nsh.json
           fi
       - name: Package
-        env:
-          BUILD: ${{ github.run_number }}
-          FAST: ${{ github.event_name == 'pull_request' && '1' || '' }}
-        run: scripts/release-package.sh ${{ matrix.target }} dist -- ${{ matrix.flags || '' }}
+        run: |
+          nsh package --target ${{ matrix.target }} ${{ matrix.flags || '' }} --build ${{ github.run_number }} --out "$RUNNER_TEMP/out"
+      # why: latest builds carry no version number in filenames so releases/latest/download/<asset> URLs stay permanent.
+      - name: Name the build
+        run: |
+          mkdir -p dist
+          name="easyquran-${{ matrix.name }}"
+          shopt -s nullglob
+          case "${{ matrix.target }}" in
+            linux)
+              for f in "$RUNNER_TEMP/out"/*.tar.gz; do cp "$f" "dist/$name.tar.gz"; done
+              for f in "$RUNNER_TEMP/out"/*.AppImage; do cp "$f" "dist/$name.AppImage"; done
+              ;;
+            macos|ios-simulator)
+              apps=("$RUNNER_TEMP/out"/*.app)
+              ditto -c -k --keepParent "${apps[0]}" "dist/$name.zip"
+              ;;
+            windows)
+              (cd "$RUNNER_TEMP/out" && 7z a "$GITHUB_WORKSPACE/native/dist/$name.zip" ./* > /dev/null)
+              ;;
+          esac
+          ls -lh dist
       - name: Upload to latest release immediately
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
         env:
@@ -170,8 +178,6 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Summary
-        env:
-          REPO: ${{ github.repository }}
         run: |
           {
             echo "### ${{ matrix.name }}"
@@ -179,7 +185,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   android:
-    name: build (android-arm64)
+    name: build (android)
     needs: plan
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -247,16 +253,21 @@ jobs:
           if jq -e '.updater.publicKey // "" | startswith("REPLACE_WITH")' nsh.json >/dev/null; then
             jq 'del(.updater)' nsh.json > nsh.json.tmp && mv nsh.json.tmp nsh.json
           fi
-      # why: FAST=1 builds arm64-v8a only (cuts compile time in half on master; v* releases build dual ABI + AAB).
-      - name: Package Android APK (arm64-v8a)
+      # why: arm64-v8a only on master cuts compile time in half; v* releases build dual ABI + AAB.
+      - name: Package Android APK
         env:
-          BUILD: ${{ github.run_number }}
-          FAST: "1"
           NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           export JAVA_HOME="${JAVA_HOME_17_X64:-$JAVA_HOME}"
-          scripts/release-package.sh android dist -- --keystore "$ANDROID_KEYSTORE" --key-alias "$ANDROID_KEY_ALIAS"
+          nsh package --target android --abi arm64-v8a --build ${{ github.run_number }} \
+            --keystore "$ANDROID_KEYSTORE" --key-alias "$ANDROID_KEY_ALIAS" \
+            --out "$RUNNER_TEMP/out"
           rm -f "$RUNNER_TEMP/release.jks"
+      - name: Name the build
+        run: |
+          mkdir -p dist
+          cp "$RUNNER_TEMP/out"/*.apk dist/easyquran-android.apk
+          ls -lh dist
       - name: Upload Android APK to latest release immediately
         if: github.ref == 'refs/heads/master'
         env:
@@ -273,6 +284,6 @@ jobs:
       - name: Summary
         run: |
           {
-            echo "### android-arm64"
+            echo "### android"
             (cd dist && ls -lh)
           } >> "$GITHUB_STEP_SUMMARY"
