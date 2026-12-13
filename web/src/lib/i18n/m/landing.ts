@@ -2,11 +2,19 @@
 //
 // Marketing home page, including its SEO metadata.
 //
-// 17 messages. Import this barrel, never
+// 25 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
 
 export { landing_bismillah } from "#lib/paraglide/messages/landing_bismillah.js";
 export { landing_bismillah_meaning } from "#lib/paraglide/messages/landing_bismillah_meaning.js";
+export { landing_card_azkar_desc } from "#lib/paraglide/messages/landing_card_azkar_desc.js";
+export { landing_card_azkar_title } from "#lib/paraglide/messages/landing_card_azkar_title.js";
+export { landing_card_bookmarks_desc } from "#lib/paraglide/messages/landing_card_bookmarks_desc.js";
+export { landing_card_bookmarks_title } from "#lib/paraglide/messages/landing_card_bookmarks_title.js";
+export { landing_card_juz_desc } from "#lib/paraglide/messages/landing_card_juz_desc.js";
+export { landing_card_pages_desc } from "#lib/paraglide/messages/landing_card_pages_desc.js";
+export { landing_card_surahs_desc } from "#lib/paraglide/messages/landing_card_surahs_desc.js";
+export { landing_card_yours_desc } from "#lib/paraglide/messages/landing_card_yours_desc.js";
 export { landing_hero_title_full } from "#lib/paraglide/messages/landing_hero_title_full.js";
 export { landing_index_juz } from "#lib/paraglide/messages/landing_index_juz.js";
 export { landing_index_label } from "#lib/paraglide/messages/landing_index_label.js";

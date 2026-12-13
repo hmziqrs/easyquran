@@ -116,6 +116,14 @@ export interface LandingResolvedCopy {
   indexJuz: string;
   indexPages: string;
   indexYours: string;
+  cardSurahsDesc: string;
+  cardJuzDesc: string;
+  cardPagesDesc: string;
+  cardAzkarTitle: string;
+  cardAzkarDesc: string;
+  cardBookmarksTitle: string;
+  cardBookmarksDesc: string;
+  cardYoursDesc: string;
   ayahCount: (count: number) => string;
 }
 

@@ -1,4 +1,12 @@
-export type { SurahCard } from "../../(marketing)/+page.server";
+export interface SurahCard {
+  num: number;
+  slug: string;
+  name: string;
+  meaning: string;
+  arabic: string;
+  ayahCount: number;
+  place: string;
+}
 
 export type HomeVariant = "cobalt" | "mono" | "slate" | "berry";
 export type HomeFont = "onest" | "nunito" | "jetbrains";

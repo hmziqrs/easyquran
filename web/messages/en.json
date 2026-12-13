@@ -108,6 +108,14 @@
   "landing_index_juz": "Juz",
   "landing_index_pages": "Pages",
   "landing_index_yours": "Yours",
+  "landing_card_surahs_desc": "Browse all 114 surahs",
+  "landing_card_juz_desc": "Read across 30 juz",
+  "landing_card_pages_desc": "Flip through 604 mushaf pages",
+  "landing_card_azkar_title": "Azkar",
+  "landing_card_azkar_desc": "Morning, evening, and daily remembrances",
+  "landing_card_bookmarks_title": "Bookmarks",
+  "landing_card_bookmarks_desc": "Saved ayahs, folders, and notes",
+  "landing_card_yours_desc": "Reading history, goals, and pinned cards",
   "landing_surah_ayahs": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

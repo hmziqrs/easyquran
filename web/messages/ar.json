@@ -108,6 +108,14 @@
   "landing_index_juz": "الأجزاء",
   "landing_index_pages": "الصفحات",
   "landing_index_yours": "لك",
+  "landing_card_surahs_desc": "تصفّح جميع السور الـ 114",
+  "landing_card_juz_desc": "اقرأ عبر الأجزاء الثلاثين",
+  "landing_card_pages_desc": "تصفّح صفحات المصحف الـ 604",
+  "landing_card_azkar_title": "الأذكار",
+  "landing_card_azkar_desc": "أذكار الصباح والمساء والأذكار اليومية",
+  "landing_card_bookmarks_title": "الإشارات المرجعية",
+  "landing_card_bookmarks_desc": "الآيات المحفوظة والمجلدات والملاحظات",
+  "landing_card_yours_desc": "سجلّ القراءة والأهداف والبطاقات المثبّتة",
   "landing_surah_ayahs": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

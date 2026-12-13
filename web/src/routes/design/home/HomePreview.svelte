@@ -5,8 +5,7 @@
   import { routeContextFromParams, surahPathFor } from "#lib/data/quran.js";
   import { resolveLandingCopy } from "#lib/i18n/landing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
-  import type { SurahCard } from "../../(marketing)/+page.server";
-  import type { HomeAccent, HomeFont, HomeSurface, HomeVariant } from "./variants";
+  import type { HomeAccent, HomeFont, HomeSurface, HomeVariant, SurahCard } from "./variants";
 
   let {
     surahs,
