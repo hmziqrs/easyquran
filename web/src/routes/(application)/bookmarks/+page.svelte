@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Container } from "#lib/components/index.js";
   import { onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { toast } from "svelte-sonner";
@@ -239,9 +240,9 @@
     </ul>
   {/snippet}
 
-  <div class="mx-auto max-w-[1180px] px-6 pt-5 pb-10 sm:px-7 sm:pt-6 sm:pb-12">
+  <Container class="py-8 md:py-12">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-[28px] font-medium leading-tight tracking-[-0.02em] text-foreground">
+      <h1 class="text-section text-foreground">
         {copy.title}
       </h1>
       {#if authUnknown}
@@ -414,5 +415,5 @@
         </div>
       {/if}
     {/if}
-  </div>
+  </Container>
 </div>

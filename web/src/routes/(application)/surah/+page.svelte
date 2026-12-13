@@ -50,8 +50,7 @@
 <ReaderShell textTools={false}>
   {#snippet header()}
     <h1 class="sr-only">{copy.index.surahsTitle}</h1>
-    <IndexTabs active="surah" />
-    <span class="ms-auto text-[12.5px] text-muted-foreground">{data.surahs.length}</span>
+    <IndexTabs active="surah" count={String(data.surahs.length)} />
   {/snippet}
 
   <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2">

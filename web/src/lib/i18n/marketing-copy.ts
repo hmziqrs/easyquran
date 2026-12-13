@@ -52,7 +52,6 @@ export interface FooterResolvedCopy {
   legalLabel: string;
   builtBy: string;
   projectBy: string;
-  family: string;
 }
 
 export interface FooterLink {

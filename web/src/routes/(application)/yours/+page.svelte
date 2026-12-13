@@ -22,6 +22,8 @@
   import { openVerseAt } from "#lib/reader/resume.js";
   import { homeLayout, type HomeWidgetId } from "#lib/home/layout.svelte.js";
   import { entryAttrs } from "#lib/sessions/entry.js";
+  import ReaderShell from "../_reader/ReaderShell.svelte";
+  import IndexTabs from "../_reader/IndexTabs.svelte";
   import ContinueThreads from "./_components/ContinueThreads.svelte";
   import ReadingBookmarkCard from "./_components/ReadingBookmarkCard.svelte";
   import ThreadHistory from "./_components/ThreadHistory.svelte";
@@ -230,16 +232,6 @@
 
   const recentsLimit = $derived(homeLayout.entries[widgetIndex("recents")]?.settings.count ?? 5);
 
-  const indexLinks = $derived([
-    { label: copy.index.surahsTitle, href: publicHref(readerHrefFor(copy.locale, "/surah")) },
-    { label: copy.index.juzTitle, href: publicHref(readerHrefFor(copy.locale, "/juz")) },
-    {
-      label: copy.index.pagesTitle,
-      href: publicHref(readerHrefFor(copy.locale, "/pages")),
-    },
-    { label: copy.nav.bookmarks, href: publicHref(bookmarksPageHref()) },
-  ]);
-
   let quranData = $state<QuranData | undefined>(peekQuranData());
 
   interface BookmarkPreviewRow {
@@ -334,33 +326,20 @@
   {/if}
 {/snippet}
 
-<div class="mx-auto max-w-[860px] px-5 pt-8 sm:px-7">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="text-[28px] font-medium leading-tight tracking-[-0.02em] text-foreground">
-      {copy.index.yoursTitle}
-    </h1>
-    <div class="flex flex-wrap items-center gap-1.5">
-      <nav aria-label={copy.index.yoursTitle} class="flex flex-wrap items-center gap-1.5">
-        {#each indexLinks as link (link.href)}
-          <a
-            href={link.href}
-            data-sveltekit-preload-data="hover"
-            class="flex h-8 items-center rounded-pill border border-border px-3 text-[12.5px] font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          >
-            {link.label}
-          </a>
-        {/each}
-      </nav>
-      <button
-        type="button"
-        class="flex h-8 items-center rounded-pill border border-border px-3 text-[12.5px] font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-        aria-pressed={editing}
-        onclick={() => (editing = !editing)}>{editing ? h.done : h.edit}</button
-      >
-    </div>
-  </div>
+<ReaderShell textTools={false}>
+  {#snippet header()}
+    <h1 class="sr-only">{copy.index.yoursTitle}</h1>
+    <IndexTabs active="yours" />
+    <button
+      type="button"
+      class="flex h-8 flex-none items-center rounded-button border border-border px-3 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      aria-pressed={editing}
+      onclick={() => (editing = !editing)}>{editing ? h.done : h.edit}</button
+    >
+  {/snippet}
 
-  <div class="mt-4">
+<div class="max-w-[860px]">
+  <div>
     <Tabs
       value={view}
       onValueChange={(value) => {
@@ -664,3 +643,4 @@
     </a>
   </p>
 </div>
+</ReaderShell>

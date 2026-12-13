@@ -70,10 +70,7 @@
 <ReaderShell textTools={false}>
   {#snippet header()}
     <h1 class="sr-only">{copy.index.pagesTitle}</h1>
-    <IndexTabs active="pages" />
-    <span class="ms-auto text-[12.5px] text-muted-foreground"
-      >{copy.index.pageCount(data.rows.length)}</span
-    >
+    <IndexTabs active="pages" count={copy.index.pageCount(data.rows.length)} />
   {/snippet}
 
   <!-- Page cards grouped under their juz: page tile, the surah(s) the page draws from, its

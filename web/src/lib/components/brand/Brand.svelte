@@ -21,20 +21,20 @@
 </script>
 
 <a
-  class={cn("group inline-flex items-center gap-2.5", className)}
+  class={cn("group inline-flex items-center gap-3", className)}
   href={publicHref(homeHref)}
   aria-label={homeLabel}
 >
   <span
     class={cn(
-      "flex size-8 items-center justify-center rounded-sm",
+      "flex size-8 items-center justify-center rounded-control",
       onAccent ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground",
     )}
     aria-hidden="true"><BrandMark class="size-7" /></span
   >
   <span
     class={cn(
-      "text-[20px] font-semibold tracking-[-0.025em]",
+      "text-lg font-semibold",
       onAccent ? "text-primary-foreground" : "text-foreground",
     )}
     >{#if onAccent}{brand}{:else}{brand.slice(0, 4)}<span class="text-primary">{brand.slice(4)}</span

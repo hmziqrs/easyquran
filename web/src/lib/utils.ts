@@ -1,17 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-/**
- * Type-ramp roles (plan 02: `--text-*` @theme keys in layout.css) are genuine font-size
- * utilities, but tailwind-merge's default classifier files any unknown `text-<word>`
- * under the text-COLOUR group — so a size role merged after a variant colour DELETED
- * `text-primary-foreground`/`text-primary` (vision r1 C3/C6 FAIL: invisible ink CTA,
- * low-contrast primary CTAs). Registering the roles in the font-size group makes them
- * conflict with other font-size utilities only, never with colour classes.
- *
- * tailwind-variants merges variant+size with its OWN default twMerge, so button-variants
- * passes this same config object to tv({ twMergeConfig }) — single source, defined here.
- */
+// why: tailwind-merge files unknown `text-<word>` classes as colours, so a size merged after `text-primary` deletes it.
 export const RAMP_TEXT_ROLES = [
   "display-xl",
   "display-l",
@@ -24,6 +14,13 @@ export const RAMP_TEXT_ROLES = [
   "body-s",
   "caption",
   "micro",
+  "title",
+  "section",
+  "lede",
+  "code",
+  "headline",
+  "figure",
+  "display",
 ] as const;
 
 export const rampTwMergeConfig = {

@@ -247,7 +247,12 @@
     aria-hidden={menuOpen || undefined}
     class="flex-1 pb-28"
   >{@render children()}</main>
-  <Footer year={data.year} copy={copy.footer} links={footerLinks} />
+  <Footer
+    year={data.year}
+    copy={copy.footer}
+    links={footerLinks}
+    homeHref={marketingHomeHref(copy.locale)}
+  />
 </div>
 <SaveToSheet />
 {#if AUDIO_ENABLED && browser}

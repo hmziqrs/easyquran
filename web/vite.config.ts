@@ -92,7 +92,7 @@ export default defineConfig({
   plugins: lazyPlugins(() => [
     previewSecurityHeaders(),
     quranArtifacts(),
-    brandTextures({ emit: ["copper-sweep", "carbon-twill"] }),
+    brandTextures({ emit: false }),
     tailwindcss(),
     paraglideVitePlugin(paraglideOptions),
     sveltekit({

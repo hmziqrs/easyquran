@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Container } from "#lib/components/index.js";
   import type { Snippet } from "svelte";
   import { cn } from "#lib/utils.js";
   import { Icon, type IconName } from "#lib/components/icon/index.js";
@@ -33,8 +34,8 @@
   }
 </script>
 
-<div class="mx-auto max-w-[1180px] px-6 pt-5 pb-10 sm:px-7 sm:pt-6 sm:pb-12">
-  <h1 class="text-[28px] font-medium leading-tight tracking-[-0.02em] text-foreground">{copy.title}</h1>
+<Container class="py-8 md:py-12">
+  <h1 class="text-section text-foreground">{copy.title}</h1>
 
   <nav aria-label={copy.sectionsLabel} class="mt-5 sm:mt-6">
     <ul class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
@@ -74,4 +75,4 @@
       </div>
     {/key}
   </div>
-</div>
+</Container>

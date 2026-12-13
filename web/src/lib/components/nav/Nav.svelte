@@ -60,12 +60,12 @@
     copy?: NavResolvedCopy;
     brandCopy?: BrandResolvedCopy;
     brandHomeHref?: `/${string}`;
-    /** Inline desktop links (reader indexes) — identical on marketing and reader pages. */
     indexLinks?: readonly NavIndexLink[];
     direction?: MarketingDirection;
   } = $props();
 
   let open = $state(false);
+  let atTop = $state(true);
   let toggleBtn: HTMLButtonElement | undefined = $state();
   let panelEl: HTMLDivElement | undefined = $state();
 
@@ -74,26 +74,22 @@
 
   onMount(() => {
     authState.hydrate();
+    atTop = window.scrollY <= 8;
   });
 
+  function trackDirection(y: number): void {
+    if (!collapsible || stickyNav.scrollSuppressed || open) return;
+    if (y <= 8 || y < lastY - 5) stickyNav.expand();
+    else if (y > lastY + 5) stickyNav.collapse();
+  }
+
   function onScroll() {
-    if (!collapsible || ticking) return;
+    if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
       const y = window.scrollY;
-      if (stickyNav.scrollSuppressed) {
-        // Programmatic scroll (reader anchor restore): resync the baseline so
-        // the next real scroll computes a clean direction, but never toggle —
-        // toggling on restore-induced jumps is the header flash on fast scroll.
-      } else if (y <= 8) {
-        stickyNav.expand();
-      } else if (open) {
-        // keep visible while the side panel is open
-      } else if (y > lastY + 5) {
-        stickyNav.collapse();
-      } else if (y < lastY - 5) {
-        stickyNav.expand();
-      }
+      atTop = y <= 8;
+      trackDirection(y);
       lastY = y;
       ticking = false;
     });
@@ -121,18 +117,23 @@
     wasOpen = isOpen;
   });
 
+  function isCurrent(href: string): boolean {
+    const path = page.url.pathname.replace(/\/+$/, "");
+    return path === href || path.startsWith(`${href}/`);
+  }
+
   let accountHref: "/account" | "/login" = $derived(
     authState.authenticated ? "/account" : "/login",
   );
   let accountLabel = $derived(authState.authenticated ? copy.account : copy.signIn);
-  let panelOffset = $derived(direction === "rtl" ? -360 : 360);
+  let panelOffset = $derived(direction === "rtl" ? -320 : 320);
+  let offline = $derived(online.hydrated && !online.online);
 
-  const SETTINGS_PATH = "/settings";
-  const SEARCH_PATH = "/search";
-  const BOOKMARKS_PATH = "/bookmarks";
-  let settingsRowHref = $derived(publicHref(SETTINGS_PATH));
-  let searchRowHref = $derived(publicHref(SEARCH_PATH));
-  let bookmarksRowHref = $derived(publicHref(BOOKMARKS_PATH));
+  const panelLinks = $derived([
+    { href: publicHref("/search"), icon: "search", label: copy.searchPage },
+    { href: publicHref("/bookmarks"), icon: "bookmark", label: copy.bookmarks },
+    { href: publicHref("/settings"), icon: "rows", label: copy.settings },
+  ] as const);
 
   function toggle() {
     open = !open;
@@ -153,10 +154,9 @@
   function onPanelKeydown(e: KeyboardEvent) {
     if (e.key !== "Tab" || !panelEl) return;
     const focusables = Array.from(panelEl.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (focusables.length === 0) return;
-    // `focusables.length === 0` already returned above, so both ends exist.
-    const first = focusables[0]!;
-    const last = focusables[focusables.length - 1]!;
+    const first = focusables.at(0);
+    const last = focusables.at(-1);
+    if (!first || !last) return;
     if (e.shiftKey && document.activeElement === first) {
       e.preventDefault();
       last.focus();
@@ -165,6 +165,11 @@
       first.focus();
     }
   }
+
+  const iconButton =
+    "inline-flex size-10 items-center justify-center rounded-button text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  const panelRow =
+    "flex w-full items-center gap-3 rounded-control px-3 py-3 text-body text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
 <svelte:window onkeydown={onKeydown} onscroll={onScroll} />
@@ -173,69 +178,43 @@
   aria-label={copy.primaryLabel}
   style:top={navTop}
   class={cn(
-    "sticky z-50 border-b border-border bg-background",
-    collapsible && "transition-[top] duration-200 ease-out",
+    "sticky z-50 transition-[top,background-color] duration-200 ease-out",
+    atTop && !open ? "bg-transparent" : "bg-background",
   )}
 >
-  <!-- Same frame as the reader's sticky bar and page column (Container default: 1200px, 24px
-       gutter), so the logo, the bar's first control and the reader card share one left edge. -->
-  <div class="mx-auto flex h-14 w-full max-w-[1200px] items-center gap-4 px-6">
+  <div class="mx-auto flex h-14 w-full max-w-[1200px] items-center gap-8 px-6">
     <span class="flex-none" inert={open || undefined} aria-hidden={open || undefined}>
       <Brand homeHref={brandHomeHref} homeLabel={brandCopy.homeLabel} />
     </span>
 
     {#if indexLinks.length > 0}
-      <nav class="hidden items-center gap-6 text-[15px] font-medium lg:flex" aria-label={copy.primaryLabel}>
+      <ul class="hidden items-center gap-6 lg:flex" inert={open || undefined}>
         {#each indexLinks as link (link.href)}
-          <a
-            href={link.href}
-            data-sveltekit-preload-data="hover"
-            inert={open || undefined}
-            aria-hidden={open || undefined}
-            class="text-muted-foreground transition-colors hover:text-primary"
-          >{link.label}</a>
+          <li>
+            <a
+              href={link.href}
+              data-sveltekit-preload-data="hover"
+              aria-current={isCurrent(link.href) ? "page" : undefined}
+              class="text-body text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground"
+            >{link.label}</a>
+          </li>
         {/each}
-      </nav>
+      </ul>
     {/if}
 
-    <!-- Desktop search pill — the marketing header's affordance; collapses to
-         the icon trigger on small screens. -->
-    <SearchTrigger
-      variant="pill"
-      label={copy.searchQuran}
-      inert={open}
-      class="hidden ms-auto lg:flex"
-    />
-
-    <div class="ms-auto flex items-center gap-2">
-      {#if online.hydrated && !online.online}
+    <div class="ms-auto flex items-center gap-1">
+      {#if offline}
         <span
-          class="inline-flex items-center gap-1.5 rounded-pill border border-border-strong bg-background-subtle px-2.5 py-1 text-caption text-foreground-secondary"
+          class="me-2 inline-flex items-center gap-2 text-sm text-muted-foreground"
           role="status"
-          aria-label={copy.offlineLabel}
           title={copy.offlineTitle}
         >
-          <span class="sr-only">{copy.offlineLabel}</span>
-          <span class="inline-block size-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+          <span class="inline-block size-2 rounded-pill bg-warning" aria-hidden="true"></span>
           <span class="hidden sm:inline">{copy.offlineLabel}</span>
+          <span class="sr-only sm:hidden">{copy.offlineLabel}</span>
         </span>
       {/if}
-      <!-- Icon search collapses out under 360px: the tightest phones (320/375 SE
-           class) cannot fit brand + four controls, and the site panel's Search
-           row carries the same destination — without this the header overflows
-           and the page scrolls sideways. -->
-      <SearchTrigger label={copy.searchQuran} inert={open} class="hidden min-[360px]:inline-flex lg:hidden" />
-      <button
-        type="button"
-        onclick={() => prefs.toggleTheme()}
-        aria-label={copy.toggleTheme}
-        title={copy.toggleTheme}
-        inert={open || undefined}
-        aria-hidden={open || undefined}
-        class="inline-flex size-10 items-center justify-center rounded-pill border border-border text-foreground-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      >
-        <Icon name={prefs.theme === "dark" ? "moon" : "sun"} size={18} />
-      </button>
+      <SearchTrigger label={copy.searchQuran} inert={open} />
       <a
         href={publicHref(accountHref)}
         aria-label={accountLabel}
@@ -243,7 +222,7 @@
         inert={open || undefined}
         aria-hidden={open || undefined}
         onclick={onAccountClick}
-        class="inline-flex size-10 items-center justify-center rounded-pill border border-border text-foreground-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class={iconButton}
       >
         <Icon name="user" size={18} title={accountLabel} />
       </a>
@@ -255,7 +234,7 @@
         aria-label={open ? copy.closePanel : copy.openPanel}
         title={open ? copy.closePanel : copy.openPanel}
         bind:this={toggleBtn}
-        class="inline-flex size-10 items-center justify-center rounded-pill border border-border text-foreground-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class={iconButton}
       >
         <Icon name={open ? "x" : "menu"} size={20} />
       </button>
@@ -268,7 +247,7 @@
     type="button"
     aria-label={copy.closePanel}
     tabindex="-1"
-    class="fixed inset-0 top-14 z-40 cursor-default bg-background/40 backdrop-blur-sm"
+    class="fixed inset-0 top-14 z-40 cursor-default bg-foreground/10"
     transition:fade={{ duration: 150 }}
     onclick={close}
   ></button>
@@ -281,69 +260,51 @@
     tabindex="-1"
     bind:this={panelEl}
     onkeydown={onPanelKeydown}
-    transition:fly={{ x: panelOffset, duration: 220, easing: cubicOut }}
-    class="fixed end-0 top-14 bottom-0 z-50 flex w-[340px] max-w-[88vw] flex-col border-s border-border bg-background/95 backdrop-blur-xl"
+    transition:fly={{ x: panelOffset, duration: 200, easing: cubicOut }}
+    class="fixed end-0 top-14 bottom-0 z-50 flex w-[320px] max-w-[88vw] flex-col gap-6 overflow-y-auto border-s border-border bg-background p-4"
   >
-    <div class="flex flex-col gap-6 p-5 sm:p-6">
-      <section class="flex flex-col gap-3">
-        <h2 class="eyebrow mb-0">{copy.appearance}</h2>
+    {#if indexLinks.length > 0}
+      <ul class="flex flex-col lg:hidden">
+        {#each indexLinks as link (link.href)}
+          <li>
+            <a
+              href={link.href}
+              aria-current={isCurrent(link.href) ? "page" : undefined}
+              class={cn(panelRow, "aria-[current=page]:text-foreground")}
+            >{link.label}</a>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    <ul class="flex flex-col">
+      {#each panelLinks as link (link.href)}
+        <li>
+          <a href={link.href} class={panelRow}>
+            <Icon name={link.icon} size={16} />
+            {link.label}
+          </a>
+        </li>
+      {/each}
+      <li>
         <button
           type="button"
           onclick={() => prefs.toggleTheme()}
           aria-label={copy.toggleTheme}
-          class="flex w-full items-center justify-between rounded-pill border border-border-strong bg-surface px-3.5 py-3 text-body text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground"
+          class={panelRow}
         >
-          <span class="inline-flex items-center gap-2.5">
-            <Icon name={prefs.theme === "dark" ? "moon" : "sun"} size={16} />
-            {copy.appearance}
-          </span>
-          <span class="text-caption text-muted-foreground">{copy.themeNames[prefs.theme]}</span>
+          <Icon name={prefs.theme === "dark" ? "moon" : "sun"} size={16} />
+          {copy.appearance}
+          <span class="ms-auto text-sm text-muted-foreground">{copy.themeNames[prefs.theme]}</span>
         </button>
-      </section>
+      </li>
+    </ul>
 
-      <section class="flex flex-col gap-3">
-        <h2 class="eyebrow mb-0">{copy.searchPage}</h2>
-        <a
-          href={searchRowHref}
-          class="flex w-full items-center gap-2.5 rounded-pill border border-border bg-surface px-3.5 py-3 text-body text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-        >
-          <Icon name="search" size={16} />
-          {copy.searchPage}
-        </a>
-      </section>
-
-      <section class="flex flex-col gap-3">
-        <h2 class="eyebrow mb-0">{copy.bookmarks}</h2>
-        <a
-          href={bookmarksRowHref}
-          class="flex w-full items-center gap-2.5 rounded-pill border border-border bg-surface px-3.5 py-3 text-body text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-        >
-          <Icon name="bookmark" size={16} />
-          {copy.bookmarks}
-        </a>
-      </section>
-
-      <section class="flex flex-col gap-3">
-        <h2 class="eyebrow mb-0">{copy.settings}</h2>
-        <a
-          href={settingsRowHref}
-          class="flex w-full items-center gap-2.5 rounded-pill border border-border bg-surface px-3.5 py-3 text-body text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-        >
-          <Icon name="rows" size={16} />
-          {copy.settings}
-        </a>
-      </section>
-
-
-      {#if online.hydrated && !online.online}
-        <p
-          class="flex items-center gap-2 rounded-pill border border-border bg-surface px-3.5 py-3 text-caption text-muted-foreground"
-          role="status"
-        >
-          <span class="inline-block size-1.5 rounded-full bg-warning" aria-hidden="true"></span>
-          {copy.offlineDetail}
-        </p>
-      {/if}
-    </div>
+    {#if offline}
+      <p class="flex items-center gap-2 px-3 text-sm text-muted-foreground" role="status">
+        <span class="inline-block size-2 rounded-pill bg-warning" aria-hidden="true"></span>
+        {copy.offlineDetail}
+      </p>
+    {/if}
   </div>
 {/if}

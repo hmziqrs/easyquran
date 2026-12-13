@@ -36,7 +36,7 @@
     reader_cards_target_done,
     reader_cards_translation_arabic,
   } from "#lib/i18n/m/reader.js";
-  import { Icon, Seo } from "#lib/components/index.js";
+  import { Container, Icon, Seo } from "#lib/components/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { homeCards, type HomeCard } from "#lib/home/cards.svelte.js";
@@ -243,7 +243,8 @@
   noindex
 />
 
-<div class="mx-auto max-w-[860px] px-5 pt-8 sm:px-7">
+<Container class="py-8 md:py-12">
+  <div class="max-w-[880px]">
   {#if !mounted}
     <!-- Pre-hydrate the store list is empty by design: skeletons, never a
          not-found flash. -->
@@ -524,4 +525,5 @@
       {translationLabel} · {formatStamp(card.createdAt)}
     </p>
   {/if}
-</div>
+  </div>
+</Container>

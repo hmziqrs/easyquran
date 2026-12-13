@@ -266,7 +266,7 @@
       </Container>
     {/if}
   </main>
-  <Footer {year} copy={chrome.footer} links={footerLinks} />
+  <Footer {year} copy={chrome.footer} links={footerLinks} homeHref={marketingHomeHref(locale)} />
 </div>
 
 <style>

@@ -31,7 +31,7 @@ const guarded = [
 
 describe("plan 04 logical properties guard", () => {
   it("found the guarded trees (sanity — not vacuous)", () => {
-    expect(guarded.filter((f) => f.startsWith("src/lib/components/layout")).length).toBe(3);
+    expect(guarded.filter((f) => f.startsWith("src/lib/components/layout")).length).toBe(5);
     expect(guarded.filter((f) => f.startsWith("src/routes/(marketing)")).length).toBeGreaterThan(5);
     expect(
       guarded.filter((f) => f.startsWith("src/routes/(application)/_reader")).length,

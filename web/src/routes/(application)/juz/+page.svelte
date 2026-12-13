@@ -52,10 +52,7 @@
 <ReaderShell textTools={false}>
   {#snippet header()}
     <h1 class="sr-only">{copy.index.juzTitle}</h1>
-    <IndexTabs active="juz" />
-    <span class="ms-auto text-[12.5px] text-muted-foreground"
-      >{copy.range.juzCount(data.ajzur.length)}</span
-    >
+    <IndexTabs active="juz" count={copy.range.juzCount(data.ajzur.length)} />
   {/snippet}
 
   <!-- One card per juz: the juz itself (number, where it starts and ends, sajdas), then its

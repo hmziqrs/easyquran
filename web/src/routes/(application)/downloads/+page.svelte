@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Container } from "#lib/components/index.js";
   import { QURAN } from "#lib/config/site.js";
   import { isArabicSourceId, QuranSourceId } from "#lib/data/quran-types.js";
   import { OfflinePack } from "#lib/components/status/index.js";
@@ -219,9 +220,10 @@
   </div>
 {/snippet}
 
-<div lang={copy.locale} dir={copy.direction} class="mx-auto max-w-[860px] px-6 pt-5 pb-10 sm:px-7 sm:pt-6 sm:pb-12">
+<Container lang={copy.locale} dir={copy.direction} class="py-8 md:py-12">
+  <div class="max-w-[880px]">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="text-[28px] font-medium leading-tight tracking-[-0.02em] text-foreground">{copy.title}</h1>
+    <h1 class="text-section text-foreground">{copy.title}</h1>
     <span
       class="inline-flex items-center gap-2 rounded-pill border border-border-strong bg-surface px-3 py-1 text-caption text-foreground-secondary"
       role="status"
@@ -349,4 +351,5 @@
       </div>
     </div>
   </section>
-</div>
+  </div>
+</Container>

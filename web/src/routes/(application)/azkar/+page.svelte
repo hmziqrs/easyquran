@@ -43,7 +43,7 @@
     <h1 class="sr-only">{title}</h1>
   {/snippet}
 
-  <div class="mx-auto flex max-w-3xl flex-col gap-8 py-8">
+  <div class="flex max-w-[680px] flex-col gap-8 py-6">
     <header class="flex flex-col gap-2">
       <h2 class="text-xl font-semibold text-foreground">{title}</h2>
       <p class="text-[14px] leading-relaxed text-foreground-secondary">{description}</p>

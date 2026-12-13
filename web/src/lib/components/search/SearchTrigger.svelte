@@ -4,11 +4,6 @@
   import { Icon } from "#lib/components/icon/index.js";
   import { cn } from "#lib/utils.js";
 
-  /**
-   * `pill` renders the marketing header's wide search affordance (label + ⌘K).
-   * `text` overrides the pill's visible line while `label` stays the accessible
-   * name — the landing hero shows example queries but announces "Search the Qur'an".
-   */
   let {
     class: className,
     label = "Search",
@@ -61,7 +56,7 @@
     inert={isInert || undefined}
     aria-hidden={isInert || undefined}
     class={cn(
-      "inline-flex h-[38px] w-[38px] items-center justify-center rounded-pill border border-border-strong text-foreground-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+      "inline-flex size-10 items-center justify-center rounded-button text-muted-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
       className,
     )}
   >

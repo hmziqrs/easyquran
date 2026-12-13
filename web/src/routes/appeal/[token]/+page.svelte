@@ -2,6 +2,7 @@
   import { page } from "$app/state";
   import { APPEAL_PATH, APPEAL_TOKEN_PATTERN } from "#lib/appeal/route.js";
   import { authClient } from "#lib/auth/auth-client.js";
+  import { Page, PageHeader } from "#lib/components/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
@@ -17,7 +18,7 @@
     appeal_submit,
   } from "#lib/i18n/m/appeal.js";
 
-  // Mirrors the API cap (appeal_v1 MAX_STATEMENT_CHARS), counted in code points.
+  // why: the backend appeal_v1 endpoint rejects statements over 2,000 Unicode code points.
   const MAX_STATEMENT_CHARS = 2_000;
 
   type Phase = "idle" | "sending" | "received" | "error";
@@ -40,7 +41,6 @@
     statementInvalid = false;
     phase = "sending";
     try {
-      // The token travels in the JSON body, never in a URL.
       const res = await authClient.unsafeRequest<{ received: boolean }>(
         `${APPEAL_PATH}/v1/submit`,
         { method: "POST", body: { token, statement: text } },
@@ -67,36 +67,38 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-10">
-  <h1 class="text-2xl font-semibold text-foreground">{appeal_page_title()}</h1>
+<main id="main" tabindex="-1">
+  <Page>
+    <PageHeader title={appeal_page_title()} />
 
-  {#if !tokenLooksValid}
-    <p role="alert" class="text-sm text-danger">{appeal_invalid_link()}</p>
-  {:else if phase === "received"}
-    <p role="status" class="text-sm text-foreground">{appeal_received()}</p>
-  {:else}
-    <form class="flex flex-col gap-3" onsubmit={send}>
-      <Label for="appeal-statement">{appeal_statement_label()}</Label>
-      <Textarea
-        id="appeal-statement"
-        name="appeal-statement"
-        rows={8}
-        aria-describedby="appeal-statement-help"
-        aria-invalid={statementInvalid ? "true" : undefined}
-        bind:value={statement}
-      />
-      <p id="appeal-statement-help" class="text-xs text-muted-foreground">
-        {appeal_statement_help()}
-      </p>
-      {#if statementInvalid}
-        <p role="alert" class="text-sm text-danger">{appeal_statement_invalid()}</p>
-      {/if}
-      {#if phase === "error"}
-        <p role="alert" class="text-sm text-danger">{appeal_error()}</p>
-      {/if}
-      <Button type="submit" class="self-start" disabled={phase === "sending"}>
-        {phase === "sending" ? appeal_sending() : appeal_submit()}
-      </Button>
-    </form>
-  {/if}
+    {#if !tokenLooksValid}
+      <p role="alert" class="text-sm text-danger">{appeal_invalid_link()}</p>
+    {:else if phase === "received"}
+      <p role="status" class="text-sm text-foreground">{appeal_received()}</p>
+    {:else}
+      <form class="flex flex-col gap-3" onsubmit={send}>
+        <Label for="appeal-statement">{appeal_statement_label()}</Label>
+        <Textarea
+          id="appeal-statement"
+          name="appeal-statement"
+          rows={8}
+          aria-describedby="appeal-statement-help"
+          aria-invalid={statementInvalid ? "true" : undefined}
+          bind:value={statement}
+        />
+        <p id="appeal-statement-help" class="text-xs text-muted-foreground">
+          {appeal_statement_help()}
+        </p>
+        {#if statementInvalid}
+          <p role="alert" class="text-sm text-danger">{appeal_statement_invalid()}</p>
+        {/if}
+        {#if phase === "error"}
+          <p role="alert" class="text-sm text-danger">{appeal_error()}</p>
+        {/if}
+        <Button type="submit" class="self-start" disabled={phase === "sending"}>
+          {phase === "sending" ? appeal_sending() : appeal_submit()}
+        </Button>
+      </form>
+    {/if}
+  </Page>
 </main>

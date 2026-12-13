@@ -8,7 +8,6 @@ import {
   footer_company_heading,
   footer_company_label,
   footer_contact,
-  footer_family,
   footer_faq,
   footer_legal_heading,
   footer_legal_label,
@@ -612,7 +611,6 @@ function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
       legalLabel: noArgs(footer_legal_label),
       builtBy: noArgs(footer_built_by),
       projectBy: noArgs(footer_project_by),
-      family: noArgs(footer_family),
     },
     footerLinks: {
       readQuran: noArgs(footer_read_quran),

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { authClient } from "#lib/auth/auth-client.js";
-  import { Container } from "#lib/components/index.js";
+  import { Page, PageHeader } from "#lib/components/index.js";
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
   import {
     report_contact_label,
@@ -70,7 +70,7 @@
   let status = $state<Status>("idle");
 
   const inputClass =
-    "w-full rounded-md border border-border bg-background px-3 py-2 text-body text-foreground focus-visible:outline-2 focus-visible:outline-focus-ring";
+    "w-full rounded-control border border-border bg-background px-3 py-2 text-body text-foreground focus-visible:outline-2 focus-visible:outline-focus-ring";
 
   const statusMessage = $derived.by(() => {
     if (status === "sent") return report_success(undefined, { locale });
@@ -106,71 +106,69 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<Container class="py-12 md:py-16">
-  <div class="flex max-w-[680px] flex-col gap-8">
-    <div class="flex flex-col gap-3">
-      <h1 class="text-h1">{report_heading(undefined, { locale })}</h1>
-      <p class="text-body-l text-foreground-secondary">{report_intro(undefined, { locale })}</p>
-    </div>
+<Page>
+  <PageHeader
+    title={report_heading(undefined, { locale })}
+    lede={report_intro(undefined, { locale })}
+  />
 
-    <form class="flex flex-col gap-5" onsubmit={submit}>
-      <div class="grid gap-5 sm:grid-cols-2">
-        <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-          {report_target_kind_label(undefined, { locale })}
-          <select class={inputClass} bind:value={targetKind}>
-            {#each REPORT_FORM_TARGET_KINDS as kind (kind)}
-              <option value={kind}>{KIND_LABEL[kind]()}</option>
-            {/each}
-          </select>
-        </label>
-
-        <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-          {report_target_id_label(undefined, { locale })}
-          <input
-            class={inputClass}
-            inputmode="numeric"
-            autocomplete="off"
-            bind:value={targetId}
-            aria-describedby="report-target-help"
-          />
-          <span id="report-target-help" class="text-caption text-muted-foreground">
-            {report_target_id_help(undefined, { locale })}
-          </span>
-        </label>
-      </div>
-
+  <form class="flex flex-col gap-6" onsubmit={submit}>
+    <div class="grid gap-6 sm:grid-cols-2">
       <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-        {report_reason_label(undefined, { locale })}
-        <select class={inputClass} bind:value={reason}>
-          {#each REPORT_REASONS as r (r)}
-            <option value={r}>{REASON_LABEL[r]()}</option>
+        {report_target_kind_label(undefined, { locale })}
+        <select class={inputClass} bind:value={targetKind}>
+          {#each REPORT_FORM_TARGET_KINDS as kind (kind)}
+            <option value={kind}>{KIND_LABEL[kind]()}</option>
           {/each}
         </select>
       </label>
 
       <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-        {report_details_label(undefined, { locale })}
-        <textarea class={inputClass} rows="4" maxlength={REPORT_DETAILS_MAX} bind:value={details}
-        ></textarea>
+        {report_target_id_label(undefined, { locale })}
+        <input
+          class={inputClass}
+          inputmode="numeric"
+          autocomplete="off"
+          bind:value={targetId}
+          aria-describedby="report-target-help"
+        />
+        <span id="report-target-help" class="text-sm text-muted-foreground">
+          {report_target_id_help(undefined, { locale })}
+        </span>
       </label>
+    </div>
 
-      <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-        {report_contact_label(undefined, { locale })}
-        <input class={inputClass} type="email" autocomplete="email" bind:value={contactEmail} />
-      </label>
+    <label class="flex flex-col gap-2 text-body font-medium text-foreground">
+      {report_reason_label(undefined, { locale })}
+      <select class={inputClass} bind:value={reason}>
+        {#each REPORT_REASONS as r (r)}
+          <option value={r}>{REASON_LABEL[r]()}</option>
+        {/each}
+      </select>
+    </label>
 
-      <div class="flex flex-wrap items-center gap-4">
-        <button
-          type="submit"
-          class="rounded-md bg-foreground px-5 py-2.5 text-body font-medium text-background disabled:opacity-60"
-          disabled={status === "sending"}
-        >
-          {report_submit(undefined, { locale })}
-        </button>
-        <p role="status" aria-live="polite" class="text-body text-foreground-secondary">
-          {statusMessage}
-        </p>
-      </div>
-    </form>
-  </div>
-</Container>
+    <label class="flex flex-col gap-2 text-body font-medium text-foreground">
+      {report_details_label(undefined, { locale })}
+      <textarea class={inputClass} rows="4" maxlength={REPORT_DETAILS_MAX} bind:value={details}
+      ></textarea>
+    </label>
+
+    <label class="flex flex-col gap-2 text-body font-medium text-foreground">
+      {report_contact_label(undefined, { locale })}
+      <input class={inputClass} type="email" autocomplete="email" bind:value={contactEmail} />
+    </label>
+
+    <div class="flex flex-wrap items-center gap-4">
+      <button
+        type="submit"
+        class="rounded-button bg-foreground px-6 py-3 text-body font-medium text-background disabled:opacity-60"
+        disabled={status === "sending"}
+      >
+        {report_submit(undefined, { locale })}
+      </button>
+      <p role="status" aria-live="polite" class="text-body text-foreground-secondary">
+        {statusMessage}
+      </p>
+    </div>
+  </form>
+</Page>

@@ -8,7 +8,6 @@ import {
   footer_company_heading,
   footer_company_label,
   footer_contact,
-  footer_family,
   footer_faq,
   footer_legal_heading,
   footer_legal_label,
@@ -134,7 +133,6 @@ export function resolveChromeCopy(locale: MarketingLocale): ChromeResolvedCopy {
       legalLabel: footer_legal_label(undefined, { locale }),
       builtBy: footer_built_by(undefined, { locale }),
       projectBy: footer_project_by(undefined, { locale }),
-      family: footer_family(undefined, { locale }),
     },
   };
 }
