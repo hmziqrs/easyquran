@@ -41,7 +41,7 @@
 </script>
 
 <footer class="border-t border-border">
-  <div class="mx-auto flex w-full max-w-[1200px] flex-col gap-12 px-6 pt-12 pb-12">
+  <div class="mx-auto flex w-full max-w-[82rem] flex-col gap-12 px-6 pt-12 pb-12">
     <div class="grid gap-12 md:grid-cols-[minmax(0,1.6fr)_minmax(0,3fr)]">
       <div class="flex flex-col gap-4">
         <Brand {homeHref} />

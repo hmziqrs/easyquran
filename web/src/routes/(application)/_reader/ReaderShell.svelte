@@ -66,7 +66,7 @@
       style:top={headerTop}
       class="sticky z-30 border-b border-border bg-transparent transition-[top] duration-200 ease-out"
     >
-      <div class="mx-auto flex h-14 w-full max-w-[1200px] items-center gap-2 px-6 sm:gap-3">
+      <div class="mx-auto flex h-14 w-full max-w-[82rem] items-center gap-2 px-6 sm:gap-3">
         {#if mounted}
           <SidebarTrigger aria-label={copy.nav.sidebarToggle} title={copy.nav.sidebarToggle} />
           {#if textTools || translationsTool}

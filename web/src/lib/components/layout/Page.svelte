@@ -18,7 +18,7 @@
   } & HTMLAttributes<HTMLDivElement> = $props();
 
   const MEASURE = {
-    prose: "max-w-[680px]",
+    prose: "max-w-[46rem]",
     wide: "",
   } as const satisfies Record<Measure, string>;
 </script>

@@ -41,8 +41,8 @@
   } as const satisfies Record<Pad, string>;
 
   const CAP = {
-    default: "max-w-[1200px]",
-    narrow: "max-w-[880px]",
+    default: "max-w-[82rem]",
+    narrow: "max-w-[46rem]",
     wide: "max-w-[1440px]",
     full: "",
   } as const satisfies Record<Width, string>;

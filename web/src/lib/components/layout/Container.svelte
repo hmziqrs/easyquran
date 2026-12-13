@@ -15,7 +15,7 @@
   } & HTMLAttributes<HTMLDivElement> = $props();
 
   const max = $derived(
-    { default: "max-w-[1200px]", narrow: "max-w-[880px]", wide: "max-w-[1440px]" }[width],
+    { default: "max-w-[82rem]", narrow: "max-w-[46rem]", wide: "max-w-[1440px]" }[width],
   );
 </script>
 
