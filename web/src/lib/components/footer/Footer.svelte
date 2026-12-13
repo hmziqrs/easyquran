@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { FooterColumns, FooterSocials, type FooterColumn } from "@hmziqrs/brand-svelte";
+  import { SiteFooter, type FooterColumn } from "@hmziqrs/brand-svelte";
+  import { focusRing } from "@hmziqrs/brand-core/recipes";
 
-  import Brand from "#lib/components/brand/Brand.svelte";
   import { SITE } from "#lib/config/site.js";
   import type {
     FooterLink,
@@ -9,7 +9,7 @@
     MarketingFooterLinks,
   } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
-  import { externalLinkAttrs } from "#lib/utils.js";
+  import { cn, externalLinkAttrs } from "#lib/utils.js";
 
   let {
     year,
@@ -26,7 +26,10 @@
   const brand = SITE.name.toLowerCase();
 
   function column(title: string, items: FooterLink[]): FooterColumn {
-    return { title, links: items.map((item) => ({ label: item.label, href: publicHref(item.href) })) };
+    return {
+      title,
+      links: items.map((item) => ({ label: item.label, href: publicHref(item.href) })),
+    };
   }
 
   const columns = $derived(
@@ -37,27 +40,28 @@
     ].filter((c) => c.links.length > 0),
   );
 
-  const credit = "text-foreground-secondary underline underline-offset-2 hover:text-foreground";
+  const creditLink = cn(
+    "rounded-control text-foreground transition-colors hover:text-brand-ink",
+    focusRing,
+  );
 </script>
 
-<footer class="border-t border-border">
-  <div class="mx-auto flex w-full max-w-[82rem] flex-col gap-12 px-6 pt-12 pb-12">
-    <div class="grid gap-12 md:grid-cols-[minmax(0,1.6fr)_minmax(0,3fr)]">
-      <div class="flex flex-col gap-4">
-        <Brand {homeHref} />
-        <p class="max-w-[34ch] text-body text-foreground-secondary">{copy.blurb}</p>
-        <FooterSocials />
-      </div>
-      <FooterColumns {columns} linkClass="text-body" />
-    </div>
-
-    <p class="border-t border-border pt-6 text-body text-muted-foreground">
-      © {year} {brand}. {copy.builtBy}
-      <a class={credit} href={SITE.makerUrl} {...externalLinkAttrs(SITE.makerUrl)}>oxlabs.dev</a>
-      &
-      <a class={credit} href={SITE.ownerUrl} {...externalLinkAttrs(SITE.ownerUrl, { me: true })}
-        >{SITE.owner}</a
-      >
-    </p>
-  </div>
-</footer>
+<SiteFooter
+  variant="columns"
+  wordmark={brand}
+  href={publicHref(homeHref)}
+  lede={copy.blurb}
+  {columns}
+  family={false}
+  signature={false}
+  credit={false}
+  legal={`© ${year} ${brand}. ${copy.builtBy} `}
+>
+  {#snippet legalAfter()}
+    <a class={creditLink} href={SITE.makerUrl} {...externalLinkAttrs(SITE.makerUrl)}>oxlabs.dev</a>
+    &amp;
+    <a class={creditLink} href={SITE.ownerUrl} {...externalLinkAttrs(SITE.ownerUrl, { me: true })}
+      >{SITE.owner}</a
+    >
+  {/snippet}
+</SiteFooter>
