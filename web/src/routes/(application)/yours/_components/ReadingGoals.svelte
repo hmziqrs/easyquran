@@ -179,24 +179,24 @@
   <h3 id="goals-heading" class="eyebrow">{reader_goals_title(undefined, msg)}</h3>
 
   {#if !signedIn}
-    <p class="mt-2 text-[13px] text-muted">{reader_goals_local_note(undefined, msg)}</p>
+    <p class="mt-2 text-[13px] text-muted-foreground">{reader_goals_local_note(undefined, msg)}</p>
   {/if}
 
   {#if loaded && days === null}
     <p class="mt-2 text-[13px] text-danger" role="status">{reader_goals_unavailable(undefined, msg)}</p>
   {:else if !loaded}
-    <p class="mt-2 text-[13px] text-muted" aria-busy="true">…</p>
+    <p class="mt-2 text-[13px] text-muted-foreground" aria-busy="true">…</p>
   {:else}
     <p class="mt-2 text-sm text-foreground">{reader_goals_streak({ count: streak }, msg)}</p>
 
     <div class="mt-3">
-      <h4 class="text-[13px] text-muted">{reader_goals_calendar(undefined, msg)}</h4>
+      <h4 class="text-[13px] text-muted-foreground">{reader_goals_calendar(undefined, msg)}</h4>
       <ol class="mt-2 grid grid-cols-7 gap-1" aria-label={reader_goals_calendar(undefined, msg)}>
         {#each cells as day (day)}
           <li
             title={dayLabel(day)}
             aria-label={dayLabel(day)}
-            class="flex aspect-square items-center justify-center rounded-sm text-[11px] tabular-nums {readDays.has(day) ? 'bg-accent text-accent-foreground' : 'bg-muted-bg text-muted'}"
+            class="flex aspect-square items-center justify-center rounded-sm text-[11px] tabular-nums {readDays.has(day) ? 'bg-accent text-accent-foreground' : 'bg-muted-bg text-muted-foreground'}"
           >
             {Number(day.slice(8, 10))}
           </li>
@@ -206,7 +206,7 @@
 
     <div class="mt-4">
       {#if list.length === 0}
-        <p class="text-[13px] text-muted">{reader_goals_none(undefined, msg)}</p>
+        <p class="text-[13px] text-muted-foreground">{reader_goals_none(undefined, msg)}</p>
       {:else}
         <ul class="flex flex-col gap-3">
           {#each list as goal (goal.id)}
@@ -219,10 +219,10 @@
                     : reader_goals_per_day({ minutes: goal.dailyMinutes ?? 0 }, msg)}
                 </span>
                 {#if progress !== null}
-                  <span class="text-[12px] text-muted">{stateText(progress.state)}</span>
+                  <span class="text-[12px] text-muted-foreground">{stateText(progress.state)}</span>
                 {/if}
               </div>
-              <p class="mt-0.5 text-[12px] text-muted">
+              <p class="mt-0.5 text-[12px] text-muted-foreground">
                 {reader_goals_window({ start: goal.startDay, end: windowEnd(goal, today) }, msg)}
               </p>
               {#if progress !== null}
@@ -236,10 +236,10 @@
                 >
                   <div class="h-full rounded-full bg-accent" style="width: {percent(progress.done, progress.target)}%"></div>
                 </div>
-                <p class="mt-1 text-[12px] tabular-nums text-muted">{progressText(goal, progress)}</p>
+                <p class="mt-1 text-[12px] tabular-nums text-muted-foreground">{progressText(goal, progress)}</p>
               {/if}
               {#if goal.kind === "daily_minutes"}
-                <p class="mt-1 text-[11px] text-muted">{reader_goals_minutes_note(undefined, msg)}</p>
+                <p class="mt-1 text-[11px] text-muted-foreground">{reader_goals_minutes_note(undefined, msg)}</p>
               {/if}
               <div class="mt-2 flex gap-2">
                 <button
@@ -264,7 +264,7 @@
     </div>
 
     <div class="mt-4 border-t border-border pt-3">
-      <h4 class="text-[13px] text-muted">{reader_goals_start_heading(undefined, msg)}</h4>
+      <h4 class="text-[13px] text-muted-foreground">{reader_goals_start_heading(undefined, msg)}</h4>
       <div class="mt-2 flex flex-wrap gap-2">
         {#each GOAL_PRESETS as preset (preset)}
           <button
@@ -284,8 +284,8 @@
           addCustom();
         }}
       >
-        <p class="text-[13px] text-muted sm:col-span-2">{reader_goals_custom_heading(undefined, msg)}</p>
-        <label class="flex flex-col gap-1 text-[12px] text-muted">
+        <p class="text-[13px] text-muted-foreground sm:col-span-2">{reader_goals_custom_heading(undefined, msg)}</p>
+        <label class="flex flex-col gap-1 text-[12px] text-muted-foreground">
           {reader_goals_kind(undefined, msg)}
           <select bind:value={customKind} class="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-sm text-foreground">
             <option value="daily_minutes">{reader_goals_kind_minutes(undefined, msg)}</option>
@@ -293,7 +293,7 @@
           </select>
         </label>
         {#if customKind === "daily_minutes"}
-          <label class="flex flex-col gap-1 text-[12px] text-muted">
+          <label class="flex flex-col gap-1 text-[12px] text-muted-foreground">
             {reader_goals_minutes_label(undefined, msg)}
             <input
               type="number"
@@ -305,11 +305,11 @@
             />
           </label>
         {/if}
-        <label class="flex flex-col gap-1 text-[12px] text-muted">
+        <label class="flex flex-col gap-1 text-[12px] text-muted-foreground">
           {reader_goals_start_label(undefined, msg)}
           <input type="date" bind:value={customStart} class="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-sm text-foreground" />
         </label>
-        <label class="flex flex-col gap-1 text-[12px] text-muted">
+        <label class="flex flex-col gap-1 text-[12px] text-muted-foreground">
           {reader_goals_end_label(undefined, msg)}
           <input type="date" bind:value={customEnd} class="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-sm text-foreground" />
         </label>
@@ -322,7 +322,7 @@
             {reader_goals_create(undefined, msg)}
           </button>
           {#if customProblem !== null}
-            <span class="text-[12px] text-muted">{errorText(customProblem)}</span>
+            <span class="text-[12px] text-muted-foreground">{errorText(customProblem)}</span>
           {/if}
         </div>
       </form>

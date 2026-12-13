@@ -1,13 +1,15 @@
 <script lang="ts">
+  import { FooterColumns, FooterFamily, FooterSocials, type FooterColumn } from "@hmziqrs/brand-svelte";
+
+  import BrandMark from "#lib/components/brand/BrandMark.svelte";
   import { SITE } from "#lib/config/site.js";
-  import { externalLinkAttrs } from "#lib/utils.js";
   import type {
     FooterLink,
     FooterResolvedCopy,
     MarketingFooterLinks,
   } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
-  import BrandMark from "#lib/components/brand/BrandMark.svelte";
+  import { externalLinkAttrs } from "#lib/utils.js";
 
   let {
     year,
@@ -21,66 +23,49 @@
 
   const brand = SITE.name.toLowerCase();
 
-  const colHeading = "text-body font-medium text-foreground";
-  const link =
-    "text-body text-muted transition-colors hover:text-foreground";
+  function column(title: string, items: FooterLink[]): FooterColumn {
+    return { title, links: items.map((item) => ({ label: item.label, href: publicHref(item.href) })) };
+  }
+
+  const columns = $derived(
+    [
+      column(copy.productHeading, links.product),
+      column(copy.companyHeading, links.company),
+      column(copy.legalHeading, links.legal),
+    ].filter((c) => c.links.length > 0),
+  );
+
+  const credit = "text-foreground-secondary underline underline-offset-2 hover:text-foreground";
 </script>
 
 <footer class="border-t border-border bg-surface">
-  <div class="mx-auto w-full max-w-[1200px] px-6">
-    <div
-      class="grid grid-cols-2 gap-8 pt-[52px] pb-10 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] md:gap-10"
-    >
-      <div class="col-span-2 flex flex-col gap-3 md:col-span-1">
-        <div class="flex items-center gap-2.5">
+  <div class="mx-auto flex w-full max-w-[1200px] flex-col gap-12 px-6 pt-12 pb-12">
+    <div class="grid gap-12 md:grid-cols-[minmax(0,1.6fr)_minmax(0,3fr)]">
+      <div class="flex flex-col gap-4">
+        <div class="flex items-center gap-3">
           <span
-            class="flex size-[30px] items-center justify-center rounded-sm bg-primary text-primary-foreground"
-            aria-hidden="true"><BrandMark class="size-[26px]" /></span
+            class="flex size-8 items-center justify-center rounded-control bg-primary text-primary-foreground"
+            aria-hidden="true"><BrandMark class="size-6" /></span
           >
-          <span class="text-[19px] font-semibold tracking-[-0.025em] text-foreground"
+          <span class="text-lede font-semibold text-foreground"
             >{brand.slice(0, 4)}<span class="text-primary">{brand.slice(4)}</span></span
           >
         </div>
-        <p class="max-w-[34ch] text-body text-foreground-secondary">
-          {copy.blurb}
-        </p>
+        <p class="max-w-[34ch] text-body text-foreground-secondary">{copy.blurb}</p>
+        <FooterSocials />
       </div>
-
-      {#snippet linkColumn(heading: string, ariaLabel: string, items: FooterLink[])}
-        <nav aria-label={ariaLabel} class="flex flex-col gap-3">
-          <h2 class={colHeading}>{heading}</h2>
-          <ul class="grid gap-3">
-            {#each items as p (p.id)}
-              <li><a class={link} href={publicHref(p.href)}>{p.label}</a></li>
-            {/each}
-          </ul>
-        </nav>
-      {/snippet}
-
-      {@render linkColumn(copy.productHeading, copy.productLabel, links.product)}
-
-      {#if links.company.length > 0}
-        {@render linkColumn(copy.companyHeading, copy.companyLabel, links.company)}
-      {/if}
-
-      {#if links.legal.length > 0}
-        {@render linkColumn(copy.legalHeading, copy.legalLabel, links.legal)}
-      {/if}
+      <FooterColumns {columns} linkClass="text-body" />
     </div>
 
-    <div class="flex flex-wrap items-center gap-5 pb-11">
-      <span class="text-body text-muted">
-        © {year} {brand}. {copy.builtBy}
-        <a
-          class="text-foreground-secondary underline underline-offset-2 hover:text-foreground"
-          href={SITE.makerUrl}
-          {...externalLinkAttrs(SITE.makerUrl)}>oxlabs.dev</a
-        > & <a
-          class="text-foreground-secondary underline underline-offset-2 hover:text-foreground"
-          href={SITE.ownerUrl}
-          {...externalLinkAttrs(SITE.ownerUrl, { me: true })}>{SITE.owner}</a
-        >
-      </span>
-    </div>
+    <FooterFamily title={copy.family} class="border-t border-border pt-6" />
+
+    <p class="text-body text-muted-foreground">
+      © {year} {brand}. {copy.builtBy}
+      <a class={credit} href={SITE.makerUrl} {...externalLinkAttrs(SITE.makerUrl)}>oxlabs.dev</a>
+      &
+      <a class={credit} href={SITE.ownerUrl} {...externalLinkAttrs(SITE.ownerUrl, { me: true })}
+        >{SITE.owner}</a
+      >
+    </p>
   </div>
 </footer>

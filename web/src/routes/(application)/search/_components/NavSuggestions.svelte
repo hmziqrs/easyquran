@@ -78,12 +78,12 @@
             >
               <span class="truncate">{labelFor(match)}</span>
               {#if target.kind === "sajda"}
-                <span class="text-muted">{sajdaKindLabel(target)}</span>
+                <span class="text-muted-foreground">{sajdaKindLabel(target)}</span>
               {/if}
             </a>
           {:else}
             <span
-              class="flex items-baseline gap-1.5 rounded-pill border border-border-strong bg-surface px-3 py-1.5 text-[12.5px] text-muted"
+              class="flex items-baseline gap-1.5 rounded-pill border border-border-strong bg-surface px-3 py-1.5 text-[12.5px] text-muted-foreground"
             >
               <span class="truncate">{labelFor(match)}</span>
               {#if target.kind === "sajda"}

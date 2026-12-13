@@ -133,7 +133,7 @@
             bind:value={targetId}
             aria-describedby="report-target-help"
           />
-          <span id="report-target-help" class="text-caption text-muted">
+          <span id="report-target-help" class="text-caption text-muted-foreground">
             {report_target_id_help(undefined, { locale })}
           </span>
         </label>

@@ -78,7 +78,7 @@
 <Container class="flex flex-col items-center pt-10 pb-10 sm:pt-14 md:pt-16">
   <h1 class="sr-only">{landing.heroTitleFull}</h1>
   <Bismillah class="w-52 text-foreground sm:w-64" title={landing.bismillah} />
-  <p class="mt-3 text-caption text-muted">{landing.bismillahMeaning}</p>
+  <p class="mt-3 text-caption text-muted-foreground">{landing.bismillahMeaning}</p>
   <p
     lang="ar"
     dir="rtl"
@@ -86,7 +86,7 @@
   >
     {landing.iqra}
   </p>
-  <p class="mt-2 text-caption text-muted">{landing.iqraMeaning}</p>
+  <p class="mt-2 text-caption text-muted-foreground">{landing.iqraMeaning}</p>
 
   <!-- The hero search opens the global command palette (SearchTrigger owns the
        open + preload-on-intent wiring); the example queries are the visible
@@ -99,7 +99,7 @@
   />
 
   <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
-    <span class="me-1 text-caption text-muted">{landing.oftenOpened}</span>
+    <span class="me-1 text-caption text-muted-foreground">{landing.oftenOpened}</span>
     {#each oftenOpened as s (s.num)}
       <a
         data-session-origin="index"
@@ -130,11 +130,11 @@
         <a
           href={link.href}
           data-sveltekit-preload-data="hover"
-          class="-mb-px inline-flex h-11 items-center border-b-2 border-transparent px-3 text-[15px] font-medium text-muted transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
+          class="-mb-px inline-flex h-11 items-center border-b-2 border-transparent px-3 text-[15px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring"
         >{link.label}</a>
       {/each}
     </nav>
-    <span class="ms-auto flex h-11 flex-none items-center px-1 text-caption text-muted"
+    <span class="ms-auto flex h-11 flex-none items-center px-1 text-caption text-muted-foreground"
       >{surahs.length}</span
     >
   </div>
@@ -160,7 +160,7 @@
               >{s.name}</span
             >
             <span class="flex min-w-0 items-baseline justify-between gap-3">
-              <span class="truncate text-caption leading-none text-muted">{s.meaning}</span>
+              <span class="truncate text-caption leading-none text-muted-foreground">{s.meaning}</span>
               <!-- line-height carries the harakat headroom: iOS renders this in
                    Scheherazade New (the bundled Amiri subset is latin-only), whose
                    diacritic ink rides far above the baseline — leading-none let it
@@ -172,7 +172,7 @@
                 >{s.arabic}</span
               >
             </span>
-            <span class="truncate text-caption leading-none text-muted"
+            <span class="truncate text-caption leading-none text-muted-foreground"
               >{landing.ayahCount(s.ayahCount)}</span
             >
           </span>

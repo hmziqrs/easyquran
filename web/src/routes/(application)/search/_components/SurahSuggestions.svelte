@@ -33,11 +33,11 @@
               class="flex items-baseline gap-1.5 rounded-pill border border-border-strong bg-surface px-3 py-1.5 text-[12.5px] text-foreground-secondary transition-colors hover:border-border hover:text-foreground"
             >
               <span class="truncate">{suggestion.num}. {suggestion.transliteration}</span>
-              <span lang="ar" dir="rtl" class="font-arabic text-muted">{suggestion.arabic}</span>
+              <span lang="ar" dir="rtl" class="font-arabic text-muted-foreground">{suggestion.arabic}</span>
             </a>
           {:else}
             <span
-              class="flex items-baseline gap-1.5 rounded-pill border border-border-strong bg-surface px-3 py-1.5 text-[12.5px] text-muted"
+              class="flex items-baseline gap-1.5 rounded-pill border border-border-strong bg-surface px-3 py-1.5 text-[12.5px] text-muted-foreground"
             >
               <span class="truncate">{suggestion.num}. {suggestion.transliteration}</span>
             </span>

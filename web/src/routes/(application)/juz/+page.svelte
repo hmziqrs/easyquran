@@ -53,7 +53,7 @@
   {#snippet header()}
     <h1 class="sr-only">{copy.index.juzTitle}</h1>
     <IndexTabs active="juz" />
-    <span class="ms-auto text-[12.5px] text-muted"
+    <span class="ms-auto text-[12.5px] text-muted-foreground"
       >{copy.range.juzCount(data.ajzur.length)}</span
     >
   {/snippet}
@@ -83,7 +83,7 @@
             <span class="text-[15px] font-medium text-foreground"
               >{copy.range.item("juz", juz.index)}</span
             >
-            <span class="truncate text-[12.5px] text-muted">
+            <span class="truncate text-[12.5px] text-muted-foreground">
               {boundLabel(juz.first)} – {boundLabel(juz.last)}
             </span>
           </span>
@@ -113,7 +113,7 @@
               <span class="text-[12.5px] font-medium text-foreground-secondary"
                 >{copy.range.item("hizb", hizb.index)}</span
               >
-              <span class="text-[12px] text-muted">{hizb.first}</span>
+              <span class="text-[12px] text-muted-foreground">{hizb.first}</span>
             </a>
           {/each}
         </div>

@@ -36,17 +36,17 @@
 
 <section class="grid gap-1.5">
   <div class="flex items-center justify-between gap-2">
-    <svelte:element this={headingTag} class="text-caption text-muted">{copy.heading}</svelte:element>
-    <span class="text-end text-micro leading-tight text-muted" aria-live="polite">{statusLabel}</span>
+    <svelte:element this={headingTag} class="text-caption text-muted-foreground">{copy.heading}</svelte:element>
+    <span class="text-end text-micro leading-tight text-muted-foreground" aria-live="polite">{statusLabel}</span>
   </div>
   {#if offline.activePack}
-    <div class="text-micro text-muted">
+    <div class="text-micro text-muted-foreground">
       {copy.routes(offline.activePack.entries, formatBytes(offline.activePack.bytes))}{#if savedAt}
         · {copy.saved(new Date(savedAt))}{/if}
     </div>
   {/if}
   {#if offline.quota != null}
-    <div class="text-micro text-muted">
+    <div class="text-micro text-muted-foreground">
       {copy.usage(formatBytes(offline.usage))}
     </div>
   {/if}

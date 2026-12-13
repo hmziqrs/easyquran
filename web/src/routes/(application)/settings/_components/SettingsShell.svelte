@@ -57,7 +57,7 @@
               size={15}
               class={cn(
                 "shrink-0 transition-colors",
-                section.id === active ? "text-primary-foreground" : "text-muted",
+                section.id === active ? "text-primary-foreground" : "text-muted-foreground",
               )}
             />
             {section.label}

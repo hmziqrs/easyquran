@@ -8,6 +8,7 @@ import {
   footer_company_heading,
   footer_company_label,
   footer_contact,
+  footer_family,
   footer_faq,
   footer_legal_heading,
   footer_legal_label,
@@ -231,7 +232,6 @@ export interface ReaderUiCopy {
   readonly locale: UiLocale;
   readonly direction: UiDirection;
   readonly skipToContent: string;
-  /** Label on the closed appearance trigger. Panel copy loads on open via reader-settings-copy.ts. */
   readonly appearanceTrigger: string;
   readonly shell: {
     readonly opening: string;
@@ -293,7 +293,6 @@ export interface ReaderUiCopy {
     readonly item: (kind: RangeKind, index: number) => string;
     readonly juzCount: (count: number) => string;
   };
-  /** Dedicated index pages (/surah, /juz, /pages) plus the /yours hub. */
   readonly index: {
     readonly juzTitle: string;
     readonly surahsTitle: string;
@@ -320,7 +319,6 @@ export interface ReaderUiCopy {
     readonly bookmark: string;
     readonly removeBookmark: string;
     readonly bookmarkVerse: string;
-    /** Snippet-page affordance (Feature 7.5): bookmark every ref as its range row. */
     readonly bookmarkRange: string;
     readonly copy: string;
     readonly copied: string;
@@ -614,6 +612,7 @@ function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
       legalLabel: noArgs(footer_legal_label),
       builtBy: noArgs(footer_built_by),
       projectBy: noArgs(footer_project_by),
+      family: noArgs(footer_family),
     },
     footerLinks: {
       readQuran: noArgs(footer_read_quran),

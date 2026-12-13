@@ -117,6 +117,6 @@
         {statusText(status)}
       </p>
     </div>
-    <p class="text-[11.5px] leading-normal text-muted">{copy.privacy}</p>
+    <p class="text-[11.5px] leading-normal text-muted-foreground">{copy.privacy}</p>
   </div>
 {/if}

@@ -8,6 +8,7 @@ import {
   footer_company_heading,
   footer_company_label,
   footer_contact,
+  footer_family,
   footer_faq,
   footer_legal_heading,
   footer_legal_label,
@@ -54,21 +55,14 @@ import type {
 import { marketingDirection, marketingReaderHomeHref } from "#lib/i18n/marketing-copy.js";
 import { bookmarksPageHref } from "#lib/i18n/reader.js";
 
-/**
- * Site chrome: the copy every marketing page renders. This is the localization floor — everything
- * else must live in a per-page namespace so a page never downloads copy it does not render.
- * See documentation/quran-system.md (Part 2, Message chunking).
- */
 export interface ChromeResolvedCopy {
   locale: MarketingLocale;
   direction: MarketingDirection;
   skipToContent: string;
   brand: BrandResolvedCopy;
   nav: NavResolvedCopy;
-  /** Header index links — the same four reader indexes the app header links. */
   index: { surahs: string; juz: string; pages: string; yours: string };
   footer: FooterResolvedCopy;
-  /** Label on the closed appearance trigger. The panel copy itself is loaded on open. */
   appearanceTrigger: string;
 }
 
@@ -140,6 +134,7 @@ export function resolveChromeCopy(locale: MarketingLocale): ChromeResolvedCopy {
       legalLabel: footer_legal_label(undefined, { locale }),
       builtBy: footer_built_by(undefined, { locale }),
       projectBy: footer_project_by(undefined, { locale }),
+      family: footer_family(undefined, { locale }),
     },
   };
 }

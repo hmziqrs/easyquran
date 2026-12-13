@@ -21,7 +21,7 @@
   <div class="flex flex-col gap-2.5">
     <Eyebrow>{copy.eyebrow}</Eyebrow>
     <h1 class="text-h1">{copy.heading}</h1>
-    <p class="text-caption text-muted">{copy.updated} &middot; {copy.placeholderNote}</p>
+    <p class="text-caption text-muted-foreground">{copy.updated} &middot; {copy.placeholderNote}</p>
   </div>
 
   <Panel

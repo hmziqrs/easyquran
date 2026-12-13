@@ -189,7 +189,7 @@
     <button
       type="button"
       onclick={closeForm}
-      class="flex h-11 flex-none cursor-pointer touch-manipulation items-center rounded-pill px-3 text-[13.5px] font-medium text-muted transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      class="flex h-11 flex-none cursor-pointer touch-manipulation items-center rounded-pill px-3 text-[13.5px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
     >
       {reader_cards_cancel(undefined, msgOptions)}
     </button>

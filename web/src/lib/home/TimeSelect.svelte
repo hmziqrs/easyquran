@@ -47,7 +47,7 @@
       {/each}
     </Select.Content>
   </Select.Root>
-  <span aria-hidden="true" class="text-muted">:</span>
+  <span aria-hidden="true" class="text-muted-foreground">:</span>
   <Select.Root type="single" value={minute} onValueChange={(m) => set(hour, m)} items={minuteItems}>
     <Select.Trigger aria-label={minuteLabel} class="w-[4.5rem] tabular-nums">
       <Select.Value placeholder="--" />

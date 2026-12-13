@@ -71,7 +71,7 @@
   {#snippet header()}
     <h1 class="sr-only">{copy.index.pagesTitle}</h1>
     <IndexTabs active="pages" />
-    <span class="ms-auto text-[12.5px] text-muted"
+    <span class="ms-auto text-[12.5px] text-muted-foreground"
       >{copy.index.pageCount(data.rows.length)}</span
     >
   {/snippet}
@@ -88,7 +88,7 @@
             {copy.range.item("juz", section.juz)}
           </h2>
           {#if firstPage && lastPage}
-            <span class="text-caption text-muted"
+            <span class="text-caption text-muted-foreground"
               >{copy.range.item("page", firstPage.index)}–{lastPage.index}</span
             >
           {/if}
@@ -120,7 +120,7 @@
                   <span class="truncate text-[14px] font-medium leading-tight text-foreground">
                     {surahNames(page)}
                   </span>
-                  <span class="flex items-center gap-2 text-[12px] leading-none text-muted">
+                  <span class="flex items-center gap-2 text-[12px] leading-none text-muted-foreground">
                     <span>{page.first} – {page.last}</span>
                     {#if page.sajdas.length > 0}
                       <span

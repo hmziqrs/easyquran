@@ -42,7 +42,7 @@
           <Icon
             name={open ? "minus" : "plus"}
             size={19}
-            class="shrink-0 text-muted"
+            class="shrink-0 text-muted-foreground"
           />
         </AccordionTrigger>
         <AccordionContent class="px-1 pb-6 pe-[60px]">

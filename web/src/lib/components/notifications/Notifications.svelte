@@ -43,8 +43,8 @@
 
 <div class="grid gap-1.5">
   <div class="flex items-center justify-between gap-2">
-    <span class="text-xs text-muted">{copy.heading}</span>
-    <span class="text-end text-[11px] leading-tight text-muted">
+    <span class="text-xs text-muted-foreground">{copy.heading}</span>
+    <span class="text-end text-[11px] leading-tight text-muted-foreground">
       {statusLabel}
     </span>
   </div>

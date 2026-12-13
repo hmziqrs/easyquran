@@ -334,7 +334,7 @@
      top inset; nowrap is safe — the message is short and rows are full-width. */
   .share-note {
     bottom: calc(100% + 2px);
-    color: var(--muted);
+    color: var(--muted-foreground);
     font-size: 12px;
     inset-inline-end: 0;
     position: absolute;

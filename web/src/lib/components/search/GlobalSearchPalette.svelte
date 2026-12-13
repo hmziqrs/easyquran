@@ -240,7 +240,7 @@
   </Cmd.List>
 
   <div
-    class="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-[11px] text-muted"
+    class="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-[11px] text-muted-foreground"
   >
     <span class="truncate">
       Try <code class="text-foreground-secondary">2:255</code>, <code class="text-foreground-secondary">juz 5</code>,

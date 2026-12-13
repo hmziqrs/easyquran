@@ -82,7 +82,7 @@
 </script>
 
 {#if archive.loaded && archive.items.length === 0}
-  <p class="mt-2 text-[13px] text-muted">{reader_threads_history_empty(undefined, msg)}</p>
+  <p class="mt-2 text-[13px] text-muted-foreground">{reader_threads_history_empty(undefined, msg)}</p>
 {:else if items.length > 0}
   <div class="mt-2 flex justify-end">
     <Button variant="ghost" size="sm" disabled={archive.loading} onclick={clearAll}>
@@ -95,9 +95,9 @@
         <button type="button" class="min-w-0 flex-1 text-start" onclick={() => resumeThread(thread, ctx)}>
           <span class="block truncate text-sm font-medium text-foreground">
             {quranData?.surahByNum(thread.surah)?.name ?? `Surah ${thread.surah}`}
-            <span class="font-normal text-muted">{thread.surah}:{thread.ayah}</span>
+            <span class="font-normal text-muted-foreground">{thread.surah}:{thread.ayah}</span>
           </span>
-          <span class="text-[12.5px] text-muted">{timeAgo(thread.updatedAt, locale)}</span>
+          <span class="text-[12.5px] text-muted-foreground">{timeAgo(thread.updatedAt, locale)}</span>
         </button>
         <Badge variant={thread.endReason === "completed" ? "default" : "secondary"}>{status(thread)}</Badge>
         <DropdownMenu.Root>

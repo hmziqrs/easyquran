@@ -300,7 +300,7 @@
           {/if}
         </h1>
         {#if view.meta.length > 0}
-          <p class="mt-1 text-[12.5px] text-muted">{view.meta}</p>
+          <p class="mt-1 text-[12.5px] text-muted-foreground">{view.meta}</p>
         {/if}
       </div>
       {#if badge !== null}
@@ -309,7 +309,7 @@
           class:border-border-strong={badge.due}
           class:text-primary={badge.due}
           class:border-border={badge.due === false}
-          class:text-muted={badge.due === false}
+          class:text-muted-foreground={badge.due === false}
         >
           {badge.label}
         </span>
@@ -461,7 +461,7 @@
                   class="flex items-center gap-2 px-4 py-3 text-sm text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                 >
                   {#if card.kind === "collection"}
-                    <span aria-hidden="true" class="flex-none text-[12px] text-muted"
+                    <span aria-hidden="true" class="flex-none text-[12px] text-muted-foreground"
                       >{index + 1}.</span
                     >
                   {/if}
@@ -477,7 +477,7 @@
               {:else}
                 <span class="flex items-center gap-2 px-4 py-3 text-sm text-foreground">
                   {#if card.kind === "collection"}
-                    <span aria-hidden="true" class="flex-none text-[12px] text-muted"
+                    <span aria-hidden="true" class="flex-none text-[12px] text-muted-foreground"
                       >{index + 1}.</span
                     >
                   {/if}
@@ -499,14 +499,14 @@
             class:border-border-strong={badge.due}
             class:text-primary={badge.due}
             class:border-border={badge.due === false}
-            class:text-muted={badge.due === false}
+            class:text-muted-foreground={badge.due === false}
           >
             {badge.label}
           </span>
         {/if}
       </div>
       {#if scheduleSlots.length === 0}
-        <p class="mt-2 text-[13px] text-muted">{h.scheduleEmpty}</p>
+        <p class="mt-2 text-[13px] text-muted-foreground">{h.scheduleEmpty}</p>
       {:else}
         <!-- Read-only: the single mutation path is Edit card → ScheduleEditor. -->
         <ul class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
@@ -520,7 +520,7 @@
       {/if}
     </section>
 
-    <p class="mt-8 text-[12.5px] text-muted">
+    <p class="mt-8 text-[12.5px] text-muted-foreground">
       {translationLabel} · {formatStamp(card.createdAt)}
     </p>
   {/if}

@@ -39,10 +39,10 @@
             <Icon name="mail" size={17} />
           </span>
           <span class="flex min-w-0 flex-col">
-            <span class="text-caption text-muted">{copy.emailTitle}</span>
+            <span class="text-caption text-muted-foreground">{copy.emailTitle}</span>
             <span class="truncate text-body font-medium text-foreground">{SITE.contactEmail}</span>
           </span>
-          <Icon name="arrow-right" size={15} class="ms-auto flex-none text-muted group-hover:text-foreground" />
+          <Icon name="arrow-right" size={15} class="ms-auto flex-none text-muted-foreground group-hover:text-foreground" />
         </a>
       </li>
       <li>
@@ -53,10 +53,10 @@
             <Icon name="mail" size={17} />
           </span>
           <span class="flex min-w-0 flex-col">
-            <span class="text-caption text-muted">{copy.abuseTitle}</span>
+            <span class="text-caption text-muted-foreground">{copy.abuseTitle}</span>
             <span class="truncate text-body font-medium text-foreground">{SITE.abuseEmail}</span>
           </span>
-          <Icon name="arrow-right" size={15} class="ms-auto flex-none text-muted group-hover:text-foreground" />
+          <Icon name="arrow-right" size={15} class="ms-auto flex-none text-muted-foreground group-hover:text-foreground" />
         </a>
       </li>
       <li>
@@ -67,10 +67,10 @@
             <Icon name="x-brand" size={15} />
           </span>
           <span class="flex min-w-0 flex-col">
-            <span class="text-caption text-muted">{copy.xTitle}</span>
+            <span class="text-caption text-muted-foreground">{copy.xTitle}</span>
             <span class="truncate text-body font-medium text-foreground">{data.owner.xHandle}</span>
           </span>
-          <Icon name="arrow-right" size={15} class="ms-auto flex-none text-muted group-hover:text-foreground" />
+          <Icon name="arrow-right" size={15} class="ms-auto flex-none text-muted-foreground group-hover:text-foreground" />
         </a>
       </li>
     </ul>

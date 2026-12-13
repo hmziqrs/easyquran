@@ -257,7 +257,7 @@
           capped={bookmarks.cappedCount}
         />
       {:else}
-        <span class="text-caption text-muted">{copy.localOnly}</span>
+        <span class="text-caption text-muted-foreground">{copy.localOnly}</span>
       {/if}
     </div>
 
@@ -270,7 +270,7 @@
       </div>
     {:else}
       {#if authed && !online.online && bookmarks.syncedAt === null}
-        <p class="mt-4 max-w-[70ch] text-caption leading-relaxed text-muted">{copy.offline}</p>
+        <p class="mt-4 max-w-[70ch] text-caption leading-relaxed text-muted-foreground">{copy.offline}</p>
       {/if}
       {#if !hasAnyBookmark}
         <div class="mt-6 flex items-center gap-3.5">
@@ -332,7 +332,7 @@
       {#if hasAnyBookmark}
         <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
           <span class="flex items-center gap-1.5">
-            <span class="text-caption text-muted">{copy.sortLabel}</span>
+            <span class="text-caption text-muted-foreground">{copy.sortLabel}</span>
             <Select.Root
               type="single"
               value={sortMode}
@@ -352,7 +352,7 @@
             </Select.Root>
           </span>
           <span class="flex items-center gap-1.5">
-            <span class="text-caption text-muted">{copy.filterLabel}</span>
+            <span class="text-caption text-muted-foreground">{copy.filterLabel}</span>
             <Select.Root
               type="single"
               value={folderFilter}
@@ -384,10 +384,10 @@
               >
                 <h2 id="bookmarks-group-{group.id}" class="eyebrow mb-0 border-b border-border px-4 py-3 sm:px-5">
                   {group.label}
-                  <span class="ms-1 text-[12px] text-muted">{group.rows.length}</span>
+                  <span class="ms-1 text-[12px] text-muted-foreground">{group.rows.length}</span>
                 </h2>
                 {#if group.rows.length === 0}
-                  <p class="px-4 py-3.5 text-caption text-muted sm:px-5">{copy.folderEmpty}</p>
+                  <p class="px-4 py-3.5 text-caption text-muted-foreground sm:px-5">{copy.folderEmpty}</p>
                 {:else}
                   {@render rowList(group.rows)}
                 {/if}

@@ -13,7 +13,7 @@
 <span
 	bind:this={ref}
 	data-slot="dropdown-menu-shortcut"
-	class={cn("ms-auto text-xs tracking-widest text-muted group-focus/dropdown-menu-item:text-foreground", className)}
+	class={cn("ms-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-foreground", className)}
 	{...restProps}
 >
 	{@render children?.()}

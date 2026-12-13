@@ -216,7 +216,7 @@
   }
 
   .verse-extra--error {
-    color: var(--muted);
+    color: var(--muted-foreground);
     font-size: 0.95rem;
   }
 
@@ -233,7 +233,7 @@
   /* Empty translation verse (TRX-11): the placeholder reads as an editorial
      note, not as verse text. */
   .verse-missing {
-    color: var(--muted);
+    color: var(--muted-foreground);
     display: inline-block;
     font-family: "Onest Variable", "Onest", "Noto Naskh Arabic", system-ui, sans-serif;
     font-size: 0.9em;

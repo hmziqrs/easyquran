@@ -75,7 +75,7 @@
       >
         <DialogPrimitive.Close
           onclick={() => localeSuggest.noteCloseIntent("close_icon")}
-          class="absolute end-3.5 top-3.5 z-10 inline-flex size-9 items-center justify-center rounded-pill text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          class="absolute end-3.5 top-3.5 z-10 inline-flex size-9 items-center justify-center rounded-pill text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           aria-label={copy.close}><Icon name="x" size={18} /></DialogPrimitive.Close
         >
         <DialogPrimitive.Title class="pe-9 text-[17px] font-medium tracking-[-0.02em] text-foreground"

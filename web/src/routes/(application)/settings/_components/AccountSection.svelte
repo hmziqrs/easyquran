@@ -30,10 +30,10 @@
         <div class="min-w-0">
           <span class="text-[14.5px] font-medium text-foreground">{copy.signedInHeading}</span>
           {#if user?.name}
-            <p class="mt-0.5 text-caption text-muted">{copy.signedInAs(user.name)}</p>
+            <p class="mt-0.5 text-caption text-muted-foreground">{copy.signedInAs(user.name)}</p>
           {/if}
           {#if user?.email}
-            <p class="text-caption text-muted">{user.email}</p>
+            <p class="text-caption text-muted-foreground">{user.email}</p>
           {/if}
         </div>
         <Button variant="ghost" size="sm" href={accountHref} class="shrink-0">
@@ -42,7 +42,7 @@
       </div>
     {:else}
       <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-        <p class="max-w-[50ch] min-w-0 text-caption leading-relaxed text-muted">
+        <p class="max-w-[50ch] min-w-0 text-caption leading-relaxed text-muted-foreground">
           {copy.signedOutNote}
         </p>
         <Button
@@ -55,5 +55,5 @@
     {/if}
   </div>
 
-  <p class="mt-4 text-caption leading-snug text-muted">{copy.deviceNote}</p>
+  <p class="mt-4 text-caption leading-snug text-muted-foreground">{copy.deviceNote}</p>
 </div>

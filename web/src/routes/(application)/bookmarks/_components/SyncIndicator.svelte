@@ -54,7 +54,7 @@
 <div class="flex flex-col items-end gap-1">
   <!-- ACCT-05: caption size (13.5px) replaces the 12px grey — the sync line is
        real status copy, not a footnote. -->
-  <span role="status" class="inline-flex items-center gap-1.5 text-caption tabular-nums text-muted">
+  <span role="status" class="inline-flex items-center gap-1.5 text-caption tabular-nums text-muted-foreground">
     <span class={cn("inline-block size-1.5 rounded-pill", dotClass())} aria-hidden="true"></span>
     {label()}
   </span>
@@ -65,6 +65,6 @@
     <p role="status" class="text-caption text-danger">{copy.rowsRejected(rejected)}</p>
   {/if}
   {#if capped > 0}
-    <p role="status" class="text-caption text-muted">{copy.rowsCapped(capped)}</p>
+    <p role="status" class="text-caption text-muted-foreground">{copy.rowsCapped(capped)}</p>
   {/if}
 </div>

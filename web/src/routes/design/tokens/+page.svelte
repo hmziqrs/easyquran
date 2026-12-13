@@ -23,7 +23,7 @@
     "--surface-hover",
     "--foreground",
     "--foreground-secondary",
-    "--muted",
+    "--muted-foreground",
     "--border",
     "--border-strong",
     "--primary",
@@ -63,7 +63,7 @@
         "--surface-hover",
       ],
     },
-    { title: "Foreground", tokens: ["--foreground", "--foreground-secondary", "--muted"] },
+    { title: "Foreground", tokens: ["--foreground", "--foreground-secondary", "--muted-foreground"] },
     { title: "Borders", tokens: ["--border", "--border-strong"] },
     {
       title: "Primary",

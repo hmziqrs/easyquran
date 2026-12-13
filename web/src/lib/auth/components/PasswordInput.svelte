@@ -67,7 +67,7 @@
       type="button"
       aria-label={toggleAria}
       aria-controls={id}
-      class="inline-flex h-8 w-8 items-center justify-center rounded-pill text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      class="inline-flex h-8 w-8 items-center justify-center rounded-pill text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       onclick={() => (visible = !visible)}
     >
       {#if visible}

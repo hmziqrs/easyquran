@@ -72,7 +72,7 @@
 
     <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
       <span class="text-[14.5px] font-medium text-foreground">{copy.notifications}</span>
-      <span class="shrink-0 text-end text-caption leading-tight text-muted">
+      <span class="shrink-0 text-end text-caption leading-tight text-muted-foreground">
         {notificationsLabel}
       </span>
     </div>
@@ -97,5 +97,5 @@
     {/if}
   </div>
 
-  <p class="mt-4 text-caption leading-snug text-muted">{copy.syncNote}</p>
+  <p class="mt-4 text-caption leading-snug text-muted-foreground">{copy.syncNote}</p>
 </div>

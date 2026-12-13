@@ -162,7 +162,7 @@
             ></span>
             <span class="min-w-0">
               <span class="block text-caption text-foreground">{panel.palettes[p.id].label}</span>
-              <span class="block truncate text-caption text-muted"
+              <span class="block truncate text-caption text-muted-foreground"
                 >{panel.palettes[p.id].note}</span
               >
             </span>
@@ -177,7 +177,7 @@
         {#if prefs.hasCustom}
           <button
             type="button"
-            class="text-caption text-muted underline underline-offset-2 transition-colors hover:text-foreground"
+            class="text-caption text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
             onclick={() => prefs.clearCustom()}>{panel.clear}</button
           >
         {/if}
@@ -193,21 +193,21 @@
               class="size-8 flex-none cursor-pointer rounded-sm border border-border-strong bg-transparent p-0.5"
             />
             <span class="flex-1 text-caption text-foreground-secondary">{panel.seedNames[s.key]}</span>
-            <span class="text-caption tabular-nums text-muted">
+            <span class="text-caption tabular-nums text-muted-foreground">
               {prefs.custom[s.key] ?? panel.preset}
             </span>
             {#if prefs.custom[s.key]}
               <button
                 type="button"
                 aria-label={panel.resetToPresetLabel(panel.seedNames[s.key])}
-                class="text-muted transition-colors hover:text-foreground"
+                class="text-muted-foreground transition-colors hover:text-foreground"
                 onclick={() => prefs.setCustom(s.key, undefined)}>✕</button
               >
             {/if}
           </div>
         {/each}
       </div>
-      <p class="mt-2.5 text-caption leading-snug text-muted">
+      <p class="mt-2.5 text-caption leading-snug text-muted-foreground">
         {panel.derivedColours}
       </p>
     </div>

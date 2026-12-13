@@ -164,11 +164,11 @@
   }
 
   const STATE_BADGE = {
-    queued: "border-border-strong text-muted",
+    queued: "border-border-strong text-muted-foreground",
     downloading: "border-primary-line bg-primary-soft text-foreground",
     ready: "border-border-strong text-foreground-secondary",
-    missing: "border-border-strong text-muted",
-    checking: "border-border-strong text-muted",
+    missing: "border-border-strong text-muted-foreground",
+    checking: "border-border-strong text-muted-foreground",
   } satisfies Readonly<Record<DownloadRowState, string>>;
 
   const usedLabel = $derived(
@@ -211,7 +211,7 @@
         <span class="truncate text-[14.5px] text-foreground">{row.name}</span>
         <span class={cn(badge, STATE_BADGE[row.state])}>{copy.states[row.state]}</span>
       </div>
-      <span class="shrink-0 text-end text-caption tabular-nums text-muted">{rowDetail(row)}</span>
+      <span class="shrink-0 text-end text-caption tabular-nums text-muted-foreground">{rowDetail(row)}</span>
     </div>
     {#if row.state === "downloading"}
       {@render progressBar(rowPct(row), row.name)}
@@ -237,14 +237,14 @@
 
   {#if popupHidden}
     <div class="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border-strong bg-surface px-4 py-3 sm:px-5">
-      <span class="text-caption text-muted">{copy.popupHidden}</span>
+      <span class="text-caption text-muted-foreground">{copy.popupHidden}</span>
       <button type="button" class={quiet} onclick={() => downloadDismissal.show()}>{copy.popupShow}</button>
     </div>
   {/if}
 
   <section class="mt-6" aria-labelledby="downloads-quran">
     <h2 id="downloads-quran" class={sectionHeading}>{copy.quranHeading}</h2>
-    <p class="mt-1 max-w-[70ch] text-caption leading-snug text-muted">{copy.quranNote}</p>
+    <p class="mt-1 max-w-[70ch] text-caption leading-snug text-muted-foreground">{copy.quranNote}</p>
 
     <div class={cn(card, "mt-3")}>
       <div class="grid gap-2 px-4 py-3.5 sm:px-5">
@@ -252,7 +252,7 @@
           <span class="text-[14.5px] font-medium text-foreground">
             {copy.overall(readyCount, arabicRows.length)}
           </span>
-          <span class="text-caption tabular-nums text-muted">{overall}%</span>
+          <span class="text-caption tabular-nums text-muted-foreground">{overall}%</span>
         </div>
         {@render progressBar(overall, copy.overallLabel)}
         <!-- This route boots the offline engine itself (root layout, after first paint), so a
@@ -286,7 +286,7 @@
         </div>
       {/each}
       {#if !pendingTranslation && storedTranslations.length === 0}
-        <p class="px-4 py-3.5 text-caption text-muted sm:px-5">
+        <p class="px-4 py-3.5 text-caption text-muted-foreground sm:px-5">
           {report.phase === "ready" ? copy.translationsEmpty : copy.states.checking}
         </p>
       {/if}
@@ -295,13 +295,13 @@
 
   <section class="mt-8" aria-labelledby="downloads-pack">
     <h2 id="downloads-pack" class={sectionHeading}>{copy.packHeading}</h2>
-    <p class="mt-1 max-w-[70ch] text-caption leading-snug text-muted">{storageCopy.offlinePackNote}</p>
+    <p class="mt-1 max-w-[70ch] text-caption leading-snug text-muted-foreground">{storageCopy.offlinePackNote}</p>
     <div class={cn(card, "mt-3")}>
       <div class="grid gap-3 px-4 py-3.5 sm:px-5">
         <OfflinePack copy={storageCopy.offlinePack} />
         {#if packWorking}
           <div class="grid gap-1.5">
-            <span class="text-end text-caption tabular-nums text-muted">{offline.pct}%</span>
+            <span class="text-end text-caption tabular-nums text-muted-foreground">{offline.pct}%</span>
             {@render progressBar(offline.pct, storageCopy.offlinePack.heading)}
           </div>
         {/if}
@@ -314,17 +314,17 @@
     <dl class={cn(card, "mt-3")}>
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
         <dt class="text-[14.5px] text-foreground">{copy.appOffline}</dt>
-        <dd class={cn("text-end text-caption", hasController ? "text-foreground-secondary" : "text-muted")}>
+        <dd class={cn("text-end text-caption", hasController ? "text-foreground-secondary" : "text-muted-foreground")}>
           {hasController ? copy.appActive : copy.appInactive}
         </dd>
       </div>
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
         <dt class="text-[14.5px] text-foreground">{settings.app.installed}</dt>
-        <dd class="text-end text-caption tabular-nums text-muted">{update.installedVersion ?? "—"}</dd>
+        <dd class="text-end text-caption tabular-nums text-muted-foreground">{update.installedVersion ?? "—"}</dd>
       </div>
       <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
         <dt class="text-[14.5px] text-foreground">{settings.app.latest}</dt>
-        <dd class="text-end text-caption tabular-nums text-muted">{update.latestVersion}</dd>
+        <dd class="text-end text-caption tabular-nums text-muted-foreground">{update.latestVersion}</dd>
       </div>
     </dl>
   </section>
@@ -334,11 +334,11 @@
     <div class={cn(card, "mt-3")}>
       <div class="px-4 py-3.5 sm:px-5">
         {#if report.usage === null && report.quota === null && report.phase !== "boot"}
-          <p class="text-caption text-muted">{copy.storageUnknown}</p>
+          <p class="text-caption text-muted-foreground">{copy.storageUnknown}</p>
         {:else}
           <p class="text-[15px] font-medium tabular-nums text-foreground">{usedLabel}</p>
           {#if report.quota !== null}
-            <p class="mt-0.5 text-caption tabular-nums text-muted">
+            <p class="mt-0.5 text-caption tabular-nums text-muted-foreground">
               {storageCopy.quotaNote(formatBytes(report.quota))}
             </p>
           {/if}

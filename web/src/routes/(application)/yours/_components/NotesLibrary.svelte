@@ -142,9 +142,9 @@
   </div>
 
   {#if allNotes.length === 0}
-    <p class="mt-3 text-[13px] text-muted">{reader_widget_notes_empty(undefined, msgOptions)}</p>
+    <p class="mt-3 text-[13px] text-muted-foreground">{reader_widget_notes_empty(undefined, msgOptions)}</p>
   {:else if visible.length === 0}
-    <p class="mt-3 text-[13px] text-muted">{reader_notes_empty_search(undefined, msgOptions)}</p>
+    <p class="mt-3 text-[13px] text-muted-foreground">{reader_notes_empty_search(undefined, msgOptions)}</p>
   {:else}
     <ul class="mt-3 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
       {#each visible as note (note.key)}
@@ -158,11 +158,11 @@
               >
                 <span class="block truncate text-sm font-medium text-foreground">
                   {surahName(note.surah)}
-                  <span class="font-normal text-muted"
+                  <span class="font-normal text-muted-foreground"
                     >· {reader_bookmarks_ayah({ ayah: note.ayah }, msgOptions)}</span
                   >
                 </span>
-                <span class="mt-0.5 block text-[12px] text-muted">
+                <span class="mt-0.5 block text-[12px] text-muted-foreground">
                   {sourceLabel(note)}{#if editedLabel(note) !== null}
                     · {editedLabel(note)}{/if}
                 </span>
@@ -209,5 +209,5 @@
     </ul>
   {/if}
 
-  <p class="mt-3 text-[11px] text-muted">{reader_notes_device(undefined, msgOptions)}</p>
+  <p class="mt-3 text-[11px] text-muted-foreground">{reader_notes_device(undefined, msgOptions)}</p>
 </section>

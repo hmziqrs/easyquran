@@ -40,6 +40,8 @@
     "@fontsource-variable/onest": "^5.3.1",
     "@fontsource/amiri": "^5.2.5",
     "@fontsource/noto-sans-arabic": "^5.3.0",
+    "@hmziqrs/brand-core": "0.2.4",
+    "@hmziqrs/brand-svelte": "0.2.4",
     "@sqlite.org/sqlite-wasm": "3.53.0-build1",
     "@tanstack/hotkeys": "0.8.0",
     "@tanstack/svelte-form": "^1.33.5",
@@ -56,6 +58,7 @@
   "devDependencies": {
     "@fontsource/noto-naskh-arabic": "^5.3.0",
     "@fontsource/scheherazade-new": "^5.3.0",
+    "@hmziqrs/brand-check": "0.2.4",
     "@inlang/paraglide-js": "2.23.2",
     "@inlang/plugin-message-format": "4.4.1",
     "@internationalized/date": "^3.12.2",

@@ -56,16 +56,16 @@
     <label for={`search-t-${entry.id}`} class="min-w-0 flex-1 truncate text-foreground-secondary">
       {entry.name}
       {#if entry.translator !== null}
-        <span class="text-muted"> · {entry.translator}</span>
+        <span class="text-muted-foreground"> · {entry.translator}</span>
       {/if}
     </label>
 
     {#if cached}
-      <span class="flex-none rounded-pill bg-surface-hover px-1.5 py-0.5 text-[10px] text-muted">
+      <span class="flex-none rounded-pill bg-surface-hover px-1.5 py-0.5 text-[10px] text-muted-foreground">
         {copy.cached} · {formatBytes(entry.sizeBytes)}
       </span>
     {:else if rtl}
-      <span class="flex-none text-[11px] text-muted">{copy.rtlDisabled}</span>
+      <span class="flex-none text-[11px] text-muted-foreground">{copy.rtlDisabled}</span>
     {:else}
       <button
         type="button"

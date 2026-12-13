@@ -332,7 +332,7 @@
   }
 
   .cur-label {
-    color: var(--muted);
+    color: var(--muted-foreground);
     font-size: 0.8rem;
     margin-inline-end: 0.4rem;
   }

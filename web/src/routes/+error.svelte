@@ -123,7 +123,7 @@
           class="font-arabic pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 text-[180px] leading-none text-foreground/5 select-none sm:text-[240px]"
         >٤٠٤</p>
         <Bismillah class="relative w-40 text-foreground sm:w-48" />
-        <p class="relative mt-6 text-caption font-medium tracking-[0.14em] text-muted uppercase">
+        <p class="relative mt-6 text-caption font-medium tracking-[0.14em] text-muted-foreground uppercase">
           404 · {SITE.domain}
         </p>
         <h1
@@ -139,7 +139,7 @@
           <Button href={surahIndexHref} variant="secondary">Browse surahs</Button>
           <Button href={searchHref} variant="ghost">Search the Qur&rsquo;an</Button>
         </div>
-        <p class="relative mt-5 text-body-s text-muted">
+        <p class="relative mt-5 text-body-s text-muted-foreground">
           Have an account? <a
             class="text-foreground-secondary underline underline-offset-2 hover:text-foreground"
             href={loginHref}>Sign in</a
@@ -157,7 +157,7 @@
           <a
             href={surahIndexHref}
             data-sveltekit-preload-data="hover"
-            class="inline-flex flex-none items-center gap-1 text-body-s font-medium text-muted transition-colors hover:text-foreground"
+            class="inline-flex flex-none items-center gap-1 text-body-s font-medium text-muted-foreground transition-colors hover:text-foreground"
             >All 114 surahs <Icon name="arrow-right" size={15} /></a
           >
         </div>
@@ -183,7 +183,7 @@
                     >{#if locale === "ar"}{s.arabic}{:else}{s.name}{/if}</span
                   >
                   <span class="flex min-w-0 items-baseline justify-between gap-3">
-                    <span class="truncate text-caption leading-none text-muted">{s.meaning}</span>
+                    <span class="truncate text-caption leading-none text-muted-foreground">{s.meaning}</span>
                     <span
                       lang="ar"
                       dir="rtl"
@@ -191,7 +191,7 @@
                       >{s.arabic}</span
                     >
                   </span>
-                  <span class="truncate text-caption leading-none text-muted"
+                  <span class="truncate text-caption leading-none text-muted-foreground"
                     >{s.ayahs} verses</span
                   >
                 </span>
@@ -218,12 +218,12 @@
           >
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="text-body-s font-medium text-foreground">{label}</span>
-            <span class="truncate text-caption text-muted">{hint}</span>
+            <span class="truncate text-caption text-muted-foreground">{hint}</span>
           </span>
           <Icon
             name="arrow-right"
             size={15}
-            class="flex-none text-muted transition-transform duration-150 group-hover:translate-x-0.5"
+            class="flex-none text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5"
           />
         </a>
       {/snippet}

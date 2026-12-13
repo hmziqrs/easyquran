@@ -63,7 +63,7 @@
       <dl class="flex flex-col gap-2 text-body">
         {#each sourceGroups as group (group.id)}
           <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
-            <dt class="flex-none text-muted sm:w-32">{group.label}</dt>
+            <dt class="flex-none text-muted-foreground sm:w-32">{group.label}</dt>
             <dd>
               <ul class="flex flex-wrap gap-x-4 gap-y-1 text-foreground-secondary">
                 {#each group.sources as source (source.name)}
@@ -82,7 +82,7 @@
           </div>
         {/each}
       </dl>
-      <p class="text-caption text-muted">{copy.sourcesNote}</p>
+      <p class="text-caption text-muted-foreground">{copy.sourcesNote}</p>
     </section>
 
     <p class="border-t border-border pt-8 text-body text-foreground-secondary">

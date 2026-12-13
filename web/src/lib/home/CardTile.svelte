@@ -201,7 +201,7 @@
         data-sveltekit-preload-data="hover"
         aria-label={`${reader_widget_daily_ayah_open(undefined, msgOptions)}: ${view.title}`}
         title={reader_widget_daily_ayah_open(undefined, msgOptions)}
-        class="-me-1.5 -mt-1 flex size-9 flex-none items-center justify-center rounded-pill text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring rtl:[&>svg]:-scale-x-100"
+        class="-me-1.5 -mt-1 flex size-9 flex-none items-center justify-center rounded-pill text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring rtl:[&>svg]:-scale-x-100"
       >
         <Icon name="arrow-right" size={16} />
       </a>
@@ -212,7 +212,7 @@
   {#if metaVisible || badge !== null}
     <div class="mt-0.5 flex min-h-6 items-center justify-between gap-2">
       {#if metaVisible}
-        <span class="min-w-0 truncate text-[12.5px] text-muted">{view.meta}</span>
+        <span class="min-w-0 truncate text-[12.5px] text-muted-foreground">{view.meta}</span>
       {:else}
         <span class="min-w-0 flex-1"></span>
       {/if}
@@ -222,7 +222,7 @@
           class:border-border-strong={badge.due}
           class:text-primary={badge.due}
           class:border-border={badge.due === false}
-          class:text-muted={badge.due === false}
+          class:text-muted-foreground={badge.due === false}
         >
           {badge.label}
         </span>
@@ -239,7 +239,7 @@
         >{card.count}</span
       >
       {#if card.target !== undefined && done === false}
-        <span class="text-[13px] text-muted">{reader_zikr_of_target({ target: card.target }, msgOptions)}</span>
+        <span class="text-[13px] text-muted-foreground">{reader_zikr_of_target({ target: card.target }, msgOptions)}</span>
       {/if}
     </span>
     {#if done}

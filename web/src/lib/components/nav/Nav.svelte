@@ -192,7 +192,7 @@
             data-sveltekit-preload-data="hover"
             inert={open || undefined}
             aria-hidden={open || undefined}
-            class="text-muted transition-colors hover:text-primary"
+            class="text-muted-foreground transition-colors hover:text-primary"
           >{link.label}</a>
         {/each}
       </nav>
@@ -297,7 +297,7 @@
             <Icon name={prefs.theme === "dark" ? "moon" : "sun"} size={16} />
             {copy.appearance}
           </span>
-          <span class="text-caption text-muted">{copy.themeNames[prefs.theme]}</span>
+          <span class="text-caption text-muted-foreground">{copy.themeNames[prefs.theme]}</span>
         </button>
       </section>
 
@@ -337,7 +337,7 @@
 
       {#if online.hydrated && !online.online}
         <p
-          class="flex items-center gap-2 rounded-pill border border-border bg-surface px-3.5 py-3 text-caption text-muted"
+          class="flex items-center gap-2 rounded-pill border border-border bg-surface px-3.5 py-3 text-caption text-muted-foreground"
           role="status"
         >
           <span class="inline-block size-1.5 rounded-full bg-warning" aria-hidden="true"></span>

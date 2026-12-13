@@ -83,7 +83,7 @@
         >{card.count}</span
       >
       {#if card.target !== undefined && done === false}
-        <span class="text-[13px] text-muted"
+        <span class="text-[13px] text-muted-foreground"
           >{reader_zikr_of_target({ target: card.target }, msgOptions)}</span
         >
       {/if}
@@ -101,7 +101,7 @@
       href={publicHref(cardDetailHref(card.id))}
       aria-label={`${reader_cards_open(undefined, msgOptions)}: ${card.slug}`}
       title={reader_cards_open(undefined, msgOptions)}
-      class="-me-1 flex size-9 flex-none items-center justify-center rounded-pill text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      class="-me-1 flex size-9 flex-none items-center justify-center rounded-pill text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
     >
       <Icon name="arrow-right" size={16} />
     </a>
@@ -155,7 +155,7 @@
       <Icon name="arrow-right" size={16} />
     </a>
   {:else if done && next === null}
-    <p class="mt-2.5 text-center text-[12.5px] text-muted">
+    <p class="mt-2.5 text-center text-[12.5px] text-muted-foreground">
       {reader_zikr_all_done(undefined, msgOptions)}
     </p>
   {/if}

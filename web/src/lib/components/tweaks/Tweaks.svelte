@@ -226,7 +226,7 @@
         <span class="eyebrow">{copy.settings}</span>
         <button
           type="button"
-          class="rounded-md px-2 py-1 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+          class="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
           onclick={() => (open = false)}
           bind:this={firstControl}
           aria-label={copy.closePanel}>✕</button
@@ -235,7 +235,7 @@
 
       <div class="grid grid-cols-1 gap-3.5">
         <div>
-          <div class="mb-1.5 text-caption text-muted">{paletteCopy.appearanceLabel}</div>
+          <div class="mb-1.5 text-caption text-muted-foreground">{paletteCopy.appearanceLabel}</div>
           <div class="flex gap-1.5">
             {#each APPEARANCE_MODES as m (m)}
               <button
@@ -249,7 +249,7 @@
         </div>
 
         <div>
-          <div class="mb-1.5 text-caption text-muted">{paletteCopy.paletteLabel}</div>
+          <div class="mb-1.5 text-caption text-muted-foreground">{paletteCopy.paletteLabel}</div>
           <div class="flex flex-col gap-1">
             {#each PALETTES as p (p.id)}
               <button
@@ -270,7 +270,7 @@
                 ></span>
                 <span class="min-w-0">
                   <span class="block text-caption text-foreground">{paletteCopy.palettes[p.id].label}</span>
-                  <span class="block truncate text-micro text-muted"
+                  <span class="block truncate text-micro text-muted-foreground"
                     >{paletteCopy.palettes[p.id].note}</span
                   >
                 </span>
@@ -281,11 +281,11 @@
 
         <div>
           <div class="mb-1.5 flex items-center justify-between">
-            <span class="text-caption text-muted">{copy.customColours}</span>
+            <span class="text-caption text-muted-foreground">{copy.customColours}</span>
             {#if prefs.hasCustom}
               <button
                 type="button"
-                class="text-micro text-muted underline underline-offset-2 transition-colors hover:text-foreground"
+                class="text-micro text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
                 onclick={() => prefs.clearCustom()}>{copy.clear}</button
               >
             {/if}
@@ -301,21 +301,21 @@
                   class="size-7 flex-none cursor-pointer rounded-md border border-border-strong bg-transparent p-0.5"
                 />
                 <span class="flex-1 text-caption text-foreground-secondary">{copy.seedNames[s.key]}</span>
-                <span class="font-mono text-micro text-muted">
+                <span class="font-mono text-micro text-muted-foreground">
                   {prefs.custom[s.key] ?? copy.preset}
                 </span>
                 {#if prefs.custom[s.key]}
                   <button
                     type="button"
                     aria-label={copy.resetToPresetLabel(copy.seedNames[s.key])}
-                    class="text-muted transition-colors hover:text-foreground"
+                    class="text-muted-foreground transition-colors hover:text-foreground"
                     onclick={() => prefs.setCustom(s.key, undefined)}>✕</button
                   >
                 {/if}
               </div>
             {/each}
           </div>
-          <p class="mt-1.5 text-micro leading-snug text-muted">
+          <p class="mt-1.5 text-micro leading-snug text-muted-foreground">
             {copy.derivedColours}
           </p>
         </div>

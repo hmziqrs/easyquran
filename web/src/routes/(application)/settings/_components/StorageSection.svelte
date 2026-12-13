@@ -198,7 +198,7 @@
     }
   }
 
-  const badge = "rounded border border-border-strong px-1.5 py-0.5 text-xs leading-none text-muted";
+  const badge = "rounded border border-border-strong px-1.5 py-0.5 text-xs leading-none text-muted-foreground";
   const quiet =
     "rounded-lg border border-border-strong px-3.5 py-2.5 text-caption text-foreground-secondary transition-colors hover:border-border hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
   const danger =
@@ -217,10 +217,10 @@
   >
 
   {#if phase === "boot"}
-    <p class="mt-4 text-caption text-muted" role="status">{copy.loading}</p>
+    <p class="mt-4 text-caption text-muted-foreground" role="status">{copy.loading}</p>
   {:else if phase === "error"}
     <div class="mt-4 grid gap-2.5">
-      <p class="text-caption text-muted">{copy.error}</p>
+      <p class="text-caption text-muted-foreground">{copy.error}</p>
       <div>
         <button type="button" onclick={() => report.refresh()} class={quiet}>
           {copy.retry}
@@ -231,7 +231,7 @@
     <section class="mb-6 mt-6" aria-label={copy.usage}>
       {#if quota !== null}
         <p class="text-[15px] font-medium tabular-nums text-foreground">{usedLabel}</p>
-        <p class="mt-0.5 text-caption tabular-nums text-muted">
+        <p class="mt-0.5 text-caption tabular-nums text-muted-foreground">
           {copy.quotaNote(formatBytes(quota))}
         </p>
         <div class="mt-2.5">
@@ -247,14 +247,14 @@
         <p class="mt-2 text-caption text-danger">{copy.quotaWarning}</p>
       {/if}
       {#if capHigh}
-        <p class="mt-2 text-caption text-muted">{copy.capNote}</p>
+        <p class="mt-2 text-caption text-muted-foreground">{copy.capNote}</p>
       {/if}
-      <p class="mt-2 text-caption leading-snug text-muted">{copy.estimateNote}</p>
+      <p class="mt-2 text-caption leading-snug text-muted-foreground">{copy.estimateNote}</p>
     </section>
 
     <div class="divide-y divide-border overflow-hidden rounded-xl border border-border-strong bg-surface">
       {#if opfsAbsent}
-        <p class="px-4 py-3.5 text-caption text-muted sm:px-5">{copy.opfsAbsent}</p>
+        <p class="px-4 py-3.5 text-caption text-muted-foreground sm:px-5">{copy.opfsAbsent}</p>
       {/if}
 
       <section aria-label={copy.persistHeading} class="divide-y divide-border">
@@ -263,7 +263,7 @@
             <h3 class="text-[14.5px] font-medium text-foreground" tabindex="-1" bind:this={persistHeading}>
               {copy.persistHeading}
             </h3>
-            <p aria-live="polite" class="mt-0.5 text-caption leading-snug text-muted">
+            <p aria-live="polite" class="mt-0.5 text-caption leading-snug text-muted-foreground">
               {#if report.persisted === true}
                 {copy.persistGranted}
               {:else if persistDeclined && report.persisted === false}
@@ -292,7 +292,7 @@
         <section aria-label={copy.requiredGroup} class="divide-y divide-border">
           <div class="px-4 py-3.5 sm:px-5">
             <h3 class="text-[14.5px] font-medium text-foreground">{copy.requiredGroup}</h3>
-            <p class="mt-0.5 text-caption leading-snug text-muted">{copy.requiredNote}</p>
+            <p class="mt-0.5 text-caption leading-snug text-muted-foreground">{copy.requiredNote}</p>
           </div>
           {#each arabicArtifacts as artifact (artifact.id)}
             <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
@@ -300,7 +300,7 @@
                 <span class="truncate text-[14.5px] text-foreground">{artifactName(artifact.id)}</span>
                 <span class={badge}>{storeLabelFor(artifact.store)}</span>
               </div>
-              <span class="shrink-0 text-end text-caption tabular-nums text-muted">
+              <span class="shrink-0 text-end text-caption tabular-nums text-muted-foreground">
                 {formatBytes(artifact.sizeBytes)}
               </span>
             </div>
@@ -320,7 +320,7 @@
         </div>
         {#if translationArtifacts.length === 0}
           <div class="px-4 py-3.5 sm:px-5">
-            <p class="text-caption text-muted">{copy.empty}</p>
+            <p class="text-caption text-muted-foreground">{copy.empty}</p>
           </div>
         {:else}
           {#each translationArtifacts as artifact (artifact.id)}
@@ -339,7 +339,7 @@
         {/if}
         <div class="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5" aria-live="polite">
           {#if confirmingAll}
-            <span class="text-caption text-muted">{copy.removeAllConfirm}</span>
+            <span class="text-caption text-muted-foreground">{copy.removeAllConfirm}</span>
             <button
               type="button"
               bind:this={confirmAllButton}
@@ -369,7 +369,7 @@
               </button>
             {/if}
             {#if actionNotice}
-              <span class="text-caption text-muted">{actionNotice}</span>
+              <span class="text-caption text-muted-foreground">{actionNotice}</span>
             {/if}
           {/if}
         </div>
@@ -378,7 +378,7 @@
       <section aria-label={copy.offlinePack.heading} class="divide-y divide-border">
         <div class="px-4 py-3.5 sm:px-5">
           <OfflinePack copy={copy.offlinePack} headingTag="h3" />
-          <p class="mt-1.5 text-caption leading-snug text-muted">{copy.offlinePackNote}</p>
+          <p class="mt-1.5 text-caption leading-snug text-muted-foreground">{copy.offlinePackNote}</p>
         </div>
       </section>
 
@@ -393,7 +393,7 @@
           {copy.clearPages}
         </button>
         {#if clearedPages}
-          <span class="text-caption text-muted" aria-live="polite">{copy.clearPagesDone}</span>
+          <span class="text-caption text-muted-foreground" aria-live="polite">{copy.clearPagesDone}</span>
         {/if}
         {#if !hasController}
           <span class="sr-only">{copy.clearPagesUnavailable}</span>
@@ -401,6 +401,6 @@
       </div>
     </div>
 
-    <p class="mt-4 text-caption leading-snug text-muted">{copy.retentionNote}</p>
+    <p class="mt-4 text-caption leading-snug text-muted-foreground">{copy.retentionNote}</p>
   {/if}
 </div>

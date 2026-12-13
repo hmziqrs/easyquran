@@ -15,6 +15,8 @@
   import { AuthModalShell } from "#lib/components/auth/index.js";
   import { DownloadBar, UpdateToast } from "#lib/components/status/index.js";
   import { SITE } from "#lib/config/site.js";
+  import { BRAND_SITE } from "#lib/config/brand-site.js";
+  import { setBrandSite } from "@hmziqrs/brand-svelte";
   import { siteJsonLdGraph } from "#lib/seo/site-schema.js";
   import { startAnalytics } from "#lib/boot/analytics.js";
   import { startMinorGate } from "#lib/boot/minor-gate.svelte.js";
@@ -37,15 +39,9 @@
 
   let { children } = $props();
 
+  setBrandSite(BRAND_SITE);
+
   let offlineTeardown: (() => void) | null = null;
-  /**
-   * Scheme A: application surfaces have no `/app` marker anymore, so the
-   * offline engine boots on everything that is NOT one of the known
-   * non-application surfaces (marketing pages, auth flow, account, design,
-   * health, and root utilities). This mirrors the old `startsWith("/app/")`
-   * gate: bookmarks/yours/search/settings still boot the engine (they read
-   * Quran data), marketing/auth still skip it.
-   */
   const NON_READER_FIRST_SEGMENTS = new Set([
     "about",
     "faq",
@@ -106,7 +102,6 @@
     online.hydrate();
     offline.hydrate();
 
-    // Appeal pages (A35) load no third-party script: analytics and crash reporting stay off.
     const thirdParty = isAppealPath(location.pathname)
       ? []
       : [startMinorGate(), startAnalytics(), startCrashReporting()];
@@ -115,7 +110,6 @@
       startPreferenceSync(),
       startNotesOwnerSync(),
       installEntryTagging(),
-      // Sign-in folds the device's bookmarks into the account silently; say so once.
       bookmarks.onMerged((count) => toast(getBookmarksCopy().merged(count))),
     ];
 
@@ -124,9 +118,7 @@
       if (ctrl) ctrl.postMessage({ type: APP_READY });
     };
     postAppReady();
-    // Always re-ACK on controllerchange: a tab booted under the old SW is taken
-    // over by a new one without reloading, and must ACK the new version so
-    // maybeFinalizeHandoff can prune old app caches.
+    // why: a new service worker takes over without a reload, and old caches are pruned only after this tab ACKs it.
     const onControllerChange = (): void => {
       postAppReady();
     };
@@ -158,15 +150,11 @@
     const status = authState.status;
     const user = authState.user;
     untrack(() => bookmarks.onAuthChanged());
-    // Sessions mirror the bookmarks seam: a signed-in cold boot resolves auth
-    // through the probe (no transition fires when previous === null), so the
-    // store's per-owner domain registers here on every status/user change.
     untrack(() => sessions.onAuthTransition());
     untrack(() => { void notifications.onAuthChanged(status, user?.id ?? null); });
   });
 
   beforeNavigate(({ willUnload, to, from }) => {
-    // Reading threads: untagged navigation away from a reader page is continuation.
     noteLeaving(isReaderRouteId(from?.route.id));
     if (
       !("serviceWorker" in navigator) &&
@@ -179,20 +167,15 @@
   });
 
   afterNavigate((navigation) => {
-    // Shallow replace-gotos (the kit 3 replacement for the old replaceState URL
-    // syncs) run navigation hooks, but they never move the page — analytics,
-    // locale suggest and the offline engine must only see real navigations.
+    // why: SvelteKit 3 shallow replace-gotos fire navigation hooks without moving the page.
     if (navigation.shallow) return;
     if (navigation.type !== "enter") {
-      // Held until auth status is known and consent allows it (A34): the SDK's
-      // collection flag is not set yet, so an earlier event would use default consent.
+      // why: the analytics SDK's collection flag is unset on enter, so an earlier event would use default consent.
       if (!isAppealPath(location.pathname) && consent.analyticsAllowed) {
         void import("#lib/firebase/analytics.js")
           .then(({ pageView }) => pageView(location.pathname))
           .catch(() => {});
       }
-      // Locale suggest re-evaluates on every client-side navigation (plan §5.3):
-      // onMount never re-fires, so a suppressed first landing must not burn the chance.
       localeSuggest.evaluate(location.pathname);
     }
     if (firstPaintComplete) ensureOfflineEngine(location.pathname);
@@ -222,7 +205,6 @@
 >
 <NotificationToast />
 <UpdateToast />
-<!-- Toasts stack above the audio dock and the download progress popup (both publish their height). -->
 <Toaster
   position="bottom-center"
   offset={{ bottom: "calc(24px + var(--eq-dock-h, 0px) + var(--eq-status-h, 0px))" }}

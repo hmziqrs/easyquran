@@ -72,7 +72,7 @@
     />
     {#if leadingIcon}
       <span
-        class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3.5 text-muted transition-colors peer-focus:text-primary"
+        class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3.5 text-muted-foreground transition-colors peer-focus:text-primary"
       >
         {@render leadingIcon()}
       </span>
@@ -86,6 +86,6 @@
   {#if error}
     <span id={errorId} role="alert" class="text-xs text-destructive">{error}</span>
   {:else if hint}
-    <span id={hintId} class="text-xs text-muted">{hint}</span>
+    <span id={hintId} class="text-xs text-muted-foreground">{hint}</span>
   {/if}
 </div>

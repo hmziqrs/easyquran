@@ -356,7 +356,7 @@
 <ReaderShell textTools {onStackChanged}>
   {#snippet header()}
     <h1 class="sr-only">{title}</h1>
-    <span class="ms-auto rounded-pill border border-border-strong px-2 py-0.5 text-[11.5px] text-muted"
+    <span class="ms-auto rounded-pill border border-border-strong px-2 py-0.5 text-[11.5px] text-muted-foreground"
       >{kindLabel()}</span
     >
   {/snippet}
@@ -384,7 +384,7 @@
           {copy.verse.share}
         </button>
         {#if shareNote}
-          <span role="status" class="text-[12px] text-muted">{shareNote}</span>
+          <span role="status" class="text-[12px] text-muted-foreground">{shareNote}</span>
         {/if}
       </div>
     </header>

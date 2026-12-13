@@ -51,7 +51,7 @@
   {#snippet header()}
     <h1 class="sr-only">{copy.index.surahsTitle}</h1>
     <IndexTabs active="surah" />
-    <span class="ms-auto text-[12.5px] text-muted">{data.surahs.length}</span>
+    <span class="ms-auto text-[12.5px] text-muted-foreground">{data.surahs.length}</span>
   {/snippet}
 
   <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -77,12 +77,12 @@
               >{surah.name}</span
             >
             <span class="flex min-w-0 items-baseline justify-between gap-3">
-              <span class="truncate text-[11.5px] leading-none text-muted">{surah.meaning}</span>
+              <span class="truncate text-[11.5px] leading-none text-muted-foreground">{surah.meaning}</span>
               <span dir="rtl" lang="ar" class="flex-none font-arabic text-[17px] leading-none">
                 {surah.arabic}
               </span>
             </span>
-            <span class="truncate text-[11.5px] leading-none text-muted"
+            <span class="truncate text-[11.5px] leading-none text-muted-foreground"
               >{copy.index.ayahCount(surah.ayahCount)}</span
             >
           </span>

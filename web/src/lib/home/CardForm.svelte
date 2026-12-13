@@ -505,7 +505,7 @@
     </TabsList>
   </Tabs>
   {#if editing}
-    <p class="text-[12.5px] text-muted">{h.kindLocked}</p>
+    <p class="text-[12.5px] text-muted-foreground">{h.kindLocked}</p>
   {/if}
 
   {#if kind === "zikr"}
@@ -553,10 +553,10 @@
   {:else if kind === "collection"}
     <span class="eyebrow">{h.collectionItems}</span>
     {#if builderItems.length === 0}
-      <p class="text-[13px] text-muted">{h.collectionEmpty}</p>
+      <p class="text-[13px] text-muted-foreground">{h.collectionEmpty}</p>
     {/if}
     {#if builderItems.length >= MAX_COLLECTION_ITEMS}
-      <p class="text-[13px] text-muted">{h.collectionFull}</p>
+      <p class="text-[13px] text-muted-foreground">{h.collectionFull}</p>
     {/if}
     <div class="flex flex-col gap-2">
       {#each builderItems as row, index (index)}
@@ -630,7 +630,7 @@
                           <span class="block truncate text-sm font-medium text-foreground"
                             >{suggestion.num}. {suggestion.name}</span
                           >
-                          <span class="block truncate text-[12.5px] text-muted"
+                          <span class="block truncate text-[12.5px] text-muted-foreground"
                             >{suggestion.meaning}</span
                           >
                         </span>
@@ -738,7 +738,7 @@
                     <span class="block truncate text-sm font-medium text-foreground"
                       >{suggestion.num}. {suggestion.name}</span
                     >
-                    <span class="block truncate text-[12.5px] text-muted">{suggestion.meaning}</span>
+                    <span class="block truncate text-[12.5px] text-muted-foreground">{suggestion.meaning}</span>
                   </span>
                   <span
                     lang="ar"

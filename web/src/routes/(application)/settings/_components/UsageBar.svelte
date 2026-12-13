@@ -101,7 +101,7 @@
 
 <ul class="mt-3 grid gap-1.5">
   {#each legendLayers as layer (layer.id)}
-    <li class="flex items-center gap-2.5 text-caption text-muted">
+    <li class="flex items-center gap-2.5 text-caption text-muted-foreground">
       <span
         class="inline-block size-2.5 shrink-0 rounded-sm border border-border-strong"
         style={`background:${
@@ -110,7 +110,7 @@
       ></span>
       <span class="min-w-0 flex-1 truncate">{labels[layer.id]}</span>
       <span class="tabular-nums text-foreground-secondary">{formatBytes(layer.bytes)}</span>
-      <span class="w-9 shrink-0 text-end tabular-nums text-muted">{percent(layer.bytes)}</span>
+      <span class="w-9 shrink-0 text-end tabular-nums text-muted-foreground">{percent(layer.bytes)}</span>
     </li>
   {/each}
 </ul>

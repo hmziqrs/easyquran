@@ -89,7 +89,7 @@
   </p>
 {/if}
 {#if sessions.cappedCount > 0}
-  <p role="status" class="mt-3 text-[13px] text-muted">
+  <p role="status" class="mt-3 text-[13px] text-muted-foreground">
     {reader_threads_rows_capped({ count: sessions.cappedCount }, msg)}
   </p>
 {/if}
@@ -118,7 +118,7 @@
             {:else}
               {lead.surah}:{lead.ayah}
             {/if}
-            <span class="text-muted">· {where(lead)}</span>
+            <span class="text-muted-foreground">· {where(lead)}</span>
           </p>
         </div>
         <button
@@ -155,9 +155,9 @@
               onclick={() => resumeThread(thread, ctx)}
             >
               <span class="block truncate text-sm font-medium text-foreground">
-                {surahName(thread)} <span class="font-normal text-muted">{thread.surah}:{thread.ayah}</span>
+                {surahName(thread)} <span class="font-normal text-muted-foreground">{thread.surah}:{thread.ayah}</span>
               </span>
-              <span class="text-[12.5px] text-muted">{where(thread)}</span>
+              <span class="text-[12.5px] text-muted-foreground">{where(thread)}</span>
             </button>
             <button
               type="button"

@@ -154,19 +154,19 @@
         <!-- Local-only history: pause stops recording, clear wipes the device list; never synced (documentation/search-system.md §5.1). -->
         <section aria-label={copy.recentsHeading} class="flex flex-col gap-2">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="px-1 text-[12px] font-medium text-muted">{copy.recentsHeading}</h2>
+            <h2 class="px-1 text-[12px] font-medium text-muted-foreground">{copy.recentsHeading}</h2>
             <div class="flex items-center gap-3">
               <button
                 type="button"
                 onclick={() => searchRecents.setPaused(!searchRecents.paused)}
-                class="text-[12.5px] text-muted underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                class="text-[12.5px] text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
               >
                 {searchRecents.paused ? copy.recentsResume : copy.recentsPause}
               </button>
               <button
                 type="button"
                 onclick={() => searchRecents.clear()}
-                class="text-[12.5px] text-muted underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                class="text-[12.5px] text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
               >
                 {copy.recentsClear}
               </button>
@@ -213,9 +213,9 @@
               <Icon name="search" size={20} />
             </span>
             {#if engine.inputQuery.length === 0}
-              <p class="text-caption text-muted">{copy.emptyIdle}</p>
+              <p class="text-caption text-muted-foreground">{copy.emptyIdle}</p>
             {:else}
-              <p class="text-caption text-muted">{copy.tooShort}</p>
+              <p class="text-caption text-muted-foreground">{copy.tooShort}</p>
             {/if}
           </div>
         {:else if orderedSections.length === 0}
@@ -227,7 +227,7 @@
             >
               <Icon name="search" size={20} />
             </span>
-            <p class="text-caption text-muted">{copy.pickPrompt}</p>
+            <p class="text-caption text-muted-foreground">{copy.pickPrompt}</p>
           </div>
         {:else}
           {#each orderedSections as section (section.id)}

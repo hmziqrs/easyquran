@@ -191,7 +191,7 @@ function backgroundTokens(raw: Rgb) {
     "--surface-hover": toHex(hover),
     "--foreground": toHex(mix(seed, ink, light ? 0.92 : 0.97)),
     "--foreground-secondary": toHex(mix(seed, ink, light ? 0.76 : 0.8)),
-    "--muted": toHex(mix(seed, ink, light ? 0.6 : 0.64)),
+    "--muted-foreground": toHex(mix(seed, ink, light ? 0.6 : 0.64)),
     "--border": rgba(ink, light ? 0.12 : 0.09),
     "--border-strong": rgba(ink, light ? 0.18 : 0.14),
     "--reader-background": toHex(light ? raised : shift(seed, -0.2)),

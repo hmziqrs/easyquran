@@ -144,7 +144,7 @@
 
   /* Empty translation verse (TRX-11): an editorial note, not verse text. */
   .verse-missing {
-    color: var(--muted);
+    color: var(--muted-foreground);
     display: inline-block;
     font-family: "Onest Variable", "Onest", "Noto Naskh Arabic", system-ui, sans-serif;
     font-size: 0.9em;
@@ -153,7 +153,7 @@
   }
 
   .translit-legend {
-    color: var(--muted);
+    color: var(--muted-foreground);
     display: block;
     font-family: "Onest Variable", "Onest", "Noto Naskh Arabic", system-ui, sans-serif;
     font-size: 12px;

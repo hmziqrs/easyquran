@@ -435,7 +435,7 @@
     <section aria-labelledby="yours-bookmarks" class="mt-6">
       <div class="flex items-center justify-between gap-3">
         <h2 id="yours-bookmarks" class="eyebrow">{copy.nav.bookmarks}</h2>
-        <span class="flex items-center gap-3 text-[12px] text-muted"
+        <span class="flex items-center gap-3 text-[12px] text-muted-foreground"
           >{bookmarkCount}{@render editControls(widget.id)}</span
         >
       </div>
@@ -491,7 +491,7 @@
     <section aria-labelledby="yours-notes" class="mt-6">
       <div class="flex items-center justify-between gap-3">
         <h2 id="yours-notes" class="eyebrow">{h.notesTitle}</h2>
-        <span class="flex items-center gap-3 text-[12px] text-muted"
+        <span class="flex items-center gap-3 text-[12px] text-muted-foreground"
           >{reader.noteEntries.length}
           <button
             type="button"
@@ -501,7 +501,7 @@
         >
       </div>
       {#if notesRows.length === 0}
-        <p class="mt-2 text-[13px] text-muted">{h.notesEmpty}</p>
+        <p class="mt-2 text-[13px] text-muted-foreground">{h.notesEmpty}</p>
       {:else}
         <ul class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
           {#each notesRows as note (note.key)}
@@ -514,7 +514,7 @@
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm font-medium text-foreground"
                     >{quranData?.surahByNum(note.surah)?.name ?? `Surah ${note.surah}`}
-                    <span class="font-normal text-muted"
+                    <span class="font-normal text-muted-foreground"
                       >· {reader_bookmarks_ayah({ ayah: note.ayah }, msgOptions)}</span
                     ></span
                   >
@@ -548,7 +548,7 @@
         <div class="mt-2 rounded-md border border-border bg-surface px-4 py-4 sm:px-5">
           <p class="text-sm font-medium text-foreground">
             {surah?.name ?? `Surah ${dailyAyah.surah}`}
-            <span class="font-normal text-muted">· {dailyAyah.surah}:{dailyAyah.ayah}</span>
+            <span class="font-normal text-muted-foreground">· {dailyAyah.surah}:{dailyAyah.ayah}</span>
           </p>
           <p class="mt-2 text-right text-[19px] leading-loose text-foreground" dir="rtl" lang="ar">
             {dailyAyah.text}
@@ -569,16 +569,16 @@
           {/if}
         </div>
       {:else if dailyAyahLoaded}
-        <p class="mt-2 text-[13px] text-muted">{h.dailyAyahUnavailable}</p>
+        <p class="mt-2 text-[13px] text-muted-foreground">{h.dailyAyahUnavailable}</p>
       {:else}
-        <p class="mt-2 text-[13px] text-muted" aria-busy="true">…</p>
+        <p class="mt-2 text-[13px] text-muted-foreground" aria-busy="true">…</p>
       {/if}
     </section>
   {:else if widget.visible && widget.id === "cards"}
     <section aria-labelledby="yours-cards" class="mt-6">
       <div class="flex items-center justify-between gap-3">
         <h2 id="yours-cards" class="eyebrow">{h.cards.title}</h2>
-        <span class="flex items-center gap-3 text-[12px] text-muted"
+        <span class="flex items-center gap-3 text-[12px] text-muted-foreground"
           >{homeCards.list.length}{@render editControls(widget.id)}</span
         >
       </div>
@@ -621,7 +621,7 @@
           </div>
         {/key}
       {:else if homeCards.full}
-        <p class="mt-2 text-[13px] text-muted">{h.cards.full}</p>
+        <p class="mt-2 text-[13px] text-muted-foreground">{h.cards.full}</p>
       {/if}
 
       {#if homeCards.list.length === 0 && formCard === null}
@@ -658,7 +658,7 @@
   {/each}
   {/if}
 
-  <p class="mt-8 text-[11px] text-muted">
+  <p class="mt-8 text-[11px] text-muted-foreground">
     <a href={publicHref(readerHrefFor(copy.locale, "/surah"))} class="underline-offset-4 hover:underline">
       {copy.seo.home}
     </a>

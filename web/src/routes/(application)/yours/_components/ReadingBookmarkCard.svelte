@@ -49,7 +49,7 @@
         <p class="text-[14.5px] font-medium text-foreground">
           {reader_reading_bookmark_detail({ surah: surahName, ayah: place.ayah }, msgOptions)}
         </p>
-        <p class="mt-0.5 text-caption text-muted">
+        <p class="mt-0.5 text-caption text-muted-foreground">
           {reader_reading_bookmark_set_on(
             { source, date: dateFormat.format(place.setAt) },
             msgOptions,

@@ -36,12 +36,12 @@
   <div class="flex items-baseline justify-between gap-3">
     <h2 class="text-[14.5px] font-medium text-foreground">{heading}</h2>
     {#if section.phase === "done" || section.phase === "more"}
-      <span class="text-[12px] text-muted">{copy.count(section.total)}</span>
+      <span class="text-[12px] text-muted-foreground">{copy.count(section.total)}</span>
     {/if}
   </div>
 
   {#if section.phase === "gated"}
-    <p class="text-[13px] text-muted">{copy.arabicOnlyNote}</p>
+    <p class="text-[13px] text-muted-foreground">{copy.arabicOnlyNote}</p>
   {:else if section.phase === "loading"}
     <div class="flex flex-col gap-3 py-2" aria-hidden="true">
       <Skeleton class="h-12 w-full" />
@@ -49,7 +49,7 @@
       <Skeleton class="h-12 w-full" />
     </div>
   {:else if section.phase === "error"}
-    <p class="text-[13px] text-muted" role="alert">{copy.errorSection}</p>
+    <p class="text-[13px] text-muted-foreground" role="alert">{copy.errorSection}</p>
     <button
       type="button"
       onclick={() => onRetry(section.id)}
@@ -58,7 +58,7 @@
       {copy.retry}
     </button>
   {:else if section.hits.length === 0}
-    <p class="text-[13px] text-muted">{copy.noResults}</p>
+    <p class="text-[13px] text-muted-foreground">{copy.noResults}</p>
   {:else}
     <div class="divide-y divide-border">
       {#each section.hits as hit (keyFor(hit))}
@@ -66,7 +66,7 @@
       {/each}
     </div>
     {#if section.phase === "more"}
-      <p class="text-[12.5px] text-muted">{copy.loadingMore}</p>
+      <p class="text-[12.5px] text-muted-foreground">{copy.loadingMore}</p>
     {:else if canLoadMore}
       <button
         type="button"

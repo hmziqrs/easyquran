@@ -114,12 +114,12 @@
       >
     {/if}
     {#if folder}
-      <span class="w-fit rounded-pill border border-border-strong bg-background-subtle px-2 py-0.5 text-[11.5px] text-muted"
+      <span class="w-fit rounded-pill border border-border-strong bg-background-subtle px-2 py-0.5 text-[11.5px] text-muted-foreground"
         >{folder.name}</span
       >
     {/if}
     {#if savedLabel !== null || noteIcon}
-      <span class="flex items-center gap-1.5 text-[11.5px] text-muted">
+      <span class="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
         {#if noteIcon}
           <Icon name="note" size={12} class="shrink-0" />
           <span class="sr-only">{copy.noteLabel}</span>
@@ -133,7 +133,7 @@
     {#if onMove}
       <!-- ACCT-04: a "Move to…" menu (folder glyph + destination) vs a bare select. -->
       <span class="inline-flex items-center gap-1 text-[12.5px] text-foreground-secondary">
-        <Icon name="rows" size={13} class="text-muted" />
+        <Icon name="rows" size={13} class="text-muted-foreground" />
         {copy.moveTo}
       </span>
       <Select.Root

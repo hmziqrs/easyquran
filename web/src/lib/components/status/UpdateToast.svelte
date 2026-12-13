@@ -52,7 +52,7 @@
       type="button"
       onclick={dismiss}
       aria-label={copy.dismiss}
-      class="shrink-0 rounded-pill px-1 text-muted transition-colors hover:text-foreground">✕</button
+      class="shrink-0 rounded-pill px-1 text-muted-foreground transition-colors hover:text-foreground">✕</button
     >
   </div>
 {/if}

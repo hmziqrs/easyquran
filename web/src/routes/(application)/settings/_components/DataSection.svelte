@@ -63,7 +63,7 @@
     <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
       <div class="min-w-0">
         <h3 class="text-[14.5px] font-medium text-foreground">{copy.exportLabel}</h3>
-        <p class="mt-0.5 text-caption leading-snug text-muted">{copy.exportNote}</p>
+        <p class="mt-0.5 text-caption leading-snug text-muted-foreground">{copy.exportNote}</p>
       </div>
       <button type="button" onclick={() => downloadExportFile()} class={cn(quiet, "shrink-0")}>
         {copy.exportLabel}
@@ -73,7 +73,7 @@
     <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
       <div class="min-w-0">
         <h3 class="text-[14.5px] font-medium text-foreground">{copy.importLabel}</h3>
-        <p class="mt-0.5 text-caption leading-snug text-muted">{copy.importNote}</p>
+        <p class="mt-0.5 text-caption leading-snug text-muted-foreground">{copy.importNote}</p>
       </div>
       <input
         bind:this={fileInput}

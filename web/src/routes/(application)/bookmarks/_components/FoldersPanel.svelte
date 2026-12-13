@@ -98,12 +98,12 @@
             </Button>
           </form>
         {:else}
-          <Icon name="bookmark" size={15} class="shrink-0 text-muted" />
+          <Icon name="bookmark" size={15} class="shrink-0 text-muted-foreground" />
           <span class="min-w-0 flex-1 truncate text-[14px] text-foreground">{folder.name}</span>
           {#if folder.isDefault}
             <Badge variant="secondary">{copy.defaultBadge}</Badge>
           {/if}
-          <span class="shrink-0 text-[12px] tabular-nums text-muted">{countIn(folder.id)}</span>
+          <span class="shrink-0 text-[12px] tabular-nums text-muted-foreground">{countIn(folder.id)}</span>
           <DropdownMenu.Root>
             <DropdownMenu.Trigger
               aria-label={folder.name}

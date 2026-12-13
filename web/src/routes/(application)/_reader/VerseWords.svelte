@@ -154,7 +154,7 @@
   }
 
   .word-popover__body dt {
-    color: var(--muted);
+    color: var(--muted-foreground);
   }
 
   .word-popover__body dd {
@@ -163,7 +163,7 @@
 
   .word-popover__note,
   .word-popover__credit {
-    color: var(--muted);
+    color: var(--muted-foreground);
     margin: 0;
   }
 

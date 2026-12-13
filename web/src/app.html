@@ -1,8 +1,6 @@
 <!doctype html>
-<!-- translate="no" + the notranslate meta below opt the whole document out of
-     Chromium's auto-translate and Google Translate: the Qur'an is read in
-     Arabic, and machine-translating the mushaf mangles it. -->
-<html lang="%lang%" dir="%dir%" translate="no" data-palette="sacred" data-mode="dark">
+<!-- why: Chromium and Google Translate machine-translate the mushaf unless translate="no" and the notranslate meta are set. -->
+<html lang="%lang%" dir="%dir%" translate="no" class="dark" data-palette="sacred" data-mode="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -17,7 +15,6 @@
           var p = JSON.parse(localStorage.getItem("easyquran.prefs") || "{}");
           var r = JSON.parse(localStorage.getItem("easyquran.reader") || "{}");
           var d = document.documentElement;
-          // §4 palette + §25 appearance: legacy surface/theme prefs migrate once, pre-paint.
           var S2P = {
             ink: "ink",
             paper: "sepia",
@@ -32,10 +29,11 @@
           }
           d.dataset.palette = palette;
           d.dataset.mode = mode;
+          d.classList.toggle("dark", mode === "dark");
+          d.classList.toggle("light", mode !== "dark");
           delete d.dataset.theme;
           delete d.dataset.surface;
           delete d.dataset.accent;
-          // Custom seeds (pre-hydration approximation of derive.ts; prefs.apply() completes it).
           var c = p.custom || {};
           if (c.bg) d.style.setProperty("--background", c.bg);
           if (c.accent) d.style.setProperty("--primary", c.accent);

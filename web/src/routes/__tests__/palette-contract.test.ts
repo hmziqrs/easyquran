@@ -5,13 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { parseOklch } from "../../lib/theme/derive.ts";
 
-/**
- * Machine guard for the §4 semantic contract (documentation/design-system.md): every one of the 8
- * `[data-palette="X"][data-mode="Y"]` blocks in layout.css must define the full token set,
- * and the retired `[data-theme]`/`[data-surface]`/`[data-accent]` selectors must stay gone.
- */
-// Read via process.cwd() (vitest runs from web/) — `new URL(literal, import.meta.url)` gets
-// rewritten by Vite's asset transform for .css targets and resolves to a non-file URL.
+// why: Vite's asset transform rewrites `new URL(literal, import.meta.url)` for .css targets into a non-file URL.
 const css = readFileSync(resolve(process.cwd(), "src/routes/layout.css"), "utf8");
 
 const CONTRACT_TOKENS = [
@@ -22,7 +16,7 @@ const CONTRACT_TOKENS = [
   "--surface-hover",
   "--foreground",
   "--foreground-secondary",
-  "--muted",
+  "--muted-foreground",
   "--border",
   "--border-strong",
   "--primary",
@@ -45,8 +39,6 @@ const CONTRACT_TOKENS = [
 const PALETTES = ["sacred", "ink", "sepia", "sapphire"] as const;
 const MODES = ["light", "dark"] as const;
 
-// Additive hue set (plan 01, extended 2026-10): the eight card hues. Identical across
-// palettes, differs by mode only (plan 00 D3 — amber cannot carry white on the dark ground).
 const HUE_TOKENS = [
   "--hue-1",
   "--hue-1-soft",
@@ -82,8 +74,6 @@ const HUE_TOKENS = [
   "--hue-8-legible",
 ] as const;
 
-// Ground tokens (plan 01): identical across palettes within a mode — the check that
-// catches a stray tint sneaking back into one palette.
 const GROUND_TOKENS = [
   "--background",
   "--background-subtle",
@@ -92,7 +82,7 @@ const GROUND_TOKENS = [
   "--surface-hover",
   "--foreground",
   "--foreground-secondary",
-  "--muted",
+  "--muted-foreground",
   "--border",
   "--border-strong",
 ] as const;
@@ -106,7 +96,6 @@ function paletteBlock(palette: string, mode: string): string {
   return css.slice(open + 1, close);
 }
 
-/** Raw declared value of `token` inside a block, or null when the block omits it. */
 function tokenValue(block: string, token: string): string | null {
   const m = new RegExp(`${token}:\\s*([^;]+);`).exec(block);
   return m ? m[1]!.trim() : null;
@@ -221,15 +210,15 @@ describe("layout.css palette contract", () => {
     expect(css).toContain("--accent-fg: var(--primary-foreground);");
     expect(css).toContain("--color-pop: var(--accent);");
     expect(css).toContain("--color-ok: var(--success);");
-    expect(css).toContain("--color-muted-foreground: var(--muted);");
+    expect(css).toContain("--color-muted-foreground: var(--muted-foreground);");
   });
 
   it("keeps the border utility alive (border-border/divide-border consumers)", () => {
     expect(css).toContain("--color-border: var(--border);");
   });
 
-  it("maps text-muted to the foreground-side --muted token, never a surface (§4/§9)", () => {
-    expect(css).toContain("--color-muted: var(--muted);");
-    expect(css).not.toContain("--color-muted: var(--surface-hover);");
+  it("keeps muted text on --muted-foreground and --muted as the quiet surface", () => {
+    expect(css).toContain("--color-muted-foreground: var(--muted-foreground);");
+    expect(css).toContain("--muted: var(--surface-hover);");
   });
 });

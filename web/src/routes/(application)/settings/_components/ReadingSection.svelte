@@ -242,7 +242,7 @@
           {/each}
         </div>
         {#if hasDisabledScripts}
-          <p class="mt-2 max-w-md text-caption leading-snug text-muted">{copy.scriptDisabledNote}</p>
+          <p class="mt-2 max-w-md text-caption leading-snug text-muted-foreground">{copy.scriptDisabledNote}</p>
         {/if}
       </div>
 
@@ -331,7 +331,7 @@
       <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
         <div class="min-w-0">
           <span class="text-[14.5px] font-medium text-foreground">{copy.resume}</span>
-          <p class="mt-0.5 text-caption leading-snug text-muted">{copy.resumeNote}</p>
+          <p class="mt-0.5 text-caption leading-snug text-muted-foreground">{copy.resumeNote}</p>
         </div>
         <button
           type="button"

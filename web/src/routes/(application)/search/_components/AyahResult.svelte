@@ -33,12 +33,12 @@
     <a
       href={href}
       onclick={opened}
-      class="w-fit text-[12px] font-medium text-muted underline-offset-4 transition-colors hover:text-foreground hover:underline"
+      class="w-fit text-[12px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
     >
       {label}
     </a>
   {:else}
-    <span class="w-fit text-[12px] font-medium text-muted">{label}</span>
+    <span class="w-fit text-[12px] font-medium text-muted-foreground">{label}</span>
   {/if}
 
   {#if hit.text.length > 0}

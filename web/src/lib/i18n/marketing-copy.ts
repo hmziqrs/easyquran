@@ -1,7 +1,3 @@
-// Types and route helpers for the marketing surface. Deliberately message-free: every module that
-// only needs a type or a URL must be able to import this without pulling a single localized string.
-// Resolved copy lives in the per-namespace modules — chrome-copy.ts, appearance-copy.ts,
-// landing-copy.ts. See documentation/quran-system.md (Part 2, Message chunking).
 import type { NotificationsCopy } from "#lib/components/notifications/notifications-copy.js";
 import type { OfflinePackCopy } from "#lib/components/status/offline-pack-copy.js";
 import type { AccentId, SurfaceId, ThemeMode } from "#lib/config/site.js";
@@ -56,6 +52,7 @@ export interface FooterResolvedCopy {
   legalLabel: string;
   builtBy: string;
   projectBy: string;
+  family: string;
 }
 
 export interface FooterLink {
@@ -104,18 +101,13 @@ export interface TweaksResolvedCopy {
   accents: Record<AccentId, string>;
 }
 
-/** Hue slot index into the --hue-N / --on-hue-N / --hue-N-soft token set (plan 05: presentation never lives in copy). */
 export type LandingHue = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-/** The home page: a search, a few shortcuts and the surah index. No marketing bands. */
 export interface LandingResolvedCopy {
   heroTitleFull: string;
   bismillah: string;
-  /** English rendering of the bismillah under the calligraphy (same text in every locale). */
   bismillahMeaning: string;
-  /** Qur'an 96:1, verbatim (same text in every locale). */
   iqra: string;
-  /** English rendering of 96:1 (same text in every locale). */
   iqraMeaning: string;
   searchLabel: string;
   searchPlaceholder: string;
@@ -156,9 +148,6 @@ export function marketingDirection(locale: MarketingLocale): MarketingDirection 
 
 export function marketingHomeHref(locale: MarketingLocale): "/" | "/ar/" {
   const href = marketingHref("home", locale);
-  // Every UiLocale is currently published for "home" (MARKETING_PUBLICATIONS.home), so this
-  // never fires today — it exists so an unpublished locale fails loudly instead of a `null`
-  // silently flowing through as a truthy href string.
   if (href === null) {
     throw new Error(`marketingHomeHref: "home" is not published for locale "${locale}"`);
   }

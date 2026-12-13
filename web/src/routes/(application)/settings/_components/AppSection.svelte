@@ -106,16 +106,16 @@
     <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
       <span class="text-[14.5px] font-medium text-foreground">{copy.installed}</span>
       <div class="min-w-0 text-end">
-        <span class="text-caption leading-tight text-muted">{installedDisplay()}</span>
+        <span class="text-caption leading-tight text-muted-foreground">{installedDisplay()}</span>
         {#if update.installedVersion === null}
-          <p class="mt-0.5 text-caption leading-snug text-muted">{copy.versionNotControlling}</p>
+          <p class="mt-0.5 text-caption leading-snug text-muted-foreground">{copy.versionNotControlling}</p>
         {/if}
       </div>
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
       <span class="text-[14.5px] font-medium text-foreground">{copy.latest}</span>
-      <span class="shrink-0 text-end text-caption leading-tight text-muted">
+      <span class="shrink-0 text-end text-caption leading-tight text-muted-foreground">
         {update.latestVersion}
       </span>
     </div>
@@ -148,14 +148,14 @@
 
     <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
       {#if standalone}
-        <p class="min-w-0 text-caption leading-snug text-muted">{copy.installStandaloneNote}</p>
+        <p class="min-w-0 text-caption leading-snug text-muted-foreground">{copy.installStandaloneNote}</p>
       {:else if installEvent}
         <span class="text-[14.5px] font-medium text-foreground">{copy.install}</span>
         <button type="button" onclick={onInstall} class={cn(toggle, "shrink-0", on)}>
           {copy.install}
         </button>
       {:else}
-        <p class="min-w-0 text-caption leading-snug text-muted">{copy.installBrowserNote}</p>
+        <p class="min-w-0 text-caption leading-snug text-muted-foreground">{copy.installBrowserNote}</p>
       {/if}
     </div>
   </div>

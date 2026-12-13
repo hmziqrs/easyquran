@@ -1,5 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@hmziqrs/brand-core/system.css";
+@source "../../node_modules/@hmziqrs/brand-svelte/dist/components/{footer-columns,footer-family,footer-socials,footer-ui,mark,wordmark,logo-letters,logo-square,logo-style,brand-icon,social-icon,tag}.{svelte,js}";
+@source "../../node_modules/@hmziqrs/brand-core/src/{recipes,logo,tones,social}.ts";
 /* Self-hosted fonts only — never a CDN (offline/SW constraint). */
 @import "@fontsource-variable/onest";
 @import "@fontsource/noto-sans-arabic/400.css";
@@ -116,6 +119,10 @@
   --radius-xl: 14px; /* large panels only */
   --radius-pill: 999px;
   --radius-highlight: 16px;
+  --radius-button: 999px;
+  --radius-control: 8px;
+  --radius-card: 10px;
+  --radius-overlay: 10px;
 
   --breakpoint-3xl: 1440px;
 
@@ -147,10 +154,8 @@
   --color-surface-hover: var(--surface-hover);
   --color-foreground: var(--foreground);
   --color-foreground-secondary: var(--foreground-secondary);
-  /* `text-muted` is the muted TEXT color (§4 --muted, ≥4.5:1 on --background per §9). There is
-     no muted-background utility in the contract — quiet surfaces are --surface-hover. */
   --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
   --color-border-strong: var(--border-strong);
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
@@ -187,8 +192,8 @@
 
   --color-fg: var(--foreground);
   --color-fg-2: var(--foreground-secondary);
-  --color-fg-3: var(--muted);
-  --color-fg-4: var(--muted);
+  --color-fg-3: var(--muted-foreground);
+  --color-fg-4: var(--muted-foreground);
 
   --color-accent: var(--primary);
   --color-accent-soft: var(--primary-soft);
@@ -226,7 +231,7 @@
    Palette and mode are separate attributes (§4): <html data-palette="sacred" data-mode="dark">.
    :root doubles as the sacred-dark default so no-JS/SSR markup always has a complete contract.
    Plan 01: every palette shares one zero-chroma neutral ground; only the accent family and
-   (by mode) the hue set differ. --muted at 0.52/0.625 is the contrast floor for 13.5px
+   (by mode) the hue set differ. --muted-foreground at 0.52/0.625 is the contrast floor for 13.5px
    secondary text — do not raise it. */
 :root,
 [data-palette="sacred"][data-mode="dark"] {
@@ -239,7 +244,7 @@
 
   --foreground: oklch(0.965 0 0);
   --foreground-secondary: oklch(0.775 0 0);
-  --muted: oklch(0.625 0 0);
+  --muted-foreground: oklch(0.625 0 0);
 
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
@@ -329,7 +334,7 @@
 
   --foreground: oklch(0.2 0 0);
   --foreground-secondary: oklch(0.4 0 0);
-  --muted: oklch(0.52 0 0);
+  --muted-foreground: oklch(0.52 0 0);
 
   --border: oklch(0.885 0 0);
   --border-strong: oklch(0.82 0 0);
@@ -406,7 +411,7 @@
 
   --foreground: oklch(0.2 0 0);
   --foreground-secondary: oklch(0.4 0 0);
-  --muted: oklch(0.52 0 0);
+  --muted-foreground: oklch(0.52 0 0);
 
   --border: oklch(0.885 0 0);
   --border-strong: oklch(0.82 0 0);
@@ -482,7 +487,7 @@
 
   --foreground: oklch(0.965 0 0);
   --foreground-secondary: oklch(0.775 0 0);
-  --muted: oklch(0.625 0 0);
+  --muted-foreground: oklch(0.625 0 0);
 
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
@@ -557,7 +562,7 @@
 
   --foreground: oklch(0.2 0 0);
   --foreground-secondary: oklch(0.4 0 0);
-  --muted: oklch(0.52 0 0);
+  --muted-foreground: oklch(0.52 0 0);
 
   --border: oklch(0.885 0 0);
   --border-strong: oklch(0.82 0 0);
@@ -635,7 +640,7 @@
 
   --foreground: oklch(0.965 0 0);
   --foreground-secondary: oklch(0.775 0 0);
-  --muted: oklch(0.625 0 0);
+  --muted-foreground: oklch(0.625 0 0);
 
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
@@ -711,7 +716,7 @@
 
   --foreground: oklch(0.2 0 0);
   --foreground-secondary: oklch(0.4 0 0);
-  --muted: oklch(0.52 0 0);
+  --muted-foreground: oklch(0.52 0 0);
 
   --border: oklch(0.885 0 0);
   --border-strong: oklch(0.82 0 0);
@@ -787,7 +792,7 @@
 
   --foreground: oklch(0.965 0 0);
   --foreground-secondary: oklch(0.775 0 0);
-  --muted: oklch(0.625 0 0);
+  --muted-foreground: oklch(0.625 0 0);
 
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
@@ -897,8 +902,8 @@
 
   --fg: var(--foreground);
   --fg-2: var(--foreground-secondary);
-  --fg-3: var(--muted);
-  --fg-4: var(--muted);
+  --fg-3: var(--muted-foreground);
+  --fg-4: var(--muted-foreground);
 
   --pop: var(--accent);
   --pop-soft: var(--accent-soft);
@@ -922,11 +927,18 @@
   --popover-foreground: var(--foreground);
   --secondary: var(--surface-hover);
   --secondary-foreground: var(--foreground);
-  --muted-foreground: var(--muted);
+  --muted: var(--surface-hover);
   --accent-foreground: var(--primary-foreground);
   --input: var(--border-strong);
   --ring: var(--focus-ring);
   --radius: 10px;
+
+  --brand: var(--primary);
+  --on-brand: var(--primary-foreground);
+  --brand-ink: var(--primary);
+  --brand-display: var(--primary);
+  --mark-square: var(--primary);
+  --info: var(--hue-1);
 
   --sidebar: var(--background);
   --sidebar-foreground: var(--foreground);
@@ -1049,7 +1061,7 @@
   font-size: var(--text-caption);
   font-weight: 500;
   line-height: var(--text-caption--line-height);
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 @utility mono {
   font-family: var(--font-mono);

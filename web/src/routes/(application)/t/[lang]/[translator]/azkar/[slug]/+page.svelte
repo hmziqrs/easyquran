@@ -91,7 +91,7 @@
 <ReaderShell textTools={false}>
   {#snippet header()}
     <h1 class="sr-only">{title} — {data.translationName}</h1>
-    <span class="ms-auto rounded-pill border border-border-strong px-2 py-0.5 text-[11.5px] text-muted"
+    <span class="ms-auto rounded-pill border border-border-strong px-2 py-0.5 text-[11.5px] text-muted-foreground"
       >{kindLabel()}</span
     >
   {/snippet}
@@ -100,7 +100,7 @@
     <header class="flex flex-col gap-2">
       <h2 class="text-xl font-semibold text-foreground">{title}</h2>
       <p class="text-[14px] leading-relaxed text-foreground-secondary">{description}</p>
-      <p class="text-[12.5px] text-muted">{data.translationName}</p>
+      <p class="text-[12.5px] text-muted-foreground">{data.translationName}</p>
     </header>
 
     {#each data.groups as group (group.surah)}

@@ -85,7 +85,7 @@
       </p>
     </div>
     <div class="flex flex-col gap-1">
-      <span class="text-xs font-medium text-muted">{auth_two_fa_secret_label()}</span>
+      <span class="text-xs font-medium text-muted-foreground">{auth_two_fa_secret_label()}</span>
       <code class="break-all rounded-md bg-surface px-3 py-2 font-mono text-sm">{flow.setupData.secret}</code>
     </div>
     {#if flow.setupData.backupCodes.length > 0}
@@ -93,7 +93,7 @@
         <!-- View-once warning sits outside the disclosure: the server stores only
              hashes of these codes, so they can never be re-displayed after this
              dialog — a user who never expands the group must still see that. -->
-        <p class="text-xs font-medium text-muted">
+        <p class="text-xs font-medium text-muted-foreground">
           {auth_two_fa_backup_warning()}
         </p>
         <details class="flex flex-col gap-1.5">

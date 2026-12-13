@@ -33,9 +33,9 @@
 </script>
 
 {#if !loaded}
-  <p class="mt-2 text-[13px] text-muted" aria-busy="true">…</p>
+  <p class="mt-2 text-[13px] text-muted-foreground" aria-busy="true">…</p>
 {:else if empty || summary === null}
-  <p class="mt-2 text-[13px] text-muted">{reader_widget_most_read_empty(undefined, msg)}</p>
+  <p class="mt-2 text-[13px] text-muted-foreground">{reader_widget_most_read_empty(undefined, msg)}</p>
 {:else}
   <div class="mt-2 overflow-hidden rounded-md border border-border bg-surface">
     <p class="border-b border-border px-4 py-3 text-sm text-foreground">
@@ -55,7 +55,7 @@
           {#each summary.topSurahs as entry (entry.surah)}
             <li class="flex items-center gap-3 text-sm">
               <span class="min-w-0 flex-1 truncate text-foreground">{surahName(entry.surah)}</span>
-              <span class="flex-none tabular-nums text-muted">{entry.reads}</span>
+              <span class="flex-none tabular-nums text-muted-foreground">{entry.reads}</span>
             </li>
           {/each}
         </ol>
@@ -66,9 +66,9 @@
           {#each summary.topAyahs as entry (`${entry.surah}:${entry.ayah}`)}
             <li class="flex items-center gap-3 text-sm">
               <span class="min-w-0 flex-1 truncate text-foreground">
-                {surahName(entry.surah)} <span class="text-muted">{entry.surah}:{entry.ayah}</span>
+                {surahName(entry.surah)} <span class="text-muted-foreground">{entry.surah}:{entry.ayah}</span>
               </span>
-              <span class="flex-none tabular-nums text-muted">{entry.reads}</span>
+              <span class="flex-none tabular-nums text-muted-foreground">{entry.reads}</span>
             </li>
           {/each}
         </ol>

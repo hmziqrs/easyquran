@@ -21,7 +21,7 @@
     return rtf.format(Math.round(delta / MONTH_MS), "month");
   }
 
-  const badge = "rounded border border-border-strong px-1.5 py-0.5 text-xs leading-none text-muted";
+  const badge = "rounded border border-border-strong px-1.5 py-0.5 text-xs leading-none text-muted-foreground";
   const actionBtn =
     "rounded-pill border px-3 py-2 text-caption transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
 
@@ -137,7 +137,7 @@
         </span>
       {/if}
     </div>
-    <div class="mt-0.5 text-caption text-muted">
+    <div class="mt-0.5 text-caption text-muted-foreground">
       <span class="tabular-nums">{formatBytes(artifact.sizeBytes)}</span> · {lastUsedLabel}
     </div>
   </div>
@@ -149,7 +149,7 @@
     onfocusout={onCellFocusOut}
   >
     {#if confirming}
-      <span class="text-caption text-muted">{copy.removeConfirmTitle(name)}</span>
+      <span class="text-caption text-muted-foreground">{copy.removeConfirmTitle(name)}</span>
       <button
         type="button"
         bind:this={confirmButton}
@@ -183,7 +183,7 @@
         title={inUse ? copy.inUse : copy.removeConfirmTitle(name)}
         aria-label={inUse ? `${copy.inUse} — ${copy.removeConfirmTitle(name)}` : copy.removeConfirmTitle(name)}
         onclick={startConfirm}
-        class={cn(actionBtn, "border-border-strong text-muted hover:border-border hover:text-foreground")}
+        class={cn(actionBtn, "border-border-strong text-muted-foreground hover:border-border hover:text-foreground")}
       >
         {copy.remove}
       </button>

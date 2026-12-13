@@ -143,7 +143,7 @@
   <div class="flex flex-wrap items-center justify-between gap-4">
     <div class="min-w-0">
       <h3 class="text-[14.5px] font-medium text-foreground">{copy.heading}</h3>
-      <p class="mt-0.5 text-caption leading-snug text-muted">{copy.intro}</p>
+      <p class="mt-0.5 text-caption leading-snug text-muted-foreground">{copy.intro}</p>
     </div>
     {#if signedIn}
       <button
@@ -159,14 +159,14 @@
   </div>
 
   {#if !signedIn}
-    <p class="mt-2 text-caption leading-snug text-muted">{copy.signedOut}</p>
+    <p class="mt-2 text-caption leading-snug text-muted-foreground">{copy.signedOut}</p>
   {:else}
     {#if loadFailed}
       <p role="alert" class="mt-2 text-caption text-destructive">{copy.loadError}</p>
     {/if}
 
     <div class="mt-3 flex flex-wrap items-end gap-x-6 gap-y-3">
-      <label class="flex flex-col gap-1 text-caption text-muted" for="goal-reminder-time">
+      <label class="flex flex-col gap-1 text-caption text-muted-foreground" for="goal-reminder-time">
         {copy.time}
         <input
           id="goal-reminder-time"
@@ -189,7 +189,7 @@
       </button>
 
       {#if quietOn}
-        <label class="flex flex-col gap-1 text-caption text-muted" for="goal-reminder-quiet-from">
+        <label class="flex flex-col gap-1 text-caption text-muted-foreground" for="goal-reminder-quiet-from">
           {copy.quietFrom}
           <input
             id="goal-reminder-quiet-from"
@@ -200,7 +200,7 @@
             class={field}
           />
         </label>
-        <label class="flex flex-col gap-1 text-caption text-muted" for="goal-reminder-quiet-until">
+        <label class="flex flex-col gap-1 text-caption text-muted-foreground" for="goal-reminder-quiet-until">
           {copy.quietUntil}
           <input
             id="goal-reminder-quiet-until"
@@ -214,7 +214,7 @@
       {/if}
     </div>
 
-    <p class="mt-2 text-caption leading-snug text-muted">{copy.zone(zone)}</p>
+    <p class="mt-2 text-caption leading-snug text-muted-foreground">{copy.zone(zone)}</p>
     {#if problemText !== null}
       <p role="alert" class="mt-2 text-caption text-destructive">{problemText}</p>
     {/if}

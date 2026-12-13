@@ -27,7 +27,6 @@ import { deriveTokens, tokensToCss, type CustomSeeds } from "#lib/theme/derive.j
 const STORAGE_KEY = "easyquran.prefs";
 
 const CUSTOM_PROPS = [
-  // §4 semantic contract (documentation/design-system.md) — custom seeds override these directly…
   "--background",
   "--background-subtle",
   "--surface",
@@ -35,7 +34,7 @@ const CUSTOM_PROPS = [
   "--surface-hover",
   "--foreground",
   "--foreground-secondary",
-  "--muted",
+  "--muted-foreground",
   "--border",
   "--border-strong",
   "--reader-background",
@@ -47,7 +46,6 @@ const CUSTOM_PROPS = [
   "--accent",
   "--accent-strong",
   "--accent-soft",
-  // …and the legacy ramp below is kept so older sheets/aliases stay consistent until swept.
   "--bg",
   "--bg-1",
   "--bg-2",
@@ -68,18 +66,10 @@ const CUSTOM_PROPS = [
 ] as const;
 
 export interface Prefs {
-  /**
-   * Legacy persisted mode (dark|light). Kept because settings-document.ts (frozen this round)
-   * decodes it; the store always keeps it equal to the *resolved* appearance mode.
-   */
   theme: ThemeMode;
-  /** Legacy surface id. Kept in sync with `palette` via PALETTE_TO_SURFACE for older sync paths. */
   surface: SurfaceId;
-  /** Legacy accent id. Palettes own accent colors now; this field only round-trips old prefs. */
   accent: AccentId;
-  /** Design-system palette (§4). Optional so the frozen settings-document decoder stays assignable. */
   palette?: PaletteId;
-  /** Appearance setting (§25): light/dark/system. `theme` mirrors the resolved value. */
   mode?: AppearanceMode;
   custom: CustomSeeds;
   instantResume: boolean;
@@ -109,7 +99,6 @@ function systemPrefersDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-/** Resolves the §25 appearance setting to the concrete light/dark value the CSS attributes need. */
 export function resolveMode(mode: AppearanceMode, fallback: ThemeMode): ThemeMode {
   if (mode === "system") return systemPrefersDark() ? "dark" : "light";
   return mode === "light" || mode === "dark" ? mode : fallback;
@@ -129,7 +118,6 @@ function load(): Prefs {
   const stored = asObject(readJSON(STORAGE_KEY));
   if (!stored) return base;
 
-  // Back-compat (§25 migration): surface→palette, theme→mode; explicit new fields win.
   const legacySurface = SURFACES.find((s) => s.id === stored.surface)?.id;
   const mode: AppearanceMode =
     asLiteral(stored.mode, ["light", "dark", "system"] as const) ??
@@ -174,7 +162,6 @@ class PrefsStore {
       this.#prefs = load();
       this.apply();
     });
-    // §25 "System": follow the OS while no explicit light/dark choice is active.
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", () => {
       if (this.#prefs.mode === "system") this.apply();
@@ -184,7 +171,6 @@ class PrefsStore {
   get current(): Readonly<Prefs> {
     return this.#prefs;
   }
-  /** The concrete active mode (never "system"). Nav and legacy consumers read this. */
   get theme(): ThemeMode {
     return resolveMode(this.mode, this.#prefs.theme);
   }
@@ -225,8 +211,8 @@ class PrefsStore {
     const el = document.documentElement;
     el.dataset.palette = this.palette;
     el.dataset.mode = this.theme;
-    // Legacy attribute names are gone from layout.css; scrub them so stale markup from a cached
-    // app.html can't resurrect the retired [data-theme]/[data-surface]/[data-accent] blocks.
+    el.classList.toggle("dark", this.theme === "dark");
+    el.classList.toggle("light", this.theme !== "dark");
     delete el.dataset.theme;
     delete el.dataset.surface;
     delete el.dataset.accent;
@@ -251,14 +237,14 @@ class PrefsStore {
     }
   }
 
-  /** @deprecated legacy name — sets the appearance mode (light/dark). Prefer setMode. */
+  /** @deprecated use setMode */
   setTheme(theme: ThemeMode): void {
     this.setMode(theme);
   }
   setMode(mode: AppearanceMode): void {
     this.set({ mode, theme: resolveMode(mode, this.theme) });
   }
-  /** @deprecated legacy name — palettes replaced surfaces; kept for older callers. */
+  /** @deprecated use setPalette */
   setSurface(surface: SurfaceId): void {
     this.setPalette(SURFACE_TO_PALETTE[surface]);
   }

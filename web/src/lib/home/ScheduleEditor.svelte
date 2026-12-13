@@ -70,7 +70,7 @@
   <span class="eyebrow">{reader_cards_schedule(undefined, msgOptions)}</span>
 
   {#if slots.length === 0}
-    <p class="text-[13px] text-muted">{reader_cards_schedule_empty(undefined, msgOptions)}</p>
+    <p class="text-[13px] text-muted-foreground">{reader_cards_schedule_empty(undefined, msgOptions)}</p>
   {/if}
 
   {#if slots.length < MAX_SCHEDULE_SLOTS}
@@ -99,7 +99,7 @@
       </Button>
     </div>
   {:else}
-    <p class="text-[13px] text-muted">{reader_cards_schedule_full(undefined, msgOptions)}</p>
+    <p class="text-[13px] text-muted-foreground">{reader_cards_schedule_full(undefined, msgOptions)}</p>
   {/if}
 
   {#each slots as slot (slot.id)}

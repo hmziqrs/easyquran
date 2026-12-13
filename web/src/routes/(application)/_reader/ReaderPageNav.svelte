@@ -46,7 +46,7 @@
 
 <nav aria-label={copy.shell.surahNavLabel} class="flex flex-col gap-3">
   {#if degraded && (previousPage || nextPage)}
-    <div class="flex flex-wrap items-center justify-center gap-2 text-[12.5px] text-muted">
+    <div class="flex flex-wrap items-center justify-center gap-2 text-[12.5px] text-muted-foreground">
       <span>{copy.shell.manualPagesLabel}</span>
       {#if previousPage}
         <a
@@ -85,7 +85,7 @@
             <span aria-hidden="true" class="flex-none">{startArrow}</span>
             <span class="flex min-w-0 flex-col">
               <span class="flex min-w-0 items-center gap-1.5">
-                <span dir="ltr" class="flex-none text-[12px] font-medium text-muted"
+                <span dir="ltr" class="flex-none text-[12px] font-medium text-muted-foreground"
                   >{previousSurah.num}</span
                 >
                 <span class="truncate text-sm font-medium text-foreground"
@@ -95,7 +95,7 @@
                   >{previousSurah.arabic}</span
                 >
               </span>
-              <span class="truncate text-[11.5px] text-muted">{previousSurah.meaning}</span>
+              <span class="truncate text-[11.5px] text-muted-foreground">{previousSurah.meaning}</span>
             </span>
           </a>
         {:else}

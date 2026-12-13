@@ -35,7 +35,7 @@
       aria-busy={searching}
       autocomplete="off"
       spellcheck="false"
-      class="h-11 w-full rounded-xl border border-border-strong bg-background-subtle px-4 text-[14.5px] text-foreground shadow-none outline-none transition-colors placeholder:text-muted focus:border-border-strong focus:ring-2 focus:ring-focus-ring/40"
+      class="h-11 w-full rounded-xl border border-border-strong bg-background-subtle px-4 text-[14.5px] text-foreground shadow-none outline-none transition-colors placeholder:text-muted-foreground focus:border-border-strong focus:ring-2 focus:ring-focus-ring/40"
     />
     <div class="mt-2">
       <VoiceSearchButton onTranscript={onQuery} />
@@ -51,8 +51,8 @@
     >
       {copy.filterOpen}
       {#if selected.length > 0}
-        <span class="text-muted">·</span>
-        <span class="text-muted">{copy.filterSelected(selected.length)}</span>
+        <span class="text-muted-foreground">·</span>
+        <span class="text-muted-foreground">{copy.filterSelected(selected.length)}</span>
       {/if}
     </button>
 

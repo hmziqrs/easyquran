@@ -66,7 +66,7 @@ describe("deriveTokens — background ramp", () => {
     expect(luminance(bg)).toBeCloseTo(lum("#101820"), 2);
     expect(t["--foreground"]).toBe(t["--fg"]);
     expect(t["--foreground-secondary"]).toBe(t["--fg-2"]);
-    expect(t["--muted"]).toBe(t["--fg-3"]);
+    expect(t["--muted-foreground"]).toBe(t["--fg-3"]);
     expect(t["--border"]).toBe(t["--line"]);
     expect(t["--border-strong"]).toBe(t["--line-2"]);
     expect(lum(t["--surface"]!)).toBeGreaterThan(lum(t["--background"]!));
@@ -84,7 +84,7 @@ describe("deriveTokens — background ramp", () => {
       "--surface-hover",
       "--foreground",
       "--foreground-secondary",
-      "--muted",
+      "--muted-foreground",
       "--reader-background",
     ];
     for (const seed of ["#808080", "#3fbfa6", "#f4ecd8", "#0b1018"]) {

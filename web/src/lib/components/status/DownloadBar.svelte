@@ -151,7 +151,7 @@
         onclick={() => downloadDismissal.hide()}
         aria-label={copy.hide}
         title={copy.hide}
-        class="grid size-8 shrink-0 place-items-center rounded-pill text-muted transition-colors hover:bg-background-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class="grid size-8 shrink-0 place-items-center rounded-pill text-muted-foreground transition-colors hover:bg-background-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       >
         <Icon name="x" size={14} />
       </button>
