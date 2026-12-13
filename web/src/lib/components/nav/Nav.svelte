@@ -101,6 +101,9 @@
 
   let hidden = $derived(collapsible && stickyNav.collapsed && !open);
   let navTop = $derived(hidden ? `-${stickyNav.height}px` : "0px");
+  let backdropHeight = $derived(
+    stickyNav.hasSubHeader && !hidden ? `${stickyNav.height * 2}px` : `${stickyNav.height}px`,
+  );
 
   let wasOpen = false;
   $effect(() => {
@@ -171,11 +174,17 @@
 
 <svelte:window onkeydown={onKeydown} onscroll={onScroll} />
 
+<div
+  aria-hidden="true"
+  style:height={backdropHeight}
+  class="pointer-events-none fixed inset-x-0 top-0 z-20 bg-background/40 backdrop-blur-sm backdrop-saturate-150 transition-[height] duration-200 ease-out"
+></div>
+
 <nav
   aria-label={copy.primaryLabel}
   style:top={navTop}
   class={cn(
-    "sticky z-50 bg-background/40 backdrop-blur-sm backdrop-saturate-150",
+    "sticky z-50 bg-transparent",
     collapsible && "transition-[top] duration-200 ease-out",
   )}
 >

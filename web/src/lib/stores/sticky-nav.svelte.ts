@@ -1,5 +1,6 @@
 class StickyNav {
   collapsed = $state(false);
+  hasSubHeader = $state(false);
   readonly height = 56;
   #suppressDepth = 0;
   #suppressUntil = 0;

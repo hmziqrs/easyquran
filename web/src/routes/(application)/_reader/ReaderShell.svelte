@@ -48,6 +48,10 @@
 
   onMount(() => {
     mounted = true;
+    stickyNav.hasSubHeader = true;
+    return () => {
+      stickyNav.hasSubHeader = false;
+    };
   });
 </script>
 
@@ -60,7 +64,7 @@
   <SidebarInset>
     <header
       style:top={headerTop}
-      class="sticky z-10 border-b border-border bg-background/40 backdrop-blur-sm backdrop-saturate-150 transition-[top] duration-200 ease-out"
+      class="sticky z-30 border-b border-border bg-transparent transition-[top] duration-200 ease-out"
     >
       <div class="mx-auto flex h-14 w-full max-w-[1200px] items-center gap-2 px-6 sm:gap-3">
         {#if mounted}
