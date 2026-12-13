@@ -60,7 +60,7 @@
   <SidebarInset>
     <header
       style:top={headerTop}
-      class="sticky z-10 border-b border-border bg-background transition-[top] duration-200 ease-out"
+      class="sticky z-10 border-b border-border bg-background/80 backdrop-blur-md transition-[top] duration-200 ease-out"
     >
       <div class="mx-auto flex h-14 w-full max-w-[1200px] items-center gap-2 px-6 sm:gap-3">
         {#if mounted}

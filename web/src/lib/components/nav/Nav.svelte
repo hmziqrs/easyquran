@@ -65,7 +65,6 @@
   } = $props();
 
   let open = $state(false);
-  let atTop = $state(true);
   let toggleBtn: HTMLButtonElement | undefined = $state();
   let panelEl: HTMLDivElement | undefined = $state();
 
@@ -74,7 +73,6 @@
 
   onMount(() => {
     authState.hydrate();
-    atTop = window.scrollY <= 8;
   });
 
   function trackDirection(y: number): void {
@@ -84,11 +82,10 @@
   }
 
   function onScroll() {
-    if (ticking) return;
+    if (!collapsible || ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
       const y = window.scrollY;
-      atTop = y <= 8;
       trackDirection(y);
       lastY = y;
       ticking = false;
@@ -178,29 +175,14 @@
   aria-label={copy.primaryLabel}
   style:top={navTop}
   class={cn(
-    "sticky z-50 transition-[top,background-color] duration-200 ease-out",
-    atTop && !open ? "bg-transparent" : "bg-background",
+    "sticky z-50 bg-background/80 backdrop-blur-md",
+    collapsible && "transition-[top] duration-200 ease-out",
   )}
 >
-  <div class="mx-auto flex h-14 w-full max-w-[1200px] items-center gap-8 px-6">
+  <div class="mx-auto flex h-14 w-full max-w-[1200px] items-center gap-4 px-6">
     <span class="flex-none" inert={open || undefined} aria-hidden={open || undefined}>
       <Brand homeHref={brandHomeHref} homeLabel={brandCopy.homeLabel} />
     </span>
-
-    {#if indexLinks.length > 0}
-      <ul class="hidden items-center gap-6 lg:flex" inert={open || undefined}>
-        {#each indexLinks as link (link.href)}
-          <li>
-            <a
-              href={link.href}
-              data-sveltekit-preload-data="hover"
-              aria-current={isCurrent(link.href) ? "page" : undefined}
-              class="text-body text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground"
-            >{link.label}</a>
-          </li>
-        {/each}
-      </ul>
-    {/if}
 
     <div class="ms-auto flex items-center gap-1">
       {#if offline}
@@ -264,7 +246,7 @@
     class="fixed end-0 top-14 bottom-0 z-50 flex w-[320px] max-w-[88vw] flex-col gap-6 overflow-y-auto border-s border-border bg-background p-4"
   >
     {#if indexLinks.length > 0}
-      <ul class="flex flex-col lg:hidden">
+      <ul class="flex flex-col">
         {#each indexLinks as link (link.href)}
           <li>
             <a
