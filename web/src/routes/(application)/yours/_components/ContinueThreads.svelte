@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IconTile, Notice, OutlineCard } from "@hmziqrs/brand-svelte";
   import { Icon } from "#lib/components/icon/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { iconButtonVariants } from "#lib/components/ui/icon-button/index.js";
@@ -24,9 +25,6 @@
   import type { DeviceKind, ReadingThread } from "#lib/sessions/schema.js";
   import { sessions } from "#lib/sessions/store.svelte.js";
 
-  // Continue: every open reading thread, newest first — the first one leads
-  // as the big card, the rest are one-tap rows. A thread last touched on
-  // another device says so ("on your phone · 5 min ago"): that is the handoff.
   let {
     quranData,
     ctx,
@@ -37,7 +35,6 @@
     quranData: QuranData | undefined;
     ctx: SurahRouteContext;
     locale: UiLocale;
-    /** Lead card CTA ("Continue reading"). */
     continueLabel: string;
     limit?: number;
   } = $props();
@@ -54,7 +51,6 @@
   const lead = $derived(threads[0]);
   const rest = $derived(threads.slice(1));
 
-  // Read at render time: this install's id is set when the account loads, after mount.
   function where(thread: ReadingThread): string {
     const ago = timeAgo(thread.updatedAt, locale);
     const place = handoffPlace(thread, { deviceId: sessions.deviceId, kind });
@@ -81,34 +77,34 @@
 </script>
 
 {#if sessions.storageFailed}
-  <p role="status" class="mt-3 text-[13px] text-danger">{reader_threads_sync_error(undefined, msg)}</p>
+  <Notice tone="destructive" role="status" title={reader_threads_sync_error(undefined, msg)} />
 {/if}
 {#if sessions.rejectedCount > 0}
-  <p role="status" class="mt-3 text-[13px] text-danger">
-    {reader_threads_rows_rejected({ count: sessions.rejectedCount }, msg)}
-  </p>
+  <Notice
+    tone="destructive"
+    role="status"
+    title={reader_threads_rows_rejected({ count: sessions.rejectedCount }, msg)}
+  />
 {/if}
 {#if sessions.cappedCount > 0}
-  <p role="status" class="mt-3 text-[13px] text-muted-foreground">
-    {reader_threads_rows_capped({ count: sessions.cappedCount }, msg)}
-  </p>
+  <Notice
+    tone="warning"
+    role="status"
+    title={reader_threads_rows_capped({ count: sessions.cappedCount }, msg)}
+  />
 {/if}
 
 {#if lead === undefined}
-  <div class="mt-2 flex items-center gap-3.5 rounded-md border border-border bg-surface px-4 py-4 sm:px-5">
-    <span
-      class="flex size-11 flex-none items-center justify-center rounded-sm text-[var(--hue-2-legible)]"
-      style:background="var(--hue-2-soft)"
-      aria-hidden="true"
-    >
-      <Icon name="book" size={20} />
-    </span>
-    <p class="text-[14.5px] leading-relaxed text-foreground-secondary">{reader_threads_empty(undefined, msg)}</p>
-  </div>
+  <OutlineCard class="flex-row items-center gap-4">
+    <IconTile tone="brand">
+      <Icon name="book" size={18} />
+    </IconTile>
+    <p class="text-body text-foreground-secondary">{reader_threads_empty(undefined, msg)}</p>
+  </OutlineCard>
 {:else}
   {@const progress = progressOf(lead)}
-  <div class="mt-2 overflow-hidden rounded-md border border-border bg-surface">
-    <div class="px-4 py-4 sm:px-5">
+  <div class="overflow-hidden rounded-card border border-border bg-surface">
+    <div class="flex flex-col gap-4 p-6">
       <div class="flex items-start gap-3">
         <div class="min-w-0 flex-1">
           <p class="truncate text-xl font-medium text-foreground">{surahName(lead)}</p>
@@ -133,7 +129,7 @@
       </div>
       {#if progress.total > 0}
         <div
-          class="mt-4 h-1.5 w-full overflow-hidden rounded-pill bg-surface-hover"
+          class="h-2 w-full overflow-hidden rounded-pill bg-surface-hover"
           role="progressbar"
           aria-valuenow={lead.ayah}
           aria-valuemax={progress.total}
@@ -141,14 +137,14 @@
           <div class="h-full rounded-pill bg-primary" style:width="{Math.round(progress.fraction * 100)}%"></div>
         </div>
       {/if}
-      <div class="mt-4">
+      <div>
         <Button onclick={() => resumeThread(lead, ctx)} arrow>{continueLabel}</Button>
       </div>
     </div>
     {#if rest.length > 0}
       <ul class="divide-y divide-border border-t border-border">
         {#each rest as thread (thread.id)}
-          <li class="flex items-center gap-3 px-4 py-2.5 sm:px-5">
+          <li class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-hover sm:px-6">
             <button
               type="button"
               class="min-w-0 flex-1 text-start"
@@ -157,7 +153,7 @@
               <span class="block truncate text-sm font-medium text-foreground">
                 {surahName(thread)} <span class="font-normal text-muted-foreground">{thread.surah}:{thread.ayah}</span>
               </span>
-              <span class="text-[12.5px] text-muted-foreground">{where(thread)}</span>
+              <span class="text-xs text-muted-foreground">{where(thread)}</span>
             </button>
             <button
               type="button"

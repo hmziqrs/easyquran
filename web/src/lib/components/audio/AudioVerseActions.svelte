@@ -1,6 +1,4 @@
 <script lang="ts">
-  // Reader verse-toolbar actions for the audio engine. Loaded only through a
-  // dynamic import from VerseTools, and only once a recording is licensed.
   import { audio } from "#lib/audio/engine.svelte.js";
   import { defaultRecordingId } from "#lib/audio/catalogue.js";
   import { getAudioCopy } from "#lib/i18n/audio-copy.js";
@@ -14,7 +12,7 @@
 
   const copy = getAudioCopy();
   const actionClass =
-    "flex size-[30px] touch-manipulation items-center justify-center rounded-md text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground [@media(pointer:coarse)]:size-10";
+    "flex size-8 touch-manipulation items-center justify-center rounded-button text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px [@media(pointer:coarse)]:size-10";
 
   function playFromHere(): void {
     const recordingId = defaultRecordingId();

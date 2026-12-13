@@ -1,6 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { Seo } from "#lib/components/index.js";
+  import { BackLink, Tag } from "@hmziqrs/brand-svelte";
+  import { Icon, Seo } from "#lib/components/index.js";
   import {
     snippetPathFor,
     surahAyahPathFor,
@@ -8,7 +9,11 @@
     translationIdFromSegments,
     type SurahRouteContext,
   } from "#lib/data/quran.js";
-  import { SNIPPET_KIND_LABELS, type SnippetText } from "#lib/data/snippets.js";
+  import {
+    SNIPPET_INDEX_TITLE,
+    SNIPPET_KIND_LABELS,
+    type SnippetText,
+  } from "#lib/data/snippets.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { readerHrefFor } from "#lib/i18n/reader.js";
   import { publicHref } from "#lib/i18n/public-href.js";
@@ -53,7 +58,6 @@
   const canonicalPublicPath = $derived(readerHrefFor("en", canonicalPath));
   const currentPublicPath = $derived(readerHrefFor(copy.locale, canonicalPath));
 
-  // A snippet is a bounded reading thread: reading its last verse completes it.
   trackReaderThread({
     key: () => `${data.snippet.slug}:${page.params.lang}:${page.params.translator}`,
     target: () => {
@@ -78,7 +82,7 @@
 <Seo
   path={canonicalPublicPath}
   title="{title} — {data.translationName}"
-  description={description}
+  {description}
   includeTextVariants={false}
   inLanguage={data.languageCode}
   noindex={data.pending}
@@ -90,49 +94,78 @@
 
 <ReaderShell textTools={false}>
   {#snippet header()}
-    <h1 class="sr-only">{title} — {data.translationName}</h1>
-    <span class="ms-auto rounded-pill border border-border-strong px-2 py-0.5 text-[11.5px] text-muted-foreground"
-      >{kindLabel()}</span
-    >
+    <span class="truncate text-sm font-medium text-foreground-secondary">{title}</span>
+    <Tag tone="brand" class="ms-auto shrink-0">{kindLabel()}</Tag>
   {/snippet}
 
-  <div class="mx-auto flex max-w-3xl flex-col gap-8 py-8">
-    <header class="flex flex-col gap-2">
-      <h2 class="text-xl font-semibold text-foreground">{title}</h2>
-      <p class="text-[14px] leading-relaxed text-foreground-secondary">{description}</p>
-      <p class="text-[12.5px] text-muted-foreground">{data.translationName}</p>
-    </header>
+  <div class="mx-auto flex w-full max-w-[46rem] flex-col gap-8 py-6">
+    <div class="flex flex-col gap-6">
+      <BackLink
+        href={publicHref(readerHrefFor(copy.locale, "/azkar"))}
+        label={localized(SNIPPET_INDEX_TITLE)}
+        class="rtl:[&>svg]:-scale-x-100"
+      />
+
+      <header class="flex flex-col gap-3">
+        <h1 class="text-2xl font-medium tracking-tight text-foreground sm:text-3xl">{title}</h1>
+        <p class="text-base leading-relaxed text-muted-foreground">{description}</p>
+        <div class="pt-1">
+          <Tag>{data.translationName}</Tag>
+        </div>
+      </header>
+    </div>
 
     {#each data.groups as group (group.surah)}
-      <section class="flex flex-col gap-4" aria-labelledby="snippet-ref-{group.surah}">
-        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-reader-divider pb-2">
-          <h3 id="snippet-ref-{group.surah}" class="text-[15px] font-medium text-foreground">
+      <section class="flex flex-col gap-6" aria-labelledby="snippet-ref-{group.surah}">
+        <div
+          class="flex flex-wrap items-baseline justify-between gap-3 border-b border-reader-divider py-3"
+        >
+          <h2 id="snippet-ref-{group.surah}" class="text-sm font-medium text-foreground">
             {group.name}
-            <span lang="ar" dir="rtl" class="ms-2 text-foreground-secondary">{group.arabicName}</span>
-          </h3>
+            <span lang="ar" dir="rtl" class="ms-2 font-arabic text-base text-muted-foreground">
+              {group.arabicName}
+            </span>
+          </h2>
           <a
             href={readerHref(group)}
-            class="text-[12.5px] text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            class="inline-flex flex-none items-center gap-2 rounded-control text-sm font-medium text-brand-ink underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
-            {extentLabel(group)} →
+            <span>{extentLabel(group)}</span>
+            <Icon name="arrow-right" size={14} class="rtl:-scale-x-100" />
           </a>
         </div>
 
-        {#each group.rows as row (row.key)}
-          <div class="flex flex-col gap-1.5" data-verse-anchor={row.key}>
-            <p dir="rtl" lang="ar" class="font-arabic text-[1.6rem] leading-[2.15] text-quran-foreground">
-              {row.arabic}<span
-                class="ms-2 align-middle font-sans text-[0.62em] text-foreground-secondary"
-                >﴿{toArabicDigits(row.ayah)}﴾</span
+        <div class="flex flex-col gap-6">
+          {#each group.rows as row (row.key)}
+            <div
+              class="flex flex-col gap-3 border-b border-reader-divider pb-6 last:border-b-0 last:pb-0"
+              data-verse-anchor={row.key}
+            >
+              <p
+                dir="rtl"
+                lang="ar"
+                class="font-arabic text-2xl leading-[2.15] text-quran-foreground sm:text-3xl"
               >
-            </p>
-            {#if row.translation !== null}
-              <p dir={data.direction} lang={data.languageCode} class="text-[15px] leading-relaxed text-foreground-secondary">
-                {row.translation}
+                {row.arabic}<span
+                  class="ms-2 align-middle font-arabic text-lg text-brand-ink"
+                  >﴿{toArabicDigits(row.ayah)}﴾</span
+                >
               </p>
-            {/if}
-          </div>
-        {/each}
+              {#if row.translation !== null}
+                <p
+                  dir={data.direction}
+                  lang={data.languageCode}
+                  class={[
+                    "text-base leading-relaxed text-foreground-secondary",
+                    data.direction === "rtl" && "font-arabic-ui",
+                  ]}
+                >
+                  {row.translation}
+                </p>
+              {/if}
+            </div>
+          {/each}
+        </div>
       </section>
     {/each}
   </div>

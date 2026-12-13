@@ -16,9 +16,6 @@
   import { threadPath } from "#lib/reader/thread-path.js";
   import { sessions } from "#lib/sessions/store.svelte.js";
 
-  // Shown after a whole-surah (or whole-page) entry landed on a thread that
-  // was already under way: the reader jumped to where it was left, and this
-  // one quiet line offers the other choice. Fades on its own.
   const AUTO_HIDE_MS = 9000;
   const copy = getReaderUiCopy();
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -50,7 +47,7 @@
 {#if offer !== null}
   <div
     role="status"
-    class="sticky top-16 z-10 mx-auto my-2 flex w-fit max-w-full items-center gap-2 rounded-pill border border-border bg-popover py-1 ps-4 pe-1 text-[13px] text-foreground-secondary shadow-sm"
+    class="sticky top-16 z-10 mx-auto my-2 flex w-fit max-w-full items-center gap-2 rounded-pill border border-border bg-popover py-1 ps-4 pe-1 text-sm text-foreground-secondary shadow-raised"
   >
     <span class="truncate">{reader_threads_resumed()}</span>
     <Button size="sm" variant="secondary" onclick={startOver}>{reader_threads_start_over()}</Button>

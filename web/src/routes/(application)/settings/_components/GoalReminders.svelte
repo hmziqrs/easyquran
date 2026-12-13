@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Notice } from "@hmziqrs/brand-svelte";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import { loadReminder, saveReminder } from "#lib/reminders/api.js";
@@ -23,15 +24,15 @@
     offLabel: string;
   } = $props();
 
-  const toggle = "rounded-pill border px-3.5 py-2.5 text-caption transition-colors duration-150";
+  const toggle = "rounded-pill border px-4 py-2 text-sm font-medium transition-colors duration-150";
   const on = "border-primary bg-primary-soft text-foreground";
-  const off = "border-border-strong text-foreground-secondary hover:border-border hover:text-foreground";
+  const off =
+    "border-border text-foreground-secondary hover:border-border-strong hover:text-foreground";
   const field =
-    "rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-caption text-foreground";
+    "rounded-control border border-border bg-background-subtle px-3 py-2 text-sm text-foreground";
 
   const signedIn = $derived(authState.status === "authenticated");
 
-  // The last schedule the server confirmed. The form below is a draft of it.
   let saved = $state.raw<ReminderSchedule | null>(null);
   let loadFailed = $state(false);
   let busy = $state(false);
@@ -45,7 +46,6 @@
   const enabled = $derived(saved?.enabled ?? false);
   const zone = $derived(saved?.timeZone ?? deviceTimeZone());
 
-  // Plain flag, not state: the load runs once per signed-in visit.
   let requested = false;
 
   $effect(() => {
@@ -71,7 +71,6 @@
     if (res.schedule !== null) applySchedule(res.schedule);
   }
 
-  /** The form as a schedule, or null when a time field is not a valid clock value. */
   function draft(nextEnabled: boolean): ReminderSchedule | null {
     const reminderMinute = minutesFromClock(reminderClock);
     if (reminderMinute === null) return null;
@@ -87,7 +86,6 @@
     };
   }
 
-  /** Saves the draft with the given enabled state. Keeps the last good state on failure. */
   async function persist(nextEnabled: boolean): Promise<void> {
     problemText = null;
     const next = draft(nextEnabled);
@@ -112,7 +110,6 @@
     }
   }
 
-  /** Turning reminders on needs push first. The notifications row shows why when it fails. */
   async function onToggleEnabled(): Promise<void> {
     if (busy) return;
     if (!enabled) {
@@ -139,11 +136,11 @@
   }
 </script>
 
-<div class="px-4 py-3.5 sm:px-5">
+<div class="flex flex-col gap-3 px-4 py-4 sm:px-6">
   <div class="flex flex-wrap items-center justify-between gap-4">
-    <div class="min-w-0">
-      <h3 class="text-[14.5px] font-medium text-foreground">{copy.heading}</h3>
-      <p class="mt-0.5 text-caption leading-snug text-muted-foreground">{copy.intro}</p>
+    <div class="flex min-w-0 flex-col gap-1">
+      <h3 class="text-sm font-medium text-foreground">{copy.heading}</h3>
+      <p class="text-sm text-muted-foreground">{copy.intro}</p>
     </div>
     {#if signedIn}
       <button
@@ -159,14 +156,14 @@
   </div>
 
   {#if !signedIn}
-    <p class="mt-2 text-caption leading-snug text-muted-foreground">{copy.signedOut}</p>
+    <p class="text-sm text-muted-foreground">{copy.signedOut}</p>
   {:else}
     {#if loadFailed}
-      <p role="alert" class="mt-2 text-caption text-destructive">{copy.loadError}</p>
+      <Notice tone="destructive" title={copy.loadError} role="alert" />
     {/if}
 
-    <div class="mt-3 flex flex-wrap items-end gap-x-6 gap-y-3">
-      <label class="flex flex-col gap-1 text-caption text-muted-foreground" for="goal-reminder-time">
+    <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+      <label class="flex flex-col gap-1 text-xs text-muted-foreground" for="goal-reminder-time">
         {copy.time}
         <input
           id="goal-reminder-time"
@@ -189,7 +186,7 @@
       </button>
 
       {#if quietOn}
-        <label class="flex flex-col gap-1 text-caption text-muted-foreground" for="goal-reminder-quiet-from">
+        <label class="flex flex-col gap-1 text-xs text-muted-foreground" for="goal-reminder-quiet-from">
           {copy.quietFrom}
           <input
             id="goal-reminder-quiet-from"
@@ -200,7 +197,7 @@
             class={field}
           />
         </label>
-        <label class="flex flex-col gap-1 text-caption text-muted-foreground" for="goal-reminder-quiet-until">
+        <label class="flex flex-col gap-1 text-xs text-muted-foreground" for="goal-reminder-quiet-until">
           {copy.quietUntil}
           <input
             id="goal-reminder-quiet-until"
@@ -214,9 +211,9 @@
       {/if}
     </div>
 
-    <p class="mt-2 text-caption leading-snug text-muted-foreground">{copy.zone(zone)}</p>
+    <p class="text-xs text-muted-foreground">{copy.zone(zone)}</p>
     {#if problemText !== null}
-      <p role="alert" class="mt-2 text-caption text-destructive">{problemText}</p>
+      <Notice tone="destructive" title={problemText} role="alert" />
     {/if}
   {/if}
 </div>

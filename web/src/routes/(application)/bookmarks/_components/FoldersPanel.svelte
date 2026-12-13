@@ -1,18 +1,15 @@
 <script lang="ts">
   import { Icon } from "#lib/components/icon/index.js";
   import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { iconButtonVariants } from "#lib/components/ui/icon-button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
+  import { Tag } from "@hmziqrs/brand-svelte";
   import type { BookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
   import type { BookmarkFolder } from "#lib/bookmarks/schema.js";
 
-  // Folders: default first (never deletable), then manual order. Row actions
-  // sit in one menu; deleting asks once, with the count, and the page offers
-  // Undo right after.
   let {
     copy,
     folders,
@@ -36,7 +33,6 @@
   let renameValue = $state("");
   let deleting = $state<BookmarkFolder | null>(null);
 
-  // The default folder pins the head of the list; manual order covers the rest.
   const movable = $derived(folders.filter((folder) => !folder.isDefault));
 
   function submitCreate(event: SubmitEvent): void {
@@ -64,12 +60,12 @@
   }
 </script>
 
-<section class="mt-6" aria-labelledby="bookmarks-folders">
-  <h2 id="bookmarks-folders" class="text-[17px] font-medium tracking-[-0.02em] text-foreground">
+<section class="flex flex-col gap-3" aria-labelledby="bookmarks-folders">
+  <h2 id="bookmarks-folders" class="text-sm font-medium text-muted-foreground">
     {copy.foldersHeading}
   </h2>
 
-  <form class="mt-3 flex items-center gap-2" onsubmit={submitCreate}>
+  <form class="flex items-center gap-2" onsubmit={submitCreate}>
     <Label class="sr-only" for="bookmarks-new-folder">{copy.newFolderLabel}</Label>
     <Input
       id="bookmarks-new-folder"
@@ -84,10 +80,10 @@
     </Button>
   </form>
 
-  <ul class="mt-3 divide-y divide-border overflow-hidden rounded-md border border-border-strong bg-surface">
+  <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
     {#each folders as folder (folder.id)}
       {@const slot = movable.findIndex((entry) => entry.id === folder.id)}
-      <li class="flex min-h-14 items-center gap-3 px-4 py-2 sm:px-5">
+      <li class="flex min-h-14 items-center gap-3 px-4 py-2 sm:px-6">
         {#if renamingId === folder.id}
           <form class="flex min-w-0 flex-1 items-center gap-2" onsubmit={(e) => submitRename(e, folder.id)}>
             <Label class="sr-only" for="bookmarks-rename-{folder.id}">{copy.renameLabel}</Label>
@@ -99,11 +95,11 @@
           </form>
         {:else}
           <Icon name="bookmark" size={15} class="shrink-0 text-muted-foreground" />
-          <span class="min-w-0 flex-1 truncate text-[14px] text-foreground">{folder.name}</span>
+          <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{folder.name}</span>
           {#if folder.isDefault}
-            <Badge variant="secondary">{copy.defaultBadge}</Badge>
+            <Tag tone="brand">{copy.defaultBadge}</Tag>
           {/if}
-          <span class="shrink-0 text-[12px] tabular-nums text-muted-foreground">{countIn(folder.id)}</span>
+          <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{countIn(folder.id)}</span>
           <DropdownMenu.Root>
             <DropdownMenu.Trigger
               aria-label={folder.name}

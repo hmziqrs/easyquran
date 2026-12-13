@@ -51,7 +51,6 @@
   }: {
     text: string;
     vKey: string;
-    /** The stacked translations this row shows; snapshotted when the verse is pinned. */
     lanes?: readonly StackedTranslation[];
   } = $props();
 
@@ -59,28 +58,21 @@
   const noteMsg = { locale: appLocale() };
   // SAFETY: vKey is the `surah:ayah` key of the rendered verse row, built from numeric surah and ayah.
   const verseKeyValue = $derived(vKey as VerseKey);
-  // One store for everyone (device-local signed out, synced signed in).
   const bookmarked = $derived(bookmarks.isMarkedKey(vKey));
   const pinned = $derived(pins.has(vKey));
   const noteOpen = $derived(reader.openNote === verseKeyValue);
   const hasNote = $derived(reader.getNote(verseKeyValue).length > 0);
   const shareTarget = $derived(parseVerseKey(vKey));
-  // Share dialog (F13) mounts only while open: rows are many, the dialog is rare.
   let shareDialogOpen = $state(false);
 
-  // The translation being read (null on the Arabic reader). Bookmarks and notes
-  // both record it so they reopen in the same translation.
   function currentSourceId(): string | null {
     const ctx = routeContextFromParams(page.params);
     return ctx.kind === "translation" ? translationIdFromSegments(ctx.lang, ctx.translator) : null;
   }
 
-  // Translation correction report (F17): only where a translation is read, since
-  // the Arabic text has no translation source to correct. Dialog loads on demand.
   const reportSourceId = $derived(currentSourceId());
   let reportOpen = $state(false);
 
-  // The reader's own place to return to. Automatic resume never touches it.
   const savedPlace = $derived(currentReadingBookmark());
   const isReadingBookmark = $derived(
     savedPlace !== null && `${savedPlace.surah}:${savedPlace.ayah}` === verseKeyValue,
@@ -99,7 +91,6 @@
     });
   }
 
-  // Pins keep the row's main text and the lanes it shows, device-local, in pin order.
   function onPin(): void {
     const result = pins.toggle({
       key: vKey,
@@ -114,14 +105,12 @@
     }
   }
 
-  // Bookmarks reopen in the translation they were saved from.
   function onBookmark(): void {
     const coords = parseVerseKey(vKey);
     if (coords === null) return;
     toggleBookmark({ ...coords, sourceId: currentSourceId() });
   }
 
-  // Notes autosave as you type; the note's source is the translation it was written in.
   function onNote(event: Event): void {
     // SAFETY: onNote is bound only to the Textarea oninput below; currentTarget is that textarea element.
     const value = (event.currentTarget as HTMLTextAreaElement).value;
@@ -152,8 +141,6 @@
 
   function flashSharedCopied() {
     if (!mounted) return;
-    // Both feedback states share one timer; clear the note so a pending
-    // failure timeout can't outlive a retry that succeeded.
     shareNote = "";
     sharedCopied = true;
     if (shareTimer) clearTimeout(shareTimer);
@@ -166,7 +153,6 @@
       flashSharedCopied();
       return;
     }
-    // FLOW-05: the "failed" result used to vanish — now it says what happened.
     if (result === "link-copied") flashShareNote(copy.verse.shareFailed);
     else if (result === "failed") flashShareNote(copy.verse.shareUnavailable);
   }
@@ -178,15 +164,11 @@
   });
 </script>
 
-<!-- Constantly visible (user ask): the hover-gated toolbar hid the actions on
-     desktop and made them feel unreachable. Muted ink keeps them quiet. -->
-<!-- Touch screens (pointer: coarse) get 40px targets and a toolbar raised to clear the
-     row's 60px text inset; 30px stays the fine-pointer size. -->
 <div
-  class="verse-toolbar absolute inset-x-0 top-[22px] flex items-center justify-between gap-2 opacity-100 [@media(pointer:coarse)]:top-3"
+  class="verse-toolbar absolute inset-x-0 top-4 flex items-center justify-between gap-2 [@media(pointer:coarse)]:top-3"
 >
-  <span class="text-[12.5px] text-foreground-secondary">{vKey}</span>
-  <div class="flex items-center gap-0.5">
+  <span class="inline-flex items-center rounded-control border border-border bg-surface px-2 py-1 text-xs font-medium tabular-nums text-foreground-secondary">{vKey}</span>
+  <div class="flex items-center gap-1">
     {#snippet verseAction({ onclick, label, ariaLabel, icon, activeClass, pressed }: { onclick: (e: MouseEvent) => void; label: string; ariaLabel: string; icon: IconName; activeClass?: string; pressed?: boolean })}
       <Tooltip>
         <TooltipTrigger>
@@ -198,7 +180,7 @@
               aria-label={ariaLabel}
               aria-pressed={pressed}
               class={cn(
-                "flex size-[30px] touch-manipulation items-center justify-center rounded-md transition-colors hover:bg-surface-hover [@media(pointer:coarse)]:size-10",
+                "flex size-8 touch-manipulation items-center justify-center rounded-button transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px [@media(pointer:coarse)]:size-10",
                 activeClass ?? "text-foreground-secondary hover:text-foreground",
               )}
             >
@@ -211,16 +193,14 @@
     {/snippet}
 
     {#if shareNote}
-      <!-- Share failure feedback (FLOW-05): a live region so the outcome is
-           announced, not just the silent icon swap the old code had. -->
-      <span role="status" class="share-note">{shareNote}</span>
+      <span role="status" class="share-note text-xs text-muted-foreground">{shareNote}</span>
     {/if}
     {@render verseAction({
       onclick: onPin,
       label: pinned ? reader_unpin_verse(undefined, noteMsg) : reader_pin_verse(undefined, noteMsg),
       ariaLabel: pinned ? reader_unpin_verse(undefined, noteMsg) : reader_pin_verse(undefined, noteMsg),
       icon: "pin",
-      activeClass: pinned ? "text-primary" : undefined,
+      activeClass: pinned ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
       pressed: pinned,
     })}
     {@render verseAction({
@@ -228,7 +208,7 @@
       label: bookmarked ? copy.verse.removeBookmark : copy.verse.bookmark,
       ariaLabel: bookmarked ? copy.verse.removeBookmark : copy.verse.bookmarkVerse,
       icon: bookmarked ? "bookmark-fill" : "bookmark",
-      activeClass: bookmarked ? "text-primary" : undefined,
+      activeClass: bookmarked ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
       pressed: bookmarked,
     })}
     {@render verseAction({
@@ -238,7 +218,7 @@
         ? reader_reading_bookmark_here(undefined, noteMsg)
         : reader_reading_bookmark_set(undefined, noteMsg),
       icon: "book",
-      activeClass: isReadingBookmark ? "text-primary" : undefined,
+      activeClass: isReadingBookmark ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
       pressed: isReadingBookmark,
     })}
     {@render verseAction({
@@ -246,14 +226,14 @@
       label: copied ? copy.verse.copied : copy.verse.copy,
       ariaLabel: copy.verse.copyAyah,
       icon: copied ? "check" : "copy",
-      activeClass: copied ? "text-primary" : undefined,
+      activeClass: copied ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
     })}
     {@render verseAction({
       onclick: onShare,
       label: sharedCopied ? copy.verse.copied : copy.verse.share,
       ariaLabel: copy.verse.shareVerse,
       icon: sharedCopied ? "check" : "share",
-      activeClass: sharedCopied ? "text-primary" : undefined,
+      activeClass: sharedCopied ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
     })}
     {@render verseAction({
       onclick: () => (shareDialogOpen = true),
@@ -270,7 +250,6 @@
       })}
     {/if}
     {#if AUDIO_ENABLED && shareTarget !== null}
-      <!-- F19/F20: audio actions load only once a recording is licensed (O22). -->
       {#await import("#lib/components/audio/AudioVerseActions.svelte") then audioActions}
         <audioActions.default
           surah={shareTarget.surah}
@@ -286,7 +265,7 @@
         ? reader_verse_note_close(undefined, noteMsg)
         : reader_verse_note_open(undefined, noteMsg),
       icon: "note",
-      activeClass: noteOpen || hasNote ? "text-primary" : undefined,
+      activeClass: noteOpen || hasNote ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
       pressed: noteOpen,
     })}
   </div>
@@ -308,8 +287,8 @@
 {/if}
 
 {#if noteOpen}
-  <div class="verse-note mt-[20px] flex flex-col gap-2 animate-fade-up">
-    <span class="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+  <div class="verse-note mt-4 flex flex-col gap-2 rounded-card border border-border bg-surface p-4 animate-fade-up">
+    <span class="text-xs font-medium text-muted-foreground">
       {copy.verse.yourNote}
     </span>
     <Textarea
@@ -318,9 +297,9 @@
       rows={3}
       aria-label={copy.verse.yourNote}
       placeholder={copy.verse.notePlaceholder}
-      class="resize-y rounded-md border-border bg-surface px-3.5 py-3 text-[14.5px] leading-[1.6] text-foreground"
+      class="resize-y rounded-control border-border bg-background px-3 py-2 text-sm text-foreground"
     />
-    <span class="text-[12.5px] text-muted-foreground">{copy.verse.noteSaved}</span>
+    <span class="text-xs text-muted-foreground">{copy.verse.noteSaved}</span>
   </div>
 {/if}
 
@@ -330,12 +309,8 @@
     display: none;
   }
 
-  /* Share-failure note rides just above the toolbar, inside the row's 60px
-     top inset; nowrap is safe — the message is short and rows are full-width. */
   .share-note {
     bottom: calc(100% + 2px);
-    color: var(--muted-foreground);
-    font-size: 12px;
     inset-inline-end: 0;
     position: absolute;
     white-space: nowrap;

@@ -64,9 +64,9 @@
 </script>
 
 {#if matches.length > 0}
-  <section aria-label={copy.sectionNav} class="flex flex-col gap-1.5">
-    <h2 class="text-[14.5px] font-medium text-foreground">{copy.sectionNav}</h2>
-    <ul class="flex flex-wrap gap-1.5">
+  <section aria-label={copy.sectionNav} class="flex flex-col gap-3">
+    <h2 class="text-sm font-medium text-muted-foreground">{copy.sectionNav}</h2>
+    <ul class="flex flex-wrap gap-2">
       {#each matches as match (match.id)}
         {@const target = match.target}
         {@const href = target.kind === "place" ? null : hrefFor(match)}
@@ -74,7 +74,7 @@
           {#if href !== null}
             <a
               href={href}
-              class="flex items-baseline gap-1.5 rounded-pill border border-border-strong bg-surface px-3 py-1.5 text-[12.5px] text-foreground-secondary transition-colors hover:border-border hover:text-foreground"
+              class="flex items-baseline gap-2 rounded-pill border border-border bg-surface px-4 py-2 text-sm text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
             >
               <span class="truncate">{labelFor(match)}</span>
               {#if target.kind === "sajda"}
@@ -83,7 +83,7 @@
             </a>
           {:else}
             <span
-              class="flex items-baseline gap-1.5 rounded-pill border border-border-strong bg-surface px-3 py-1.5 text-[12.5px] text-muted-foreground"
+              class="flex items-baseline gap-2 rounded-pill border border-border bg-surface px-4 py-2 text-sm text-muted-foreground"
             >
               <span class="truncate">{labelFor(match)}</span>
               {#if target.kind === "sajda"}

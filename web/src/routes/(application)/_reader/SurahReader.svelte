@@ -27,8 +27,7 @@
   } from "#lib/quran/virtual-pages.js";
   import { bodyText } from "#lib/quran/view/source-view.js";
   import { headerText } from "#lib/quran/view/presentation.js";
-  // Direct import: the brand barrel pulls Brand -> config/site -> $app/env/public,
-  // which must not enter this module graph.
+  // why: the brand barrel pulls Brand -> config/site -> $app/env/public, which breaks this module graph.
   import Bismillah from "#lib/components/brand/Bismillah.svelte";
   import { quran } from "#lib/stores/quran.svelte.js";
   import { reader } from "#lib/stores/reader.svelte.js";
@@ -103,8 +102,6 @@
   let loadedPages = $state.raw<SurahLocalPageData[]>([]);
   let pageOrigin = $state<number | null>(null);
   const allPages = $derived.by(() => {
-    // `initial` can be gone for one turn when a keyed swap / hot update tears the
-    // route down while a lazy read (history snapshot) still re-evaluates us.
     if (!initial) return [];
     const byPage = new Map<number, SurahLocalPageData>();
     for (const pageData of [initial, ...loadedPages]) {
@@ -151,9 +148,6 @@
   const sourceId = $derived(initial.normalization.sourceId);
   const routeContext = $derived(surahRouteContext(sourceId));
   const isTranslationSource = $derived(routeContext.kind !== "arabic");
-  // Arabic reads serve the persisted script preference (documentation/quran-system.md):
-  // the SSG first paint is uthmani; hydration upgrades pages through the
-  // worker/API ladder with the preferred variant corpus.
   const readSourceId = $derived(isTranslationSource ? sourceId : reader.arabicScript);
   const routeKey = $derived(`${readSourceId}:${initial.surah.num}:${initial.page.localPage}`);
   let lastRouteKey: string | null = null;
@@ -166,8 +160,6 @@
     catalogue: () => TRANSLATION_CATALOGUE,
     routeKey: () => `${sourceId}:${initial.surah.num}`,
     ids: () => {
-      // Verse mode flows the paused-aware selection; Reading's flow logic stays
-      // on ids — the picker manages its own choice, the switch never hides it.
       if (reader.isVerseMode) return stackedTranslations.activeIds;
       if (flowFromStack && flowId !== null && stackedTranslations.ids.includes(flowId)) return [flowId];
       return [];
@@ -189,7 +181,6 @@
       })
       .catch(() => {});
   });
-  /** Live mushaf position for the sticky indicator (best-effort: needs division data). */
   function publishPosition(pageData: SurahLocalPageData): void {
     const quranData = peekQuranData();
     if (!quranData) return;
@@ -270,17 +261,10 @@
   ): Promise<void> {
     const operation = async () => {
       const startScrollY = window.scrollY;
-      // Document top is a hard invariant: at scrollY 0 nothing above the
-      // viewport exists that could reflow, so any scroll away from 0 after a
-      // change is pure jump. Skip the anchor entirely (its nearest-node
-      // fallback is what dragged the first ayah up to the marker) and pin the
-      // offset back to 0 in the finally block, after the browser has clamped.
       const atTop = startScrollY <= 0;
       const anchor = atTop ? null : anchorSource();
       suppressScroll = true;
-      // The shared collapsible nav keys off raw scroll deltas; the restore below
-      // moves scrollY programmatically, so keep its collapse/expand logic blind
-      // for the whole window (plus a short tail) or the header oscillates.
+      // why: stickyNav tracks raw scrollY deltas and would oscillate during programmatic viewport restores.
       const releaseNavSuppression = stickyNav.suppressProgrammaticScroll();
       try {
         change();
@@ -289,10 +273,6 @@
         if (anchor) {
           await virtualList?.prepareAnchor(anchor);
           restoreAnchor(anchor);
-          // Layout settles a frame late when text metrics change (font
-          // resize, note toggle, page swaps). One restore is a guess; keep
-          // re-applying until the tracked point is stable across a frame —
-          // the restore itself converges because it is relative.
           if (waitForLayout) {
             for (let settle = 0; settle < 3; settle += 1) {
               const before = window.scrollY;
@@ -309,9 +289,6 @@
         suppressScroll = false;
         releaseNavSuppression();
         if (atTop) window.scrollTo(0, 0);
-        // onScroll early-returns while suppressed, so lastScrollY is stale by
-        // however much the restore moved; resync it or the next real scroll
-        // computes a phantom direction and warms the wrong side.
         lastScrollY = window.scrollY;
       }
     };
@@ -357,10 +334,6 @@
     };
   };
 
-  // Reading flows exactly one text — the Arabic or one translation — and switching between
-  // them never asks: Ayah-by-Ayah keeps the Arabic plus every stacked translation, Reading
-  // follows the saved readingText choice (see reading-flow.ts). A translation route always
-  // flows a translation; its Arabic lives at the Arabic URL.
   const routeTranslationId = $derived(isTranslationSource ? sourceId : null);
   let pageReadingPick = $state<string | null>(null);
   let readingPickerOpen = $state(false);
@@ -376,27 +349,20 @@
       : null,
   );
   const renderLayoutKey = $derived(`${reader.mode}:${readerWidth}:${reader.arabicFont}:${reader.arabicSizePx}:${reader.arabicScript}:${reader.translationSizePx}:${reader.translationFamily}:${sourceId}:${flowId}:${stackedTranslations.enabled}:${stackedTranslations.ids.join(",")}`);
-  // The route's own translation is the page text itself; any other flows from stacked data.
   const flowFromStack = $derived(flowId !== null && flowId !== routeTranslationId);
   const flowLanguage = $derived(
     flowId === null ? undefined : TRANSLATION_CATALOGUE_BY_ID.get(flowId)?.languageCode,
   );
   const showsTranslation = $derived(isTranslationSource || flowId !== null);
-  // A flowing Urdu (or other RTL) translation needs an RTL paragraph, or its ayah markers
-  // land on the wrong side of each run.
   const flowRtl = $derived(
     flowId !== null && TRANSLATION_CATALOGUE_BY_ID.get(flowId)?.direction === "rtl",
   );
   const flowName = $derived(
     flowId === null ? null : (TRANSLATION_CATALOGUE_BY_ID.get(flowId)?.name ?? null),
   );
-  // Off-route flow (TRX-11): the flowed source's declared direction and name travel
-  // with the rows — the components cannot recover them from the URL.
   const flowDirection = $derived(
     flowId === null ? undefined : (TRANSLATION_CATALOGUE_BY_ID.get(flowId)?.direction ?? undefined),
   );
-  // Reading can flow any catalogue translation. A stacked one is already fetched with the
-  // stack; anything else gets its own one-id fetcher, so it never shows up as a stacked lane.
   const readingFetchIds = $derived(
     flowFromStack && flowId !== null && !stackedTranslations.ids.includes(flowId) ? [flowId] : [],
   );
@@ -412,8 +378,6 @@
   $effect(() => readingController.sync());
   onDestroy(() => readingController.dispose());
 
-  // Ayah-by-Ayah never drops the Arabic: on a translation route it is fetched alongside, and
-  // the route's own translation becomes the first lane above the stacked ones.
   const arabicCompanion = createArabicCompanion({
     enabled: () => isTranslationSource && reader.isVerseMode,
     source: () => reader.arabicScript,
@@ -432,9 +396,7 @@
     readonly text: string;
     readonly isTranslation: boolean | undefined;
     readonly translationLang: string | undefined;
-    /** Declared direction of the flowed translation (off-route reading flow only). */
     readonly translationDirection?: TranslationDirection;
-    /** Catalogue display name of the flowed translation (off-route reading flow only). */
     readonly translationName?: string;
     readonly pending: boolean;
     readonly arabicPending: boolean;
@@ -442,7 +404,6 @@
     readonly lead: StackedTranslation | null;
   }
 
-  /** What one ayah row shows: Arabic + lanes, a flowed translation, or the page text. */
   function rowView(ayah: Ayah, pageData: SurahLocalPageData): RowView {
     const own = bodyText(ayah.text, ayah.ayah, pageData.normalization);
     if (isTranslationSource && reader.isVerseMode && routeEntry) {
@@ -512,7 +473,6 @@
       void preserveViewport(() => readingText.readArabic(), true);
       return;
     }
-    // A translation route carries no Arabic text: open the Arabic URL at the same place.
     readingText.readArabic();
     const href = arabicHrefFor(liveReaderPosition(appPage.url));
     if (href === null) return;
@@ -520,7 +480,6 @@
     void goto(target, { reset: false });
   }
 
-  /** Translation pill: flow the last translation, or open the picker when there is none. */
   function readTranslation(): void {
     const next = readingText.translationId ?? stackedTranslations.ids[0] ?? null;
     if (next === null) {
@@ -537,7 +496,6 @@
     }, true);
   }
 
-  // Urdu and other Arabic-script translations read in Naskh; load it once one is on screen.
   const visibleTranslationIds = $derived(
     reader.isVerseMode ? [...stackedTranslations.activeIds, routeTranslationId] : [flowId],
   );
@@ -550,7 +508,6 @@
     if (needsNaskh) void loadArabicFont("noto-naskh-arabic");
   });
 
-  // The sticky bar's A−/A+ route through this so a resize keeps the reading position.
   $effect(() => registerTypographyWrapper(changeTypography));
 
   function changeTypography(change: () => void): void {
@@ -586,16 +543,9 @@
 
   function writeHistoryState(localPage = visibleLocalPage): void {
     if (!initial || anchorScrolling) return;
-    // Kit 3's shallow goto replaces the entry the address bar sits on with no
-    // pathname check: a popstate traversal can move the bar to another route
-    // before this reader tears down, and a write then would clobber that
-    // entry's URL and pageUrl metadata. Only write while the bar still shows
-    // the rendered reader path.
+    // why: kit 3's shallow goto replaces the active entry with no pathname check, so writing after popstate clobbers the next route.
     if (!locationMatchesVisibleUrl(appPage)) return;
     const snapshot = historySnapshot(localPage);
-    // One URL per surah: the path never moves, so the restore snapshot rides in
-    // history.state on the current path and the settled verse position rides in
-    // the ?v={surah}:{ayah} query (share/reload parity, quran.com's startingVerse).
     const base = visibleUrl(appPage);
     const params = new URLSearchParams(base.search);
     params.delete("v");
@@ -607,7 +557,6 @@
     const next = withModeParam(bare, reader.mode, base);
     const target = next.href;
     if (target !== lastWrittenUrl || localPage !== lastWrittenPage) {
-      // Shallow replace-goto: kit 3's replacement for the deprecated replaceState.
       goto(next, {
         state: {
           ...appPage.state,
@@ -632,8 +581,6 @@
   }
 
   onDestroy(() => {
-    // The timer must never fire into a torn-down reader (same guard class as
-    // writeHistoryState, but cheaper to stop at the source).
     if (historyWriteTimer) {
       clearTimeout(historyWriteTimer);
       historyWriteTimer = null;
@@ -734,16 +681,9 @@
       return;
     }
     loadingPages.add(localPage);
-    // Do NOT blanket-clear degradation.loadFailed here: an adjacent-page load must
-    // not hide an already-failed page's inline retry. Failure clears only on this
-    // page's own success (below) or on route change.
     const readRouteKey = routeKey;
     try {
       const quranData = await loadQuranData();
-      // A mount-time read (script pref ≠ SSG page) can run before the layout's deferred
-      // engine boot reaches quranWorker.start(); the read ladder would probe a
-      // not-yet-started worker and page-fail what a boot-wait serves. Same gate as
-      // ensureAyah/verse-cache.
       if (!quranWorker.ready) await quranWorker.whenReady().catch(() => undefined);
       const pageDataRange = quranData.surahLocalPage(initial.surah.num, localPage);
       if (!pageDataRange) {
@@ -864,7 +804,6 @@
       publishPosition(pageData);
     }
     markAnchorRead(anchor !== undefined ? anchor : captureAnchor());
-    // Path never moves — only the history-state snapshot and ?v= query update.
     writeHistoryState(localPage);
   }
 
@@ -966,10 +905,6 @@
   }
 
   beforeNavigate(() => {
-    // Stop the pending debounce but never flush it: a shallow goto issued
-    // between nav start and history commit lands on a foreign entry (kit 3's
-    // update_state does no pathname check), and persistReaderPosition already
-    // runs on every scroll write, so the flush buys nothing.
     if (!clientMounted) return;
     if (historyWriteTimer) {
       clearTimeout(historyWriteTimer);
@@ -985,13 +920,9 @@
     lastRouteKey = key;
   });
 
-  // Script switch: drop pages served from the old corpus and re-request the
-  // visible window from the preferred variant (worker stages the artifact on
-  // demand; the API ladder covers the first cold read).
   let appliedScript: string | null = null;
   $effect(() => {
     const script = reader.arabicScript;
-    // A production-disabled script never drives a re-request; current pages stay put.
     if (!isScriptEnabled(script, clientQuranEnvironment())) return;
     const previous = appliedScript;
     appliedScript = script;
@@ -1091,6 +1022,9 @@
       stackedPending={loadingFor(stackedController.state, entry.ayah.key)}
       stackedErrored={erroredFor(stackedController.state, entry.ayah.key)}
       stackedErrorLabel={copy.stacked.error}
+      pageStartLabel={entry.ayah.ayah === entry.pageData.page.startAyah && entry.localPage > 1
+        ? copy.range.item("page", entry.pageData.page.globalPage)
+        : undefined}
     />
   {:else}
     <section
@@ -1115,6 +1049,18 @@
           <ReadingAyah text={view.text} n={ayah.ayah} vKey={ayah.key} isTranslation={view.isTranslation ?? showsTranslation} translationLang={view.translationLang ?? routeEntry?.languageCode} translationDirection={view.translationDirection} translationName={view.translationName} pending={view.pending} script={view.script} />
         {/each}
       </div>
+      {#if entry.localPage < initial.pageCount}
+        <div
+          aria-hidden="true"
+          class="mt-8 flex items-center gap-4 text-xs font-medium tabular-nums text-muted-foreground"
+        >
+          <span class="h-px flex-1 bg-reader-divider"></span>
+          <span class="rounded-pill border border-border bg-surface px-3 py-1">
+            {copy.range.item("page", entry.pageData.page.globalPage)}
+          </span>
+          <span class="h-px flex-1 bg-reader-divider"></span>
+        </div>
+      {/if}
     </section>
   {/if}
 {/snippet}
@@ -1124,13 +1070,11 @@
     <span class="sr-only" role="status" aria-live="polite">{copy.shell.opening}</span>
   {/if}
 
-
-  <!-- No card (user pick): the reader sits on the page, shares the nav/bar left edge, and only
-       the rule under the surah header and the rules between ayahs divide it. -->
   <div>
     <ReaderHeader
       {initial}
       {clientMounted}
+      routeTranslationName={routeEntry?.name ?? null}
       readingText={flowId === null ? "arabic" : "translation"}
       readingFlowName={flowName}
       onReadArabic={readArabic}
@@ -1199,28 +1143,16 @@
     outline: none;
   }
 
-  /* §22 Bismillah/opener: the calligraphy SVG replaces the text opener (Surah 1
-     never renders one — its bismillah is ayah 1). Padding, not margin: in verse
-     mode the section carries no padding, so a margin would collapse through the
-     section edge, while reading mode adds 2rem section padding — the two modes
-     landed the calligraphy at different heights. Padding-block pins it to the
-     same 44px from the card top; the reading-mode rule sheds the 2rem the
-     section padding already contributes. */
   .surah-opener-bismillah {
-    padding-block: 44px;
+    padding-block: 48px;
   }
 
   :global([data-reader-mode="reading"]) .reader-pages .surah-page {
-    border-bottom: 1px solid var(--reader-divider);
     padding: 2rem 0;
   }
 
   :global([data-reader-mode="reading"]) .reader-pages .surah-opener-bismillah {
     padding-block: 12px;
-  }
-
-  :global([data-reader-mode="reading"]) .reader-pages .surah-page[data-last-page] {
-    border-bottom: 0;
   }
 
   :global([data-reader-mode="reading"]) .reader-pages[data-source-kind="arabic"] .reading-flow {
@@ -1233,9 +1165,6 @@
     word-spacing: 0.14em;
   }
 
-  /* U10: translations flow as one continuous justified column in reading
-     mode (per-ayah rows remain in verse mode). Direction stays per-verse via
-     dir="auto" on the verse text. */
   :global([data-reader-mode="reading"]) .reader-pages[data-source-kind="translation"] .reading-flow {
     display: block;
     text-align: justify;

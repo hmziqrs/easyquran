@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { Notice, OutlineCard, SectionHead, Tag } from "@hmziqrs/brand-svelte";
   import { tick } from "svelte";
+  import { browser } from "$app/env";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { OfflinePack } from "#lib/components/index.js";
   import { isArabicSourceId, QuranSourceId } from "#lib/data/quran-types.js";
@@ -14,8 +16,7 @@
     type DeleteOutcome,
   } from "#lib/stores/storage-report.svelte.js";
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
-  import { formatBytes } from "#lib/utils.js";
-  import { cn } from "#lib/utils.js";
+  import { cn, formatBytes } from "#lib/utils.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
@@ -52,8 +53,7 @@
   );
   const inUseIds = $derived(new Set(stackedTranslations.ids));
   function opfsSupported(): boolean {
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- capability probe mirroring hasOpfs(); `navigator` is absent in some runtimes and getDirectory is an optional member, so typeof is the honest check
-    return typeof navigator !== "undefined" && !!navigator.storage?.getDirectory;
+    return browser && !!navigator.storage?.getDirectory;
   }
   let opfsAbsent = $state(false);
   let hasController = $state(false);
@@ -107,7 +107,6 @@
 
   function artifactName(sourceId: string): string {
     if (isArabicSourceId(sourceId)) {
-      // Both Uthmani editions share QuranScript.Uthmani; resolve per profile so the rows get distinct labels.
       if (sourceId === QuranSourceId.AnnotatedUthmani) return copy.annotatedUthmani;
       return copy.scripts[sourceProfile(sourceId).script];
     }
@@ -198,29 +197,28 @@
     }
   }
 
-  const badge = "rounded border border-border-strong px-1.5 py-0.5 text-xs leading-none text-muted-foreground";
   const quiet =
-    "rounded-lg border border-border-strong px-3.5 py-2.5 text-caption text-foreground-secondary transition-colors hover:border-border hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
+    "rounded-pill border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
   const danger =
-    "rounded-lg border border-danger/50 px-3.5 py-2.5 text-caption text-danger transition-colors hover:bg-danger/10";
+    "rounded-pill border border-danger/50 px-4 py-2 text-sm font-medium text-danger transition-colors hover:bg-danger/10";
   const dangerConfirm =
-    "rounded-pill border border-danger/60 bg-danger/10 px-3.5 py-2.5 text-caption text-danger transition-colors hover:bg-danger/20";
+    "rounded-pill border border-danger bg-danger/10 px-4 py-2 text-sm font-medium text-danger transition-colors hover:bg-danger/20";
 </script>
 
-<div id={id} tabindex="-1" class="scroll-mt-24">
-  <h2 class="text-[17px] font-medium tracking-[-0.02em] text-foreground">{heading}</h2>
-  <p class="mt-1 max-w-[70ch] text-[14.5px] leading-relaxed text-foreground-secondary">{copy.intro}</p>
-  <a
-    href={downloadsHref}
-    class="mt-2 inline-flex rounded-sm text-caption font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-    >{copy.downloadsLink}</a
-  >
+<div {id} tabindex="-1" class="flex max-w-[46rem] scroll-mt-24 flex-col gap-6">
+  <SectionHead
+    title={heading}
+    lede={copy.intro}
+    size="md"
+    layout="stack"
+    more={{ label: copy.downloadsLink, href: downloadsHref }}
+  />
 
   {#if phase === "boot"}
-    <p class="mt-4 text-caption text-muted-foreground" role="status">{copy.loading}</p>
+    <p class="text-sm text-muted-foreground" role="status">{copy.loading}</p>
   {:else if phase === "error"}
-    <div class="mt-4 grid gap-2.5">
-      <p class="text-caption text-muted-foreground">{copy.error}</p>
+    <div class="flex flex-col gap-4">
+      <Notice tone="destructive" title={copy.error} />
       <div>
         <button type="button" onclick={() => report.refresh()} class={quiet}>
           {copy.retry}
@@ -228,42 +226,43 @@
       </div>
     </div>
   {:else}
-    <section class="mb-6 mt-6" aria-label={copy.usage}>
-      {#if quota !== null}
-        <p class="text-[15px] font-medium tabular-nums text-foreground">{usedLabel}</p>
-        <p class="mt-0.5 text-caption tabular-nums text-muted-foreground">
-          {copy.quotaNote(formatBytes(quota))}
-        </p>
-        <div class="mt-2.5">
-          <UsageBar layers={layers} labels={copy.layers} usageBytes={usage} {usedLabel} />
-        </div>
-      {:else}
-        <p class="text-[15px] text-foreground">{copy.usage}</p>
-        <div class="mt-2.5">
-          <UsageBar layers={layers} labels={copy.layers} usageBytes={null} {usedLabel} />
-        </div>
-      {/if}
+    <OutlineCard class="gap-4 bg-surface" aria-label={copy.usage}>
+      <div class="flex flex-col gap-1">
+        {#if quota !== null}
+          <p class="text-base font-medium tabular-nums text-foreground">{usedLabel}</p>
+          <p class="text-sm tabular-nums text-muted-foreground">
+            {copy.quotaNote(formatBytes(quota))}
+          </p>
+        {:else}
+          <p class="text-base font-medium text-foreground">{copy.usage}</p>
+        {/if}
+      </div>
+
+      <UsageBar {layers} labels={copy.layers} usageBytes={quota !== null ? usage : null} {usedLabel} />
+
       {#if quotaHigh}
-        <p class="mt-2 text-caption text-danger">{copy.quotaWarning}</p>
+        <Notice tone="destructive" title={copy.quotaWarning} />
       {/if}
       {#if capHigh}
-        <p class="mt-2 text-caption text-muted-foreground">{copy.capNote}</p>
+        <Notice tone="info" title={copy.capNote} />
       {/if}
-      <p class="mt-2 text-caption leading-snug text-muted-foreground">{copy.estimateNote}</p>
-    </section>
+      <p class="text-sm text-muted-foreground">{copy.estimateNote}</p>
+    </OutlineCard>
 
-    <div class="divide-y divide-border overflow-hidden rounded-xl border border-border-strong bg-surface">
+    <div class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
       {#if opfsAbsent}
-        <p class="px-4 py-3.5 text-caption text-muted-foreground sm:px-5">{copy.opfsAbsent}</p>
+        <div class="p-4 sm:px-6">
+          <Notice tone="info" title={copy.opfsAbsent} />
+        </div>
       {/if}
 
       <section aria-label={copy.persistHeading} class="divide-y divide-border">
-        <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-          <div class="min-w-0">
-            <h3 class="text-[14.5px] font-medium text-foreground" tabindex="-1" bind:this={persistHeading}>
+        <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+          <div class="flex min-w-0 flex-col gap-1">
+            <h3 class="text-sm font-medium text-foreground" tabindex="-1" bind:this={persistHeading}>
               {copy.persistHeading}
             </h3>
-            <p aria-live="polite" class="mt-0.5 text-caption leading-snug text-muted-foreground">
+            <p aria-live="polite" class="text-sm text-muted-foreground">
               {#if report.persisted === true}
                 {copy.persistGranted}
               {:else if persistDeclined && report.persisted === false}
@@ -290,17 +289,17 @@
 
       {#if arabicArtifacts.length > 0}
         <section aria-label={copy.requiredGroup} class="divide-y divide-border">
-          <div class="px-4 py-3.5 sm:px-5">
-            <h3 class="text-[14.5px] font-medium text-foreground">{copy.requiredGroup}</h3>
-            <p class="mt-0.5 text-caption leading-snug text-muted-foreground">{copy.requiredNote}</p>
+          <div class="flex flex-col gap-1 px-4 py-4 sm:px-6">
+            <h3 class="text-sm font-medium text-foreground">{copy.requiredGroup}</h3>
+            <p class="text-sm text-muted-foreground">{copy.requiredNote}</p>
           </div>
           {#each arabicArtifacts as artifact (artifact.id)}
-            <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-              <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span class="truncate text-[14.5px] text-foreground">{artifactName(artifact.id)}</span>
-                <span class={badge}>{storeLabelFor(artifact.store)}</span>
+            <div class="flex items-center justify-between gap-4 px-4 py-4 sm:px-6">
+              <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <span class="truncate text-sm text-foreground">{artifactName(artifact.id)}</span>
+                <Tag>{storeLabelFor(artifact.store)}</Tag>
               </div>
-              <span class="shrink-0 text-end text-caption tabular-nums text-muted-foreground">
+              <span class="shrink-0 text-end text-sm tabular-nums text-muted-foreground">
                 {formatBytes(artifact.sizeBytes)}
               </span>
             </div>
@@ -309,9 +308,9 @@
       {/if}
 
       <section aria-label={copy.downloadsHeading} class="divide-y divide-border">
-        <div class="px-4 py-3.5 sm:px-5">
+        <div class="px-4 py-4 sm:px-6">
           <h3
-            class="text-[14.5px] font-medium text-foreground"
+            class="text-sm font-medium text-foreground"
             tabindex="-1"
             bind:this={downloadsHeading}
           >
@@ -319,12 +318,12 @@
           </h3>
         </div>
         {#if translationArtifacts.length === 0}
-          <div class="px-4 py-3.5 sm:px-5">
-            <p class="text-caption text-muted-foreground">{copy.empty}</p>
+          <div class="px-4 py-4 sm:px-6">
+            <p class="text-sm text-muted-foreground">{copy.empty}</p>
           </div>
         {:else}
           {#each translationArtifacts as artifact (artifact.id)}
-            <div class="px-4 sm:px-5">
+            <div class="px-4 sm:px-6">
               <StorageArtifactRow
                 {artifact}
                 name={artifactName(artifact.id)}
@@ -337,9 +336,9 @@
             </div>
           {/each}
         {/if}
-        <div class="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5" aria-live="polite">
+        <div class="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-6" aria-live="polite">
           {#if confirmingAll}
-            <span class="text-caption text-muted-foreground">{copy.removeAllConfirm}</span>
+            <span class="text-sm text-muted-foreground">{copy.removeAllConfirm}</span>
             <button
               type="button"
               bind:this={confirmAllButton}
@@ -369,20 +368,20 @@
               </button>
             {/if}
             {#if actionNotice}
-              <span class="text-caption text-muted-foreground">{actionNotice}</span>
+              <span class="text-sm text-muted-foreground">{actionNotice}</span>
             {/if}
           {/if}
         </div>
       </section>
 
       <section aria-label={copy.offlinePack.heading} class="divide-y divide-border">
-        <div class="px-4 py-3.5 sm:px-5">
+        <div class="flex flex-col gap-2 px-4 py-4 sm:px-6">
           <OfflinePack copy={copy.offlinePack} headingTag="h3" />
-          <p class="mt-1.5 text-caption leading-snug text-muted-foreground">{copy.offlinePackNote}</p>
+          <p class="text-sm text-muted-foreground">{copy.offlinePackNote}</p>
         </div>
       </section>
 
-      <div class="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5">
+      <div class="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
         <button
           type="button"
           disabled={!hasController || clearingPages}
@@ -393,7 +392,7 @@
           {copy.clearPages}
         </button>
         {#if clearedPages}
-          <span class="text-caption text-muted-foreground" aria-live="polite">{copy.clearPagesDone}</span>
+          <span class="text-sm text-muted-foreground" aria-live="polite">{copy.clearPagesDone}</span>
         {/if}
         {#if !hasController}
           <span class="sr-only">{copy.clearPagesUnavailable}</span>
@@ -401,6 +400,6 @@
       </div>
     </div>
 
-    <p class="mt-4 text-caption leading-snug text-muted-foreground">{copy.retentionNote}</p>
+    <p class="text-sm text-muted-foreground">{copy.retentionNote}</p>
   {/if}
 </div>

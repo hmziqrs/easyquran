@@ -8,22 +8,13 @@
   import { reader, type ReaderMode } from "#lib/stores/reader.svelte.js";
   import { changeTypography } from "./typography-change";
 
-  /**
-   * Ayah-by-Ayah / Reading switch for the sticky reader bar, so every reader route (surah,
-   * page, juz, hizb, rub — Arabic or translated) can change mode from anywhere in the text,
-   * not only from the top of a surah. The change rides the same anchor-preserving path as
-   * A−/A+ (the mounted reader keeps the reading position across the reflow) and writes the
-   * ?mode= param itself: the layout's sync effect reads the visible URL, and a stale param
-   * would flip the mode straight back.
-   */
   const copy = getReaderUiCopy();
 
   function setMode(mode: ReaderMode): void {
     if (reader.mode === mode) return;
     changeTypography(() => {
       reader.setMode(mode);
-      // visibleUrl: kit 3 shallow writes (the ?v= verse anchor) live only there.
-      // Shallow replace-goto = kit 3's replacement for the deprecated replaceState.
+      // why: kit 3 shallow writes (?v= anchor) live only in visibleUrl, and its sync effect flips back on stale ?mode=.
       void goto(withModeParam(visibleUrl(page), mode), {
         state: page.state,
         shallow: true,
@@ -38,11 +29,9 @@
   ];
 </script>
 
-<!-- Active segment is ground-inverted (fg on bg), never the palette accent. Icons only on
-     phones (aria-label carries the name); the short label joins from md up. -->
 <div
   data-reader-mode-toggle
-  class="flex flex-none items-center gap-0.5 rounded-md border border-border p-0.5"
+  class="flex flex-none items-center gap-1 rounded-control border border-border p-1"
   role="group"
   aria-label={copy.shell.readingModeLabel}
 >
@@ -54,7 +43,7 @@
       aria-label={option.label}
       title={option.label}
       onclick={() => setMode(option.mode)}
-      class="flex h-[34px] min-w-9 touch-manipulation items-center justify-center gap-1.5 rounded-sm px-2 text-[13px] font-medium text-foreground-secondary transition-colors hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:text-background md:px-2.5"
+      class="flex h-8 min-w-8 touch-manipulation items-center justify-center gap-2 rounded-button px-2 text-xs font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:text-background md:px-3"
     >
       <Icon name={option.icon} size={15} />
       <span class="hidden md:inline">{option.short}</span>

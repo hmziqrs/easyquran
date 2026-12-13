@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IconTile, Notice, OutlineCard } from "@hmziqrs/brand-svelte";
   import { Container } from "#lib/components/index.js";
   import { onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -29,10 +30,7 @@
   import FoldersPanel from "./_components/FoldersPanel.svelte";
   import SyncIndicator from "./_components/SyncIndicator.svelte";
 
-  // Opening a bookmark starts a reading thread at that verse.
   const BOOKMARK_ENTRY = entryAttrs({ origin: "bookmark", exact: true });
-  // A personal page has no translation segments: saved translations reopen in
-  // their own context, everything else in the Arabic reader.
   const ARABIC_CTX = surahRouteContext("uthmani");
 
   function ctxForSavedSource(sourceId: string | null): SurahRouteContext {
@@ -42,19 +40,14 @@
     return ARABIC_CTX;
   }
 
-  // This URL is never locale-prefixed; the layout's published locale keeps the
-  // copy aligned with the nav/footer chrome.
   const copy = getBookmarksCopy(appLocale());
 
   let quranData = $state<QuranData | null>(peekQuranData() ?? null);
 
   const authed = $derived(bookmarks.authed);
-  // Signed-in cold load: while the auth probe is in flight, show a neutral
-  // skeleton — never the signed-out note.
   const authUnknown = $derived(authState.unknown);
   const folders = $derived(bookmarks.folders);
 
-  // List controls: sort by date / folder / surah, filter by folder.
   type SortMode = "date" | "folder" | "surah";
   const SORT_MODES: readonly SortMode[] = ["date", "folder", "surah"];
   let sortMode = $state<SortMode>("folder");
@@ -105,8 +98,6 @@
 
   const hasAnyBookmark = $derived(bookmarks.bookmarks.length > 0);
 
-  // Authed with no snapshot yet and nothing cached: keep the skeleton only
-  // while a snapshot can still land (online, inside a bounded window).
   const FIRST_SYNC_SKELETON_MAX_MS = 10_000;
   let firstSyncWindowElapsed = $state(false);
   const waitingForFirstSync = $derived(
@@ -127,12 +118,10 @@
     };
   }
 
-  // Notes never leave the device: the icon resolves against the local note store.
   function hasNote(bookmark: Bookmark): boolean {
     return reader.getNote(verseKeyOf(bookmark.surah, bookmark.ayah)).trim().length > 0;
   }
 
-  // Bulk selection: move/remove many rows at once.
   let selected = new SvelteSet<string>();
 
   function toggleSelect(bookmarkId: string, next: boolean): void {
@@ -140,7 +129,6 @@
     else selected.delete(bookmarkId);
   }
 
-  /** Bulk move with one Undo toast; Undo puts every moved row back in its old folder. */
   function moveSelected(folderId: string): void {
     const folder = bookmarks.folderById(folderId);
     const moved = bookmarks.moveMany([...selected], folderId);
@@ -152,7 +140,6 @@
     });
   }
 
-  /** Optimistic removal + one Undo toast (rapid removes share it). */
   function removeRows(ids: readonly string[]): void {
     const removed = bookmarks.removeMany(ids);
     if (removed.length === 0) return;
@@ -177,7 +164,6 @@
     });
   }
 
-  /** Manual order over the non-default folders: move, then one position write per changed slot. */
   function reorderFolder(id: string, direction: -1 | 1): void {
     const movable = folders.filter((folder) => !folder.isDefault);
     const index = movable.findIndex((folder) => folder.id === id);
@@ -240,180 +226,179 @@
     </ul>
   {/snippet}
 
-  <Container class="py-8 md:py-12">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-section text-foreground">
-        {copy.title}
-      </h1>
-      {#if authUnknown}
-        <!-- Neutral while the auth probe is in flight. -->
-      {:else if authed}
-        <SyncIndicator
-          {copy}
-          status={bookmarks.status}
-          online={online.online}
-          syncedAt={bookmarks.syncedAt}
-          storageFailed={bookmarks.storageFailed}
-          rejected={bookmarks.rejectedCount}
-          capped={bookmarks.cappedCount}
-        />
-      {:else}
-        <span class="text-caption text-muted-foreground">{copy.localOnly}</span>
-      {/if}
-    </div>
-
-    {#if loading}
-      <div class="mt-6 flex flex-col gap-3" role="status">
-        <span class="sr-only">{copy.loading}</span>
-        <Skeleton class="h-16 w-full" />
-        <Skeleton class="h-16 w-full" />
-        <Skeleton class="h-16 w-full" />
+  <Container class="px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+    <div class="flex flex-col gap-8">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <h1 class="text-section font-medium text-foreground">
+          {copy.title}
+        </h1>
+        {#if !authUnknown}
+          {#if authed}
+            <SyncIndicator
+              {copy}
+              status={bookmarks.status}
+              online={online.online}
+              syncedAt={bookmarks.syncedAt}
+              storageFailed={bookmarks.storageFailed}
+              rejected={bookmarks.rejectedCount}
+              capped={bookmarks.cappedCount}
+            />
+          {:else}
+            <span class="text-sm text-muted-foreground">{copy.localOnly}</span>
+          {/if}
+        {/if}
       </div>
-    {:else}
-      {#if authed && !online.online && bookmarks.syncedAt === null}
-        <p class="mt-4 max-w-[70ch] text-caption leading-relaxed text-muted-foreground">{copy.offline}</p>
-      {/if}
-      {#if !hasAnyBookmark}
-        <div class="mt-6 flex items-center gap-3.5">
-          <span
-            class="flex size-11 flex-none items-center justify-center rounded-sm text-[var(--hue-2-legible)]"
-            style:background="var(--hue-2-soft)"
-            aria-hidden="true"
-          >
-            <Icon name="bookmark" size={20} />
-          </span>
-          <p class="max-w-[70ch] text-[14.5px] leading-relaxed text-foreground-secondary">
-            {copy.emptyPage}
-          </p>
+
+      {#if loading}
+        <div class="flex flex-col gap-3" role="status">
+          <span class="sr-only">{copy.loading}</span>
+          <Skeleton class="h-16 w-full rounded-card" />
+          <Skeleton class="h-16 w-full rounded-card" />
+          <Skeleton class="h-16 w-full rounded-card" />
         </div>
-      {/if}
+      {:else}
+        {#if authed && !online.online && bookmarks.syncedAt === null}
+          <Notice tone="info" title={copy.offline} />
+        {/if}
+        {#if !hasAnyBookmark}
+          <OutlineCard class="flex-row items-center gap-4">
+            <IconTile tone="brand">
+              <Icon name="bookmark" size={18} />
+            </IconTile>
+            <p class="max-w-[46rem] text-body text-foreground-secondary">
+              {copy.emptyPage}
+            </p>
+          </OutlineCard>
+        {/if}
 
-      <FoldersPanel
-        {copy}
-        {folders}
-        countIn={(id) => bookmarks.countIn(id)}
-        onCreate={(name) => bookmarks.createFolder(name)}
-        onRename={(id, name) => bookmarks.renameFolder(id, name)}
-        onDelete={deleteFolder}
-        onReorder={reorderFolder}
-      />
+        <FoldersPanel
+          {copy}
+          {folders}
+          countIn={(id) => bookmarks.countIn(id)}
+          onCreate={(name) => bookmarks.createFolder(name)}
+          onRename={(id, name) => bookmarks.renameFolder(id, name)}
+          onDelete={deleteFolder}
+          onReorder={reorderFolder}
+        />
 
-      {#if selected.size > 0}
-        <div
-          class="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-border-strong bg-background-subtle px-4 py-2.5 sm:px-5"
-        >
-          <span class="text-caption tabular-nums text-foreground-secondary">
-            {copy.selected(selected.size)}
-          </span>
-          <!-- An action menu, not a stateful field: the trigger stays on its prompt. -->
-          <Select.Root
-            type="single"
-            value={undefined}
-            onValueChange={(value) => moveSelected(value)}
-            items={folderItems}
+        {#if selected.size > 0}
+          <div
+            class="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 sm:px-6"
           >
-            <Select.Trigger size="sm" aria-label={copy.moveSelectedTo}>
-              <Select.Value placeholder={copy.moveSelectedTo} />
-            </Select.Trigger>
-            <Select.Content>
-              {#each folders as folder (folder.id)}
-                <Select.Item value={folder.id} label={folder.name}>{folder.name}</Select.Item>
-              {/each}
-            </Select.Content>
-          </Select.Root>
-          <Button variant="secondary" size="sm" class="text-danger" onclick={removeSelected}>
-            {copy.removeSelected}
-          </Button>
-          <Button variant="ghost" size="sm" onclick={() => selected.clear()}>
-            {copy.clearSelection}
-          </Button>
-        </div>
-      {/if}
-
-      {#if hasAnyBookmark}
-        <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
-          <span class="flex items-center gap-1.5">
-            <span class="text-caption text-muted-foreground">{copy.sortLabel}</span>
+            <span class="text-sm tabular-nums text-foreground-secondary">
+              {copy.selected(selected.size)}
+            </span>
             <Select.Root
               type="single"
-              value={sortMode}
-              onValueChange={(value) => {
-                sortMode = SORT_MODES.find((mode) => mode === value) ?? "folder";
-              }}
-              items={sortItems}
+              value={undefined}
+              onValueChange={(value) => moveSelected(value)}
+              items={folderItems}
             >
-              <Select.Trigger size="sm" aria-label={copy.sortLabel}>
-                <Select.Value />
+              <Select.Trigger size="sm" aria-label={copy.moveSelectedTo}>
+                <Select.Value placeholder={copy.moveSelectedTo} />
               </Select.Trigger>
               <Select.Content>
-                {#each sortItems as item (item.value)}
-                  <Select.Item value={item.value} label={item.label}>{item.label}</Select.Item>
+                {#each folders as folder (folder.id)}
+                  <Select.Item value={folder.id} label={folder.name}>{folder.name}</Select.Item>
                 {/each}
               </Select.Content>
             </Select.Root>
-          </span>
-          <span class="flex items-center gap-1.5">
-            <span class="text-caption text-muted-foreground">{copy.filterLabel}</span>
-            <Select.Root
-              type="single"
-              value={folderFilter}
-              onValueChange={(value) => {
-                folderFilter = value;
-                // Selection is for the rows on screen: a new filter starts clean.
-                selected.clear();
-              }}
-              items={filterItems}
-            >
-              <Select.Trigger size="sm" aria-label={copy.filterLabel}>
-                <Select.Value />
-              </Select.Trigger>
-              <Select.Content>
-                {#each filterItems as item (item.value)}
-                  <Select.Item value={item.value} label={item.label}>{item.label}</Select.Item>
-                {/each}
-              </Select.Content>
-            </Select.Root>
-          </span>
-        </div>
-
-        {#if sortMode === "folder"}
-          <div class="mt-6 flex flex-col gap-6">
-            {#each groups as group (group.id)}
-              <section
-                aria-labelledby="bookmarks-group-{group.id}"
-                class="overflow-hidden rounded-md border border-border-strong bg-surface"
-              >
-                <h2 id="bookmarks-group-{group.id}" class="eyebrow mb-0 border-b border-border px-4 py-3 sm:px-5">
-                  {group.label}
-                  <span class="ms-1 text-[12px] text-muted-foreground">{group.rows.length}</span>
-                </h2>
-                {#if group.rows.length === 0}
-                  <p class="px-4 py-3.5 text-caption text-muted-foreground sm:px-5">{copy.folderEmpty}</p>
-                {:else}
-                  {@render rowList(group.rows)}
-                {/if}
-              </section>
-            {/each}
-          </div>
-        {:else if flatRows.length > 0}
-          <div class="mt-6 overflow-hidden rounded-md border border-border-strong bg-surface">
-            {@render rowList(flatRows)}
+            <Button variant="secondary" size="sm" class="text-danger" onclick={removeSelected}>
+              {copy.removeSelected}
+            </Button>
+            <Button variant="ghost" size="sm" onclick={() => selected.clear()}>
+              {copy.clearSelection}
+            </Button>
           </div>
         {/if}
-      {/if}
 
-      {#if !authed && !authUnknown}
-        <div
-          class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-strong bg-background-subtle px-4 py-3.5 sm:px-5"
-        >
-          <p class="max-w-[60ch] text-caption leading-relaxed text-foreground-secondary">
-            {copy.signInNote}
-          </p>
-          <Button variant="primary" size="sm" onclick={() => authModal.show("login")}>
-            {copy.signIn}
-          </Button>
-        </div>
+        {#if hasAnyBookmark}
+          <div class="flex flex-col gap-6">
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+              <span class="flex items-center gap-2">
+                <span class="text-sm text-muted-foreground">{copy.sortLabel}</span>
+                <Select.Root
+                  type="single"
+                  value={sortMode}
+                  onValueChange={(value) => {
+                    sortMode = SORT_MODES.find((mode) => mode === value) ?? "folder";
+                  }}
+                  items={sortItems}
+                >
+                  <Select.Trigger size="sm" aria-label={copy.sortLabel}>
+                    <Select.Value />
+                  </Select.Trigger>
+                  <Select.Content>
+                    {#each sortItems as item (item.value)}
+                      <Select.Item value={item.value} label={item.label}>{item.label}</Select.Item>
+                    {/each}
+                  </Select.Content>
+                </Select.Root>
+              </span>
+              <span class="flex items-center gap-2">
+                <span class="text-sm text-muted-foreground">{copy.filterLabel}</span>
+                <Select.Root
+                  type="single"
+                  value={folderFilter}
+                  onValueChange={(value) => {
+                    folderFilter = value;
+                    selected.clear();
+                  }}
+                  items={filterItems}
+                >
+                  <Select.Trigger size="sm" aria-label={copy.filterLabel}>
+                    <Select.Value />
+                  </Select.Trigger>
+                  <Select.Content>
+                    {#each filterItems as item (item.value)}
+                      <Select.Item value={item.value} label={item.label}>{item.label}</Select.Item>
+                    {/each}
+                  </Select.Content>
+                </Select.Root>
+              </span>
+            </div>
+
+            {#if sortMode === "folder"}
+              <div class="flex flex-col gap-6">
+                {#each groups as group (group.id)}
+                  <section
+                    aria-labelledby="bookmarks-group-{group.id}"
+                    class="overflow-hidden rounded-card border border-border bg-surface"
+                  >
+                    <h2
+                      id="bookmarks-group-{group.id}"
+                      class="flex items-center justify-between gap-3 border-b border-border px-4 py-3 text-sm font-medium text-muted-foreground sm:px-6"
+                    >
+                      <span>{group.label}</span>
+                      <span class="text-xs tabular-nums">{group.rows.length}</span>
+                    </h2>
+                    {#if group.rows.length === 0}
+                      <p class="px-4 py-4 text-sm text-muted-foreground sm:px-6">{copy.folderEmpty}</p>
+                    {:else}
+                      {@render rowList(group.rows)}
+                    {/if}
+                  </section>
+                {/each}
+              </div>
+            {:else if flatRows.length > 0}
+              <div class="overflow-hidden rounded-card border border-border bg-surface">
+                {@render rowList(flatRows)}
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        {#if !authed && !authUnknown}
+          <OutlineCard class="flex-row flex-wrap items-center justify-between gap-4 bg-surface">
+            <p class="max-w-[46rem] text-sm text-foreground-secondary">
+              {copy.signInNote}
+            </p>
+            <Button variant="primary" size="sm" onclick={() => authModal.show("login")}>
+              {copy.signIn}
+            </Button>
+          </OutlineCard>
+        {/if}
       {/if}
-    {/if}
+    </div>
   </Container>
 </div>

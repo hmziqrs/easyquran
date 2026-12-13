@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { Notice, OutlineCard, Tag } from "@hmziqrs/brand-svelte";
   import { Container } from "#lib/components/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { QURAN } from "#lib/config/site.js";
   import { isArabicSourceId, QuranSourceId } from "#lib/data/quran-types.js";
   import { OfflinePack } from "#lib/components/status/index.js";
@@ -57,7 +59,6 @@
 
   function sourceName(sourceId: string): string {
     if (isArabicSourceId(sourceId)) {
-      // Both Uthmani editions share QuranScript.Uthmani; resolve per profile so the rows get distinct labels.
       if (sourceId === QuranSourceId.AnnotatedUthmani) return storageCopy.annotatedUthmani;
       return storageCopy.scripts[sourceProfile(sourceId).script];
     }
@@ -71,7 +72,6 @@
   }
 
   function arabicState(index: number, activeIndex: number, stored: boolean): DownloadRowState {
-    // Arabic scripts download in QURAN.scripts order, so earlier ones are already done.
     if (activeIndex >= 0) {
       if (index === activeIndex) return "downloading";
       if (stored || index < activeIndex) return "ready";
@@ -110,7 +110,6 @@
 
   const overall = $derived(overallPct());
 
-  /** The translation downloading right now, when it is not stored yet. */
   const pendingTranslation = $derived.by((): DbRow | null => {
     const d = quran.download;
     if (!quranActive || !d || isArabicSourceId(d.script)) return null;
@@ -164,25 +163,14 @@
     return report.deleteArtifact(artifactId);
   }
 
-  const STATE_BADGE = {
-    queued: "border-border-strong text-muted-foreground",
-    downloading: "border-primary-line bg-primary-soft text-foreground",
-    ready: "border-border-strong text-foreground-secondary",
-    missing: "border-border-strong text-muted-foreground",
-    checking: "border-border-strong text-muted-foreground",
-  } satisfies Readonly<Record<DownloadRowState, string>>;
-
   const usedLabel = $derived(
     report.usage !== null && report.quota !== null
       ? storageCopy.usedOf(formatBytes(report.usage))
       : storageCopy.usage,
   );
 
-  const card = "divide-y divide-border overflow-hidden rounded-xl border border-border-strong bg-surface";
-  const sectionHeading = "text-[17px] font-medium tracking-[-0.02em] text-foreground";
-  const badge = "rounded border px-1.5 py-0.5 text-xs leading-none";
-  const quiet =
-    "rounded-pill border border-border-strong px-3.5 py-2 text-caption text-foreground-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  const card = "divide-y divide-border overflow-hidden rounded-card border border-border bg-surface";
+  const sectionHeading = "text-lg font-medium text-foreground";
 </script>
 
 <svelte:head>
@@ -196,7 +184,7 @@
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={pct}
-    class="h-1.5 w-full overflow-hidden rounded-pill border border-border bg-background-subtle"
+    class="h-2 w-full overflow-hidden rounded-pill bg-surface-hover"
   >
     <div
       class="h-full rounded-pill bg-primary transition-[width] duration-150 ease-out"
@@ -206,13 +194,13 @@
 {/snippet}
 
 {#snippet dbRow(row: DbRow)}
-  <div class="grid gap-2 px-4 py-3.5 sm:px-5">
+  <div class="grid gap-2 px-4 py-3 sm:px-6">
     <div class="flex items-center justify-between gap-4">
-      <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-        <span class="truncate text-[14.5px] text-foreground">{row.name}</span>
-        <span class={cn(badge, STATE_BADGE[row.state])}>{copy.states[row.state]}</span>
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <span class="truncate text-sm font-medium text-foreground">{row.name}</span>
+        <Tag tone={row.state === "downloading" ? "brand" : undefined}>{copy.states[row.state]}</Tag>
       </div>
-      <span class="shrink-0 text-end text-caption tabular-nums text-muted-foreground">{rowDetail(row)}</span>
+      <span class="shrink-0 text-end text-xs tabular-nums text-muted-foreground">{rowDetail(row)}</span>
     </div>
     {#if row.state === "downloading"}
       {@render progressBar(rowPct(row), row.name)}
@@ -220,136 +208,134 @@
   </div>
 {/snippet}
 
-<Container lang={copy.locale} dir={copy.direction} class="py-8 md:py-12">
-  <div class="max-w-[880px]">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="text-section text-foreground">{copy.title}</h1>
-    <span
-      class="inline-flex items-center gap-2 rounded-pill border border-border-strong bg-surface px-3 py-1 text-caption text-foreground-secondary"
-      role="status"
-    >
-      <span
-        class={cn("inline-block size-2 rounded-full", online.online ? "bg-success" : "bg-[var(--fg-4)]")}
-        aria-hidden="true"
-      ></span>
-      {online.online ? copy.online : copy.offline}
-    </span>
-  </div>
-  <p class="mt-1 max-w-[70ch] text-[14.5px] leading-relaxed text-foreground-secondary">{copy.intro}</p>
-
-  {#if popupHidden}
-    <div class="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border-strong bg-surface px-4 py-3 sm:px-5">
-      <span class="text-caption text-muted-foreground">{copy.popupHidden}</span>
-      <button type="button" class={quiet} onclick={() => downloadDismissal.show()}>{copy.popupShow}</button>
-    </div>
-  {/if}
-
-  <section class="mt-6" aria-labelledby="downloads-quran">
-    <h2 id="downloads-quran" class={sectionHeading}>{copy.quranHeading}</h2>
-    <p class="mt-1 max-w-[70ch] text-caption leading-snug text-muted-foreground">{copy.quranNote}</p>
-
-    <div class={cn(card, "mt-3")}>
-      <div class="grid gap-2 px-4 py-3.5 sm:px-5">
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-[14.5px] font-medium text-foreground">
-            {copy.overall(readyCount, arabicRows.length)}
-          </span>
-          <span class="text-caption tabular-nums text-muted-foreground">{overall}%</span>
-        </div>
-        {@render progressBar(overall, copy.overallLabel)}
-        <!-- This route boots the offline engine itself (root layout, after first paint), so a
-             not-yet-started engine is just the rows' "Checking…" state. Only terminal states speak:
-             a failed download, or an engine that never became ready (report.phase "error"). -->
-        {#if quran.status === "error" || report.phase === "error"}
-          <p class="text-caption text-danger" role="alert">{copy.quranError}</p>
-        {/if}
+<Container width="narrow" lang={copy.locale} dir={copy.direction} class="px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+  <div class="flex flex-col gap-8">
+    <header class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-section font-medium text-foreground">{copy.title}</h1>
+        <Tag tone={online.online ? "success" : undefined} marker role="status">
+          {online.online ? copy.online : copy.offline}
+        </Tag>
       </div>
-      {#each arabicRows as row (row.id)}
-        {@render dbRow(row)}
-      {/each}
-    </div>
+      <p class="max-w-prose text-lede text-muted-foreground">{copy.intro}</p>
+    </header>
 
-    <h3 class="mt-5 text-[14.5px] font-medium text-foreground">{copy.translationsHeading}</h3>
-    <div class={cn(card, "mt-2")}>
-      {#if pendingTranslation}
-        {@render dbRow(pendingTranslation)}
-      {/if}
-      {#each storedTranslations as artifact (artifact.id)}
-        <div class="px-4 sm:px-5">
-          <StorageArtifactRow
-            {artifact}
-            name={sourceName(artifact.id)}
-            language={artifactLanguage(artifact.id)}
-            inUse={inUseIds.has(artifact.id)}
-            copy={storageCopy}
-            locale={copy.locale}
-            onremove={removeTranslation}
-          />
-        </div>
-      {/each}
-      {#if !pendingTranslation && storedTranslations.length === 0}
-        <p class="px-4 py-3.5 text-caption text-muted-foreground sm:px-5">
-          {report.phase === "ready" ? copy.translationsEmpty : copy.states.checking}
-        </p>
-      {/if}
-    </div>
-  </section>
+    {#if popupHidden}
+      <OutlineCard class="flex-row flex-wrap items-center justify-between gap-4 bg-surface">
+        <span class="text-sm text-muted-foreground">{copy.popupHidden}</span>
+        <Button variant="secondary" size="sm" onclick={() => downloadDismissal.show()}>{copy.popupShow}</Button>
+      </OutlineCard>
+    {/if}
 
-  <section class="mt-8" aria-labelledby="downloads-pack">
-    <h2 id="downloads-pack" class={sectionHeading}>{copy.packHeading}</h2>
-    <p class="mt-1 max-w-[70ch] text-caption leading-snug text-muted-foreground">{storageCopy.offlinePackNote}</p>
-    <div class={cn(card, "mt-3")}>
-      <div class="grid gap-3 px-4 py-3.5 sm:px-5">
-        <OfflinePack copy={storageCopy.offlinePack} />
-        {#if packWorking}
-          <div class="grid gap-1.5">
-            <span class="text-end text-caption tabular-nums text-muted-foreground">{offline.pct}%</span>
-            {@render progressBar(offline.pct, storageCopy.offlinePack.heading)}
+    <section class="flex flex-col gap-4" aria-labelledby="downloads-quran">
+      <div class="flex flex-col gap-1">
+        <h2 id="downloads-quran" class={sectionHeading}>{copy.quranHeading}</h2>
+        <p class="max-w-prose text-sm text-muted-foreground">{copy.quranNote}</p>
+      </div>
+
+      <div class={card}>
+        <div class="grid gap-2 px-4 py-4 sm:px-6">
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-sm font-medium text-foreground">
+              {copy.overall(readyCount, arabicRows.length)}
+            </span>
+            <span class="text-xs tabular-nums text-muted-foreground">{overall}%</span>
           </div>
-        {/if}
+          {@render progressBar(overall, copy.overallLabel)}
+          {#if quran.status === "error" || report.phase === "error"}
+            <Notice tone="destructive" role="alert" title={copy.quranError} />
+          {/if}
+        </div>
+        {#each arabicRows as row (row.id)}
+          {@render dbRow(row)}
+        {/each}
       </div>
-    </div>
-  </section>
 
-  <section class="mt-8" aria-labelledby="downloads-app">
-    <h2 id="downloads-app" class={sectionHeading}>{copy.appHeading}</h2>
-    <dl class={cn(card, "mt-3")}>
-      <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-        <dt class="text-[14.5px] text-foreground">{copy.appOffline}</dt>
-        <dd class={cn("text-end text-caption", hasController ? "text-foreground-secondary" : "text-muted-foreground")}>
-          {hasController ? copy.appActive : copy.appInactive}
-        </dd>
-      </div>
-      <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-        <dt class="text-[14.5px] text-foreground">{settings.app.installed}</dt>
-        <dd class="text-end text-caption tabular-nums text-muted-foreground">{update.installedVersion ?? "—"}</dd>
-      </div>
-      <div class="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-        <dt class="text-[14.5px] text-foreground">{settings.app.latest}</dt>
-        <dd class="text-end text-caption tabular-nums text-muted-foreground">{update.latestVersion}</dd>
-      </div>
-    </dl>
-  </section>
-
-  <section class="mt-8" aria-labelledby="downloads-storage">
-    <h2 id="downloads-storage" class={sectionHeading}>{settings.nav.storage}</h2>
-    <div class={cn(card, "mt-3")}>
-      <div class="px-4 py-3.5 sm:px-5">
-        {#if report.usage === null && report.quota === null && report.phase !== "boot"}
-          <p class="text-caption text-muted-foreground">{copy.storageUnknown}</p>
-        {:else}
-          <p class="text-[15px] font-medium tabular-nums text-foreground">{usedLabel}</p>
-          {#if report.quota !== null}
-            <p class="mt-0.5 text-caption tabular-nums text-muted-foreground">
-              {storageCopy.quotaNote(formatBytes(report.quota))}
+      <div class="flex flex-col gap-2">
+        <h3 class="text-sm font-medium text-muted-foreground">{copy.translationsHeading}</h3>
+        <div class={card}>
+          {#if pendingTranslation}
+            {@render dbRow(pendingTranslation)}
+          {/if}
+          {#each storedTranslations as artifact (artifact.id)}
+            <div class="px-4 sm:px-6">
+              <StorageArtifactRow
+                {artifact}
+                name={sourceName(artifact.id)}
+                language={artifactLanguage(artifact.id)}
+                inUse={inUseIds.has(artifact.id)}
+                copy={storageCopy}
+                locale={copy.locale}
+                onremove={removeTranslation}
+              />
+            </div>
+          {/each}
+          {#if !pendingTranslation && storedTranslations.length === 0}
+            <p class="px-4 py-4 text-sm text-muted-foreground sm:px-6">
+              {report.phase === "ready" ? copy.translationsEmpty : copy.states.checking}
             </p>
           {/if}
-          <div class="mt-2.5">
-            <UsageBar layers={report.layers} labels={storageCopy.layers} usageBytes={report.usage} {usedLabel} />
-          </div>
-        {/if}
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+
+    <section class="flex flex-col gap-4" aria-labelledby="downloads-pack">
+      <div class="flex flex-col gap-1">
+        <h2 id="downloads-pack" class={sectionHeading}>{copy.packHeading}</h2>
+        <p class="max-w-prose text-sm text-muted-foreground">{storageCopy.offlinePackNote}</p>
+      </div>
+      <div class={card}>
+        <div class="grid gap-3 px-4 py-4 sm:px-6">
+          <OfflinePack copy={storageCopy.offlinePack} />
+          {#if packWorking}
+            <div class="grid gap-2">
+              <span class="text-end text-xs tabular-nums text-muted-foreground">{offline.pct}%</span>
+              {@render progressBar(offline.pct, storageCopy.offlinePack.heading)}
+            </div>
+          {/if}
+        </div>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-4" aria-labelledby="downloads-app">
+      <h2 id="downloads-app" class={sectionHeading}>{copy.appHeading}</h2>
+      <dl class={card}>
+        <div class="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <dt class="text-sm text-foreground">{copy.appOffline}</dt>
+          <dd class={cn("text-end text-sm", hasController ? "text-foreground-secondary" : "text-muted-foreground")}>
+            {hasController ? copy.appActive : copy.appInactive}
+          </dd>
+        </div>
+        <div class="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <dt class="text-sm text-foreground">{settings.app.installed}</dt>
+          <dd class="text-end text-sm tabular-nums text-muted-foreground">{update.installedVersion ?? "—"}</dd>
+        </div>
+        <div class="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <dt class="text-sm text-foreground">{settings.app.latest}</dt>
+          <dd class="text-end text-sm tabular-nums text-muted-foreground">{update.latestVersion}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="flex flex-col gap-4" aria-labelledby="downloads-storage">
+      <h2 id="downloads-storage" class={sectionHeading}>{settings.nav.storage}</h2>
+      <div class={card}>
+        <div class="px-4 py-4 sm:px-6">
+          {#if report.usage === null && report.quota === null && report.phase !== "boot"}
+            <p class="text-sm text-muted-foreground">{copy.storageUnknown}</p>
+          {:else}
+            <p class="text-base font-medium tabular-nums text-foreground">{usedLabel}</p>
+            {#if report.quota !== null}
+              <p class="mt-1 text-sm tabular-nums text-muted-foreground">
+                {storageCopy.quotaNote(formatBytes(report.quota))}
+              </p>
+            {/if}
+            <div class="mt-3">
+              <UsageBar layers={report.layers} labels={storageCopy.layers} usageBytes={report.usage} {usedLabel} />
+            </div>
+          {/if}
+        </div>
+      </div>
+    </section>
   </div>
 </Container>

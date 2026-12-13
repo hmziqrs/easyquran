@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { Tag } from "@hmziqrs/brand-svelte";
   import { readingAnalytics } from "#lib/analytics/reading-analytics.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import {
@@ -62,9 +63,6 @@
   import { preferences } from "#lib/preferences/store.svelte.js";
   import { todayLocal } from "#lib/quran/engagement-state.js";
 
-  // Goals and the streak calendar. Days come from the server rollup when signed
-  // in (every device counts), the device rollup otherwise. A failed load is shown
-  // as unavailable, never as zero reads.
   let { locale }: { locale: UiLocale } = $props();
 
   const msg = $derived({ locale });
@@ -138,7 +136,6 @@
     });
   }
 
-  // The draft check runs before the form submits, so the same message shows here.
   const customProblem = $derived(
     draftError(
       {
@@ -173,30 +170,35 @@
   function dayLabel(day: string): string {
     return `${day}: ${readDays.has(day) ? reader_goals_day_read(undefined, msg) : reader_goals_day_none(undefined, msg)}`;
   }
+
+  const fieldClass =
+    "rounded-control border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  const pillBtn =
+    "rounded-pill border border-border px-3 py-1 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
-<section class="mt-6 rounded-md border border-border bg-surface px-4 py-3" aria-labelledby="goals-heading">
-  <h3 id="goals-heading" class="eyebrow">{reader_goals_title(undefined, msg)}</h3>
+<section class="flex flex-col gap-4 rounded-card border border-border bg-surface p-6" aria-labelledby="goals-heading">
+  <h3 id="goals-heading" class="text-sm font-medium text-muted-foreground">{reader_goals_title(undefined, msg)}</h3>
 
   {#if !signedIn}
-    <p class="mt-2 text-[13px] text-muted-foreground">{reader_goals_local_note(undefined, msg)}</p>
+    <p class="text-sm text-muted-foreground">{reader_goals_local_note(undefined, msg)}</p>
   {/if}
 
   {#if loaded && days === null}
-    <p class="mt-2 text-[13px] text-danger" role="status">{reader_goals_unavailable(undefined, msg)}</p>
+    <p class="text-sm text-danger" role="status">{reader_goals_unavailable(undefined, msg)}</p>
   {:else if !loaded}
-    <p class="mt-2 text-[13px] text-muted-foreground" aria-busy="true">…</p>
+    <p class="text-sm text-muted-foreground" aria-busy="true">…</p>
   {:else}
-    <p class="mt-2 text-sm text-foreground">{reader_goals_streak({ count: streak }, msg)}</p>
+    <p class="text-sm font-medium text-foreground">{reader_goals_streak({ count: streak }, msg)}</p>
 
-    <div class="mt-3">
-      <h4 class="text-[13px] text-muted-foreground">{reader_goals_calendar(undefined, msg)}</h4>
-      <ol class="mt-2 grid grid-cols-7 gap-1" aria-label={reader_goals_calendar(undefined, msg)}>
+    <div class="flex flex-col gap-2">
+      <h4 class="text-xs font-medium text-muted-foreground">{reader_goals_calendar(undefined, msg)}</h4>
+      <ol class="grid grid-cols-7 gap-1" aria-label={reader_goals_calendar(undefined, msg)}>
         {#each cells as day (day)}
           <li
             title={dayLabel(day)}
             aria-label={dayLabel(day)}
-            class="flex aspect-square items-center justify-center rounded-sm text-[11px] tabular-nums {readDays.has(day) ? 'bg-accent text-accent-foreground' : 'bg-muted-bg text-muted-foreground'}"
+            class="flex aspect-square items-center justify-center rounded-control text-xs tabular-nums {readDays.has(day) ? 'bg-primary text-primary-foreground' : 'bg-surface-hover text-muted-foreground'}"
           >
             {Number(day.slice(8, 10))}
           </li>
@@ -204,25 +206,27 @@
       </ol>
     </div>
 
-    <div class="mt-4">
+    <div>
       {#if list.length === 0}
-        <p class="text-[13px] text-muted-foreground">{reader_goals_none(undefined, msg)}</p>
+        <p class="text-sm text-muted-foreground">{reader_goals_none(undefined, msg)}</p>
       {:else}
         <ul class="flex flex-col gap-3">
           {#each list as goal (goal.id)}
             {@const progress = progressOf(goal)}
-            <li class="rounded-md border border-border px-3 py-2.5">
-              <div class="flex flex-wrap items-baseline justify-between gap-2">
-                <span class="text-sm text-foreground">
+            <li class="flex flex-col gap-2 rounded-card border border-border p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-sm font-medium text-foreground">
                   {goal.kind === "finish_quran"
                     ? reader_goals_kind_finish(undefined, msg)
                     : reader_goals_per_day({ minutes: goal.dailyMinutes ?? 0 }, msg)}
                 </span>
                 {#if progress !== null}
-                  <span class="text-[12px] text-muted-foreground">{stateText(progress.state)}</span>
+                  <Tag tone={progress.state === "active" || progress.state === "completed" ? "brand" : undefined}>
+                    {stateText(progress.state)}
+                  </Tag>
                 {/if}
               </div>
-              <p class="mt-0.5 text-[12px] text-muted-foreground">
+              <p class="text-xs text-muted-foreground">
                 {reader_goals_window({ start: goal.startDay, end: windowEnd(goal, today) }, msg)}
               </p>
               {#if progress !== null}
@@ -232,26 +236,26 @@
                   aria-valuemin={0}
                   aria-valuemax={Math.round(progress.target)}
                   aria-valuenow={Math.round(Math.min(progress.done, progress.target))}
-                  class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted-bg"
+                  class="h-2 w-full overflow-hidden rounded-pill bg-surface-hover"
                 >
-                  <div class="h-full rounded-full bg-accent" style="width: {percent(progress.done, progress.target)}%"></div>
+                  <div class="h-full rounded-pill bg-primary" style="width: {percent(progress.done, progress.target)}%"></div>
                 </div>
-                <p class="mt-1 text-[12px] tabular-nums text-muted-foreground">{progressText(goal, progress)}</p>
+                <p class="text-xs tabular-nums text-muted-foreground">{progressText(goal, progress)}</p>
               {/if}
               {#if goal.kind === "daily_minutes"}
-                <p class="mt-1 text-[11px] text-muted-foreground">{reader_goals_minutes_note(undefined, msg)}</p>
+                <p class="text-xs text-muted-foreground">{reader_goals_minutes_note(undefined, msg)}</p>
               {/if}
-              <div class="mt-2 flex gap-2">
+              <div class="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  class="rounded-md border border-border-strong px-2.5 py-1 text-[12px] text-foreground-secondary hover:text-foreground"
+                  class={pillBtn}
                   onclick={() => togglePause(goal)}
                 >
                   {goal.pausedFrom === null ? reader_goals_pause(undefined, msg) : reader_goals_resume(undefined, msg)}
                 </button>
                 <button
                   type="button"
-                  class="rounded-md border border-border-strong px-2.5 py-1 text-[12px] text-foreground-secondary hover:text-foreground"
+                  class={pillBtn}
                   onclick={() => goals.remove(goal.id)}
                 >
                   {reader_goals_remove(undefined, msg)}
@@ -263,37 +267,39 @@
       {/if}
     </div>
 
-    <div class="mt-4 border-t border-border pt-3">
-      <h4 class="text-[13px] text-muted-foreground">{reader_goals_start_heading(undefined, msg)}</h4>
-      <div class="mt-2 flex flex-wrap gap-2">
-        {#each GOAL_PRESETS as preset (preset)}
-          <button
-            type="button"
-            class="rounded-md border border-border-strong px-2.5 py-1.5 text-[12px] text-foreground-secondary hover:text-foreground"
-            onclick={() => startPreset(preset)}
-          >
-            {presetLabel(preset)}
-          </button>
-        {/each}
+    <div class="flex flex-col gap-4 border-t border-border pt-4">
+      <div class="flex flex-col gap-2">
+        <h4 class="text-xs font-medium text-muted-foreground">{reader_goals_start_heading(undefined, msg)}</h4>
+        <div class="flex flex-wrap gap-2">
+          {#each GOAL_PRESETS as preset (preset)}
+            <button
+              type="button"
+              class={pillBtn}
+              onclick={() => startPreset(preset)}
+            >
+              {presetLabel(preset)}
+            </button>
+          {/each}
+        </div>
       </div>
 
       <form
-        class="mt-4 grid gap-2.5 sm:grid-cols-2"
+        class="grid gap-3 sm:grid-cols-2"
         onsubmit={(event) => {
           event.preventDefault();
           addCustom();
         }}
       >
-        <p class="text-[13px] text-muted-foreground sm:col-span-2">{reader_goals_custom_heading(undefined, msg)}</p>
-        <label class="flex flex-col gap-1 text-[12px] text-muted-foreground">
+        <p class="text-xs font-medium text-muted-foreground sm:col-span-2">{reader_goals_custom_heading(undefined, msg)}</p>
+        <label class="flex flex-col gap-1 text-xs text-muted-foreground">
           {reader_goals_kind(undefined, msg)}
-          <select bind:value={customKind} class="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-sm text-foreground">
+          <select bind:value={customKind} class={fieldClass}>
             <option value="daily_minutes">{reader_goals_kind_minutes(undefined, msg)}</option>
             <option value="finish_quran">{reader_goals_kind_finish(undefined, msg)}</option>
           </select>
         </label>
         {#if customKind === "daily_minutes"}
-          <label class="flex flex-col gap-1 text-[12px] text-muted-foreground">
+          <label class="flex flex-col gap-1 text-xs text-muted-foreground">
             {reader_goals_minutes_label(undefined, msg)}
             <input
               type="number"
@@ -301,34 +307,34 @@
               max="600"
               step="1"
               bind:value={customMinutes}
-              class="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-sm text-foreground"
+              class={fieldClass}
             />
           </label>
         {/if}
-        <label class="flex flex-col gap-1 text-[12px] text-muted-foreground">
+        <label class="flex flex-col gap-1 text-xs text-muted-foreground">
           {reader_goals_start_label(undefined, msg)}
-          <input type="date" bind:value={customStart} class="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-sm text-foreground" />
+          <input type="date" bind:value={customStart} class={fieldClass} />
         </label>
-        <label class="flex flex-col gap-1 text-[12px] text-muted-foreground">
+        <label class="flex flex-col gap-1 text-xs text-muted-foreground">
           {reader_goals_end_label(undefined, msg)}
-          <input type="date" bind:value={customEnd} class="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-sm text-foreground" />
+          <input type="date" bind:value={customEnd} class={fieldClass} />
         </label>
         <div class="flex flex-wrap items-center gap-3 sm:col-span-2">
           <button
             type="submit"
             disabled={customProblem !== null}
-            class="rounded-md border border-border-strong px-3 py-1.5 text-sm text-foreground hover:bg-muted-bg disabled:opacity-50"
+            class="rounded-control border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-surface-hover disabled:opacity-50"
           >
             {reader_goals_create(undefined, msg)}
           </button>
           {#if customProblem !== null}
-            <span class="text-[12px] text-muted-foreground">{errorText(customProblem)}</span>
+            <span class="text-xs text-muted-foreground">{errorText(customProblem)}</span>
           {/if}
         </div>
       </form>
 
       {#if error !== null}
-        <p class="mt-2 text-[12px] text-danger" role="alert">{errorText(error)}</p>
+        <p class="text-xs text-danger" role="alert">{errorText(error)}</p>
       {/if}
     </div>
   {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PageIntro } from "@hmziqrs/brand-svelte";
   import { Container } from "#lib/components/index.js";
   import type { Snippet } from "svelte";
   import { cn } from "#lib/utils.js";
@@ -19,26 +20,24 @@
     children: Snippet;
   } = $props();
 
-  /* §38 tab grammar: the active section trigger carries the primary fill +
-     --primary-foreground; the hover override keeps the fill from washing out. */
   function navItemClass(isActive: boolean): string {
     const base =
-      "flex items-center gap-2.5 whitespace-nowrap rounded-pill border px-3.5 py-1.5 text-caption transition-colors";
+      "-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 py-3 text-sm font-medium transition-colors";
     if (isActive) {
-      return cn(
-        base,
-        "border-transparent bg-primary font-medium text-primary-foreground hover:bg-primary hover:text-primary-foreground",
-      );
+      return cn(base, "border-primary text-foreground");
     }
-    return cn(base, "border-border-strong bg-surface text-foreground-secondary hover:border-border hover:text-foreground");
+    return cn(base, "border-transparent text-muted-foreground hover:text-foreground");
   }
 </script>
 
-<Container class="py-8 md:py-12">
-  <h1 class="text-section text-foreground">{copy.title}</h1>
+<Container class="px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+  <PageIntro title={copy.title} size="title" />
 
-  <nav aria-label={copy.sectionsLabel} class="mt-5 sm:mt-6">
-    <ul class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+  <nav
+    aria-label={copy.sectionsLabel}
+    class="mt-6 border-b border-border"
+  >
+    <ul class="flex gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {#each sections as section (section.id)}
         <li class="shrink-0">
           <a
@@ -46,7 +45,7 @@
             aria-current={section.id === active ? "page" : undefined}
             class={cn(
               navItemClass(section.id === active),
-              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+              "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring",
             )}
             onclick={(event) => {
               event.preventDefault();
@@ -55,10 +54,10 @@
           >
             <Icon
               name={section.icon}
-              size={15}
+              size={16}
               class={cn(
                 "shrink-0 transition-colors",
-                section.id === active ? "text-primary-foreground" : "text-muted-foreground",
+                section.id === active ? "text-brand-ink" : "text-muted-foreground",
               )}
             />
             {section.label}
@@ -68,7 +67,7 @@
     </ul>
   </nav>
 
-  <div class="mt-5 sm:mt-6" aria-live="polite">
+  <div class="mt-8" aria-live="polite">
     {#key active}
       <div class="animate-fade-up">
         {@render children()}

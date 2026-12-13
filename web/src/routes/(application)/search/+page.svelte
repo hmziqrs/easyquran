@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { Container } from "#lib/components/index.js";
+  import { IconTile, OutlineCard, PageIntro } from "@hmziqrs/brand-svelte";
+  import { Container, Icon } from "#lib/components/index.js";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { loadQuranData } from "#lib/data/quran-data-client.js";
   import { visibleUrl } from "#lib/reader/visible-url.js";
   import type { QuranData } from "#lib/data/quran-data.js";
-  import { Icon } from "#lib/components/icon/index.js";
   import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
   import { MIN_QUERY_LEN } from "#lib/quran/search/normalize.js";
   import { getSearchCopy } from "#lib/i18n/search-copy.js";
@@ -104,19 +104,11 @@
 
   $effect(() => {
     if (!adoptedSelection || engine.inputQuery.trim() !== engine.committedQuery) return;
-    // kit 3: shallow writes land in page.shallow.url, never page.url — compare
-    // against the visible URL or this effect loops on its own write forever.
+    // why: kit 3 writes shallow state to page.shallow.url, not page.url, and may dispose before pathname resets.
     const url = visibleUrl(page);
-    // Back-traversal flips the page store to the destination route while this
-    // page is still mounted; syncing then would shallow-write the destination
-    // path with a stale ?q= (kit 3's update_state does no pathname check).
-    // Same endsWith guard style as isNonReaderAppRoute in (application)/+layout.svelte.
     if (!url.pathname.endsWith("/search")) return;
     const next = serializeSearchState(engine.committedQuery, searchSelection.ids);
     if (next === url.search) return;
-    // Shallow replace-goto: kit 3's replacement for the deprecated replaceState.
-    // The catch swallows the dev-only race where navigation disposes this page
-    // before the router finishes initializing; the next keystroke re-syncs.
     goto(`${url.pathname}${next}`, { state: page.state, shallow: true, replace: true }).catch(
       () => {},
     );
@@ -132,10 +124,10 @@
 </svelte:head>
 
 <div lang={copy.locale} dir={copy.direction}>
-  <Container class="py-8 md:py-12">
-    <h1 class="text-section text-foreground">{copy.title}</h1>
+  <Container class="px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+    <div class="flex max-w-[46rem] flex-col gap-6">
+      <PageIntro title={copy.title} size="title" />
 
-    <div class="mt-5 flex flex-col gap-4 sm:mt-6">
       <SearchControls
         {copy}
         query={engine.inputQuery}
@@ -152,22 +144,21 @@
       {/if}
 
       {#if showRecents}
-        <!-- Local-only history: pause stops recording, clear wipes the device list; never synced (documentation/search-system.md §5.1). -->
-        <section aria-label={copy.recentsHeading} class="flex flex-col gap-2">
+        <section aria-label={copy.recentsHeading} class="flex flex-col gap-3">
           <div class="flex items-center justify-between gap-3">
-            <h2 class="px-1 text-[12px] font-medium text-muted-foreground">{copy.recentsHeading}</h2>
+            <h2 class="text-sm font-medium text-muted-foreground">{copy.recentsHeading}</h2>
             <div class="flex items-center gap-3">
               <button
                 type="button"
                 onclick={() => searchRecents.setPaused(!searchRecents.paused)}
-                class="text-[12.5px] text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                class="text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
               >
                 {searchRecents.paused ? copy.recentsResume : copy.recentsPause}
               </button>
               <button
                 type="button"
                 onclick={() => searchRecents.clear()}
-                class="text-[12.5px] text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                class="text-xs font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
               >
                 {copy.recentsClear}
               </button>
@@ -178,7 +169,7 @@
               <button
                 type="button"
                 onclick={() => engine.runWhole(q)}
-                class="rounded-pill border border-border px-3 py-1.5 text-[12.5px] text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
+                class="rounded-pill border border-border bg-surface px-3 py-1 text-sm text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
               >
                 {q}
               </button>
@@ -201,35 +192,25 @@
         sourceId={suggestSourceId}
       />
 
-      <div class="mt-2 flex flex-col gap-6" aria-label={copy.resultsLabel}>
+      <div class="flex flex-col gap-6" aria-label={copy.resultsLabel}>
         {#if committedTooShort}
-          <!-- Empty state carries the hue-2 soft/legible pair (§6) so the page is not
-               grey-on-grey before the first query. -->
-          <div class="flex items-center gap-3.5">
-            <span
-              class="flex size-11 flex-none items-center justify-center rounded-sm text-[var(--hue-2-legible)]"
-              style:background="var(--hue-2-soft)"
-              aria-hidden="true"
-            >
-              <Icon name="search" size={20} />
-            </span>
+          <OutlineCard class="flex-row items-center gap-4 bg-surface">
+            <IconTile tone="brand">
+              <Icon name="search" size={18} />
+            </IconTile>
             {#if engine.inputQuery.length === 0}
-              <p class="text-caption text-muted-foreground">{copy.emptyIdle}</p>
+              <p class="text-sm text-muted-foreground">{copy.emptyIdle}</p>
             {:else}
-              <p class="text-caption text-muted-foreground">{copy.tooShort}</p>
+              <p class="text-sm text-muted-foreground">{copy.tooShort}</p>
             {/if}
-          </div>
+          </OutlineCard>
         {:else if orderedSections.length === 0}
-          <div class="flex items-center gap-3.5">
-            <span
-              class="flex size-11 flex-none items-center justify-center rounded-sm text-[var(--hue-2-legible)]"
-              style:background="var(--hue-2-soft)"
-              aria-hidden="true"
-            >
-              <Icon name="search" size={20} />
-            </span>
-            <p class="text-caption text-muted-foreground">{copy.pickPrompt}</p>
-          </div>
+          <OutlineCard class="flex-row items-center gap-4 bg-surface">
+            <IconTile tone="brand">
+              <Icon name="search" size={18} />
+            </IconTile>
+            <p class="text-sm text-muted-foreground">{copy.pickPrompt}</p>
+          </OutlineCard>
         {:else}
           {#each orderedSections as section (section.id)}
             <ResultSection

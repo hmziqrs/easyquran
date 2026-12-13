@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BackLink, IconTile, Notice, OutlineCard, Tag } from "@hmziqrs/brand-svelte";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -53,15 +54,6 @@
   import { armCardUndo } from "#lib/home/card-undo.svelte.js";
   import { slotStateFor } from "#lib/home/schedule.js";
 
-  /**
-   * Per-card detail: statistics from the recite-event ring, contents links,
-   * the read-only schedule and the edit/delete surface. Client-only like
-   * /yours — the card store is device-local (§11.3), so nothing personal
-   * renders in SSR HTML: pre-mount shows skeletons and the not-found branch
-   * sits behind the mounted gate (before hydrate() the list is empty by
-   * design, so an unknown id can never flash).
-   */
-
   const locale = appLocale();
   const msgOptions = { locale };
   const copy = getReaderUiCopy(locale);
@@ -105,8 +97,6 @@
     const current = card;
     return current === undefined ? null : tileCopyFor(current, quranData, locale);
   });
-  // Recomputes on every store mutation of this card (increment/replace create
-  // a new card object); Date.now() pins to that render pass.
   const stats = $derived.by<CardStats | null>(() => {
     const current = card;
     return current === undefined ? null : cardStats(current, Date.now());
@@ -123,8 +113,6 @@
     readonly label: string;
   }
 
-  /* Same precedence as the tile: a finished card is never nagged; otherwise
-     the schedule's due/next state (passive hint — never writes count/events). */
   const badge = $derived.by<BadgeCopy | null>(() => {
     if (card === undefined || done) return null;
     const schedule = card.schedule;
@@ -133,7 +121,6 @@
     return state === null ? null : scheduleBadgeCopy(state, locale);
   });
 
-  /** Reader-ref rows need surah names — skeleton until quranData lands. */
   function needsQuranData(current: HomeCard): boolean {
     if (current.kind === "surah" || current.kind === "ayah" || current.kind === "range") return true;
     if (current.kind === "collection") return current.items.some((item) => !("slug" in item));
@@ -143,7 +130,6 @@
     card !== undefined && quranData === undefined && needsQuranData(card),
   );
 
-  /** Collections pin per item; every other kind carries one card-level id. */
   const translationLabel = $derived.by<string>(() => {
     const current = card;
     if (current === undefined) return "";
@@ -170,13 +156,11 @@
     return formatDate(ms);
   }
 
-  /* ── Detail-page actions ─────────────────────────────────────────────────── */
   const FORM_ID = "card-edit-form";
   let showForm = $state(false);
   let duplicateFailed = $state(false);
   let editButton = $state<HTMLButtonElement | null>(null);
 
-  // Cancel and successful Save both land here: close + focus back to the opener.
   function closeForm(): void {
     showForm = false;
     editButton?.focus();
@@ -196,7 +180,6 @@
   }
 
   function duplicateCard(): void {
-    // Refused (store full): the alert line under the action row says so.
     duplicateFailed = homeCards.duplicate(cardId) === false;
   }
 
@@ -209,8 +192,6 @@
   function removeCard(): void {
     const current = card;
     if (current === undefined) return;
-    // House destructive pattern: optimistic remove + 5s undo. The module-owned
-    // snapshot arms the /yours banner across this navigation.
     armCardUndo(current);
     homeCards.remove(current.id);
     void goto(yoursBackHref());
@@ -234,8 +215,6 @@
   <title>{view === null ? copy.seo.yoursTitle : `${view.title} · EasyQuran`}</title>
 </svelte:head>
 
-<!-- noindex: the path carries a device-local uuid and prerender is false, so
-     the URL must never enter an index (Seo skips the canonical link here). -->
 <Seo
   path={yoursPageHref()}
   title={copy.seo.yoursTitle}
@@ -243,287 +222,252 @@
   noindex
 />
 
-<Container class="py-8 md:py-12">
-  <div class="max-w-[880px]">
-  {#if !mounted}
-    <!-- Pre-hydrate the store list is empty by design: skeletons, never a
-         not-found flash. -->
-    <div class="mt-2 flex flex-col gap-2" aria-busy="true">
-      <Skeleton class="h-8 w-40" />
-      <Skeleton class="h-14 w-full" />
-      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Skeleton class="h-20 w-full" />
-        <Skeleton class="h-20 w-full" />
-        <Skeleton class="h-20 w-full" />
-        <Skeleton class="h-20 w-full" />
+<Container width="narrow" class="px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+  <div class="flex flex-col gap-6">
+    {#if !mounted}
+      <div class="flex flex-col gap-3" aria-busy="true">
+        <Skeleton class="h-8 w-40 rounded-control" />
+        <Skeleton class="h-14 w-full rounded-card" />
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Skeleton class="h-20 w-full rounded-card" />
+          <Skeleton class="h-20 w-full rounded-card" />
+          <Skeleton class="h-20 w-full rounded-card" />
+          <Skeleton class="h-20 w-full rounded-card" />
+        </div>
+        <Skeleton class="h-24 w-full rounded-card" />
       </div>
-      <Skeleton class="h-24 w-full" />
-    </div>
-  {:else if card === undefined}
-    <div class="mt-10 flex flex-col gap-3 rounded-md border border-border bg-surface px-4 py-5">
-      <div class="flex items-center gap-3.5">
-        <span
-          class="flex size-11 flex-none items-center justify-center rounded-sm text-[var(--hue-2-legible)]"
-          style:background="var(--hue-2-soft)"
-          aria-hidden="true"
-        >
-          <Icon name="book" size={20} />
-        </span>
-        <p class="text-[14.5px] leading-relaxed text-foreground-secondary">{h.notFound}</p>
-      </div>
-      <div>
-        <a
-          href={yoursBackHref()}
-          data-sveltekit-preload-data="hover"
-          class="inline-flex h-8 items-center rounded-pill border border-border px-3 text-[12.5px] font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-        >
-          {h.back}
-        </a>
-      </div>
-    </div>
-  {:else if view !== null && stats !== null}
-    <a
-      href={yoursBackHref()}
-      data-sveltekit-preload-data="hover"
-      class="inline-flex h-8 items-center gap-1.5 rounded-pill border border-border px-3 text-[12.5px] font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-    >
-      <span aria-hidden="true">←</span>
-      {h.back}
-    </a>
+    {:else if card === undefined}
+      <OutlineCard class="gap-4 bg-surface">
+        <div class="flex items-center gap-4">
+          <IconTile tone="brand">
+            <Icon name="book" size={18} />
+          </IconTile>
+          <p class="text-body text-foreground-secondary">{h.notFound}</p>
+        </div>
+        <div>
+          <BackLink
+            href={yoursBackHref()}
+            label={h.back}
+            data-sveltekit-preload-data="hover"
+            class="[&_svg]:rtl:-scale-x-100"
+          />
+        </div>
+      </OutlineCard>
+    {:else if view !== null && stats !== null}
+      <BackLink
+        href={yoursBackHref()}
+        label={h.back}
+        data-sveltekit-preload-data="hover"
+        class="[&_svg]:rtl:-scale-x-100"
+      />
 
-    <div class="mt-3 flex flex-wrap items-start justify-between gap-3">
-      <div class="min-w-0 flex-1">
-        <h1 class="text-[28px] font-medium leading-tight tracking-[-0.02em] text-foreground">
-          {#if view.arabicTitle}
-            <span lang="ar" dir="rtl" class="font-arabic">{view.title}</span>
-          {:else}
-            {view.title}
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <h1 class="text-section font-medium text-foreground">
+            {#if view.arabicTitle}
+              <span lang="ar" dir="rtl" class="arabic">{view.title}</span>
+            {:else}
+              {view.title}
+            {/if}
+          </h1>
+          {#if view.meta.length > 0}
+            <p class="mt-2 text-sm text-muted-foreground">{view.meta}</p>
           {/if}
-        </h1>
-        {#if view.meta.length > 0}
-          <p class="mt-1 text-[12.5px] text-muted-foreground">{view.meta}</p>
-        {/if}
-      </div>
-      {#if badge !== null}
-        <span
-          class="flex h-6 flex-none items-center rounded-pill border px-2 text-[11.5px] font-medium"
-          class:border-border-strong={badge.due}
-          class:text-primary={badge.due}
-          class:border-border={badge.due === false}
-          class:text-muted-foreground={badge.due === false}
-        >
-          {badge.label}
-        </span>
-      {/if}
-    </div>
-
-    <div class="mt-4 flex flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        bind:ref={editButton}
-        aria-expanded={showForm}
-        aria-controls={FORM_ID}
-        variant="secondary"
-        size="sm"
-        class="h-8 px-3 text-[12.5px]"
-        onclick={toggleForm}
-      >
-        {h.edit}
-      </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        class="h-8 px-3 text-[12.5px]"
-        onclick={duplicateCard}
-      >
-        {h.duplicate}
-      </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        class="h-8 px-3 text-[12.5px]"
-        disabled={card.count === 0}
-        onclick={resetCount}
-      >
-        {h.reset}
-      </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        class="h-8 px-3 text-[12.5px] text-danger hover:text-danger"
-        onclick={removeCard}
-      >
-        {h.remove}
-      </Button>
-    </div>
-    {#if duplicateFailed}
-      <p role="alert" class="mt-2 text-[13px] text-danger">{h.full}</p>
-    {/if}
-
-    {#if showForm}
-      <!-- The one edit surface: target, translation, schedule, collection
-           items — saved through homeCards.replace (count/events untouched). -->
-      <div id={FORM_ID} class="mt-3">
-        <CardForm quranData={quranData} initial={card} onClose={closeForm} />
-      </div>
-    {/if}
-
-    <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <div class="rounded-md border border-border bg-surface px-3 py-2.5">
-        <span class="eyebrow">{h.stats.total}</span>
-        <span class="mt-1 block text-xl font-medium text-foreground">{stats.total}</span>
-      </div>
-      <div class="rounded-md border border-border bg-surface px-3 py-2.5">
-        <span class="eyebrow">{h.stats.today}</span>
-        <span class="mt-1 block text-xl font-medium text-foreground">{stats.today}</span>
-      </div>
-      <div class="rounded-md border border-border bg-surface px-3 py-2.5">
-        <span class="eyebrow">{h.stats.week}</span>
-        <span class="mt-1 block text-xl font-medium text-foreground">{stats.last7}</span>
-      </div>
-      <div class="rounded-md border border-border bg-surface px-3 py-2.5">
-        <span class="eyebrow">{h.stats.month}</span>
-        <span class="mt-1 block text-xl font-medium text-foreground">{stats.last30}</span>
-      </div>
-    </div>
-    <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <div class="rounded-md border border-border bg-surface px-3 py-2.5">
-        <span class="eyebrow">{h.streaks.current}</span>
-        <span class="mt-1 block text-xl font-medium text-foreground"
-          >{streakDays(stats.currentStreak)}</span
-        >
-      </div>
-      <div class="rounded-md border border-border bg-surface px-3 py-2.5">
-        <span class="eyebrow">{h.streaks.best}</span>
-        <span class="mt-1 block text-xl font-medium text-foreground"
-          >{streakDays(stats.bestStreak)}</span
-        >
-      </div>
-      <div class="rounded-md border border-border bg-surface px-3 py-2.5">
-        <span class="eyebrow">{h.lastRecited}</span>
-        <span class="mt-1 block text-xl font-medium text-foreground"
-          >{stats.lastRecitedAt === null ? h.never : formatDate(stats.lastRecitedAt)}</span
-        >
-      </div>
-    </div>
-
-    <Button
-      type="button"
-      variant={done ? "primary" : "secondary"}
-      class="mt-3 w-full flex-col gap-0.5 py-2"
-      aria-label="{h.recite}: {view.title}"
-      onclick={recite}
-    >
-      {#if done}
-        <Icon name="check" size={18} />
-        <span class="text-[11px] leading-none font-normal">{h.targetDone}</span>
-      {:else}
-        <span class="text-[15px] leading-none" aria-hidden="true">+</span>
-        <span class="text-[11px] leading-none font-normal">{card.count}</span>
-      {/if}
-    </Button>
-
-    <section class="mt-6">
-      <h2 class="eyebrow">{h.activity}</h2>
-      <div class="mt-2 flex items-end gap-0.5" role="img" aria-label={h.activity}>
-        {#each stats.activity30 as day (day.day)}
-          <span
-            aria-hidden="true"
-            class="h-1.5 flex-1 rounded-pill"
-            class:bg-primary={day.count > 0}
-            class:bg-surface-hover={day.count === 0}
-          ></span>
-        {/each}
-      </div>
-      <p class="sr-only">{h.stats.today}: {stats.today} · {h.stats.month}: {stats.last30}</p>
-    </section>
-
-    <section class="mt-6">
-      <h2 class="eyebrow">{h.contents}</h2>
-      {#if contentsLoading}
-        <!-- Surah names resolve only once quranData is in: skeleton keeps the
-             section from collapsing mid-load (vanishing-sections rule). -->
-        <ul class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface" aria-busy="true">
-          <li class="px-4 py-3"><Skeleton class="h-11 w-full" /></li>
-          <li class="px-4 py-3"><Skeleton class="h-11 w-full" /></li>
-        </ul>
-      {:else}
-        <ul class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
-          {#each rows as row, index (index)}
-            <li>
-              {#if row.href !== null}
-                <a
-                  {...cardEntryAttrs(card, card.kind === "collection" ? card.items[index] : undefined)}
-                  href={publicHref(row.href)}
-                  data-sveltekit-preload-data="hover"
-                  class="flex items-center gap-2 px-4 py-3 text-sm text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                >
-                  {#if card.kind === "collection"}
-                    <span aria-hidden="true" class="flex-none text-[12px] text-muted-foreground"
-                      >{index + 1}.</span
-                    >
-                  {/if}
-                  <span class="min-w-0 truncate">{row.label}</span>
-                </a>
-              {:else if card.kind === "zikr"}
-                <span
-                  lang="ar"
-                  dir="rtl"
-                  class="block px-4 py-3 text-right font-arabic text-[17px] leading-loose text-foreground"
-                  >{row.label}</span
-                >
-              {:else}
-                <span class="flex items-center gap-2 px-4 py-3 text-sm text-foreground">
-                  {#if card.kind === "collection"}
-                    <span aria-hidden="true" class="flex-none text-[12px] text-muted-foreground"
-                      >{index + 1}.</span
-                    >
-                  {/if}
-                  <span class="min-w-0 truncate">{row.label}</span>
-                </span>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
-
-    <section class="mt-6">
-      <div class="flex items-center gap-2">
-        <h2 class="eyebrow">{h.schedule}</h2>
+        </div>
         {#if badge !== null}
-          <span
-            class="flex h-6 items-center rounded-pill border px-2 text-[11.5px] font-medium"
-            class:border-border-strong={badge.due}
-            class:text-primary={badge.due}
-            class:border-border={badge.due === false}
-            class:text-muted-foreground={badge.due === false}
-          >
-            {badge.label}
-          </span>
+          <Tag tone={badge.due ? "brand" : undefined}>{badge.label}</Tag>
         {/if}
       </div>
-      {#if scheduleSlots.length === 0}
-        <p class="mt-2 text-[13px] text-muted-foreground">{h.scheduleEmpty}</p>
-      {:else}
-        <!-- Read-only: the single mutation path is Edit card → ScheduleEditor. -->
-        <ul class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
-          {#each scheduleSlots as slotEntry (slotEntry.id)}
-            <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-              <span class="min-w-0 truncate text-foreground-secondary">{slotEntry.label}</span>
-              <span class="flex-none text-foreground">{slotEntry.time}</span>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
 
-    <p class="mt-8 text-[12.5px] text-muted-foreground">
-      {translationLabel} · {formatStamp(card.createdAt)}
-    </p>
-  {/if}
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          bind:ref={editButton}
+          aria-expanded={showForm}
+          aria-controls={FORM_ID}
+          variant="secondary"
+          size="sm"
+          onclick={toggleForm}
+        >
+          {h.edit}
+        </Button>
+        <Button type="button" variant="secondary" size="sm" onclick={duplicateCard}>
+          {h.duplicate}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={card.count === 0}
+          onclick={resetCount}
+        >
+          {h.reset}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          class="text-danger hover:text-danger"
+          onclick={removeCard}
+        >
+          {h.remove}
+        </Button>
+      </div>
+
+      {#if duplicateFailed}
+        <Notice tone="destructive" role="alert" title={h.full} />
+      {/if}
+
+      {#if showForm}
+        <div id={FORM_ID}>
+          <CardForm quranData={quranData} initial={card} onClose={closeForm} />
+        </div>
+      {/if}
+
+      <div class="flex flex-col gap-3">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <OutlineCard class="gap-1 bg-surface p-4">
+            <span class="text-xs font-medium text-muted-foreground">{h.stats.total}</span>
+            <span class="text-xl font-medium tabular-nums text-foreground">{stats.total}</span>
+          </OutlineCard>
+          <OutlineCard class="gap-1 bg-surface p-4">
+            <span class="text-xs font-medium text-muted-foreground">{h.stats.today}</span>
+            <span class="text-xl font-medium tabular-nums text-foreground">{stats.today}</span>
+          </OutlineCard>
+          <OutlineCard class="gap-1 bg-surface p-4">
+            <span class="text-xs font-medium text-muted-foreground">{h.stats.week}</span>
+            <span class="text-xl font-medium tabular-nums text-foreground">{stats.last7}</span>
+          </OutlineCard>
+          <OutlineCard class="gap-1 bg-surface p-4">
+            <span class="text-xs font-medium text-muted-foreground">{h.stats.month}</span>
+            <span class="text-xl font-medium tabular-nums text-foreground">{stats.last30}</span>
+          </OutlineCard>
+        </div>
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <OutlineCard class="gap-1 bg-surface p-4">
+            <span class="text-xs font-medium text-muted-foreground">{h.streaks.current}</span>
+            <span class="text-xl font-medium tabular-nums text-foreground"
+              >{streakDays(stats.currentStreak)}</span
+            >
+          </OutlineCard>
+          <OutlineCard class="gap-1 bg-surface p-4">
+            <span class="text-xs font-medium text-muted-foreground">{h.streaks.best}</span>
+            <span class="text-xl font-medium tabular-nums text-foreground"
+              >{streakDays(stats.bestStreak)}</span
+            >
+          </OutlineCard>
+          <OutlineCard class="col-span-2 gap-1 bg-surface p-4 sm:col-span-2">
+            <span class="text-xs font-medium text-muted-foreground">{h.lastRecited}</span>
+            <span class="text-xl font-medium text-foreground"
+              >{stats.lastRecitedAt === null ? h.never : formatDate(stats.lastRecitedAt)}</span
+            >
+          </OutlineCard>
+        </div>
+      </div>
+
+      <Button
+        type="button"
+        variant={done ? "primary" : "secondary"}
+        class="w-full flex-col gap-1 py-3"
+        aria-label="{h.recite}: {view.title}"
+        onclick={recite}
+      >
+        {#if done}
+          <Icon name="check" size={18} />
+          <span class="text-xs leading-none font-normal">{h.targetDone}</span>
+        {:else}
+          <span class="text-base leading-none" aria-hidden="true">+</span>
+          <span class="text-xs leading-none tabular-nums font-normal">{card.count}</span>
+        {/if}
+      </Button>
+
+      <section class="flex flex-col gap-2">
+        <h2 class="text-sm font-medium text-muted-foreground">{h.activity}</h2>
+        <div class="flex items-end gap-1" role="img" aria-label={h.activity}>
+          {#each stats.activity30 as day (day.day)}
+            <span
+              aria-hidden="true"
+              class="h-2 flex-1 rounded-pill"
+              class:bg-primary={day.count > 0}
+              class:bg-surface-hover={day.count === 0}
+            ></span>
+          {/each}
+        </div>
+        <p class="sr-only">{h.stats.today}: {stats.today} · {h.stats.month}: {stats.last30}</p>
+      </section>
+
+      <section class="flex flex-col gap-3">
+        <h2 class="text-sm font-medium text-muted-foreground">{h.contents}</h2>
+        {#if contentsLoading}
+          <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface" aria-busy="true">
+            <li class="px-4 py-3 sm:px-6"><Skeleton class="h-11 w-full" /></li>
+            <li class="px-4 py-3 sm:px-6"><Skeleton class="h-11 w-full" /></li>
+          </ul>
+        {:else}
+          <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+            {#each rows as row, index (index)}
+              <li>
+                {#if row.href !== null}
+                  <a
+                    {...cardEntryAttrs(card, card.kind === "collection" ? card.items[index] : undefined)}
+                    href={publicHref(row.href)}
+                    data-sveltekit-preload-data="hover"
+                    class="flex items-center gap-2 px-4 py-3 text-sm text-foreground transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:px-6"
+                  >
+                    {#if card.kind === "collection"}
+                      <span aria-hidden="true" class="flex-none text-xs tabular-nums text-muted-foreground"
+                        >{index + 1}.</span
+                      >
+                    {/if}
+                    <span class="min-w-0 truncate">{row.label}</span>
+                  </a>
+                {:else if card.kind === "zikr"}
+                  <span
+                    lang="ar"
+                    dir="rtl"
+                    class="arabic block px-4 py-4 text-foreground sm:px-6"
+                    >{row.label}</span
+                  >
+                {:else}
+                  <span class="flex items-center gap-2 px-4 py-3 text-sm text-foreground sm:px-6">
+                    {#if card.kind === "collection"}
+                      <span aria-hidden="true" class="flex-none text-xs tabular-nums text-muted-foreground"
+                        >{index + 1}.</span
+                      >
+                    {/if}
+                    <span class="min-w-0 truncate">{row.label}</span>
+                  </span>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+
+      <section class="flex flex-col gap-3">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-medium text-muted-foreground">{h.schedule}</h2>
+          {#if badge !== null}
+            <Tag tone={badge.due ? "brand" : undefined}>{badge.label}</Tag>
+          {/if}
+        </div>
+        {#if scheduleSlots.length === 0}
+          <p class="text-sm text-muted-foreground">{h.scheduleEmpty}</p>
+        {:else}
+          <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+            {#each scheduleSlots as slotEntry (slotEntry.id)}
+              <li class="flex items-center justify-between gap-3 px-4 py-3 text-sm sm:px-6">
+                <span class="min-w-0 truncate text-foreground-secondary">{slotEntry.label}</span>
+                <span class="flex-none text-foreground">{slotEntry.time}</span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+
+      <p class="text-xs text-muted-foreground">
+        {translationLabel} · {formatStamp(card.createdAt)}
+      </p>
+    {/if}
   </div>
 </Container>

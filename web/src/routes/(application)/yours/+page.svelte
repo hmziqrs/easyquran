@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { IconTile } from "@hmziqrs/brand-svelte";
+  import { IconTile, Notice, OutlineCard } from "@hmziqrs/brand-svelte";
   import { onMount } from "svelte";
   import { loadQuranData, peekQuranData } from "#lib/data/quran-data-client.js";
   import type { QuranData } from "#lib/data/quran-data.js";
@@ -76,11 +76,8 @@
     reader_yours_tab_overview,
   } from "#lib/i18n/m/reader.js";
 
-  // Reader nav context for opening saved places: like /app/bookmarks, a personal
-  // app route has no translation segments, so it always resolves the Arabic reader.
   const ARABIC_CTX: SurahRouteContext = surahRouteContext("uthmani");
 
-  // Saved-translation reopen (Feature 3.5): still in the catalogue → that translation, else Arabic (EC-38).
   function ctxForSavedSource(sourceId: string | null | undefined): SurahRouteContext {
     if (sourceId !== null && sourceId !== undefined && peekTranslationName(sourceId) !== null) {
       return surahRouteContext(sourceId);
@@ -88,14 +85,11 @@
     return ARABIC_CTX;
   }
 
-  // This URL is never locale-prefixed; the layout's published locale keeps copy
-  // aligned with the nav/footer chrome (same seam /app/bookmarks crosses).
   const locale = appLocale();
   const copy = getReaderUiCopy(locale);
   const msgOptions = { locale };
   const rowCopy = getBookmarksCopy(locale);
 
-  // Widget chrome copy — paraglide fns take the locale explicitly.
   const h = {
     edit: reader_home_edit(undefined, msgOptions),
     done: reader_home_done(undefined, msgOptions),
@@ -123,8 +117,6 @@
     },
   };
 
-  // The widget column renders only after mount: SSR would paint the default
-  // layout and reorder on hydrate (the stored layout is device-local).
   let mounted = $state(false);
   let editing = $state(false);
 
@@ -140,18 +132,12 @@
     return copy.nav.bookmarks;
   }
 
-  /* ── Widget cards (pinned surah/ayah/range, zikr, azkar sets, collections) ──
-     The add/edit form lives in CardForm.svelte; this section owns which form
-     is open ("new" | the card being edited | none), the responsive tile grid
-     and the removal undo banner. Only one form is open at a time. */
   let formCard = $state<"new" | HomeCard | null>(null);
   let addCardButton = $state<HTMLElement | null>(null);
   let undoButton = $state<HTMLButtonElement | null>(null);
 
   const undo = $derived(cardUndoState());
 
-  // An armed banner (fresh removal or an arrival from the detail page) takes
-  // focus once, so the destructive action is undoable from the keyboard.
   $effect(() => {
     if (undo !== null) undoButton?.focus();
   });
@@ -164,7 +150,6 @@
     formCard = card;
   }
 
-  // Cancel and successful Save both land here: close + focus back to the opener.
   function closeCardForm(): void {
     formCard = null;
     addCardButton?.focus();
@@ -174,8 +159,6 @@
     undoCardRemoval();
   }
 
-  // Notes (BM-03): local-only, per-owner. The reader store owns them; re-resolve the
-  // owner whenever auth settles so a login or logout never shows another owner's notes (EC-17).
   $effect(() => {
     void authState.status;
     void authState.user;
@@ -183,17 +166,11 @@
   });
   const notesRows = $derived(reader.noteEntries.slice(0, 5));
 
-  // Overview is the widget grid; Notes is the full library (search, sort, edit, delete).
   let view = $state<"overview" | "notes">("overview");
 
-  // Daily ayah (D07): deterministic per UTC date server-side; one fetch, cached
-  // by the browser until UTC midnight.
   let dailyAyah = $state<DailyAyah | null>(null);
   let dailyAyahLoaded = $state(false);
 
-  // First-run reading choice (HOME-04): Arabic only + the browser-language
-  // translation (English as the extra option). Persists on first pick; the
-  // line disappears once a choice exists.
   interface ChoiceOption {
     readonly choice: ReadingChoice;
     readonly label: string;
@@ -217,8 +194,6 @@
     choiceOptions = options;
   }
 
-  // Continue / History resume in the reader's chosen translation unless a
-  // thread carries its own (resumeCtxFor prefers the thread's sourceId).
   const continueCtx = $derived.by<SurahRouteContext>(() => {
     const chosen = readingChoice.chosen;
     if (chosen !== null && chosen.mode === "translation") {
@@ -242,7 +217,6 @@
     readonly hasNote: boolean;
   }
 
-  // Opening a saved verse starts a reading thread there.
   const BOOKMARK_ENTRY = entryAttrs({ origin: "bookmark", exact: true });
 
   const bookmarkCount = $derived(bookmarks.bookmarks.length);
@@ -268,7 +242,6 @@
     void openVerseAt(note.surah, note.ayah, undefined, ARABIC_CTX);
   }
 
-  /** BM-03 rows show the note's first line; notes are plain strings (no dates). */
   function firstNoteLine(text: string): string {
     return text.split("\n")[0] ?? text;
   }
@@ -293,6 +266,9 @@
       );
     }
   });
+
+  const actionPill =
+    "inline-flex h-8 items-center gap-1 rounded-pill border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
 <svelte:head>
@@ -306,21 +282,21 @@
     <span class="flex flex-none items-center gap-1">
       <button
         type="button"
-        class="flex h-7 w-7 items-center justify-center rounded-pill border border-border text-[12.5px] text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class="flex size-7 items-center justify-center rounded-pill border border-border text-xs text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         aria-label="{h.moveUp}: {widgetTitle(id)}"
         disabled={widgetIndex(id) === 0}
         onclick={() => homeLayout.move(id, -1)}>↑</button
       >
       <button
         type="button"
-        class="flex h-7 w-7 items-center justify-center rounded-pill border border-border text-[12.5px] text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class="flex size-7 items-center justify-center rounded-pill border border-border text-xs text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         aria-label="{h.moveDown}: {widgetTitle(id)}"
         disabled={widgetIndex(id) === widgets.length - 1}
         onclick={() => homeLayout.move(id, 1)}>↓</button
       >
       <button
         type="button"
-        class="flex h-7 items-center rounded-pill border border-border px-2.5 text-[12px] text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class={actionPill}
         onclick={() => homeLayout.toggle(id)}>{h.hide}</button
       >
     </span>
@@ -339,300 +315,283 @@
     >
   {/snippet}
 
-<div class="flex flex-col gap-8">
-  <div>
-    <Tabs
-      value={view}
-      onValueChange={(value) => {
-        view = value === "notes" ? "notes" : "overview";
-      }}
-    >
-      <TabsList>
-        <TabsTrigger value="overview">{reader_yours_tab_overview(undefined, msgOptions)}</TabsTrigger>
-        <TabsTrigger value="notes">{reader_yours_tab_notes(undefined, msgOptions)}</TabsTrigger>
-      </TabsList>
-    </Tabs>
-  </div>
-
-  {#if mounted && readingChoice.chosen === null && choiceOptions.length > 1}
-    <!-- First-run choice (HOME-04): one line, browser-language default; the pick
-         persists and the line never returns. -->
-    <div class="mt-5 flex flex-wrap items-center gap-2">
-      <span class="eyebrow">{h.readIn}</span>
-      {#each choiceOptions as option (option.label)}
-        <button
-          type="button"
-          class="flex h-8 items-center rounded-pill border border-border px-3 text-[12.5px] font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          onclick={() => readingChoice.choose(option.choice)}
-        >
-          {option.label}
-        </button>
-      {/each}
+  <div class="flex flex-col gap-8 pb-8">
+    <div>
+      <Tabs
+        value={view}
+        onValueChange={(value) => {
+          view = value === "notes" ? "notes" : "overview";
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="overview">{reader_yours_tab_overview(undefined, msgOptions)}</TabsTrigger>
+          <TabsTrigger value="notes">{reader_yours_tab_notes(undefined, msgOptions)}</TabsTrigger>
+        </TabsList>
+      </Tabs>
     </div>
-  {/if}
 
-  {#if editing}
-    <div class="mt-5">
-      <p class="eyebrow">{h.hidden}</p>
-      <div class="mt-2 flex flex-wrap items-center gap-1.5">
-        {#each widgets as widget (widget.id)}
-          {#if !widget.visible}
-            <button
-              type="button"
-              class="flex h-8 items-center gap-1 rounded-pill border border-dashed border-border-strong px-3 text-[12.5px] font-medium text-foreground-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-              onclick={() => homeLayout.toggle(widget.id)}
-              >{widgetTitle(widget.id)}
-              <span aria-hidden="true">+</span></button
-            >
-          {/if}
-        {/each}
-      </div>
-    </div>
-  {/if}
-
-  {#if view === "notes"}
-    <NotesLibrary {quranData} />
-  {:else if mounted}
-  <ReadingBookmarkCard {quranData} />
-  {#each widgets as widget (widget.id)}
-  {#if widget.visible && widget.id === "continue-reading"}
-    <section aria-labelledby="yours-continue" class="mt-5">
-      <div class="flex items-center justify-between gap-3">
-        <h2 id="yours-continue" class="eyebrow">{copy.index.yoursContinue}</h2>
-        {@render editControls(widget.id)}
-      </div>
-      <ContinueThreads {quranData} ctx={continueCtx} {locale} continueLabel={copy.shell.jump} />
-    </section>
-  {:else if widget.visible && widget.id === "recents"}
-    <section aria-labelledby="yours-recent" class="mt-6">
-      <div class="flex items-center justify-between gap-3">
-        <h2 id="yours-recent" class="eyebrow">{h.historyTitle}</h2>
-        {@render editControls(widget.id)}
-      </div>
-      <ThreadHistory {quranData} ctx={continueCtx} {locale} limit={recentsLimit} />
-    </section>
-  {:else if widget.visible && widget.id === "bookmarks"}
-    <section aria-labelledby="yours-bookmarks" class="mt-6">
-      <div class="flex items-center justify-between gap-3">
-        <h2 id="yours-bookmarks" class="eyebrow">{copy.nav.bookmarks}</h2>
-        <span class="flex items-center gap-3 text-[12px] text-muted-foreground"
-          >{bookmarkCount}{@render editControls(widget.id)}</span
-        >
-      </div>
-      {#if bookmarkCount === 0}
-        <div class="mt-3 flex items-center gap-4 rounded-card border border-border p-6">
-          <IconTile tone="brand">
-            <Icon name="bookmark" size={18} />
-          </IconTile>
-          <p class="text-body text-foreground-secondary">{h.bookmarksEmpty}</p>
-        </div>
-      {:else if bookmarkRows.length > 0}
-        <ul class="mt-3 divide-y divide-border overflow-hidden rounded-card border border-border">
-          {#each bookmarkRows as row (row.bookmark.id)}
-            <!-- Shared row: same component as /bookmarks, folder badge included. -->
-            <BookmarkRow
-              copy={rowCopy}
-              bookmark={{ ...row.bookmark, updatedAt: row.bookmark.createdAt }}
-              surahName={row.name}
-              href={row.href}
-              linkAttrs={BOOKMARK_ENTRY}
-              folder={bookmarks.folderById(row.bookmark.folderId) ?? null}
-              noteIcon={row.hasNote}
-              onRemove={() => bookmarks.remove(row.bookmark.id)}
-            />
-          {/each}
-        </ul>
-        <div class="mt-2">
-          <a
-            href={publicHref(bookmarksPageHref())}
-            class="inline-flex h-8 items-center rounded-pill border border-border px-3 text-[12.5px] font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          >
-            {copy.index.yoursViewAll}
-            <span aria-hidden="true" class="ms-1">→</span>
-          </a>
-        </div>
-      {:else}
-        <!-- count>0 but rows empty: names resolve only once quranData is in. Skeleton
-             keeps the section from rendering no body mid-load (vanishing-sections fix). -->
-        <ul
-          class="mt-3 divide-y divide-border overflow-hidden rounded-card border border-border"
-          aria-busy="true"
-        >
-          <li class="px-4 py-3"><Skeleton class="h-11 w-full" /></li>
-          <li class="px-4 py-3"><Skeleton class="h-11 w-full" /></li>
-        </ul>
-      {/if}
-    </section>
-  {:else if widget.visible && widget.id === "notes"}
-    <section aria-labelledby="yours-notes" class="mt-6">
-      <div class="flex items-center justify-between gap-3">
-        <h2 id="yours-notes" class="eyebrow">{h.notesTitle}</h2>
-        <span class="flex items-center gap-3 text-[12px] text-muted-foreground"
-          >{reader.noteEntries.length}
+    {#if mounted && readingChoice.chosen === null && choiceOptions.length > 1}
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-sm font-medium text-muted-foreground">{h.readIn}</span>
+        {#each choiceOptions as option (option.label)}
           <button
             type="button"
-            class="flex h-7 items-center rounded-pill border border-border px-2.5 text-[12px] text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-            onclick={() => (view = "notes")}>{reader_notes_view_all(undefined, msgOptions)}</button
-          >{@render editControls(widget.id)}</span
-        >
+            class={actionPill}
+            onclick={() => readingChoice.choose(option.choice)}
+          >
+            {option.label}
+          </button>
+        {/each}
       </div>
-      {#if notesRows.length === 0}
-        <p class="mt-3 text-sm text-muted-foreground">{h.notesEmpty}</p>
-      {:else}
-        <ul class="mt-3 divide-y divide-border overflow-hidden rounded-card border border-border">
-          {#each notesRows as note (note.key)}
-            <li>
+    {/if}
+
+    {#if editing}
+      <div class="flex flex-col gap-2">
+        <p class="text-sm font-medium text-muted-foreground">{h.hidden}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          {#each widgets as widget (widget.id)}
+            {#if !widget.visible}
               <button
                 type="button"
-                class="flex w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-surface-hover"
-                onclick={() => openNote(note)}
+                class="flex h-8 items-center gap-1 rounded-pill border border-dashed border-border-strong px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                onclick={() => homeLayout.toggle(widget.id)}
+                >{widgetTitle(widget.id)}
+                <span aria-hidden="true">+</span></button
               >
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm font-medium text-foreground"
-                    >{quranData?.surahByNum(note.surah)?.name ?? `Surah ${note.surah}`}
-                    <span class="font-normal text-muted-foreground"
-                      >· {reader_bookmarks_ayah({ ayah: note.ayah }, msgOptions)}</span
-                    ></span
-                  >
-                  <span class="mt-0.5 block truncate text-[12.5px] text-foreground-secondary"
-                    >{firstNoteLine(note.text)}</span
-                  >
-                </span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
-  {:else if widget.visible && widget.id === "most-read"}
-    <section aria-labelledby="yours-most-read" class="mt-6">
-      <div class="flex items-center justify-between gap-3">
-        <h2 id="yours-most-read" class="eyebrow">{h.mostReadTitle}</h2>
-        {@render editControls(widget.id)}
-      </div>
-      <ReadingInsights {quranData} {locale} />
-      <ReadingGoals {locale} />
-    </section>
-  {:else if widget.visible && widget.id === "daily-ayah"}
-    <section aria-labelledby="yours-daily-ayah" class="mt-6">
-      <div class="flex items-center justify-between gap-3">
-        <h2 id="yours-daily-ayah" class="eyebrow">{h.dailyAyahTitle}</h2>
-        {@render editControls(widget.id)}
-      </div>
-      {#if dailyAyah}
-        {@const surah = quranData?.surahByNum(dailyAyah.surah)}
-        <div class="mt-3 rounded-card border border-border p-6">
-          <p class="text-sm font-medium text-foreground">
-            {surah?.name ?? `Surah ${dailyAyah.surah}`}
-            <span class="font-normal text-muted-foreground">· {dailyAyah.surah}:{dailyAyah.ayah}</span>
-          </p>
-          <p class="mt-2 text-right text-[19px] leading-loose text-foreground" dir="rtl" lang="ar">
-            {dailyAyah.text}
-          </p>
-          {#if surah}
-            <div class="mt-3">
-              <a
-                href={publicHref(
-                  readerHrefFor(copy.locale, surahAyahPathFor(ARABIC_CTX, surah, dailyAyah.ayah)),
-                )}
-                data-sveltekit-preload-data="hover"
-                class="inline-flex h-8 items-center rounded-pill border border-border px-3 text-[12.5px] font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-              >
-                {h.dailyAyahOpen}
-                <span aria-hidden="true" class="ms-1">→</span>
-              </a>
-            </div>
-          {/if}
-        </div>
-      {:else if dailyAyahLoaded}
-        <p class="mt-2 text-[13px] text-muted-foreground">{h.dailyAyahUnavailable}</p>
-      {:else}
-        <p class="mt-2 text-[13px] text-muted-foreground" aria-busy="true">…</p>
-      {/if}
-    </section>
-  {:else if widget.visible && widget.id === "cards"}
-    <section aria-labelledby="yours-cards" class="mt-6">
-      <div class="flex items-center justify-between gap-3">
-        <h2 id="yours-cards" class="eyebrow">{h.cards.title}</h2>
-        <span class="flex items-center gap-3 text-[12px] text-muted-foreground"
-          >{homeCards.list.length}{@render editControls(widget.id)}</span
-        >
-      </div>
-
-      {#if undo !== null}
-        <!-- Removal undo (bookmarks pattern): optimistic remove + 5s window.
-             On a refused restore the banner stays armed, the window restarts
-             and the refusal line shows inside it. -->
-        <div
-          role="status"
-          class="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-strong bg-background-subtle px-4 py-2.5"
-        >
-          <p class="text-caption text-foreground-secondary">
-            {reader_cards_removed(undefined, msgOptions)}
-            {#if undo.failed}
-              <span role="alert" class="ms-2 font-medium text-danger">{h.cards.full}</span>
             {/if}
-          </p>
-          <Button
-            type="button"
-            bind:ref={undoButton}
-            variant="secondary"
-            size="sm"
-            class="h-8 px-3 text-[12.5px]"
-            onclick={undoRemove}
-          >
-            {reader_bookmarks_undo(undefined, msgOptions)}
-          </Button>
-        </div>
-      {/if}
-
-      {#if formCard !== null}
-        {#key formCard === "new" ? "new" : formCard.id}
-          <div class="mt-3">
-            <CardForm
-              quranData={quranData}
-              initial={formCard === "new" ? undefined : formCard}
-              onClose={closeCardForm}
-            />
-          </div>
-        {/key}
-      {:else if homeCards.full}
-        <p class="mt-2 text-[13px] text-muted-foreground">{h.cards.full}</p>
-      {/if}
-
-      {#if homeCards.list.length === 0 && formCard === null}
-        <div class="mt-3 flex flex-col gap-4 rounded-card border border-border p-6">
-          <div class="flex items-center gap-4">
-            <IconTile tone="brand">
-              <Icon name="plus" size={18} />
-            </IconTile>
-            <p class="text-body text-foreground-secondary">{h.cards.empty}</p>
-          </div>
-          <div>
-            <Button bind:ref={addCardButton} onclick={openAddForm}>{h.cards.add}</Button>
-          </div>
-        </div>
-      {:else if homeCards.list.length > 0}
-        <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {#each homeCards.list as card (card.id)}
-            <CardTile {card} quranData={quranData} menu onEdit={openEditForm} />
           {/each}
         </div>
-        {#if formCard === null && homeCards.full === false}
-          <div class="mt-3">
-            <Button bind:ref={addCardButton} onclick={openAddForm}>{h.cards.add}</Button>
-          </div>
-        {/if}
-      {/if}
-    </section>
-  {/if}
-  {/each}
-  {/if}
+      </div>
+    {/if}
 
-  <p class="mt-8 text-[11px] text-muted-foreground">
-    <a href={publicHref(readerHrefFor(copy.locale, "/surah"))} class="underline-offset-4 hover:underline">
-      {copy.seo.home}
-    </a>
-  </p>
-</div>
+    {#if view === "notes"}
+      <NotesLibrary {quranData} />
+    {:else if mounted}
+      <ReadingBookmarkCard {quranData} />
+
+      {#each widgets as widget (widget.id)}
+        {#if widget.visible && widget.id === "continue-reading"}
+          <section aria-labelledby="yours-continue" class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="yours-continue" class="text-sm font-medium text-muted-foreground">{copy.index.yoursContinue}</h2>
+              {@render editControls(widget.id)}
+            </div>
+            <ContinueThreads {quranData} ctx={continueCtx} {locale} continueLabel={copy.shell.jump} />
+          </section>
+        {:else if widget.visible && widget.id === "recents"}
+          <section aria-labelledby="yours-recent" class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="yours-recent" class="text-sm font-medium text-muted-foreground">{h.historyTitle}</h2>
+              {@render editControls(widget.id)}
+            </div>
+            <ThreadHistory {quranData} ctx={continueCtx} {locale} limit={recentsLimit} />
+          </section>
+        {:else if widget.visible && widget.id === "bookmarks"}
+          <section aria-labelledby="yours-bookmarks" class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="yours-bookmarks" class="text-sm font-medium text-muted-foreground">{copy.nav.bookmarks}</h2>
+              <span class="flex items-center gap-3 text-xs tabular-nums text-muted-foreground"
+                >{bookmarkCount}{@render editControls(widget.id)}</span
+              >
+            </div>
+            {#if bookmarkCount === 0}
+              <OutlineCard class="flex-row items-center gap-4">
+                <IconTile tone="brand">
+                  <Icon name="bookmark" size={18} />
+                </IconTile>
+                <p class="text-body text-foreground-secondary">{h.bookmarksEmpty}</p>
+              </OutlineCard>
+            {:else if bookmarkRows.length > 0}
+              <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+                {#each bookmarkRows as row (row.bookmark.id)}
+                  <BookmarkRow
+                    copy={rowCopy}
+                    bookmark={{ ...row.bookmark, updatedAt: row.bookmark.createdAt }}
+                    surahName={row.name}
+                    href={row.href}
+                    linkAttrs={BOOKMARK_ENTRY}
+                    folder={bookmarks.folderById(row.bookmark.folderId) ?? null}
+                    noteIcon={row.hasNote}
+                    onRemove={() => bookmarks.remove(row.bookmark.id)}
+                  />
+                {/each}
+              </ul>
+              <div>
+                <a href={publicHref(bookmarksPageHref())} class={actionPill}>
+                  {copy.index.yoursViewAll}
+                  <Icon name="arrow-right" size={14} class="rtl:-scale-x-100" />
+                </a>
+              </div>
+            {:else}
+              <ul
+                class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface"
+                aria-busy="true"
+              >
+                <li class="px-4 py-3 sm:px-6"><Skeleton class="h-11 w-full" /></li>
+                <li class="px-4 py-3 sm:px-6"><Skeleton class="h-11 w-full" /></li>
+              </ul>
+            {/if}
+          </section>
+        {:else if widget.visible && widget.id === "notes"}
+          <section aria-labelledby="yours-notes" class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="yours-notes" class="text-sm font-medium text-muted-foreground">{h.notesTitle}</h2>
+              <span class="flex items-center gap-3 text-xs tabular-nums text-muted-foreground"
+                >{reader.noteEntries.length}
+                <button
+                  type="button"
+                  class={actionPill}
+                  onclick={() => (view = "notes")}>{reader_notes_view_all(undefined, msgOptions)}</button
+                >{@render editControls(widget.id)}</span
+              >
+            </div>
+            {#if notesRows.length === 0}
+              <p class="text-sm text-muted-foreground">{h.notesEmpty}</p>
+            {:else}
+              <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+                {#each notesRows as note (note.key)}
+                  <li>
+                    <button
+                      type="button"
+                      class="flex w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-surface-hover sm:px-6"
+                      onclick={() => openNote(note)}
+                    >
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate text-sm font-medium text-foreground"
+                          >{quranData?.surahByNum(note.surah)?.name ?? `Surah ${note.surah}`}
+                          <span class="font-normal text-muted-foreground"
+                            >· {reader_bookmarks_ayah({ ayah: note.ayah }, msgOptions)}</span
+                          ></span
+                        >
+                        <span class="mt-1 block truncate text-xs text-foreground-secondary"
+                          >{firstNoteLine(note.text)}</span
+                        >
+                      </span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
+        {:else if widget.visible && widget.id === "most-read"}
+          <section aria-labelledby="yours-most-read" class="flex flex-col gap-4">
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="yours-most-read" class="text-sm font-medium text-muted-foreground">{h.mostReadTitle}</h2>
+              {@render editControls(widget.id)}
+            </div>
+            <ReadingInsights {quranData} {locale} />
+            <ReadingGoals {locale} />
+          </section>
+        {:else if widget.visible && widget.id === "daily-ayah"}
+          <section aria-labelledby="yours-daily-ayah" class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="yours-daily-ayah" class="text-sm font-medium text-muted-foreground">{h.dailyAyahTitle}</h2>
+              {@render editControls(widget.id)}
+            </div>
+            {#if dailyAyah}
+              {@const surah = quranData?.surahByNum(dailyAyah.surah)}
+              <OutlineCard class="gap-4 bg-surface">
+                <p class="text-sm font-medium text-foreground">
+                  {surah?.name ?? `Surah ${dailyAyah.surah}`}
+                  <span class="font-normal text-muted-foreground">· {dailyAyah.surah}:{dailyAyah.ayah}</span>
+                </p>
+                <p class="arabic text-foreground" dir="rtl" lang="ar">
+                  {dailyAyah.text}
+                </p>
+                {#if surah}
+                  <div>
+                    <a
+                      href={publicHref(
+                        readerHrefFor(copy.locale, surahAyahPathFor(ARABIC_CTX, surah, dailyAyah.ayah)),
+                      )}
+                      data-sveltekit-preload-data="hover"
+                      class={actionPill}
+                    >
+                      {h.dailyAyahOpen}
+                      <Icon name="arrow-right" size={14} class="rtl:-scale-x-100" />
+                    </a>
+                  </div>
+                {/if}
+              </OutlineCard>
+            {:else if dailyAyahLoaded}
+              <p class="text-sm text-muted-foreground">{h.dailyAyahUnavailable}</p>
+            {:else}
+              <p class="text-sm text-muted-foreground" aria-busy="true">…</p>
+            {/if}
+          </section>
+        {:else if widget.visible && widget.id === "cards"}
+          <section aria-labelledby="yours-cards" class="flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="yours-cards" class="text-sm font-medium text-muted-foreground">{h.cards.title}</h2>
+              <span class="flex items-center gap-3 text-xs tabular-nums text-muted-foreground"
+                >{homeCards.list.length}{@render editControls(widget.id)}</span
+              >
+            </div>
+
+            {#if undo !== null}
+              <Notice tone="info" role="status" title={reader_cards_removed(undefined, msgOptions)}>
+                <div class="flex flex-wrap items-center gap-3">
+                  {#if undo.failed}
+                    <span role="alert" class="text-sm font-medium text-danger">{h.cards.full}</span>
+                  {/if}
+                  <Button
+                    type="button"
+                    bind:ref={undoButton}
+                    variant="secondary"
+                    size="sm"
+                    onclick={undoRemove}
+                  >
+                    {reader_bookmarks_undo(undefined, msgOptions)}
+                  </Button>
+                </div>
+              </Notice>
+            {/if}
+
+            {#if formCard !== null}
+              {#key formCard === "new" ? "new" : formCard.id}
+                <CardForm
+                  quranData={quranData}
+                  initial={formCard === "new" ? undefined : formCard}
+                  onClose={closeCardForm}
+                />
+              {/key}
+            {:else if homeCards.full}
+              <p class="text-sm text-muted-foreground">{h.cards.full}</p>
+            {/if}
+
+            {#if homeCards.list.length === 0 && formCard === null}
+              <OutlineCard class="gap-4">
+                <div class="flex items-center gap-4">
+                  <IconTile tone="brand">
+                    <Icon name="plus" size={18} />
+                  </IconTile>
+                  <p class="text-body text-foreground-secondary">{h.cards.empty}</p>
+                </div>
+                <div>
+                  <Button bind:ref={addCardButton} onclick={openAddForm}>{h.cards.add}</Button>
+                </div>
+              </OutlineCard>
+            {:else if homeCards.list.length > 0}
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {#each homeCards.list as card (card.id)}
+                  <CardTile {card} quranData={quranData} menu onEdit={openEditForm} />
+                {/each}
+              </div>
+              {#if formCard === null && homeCards.full === false}
+                <div>
+                  <Button bind:ref={addCardButton} onclick={openAddForm}>{h.cards.add}</Button>
+                </div>
+              {/if}
+            {/if}
+          </section>
+        {/if}
+      {/each}
+    {/if}
+
+    <p class="text-xs text-muted-foreground">
+      <a href={publicHref(readerHrefFor(copy.locale, "/surah"))} class="underline-offset-4 hover:underline">
+        {copy.seo.home}
+      </a>
+    </p>
+  </div>
 </ReaderShell>

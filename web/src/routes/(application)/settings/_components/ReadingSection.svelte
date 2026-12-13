@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Notice, OutlineCard, SectionHead } from "@hmziqrs/brand-svelte";
   import { onMount } from "svelte";
 
   import {
@@ -34,8 +35,6 @@
     copy: SettingsCopy["reading"];
   } = $props();
 
-  // Preview mirrors the selected script: same two verses (94:5–6), verbatim text per
-  // source DB. Tajweed renders parsed rule runs; IndoPak uses the reader compat face.
   interface SpecimenVerse {
     readonly marker: string;
     readonly text: string;
@@ -74,17 +73,16 @@
   const specimenIsIndopak = $derived(reader.arabicScript === QuranSourceId.Indopak);
 
   onMount(() => {
-    // Every selectable face loads up front so the pills and the specimen render their
-    // real typefaces instead of fallbacks (FontFace loading is explicit, not CSS-driven).
     for (const fontId of enabledArabicFontIds(clientQuranEnvironment())) {
       void loadArabicFont(fontId);
     }
   });
 
   const pill =
-    "flex items-center rounded-pill border px-3.5 py-2 text-start text-caption transition-colors duration-150";
+    "flex items-center rounded-pill border px-4 py-2 text-start text-sm font-medium transition-colors duration-150";
   const pillOn = "border-primary bg-primary-soft text-foreground";
-  const pillOff = "border-border-strong text-foreground-secondary hover:border-border hover:text-foreground";
+  const pillOff =
+    "border-border text-foreground-secondary hover:border-border-strong hover:text-foreground";
   const pillDisabled = "cursor-not-allowed opacity-50";
 
   function pillClass(active: boolean): string {
@@ -102,8 +100,6 @@
     QuranSourceId.Tajweed,
   ];
 
-  // Production-disabled scripts stay visible on purpose (campaign decision): the pills
-  // render disabled with one note under the group, never hidden. See script-availability.
   const hasDisabledScripts = SCRIPTS.some((script) => !isScriptEnabled(script, environment));
 
   function scriptPillClass(script: QuranSourceIdValue, enabled: boolean): string {
@@ -135,8 +131,6 @@
     return mode === "verse" ? copy.modeNames.verse : copy.modeNames.reading;
   }
 
-  // Reading never asks which translation: Ayah-by-Ayah stacks every translation, and the
-  // reader's Arabic / Translation toggle picks what Reading flows (stores/reading-text).
   function selectMode(mode: ReaderMode): void {
     reader.setMode(mode);
   }
@@ -158,29 +152,27 @@
   }
 
   const stepperButton =
-    "flex h-9 w-10 items-center justify-center rounded-pill border border-border-strong text-caption text-foreground-secondary transition-colors hover:border-border hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
+    "flex size-10 items-center justify-center rounded-pill border border-border text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
 
-  // Same toggle idiom as the privacy section (aria-pressed pill, on/off copy).
-  const resumeToggle = "rounded-pill border px-3.5 py-2.5 text-caption transition-colors duration-150";
+  const resumeToggle = "rounded-pill border px-4 py-2 text-sm font-medium transition-colors duration-150";
   const resumeToggleOn = "border-primary bg-primary-soft text-foreground";
   const resumeToggleOff =
-    "border-border-strong text-foreground-secondary hover:border-border hover:text-foreground";
+    "border-border text-foreground-secondary hover:border-border-strong hover:text-foreground";
 
   function toggleInstantResume(): void {
     prefs.setInstantResume(!prefs.instantResume);
   }
 </script>
 
-<div id={id} tabindex="-1" class="scroll-mt-24">
-  <h2 class="text-[17px] font-medium tracking-[-0.02em] text-foreground">{heading}</h2>
-  <p class="mt-1 max-w-[70ch] text-[14.5px] leading-relaxed text-foreground-secondary">{copy.intro}</p>
+<div {id} tabindex="-1" class="flex scroll-mt-24 flex-col gap-6">
+  <SectionHead title={heading} lede={copy.intro} size="md" layout="stack" />
 
-  <div class="mt-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(400px,480px)] lg:items-start lg:gap-6">
-    <aside class="lg:sticky lg:top-[76px] lg:order-2" aria-label={copy.preview}>
-      <div class="rounded-xl border border-border-strong bg-background-subtle px-5 py-4 sm:px-6 sm:py-5">
-        <p class="eyebrow">{copy.preview}</p>
+  <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,30rem)] lg:items-start lg:gap-8">
+    <aside class="lg:sticky lg:top-20 lg:order-2" aria-label={copy.preview}>
+      <OutlineCard class="gap-4 bg-background-subtle">
+        <p class="text-xs font-medium text-muted-foreground">{copy.preview}</p>
         {#if reader.mode === "verse"}
-          <div class="mt-3.5 grid gap-5">
+          <div class="grid gap-6">
             {#each specimen as verse (verse.marker)}
               <div>
                 <p class:indopak-spec={specimenIsIndopak} class="spec-arabic" dir="rtl" lang="ar"
@@ -195,7 +187,7 @@
             {/each}
           </div>
         {:else}
-          <p class:indopak-spec={specimenIsIndopak} class="spec-flow mt-3.5" dir="rtl" lang="ar">
+          <p class:indopak-spec={specimenIsIndopak} class="spec-flow" dir="rtl" lang="ar">
             {#each specimen as verse (verse.marker)}{#if specimenIsTajweed}{#each parseTajweedSegments(
                 verse.text,
               ) as segment}{#if segment.rule}<span
@@ -207,29 +199,31 @@
             {/each}
           </p>
         {/if}
-      </div>
+      </OutlineCard>
     </aside>
 
     <div
-      class="mt-4 divide-y divide-border overflow-hidden rounded-xl border border-border-strong bg-surface lg:order-1 lg:mt-0"
+      class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface lg:order-1"
     >
-      <div class="px-4 py-3.5 sm:px-5">
-        <span class="text-[14.5px] font-medium text-foreground">{copy.mode}</span>
-        <div class="mt-2.5 grid max-w-md gap-1.5">
+      <div class="px-4 py-4 sm:px-6">
+        <span class="text-sm font-medium text-foreground">{copy.mode}</span>
+        <div class="mt-3 grid max-w-md gap-2">
           {#each modes as mode (mode)}
             <button
               type="button"
               class={pillClass(reader.mode === mode)}
               aria-pressed={reader.mode === mode}
-              onclick={() => selectMode(mode)}>{modeLabel(mode)}</button
+              onclick={() => selectMode(mode)}
             >
+              {modeLabel(mode)}
+            </button>
           {/each}
         </div>
       </div>
 
-      <div class="px-4 py-3.5 sm:px-5">
-        <span class="text-[14.5px] font-medium text-foreground">{copy.arabicScript}</span>
-        <div class="mt-2.5 grid max-w-md gap-1.5">
+      <div class="px-4 py-4 sm:px-6">
+        <span class="text-sm font-medium text-foreground">{copy.arabicScript}</span>
+        <div class="mt-3 grid max-w-md gap-2">
           {#each SCRIPTS as script (script)}
             {@const scriptEnabled = isScriptEnabled(script, environment)}
             <button
@@ -237,72 +231,84 @@
               class={scriptPillClass(script, scriptEnabled)}
               aria-pressed={reader.arabicScript === script}
               disabled={!scriptEnabled}
-              onclick={() => chooseScript(script)}>{scriptLabel(script)}</button
+              onclick={() => chooseScript(script)}
             >
+              {scriptLabel(script)}
+            </button>
           {/each}
         </div>
         {#if hasDisabledScripts}
-          <p class="mt-2 max-w-md text-caption leading-snug text-muted-foreground">{copy.scriptDisabledNote}</p>
+          <Notice tone="info" title={copy.scriptDisabledNote} class="mt-3 max-w-md" />
         {/if}
       </div>
 
-      <div class="px-4 py-3.5 sm:px-5">
-        <span class="text-[14.5px] font-medium text-foreground">{copy.arabicFont}</span>
-        <div class="mt-2.5 grid max-w-md gap-1.5">
+      <div class="px-4 py-4 sm:px-6">
+        <span class="text-sm font-medium text-foreground">{copy.arabicFont}</span>
+        <div class="mt-3 grid max-w-md gap-2">
           {#each arabicFonts as fontId (fontId)}
             <button
               type="button"
               class={pillClass(reader.arabicFont === fontId)}
               aria-pressed={reader.arabicFont === fontId}
               style:font-family={arabicFontStack(fontId)}
-              onclick={() => chooseArabicFont(fontId)}>{fontLabel(fontId)}</button
+              onclick={() => chooseArabicFont(fontId)}
             >
+              {fontLabel(fontId)}
+            </button>
           {/each}
         </div>
       </div>
 
-      <div class="px-4 py-3.5 sm:px-5">
-        <span class="text-[14.5px] font-medium text-foreground">{copy.arabicSize}</span>
-        <div class="mt-2.5 flex items-center gap-2.5" role="group" aria-label={copy.arabicSize}>
+      <div class="px-4 py-4 sm:px-6">
+        <span class="text-sm font-medium text-foreground">{copy.arabicSize}</span>
+        <div class="mt-3 flex items-center gap-3" role="group" aria-label={copy.arabicSize}>
           <button
             type="button"
             class={stepperButton}
             aria-label="{copy.arabicSize} −"
             disabled={reader.arabicSizePx === `${ARABIC_FONT_MIN}px`}
-            onclick={() => reader.smaller()}>−</button
+            onclick={() => reader.smaller()}
           >
+            −
+          </button>
           <span
-            class="min-w-12 text-center text-caption tabular-nums text-foreground-secondary"
-            aria-live="polite">{reader.arabicSizePx}</span
+            class="min-w-12 text-center text-sm tabular-nums text-foreground-secondary"
+            aria-live="polite"
           >
+            {reader.arabicSizePx}
+          </span>
           <button
             type="button"
             class={stepperButton}
             aria-label="{copy.arabicSize} +"
             disabled={reader.arabicSizePx === `${ARABIC_FONT_MAX}px`}
-            onclick={() => reader.bigger()}>+</button
+            onclick={() => reader.bigger()}
           >
+            +
+          </button>
         </div>
       </div>
 
-      <div class="px-4 py-3.5 sm:px-5">
-        <span class="text-[14.5px] font-medium text-foreground">{copy.translationFont}</span>
-        <div class="mt-2.5 grid max-w-md gap-1.5">
+      <div class="px-4 py-4 sm:px-6">
+        <span class="text-sm font-medium text-foreground">{copy.translationFont}</span>
+        <div class="mt-3 grid max-w-md gap-2">
           {#each families as family (family)}
             <button
               type="button"
               class={pillClass(reader.translationFamily === family)}
               aria-pressed={reader.translationFamily === family}
-              onclick={() => reader.setTranslationFamily(family)}>{familyLabel(family)}</button
+              onclick={() => reader.setTranslationFamily(family)}
             >
+              {familyLabel(family)}
+            </button>
           {/each}
         </div>
       </div>
 
-      <div class="px-4 py-3.5 sm:px-5">
-        <span class="text-[14.5px] font-medium text-foreground">{copy.translationSize}</span>
+      <div class="px-4 py-4 sm:px-6">
+        <span class="text-sm font-medium text-foreground">{copy.translationSize}</span>
         <div
-          class="mt-2.5 flex items-center gap-2.5"
+          class="mt-3 flex items-center gap-3"
           role="group"
           aria-label={copy.translationSize}
         >
@@ -311,27 +317,32 @@
             class={stepperButton}
             aria-label="{copy.translationSize} −"
             disabled={reader.translationSizePx === `${TRANSLATION_FONT_MIN}px`}
-            onclick={() => reader.shrinkTranslation()}>−</button
+            onclick={() => reader.shrinkTranslation()}
           >
+            −
+          </button>
           <span
-            class="min-w-12 text-center text-caption tabular-nums text-foreground-secondary"
-            aria-live="polite">{reader.translationSizePx}</span
+            class="min-w-12 text-center text-sm tabular-nums text-foreground-secondary"
+            aria-live="polite"
           >
+            {reader.translationSizePx}
+          </span>
           <button
             type="button"
             class={stepperButton}
             aria-label="{copy.translationSize} +"
             disabled={reader.translationSizePx === `${TRANSLATION_FONT_MAX}px`}
-            onclick={() => reader.growTranslation()}>+</button
+            onclick={() => reader.growTranslation()}
           >
+            +
+          </button>
         </div>
       </div>
 
-      <!-- Feature 5.9 (HOME-01 second pass): the dormant prefs.instantResume pref gets its UI here. -->
-      <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
-        <div class="min-w-0">
-          <span class="text-[14.5px] font-medium text-foreground">{copy.resume}</span>
-          <p class="mt-0.5 text-caption leading-snug text-muted-foreground">{copy.resumeNote}</p>
+      <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+        <div class="flex min-w-0 flex-col gap-1">
+          <span class="text-sm font-medium text-foreground">{copy.resume}</span>
+          <p class="text-sm text-muted-foreground">{copy.resumeNote}</p>
         </div>
         <button
           type="button"
@@ -377,8 +388,7 @@
     word-spacing: 0.14em;
   }
 
-  /* Same compat face the reader's IndoPak path uses (IndoPakAyah.svelte); declared here
-     so the settings specimen renders IndoPak text without mounting the reader. */
+  /* why: specimen renders IndoPak text locally without mounting the reader component tree. */
   @font-face {
     font-family: "IndoPak Reader Compat";
     src:
@@ -392,7 +402,6 @@
   }
 
   .tajweed-run {
-    /* Color comes from the inline style (rule palette in lib/quran/view/tajweed.ts). */
     text-decoration: none;
   }
 </style>

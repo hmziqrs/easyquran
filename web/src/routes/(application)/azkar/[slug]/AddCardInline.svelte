@@ -16,15 +16,6 @@
   import { homeCards, newCardId, nowStamp, type SnippetCard } from "#lib/home/cards.svelte.js";
   import { Icon } from "#lib/components/icon/index.js";
 
-  /**
-   * The azkar page's inline add-card, as a disclosure: the "Add card" pill
-   * stays mounted and expands the mini-form beneath it — an optional target
-   * stepper and one Add action — so a card is created on the page itself,
-   * pinned to the translation the reader is on right now (the caller's
-   * `getSourceId`) and bound explicitly via `onAdded(id)`. No toast-hop to the
-   * detail page; the panel's matched card swaps to a recite tally on its own.
-   * Client-only — the prerendered page never carries the form or a card.
-   */
   let {
     slug,
     getSourceId,
@@ -32,7 +23,6 @@
   }: {
     slug: string;
     getSourceId: () => string | null;
-    /** Fires with the created card's id; the page binds the panel to it explicitly. */
     onAdded?: (id: string) => void;
   } = $props();
 
@@ -40,18 +30,14 @@
   const msgOptions = { locale };
 
   const FORM_ID = "azkar-add-card-form";
-  /** Same bounds as homeCards.setTarget / the detail page's CardForm. */
   const TARGET_MIN = 1;
   const TARGET_MAX = 10_000;
-  /** First tap on an unset stepper — the common tasbih count. */
   const TARGET_FIRST = 33;
 
   let open = $state(false);
   let storeFull = $state(false);
   let target: number | undefined = $state(undefined);
   let pill = $state<HTMLButtonElement | null>(null);
-  // The stepper's "+" is the first enabled control (− is disabled while the
-  // target is unset), so it receives the opening focus.
   let stepUp = $state<HTMLButtonElement | null>(null);
 
   function openForm(): void {
@@ -60,10 +46,6 @@
     void tick().then(() => stepUp?.focus());
   }
 
-  // Cancel and Escape land here: collapse + focus back to the pill (same
-  // contract as the detail page's edit form — the pill never unmounts, so the
-  // focus return is real). Successful Add collapses without the focus hop:
-  // this whole surface is about to be replaced by the recite panel.
   function closeForm(): void {
     open = false;
     target = undefined;
@@ -104,7 +86,6 @@
       createdAt: nowStamp(),
     };
     if (homeCards.add(card) === false) {
-      // Refusal stays inline — the form stays open, no toast, no navigation.
       storeFull = true;
       return;
     }
@@ -118,10 +99,6 @@
     return String(target);
   }
 
-  // Escape dismisses from anywhere while the form is open — the dialog-dismiss
-  // idiom for a transient inline form (the sidebar/Tweaks <svelte:window>
-  // precedent), not an app shortcut, so it stays out of the Hotkeys registry.
-  // IME sessions keep their own Escape; never steal it mid-composition.
   function onWindowKeydown(event: KeyboardEvent): void {
     if (!open || event.isComposing) return;
     if (event.key === "Escape") {
@@ -133,8 +110,6 @@
 
 <svelte:window onkeydown={onWindowKeydown} />
 
-<!-- Disclosure pill: stays mounted so aria-expanded is observable true while
-     the form is open and focus can return here on close. -->
 <button
   type="button"
   bind:this={pill}
@@ -142,30 +117,34 @@
   aria-expanded={open}
   aria-controls={FORM_ID}
   onclick={toggleForm}
-  class="flex h-11 w-full cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-pill border text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px {open
+  class="flex h-12 w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-pill border bg-surface px-6 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px {open
     ? 'border-border-strong text-foreground'
-    : 'border-border text-foreground-secondary hover:border-border-strong hover:text-foreground'}"
+    : 'border-border text-foreground-secondary hover:border-border-strong hover:bg-surface-hover hover:text-foreground'}"
 >
   <Icon name="plus" size={14} />
   {reader_cards_add(undefined, msgOptions)}
 </button>
 
-<div id={FORM_ID} hidden={!open} class="mt-2 flex flex-col rounded-md border border-border bg-surface p-4">
+<div
+  id={FORM_ID}
+  hidden={!open}
+  class="mt-3 flex flex-col gap-4 rounded-card border border-border bg-surface p-6"
+>
   <div class="flex items-center justify-between gap-3">
-    <span class="text-[12.5px] font-medium text-foreground-secondary"
-      >{reader_cards_target_label(undefined, msgOptions)}</span
-    >
-    <span class="text-[26px] font-medium leading-none tracking-[-0.01em] text-foreground tabular-nums"
-      >{valueLabel()}</span
-    >
+    <span class="text-sm font-medium text-muted-foreground">
+      {reader_cards_target_label(undefined, msgOptions)}
+    </span>
+    <span class="text-3xl font-medium leading-none tracking-tight text-foreground tabular-nums">
+      {valueLabel()}
+    </span>
   </div>
-  <div class="mt-3 flex items-center gap-2">
+  <div class="flex flex-wrap items-center gap-2">
     <button
       type="button"
       aria-label={reader_zikr_target_down(undefined, msgOptions)}
       disabled={target === undefined || target <= TARGET_MIN}
       onclick={decrease}
-      class="flex h-11 w-11 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-pill border border-border text-foreground-secondary transition-colors duration-150 hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px disabled:pointer-events-none disabled:opacity-40"
+      class="flex size-12 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-pill border border-border bg-background text-foreground-secondary transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px disabled:pointer-events-none disabled:opacity-40"
     >
       <Icon name="minus" size={16} />
     </button>
@@ -175,27 +154,27 @@
       aria-label={reader_zikr_target_up(undefined, msgOptions)}
       disabled={target !== undefined && target >= TARGET_MAX}
       onclick={increase}
-      class="flex h-11 w-11 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-pill border border-border text-foreground-secondary transition-colors duration-150 hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px disabled:pointer-events-none disabled:opacity-40"
+      class="flex size-12 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-pill border border-border bg-background text-foreground-secondary transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px disabled:pointer-events-none disabled:opacity-40"
     >
       <Icon name="plus" size={16} />
     </button>
     <button
       type="button"
       onclick={addCard}
-      class="ms-auto flex h-11 min-w-24 flex-1 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-pill border border-border px-4 text-[13.5px] font-medium text-foreground-secondary transition-colors duration-150 hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px sm:flex-none"
+      class="ms-auto flex h-12 min-w-24 flex-1 cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-pill bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px sm:flex-none"
     >
       {reader_zikr_add_confirm(undefined, msgOptions)}
     </button>
     <button
       type="button"
       onclick={closeForm}
-      class="flex h-11 flex-none cursor-pointer touch-manipulation items-center rounded-pill px-3 text-[13.5px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      class="flex h-12 flex-none cursor-pointer touch-manipulation items-center rounded-pill px-4 text-sm font-medium text-muted-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
     >
       {reader_cards_cancel(undefined, msgOptions)}
     </button>
   </div>
   {#if storeFull}
-    <p role="alert" class="mt-2.5 text-[12.5px] text-danger">
+    <p role="alert" class="text-xs text-danger">
       {reader_cards_full(undefined, msgOptions)}
     </p>
   {/if}

@@ -40,7 +40,6 @@
   let savedCount = $state<number | null>(null);
 
   const selections = $derived(compareSelections(pins.list));
-  // A selection whose translation was unpinned falls back to Arabic instead of going blank.
   const activeSelection = $derived(
     selections.includes(selection) ? selection : ARABIC_SELECTION,
   );
@@ -69,8 +68,6 @@
     return TRANSLATION_CATALOGUE_BY_ID.get(id)?.languageCode ?? "en";
   }
 
-  // Bookmark folder from the pinned set: one folder, each verse saved with the translation
-  // it was pinned in. Pins themselves stay where they are.
   function saveAsFolder(): void {
     const folder = bookmarks.createFolder(reader_pins_folder_name(undefined, locale));
     if (folder === null) return;
@@ -89,7 +86,7 @@
   <Button
     variant="ghost"
     size="sm"
-    class="flex-none gap-1.5"
+    class="flex-none gap-2"
     title={reader_pins_trigger(undefined, locale)}
     aria-label={reader_pins_trigger_count({ count: pins.count }, locale)}
     onclick={() => (open = true)}
@@ -112,7 +109,7 @@
     {:else}
       <ol class="flex flex-col gap-1 px-4" data-pins-list>
         {#each pins.list as pin, index (pin.key)}
-          <li class="flex items-center gap-2 rounded-md border border-border px-3 py-2">
+          <li class="flex items-center gap-2 rounded-control border border-border px-3 py-2">
             <span class="min-w-0 flex-1 truncate text-sm font-medium tabular-nums">{pin.key}</span>
             <Button
               variant="ghost"
@@ -151,7 +148,7 @@
             value={activeSelection}
             onchange={onSelectionChange}
             aria-label={reader_pins_compare_with(undefined, locale)}
-            class="h-9 max-w-[60%] rounded-md border border-border bg-background px-2 text-sm"
+            class="h-9 max-w-[60%] rounded-control border border-border bg-background px-2 text-sm"
             data-pins-selection
           >
             {#each selections as id (id)}
@@ -160,12 +157,10 @@
           </select>
         </label>
 
-        <!-- Phones stack the verses; wider screens lay them out in columns and scroll
-             sideways only when the pins do not fit. -->
         <div class="pins-compare" data-pins-compare>
           {#each pins.list as pin (pin.key)}
             {@const cell = compareCell(pin, activeSelection)}
-            <article class="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-pin-cell={pin.key}>
+            <article class="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-3" data-pin-cell={pin.key}>
               <span class="text-xs font-medium tabular-nums text-foreground-secondary">{pin.key}</span>
               {#if cell.arabic !== null}
                 <p dir="rtl" lang="ar" class="font-arabic text-lg leading-[2.1] text-quran-foreground">
@@ -179,7 +174,7 @@
                   <p
                     dir={directionFor(activeSelection)}
                     lang={languageFor(activeSelection)}
-                    class="text-[15px] leading-relaxed text-foreground"
+                    class="text-sm text-foreground"
                   >
                     {cell.translation}
                   </p>
@@ -212,7 +207,7 @@
   .pins-compare {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
 
   @media (min-width: 768px) {

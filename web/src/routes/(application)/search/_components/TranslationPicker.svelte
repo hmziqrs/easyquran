@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { OutlineCard } from "@hmziqrs/brand-svelte";
   import type { TranslationCatalogueEntry } from "#lib/data/quran-types.js";
   import type { SearchCopy } from "#lib/i18n/search-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
@@ -48,14 +49,11 @@
   });
 </script>
 
-<section
-  aria-label={copy.filterTitle}
-  class="flex flex-col gap-3 rounded-xl border border-border-strong bg-surface p-4"
->
-  <h2 class="text-[14.5px] font-medium text-foreground">{copy.filterTitle}</h2>
+<OutlineCard aria-label={copy.filterTitle} class="gap-4 bg-surface">
+  <h2 class="text-base font-medium text-foreground">{copy.filterTitle}</h2>
 
   <label
-    class="flex items-center gap-2 rounded-md border border-border bg-background-subtle px-3 py-2 transition-colors focus-within:border-border-strong focus-within:ring-2 focus-within:ring-focus-ring/40"
+    class="flex items-center gap-2 rounded-pill border border-border bg-background-subtle px-4 py-2 transition-colors focus-within:border-border-strong focus-within:ring-2 focus-within:ring-focus-ring/40"
   >
     <span class="sr-only">{copy.filterPlaceholder}</span>
     <input
@@ -63,21 +61,21 @@
       value={filter}
       oninput={(event) => (filter = event.currentTarget.value)}
       placeholder={copy.filterPlaceholder}
-      class="h-auto flex-1 border-0 bg-transparent px-0 py-0 text-[13px] text-foreground shadow-none outline-none placeholder:text-muted-foreground focus:ring-0"
+      class="h-auto flex-1 border-0 bg-transparent px-0 py-0 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:ring-0"
     />
   </label>
 
   {#if grouped.length === 0}
-    <p class="px-1 py-2 text-[12.5px] text-muted-foreground" role="status">{copy.filterNone}</p>
+    <p class="px-1 py-2 text-sm text-muted-foreground" role="status">{copy.filterNone}</p>
   {/if}
 
-  <div class="flex max-h-[420px] flex-col gap-3 overflow-y-auto">
+  <div class="flex max-h-96 flex-col gap-4 overflow-y-auto">
     {#each grouped as group (group.language)}
       <section>
-        <div class="px-1 py-1 text-[12px] font-medium text-muted-foreground">
+        <div class="px-2 py-1 text-xs font-medium text-muted-foreground">
           {group.language}
         </div>
-        <ul class="flex flex-col gap-0.5">
+        <ul class="flex flex-col gap-1">
           {#each group.entries as entry (entry.id)}
             <li>
               <TranslationRow
@@ -96,8 +94,8 @@
 
   <a
     href={publicHref(SETTINGS_PATH)}
-    class="text-[12.5px] text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+    class="w-fit text-sm font-medium text-brand-ink underline-offset-4 transition-colors hover:underline"
   >
     {copy.manageStorage}
   </a>
-</section>
+</OutlineCard>

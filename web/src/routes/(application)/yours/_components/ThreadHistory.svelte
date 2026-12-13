@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
+  import { Tag } from "@hmziqrs/brand-svelte";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { iconButtonVariants } from "#lib/components/ui/icon-button/index.js";
@@ -25,8 +25,6 @@
   import type { ReadingThread } from "#lib/sessions/schema.js";
   import { sessions } from "#lib/sessions/store.svelte.js";
 
-  // History: finished, restarted, removed and paused (30 days untouched)
-  // threads — kept, never shown in Continue. Tapping one reopens it.
   let {
     quranData,
     ctx,
@@ -53,7 +51,6 @@
     return reader_threads_paused(undefined, msg);
   }
 
-  /** One toast slot, no dialog: clear-all is undone from the toast. */
   const TOAST_ID = "thread-history";
 
   async function clearAll(): Promise<void> {
@@ -82,45 +79,47 @@
 </script>
 
 {#if archive.loaded && archive.items.length === 0}
-  <p class="mt-2 text-[13px] text-muted-foreground">{reader_threads_history_empty(undefined, msg)}</p>
+  <p class="text-sm text-muted-foreground">{reader_threads_history_empty(undefined, msg)}</p>
 {:else if items.length > 0}
-  <div class="mt-2 flex justify-end">
-    <Button variant="ghost" size="sm" disabled={archive.loading} onclick={clearAll}>
-      {reader_threads_clear_all(undefined, msg)}
-    </Button>
-  </div>
-  <ul class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
-    {#each items as thread (thread.id)}
-      <li class="flex items-center gap-3 px-4 py-2.5">
-        <button type="button" class="min-w-0 flex-1 text-start" onclick={() => resumeThread(thread, ctx)}>
-          <span class="block truncate text-sm font-medium text-foreground">
-            {quranData?.surahByNum(thread.surah)?.name ?? `Surah ${thread.surah}`}
-            <span class="font-normal text-muted-foreground">{thread.surah}:{thread.ayah}</span>
-          </span>
-          <span class="text-[12.5px] text-muted-foreground">{timeAgo(thread.updatedAt, locale)}</span>
-        </button>
-        <Badge variant={thread.endReason === "completed" ? "default" : "secondary"}>{status(thread)}</Badge>
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger class={iconButtonVariants({ variant: "ghost", size: "sm" })}>
-            <Icon name="dots" size={16} />
-            <span class="sr-only">{reader_threads_delete(undefined, msg)}</span>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content align="end" sideOffset={4}>
-            <DropdownMenu.Group>
-              <DropdownMenu.Item variant="destructive" onSelect={() => sessions.remove(thread.id)}>
-                {reader_threads_delete(undefined, msg)}
-              </DropdownMenu.Item>
-            </DropdownMenu.Group>
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      </li>
-    {/each}
-  </ul>
-  {#if canShowMore}
-    <div class="mt-2">
-      <Button variant="secondary" size="sm" disabled={archive.loading} onclick={showMore}>
-        {reader_threads_show_more(undefined, msg)}
+  <div class="flex flex-col gap-3">
+    <div class="flex justify-end">
+      <Button variant="ghost" size="sm" disabled={archive.loading} onclick={clearAll}>
+        {reader_threads_clear_all(undefined, msg)}
       </Button>
     </div>
-  {/if}
+    <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+      {#each items as thread (thread.id)}
+        <li class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-hover sm:px-6">
+          <button type="button" class="min-w-0 flex-1 text-start" onclick={() => resumeThread(thread, ctx)}>
+            <span class="block truncate text-sm font-medium text-foreground">
+              {quranData?.surahByNum(thread.surah)?.name ?? `Surah ${thread.surah}`}
+              <span class="font-normal text-muted-foreground">{thread.surah}:{thread.ayah}</span>
+            </span>
+            <span class="text-xs text-muted-foreground">{timeAgo(thread.updatedAt, locale)}</span>
+          </button>
+          <Tag tone={thread.endReason === "completed" ? "brand" : undefined}>{status(thread)}</Tag>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger class={iconButtonVariants({ variant: "ghost", size: "sm" })}>
+              <Icon name="dots" size={16} />
+              <span class="sr-only">{reader_threads_delete(undefined, msg)}</span>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end" sideOffset={4}>
+              <DropdownMenu.Group>
+                <DropdownMenu.Item variant="destructive" onSelect={() => sessions.remove(thread.id)}>
+                  {reader_threads_delete(undefined, msg)}
+                </DropdownMenu.Item>
+              </DropdownMenu.Group>
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        </li>
+      {/each}
+    </ul>
+    {#if canShowMore}
+      <div>
+        <Button variant="secondary" size="sm" disabled={archive.loading} onclick={showMore}>
+          {reader_threads_show_more(undefined, msg)}
+        </Button>
+      </div>
+    {/if}
+  </div>
 {/if}

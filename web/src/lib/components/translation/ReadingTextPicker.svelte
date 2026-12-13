@@ -6,13 +6,6 @@
   import type { UiLocale } from "#lib/i18n/locales.js";
   import { cn } from "#lib/utils.js";
 
-  /**
-   * The reader's Reading-text control (ReaderHeader), shared with the card
-   * form's translation field: an outlined well of two pills — Arabic or the
-   * flowing text's name — plus the chevron that opens the full Translations
-   * picker (TranslationModal in readPick mode). One tap picks the text;
-   * the caller decides what "picking" does.
-   */
   let {
     locale,
     flowing,
@@ -22,11 +15,8 @@
     onOpen,
     class: className,
   }: {
-    /** Resolves the pill copy; omitted falls back to the page locale like the reader's chrome. */
     locale?: UiLocale;
-    /** Which pill is active. */
     flowing: "arabic" | "translation";
-    /** Shown on the Translation pill; null shows the bare "Translation". */
     translationName: string | null;
     onArabic: () => void;
     onTranslation: () => void;
@@ -34,20 +24,15 @@
     class?: string;
   } = $props();
 
-  // Locale changes navigate (full reload), so resolving once matches
-  // getReaderUiCopy's lifecycle (same as TranslationModal).
   // svelte-ignore state_referenced_locally
   const copy = getReaderUiCopy(locale);
 
-  // Mode pills sit in an outlined well on the reading ground; the active pill is
-  // ground-inverted (fg on bg), never the palette accent.
-  // On phones the pills share the row evenly; from sm up they size to their labels.
   const pill =
-    "flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-sm px-3 text-[13px] font-medium transition-colors text-foreground-secondary hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:text-background sm:flex-none";
+    "flex h-8 min-w-0 flex-1 items-center justify-center gap-2 rounded-button px-3 text-xs font-medium transition-colors text-foreground-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:text-background sm:flex-none";
 </script>
 
 <div
-  class={cn("flex w-full items-center gap-0.5 rounded-md border border-border p-0.5", className)}
+  class={cn("flex w-full items-center gap-1 rounded-control border border-border p-1", className)}
   role="group"
   aria-label={copy.shell.readingTranslationPick}
 >
@@ -71,8 +56,8 @@
     aria-label={copy.shell.readingTranslationPick}
     title={copy.shell.readingTranslationPick}
     onclick={onOpen}
-    class="flex h-8 w-9 flex-none items-center justify-center rounded-sm text-foreground-secondary transition-colors hover:text-foreground"
+    class="flex h-8 w-8 flex-none items-center justify-center rounded-button text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
   >
-    <ChevronDownIcon class="size-3.5" />
+    <ChevronDownIcon class="size-4" />
   </button>
 </div>

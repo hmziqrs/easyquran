@@ -36,7 +36,6 @@
   const activePage = $derived(scrolledPage ?? data.pageData);
   const normalization = $derived(data.pageData.normalization);
   const routeContext = $derived(surahRouteContext(normalization.sourceId));
-  // One canonical, one title, one description per surah — never scroll-dependent.
   const canonicalPath = $derived(surahPathFor(routeContext, surah));
   const canonicalPublicPath = $derived(readerHrefFor("en", canonicalPath));
   const currentPublicPath = $derived(readerHrefFor(copy.locale, canonicalPath));
@@ -75,11 +74,7 @@
 
   function requestedAyah(): number | null {
     const hash = new RegExp(`^#ayah-${surah.num}-(\\d+)$`).exec(page.url.hash)?.[1];
-    // ?v={surah}:{ayah} is the write-side of the scroll handler (share/reload parity);
-    // ?verse= is the legacy spelling. A foreign surah number in ?v= is ignored.
     const shared = /^(\d+):(\d+)$/.exec(page.url.searchParams.get("v") ?? "");
-    // ?ayah=S:N-S:M is the canonical range permalink (share dialog); the reader
-    // opens at the range's first ayah.
     const range = /^(\d+):(\d+)-(\d+):(\d+)$/.exec(page.url.searchParams.get("ayah") ?? "");
     const legacy = page.url.searchParams.get("verse");
     let value: number | undefined;
@@ -119,18 +114,13 @@
       const quranData = await loadQuranData();
       const targetPage = quranData.surahLocalPageForAyah(surah.num, ayah);
       if (!targetPage) return;
-      // The target page streams in place through the reader's anchor-preserving
-      // queue — no navigation, the path never moves.
       await readerView?.ensureAyah(targetPage.localPage, `${surah.num}:${ayah}`);
-      // The awaits above can outlive a traversal: once the address bar has
-      // moved off this route, reveal nothing further and never shallow-write
-      // onto the traversed-to entry.
+      // why: awaits above can outlive a popstate traversal, and kit 3 shallow goto writes onto whatever entry is active.
       if (!locationMatchesVisibleUrl(page)) return;
       const targetHref = publicHref(
         readerHrefFor(copy.locale, surahAyahPathFor(routeContext, surah, ayah)),
       );
       if (page.url.href !== new URL(targetHref, page.url.href).href) {
-        // Shallow replace-goto: kit 3's replacement for the deprecated replaceState.
         void goto(withModeParam(targetHref, reader.mode, page.url), {
           state: page.state,
           shallow: true,
@@ -172,9 +162,6 @@
       .catch(() => {});
   });
 
-  // Sticky-bar position: server payload knows the initial page; the reader
-  // republishes on scroll. Reading peekQuranData here keeps SSR free of the
-  // client-only division fetch.
   $effect(() => {
     const startGlobal = activePage.page.startGlobal;
     const quranData = peekQuranData();
@@ -184,9 +171,6 @@
   const viewKey = $derived(`${normalization.sourceId}:${surah.num}`);
   trackReaderView({ key: () => viewKey, sourceId: () => normalization.sourceId });
 
-  // Reading thread for this surah view. A resumed
-  // thread whose cursor sits in this surah reveals in place; one that moved on
-  // to another surah reopens there.
   trackReaderThread({
     key: () => viewKey,
     target: () => {
@@ -238,9 +222,9 @@
 
 <ReaderShell position={{ globalPage: activePage.page.globalPage, juz: data.juz, hizb: data.hizb }}>
   {#snippet header()}
-    <span class="hidden min-w-0 truncate text-sm font-medium text-foreground-secondary sm:inline">
-      {surah.num}. {surah.name}
-      <span dir="rtl" lang="ar" class="ms-1 font-arabic text-base">{surah.arabic}</span>
+    <span class="hidden min-w-0 items-baseline gap-2 truncate text-sm font-medium text-foreground-secondary sm:inline-flex">
+      <span class="truncate">{surah.num}. {surah.name}</span>
+      <span dir="rtl" lang="ar" class="shrink-0 font-arabic text-base leading-none text-foreground">{surah.arabic}</span>
     </span>
   {/snippet}
 

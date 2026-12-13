@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Tag } from "@hmziqrs/brand-svelte";
   import type { StorageArtifactInfo } from "#lib/quran/protocol.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
@@ -21,9 +22,8 @@
     return rtf.format(Math.round(delta / MONTH_MS), "month");
   }
 
-  const badge = "rounded border border-border-strong px-1.5 py-0.5 text-xs leading-none text-muted-foreground";
   const actionBtn =
-    "rounded-pill border px-3 py-2 text-caption transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
+    "rounded-pill border px-3 py-2 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
 
   let {
     artifact,
@@ -119,25 +119,19 @@
   }
 </script>
 
-<div class="flex items-center gap-4 py-3">
-  <div class="min-w-0 flex-1">
-    <div class="flex flex-wrap items-center gap-1.5">
-      <span class="truncate text-[14.5px] text-foreground">{name}</span>
+<div class="flex items-center gap-4 py-4">
+  <div class="flex min-w-0 flex-1 flex-col gap-1">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="truncate text-sm font-medium text-foreground">{name}</span>
       {#if language}
-        <span class={badge}>{language}</span>
+        <Tag>{language}</Tag>
       {/if}
-      <span class={cn(badge, artifact.store === "session" && "border-primary-line text-primary")}>
-        {storeLabel}
-      </span>
+      <Tag tone={artifact.store === "session" ? "brand" : undefined}>{storeLabel}</Tag>
       {#if inUse}
-        <span
-          class="rounded border border-primary-line bg-primary-soft px-1.5 py-0.5 text-xs leading-none text-foreground-secondary"
-        >
-          {copy.inUse}
-        </span>
+        <Tag tone="brand">{copy.inUse}</Tag>
       {/if}
     </div>
-    <div class="mt-0.5 text-caption text-muted-foreground">
+    <div class="text-xs text-muted-foreground">
       <span class="tabular-nums">{formatBytes(artifact.sizeBytes)}</span> · {lastUsedLabel}
     </div>
   </div>
@@ -149,7 +143,7 @@
     onfocusout={onCellFocusOut}
   >
     {#if confirming}
-      <span class="text-caption text-muted-foreground">{copy.removeConfirmTitle(name)}</span>
+      <span class="text-sm text-muted-foreground">{copy.removeConfirmTitle(name)}</span>
       <button
         type="button"
         bind:this={confirmButton}
@@ -157,7 +151,7 @@
         aria-busy={busy}
         onclick={confirmRemove}
         onkeydown={onKeydown}
-        class={cn(actionBtn, "border-danger/60 bg-danger/10 text-danger hover:bg-danger/20")}
+        class={cn(actionBtn, "border-danger bg-danger/10 text-danger hover:bg-danger/20")}
       >
         {copy.removeConfirmAction}
       </button>
@@ -166,13 +160,13 @@
         disabled={busy}
         onclick={cancelConfirm}
         onkeydown={onKeydown}
-        class={cn(actionBtn, "border-border-strong text-foreground-secondary hover:text-foreground")}
+        class={cn(actionBtn, "border-border text-foreground-secondary hover:border-border-strong hover:text-foreground")}
       >
         {copy.removeCancel}
       </button>
     {:else}
       {#if errorText}
-        <span class="max-w-48 truncate text-caption text-danger" title={errorText}>
+        <span class="max-w-48 truncate text-sm text-danger" title={errorText}>
           {errorText}
         </span>
       {/if}
@@ -183,7 +177,7 @@
         title={inUse ? copy.inUse : copy.removeConfirmTitle(name)}
         aria-label={inUse ? `${copy.inUse} — ${copy.removeConfirmTitle(name)}` : copy.removeConfirmTitle(name)}
         onclick={startConfirm}
-        class={cn(actionBtn, "border-border-strong text-muted-foreground hover:border-border hover:text-foreground")}
+        class={cn(actionBtn, "border-border text-muted-foreground hover:border-border-strong hover:text-foreground")}
       >
         {copy.remove}
       </button>

@@ -19,11 +19,6 @@
   import { sliceWords } from "#lib/quran/words/tokens.js";
   import type { WordEntry, WordKey, WordSource } from "#lib/quran/words/types.js";
 
-  /**
-   * One ayah split into word tokens (F21). Arabic text is rendered from the
-   * slices, which join back to `text` byte for byte. Loaded only when a word
-   * source is registered (VerseRow dynamic-imports this file).
-   */
   let {
     text,
     vKey,
@@ -38,8 +33,6 @@
   const ayah = $derived(Number(vKey.split(":")[1]));
   const slices = $derived(sliceWords(text));
 
-  // One table per surah, fetched on first focus or press of any word here.
-  // The table is not deeply reactive: it is only ever replaced whole.
   let table = $state.raw<ReadonlyMap<WordKey, WordEntry> | null>(null);
   let failed = $state(false);
   let requested = false;
@@ -142,7 +135,7 @@
 
   :global(.word-popover) {
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--text-sm);
     width: min(18rem, calc(100vw - 2rem));
   }
 
@@ -168,6 +161,6 @@
   }
 
   .word-popover__credit {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 </style>

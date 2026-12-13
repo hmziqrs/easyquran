@@ -28,24 +28,29 @@
   }
 </script>
 
-<div class="flex flex-col gap-1.5 py-3">
+<div class="flex flex-col gap-2 px-4 py-4 sm:px-6">
   {#if href !== null}
     <a
       href={href}
       onclick={opened}
-      class="w-fit text-[12px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
+      class="w-fit text-xs font-medium text-brand-ink underline-offset-4 transition-colors hover:underline"
     >
       {label}
     </a>
   {:else}
-    <span class="w-fit text-[12px] font-medium text-muted-foreground">{label}</span>
+    <span class="w-fit text-xs font-medium text-muted-foreground">{label}</span>
   {/if}
 
   {#if hit.text.length > 0}
     {#if section.kind === "arabic"}
       <HighlightedArabic text={hit.text} highlights={hit.highlights} class="max-w-[62ch]" />
     {:else}
-      <HighlightedText text={hit.text} highlights={hit.highlights} dir={direction} />
+      <HighlightedText
+        text={hit.text}
+        highlights={hit.highlights}
+        dir={direction}
+        class="text-body text-foreground-secondary"
+      />
     {/if}
   {/if}
 </div>

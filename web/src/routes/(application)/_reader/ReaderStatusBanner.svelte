@@ -24,7 +24,7 @@
 
 <div
   role="status"
-  class="flex items-center justify-between gap-3 border-t border-border bg-background-subtle px-5 py-3 text-sm text-foreground-secondary sm:px-9"
+  class="flex items-center justify-between gap-3 rounded-card border border-border bg-surface px-4 py-3 text-sm text-foreground-secondary sm:px-6"
 >
   <span>
     {#if loadFailed && initialEmpty}
@@ -46,7 +46,7 @@
       type="button"
       onclick={onRetry}
       aria-label={copy.shell.retry}
-      class="shrink-0 rounded-pill border border-border px-3 py-1 text-xs text-foreground transition-colors hover:bg-surface"
+      class="shrink-0 rounded-pill border border-border bg-background px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
     >
       {copy.shell.retry}
     </button>

@@ -38,8 +38,6 @@
 
   let { quranData }: { quranData: QuranData | undefined } = $props();
 
-  // Personal app routes carry no translation segments, so the Arabic reader is the
-  // fallback context; a note opens in its own translation when that still exists.
   const ARABIC_CTX = surahRouteContext("uthmani");
   const locale = appLocale();
   const msgOptions = { locale };
@@ -62,7 +60,6 @@
 
   const sortItems = $derived(NOTE_SORTS.map((mode) => ({ value: mode, label: sortLabel(mode) })));
 
-  // Reactive: re-derives on every note write, owner switch or cross-tab change.
   const allNotes = $derived(reader.noteEntries);
   const visible = $derived(sortNotes(filterNotes(allNotes, query, surahName), sort));
 
@@ -88,7 +85,6 @@
     editingKey = null;
   }
 
-  // Empty text is a delete: it goes through the same undoable path as the button.
   function saveEdit(note: NoteEntry): void {
     if (draft.trim() === "") {
       removeNote(note);
@@ -98,7 +94,6 @@
     editingKey = null;
   }
 
-  // Optimistic removal with one Undo toast; Undo restores the text and original timestamp.
   function removeNote(note: NoteEntry): void {
     const snapshot: NoteSnapshot | null = reader.removeNote(note.key);
     if (snapshot === null) return;
@@ -113,7 +108,7 @@
   }
 </script>
 
-<section aria-label={reader_your_note(undefined, msgOptions)} class="mt-5">
+<section aria-label={reader_your_note(undefined, msgOptions)} class="flex flex-col gap-4">
   <div class="flex flex-wrap items-center gap-2">
     <Input
       type="search"
@@ -142,13 +137,13 @@
   </div>
 
   {#if allNotes.length === 0}
-    <p class="mt-3 text-[13px] text-muted-foreground">{reader_widget_notes_empty(undefined, msgOptions)}</p>
+    <p class="text-sm text-muted-foreground">{reader_widget_notes_empty(undefined, msgOptions)}</p>
   {:else if visible.length === 0}
-    <p class="mt-3 text-[13px] text-muted-foreground">{reader_notes_empty_search(undefined, msgOptions)}</p>
+    <p class="text-sm text-muted-foreground">{reader_notes_empty_search(undefined, msgOptions)}</p>
   {:else}
-    <ul class="mt-3 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
+    <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
       {#each visible as note (note.key)}
-        <li class="px-4 py-3">
+        <li class="px-4 py-3 sm:px-6">
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
               <button
@@ -162,7 +157,7 @@
                     >· {reader_bookmarks_ayah({ ayah: note.ayah }, msgOptions)}</span
                   >
                 </span>
-                <span class="mt-0.5 block text-[12px] text-muted-foreground">
+                <span class="mt-1 block text-xs text-muted-foreground">
                   {sourceLabel(note)}{#if editedLabel(note) !== null}
                     · {editedLabel(note)}{/if}
                 </span>
@@ -175,7 +170,7 @@
                     rows={3}
                     aria-label={reader_your_note(undefined, msgOptions)}
                     placeholder={reader_note_placeholder(undefined, msgOptions)}
-                    class="resize-y rounded-md border-border bg-background px-3.5 py-3 text-[14.5px] leading-[1.6] text-foreground"
+                    class="resize-y rounded-control border-border bg-background px-4 py-3 text-body text-foreground"
                   />
                   <div class="flex items-center gap-2">
                     <Button size="sm" onclick={() => saveEdit(note)}>
@@ -187,7 +182,7 @@
                   </div>
                 </div>
               {:else}
-                <p class="mt-1.5 line-clamp-3 whitespace-pre-line text-[14px] leading-relaxed text-foreground-secondary">
+                <p class="mt-2 line-clamp-3 whitespace-pre-line text-sm text-foreground-secondary">
                   {note.text}
                 </p>
               {/if}
@@ -209,5 +204,5 @@
     </ul>
   {/if}
 
-  <p class="mt-3 text-[11px] text-muted-foreground">{reader_notes_device(undefined, msgOptions)}</p>
+  <p class="text-xs text-muted-foreground">{reader_notes_device(undefined, msgOptions)}</p>
 </section>

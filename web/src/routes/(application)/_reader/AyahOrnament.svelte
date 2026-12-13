@@ -15,7 +15,6 @@
   }: {
     vKey: string;
     n: number;
-    /** "urdu": Extended Arabic-Indic digits in their Urdu forms, as printed in IndoPak mushafs. */
     digits?: "arabic" | "urdu";
   } = $props();
 
@@ -30,8 +29,6 @@
     sajda: SajdaEntry | undefined;
   }
 
-  /** Resolved lazily — bits-ui only mounts tooltip content when it opens, so the
-       peek never runs for ornaments the user never hovers. */
   function meta(): OrnamentMeta | null {
     const data = peekQuranData();
     if (!data) return null;
@@ -57,8 +54,6 @@
   }
 </script>
 
-<!-- Own provider: reader surfaces wrap one, but tests (and any future host) render the
-     ornament standalone — the context must not be an external requirement. -->
 <TooltipProvider delayDuration={300}>
   <Tooltip>
   <TooltipTrigger>
@@ -72,36 +67,34 @@
       >&#x06DD;{numerals}</span>
     {/snippet}
   </TooltipTrigger>
-  <!-- Card, not the default dark chip: surah identity (English meaning always present),
-       Arabic name with Arabic-digit reference, localized mushaf position, sajda flag. -->
   <TooltipContent
     side="top"
     arrowClasses="bg-surface"
-    class="flex-col items-start gap-1.5 rounded-lg border border-border bg-surface px-4 py-3 text-start shadow-lg"
+    class="flex-col items-start gap-1 rounded-card border border-border bg-surface px-4 py-3 text-start shadow-overlay"
   >
     {#if meta()}
       {@const m = meta()}
       {#if m}
-        <span class="flex flex-wrap items-baseline gap-x-2">
-          <span class="text-[13.5px] font-medium text-foreground">{m.entry.name}</span>
-          <span class="text-[12.5px] text-muted-foreground">{vKey}</span>
-          <span class="text-[12px] text-muted-foreground">{m.entry.meaning}</span>
+        <span class="flex flex-wrap items-baseline gap-2">
+          <span class="text-sm font-medium text-foreground">{m.entry.name}</span>
+          <span class="text-xs text-muted-foreground tabular-nums">{vKey}</span>
+          <span class="text-xs text-muted-foreground">{m.entry.meaning}</span>
         </span>
-        <span class="font-arabic text-[15px] text-foreground" lang="ar" dir="rtl"
+        <span class="font-arabic text-base text-foreground" lang="ar" dir="rtl"
           >{m.entry.arabic} · {toArabicDigits(m.entry.num)}:{toArabicDigits(n)}</span
         >
-        <span class="text-[11.5px] text-muted-foreground">
+        <span class="text-xs text-muted-foreground">
           {placeLabel(m.entry.place)} · {positionLabel(copy, m.position)}
         </span>
         {#if m.sajda}
           <span
-            class="mt-0.5 rounded-sm bg-primary-soft px-2 py-1 text-[11.5px] font-medium text-foreground"
+            class="mt-1 rounded-pill bg-brand/10 px-2 py-1 text-xs font-medium text-brand-ink dark:bg-brand/20"
           >
             {sajdaLabel(m.sajda.kind)}
           </span>
         {/if}
       {:else}
-        <span class="text-[12.5px] text-muted-foreground">{vKey}</span>
+        <span class="text-xs text-muted-foreground">{vKey}</span>
       {/if}
     {/if}
   </TooltipContent>

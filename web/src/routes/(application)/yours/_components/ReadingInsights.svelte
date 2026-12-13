@@ -10,8 +10,6 @@
     reader_widget_most_read_empty,
   } from "#lib/i18n/m/reader.js";
 
-  // Personal reading insights: totals, most-read surahs and verses. Server
-  // summary when signed in, the device rollup otherwise.
   let { quranData, locale }: { quranData: QuranData | undefined; locale: UiLocale } = $props();
 
   const msg = $derived({ locale });
@@ -33,12 +31,12 @@
 </script>
 
 {#if !loaded}
-  <p class="mt-2 text-[13px] text-muted-foreground" aria-busy="true">…</p>
+  <p class="text-sm text-muted-foreground" aria-busy="true">…</p>
 {:else if empty || summary === null}
-  <p class="mt-2 text-[13px] text-muted-foreground">{reader_widget_most_read_empty(undefined, msg)}</p>
+  <p class="text-sm text-muted-foreground">{reader_widget_most_read_empty(undefined, msg)}</p>
 {:else}
-  <div class="mt-2 overflow-hidden rounded-md border border-border bg-surface">
-    <p class="border-b border-border px-4 py-3 text-sm text-foreground">
+  <div class="overflow-hidden rounded-card border border-border bg-surface">
+    <p class="border-b border-border px-4 py-3 text-sm text-foreground sm:px-6">
       {reader_insights_summary(
         {
           ayahs: summary.totals.ayahs,
@@ -49,9 +47,9 @@
       )}
     </p>
     <div class="grid gap-0 sm:grid-cols-2 sm:divide-x sm:divide-border">
-      <section class="px-4 py-3">
-        <h3 class="eyebrow">{reader_insights_top_surahs(undefined, msg)}</h3>
-        <ol class="mt-2 flex flex-col gap-1.5">
+      <section class="px-4 py-4 sm:px-6">
+        <h3 class="text-xs font-medium text-muted-foreground">{reader_insights_top_surahs(undefined, msg)}</h3>
+        <ol class="mt-3 flex flex-col gap-2">
           {#each summary.topSurahs as entry (entry.surah)}
             <li class="flex items-center gap-3 text-sm">
               <span class="min-w-0 flex-1 truncate text-foreground">{surahName(entry.surah)}</span>
@@ -60,9 +58,9 @@
           {/each}
         </ol>
       </section>
-      <section class="border-t border-border px-4 py-3 sm:border-t-0">
-        <h3 class="eyebrow">{reader_insights_top_ayahs(undefined, msg)}</h3>
-        <ol class="mt-2 flex flex-col gap-1.5">
+      <section class="border-t border-border px-4 py-4 sm:border-t-0 sm:px-6">
+        <h3 class="text-xs font-medium text-muted-foreground">{reader_insights_top_ayahs(undefined, msg)}</h3>
+        <ol class="mt-3 flex flex-col gap-2">
           {#each summary.topAyahs as entry (`${entry.surah}:${entry.ayah}`)}
             <li class="flex items-center gap-3 text-sm">
               <span class="min-w-0 flex-1 truncate text-foreground">

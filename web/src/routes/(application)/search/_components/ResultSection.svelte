@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Notice, OutlineCard, Tag } from "@hmziqrs/brand-svelte";
   import type { QuranData } from "#lib/data/quran-data.js";
   import type { SearchCopy } from "#lib/i18n/search-copy.js";
   import { peekTranslationName } from "#lib/quran/catalogue.js";
@@ -32,46 +33,50 @@
   const keyFor = (hit: SectionHit): string => `${hit.surah}:${hit.ayah}`;
 </script>
 
-<section aria-label={heading} class="flex flex-col gap-2">
+<section aria-label={heading} class="flex flex-col gap-4">
   <div class="flex items-baseline justify-between gap-3">
-    <h2 class="text-[14.5px] font-medium text-foreground">{heading}</h2>
+    <h2 class="text-lg font-medium text-foreground">{heading}</h2>
     {#if section.phase === "done" || section.phase === "more"}
-      <span class="text-[12px] text-muted-foreground">{copy.count(section.total)}</span>
+      <Tag>{copy.count(section.total)}</Tag>
     {/if}
   </div>
 
   {#if section.phase === "gated"}
-    <p class="text-[13px] text-muted-foreground">{copy.arabicOnlyNote}</p>
+    <Notice tone="info" title={copy.arabicOnlyNote} />
   {:else if section.phase === "loading"}
     <div class="flex flex-col gap-3 py-2" aria-hidden="true">
-      <Skeleton class="h-12 w-full" />
-      <Skeleton class="h-12 w-full" />
-      <Skeleton class="h-12 w-full" />
+      <Skeleton class="h-12 w-full rounded-card" />
+      <Skeleton class="h-12 w-full rounded-card" />
+      <Skeleton class="h-12 w-full rounded-card" />
     </div>
   {:else if section.phase === "error"}
-    <p class="text-[13px] text-muted-foreground" role="alert">{copy.errorSection}</p>
-    <button
-      type="button"
-      onclick={() => onRetry(section.id)}
-      class="w-fit rounded-pill border border-border-strong px-3.5 py-1.5 text-[12.5px] text-foreground-secondary transition-colors hover:border-border hover:text-foreground"
-    >
-      {copy.retry}
-    </button>
+    <div class="flex flex-col gap-3">
+      <Notice tone="destructive" title={copy.errorSection} role="alert" />
+      <button
+        type="button"
+        onclick={() => onRetry(section.id)}
+        class="w-fit rounded-pill border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
+      >
+        {copy.retry}
+      </button>
+    </div>
   {:else if section.hits.length === 0}
-    <p class="text-[13px] text-muted-foreground">{copy.noResults}</p>
+    <OutlineCard class="bg-surface">
+      <p class="text-sm text-muted-foreground">{copy.noResults}</p>
+    </OutlineCard>
   {:else}
-    <div class="divide-y divide-border">
+    <div class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
       {#each section.hits as hit (keyFor(hit))}
         <AyahResult {hit} {section} {quranData} />
       {/each}
     </div>
     {#if section.phase === "more"}
-      <p class="text-[12.5px] text-muted-foreground">{copy.loadingMore}</p>
+      <p class="text-sm text-muted-foreground">{copy.loadingMore}</p>
     {:else if canLoadMore}
       <button
         type="button"
         onclick={() => onLoadMore(section.id)}
-        class="w-fit rounded-pill border border-border-strong px-3.5 py-1.5 text-[12.5px] text-foreground-secondary transition-colors hover:border-border hover:text-foreground"
+        class="w-fit rounded-pill border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
       >
         {copy.loadMore}
       </button>

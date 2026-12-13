@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { OutlineCard } from "@hmziqrs/brand-svelte";
   import type { QuranData } from "#lib/data/quran-data.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Card } from "#lib/components/ui/card/index.js";
   import { surahRouteContext } from "#lib/data/quran.js";
   import { appLocale } from "#lib/i18n/app-locale.js";
   import {
@@ -40,25 +40,25 @@
 </script>
 
 {#if place !== null}
-  <section aria-labelledby="yours-reading-place" class="mt-5">
-    <h2 id="yours-reading-place" class="eyebrow">
+  <section aria-labelledby="yours-reading-place" class="flex flex-col gap-3">
+    <h2 id="yours-reading-place" class="text-sm font-medium text-muted-foreground">
       {reader_reading_bookmark_title(undefined, msgOptions)}
     </h2>
-    <Card class="mt-2 flex flex-row items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-      <div class="min-w-0">
-        <p class="text-[14.5px] font-medium text-foreground">
+    <OutlineCard class="flex-row items-center justify-between gap-4 bg-surface">
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-base font-medium text-foreground">
           {reader_reading_bookmark_detail({ surah: surahName, ayah: place.ayah }, msgOptions)}
         </p>
-        <p class="mt-0.5 text-caption text-muted-foreground">
+        <p class="mt-1 text-sm text-muted-foreground">
           {reader_reading_bookmark_set_on(
             { source, date: dateFormat.format(place.setAt) },
             msgOptions,
           )}
         </p>
       </div>
-      <Button variant="ghost" size="sm" class="shrink-0" onclick={open}>
+      <Button variant="secondary" size="sm" class="shrink-0" onclick={open}>
         {reader_reading_bookmark_open(undefined, msgOptions)}
       </Button>
-    </Card>
+    </OutlineCard>
   </section>
 {/if}

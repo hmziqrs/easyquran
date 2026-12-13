@@ -2,20 +2,18 @@
   import { Icon } from "#lib/components/icon/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
+  import { Tag } from "@hmziqrs/brand-svelte";
   import type { BookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
   import type { BookmarkFolder } from "#lib/bookmarks/schema.js";
   import type { EntryLinkAttrs } from "#lib/sessions/entry.js";
 
-  /** One row component for every bookmark surface (/bookmarks, /yours). */
   interface RowBookmark {
     readonly id: string;
     readonly folderId: string;
     readonly surah: number;
     readonly ayah: number;
-    /** Range end (Feature 7.4): absent/null = single ayah. */
     readonly endSurah?: number | null;
     readonly endAyah?: number | null;
-    /** ISO timestamp; "" hides the saved-date line. */
     readonly updatedAt: string;
   }
 
@@ -37,21 +35,16 @@
     bookmark: RowBookmark;
     surahName: string;
     href: string | null;
-    /** Reading-thread entry tag for the verse link. */
     linkAttrs?: EntryLinkAttrs;
     folder?: BookmarkFolder | null;
     folders?: readonly BookmarkFolder[];
-    /** Omit to hide the move control (compact previews). */
     onMove?: (bookmarkId: string, folderId: string) => void;
     onRemove: (bookmarkId: string) => void;
-    /** Present only when bulk selection is active (P05). */
     onSelect?: (bookmarkId: string, next: boolean) => void;
     selected?: boolean;
-    /** Local note exists for this verse (BM-02) — notes never leave the device. */
     noteIcon?: boolean;
   } = $props();
 
-  /** Range suffix ("2:285–286"; cross-surah "285–3:1"); "" keeps singles unchanged. */
   function rangeSuffix(): string {
     const endAyah = bookmark.endAyah;
     if (endAyah === undefined || endAyah === null || endAyah === bookmark.ayah) return "";
@@ -65,14 +58,10 @@
   const reference = $derived(`${surahName} ${bookmark.surah}:${bookmark.ayah}${rangeSuffix()}`);
   const ayahLabel = $derived(`${copy.ayah(bookmark.ayah)}${rangeSuffix()}`);
 
-  // shadcn Select label persistence: the trigger keeps naming the destination
-  // folder from `items` after the menu closes.
   const moveItems = $derived(
     folders.map((folderOption) => ({ value: folderOption.id, label: folderOption.name })),
   );
 
-  // "Saved 3 days ago" (BM-02): relative day in the page locale; legacy
-  // anonymous rows (updatedAt "") and unparsable stamps show nothing.
   const savedLabel = $derived.by<string | null>(() => {
     if (bookmark.updatedAt.length === 0) return null;
     const parsed = Date.parse(bookmark.updatedAt);
@@ -85,11 +74,11 @@
     return copy.saved(when);
   });
 
-  const ghostButton =
-    "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong px-2.5 text-[12.5px] text-foreground-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  const removeButton =
+    "inline-flex h-8 items-center gap-1 rounded-control border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
-<li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
+<li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition-colors hover:bg-surface-hover sm:px-6">
   {#if onSelect}
     <Checkbox
       checked={selected}
@@ -98,28 +87,26 @@
     />
   {/if}
   <Icon name="bookmark" size={15} class="shrink-0 text-primary" />
-  <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+  <span class="flex min-w-0 flex-1 flex-col gap-1">
     {#if href}
       <a
         {...linkAttrs}
         href={href}
-        class="truncate text-[14px] font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class="truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >{surahName}
         <span class="font-normal text-foreground-secondary">· {ayahLabel}</span></a
       >
     {:else}
-      <span class="truncate text-[14px] font-medium text-foreground"
+      <span class="truncate text-sm font-medium text-foreground"
         >{surahName}
         <span class="font-normal text-foreground-secondary">· {ayahLabel}</span></span
       >
     {/if}
     {#if folder}
-      <span class="w-fit rounded-pill border border-border-strong bg-background-subtle px-2 py-0.5 text-[11.5px] text-muted-foreground"
-        >{folder.name}</span
-      >
+      <Tag>{folder.name}</Tag>
     {/if}
     {#if savedLabel !== null || noteIcon}
-      <span class="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+      <span class="flex items-center gap-2 text-xs text-muted-foreground">
         {#if noteIcon}
           <Icon name="note" size={12} class="shrink-0" />
           <span class="sr-only">{copy.noteLabel}</span>
@@ -129,10 +116,9 @@
     {/if}
   </span>
 
-  <span class="flex items-center gap-1.5">
+  <span class="flex items-center gap-2">
     {#if onMove}
-      <!-- ACCT-04: a "Move to…" menu (folder glyph + destination) vs a bare select. -->
-      <span class="inline-flex items-center gap-1 text-[12.5px] text-foreground-secondary">
+      <span class="inline-flex items-center gap-1 text-xs text-foreground-secondary">
         <Icon name="rows" size={13} class="text-muted-foreground" />
         {copy.moveTo}
       </span>
@@ -156,7 +142,7 @@
     {/if}
     <button
       type="button"
-      class={ghostButton}
+      class={removeButton}
       aria-label="{copy.removeLabel}: {reference}"
       onclick={() => onRemove(bookmark.id)}
     >

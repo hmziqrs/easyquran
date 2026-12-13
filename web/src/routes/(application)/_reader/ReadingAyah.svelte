@@ -34,9 +34,7 @@
     vKey: string;
     isTranslation?: boolean;
     translationLang?: string;
-    /** Declared direction of a translation flowed off-route; route params still win. */
     translationDirection?: TranslationDirection;
-    /** Catalogue name of the flowed translation (empty-verse credit off-route). */
     translationName?: string;
     pending?: boolean;
     script?: QuranScriptValue;
@@ -45,10 +43,6 @@
   const segments = $derived(script === QuranScript.Tajweed ? parseTajweedSegments(text) : null);
   const revealed = $derived(page.url.hash === `#ayah-${vKey.replace(":", "-")}`);
 
-  // TRX-11: the translation line's direction is the route translation's
-  // declared direction (catalogue), never a dir="auto" guess; off-route
-  // reading flow (no /t/** segments) takes the flowed source's declared
-  // direction instead of guessing auto.
   const routeDirection = $derived.by(() => {
     const lang = page.params.lang;
     const translator = page.params.translator;
@@ -142,11 +136,10 @@
     margin-inline-end: 0.55em;
   }
 
-  /* Empty translation verse (TRX-11): an editorial note, not verse text. */
   .verse-missing {
     color: var(--muted-foreground);
     display: inline-block;
-    font-family: "Onest Variable", "Onest", "Noto Naskh Arabic", system-ui, sans-serif;
+    font-family: var(--font-sans);
     font-size: 0.9em;
     font-style: italic;
     padding-block: 0.25rem;
@@ -155,8 +148,8 @@
   .translit-legend {
     color: var(--muted-foreground);
     display: block;
-    font-family: "Onest Variable", "Onest", "Noto Naskh Arabic", system-ui, sans-serif;
-    font-size: 12px;
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
     margin-top: 4px;
   }
 
@@ -172,7 +165,7 @@
 
   .pending {
     background: var(--background-subtle);
-    border-radius: 0.25rem;
+    border-radius: var(--radius-control);
     display: inline-block;
     height: 0.9em;
     vertical-align: middle;

@@ -1,19 +1,21 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
+  import { BackLink, Tag } from "@hmziqrs/brand-svelte";
   import { toast } from "svelte-sonner";
   import { Seo } from "#lib/components/index.js";
   import { Icon } from "#lib/components/icon/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { bookmarks } from "#lib/bookmarks/store.svelte.js";
-  import {
-    resumeCtxFor,
-    snippetPath,
-    surahAyahRevealPathFor,
-  } from "#lib/data/quran.js";
+  import { resumeCtxFor, snippetPath, surahAyahRevealPathFor } from "#lib/data/quran.js";
   import { QuranScript } from "#lib/data/quran-types.js";
   import type { QuranData } from "#lib/data/quran-data.js";
   import { loadQuranData, peekQuranData } from "#lib/data/quran-data-client.js";
   import { TRANSLATION_CATALOGUE, TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
-  import { SNIPPET_KIND_LABELS, type SnippetText } from "#lib/data/snippets.js";
+  import {
+    SNIPPET_INDEX_TITLE,
+    SNIPPET_KIND_LABELS,
+    type SnippetText,
+  } from "#lib/data/snippets.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { readerHrefFor } from "#lib/i18n/reader.js";
   import { publicHref } from "#lib/i18n/public-href.js";
@@ -50,8 +52,6 @@
   const copy = getReaderUiCopy();
   const locale = copy.locale;
   const msgOptions = { locale };
-  // Prerendered HTML is Arabic-only; after hydration the "open in reader" link
-  // honors the reader's active translation, like every index page.
   const ctx = $derived(resumeCtxFor(reader.lastRead, { kind: "arabic" }));
 
   function localized(text: SnippetText): string {
@@ -65,8 +65,6 @@
 
   function readerHref(group: SnippetRefGroup): string {
     const surah = { slug: group.slug, num: group.surah };
-    // Reveal-mirror form: this page prerenders, so the ayah fragment link
-    // (whose target rows only exist after hydration) would fail the build.
     return publicHref(readerHrefFor(locale, surahAyahRevealPathFor(ctx, surah, group.ayahStart)));
   }
 
@@ -79,22 +77,8 @@
   const description = $derived(localized(data.description));
   const canonicalPath = $derived(snippetPath(data.slug));
 
-  /* ── Zikr card hook ────────────────────────────────────────────────────────
-     The snippet page is a zikr session surface: a matching snippet card turns
-     the page into a live counter (recite panel), and translation changes here
-     can re-pin the card's translation. A visit opened FROM a card binds to
-     that exact card (the entered thread's originRef), not just the first
-     same-slug match; every other visit falls back to the first match. All
-     personal state is client-only — the prerendered HTML never carries a
-     card, a count, or a translation. */
   let mounted = $state(false);
-  // Set in the same effect run that calls sessions.enter (trackReaderThread's
-  // onEnter), so no intermediate wrong-card binding is possible — the first
-  // non-null value is already the final thread for this visit.
   let enteredThread = $state<ReadingThread | null>(null);
-  // The card this page's inline form created — bound explicitly, not by
-  // first-slug-match, so a same-slug sibling added from another tab can never
-  // steal the panel after the reader just created one here.
   let createdCardId = $state<string | null>(null);
   const boundCard = $derived(
     mounted ? boundCardFor(enteredThread, homeCards.list, data.slug) : null,
@@ -118,8 +102,6 @@
       : null,
   );
 
-  /** The translation the reader is effectively reading with right now: the
-   * stack head when the flow is on, Arabic (null) when paused or empty. */
   function effectiveSourceId(): string | null {
     return stackedTranslations.enabled ? (stackedTranslations.ids[0] ?? null) : null;
   }
@@ -130,8 +112,6 @@
     if (card === null) return;
     const effective = effectiveSourceId();
     if (effective === card.sourceId) return;
-    // Enable/disable both land here: an empty or paused stack offers Arabic
-    // (null), a new head offers that translation. Dismiss = keep as-is.
     toast(reader_cards_translation_offer(undefined, msgOptions), {
       id: OFFER_TOAST_ID,
       duration: 12000,
@@ -145,11 +125,6 @@
     });
   }
 
-  /* ── Stacked translations ──────────────────────────────────────────────────
-     One controller per ref group: snippet refs are per-surah spans, and one
-     wide min..max range would fetch every verse between disjoint groups. The
-     controllers exist only after hydration — the prerendered page stays
-     Arabic-only (quran-system.md Part 5). */
   let quranData = $state.raw<QuranData | undefined>(peekQuranData());
   let controllers = $state.raw<StackedController[]>([]);
 
@@ -172,7 +147,6 @@
     controllers = data.refs.map((group) => {
       const start = loaded.globalIndexOf(group.surah, group.ayahStart);
       const end = loaded.globalIndexOf(group.surah, group.ayahEnd);
-      // Server load already validated every ref (bad curated refs 500 there).
       const from = start ?? 0;
       const to = end ?? 0;
       return createStackedTranslations({
@@ -186,17 +160,10 @@
     });
   });
 
-  // sync() reads the stacked store, so the effect re-fetches when the reader
-  // adds, removes or reorders translations — same loop the reader routes run.
   $effect(() => {
     for (const controller of controllers) controller.sync();
   });
 
-  /* ── Reading mode ──────────────────────────────────────────────────────────
-     The real reader's Reading flow, ported: the flowed translation is the
-     reading preference, else the stack head (readingFlowId). A flow outside
-     the stack gets its own one-id fetcher, exactly like SurahReader's
-     readingController. */
   const flowId = $derived(
     reader.isReadingMode
       ? readingFlowId(readingText.text, readingText.translationId, null, null, stackedTranslations.ids)
@@ -204,9 +171,7 @@
   );
   const flowFromStack = $derived(flowId !== null && stackedTranslations.ids.includes(flowId));
   const readingFetchIds = $derived(flowId !== null && flowFromStack === false ? [flowId] : []);
-  // The flow read spans the whole snippet: min..max across refs (multi-ref
-  // snippets over-fetch the gap verses — one small read, same trade the
-  // reader's whole-range makes).
+
   interface FlowRange {
     from: number;
     to: number;
@@ -241,8 +206,6 @@
     flowId === null ? undefined : TRANSLATION_CATALOGUE_BY_ID.get(flowId),
   );
 
-  /** What one verse row shows: Arabic + lanes (Ayah-by-Ayah), or the flowed
-   * translation inline (Reading) — the SurahReader rowView split. */
   interface RowView {
     text: string;
     isTranslation: boolean | undefined;
@@ -269,10 +232,8 @@
     for (const controller of controllers) controller.dispose();
   });
 
-  // Every snippet ref files as its own range row in the default folder.
   const rangeBookmarkable = $derived(data.refs.length > 0);
 
-  // A snippet is a bounded reading thread: reading its last verse completes it.
   trackReaderThread({
     key: () => data.slug,
     target: () => {
@@ -301,7 +262,6 @@
 
   function onBookmarkRange(): void {
     if (!rangeBookmarkable) return;
-    // All marked → this click removes every range; otherwise fill in the gaps.
     for (const group of data.refs) {
       const marked = bookmarks.isRangeMarked(
         group.surah,
@@ -315,7 +275,6 @@
     }
   }
 
-  // Share (FLOW-05 range variant): verse texts joined + canonical `?ayah=` URL.
   const FEEDBACK_MS = 4000;
   let shareNote = $state("");
   let shareTimer: ReturnType<typeof setTimeout> | null = null;
@@ -346,98 +305,87 @@
   onDestroy(() => {
     if (shareTimer) clearTimeout(shareTimer);
   });
-
-  const actionButton =
-    "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong px-2.5 text-[12.5px] text-foreground-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
-<Seo path={canonicalPath} title={title} description={description} includeTextVariants={false} />
+<Seo path={canonicalPath} {title} {description} includeTextVariants={false} />
 
 <ReaderShell textTools {onStackChanged}>
   {#snippet header()}
-    <h1 class="sr-only">{title}</h1>
-    <span class="ms-auto rounded-pill border border-border-strong px-2 py-0.5 text-[11.5px] text-muted-foreground"
-      >{kindLabel()}</span
-    >
+    <span class="truncate text-sm font-medium text-foreground-secondary">{title}</span>
+    <Tag tone="brand" class="ms-auto shrink-0">{kindLabel()}</Tag>
   {/snippet}
 
-  <!-- Same frame as the reader column: full Container width, so the rows,
-       sizes and lanes match a surah page exactly. -->
-  <div class="flex flex-col gap-8 py-8">
-    <header class="flex flex-col gap-2">
-      <h2 class="text-xl font-semibold text-foreground">{title}</h2>
-      <p class="text-[14px] leading-relaxed text-foreground-secondary">{description}</p>
-      <div class="mt-1 flex flex-wrap items-center gap-2">
-        {#if rangeBookmarkable}
-          <button
-            type="button"
-            class={actionButton}
-            aria-pressed={allRefsMarked}
-            onclick={onBookmarkRange}
-          >
-            <Icon name={allRefsMarked ? "bookmark-fill" : "bookmark"} size={14} />
-            {copy.verse.bookmarkRange}
-          </button>
-        {/if}
-        <button type="button" class={actionButton} onclick={onShareRange}>
-          <Icon name="share" size={14} />
-          {copy.verse.share}
-        </button>
-        {#if shareNote}
-          <span role="status" class="text-[12px] text-muted-foreground">{shareNote}</span>
-        {/if}
-      </div>
-    </header>
+  <div class="flex flex-col gap-8 py-6">
+    <div class="flex max-w-[46rem] flex-col gap-6">
+      <BackLink
+        href={publicHref(readerHrefFor(locale, "/azkar"))}
+        label={localized(SNIPPET_INDEX_TITLE)}
+        class="rtl:[&>svg]:-scale-x-100"
+      />
 
-    {#if mounted}
-      {#if matchedCard !== null}
-        <!-- Keyed by card id: a re-bind (card-origin thread resolving after
-             mount, or a cross-tab removal falling back to a sibling) becomes a
-             fresh panel instance, so the arrival-count snapshot and the reach
-             pulse stay per-card. -->
-        {#key matchedCard.id}
-          <RecitePanel card={matchedCard} {quranData} />
-        {/key}
-      {:else}
-        <!-- No zikr card for this set yet: the inline mini-form creates one
-             right here, pinned to whatever translation the reader is on, and
-             reports it back so the panel binds to that exact card. -->
-        <AddCardInline
-          slug={data.slug}
-          getSourceId={effectiveSourceId}
-          onAdded={(id) => {
-            createdCardId = id;
-          }}
-        />
+      <header class="flex flex-col gap-3">
+        <h1 class="text-2xl font-medium tracking-tight text-foreground sm:text-3xl">{title}</h1>
+        <p class="text-base leading-relaxed text-muted-foreground">{description}</p>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          {#if rangeBookmarkable}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              aria-pressed={allRefsMarked}
+              class={allRefsMarked ? "border-primary/50 text-brand-ink" : undefined}
+              onclick={onBookmarkRange}
+            >
+              <Icon name={allRefsMarked ? "bookmark-fill" : "bookmark"} size={14} />
+              {copy.verse.bookmarkRange}
+            </Button>
+          {/if}
+          <Button type="button" variant="secondary" size="sm" onclick={onShareRange}>
+            <Icon name="share" size={14} />
+            {copy.verse.share}
+          </Button>
+          {#if shareNote}
+            <span role="status" class="text-xs text-muted-foreground">{shareNote}</span>
+          {/if}
+        </div>
+      </header>
+
+      {#if mounted}
+        {#if matchedCard !== null}
+          {#key matchedCard.id}
+            <RecitePanel card={matchedCard} {quranData} />
+          {/key}
+        {:else}
+          <AddCardInline
+            slug={data.slug}
+            getSourceId={effectiveSourceId}
+            onAdded={(id) => {
+              createdCardId = id;
+            }}
+          />
+        {/if}
       {/if}
-    {/if}
+    </div>
 
     {#each data.refs as group, gi (group.surah)}
       {@const controller = controllers[gi]}
       <section aria-labelledby="snippet-ref-{group.surah}">
-        <!-- Same section frame as the range reader: surah rule, Arabic name,
-             jump to the full surah — the azkar set reads like its surahs. -->
         <div class="flex items-center justify-between gap-3 border-b border-reader-divider py-3">
-          <h3
-            id="snippet-ref-{group.surah}"
-            class="text-sm font-medium text-foreground"
-          >
+          <h2 id="snippet-ref-{group.surah}" class="text-sm font-medium text-foreground">
             {group.name}
-            <span lang="ar" dir="rtl" class="ms-2 font-arabic text-base text-foreground-secondary"
-              >{group.arabicName}</span
-            >
-          </h3>
+            <span lang="ar" dir="rtl" class="ms-2 font-arabic text-base text-muted-foreground">
+              {group.arabicName}
+            </span>
+          </h2>
           <a
             href={readerHref(group)}
-            class="flex flex-none items-center gap-2 text-[12.5px] text-primary transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            class="inline-flex flex-none items-center gap-2 rounded-control text-sm font-medium text-brand-ink underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
             <span>{extentLabel(group)}</span>
-            <span aria-hidden="true">→</span>
+            <Icon name="arrow-right" size={14} class="rtl:-scale-x-100" />
           </a>
         </div>
 
-        <!-- The reader's own list and rows: reader typography, script, sizing,
-             per-verse tools, stacked lanes, Reading flow. -->
         <div data-source-kind={reader.isReadingMode && flowId !== null ? "translation" : "arabic"}>
           <ol class="ayah-list flex list-none flex-col p-0">
             {#each group.ayahs as row (row.key)}

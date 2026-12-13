@@ -51,7 +51,6 @@
   function select(id: string): void {
     if (!isSectionId(id) || active === id) return;
     active = id;
-    // Shallow replace-goto: kit 3's replacement for the deprecated replaceState.
     void goto(`#${id}`, { state: page.state, shallow: true, replace: true });
     void tick().then(() => {
       document.getElementById(id)?.focus();

@@ -5,11 +5,7 @@
   const TRACK_UNITS = 400;
   const TRACK_HEIGHT = 14;
 
-  /* Scope-extension (run 3): the old map mixed legacy --pop/--pop-soft/--accent-line aliases,
-     which all resolve to --accent = hue-2 emerald → two green segments + a green hairline in
-     every palette. Content layers (arabic/translations/pack) now ride the primary family
-     ladder; infra layers stay on surface/muted neutrals. Guard (usage-bar-guard.test.ts)
-     requires each fill to be a bare var(--token). */
+  // why: usage-bar-guard.test.ts enforces bare var(--token) fills on LAYER_FILL so every palette stays consistent.
   const LAYER_FILL = {
     arabic: "var(--primary)",
     translations: "var(--primary-soft)",
@@ -68,7 +64,7 @@
     preserveAspectRatio="none"
     role="img"
     aria-label={composedTitle}
-    class="block h-4 w-full overflow-hidden rounded-pill border border-border-strong bg-background-subtle"
+    class="block h-4 w-full overflow-hidden rounded-pill border border-border bg-background-subtle"
   >
     <title>{composedTitle}</title>
     <defs>
@@ -99,18 +95,18 @@
   </svg>
 {/if}
 
-<ul class="mt-3 grid gap-1.5">
+<ul class="mt-3 grid gap-2">
   {#each legendLayers as layer (layer.id)}
-    <li class="flex items-center gap-2.5 text-caption text-muted-foreground">
+    <li class="flex items-center gap-3 text-xs text-muted-foreground">
       <span
-        class="inline-block size-2.5 shrink-0 rounded-sm border border-border-strong"
+        class="inline-block size-3 shrink-0 rounded-control border border-border-strong"
         style={`background:${
           layer.id === "other" ? "repeating-linear-gradient(45deg, var(--fg-4) 0 2px, var(--bg-2) 2px 4px)" : LAYER_FILL[layer.id]
         }`}
       ></span>
       <span class="min-w-0 flex-1 truncate">{labels[layer.id]}</span>
       <span class="tabular-nums text-foreground-secondary">{formatBytes(layer.bytes)}</span>
-      <span class="w-9 shrink-0 text-end tabular-nums text-muted-foreground">{percent(layer.bytes)}</span>
+      <span class="w-12 shrink-0 text-end tabular-nums text-muted-foreground">{percent(layer.bytes)}</span>
     </li>
   {/each}
 </ul>

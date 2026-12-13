@@ -15,11 +15,17 @@
     return text.replace(/^[0-9٠-٩]+\.\s*/, "");
   }
 
+  function cleanSummary(text: string): string {
+    const stripped = text.replace(/^(?:The short version|باختصار):\s*/, "");
+    if (stripped === text) return text;
+    return stripped.charAt(0).toUpperCase() + stripped.slice(1);
+  }
+
   const legalDoc: LegalDocumentData = $derived({
     id: "",
     title: copy.heading,
     updated: "2026-07-30",
-    lede: summary,
+    lede: cleanSummary(summary),
     sections: copy.sections.map((section) => ({
       id: section.id,
       title: cleanHeading(section.heading),
