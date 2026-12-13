@@ -966,6 +966,7 @@
    --surface-raised (white) through the shim's --popover alias. */
 :root:not([data-mode="light"]) {
   --popover: var(--background-subtle);
+  --brand-ink: color-mix(in oklab, var(--primary) 62%, white);
 }
 
 @layer base {

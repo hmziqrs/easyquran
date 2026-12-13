@@ -23,6 +23,7 @@
   interface ExploreCard {
     readonly id: string;
     readonly title: string;
+    readonly arabic: string;
     readonly description: string;
     readonly href: string;
     readonly icon: IconName;
@@ -32,6 +33,7 @@
     {
       id: "surahs",
       title: landing.indexSurahs,
+      arabic: "السور",
       description: landing.cardSurahsDesc,
       href: publicHref(readerHrefFor(locale, "/surah")),
       icon: "book",
@@ -39,6 +41,7 @@
     {
       id: "juz",
       title: landing.indexJuz,
+      arabic: "الأجزاء",
       description: landing.cardJuzDesc,
       href: publicHref(readerHrefFor(locale, "/juz")),
       icon: "rows",
@@ -46,13 +49,15 @@
     {
       id: "pages",
       title: landing.indexPages,
+      arabic: "الصفحات",
       description: landing.cardPagesDesc,
       href: publicHref(readerHrefFor(locale, "/pages")),
-      icon: "continuous",
+      icon: "page",
     },
     {
       id: "azkar",
       title: landing.cardAzkarTitle,
+      arabic: "الأذكار",
       description: landing.cardAzkarDesc,
       href: publicHref(readerHrefFor(locale, "/azkar")),
       icon: "sun",
@@ -60,6 +65,7 @@
     {
       id: "bookmarks",
       title: landing.cardBookmarksTitle,
+      arabic: "المحفوظات",
       description: landing.cardBookmarksDesc,
       href: publicHref(bookmarksPageHref()),
       icon: "bookmark",
@@ -67,6 +73,7 @@
     {
       id: "yours",
       title: landing.indexYours,
+      arabic: "مساحتك",
       description: landing.cardYoursDesc,
       href: publicHref(yoursPageHref()),
       icon: "user",
@@ -124,11 +131,20 @@
               <IconTile tone="brand">
                 <Icon name={card.icon} size={18} />
               </IconTile>
-              <Icon
-                name="arrow-right"
-                size={16}
-                class="text-muted-foreground transition-colors group-hover:text-foreground"
-              />
+              {#if locale !== "ar"}
+                <span
+                  lang="ar"
+                  dir="rtl"
+                  class="font-arabic text-[22px] leading-[1.8] text-muted-foreground transition-colors group-hover:text-foreground"
+                  >{card.arabic}</span
+                >
+              {:else}
+                <Icon
+                  name="arrow-right"
+                  size={16}
+                  class="text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+                />
+              {/if}
             </div>
             <div class="flex flex-col gap-1">
               <h3 class="text-lg font-medium text-foreground">{card.title}</h3>

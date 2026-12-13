@@ -175,7 +175,7 @@
   aria-label={copy.primaryLabel}
   style:top={navTop}
   class={cn(
-    "sticky z-50 border-b border-foreground/10 bg-background/75 backdrop-blur-xl backdrop-saturate-150",
+    "sticky z-50 border-b border-foreground/10 bg-background/40 backdrop-blur-md backdrop-saturate-150",
     collapsible && "transition-[top] duration-200 ease-out",
   )}
 >
