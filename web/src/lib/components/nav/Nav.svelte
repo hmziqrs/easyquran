@@ -229,7 +229,7 @@
     type="button"
     aria-label={copy.closePanel}
     tabindex="-1"
-    class="fixed inset-0 top-14 z-40 cursor-default bg-foreground/10"
+    class="fixed inset-0 top-14 z-40 cursor-default bg-background/40 backdrop-blur-sm"
     transition:fade={{ duration: 150 }}
     onclick={close}
   ></button>
@@ -243,7 +243,7 @@
     bind:this={panelEl}
     onkeydown={onPanelKeydown}
     transition:fly={{ x: panelOffset, duration: 200, easing: cubicOut }}
-    class="fixed end-0 top-14 bottom-0 z-50 flex w-[320px] max-w-[88vw] flex-col gap-6 overflow-y-auto border-s border-border bg-background p-4"
+    class="fixed end-0 top-14 bottom-0 z-50 flex w-[320px] max-w-[88vw] flex-col gap-6 overflow-y-auto border-s border-border bg-background/85 p-4 backdrop-blur-xl"
   >
     {#if indexLinks.length > 0}
       <ul class="flex flex-col">
