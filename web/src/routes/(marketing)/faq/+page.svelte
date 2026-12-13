@@ -20,7 +20,7 @@
 
 <Page measure="wide">
   <div class="max-w-[52rem]">
-    <PageHeader eyebrow={copy.eyebrow} title={copy.heading} />
+    <PageHeader title={copy.heading} />
   </div>
 
   <Questions>

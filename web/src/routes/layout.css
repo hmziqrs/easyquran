@@ -1,10 +1,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "@hmziqrs/brand-core/system.css";
-@source "../../node_modules/@hmziqrs/brand-svelte/dist/components/{footer-columns,footer-family,footer-socials,footer-ui,mark,wordmark,logo-letters,logo-square,logo-style,brand-icon,social-icon,tag,icon-tile,question,questions,marker,notice}.{svelte,js}";
-@source "../../node_modules/@hmziqrs/brand-svelte/dist/blocks/site/outline-card.svelte";
-@source "../../node_modules/@hmziqrs/brand-svelte/dist/blocks/content/legal-section.svelte";
-@source "../../node_modules/@hmziqrs/brand-svelte/dist/ui/alert/*.svelte";
+@source "../../node_modules/@hmziqrs/brand-svelte/dist/components/{footer-columns,footer-family,footer-socials,footer-ui,mark,wordmark,logo-letters,logo-square,logo-style,brand-icon,social-icon,tag,icon-tile,question,questions,marker,notice,copy-button}.{svelte,js}";
+@source "../../node_modules/@hmziqrs/brand-svelte/dist/blocks/site/{outline-card,summary-box,page-intro,section,prose,button-link,container}.svelte";
+@source "../../node_modules/@hmziqrs/brand-svelte/dist/blocks/content/{legal-section,legal-document,post-contents,contact-channels}.svelte";
+@source "../../node_modules/@hmziqrs/brand-svelte/dist/ui/{alert,button}/*.{svelte,js}";
 @source "../../node_modules/@hmziqrs/brand-core/src/{recipes,logo,tones,social}.ts";
 /* Self-hosted fonts only — never a CDN (offline/SW constraint). */
 @import "@fontsource-variable/onest";

@@ -58,9 +58,8 @@
 />
 
 <Page measure="wide">
-  <div class="max-w-[680px]">
-    <PageHeader title={copy.heading} lede={copy.intro} />
-  </div>
+  <PageHeader title={copy.heading} />
+  <p class="max-w-[46rem] text-body text-foreground-secondary">{copy.intro}</p>
 
   <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
     {#each copy.features as feature, i (feature.id)}
