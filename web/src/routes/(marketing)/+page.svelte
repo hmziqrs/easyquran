@@ -115,7 +115,7 @@
     <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each exploreCards as card (card.id)}
         <li>
-          <OutlineCard href={card.href} class="group h-full gap-4 bg-surface" data-sveltekit-preload-data="hover">
+          <OutlineCard href={card.href} class="group h-full gap-4" data-sveltekit-preload-data="hover">
             <div class="flex items-center justify-between gap-3">
               <IconTile tone="brand">
                 <Icon name={card.icon} size={18} />
