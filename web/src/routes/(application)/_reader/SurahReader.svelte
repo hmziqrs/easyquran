@@ -1055,7 +1055,7 @@
           class="mt-8 flex items-center gap-4 text-xs font-medium tabular-nums text-muted-foreground"
         >
           <span class="h-px flex-1 bg-reader-divider"></span>
-          <span class="rounded-pill border border-border bg-surface px-3 py-1">
+          <span class="rounded-pill border border-border px-3 py-1">
             {copy.range.item("page", entry.pageData.page.globalPage)}
           </span>
           <span class="h-px flex-1 bg-reader-divider"></span>

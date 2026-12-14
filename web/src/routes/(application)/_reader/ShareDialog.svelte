@@ -3,6 +3,7 @@
   import { peekQuranData } from "#lib/data/quran-data-client.js";
   import type { VerseKey } from "#lib/data/quran.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Segmented } from "@hmziqrs/brand-svelte";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -42,9 +43,7 @@
   }: {
     open?: boolean;
     surah: number;
-    /** The verse the dialog was opened from; the range starts here. */
     ayah: number;
-    /** That verse's text as the row shows it, used when the surah cache has not caught up. */
     currentText: string;
   } = $props();
 
@@ -57,13 +56,16 @@
   // svelte-ignore state_referenced_locally -- same as `from`
   let to = $state(ayah);
   let format = $state<"text" | "image">("text");
+  const formatOptions = [
+    { value: "text", label: reader_share_format_text(undefined, msg) },
+    { value: "image", label: reader_share_format_image(undefined, msg) },
+  ] as const;
   let includeReference = $state(true);
   let includeLink = $state(true);
   let busy = $state(false);
 
   const problem = $derived<RangeProblem | null>(rangeProblem(from, to, ayahCount));
 
-  // The reader's current text for each ayah in range; null while any is still loading.
   const verses = $derived.by<ShareVerse[] | null>(() => {
     if (problem !== null) return null;
     const texts = reader.versesFor(surah);
@@ -148,13 +150,13 @@
 
 <Dialog.Root bind:open>
   <Dialog.Content>
-    <div class="flex flex-col gap-1.5">
+    <div class="flex flex-col gap-2">
       <Dialog.Title>{reader_share_dialog_title(undefined, msg)}</Dialog.Title>
       <Dialog.Description>{reader_share_dialog_description(undefined, msg)}</Dialog.Description>
     </div>
 
     <div class="grid grid-cols-2 gap-3">
-      <label class="flex flex-col gap-1.5 text-caption text-foreground-secondary">
+      <label class="flex flex-col gap-2 text-caption text-foreground-secondary">
         {reader_share_from(undefined, msg)}
         <Input
           type="number"
@@ -165,7 +167,7 @@
           oninput={(event: Event) => (from = readInt(event))}
         />
       </label>
-      <label class="flex flex-col gap-1.5 text-caption text-foreground-secondary">
+      <label class="flex flex-col gap-2 text-caption text-foreground-secondary">
         {reader_share_to(undefined, msg)}
         <Input
           type="number"
@@ -189,34 +191,20 @@
       <span class="text-caption text-foreground-secondary">
         {reader_share_format(undefined, msg)}
       </span>
-      <div class="grid grid-cols-2 gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant={format === "text" ? "primary" : "secondary"}
-          aria-pressed={format === "text"}
-          onclick={() => (format = "text")}
-        >
-          {reader_share_format_text(undefined, msg)}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={format === "image" ? "primary" : "secondary"}
-          aria-pressed={format === "image"}
-          onclick={() => (format = "image")}
-        >
-          {reader_share_format_image(undefined, msg)}
-        </Button>
-      </div>
+      <Segmented
+        label={reader_share_format(undefined, msg)}
+        value={format}
+        options={formatOptions}
+        onValueChange={(next) => (format = next === "image" ? "image" : "text")}
+      />
     </div>
 
-    <div class="flex flex-col gap-2.5">
-      <label class="flex items-center gap-2.5 text-body-s text-foreground">
+    <div class="flex flex-col gap-3">
+      <label class="flex items-center gap-3 text-body-s text-foreground">
         <Checkbox bind:checked={includeReference} />
         {reader_share_include_reference(undefined, msg)}
       </label>
-      <label class="flex items-center gap-2.5 text-body-s text-foreground">
+      <label class="flex items-center gap-3 text-body-s text-foreground">
         <Checkbox bind:checked={includeLink} />
         {reader_share_include_link(undefined, msg)}
       </label>

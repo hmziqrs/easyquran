@@ -28,9 +28,10 @@
   import { TRANSLATION_CATALOGUE, TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
   import { loadArabicFont } from "#lib/fonts/arabic-fonts.js";
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
+  import { OutlineCard } from "@hmziqrs/brand-svelte";
+  import { Icon } from "#lib/components/icon/index.js";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
-  // Direct import: the brand barrel pulls Brand -> config/site -> $app/env/public,
-  // which must not enter this module graph.
+  // why: the brand barrel pulls Brand -> config/site -> $app/env/public, which breaks this module graph.
   import Bismillah from "#lib/components/brand/Bismillah.svelte";
   import type { Ayah, RangePageData, SurahNormalization } from "#lib/data/quran-types.js";
   import { bodyText } from "#lib/quran/view/source-view.js";
@@ -83,7 +84,6 @@
     return "";
   });
   $effect(() => stackedController.sync());
-  // Urdu and other Arabic-script lanes read in Naskh; load it once one is stacked.
   $effect(() => {
     const rtl = stackedTranslations.activeIds.some(
       (id) => TRANSLATION_CATALOGUE_BY_ID.get(id)?.direction === "rtl",
@@ -92,9 +92,6 @@
   });
   onDestroy(() => stackedController.dispose());
 
-  // Mode switch and A−/A+ from the sticky bar keep the first visible ayah in place here too
-  // (the surah reader registers its virtual-list anchor instead). The visible text starts
-  // under the site nav (when expanded) and the 56px reader bar.
   const READER_BAR_HEIGHT = 56;
   $effect(() =>
     registerTypographyWrapper(
@@ -110,15 +107,11 @@
       })
       .catch(() => {});
   });
-  // Sticky-bar position: republish on route-data change (range nav swaps props, not instances).
   $effect(() => {
     const startGlobal = data.startGlobal;
     const quranData = peekQuranData();
     if (quranData) reader.setPosition(positionForGlobal(quranData, startGlobal));
   });
-  // Continue-reading for page/juz/hizb: scrolling moves the thread cursor
-  // (topmost verse still on screen); verses read in place advance it through
-  // the read tracker, so a page read without scrolling still counts.
   function markVisibleRead(): void {
     const navBottom = (stickyNav.collapsed ? 0 : stickyNav.height) + READER_BAR_HEIGHT;
     const rows = document.querySelectorAll<HTMLElement>("[data-verse-anchor]");
@@ -137,14 +130,12 @@
 
   let lastMarkAt = 0;
   function onScroll(): void {
-    // markRead early-returns on the same verse; the gate just bounds DOM work.
     const now = performance.now();
     if (now - lastMarkAt < 250) return;
     lastMarkAt = now;
     markVisibleRead();
   }
   let readStatus = $state<"ready" | "loading" | "offline" | "error">("loading");
-  // Intentional SSR snapshot; the route-keyed pre-effect installs later prop updates.
   // svelte-ignore state_referenced_locally
   let displayed = $state.raw<RangeDisplaySnapshot>({
     ayahs: data.ayahs,
@@ -196,7 +187,6 @@
       };
     },
     onResume: (thread) => {
-      // Cursor on this range → bring it into view; moved on → reopen there.
       const global = peekQuranData()?.globalIndexOf(thread.surah, thread.ayah);
       if (global !== undefined && global >= data.startGlobal && global <= data.endGlobal) {
         void revealVerseMarker(thread.surah, thread.ayah);
@@ -238,9 +228,6 @@
     readStatus = "loading";
     try {
       const quranData = await loadQuranData();
-      // Same boot gate as SurahReader.loadPage: a hydration read can beat the
-      // layout's deferred quranWorker.start(), and the ladder would fail a
-      // worker that is milliseconds from ready.
       if (!quranWorker.ready) await quranWorker.whenReady().catch(() => undefined);
       const range = await quranWorker.readRange(
         serverData.startGlobal,
@@ -324,7 +311,6 @@
   <div class="sr-only" aria-live="polite">{stackedAnnouncement}</div>
   <ResumePill />
   {#each groups as g (g.surah.num)}
-    <!-- No card: each surah in the range is a section divided by rules, like the Surah reader. -->
     <div>
       <div class="flex items-center justify-between gap-3 border-b border-reader-divider py-3">
         <span class="text-sm font-medium text-foreground">{g.surah.num}. {g.surah.name}</span>
@@ -333,7 +319,7 @@
           onclick={() => openSurah(g.surah)}
           aria-label={copy.range.fullSurah}
           title={copy.range.fullSurah}
-          class="flex items-center gap-2 text-[12.5px] text-primary transition-colors hover:brightness-110"
+          class="flex items-center gap-2 text-xs text-brand-ink transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           <span dir="rtl" lang="ar" class="font-arabic text-base">{g.surah.arabic}</span>
           <span>{copy.range.fullSurah}</span>
@@ -341,7 +327,7 @@
       </div>
       {#if g.opener}
         <div
-          class="surah-opener-bismillah flex justify-center border-b border-reader-divider pb-[22px]"
+          class="surah-opener-bismillah flex justify-center border-b border-reader-divider pb-6"
         >
           <Bismillah class="w-44 text-quran-foreground" title={g.opener} />
         </div>
@@ -367,7 +353,7 @@
 
   {#if displayed.ayahs.length === 0}
     <div
-      class="rounded-lg border border-border bg-surface px-5 py-10 text-center text-sm text-foreground-secondary sm:px-9"
+      class="rounded-card border border-border px-6 py-12 text-center text-sm text-foreground-secondary"
       role={readStatus === "loading" ? "status" : "alert"}
       aria-live={readStatus === "loading" ? "polite" : "assertive"}
     >
@@ -382,41 +368,50 @@
   {/if}
 
   {#if prevHref || nextHref}
-    <div
-      class="flex items-center justify-between gap-4 rounded-lg border border-border bg-surface px-5 py-[22px] sm:px-9"
-    >
-      {#if prevHref}
-        <a
-          href={publicHref(prevHref)}
-          data-sveltekit-preload-data="hover"
-          aria-label={copy.range.item(data.kind, data.index - 1)}
-          title={copy.range.item(data.kind, data.index - 1)}
-          class="flex items-center gap-1.5 text-sm text-foreground-secondary transition-colors hover:text-foreground"
-        >
-          <span aria-hidden="true">←</span>
-          {copy.range.item(data.kind, data.index - 1)}
-        </a>
-      {:else}
-        <span></span>
-      {/if}
-      {#if nextHref}
-        <a
-          href={publicHref(nextHref)}
-          data-sveltekit-preload-data="hover"
-          aria-label={copy.range.item(data.kind, data.index + 1)}
-          title={copy.range.item(data.kind, data.index + 1)}
-          class="flex items-center gap-1.5 text-sm text-foreground-secondary transition-colors hover:text-foreground"
-        >
-          {copy.range.item(data.kind, data.index + 1)}
-          <span aria-hidden="true">→</span>
-        </a>
-      {/if}
-    </div>
+    <nav class="pt-8 pb-4">
+      <div class="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+        {#if prevHref}
+          <OutlineCard
+            href={publicHref(prevHref)}
+            data-sveltekit-preload-data="hover"
+            aria-label={copy.range.item(data.kind, data.index - 1)}
+            class="group flex-row items-center gap-3 p-4 text-start"
+          >
+            <Icon
+              name="arrow-right"
+              size={16}
+              class="shrink-0 -scale-x-100 text-muted-foreground transition-colors group-hover:text-foreground rtl:scale-x-100"
+            />
+            <span class="truncate text-sm font-medium text-foreground">
+              {copy.range.item(data.kind, data.index - 1)}
+            </span>
+          </OutlineCard>
+        {:else}
+          <span class="hidden sm:block" aria-hidden="true"></span>
+        {/if}
+        {#if nextHref}
+          <OutlineCard
+            href={publicHref(nextHref)}
+            data-sveltekit-preload-data="hover"
+            aria-label={copy.range.item(data.kind, data.index + 1)}
+            class="group flex-row items-center justify-end gap-3 p-4 text-end"
+          >
+            <span class="truncate text-sm font-medium text-foreground">
+              {copy.range.item(data.kind, data.index + 1)}
+            </span>
+            <Icon
+              name="arrow-right"
+              size={16}
+              class="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+            />
+          </OutlineCard>
+        {/if}
+      </div>
+    </nav>
   {/if}
 </div>
 
 <style>
-  /* §22 Bismillah/opener: calligraphy SVG; margins mirror the Surah reader. */
   .surah-opener-bismillah {
     margin-block: 44px;
   }
@@ -428,8 +423,6 @@
     text-align-last: center;
   }
 
-  /* U10: continuous justified flow for translations in reading mode (mirrors
-     SurahReader; verse mode keeps per-ayah rows). */
   :global([data-reader-mode="reading"] [data-source-kind="translation"]) .ayah-list {
     display: block;
     text-align: justify;

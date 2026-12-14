@@ -2,12 +2,14 @@
 //
 // Recitation player (F19) and repeat engine (F20). Lazy: downloaded only with the dock, which mounts only once a recording is licensed (web/src/lib/audio/catalogue.ts).
 //
-// 48 messages. Import this barrel, never
+// 59 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
 
 export { audio_attribution } from "#lib/paraglide/messages/audio_attribution.js";
 export { audio_attribution_source } from "#lib/paraglide/messages/audio_attribution_source.js";
+export { audio_ayah } from "#lib/paraglide/messages/audio_ayah.js";
 export { audio_blocked } from "#lib/paraglide/messages/audio_blocked.js";
+export { audio_close } from "#lib/paraglide/messages/audio_close.js";
 export { audio_collapse } from "#lib/paraglide/messages/audio_collapse.js";
 export { audio_dock_label } from "#lib/paraglide/messages/audio_dock_label.js";
 export { audio_error } from "#lib/paraglide/messages/audio_error.js";
@@ -23,10 +25,16 @@ export { audio_offline_limit } from "#lib/paraglide/messages/audio_offline_limit
 export { audio_offline_save } from "#lib/paraglide/messages/audio_offline_save.js";
 export { audio_offline_saved } from "#lib/paraglide/messages/audio_offline_saved.js";
 export { audio_open_ayah } from "#lib/paraglide/messages/audio_open_ayah.js";
+export { audio_options } from "#lib/paraglide/messages/audio_options.js";
 export { audio_pause } from "#lib/paraglide/messages/audio_pause.js";
+export { audio_placement_everywhere } from "#lib/paraglide/messages/audio_placement_everywhere.js";
+export { audio_placement_hint } from "#lib/paraglide/messages/audio_placement_hint.js";
+export { audio_placement_label } from "#lib/paraglide/messages/audio_placement_label.js";
+export { audio_placement_reader } from "#lib/paraglide/messages/audio_placement_reader.js";
 export { audio_play } from "#lib/paraglide/messages/audio_play.js";
 export { audio_play_from_here } from "#lib/paraglide/messages/audio_play_from_here.js";
 export { audio_play_surah } from "#lib/paraglide/messages/audio_play_surah.js";
+export { audio_playback_tab } from "#lib/paraglide/messages/audio_playback_tab.js";
 export { audio_preset_delete } from "#lib/paraglide/messages/audio_preset_delete.js";
 export { audio_preset_failed } from "#lib/paraglide/messages/audio_preset_failed.js";
 export { audio_preset_full } from "#lib/paraglide/messages/audio_preset_full.js";
@@ -37,6 +45,7 @@ export { audio_presets } from "#lib/paraglide/messages/audio_presets.js";
 export { audio_previous } from "#lib/paraglide/messages/audio_previous.js";
 export { audio_previous_surah } from "#lib/paraglide/messages/audio_previous_surah.js";
 export { audio_queue } from "#lib/paraglide/messages/audio_queue.js";
+export { audio_reciter } from "#lib/paraglide/messages/audio_reciter.js";
 export { audio_repeat_awake } from "#lib/paraglide/messages/audio_repeat_awake.js";
 export { audio_repeat_ayah_count } from "#lib/paraglide/messages/audio_repeat_ayah_count.js";
 export { audio_repeat_delay } from "#lib/paraglide/messages/audio_repeat_delay.js";
@@ -52,4 +61,6 @@ export { audio_repeat_verse } from "#lib/paraglide/messages/audio_repeat_verse.j
 export { audio_retry } from "#lib/paraglide/messages/audio_retry.js";
 export { audio_retrying } from "#lib/paraglide/messages/audio_retrying.js";
 export { audio_seek } from "#lib/paraglide/messages/audio_seek.js";
+export { audio_settings_description } from "#lib/paraglide/messages/audio_settings_description.js";
 export { audio_speed } from "#lib/paraglide/messages/audio_speed.js";
+export { audio_surah_fallback } from "#lib/paraglide/messages/audio_surah_fallback.js";

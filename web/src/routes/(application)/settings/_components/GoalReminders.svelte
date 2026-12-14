@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Notice } from "@hmziqrs/brand-svelte";
+  import { Notice, SettingRow } from "@hmziqrs/brand-svelte";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import { loadReminder, saveReminder } from "#lib/reminders/api.js";
@@ -12,24 +12,16 @@
     type ReminderSchedule,
   } from "#lib/reminders/schedule.js";
   import { notifications } from "#lib/stores/notifications.svelte.js";
-  import { cn } from "#lib/utils.js";
+  import SettingSwitch from "./SettingSwitch.svelte";
 
   let {
     copy,
-    onLabel,
-    offLabel,
   }: {
     copy: SettingsCopy["privacy"]["reminders"];
-    onLabel: string;
-    offLabel: string;
   } = $props();
 
-  const toggle = "rounded-pill border px-4 py-2 text-sm font-medium transition-colors duration-150";
-  const on = "border-primary bg-primary-soft text-foreground";
-  const off =
-    "border-border text-foreground-secondary hover:border-border-strong hover:text-foreground";
   const field =
-    "rounded-control border border-border bg-background-subtle px-3 py-2 text-sm text-foreground";
+    "h-9 rounded-control border border-border bg-transparent px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:opacity-50";
 
   const signedIn = $derived(authState.status === "authenticated");
 
@@ -136,33 +128,29 @@
   }
 </script>
 
-<div class="flex flex-col gap-3 px-4 py-4 sm:px-6">
-  <div class="flex flex-wrap items-center justify-between gap-4">
-    <div class="flex min-w-0 flex-col gap-1">
-      <h3 class="text-sm font-medium text-foreground">{copy.heading}</h3>
-      <p class="text-sm text-muted-foreground">{copy.intro}</p>
-    </div>
-    {#if signedIn}
-      <button
-        type="button"
-        aria-pressed={enabled}
-        disabled={busy}
-        onclick={onToggleEnabled}
-        class={cn(toggle, "shrink-0", enabled ? on : off, busy && "cursor-not-allowed opacity-50")}
-      >
-        {enabled ? onLabel : offLabel}
-      </button>
-    {/if}
-  </div>
+<SettingRow
+  label={copy.heading}
+  description={signedIn ? copy.intro : copy.signedOut}
+  for={signedIn ? "goal-reminders-enabled" : undefined}
+  orientation="horizontal"
+>
+  {#if signedIn}
+    <SettingSwitch
+      id="goal-reminders-enabled"
+      checked={enabled}
+      disabled={busy}
+      onToggle={() => void onToggleEnabled()}
+    />
+  {/if}
+</SettingRow>
 
-  {#if !signedIn}
-    <p class="text-sm text-muted-foreground">{copy.signedOut}</p>
-  {:else}
+{#if signedIn}
+  <div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
     {#if loadFailed}
       <Notice tone="destructive" title={copy.loadError} role="alert" />
     {/if}
 
-    <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
+    <div class="flex flex-wrap items-end gap-6">
       <label class="flex flex-col gap-1 text-xs text-muted-foreground" for="goal-reminder-time">
         {copy.time}
         <input
@@ -175,18 +163,23 @@
         />
       </label>
 
-      <button
-        type="button"
-        aria-pressed={quietOn}
-        disabled={busy}
-        onclick={onQuietToggle}
-        class={cn(toggle, "shrink-0", quietOn ? on : off)}
-      >
-        {copy.quiet}
-      </button>
+      <div class="flex h-9 items-center gap-3">
+        <label class="text-sm font-medium text-foreground" for="goal-reminder-quiet">
+          {copy.quiet}
+        </label>
+        <SettingSwitch
+          id="goal-reminder-quiet"
+          checked={quietOn}
+          disabled={busy}
+          onToggle={onQuietToggle}
+        />
+      </div>
 
       {#if quietOn}
-        <label class="flex flex-col gap-1 text-xs text-muted-foreground" for="goal-reminder-quiet-from">
+        <label
+          class="flex flex-col gap-1 text-xs text-muted-foreground"
+          for="goal-reminder-quiet-from"
+        >
           {copy.quietFrom}
           <input
             id="goal-reminder-quiet-from"
@@ -197,7 +190,10 @@
             class={field}
           />
         </label>
-        <label class="flex flex-col gap-1 text-xs text-muted-foreground" for="goal-reminder-quiet-until">
+        <label
+          class="flex flex-col gap-1 text-xs text-muted-foreground"
+          for="goal-reminder-quiet-until"
+        >
           {copy.quietUntil}
           <input
             id="goal-reminder-quiet-until"
@@ -215,5 +211,5 @@
     {#if problemText !== null}
       <Notice tone="destructive" title={problemText} role="alert" />
     {/if}
-  {/if}
-</div>
+  </div>
+{/if}

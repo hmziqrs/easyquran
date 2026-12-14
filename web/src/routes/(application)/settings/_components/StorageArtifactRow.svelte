@@ -1,10 +1,11 @@
 <script lang="ts">
   import { Tag } from "@hmziqrs/brand-svelte";
+  import { Button } from "#lib/components/ui/button/index.js";
   import type { StorageArtifactInfo } from "#lib/quran/protocol.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
   import type { DeleteOutcome } from "#lib/stores/storage-report.svelte.js";
-  import { cn, formatBytes } from "#lib/utils.js";
+  import { formatBytes } from "#lib/utils.js";
 
   const MINUTE_MS = 60_000;
   const HOUR_MS = 60 * MINUTE_MS;
@@ -21,9 +22,6 @@
     if (abs < MONTH_MS) return rtf.format(Math.round(delta / DAY_MS), "day");
     return rtf.format(Math.round(delta / MONTH_MS), "month");
   }
-
-  const actionBtn =
-    "rounded-pill border px-3 py-2 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
 
   let {
     artifact,
@@ -47,8 +45,8 @@
   let busy = $state(false);
   let errorText = $state<string | null>(null);
   let refocusRemove = $state(false);
-  let removeButton = $state<HTMLButtonElement>();
-  let confirmButton = $state<HTMLButtonElement>();
+  let removeButton = $state<HTMLElement | null>(null);
+  let confirmButton = $state<HTMLElement | null>(null);
 
   const storeLabel = $derived(storeLabelFor(artifact.store, copy.stores));
 
@@ -60,6 +58,7 @@
     if (store === "session") return labels.memory;
     return labels.idb;
   }
+
   const lastUsedLabel = $derived(
     artifact.lastUsed === null
       ? copy.neverUsed
@@ -119,7 +118,7 @@
   }
 </script>
 
-<div class="flex items-center gap-4 py-4">
+<div class="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
   <div class="flex min-w-0 flex-1 flex-col gap-1">
     <div class="flex flex-wrap items-center gap-2">
       <span class="truncate text-sm font-medium text-foreground">{name}</span>
@@ -137,50 +136,51 @@
   </div>
 
   <div
-    class="flex shrink-0 items-center gap-2"
+    class="flex shrink-0 flex-wrap items-center gap-2"
     aria-live="polite"
     aria-busy={busy}
     onfocusout={onCellFocusOut}
   >
     {#if confirming}
       <span class="text-sm text-muted-foreground">{copy.removeConfirmTitle(name)}</span>
-      <button
-        type="button"
-        bind:this={confirmButton}
+      <Button
+        variant="ghost"
+        size="sm"
+        bind:ref={confirmButton}
         disabled={busy}
         aria-busy={busy}
         onclick={confirmRemove}
         onkeydown={onKeydown}
-        class={cn(actionBtn, "border-danger bg-danger/10 text-danger hover:bg-danger/20")}
+        class="border-destructive bg-destructive/10 text-destructive hover:bg-destructive/20"
       >
         {copy.removeConfirmAction}
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="outline-ink"
+        size="sm"
         disabled={busy}
         onclick={cancelConfirm}
         onkeydown={onKeydown}
-        class={cn(actionBtn, "border-border text-foreground-secondary hover:border-border-strong hover:text-foreground")}
       >
         {copy.removeCancel}
-      </button>
+      </Button>
     {:else}
       {#if errorText}
-        <span class="max-w-48 truncate text-sm text-danger" title={errorText}>
+        <span class="max-w-48 truncate text-sm text-destructive" title={errorText}>
           {errorText}
         </span>
       {/if}
-      <button
-        type="button"
-        bind:this={removeButton}
+      <Button
+        variant="outline-ink"
+        size="sm"
+        bind:ref={removeButton}
         disabled={inUse}
         title={inUse ? copy.inUse : copy.removeConfirmTitle(name)}
         aria-label={inUse ? `${copy.inUse} — ${copy.removeConfirmTitle(name)}` : copy.removeConfirmTitle(name)}
         onclick={startConfirm}
-        class={cn(actionBtn, "border-border text-muted-foreground hover:border-border-strong hover:text-foreground")}
       >
         {copy.remove}
-      </button>
+      </Button>
     {/if}
   </div>
 </div>

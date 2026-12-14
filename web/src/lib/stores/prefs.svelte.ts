@@ -73,7 +73,13 @@ export interface Prefs {
   mode?: AppearanceMode;
   custom: CustomSeeds;
   instantResume: boolean;
+  audioPlayer?: AudioPlayerPlacement;
+  showTweaksFloater?: boolean;
 }
+
+export const AUDIO_PLAYER_PLACEMENTS = ["reader", "everywhere"] as const;
+export type AudioPlayerPlacement = (typeof AUDIO_PLAYER_PLACEMENTS)[number];
+export const DEFAULT_AUDIO_PLAYER: AudioPlayerPlacement = "reader";
 
 type PrefPatch = Partial<Prefs>;
 
@@ -112,6 +118,7 @@ function load(): Prefs {
     palette: DEFAULT_PALETTE,
     mode: DEFAULT_MODE,
     instantResume: false,
+    showTweaksFloater: false,
     custom: {},
   };
   if (!browser) return base;
@@ -135,6 +142,8 @@ function load(): Prefs {
     mode,
     custom: cleanCustom(stored.custom),
     instantResume: stored.instantResume === true,
+    audioPlayer: asLiteral(stored.audioPlayer, AUDIO_PLAYER_PLACEMENTS) ?? DEFAULT_AUDIO_PLAYER,
+    showTweaksFloater: stored.showTweaksFloater === true,
   };
 }
 
@@ -146,6 +155,7 @@ function loadDefaults(): Prefs {
     palette: DEFAULT_PALETTE,
     mode: DEFAULT_MODE,
     instantResume: false,
+    showTweaksFloater: false,
     custom: {},
   };
 }
@@ -188,6 +198,12 @@ class PrefsStore {
   }
   get instantResume(): boolean {
     return this.#prefs.instantResume;
+  }
+  get audioPlayer(): AudioPlayerPlacement {
+    return this.#prefs.audioPlayer ?? DEFAULT_AUDIO_PLAYER;
+  }
+  get showTweaksFloater(): boolean {
+    return this.#prefs.showTweaksFloater === true;
   }
   get custom(): Readonly<CustomSeeds> {
     return this.#prefs.custom;
@@ -257,6 +273,12 @@ class PrefsStore {
   }
   setInstantResume(value: boolean): void {
     this.set({ instantResume: value });
+  }
+  setAudioPlayer(value: AudioPlayerPlacement): void {
+    this.set({ audioPlayer: value });
+  }
+  setShowTweaksFloater(value: boolean): void {
+    this.set({ showTweaksFloater: value });
   }
   toggleTheme(): void {
     this.setMode(this.theme === "dark" ? "light" : "dark");

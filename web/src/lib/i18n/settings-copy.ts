@@ -47,6 +47,8 @@ import {
   settings_app_status_update_ready,
   settings_app_status_up_to_date,
   settings_app_version_not_controlling,
+  settings_appearance_floater,
+  settings_appearance_floater_note,
   settings_appearance_intro,
   settings_language,
   settings_palette,
@@ -102,6 +104,7 @@ import {
   settings_section_account,
   settings_section_app,
   settings_section_appearance,
+  settings_section_audio,
   settings_section_privacy,
   settings_section_reading,
   settings_section_storage,
@@ -216,6 +219,7 @@ export interface SettingsCopy {
     readonly storage: string;
     readonly appearance: string;
     readonly reading: string;
+    readonly audio: string;
     readonly app: string;
     readonly privacy: string;
     readonly account: string;
@@ -305,6 +309,8 @@ export interface SettingsCopy {
     readonly intro: string;
     /** Interface language. The switcher lives here only — never in the header. */
     readonly language: string;
+    readonly floater: string;
+    readonly floaterNote: string;
     readonly panel: ReaderSettingsCopy & AppearancePanelCopy;
   };
   readonly reading: {
@@ -430,6 +436,7 @@ export function getSettingsCopy(locale: UiLocale = getLocale() as UiLocale): Set
       storage: noArgs(settings_section_storage),
       appearance: noArgs(settings_section_appearance),
       reading: noArgs(settings_section_reading),
+      audio: noArgs(settings_section_audio),
       app: noArgs(settings_section_app),
       privacy: noArgs(settings_section_privacy),
       account: noArgs(settings_section_account),
@@ -539,6 +546,8 @@ export function getSettingsCopy(locale: UiLocale = getLocale() as UiLocale): Set
     appearance: {
       intro: noArgs(settings_appearance_intro),
       language: noArgs(settings_language),
+      floater: noArgs(settings_appearance_floater),
+      floaterNote: noArgs(settings_appearance_floater_note),
       panel: {
         ...getReaderSettingsCopy(locale),
         appearanceLabel: noArgs(settings_section_appearance),

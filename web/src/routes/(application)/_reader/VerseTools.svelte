@@ -16,6 +16,7 @@
   import type { StackedTranslation } from "#lib/data/quran-types.js";
   import { Icon, type IconName } from "#lib/components/icon/index.js";
   import { Tooltip, TooltipTrigger, TooltipContent } from "#lib/components/ui/tooltip/index.js";
+  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import {
@@ -28,7 +29,7 @@
     reader_pins_full,
     reader_report_verse,
     reader_unpin_verse,
-    reader_verse_note,
+    reader_verse_more,
     reader_verse_note_close,
     reader_verse_note_open,
   } from "#lib/i18n/m/reader.js";
@@ -43,6 +44,12 @@
   import ShareDialog from "./ShareDialog.svelte";
 
   const COPY_FEEDBACK_MS = 1500;
+  const NOTE_FEEDBACK_MS = 4000;
+  const ACTION_CLASS =
+    "verse-action inline-flex size-9 shrink-0 touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-[color,background-color,opacity] duration-150 hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px data-[state=open]:bg-brand/10 data-[state=open]:text-brand-ink";
+  const ACTIVE_CLASS =
+    "bg-brand/10 text-brand-ink hover:bg-brand/10 hover:text-brand-ink dark:bg-brand/20 dark:hover:bg-brand/20";
+  const ITEM_ICON_CLASS = "shrink-0 text-muted-foreground";
 
   let {
     text,
@@ -56,6 +63,7 @@
 
   const copy = getReaderUiCopy();
   const noteMsg = { locale: appLocale() };
+  const audioActions = AUDIO_ENABLED ? import("#lib/components/audio/AudioVerseActions.svelte") : null;
   // SAFETY: vKey is the `surah:ayah` key of the rendered verse row, built from numeric surah and ayah.
   const verseKeyValue = $derived(vKey as VerseKey);
   const bookmarked = $derived(bookmarks.isMarkedKey(vKey));
@@ -63,6 +71,9 @@
   const noteOpen = $derived(reader.openNote === verseKeyValue);
   const hasNote = $derived(reader.getNote(verseKeyValue).length > 0);
   const shareTarget = $derived(parseVerseKey(vKey));
+  const ayahCount = $derived(
+    shareTarget === null ? 0 : (peekQuranData()?.surahByNum(shareTarget.surah)?.ayahCount ?? 0),
+  );
   let shareDialogOpen = $state(false);
 
   function currentSourceId(): string | null {
@@ -101,7 +112,7 @@
       ),
     });
     if (result === "full") {
-      flashShareNote(reader_pins_full({ max: PINS_MAX }, { locale: copy.locale }));
+      flashStatus(reader_pins_full({ max: PINS_MAX }, { locale: copy.locale }), NOTE_FEEDBACK_MS);
     }
   }
 
@@ -117,157 +128,184 @@
     reader.setNote(verseKeyValue, value, currentSourceId());
   }
 
-  let copied = $state(false);
-  let sharedCopied = $state(false);
-  let shareNote = $state("");
-  let copyTimer: ReturnType<typeof setTimeout> | null = null;
-  let shareTimer: ReturnType<typeof setTimeout> | null = null;
+  let status = $state("");
+  let statusTimer: ReturnType<typeof setTimeout> | null = null;
   let mounted = true;
 
-  async function onCopy() {
+  function flashStatus(message: string, ms: number): void {
+    if (!mounted) return;
+    status = message;
+    if (statusTimer) clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => (status = ""), ms);
+  }
+
+  async function onCopy(): Promise<void> {
     const ok = await reader.copyVerse(vKey, text);
-    if (!ok || !mounted) return;
-    copied = true;
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => (copied = false), COPY_FEEDBACK_MS);
+    if (ok) flashStatus(copy.verse.copied, COPY_FEEDBACK_MS);
   }
 
-  function flashShareNote(message: string) {
-    if (!mounted) return;
-    shareNote = message;
-    if (shareTimer) clearTimeout(shareTimer);
-    shareTimer = setTimeout(() => (shareNote = ""), 4000);
-  }
-
-  function flashSharedCopied() {
-    if (!mounted) return;
-    shareNote = "";
-    sharedCopied = true;
-    if (shareTimer) clearTimeout(shareTimer);
-    shareTimer = setTimeout(() => (sharedCopied = false), COPY_FEEDBACK_MS);
-  }
-
-  async function onShare() {
+  async function onShare(): Promise<void> {
     const result = await reader.shareVerse(vKey, text);
-    if (result === "copied") {
-      flashSharedCopied();
-      return;
-    }
-    if (result === "link-copied") flashShareNote(copy.verse.shareFailed);
-    else if (result === "failed") flashShareNote(copy.verse.shareUnavailable);
+    if (result === "copied") flashStatus(copy.verse.copied, COPY_FEEDBACK_MS);
+    else if (result === "link-copied") flashStatus(copy.verse.shareFailed, NOTE_FEEDBACK_MS);
+    else if (result === "failed") flashStatus(copy.verse.shareUnavailable, NOTE_FEEDBACK_MS);
+  }
+
+  function readingPlaceLabel(): string {
+    if (isReadingBookmark) return reader_reading_bookmark_here(undefined, noteMsg);
+    return reader_reading_bookmark_set(undefined, noteMsg);
+  }
+
+  function noteLabel(): string {
+    if (noteOpen) return reader_verse_note_close(undefined, noteMsg);
+    return reader_verse_note_open(undefined, noteMsg);
   }
 
   onDestroy(() => {
     mounted = false;
-    if (copyTimer) clearTimeout(copyTimer);
-    if (shareTimer) clearTimeout(shareTimer);
+    if (statusTimer) clearTimeout(statusTimer);
   });
 </script>
 
-<div
-  class="verse-toolbar absolute inset-x-0 top-4 flex items-center justify-between gap-2 [@media(pointer:coarse)]:top-3"
->
-  <span class="inline-flex items-center rounded-control border border-border bg-surface px-2 py-1 text-xs font-medium tabular-nums text-foreground-secondary">{vKey}</span>
-  <div class="flex items-center gap-1">
-    {#snippet verseAction({ onclick, label, ariaLabel, icon, activeClass, pressed }: { onclick: (e: MouseEvent) => void; label: string; ariaLabel: string; icon: IconName; activeClass?: string; pressed?: boolean })}
-      <Tooltip>
-        <TooltipTrigger>
-          {#snippet child({ props })}
-            <button
-              {...props}
-              type="button"
-              onclick={onclick}
-              aria-label={ariaLabel}
-              aria-pressed={pressed}
-              class={cn(
-                "flex size-8 touch-manipulation items-center justify-center rounded-button transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px [@media(pointer:coarse)]:size-10",
-                activeClass ?? "text-foreground-secondary hover:text-foreground",
-              )}
-            >
-              <Icon name={icon} size={15} />
-            </button>
-          {/snippet}
-        </TooltipTrigger>
-        <TooltipContent>{label}</TooltipContent>
-      </Tooltip>
-    {/snippet}
+{#snippet verseAction({
+  onclick,
+  label,
+  icon,
+  active,
+  pressed,
+}: {
+  onclick: () => void;
+  label: string;
+  icon: IconName;
+  active: boolean;
+  pressed?: boolean;
+})}
+  <Tooltip>
+    <TooltipTrigger>
+      {#snippet child({ props })}
+        <button
+          {...props}
+          type="button"
+          {onclick}
+          aria-label={label}
+          aria-pressed={pressed}
+          data-active={active || undefined}
+          class={cn(ACTION_CLASS, active && ACTIVE_CLASS)}
+        >
+          <Icon name={icon} size={16} />
+        </button>
+      {/snippet}
+    </TooltipTrigger>
+    <TooltipContent>{label}</TooltipContent>
+  </Tooltip>
+{/snippet}
 
-    {#if shareNote}
-      <span role="status" class="share-note text-xs text-muted-foreground">{shareNote}</span>
+<div class="verse-toolbar absolute inset-x-0 top-4 flex items-center justify-between gap-2">
+  <span
+    class="inline-flex h-6 items-center rounded-control border border-border px-2 text-xs font-medium tabular-nums text-muted-foreground"
+    >{vKey}</span
+  >
+  <div class="flex min-w-0 items-center gap-1">
+    {#if status}
+      <span role="status" class="truncate pe-2 text-xs text-muted-foreground">{status}</span>
     {/if}
-    {@render verseAction({
-      onclick: onPin,
-      label: pinned ? reader_unpin_verse(undefined, noteMsg) : reader_pin_verse(undefined, noteMsg),
-      ariaLabel: pinned ? reader_unpin_verse(undefined, noteMsg) : reader_pin_verse(undefined, noteMsg),
-      icon: "pin",
-      activeClass: pinned ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
-      pressed: pinned,
-    })}
-    {@render verseAction({
-      onclick: onBookmark,
-      label: bookmarked ? copy.verse.removeBookmark : copy.verse.bookmark,
-      ariaLabel: bookmarked ? copy.verse.removeBookmark : copy.verse.bookmarkVerse,
-      icon: bookmarked ? "bookmark-fill" : "bookmark",
-      activeClass: bookmarked ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
-      pressed: bookmarked,
-    })}
-    {@render verseAction({
-      onclick: onSetReadingBookmark,
-      label: reader_reading_bookmark_set(undefined, noteMsg),
-      ariaLabel: isReadingBookmark
-        ? reader_reading_bookmark_here(undefined, noteMsg)
-        : reader_reading_bookmark_set(undefined, noteMsg),
-      icon: "book",
-      activeClass: isReadingBookmark ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
-      pressed: isReadingBookmark,
-    })}
-    {@render verseAction({
-      onclick: onCopy,
-      label: copied ? copy.verse.copied : copy.verse.copy,
-      ariaLabel: copy.verse.copyAyah,
-      icon: copied ? "check" : "copy",
-      activeClass: copied ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
-    })}
-    {@render verseAction({
-      onclick: onShare,
-      label: sharedCopied ? copy.verse.copied : copy.verse.share,
-      ariaLabel: copy.verse.shareVerse,
-      icon: sharedCopied ? "check" : "share",
-      activeClass: sharedCopied ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
-    })}
-    {@render verseAction({
-      onclick: () => (shareDialogOpen = true),
-      label: reader_share_options(undefined, noteMsg),
-      ariaLabel: reader_share_options(undefined, noteMsg),
-      icon: "image",
-    })}
-    {#if reportSourceId !== null}
-      {@render verseAction({
-        onclick: () => (reportOpen = true),
-        label: reader_report_verse(undefined, noteMsg),
-        ariaLabel: reader_report_verse(undefined, noteMsg),
-        icon: "flag",
-      })}
-    {/if}
-    {#if AUDIO_ENABLED && shareTarget !== null}
-      {#await import("#lib/components/audio/AudioVerseActions.svelte") then audioActions}
-        <audioActions.default
+    {#if audioActions !== null && shareTarget !== null}
+      {#await audioActions then module}
+        <module.default
+          variant="button"
           surah={shareTarget.surah}
           ayah={shareTarget.ayah}
-          ayahCount={peekQuranData()?.surahByNum(shareTarget.surah)?.ayahCount ?? 0}
+          {ayahCount}
+          class={ACTION_CLASS}
         />
       {/await}
     {/if}
     {@render verseAction({
-      onclick: () => reader.toggleNote(verseKeyValue),
-      label: reader_verse_note(undefined, noteMsg),
-      ariaLabel: noteOpen
-        ? reader_verse_note_close(undefined, noteMsg)
-        : reader_verse_note_open(undefined, noteMsg),
-      icon: "note",
-      activeClass: noteOpen || hasNote ? "bg-brand/10 text-primary dark:bg-brand/20" : undefined,
-      pressed: noteOpen,
+      onclick: onBookmark,
+      label: bookmarked ? copy.verse.removeBookmark : copy.verse.bookmarkVerse,
+      icon: bookmarked ? "bookmark-fill" : "bookmark",
+      active: bookmarked,
+      pressed: bookmarked,
     })}
+    {@render verseAction({
+      onclick: onPin,
+      label: pinned ? reader_unpin_verse(undefined, noteMsg) : reader_pin_verse(undefined, noteMsg),
+      icon: "pin",
+      active: pinned,
+      pressed: pinned,
+    })}
+    {#if hasNote || noteOpen}
+      {@render verseAction({
+        onclick: () => reader.toggleNote(verseKeyValue),
+        label: noteLabel(),
+        icon: "note",
+        active: true,
+        pressed: noteOpen,
+      })}
+    {/if}
+    <DropdownMenu.Root>
+      <Tooltip>
+        <TooltipTrigger>
+          {#snippet child({ props })}
+            <DropdownMenu.Trigger
+              {...props}
+              aria-label={reader_verse_more(undefined, noteMsg)}
+              class={ACTION_CLASS}
+            >
+              <Icon name="dots" size={16} />
+            </DropdownMenu.Trigger>
+          {/snippet}
+        </TooltipTrigger>
+        <TooltipContent>{reader_verse_more(undefined, noteMsg)}</TooltipContent>
+      </Tooltip>
+      <DropdownMenu.Content align="end" class="min-w-56">
+        <DropdownMenu.Group>
+          <DropdownMenu.Item onSelect={onCopy}>
+            <Icon name="copy" size={16} class={ITEM_ICON_CLASS} />
+            {copy.verse.copyAyah}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={onShare}>
+            <Icon name="share" size={16} class={ITEM_ICON_CLASS} />
+            {copy.verse.shareVerse}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={() => (shareDialogOpen = true)}>
+            <Icon name="image" size={16} class={ITEM_ICON_CLASS} />
+            {reader_share_options(undefined, noteMsg)}
+          </DropdownMenu.Item>
+        </DropdownMenu.Group>
+        <DropdownMenu.Separator />
+        <DropdownMenu.Group>
+          <DropdownMenu.Item onSelect={() => reader.toggleNote(verseKeyValue)}>
+            <Icon name="note" size={16} class={ITEM_ICON_CLASS} />
+            {noteLabel()}
+          </DropdownMenu.Item>
+          <DropdownMenu.Item onSelect={onSetReadingBookmark}>
+            <Icon name="book" size={16} class={ITEM_ICON_CLASS} />
+            <span class="flex-1">{readingPlaceLabel()}</span>
+            {#if isReadingBookmark}
+              <Icon name="check" size={16} class="shrink-0 text-brand-ink" />
+            {/if}
+          </DropdownMenu.Item>
+          {#if audioActions !== null && shareTarget !== null}
+            {#await audioActions then module}
+              <module.default
+                variant="menu"
+                surah={shareTarget.surah}
+                ayah={shareTarget.ayah}
+                {ayahCount}
+              />
+            {/await}
+          {/if}
+        </DropdownMenu.Group>
+        {#if reportSourceId !== null}
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item onSelect={() => (reportOpen = true)}>
+            <Icon name="flag" size={16} class={ITEM_ICON_CLASS} />
+            {reader_report_verse(undefined, noteMsg)}
+          </DropdownMenu.Item>
+        {/if}
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
   </div>
 </div>
 
@@ -287,7 +325,7 @@
 {/if}
 
 {#if noteOpen}
-  <div class="verse-note mt-4 flex flex-col gap-2 rounded-card border border-border bg-surface p-4 animate-fade-up">
+  <div class="verse-note mt-4 flex flex-col gap-2 rounded-card border border-border p-4 animate-fade-up">
     <span class="text-xs font-medium text-muted-foreground">
       {copy.verse.yourNote}
     </span>
@@ -297,7 +335,7 @@
       rows={3}
       aria-label={copy.verse.yourNote}
       placeholder={copy.verse.notePlaceholder}
-      class="resize-y rounded-control border-border bg-background px-3 py-2 text-sm text-foreground"
+      class="resize-y rounded-control border-border bg-transparent px-3 py-2 text-sm text-foreground"
     />
     <span class="text-xs text-muted-foreground">{copy.verse.noteSaved}</span>
   </div>
@@ -309,10 +347,15 @@
     display: none;
   }
 
-  .share-note {
-    bottom: calc(100% + 2px);
-    inset-inline-end: 0;
-    position: absolute;
-    white-space: nowrap;
+  @media (hover: hover) and (pointer: fine) {
+    .verse-toolbar :global(.verse-action:not([data-active])) {
+      opacity: 0.5;
+    }
+
+    :global(.verse-row:hover) .verse-toolbar :global(.verse-action),
+    :global(.verse-row:focus-within) .verse-toolbar :global(.verse-action),
+    .verse-toolbar :global(.verse-action[data-state="open"]) {
+      opacity: 1;
+    }
   }
 </style>

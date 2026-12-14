@@ -3,7 +3,9 @@ import { uiDirection } from "#lib/i18n/locales.js";
 import {
   audio_attribution,
   audio_attribution_source,
+  audio_ayah,
   audio_blocked,
+  audio_close,
   audio_collapse,
   audio_dock_label,
   audio_error,
@@ -19,6 +21,7 @@ import {
   audio_offline_save,
   audio_offline_saved,
   audio_open_ayah,
+  audio_options,
   audio_pause,
   audio_play,
   audio_preset_delete,
@@ -49,6 +52,14 @@ import {
   audio_play_from_here,
   audio_play_surah,
   audio_repeat_verse,
+  audio_placement_everywhere,
+  audio_placement_hint,
+  audio_placement_label,
+  audio_placement_reader,
+  audio_playback_tab,
+  audio_reciter,
+  audio_settings_description,
+  audio_surah_fallback,
 } from "#lib/i18n/m/audio.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -103,6 +114,17 @@ export interface AudioCopy {
   readonly playFromHere: string;
   readonly playSurah: string;
   readonly repeatVerse: string;
+  readonly close: string;
+  readonly options: string;
+  readonly reciter: string;
+  ayah(ayah: number): string;
+  surahFallback(surah: number): string;
+  readonly playbackTab: string;
+  readonly settingsDescription: string;
+  readonly placementLabel: string;
+  readonly placementHint: string;
+  readonly placementReader: string;
+  readonly placementEverywhere: string;
 }
 
 // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
@@ -159,5 +181,16 @@ export function getAudioCopy(locale: UiLocale = getLocale() as UiLocale): AudioC
     playFromHere: audio_play_from_here(undefined, options),
     playSurah: audio_play_surah(undefined, options),
     repeatVerse: audio_repeat_verse(undefined, options),
+    close: audio_close(undefined, options),
+    options: audio_options(undefined, options),
+    reciter: audio_reciter(undefined, options),
+    ayah: (ayah) => audio_ayah({ ayah }, options),
+    surahFallback: (surah) => audio_surah_fallback({ surah }, options),
+    playbackTab: audio_playback_tab(undefined, options),
+    settingsDescription: audio_settings_description(undefined, options),
+    placementLabel: audio_placement_label(undefined, options),
+    placementHint: audio_placement_hint(undefined, options),
+    placementReader: audio_placement_reader(undefined, options),
+    placementEverywhere: audio_placement_everywhere(undefined, options),
   };
 }

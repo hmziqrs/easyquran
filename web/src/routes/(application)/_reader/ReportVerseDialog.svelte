@@ -27,9 +27,7 @@
     verseKey,
   }: {
     open?: boolean;
-    /** Immutable translation database id the verse is read in (e.g. `ar.jalalayn`). */
     sourceId: string;
-    /** `surah:ayah` of the reported verse. */
     verseKey: string;
   } = $props();
 
@@ -74,18 +72,18 @@
 
 <Dialog.Root bind:open>
   <Dialog.Content>
-    <div class="flex flex-col gap-1.5">
+    <div class="flex flex-col gap-2">
       <Dialog.Title>{reader_report_title(undefined, msg)}</Dialog.Title>
       <Dialog.Description>{reader_report_description(undefined, msg)}</Dialog.Description>
     </div>
 
     <form class="flex flex-col gap-4" onsubmit={submit}>
-      <label class="flex flex-col gap-1.5 text-caption text-foreground-secondary">
+      <label class="flex flex-col gap-2 text-caption text-foreground-secondary">
         {reader_report_details(undefined, msg)}
         <Textarea bind:value={details} rows={4} class="resize-y" />
       </label>
 
-      <label class="flex flex-col gap-1.5 text-caption text-foreground-secondary">
+      <label class="flex flex-col gap-2 text-caption text-foreground-secondary">
         {reader_report_contact(undefined, msg)}
         <Input type="email" autocomplete="email" maxlength={320} bind:value={contactEmail} />
       </label>

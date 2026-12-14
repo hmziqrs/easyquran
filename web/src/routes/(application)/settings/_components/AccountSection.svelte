@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { OutlineCard, SectionHead } from "@hmziqrs/brand-svelte";
+  import { SettingRow, SettingsSection } from "@hmziqrs/brand-svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
@@ -19,43 +19,44 @@
   const signedIn = $derived(authState.status === "authenticated");
   const user = $derived(authState.user);
   const accountHref = $derived(publicHref("/account"));
+
+  function signedInDetails(): string | undefined {
+    const parts: string[] = [];
+    if (user?.name) parts.push(copy.signedInAs(user.name));
+    if (user?.email) parts.push(user.email);
+    if (parts.length === 0) return undefined;
+    return parts.join(" · ");
+  }
 </script>
 
-<div {id} tabindex="-1" class="flex max-w-[46rem] scroll-mt-24 flex-col gap-6">
-  <SectionHead title={heading} lede={copy.intro} size="md" layout="stack" />
-
-  <OutlineCard class="bg-surface">
+<div {id} tabindex="-1" class="scroll-mt-24 outline-none">
+  <SettingsSection title={heading} description={copy.intro}>
     {#if signedIn}
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex min-w-0 flex-col gap-1">
-          <span class="text-sm font-medium text-foreground">{copy.signedInHeading}</span>
-          {#if user?.name}
-            <p class="text-sm text-muted-foreground">{copy.signedInAs(user.name)}</p>
-          {/if}
-          {#if user?.email}
-            <p class="text-sm text-muted-foreground">{user.email}</p>
-          {/if}
-        </div>
-        <Button variant="secondary" size="sm" href={accountHref} class="shrink-0">
+      <SettingRow
+        label={copy.signedInHeading}
+        description={signedInDetails()}
+        orientation="horizontal"
+      >
+        <Button variant="outline-ink" size="sm" href={accountHref}>
           {copy.open}
         </Button>
-      </div>
+      </SettingRow>
     {:else}
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <p class="max-w-[50ch] min-w-0 text-sm text-muted-foreground">
-          {copy.signedOutNote}
-        </p>
-        <Button
-          variant="primary"
-          size="sm"
-          class="shrink-0"
-          onclick={() => authModal.show("login")}
-        >
+      <SettingRow
+        label={copy.signIn}
+        description={copy.signedOutNote}
+        orientation="horizontal"
+      >
+        <Button variant="primary" size="sm" onclick={() => authModal.show("login")}>
           {copy.signIn}
         </Button>
-      </div>
+      </SettingRow>
     {/if}
-  </OutlineCard>
 
-  <p class="text-sm text-muted-foreground">{copy.deviceNote}</p>
+    {#snippet footer()}
+      <p class="border-t border-border px-4 py-4 text-sm text-muted-foreground sm:px-6">
+        {copy.deviceNote}
+      </p>
+    {/snippet}
+  </SettingsSection>
 </div>

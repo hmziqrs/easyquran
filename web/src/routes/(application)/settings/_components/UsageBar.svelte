@@ -3,7 +3,7 @@
   import { formatBytes } from "#lib/utils.js";
 
   const TRACK_UNITS = 400;
-  const TRACK_HEIGHT = 14;
+  const TRACK_HEIGHT = 12;
 
   // why: usage-bar-guard.test.ts enforces bare var(--token) fills on LAYER_FILL so every palette stays consistent.
   const LAYER_FILL = {
@@ -64,7 +64,7 @@
     preserveAspectRatio="none"
     role="img"
     aria-label={composedTitle}
-    class="block h-4 w-full overflow-hidden rounded-pill border border-border bg-background-subtle"
+    class="block h-3 w-full overflow-hidden rounded-pill border border-border bg-transparent"
   >
     <title>{composedTitle}</title>
     <defs>
@@ -95,18 +95,21 @@
   </svg>
 {/if}
 
-<ul class="mt-3 grid gap-2">
-  {#each legendLayers as layer (layer.id)}
-    <li class="flex items-center gap-3 text-xs text-muted-foreground">
-      <span
-        class="inline-block size-3 shrink-0 rounded-control border border-border-strong"
-        style={`background:${
-          layer.id === "other" ? "repeating-linear-gradient(45deg, var(--fg-4) 0 2px, var(--bg-2) 2px 4px)" : LAYER_FILL[layer.id]
-        }`}
-      ></span>
-      <span class="min-w-0 flex-1 truncate">{labels[layer.id]}</span>
-      <span class="tabular-nums text-foreground-secondary">{formatBytes(layer.bytes)}</span>
-      <span class="w-12 shrink-0 text-end tabular-nums text-muted-foreground">{percent(layer.bytes)}</span>
-    </li>
-  {/each}
-</ul>
+{#if legendLayers.length > 0}
+  <ul class="grid gap-2">
+    {#each legendLayers as layer (layer.id)}
+      <li class="flex items-center gap-3 text-xs text-muted-foreground">
+        <span
+          class="inline-block size-3 shrink-0 rounded-control border border-border-strong"
+          style={`background:${
+            layer.id === "other" ? "repeating-linear-gradient(45deg, var(--fg-4) 0 2px, var(--bg-2) 2px 4px)" : LAYER_FILL[layer.id]
+          }`}
+          aria-hidden="true"
+        ></span>
+        <span class="min-w-0 flex-1 truncate">{labels[layer.id]}</span>
+        <span class="tabular-nums text-foreground">{formatBytes(layer.bytes)}</span>
+        <span class="w-12 shrink-0 text-end tabular-nums text-muted-foreground">{percent(layer.bytes)}</span>
+      </li>
+    {/each}
+  </ul>
+{/if}

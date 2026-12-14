@@ -50,7 +50,7 @@
     class="sticky top-16 z-10 mx-auto my-2 flex w-fit max-w-full items-center gap-2 rounded-pill border border-border bg-popover py-1 ps-4 pe-1 text-sm text-foreground-secondary shadow-raised"
   >
     <span class="truncate">{reader_threads_resumed()}</span>
-    <Button size="sm" variant="secondary" onclick={startOver}>{reader_threads_start_over()}</Button>
+    <Button size="sm" variant="outline-ink" onclick={startOver}>{reader_threads_start_over()}</Button>
     <Button size="sm" variant="ghost" onclick={() => sessions.dismissOffer()}>
       {reader_threads_close()}
     </Button>

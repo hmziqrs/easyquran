@@ -202,10 +202,7 @@
 
 <svelte:window onkeydown={onKeydown} onpointerdown={onPointerDown} />
 
-<!-- data-tweaks-root: layout.css hides this floating trigger while any modal dialog is open —
-     z-[1000] keeps it over page chrome, but it must never float above a modal's overlay.
-     Hidden below md: on a phone it sat on top of ayah text and the per-ayah share button;
-     the header's theme toggle and Settings → Appearance cover the same ground there. -->
+{#if prefs.showTweaksFloater}
 <div
   lang={locale}
   dir={direction}
@@ -356,3 +353,4 @@
     {#if open}<span class="text-sm">✕</span>{:else}<span class="text-lg leading-none">◐</span>{/if}
   </button>
 </div>
+{/if}

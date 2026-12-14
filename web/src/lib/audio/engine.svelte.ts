@@ -7,10 +7,11 @@ import {
   asObject,
   asString,
   readJSON,
+  removeJSON,
   tryWriteJSON,
 } from "#lib/storage/index.js";
 
-import { recordingById, reciterById, type AudioRecording } from "./catalogue";
+import { defaultRecordingId, recordingById, reciterById, type AudioRecording } from "./catalogue";
 import { cacheAudioFile, cachedAudioObjectUrl, offlineAllowed, type CacheResult } from "./offline";
 import { DEFAULT_PLAYBACK_RATE, nearestRate, retryDelayMs, type PlaybackRate } from "./policy";
 import {
@@ -48,6 +49,20 @@ export class AudioLoadError extends Error {
 }
 
 export const AUDIO_SESSION_KEY = "easyquran.audio.session.v1";
+export const AUDIO_PREFS_KEY = "easyquran.audio.prefs.v1";
+
+interface SavedPrefs {
+  readonly recordingId: string | undefined;
+  readonly rate: number | undefined;
+}
+
+function parsePrefs(raw: JsonValue | undefined): SavedPrefs {
+  const obj = asObject(raw);
+  return {
+    recordingId: obj ? asString(obj.recordingId) : undefined,
+    rate: obj ? asNumber(obj.rate, 0, 2) : undefined,
+  };
+}
 
 interface SavedSession {
   readonly recordingId: string;
@@ -117,9 +132,18 @@ class AudioEngine {
     return this.queue === null ? undefined : currentItem(this.queue);
   }
 
+  get preferredRecordingId(): string | undefined {
+    return this.recordingId ?? defaultRecordingId();
+  }
+
   hydrate(): void {
     if (this.#hydrated) return;
     this.#hydrated = true;
+    const prefs = parsePrefs(readJSON(AUDIO_PREFS_KEY));
+    if (prefs.recordingId !== undefined && recordingById(prefs.recordingId)) {
+      this.recordingId = prefs.recordingId;
+    }
+    if (prefs.rate !== undefined) this.rate = nearestRate(prefs.rate);
     const saved = parseSession(readJSON(AUDIO_SESSION_KEY));
     if (!saved || !recordingById(saved.recordingId)) return;
     const queue = buildQueue(saved.segments);
@@ -195,10 +219,33 @@ class AudioEngine {
     this.rate = rate;
     if (this.#el) this.#el.playbackRate = rate;
     this.#persist();
+    this.#persistPrefs();
+  }
+
+  setRecording(recordingId: string): void {
+    if (!recordingById(recordingId) || recordingId === this.recordingId) return;
+    const resume = this.status === "playing" || this.status === "loading";
+    if (this.repeatStep !== null) this.stop();
+    this.recordingId = recordingId;
+    this.#persist();
+    this.#persistPrefs();
+    if (resume && this.queue) this.#runQueue();
   }
 
   setPanelOpen(open: boolean): void {
     this.panelOpen = open;
+  }
+
+  close(): void {
+    this.#cancel();
+    this.#releaseObjectUrl();
+    this.repeatStep = null;
+    this.queue = null;
+    this.panelOpen = false;
+    this.positionSec = 0;
+    this.durationSec = 0;
+    this.status = "idle";
+    removeJSON(AUDIO_SESSION_KEY);
   }
 
   requestRepeat(surah: number, from: number, to: number): void {
@@ -480,6 +527,10 @@ class AudioEngine {
       this.status = "loading";
       await waitMs(wait, signal);
     }
+  }
+
+  #persistPrefs(): void {
+    tryWriteJSON(AUDIO_PREFS_KEY, { recordingId: this.recordingId, rate: this.rate });
   }
 
   #persist(): void {

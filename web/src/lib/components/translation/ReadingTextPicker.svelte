@@ -2,6 +2,12 @@
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
 
   import { Icon } from "#lib/components/icon/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
   import { cn } from "#lib/utils.js";
@@ -24,40 +30,50 @@
     class?: string;
   } = $props();
 
-  // svelte-ignore state_referenced_locally
-  const copy = getReaderUiCopy(locale);
+  const copy = $derived(getReaderUiCopy(locale));
 
   const pill =
-    "flex h-8 min-w-0 flex-1 items-center justify-center gap-2 rounded-button px-3 text-xs font-medium transition-colors text-foreground-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-foreground aria-pressed:text-background aria-pressed:hover:text-background sm:flex-none";
+    "flex h-8 min-w-0 flex-1 cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-control px-3 text-xs font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-brand/10 aria-pressed:text-brand-ink dark:aria-pressed:bg-brand/20 sm:flex-none";
 </script>
 
-<div
-  class={cn("flex w-full items-center gap-1 rounded-control border border-border p-1", className)}
-  role="group"
-  aria-label={copy.shell.readingTranslationPick}
->
-  <button type="button" aria-pressed={flowing === "arabic"} onclick={onArabic} class={pill}>
-    <Icon name="continuous" size={13} />
-    <span>{copy.shell.readingArabic}</span>
-  </button>
-  <button
-    type="button"
-    aria-pressed={flowing === "translation"}
-    onclick={onTranslation}
-    class={pill}
-  >
-    <span class="max-w-[11rem] truncate" dir="auto">
-      {flowing === "translation" && translationName ? translationName : copy.shell.readingTranslation}
-    </span>
-  </button>
-  <button
-    type="button"
-    aria-haspopup="dialog"
+<TooltipProvider delayDuration={400}>
+  <div
+    class={cn("flex w-full items-center gap-1 rounded-control border border-border p-1", className)}
+    role="group"
     aria-label={copy.shell.readingTranslationPick}
-    title={copy.shell.readingTranslationPick}
-    onclick={onOpen}
-    class="flex h-8 w-8 flex-none items-center justify-center rounded-button text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
   >
-    <ChevronDownIcon class="size-4" />
-  </button>
-</div>
+    <button type="button" aria-pressed={flowing === "arabic"} onclick={onArabic} class={pill}>
+      <Icon name="continuous" size={13} />
+      <span>{copy.shell.readingArabic}</span>
+    </button>
+    <button
+      type="button"
+      aria-pressed={flowing === "translation"}
+      onclick={onTranslation}
+      class={pill}
+    >
+      <span class="max-w-44 truncate" dir="auto">
+        {flowing === "translation" && translationName
+          ? translationName
+          : copy.shell.readingTranslation}
+      </span>
+    </button>
+    <Tooltip>
+      <TooltipTrigger>
+        {#snippet child({ props })}
+          <button
+            {...props}
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={copy.shell.readingTranslationPick}
+            onclick={onOpen}
+            class="flex h-8 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-foreground-secondary transition-colors hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          >
+            <ChevronDownIcon class="size-4" aria-hidden="true" />
+          </button>
+        {/snippet}
+      </TooltipTrigger>
+      <TooltipContent>{copy.shell.readingTranslationPick}</TooltipContent>
+    </Tooltip>
+  </div>
+</TooltipProvider>

@@ -19,6 +19,8 @@
   import { publicHref } from "#lib/i18n/public-href.js";
   import { marketingHomeHref } from "#lib/i18n/marketing-copy.js";
   import { deLocalizeUrl } from "#lib/paraglide/runtime.js";
+  import { prefs } from "#lib/stores/prefs.svelte.js";
+  import { isReaderRouteId } from "#lib/sessions/entry.js";
   import { reader } from "#lib/stores/reader.svelte.js";
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
   import { modeParamMatches, parseModeParam, withModeParam } from "#lib/reader/mode-param.js";
@@ -221,6 +223,9 @@
     const { getReaderSettingsCopy } = await import("#lib/i18n/reader-settings-copy.js");
     return getReaderSettingsCopy(copy.locale);
   };
+  const showAudioDock = $derived(
+    prefs.audioPlayer === "everywhere" || isReaderRouteId(page.route.id),
+  );
 </script>
 
 <svelte:head>
@@ -255,8 +260,7 @@
   />
 </div>
 <SaveToSheet />
-{#if AUDIO_ENABLED && browser}
-  <!-- F19: dark until a recitation source is licensed (O22). The dock and the audio engine are a dynamic import, so they stay out of the initial bundle. -->
+{#if AUDIO_ENABLED && browser && showAudioDock}
   {#await import("#lib/components/audio/AudioDock.svelte") then dock}
     <dock.default />
   {/await}

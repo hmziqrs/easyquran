@@ -15,6 +15,12 @@
     SheetHeader,
     SheetTitle,
   } from "#lib/components/ui/sheet/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { appLocale } from "#lib/i18n/app-locale.js";
   import {
     reader_pins_arabic_option,
@@ -34,8 +40,15 @@
     reader_pins_trigger_count,
   } from "#lib/i18n/m/reader.js";
 
+  let {
+    open = $bindable(false),
+    showTrigger = true,
+  }: {
+    open?: boolean;
+    showTrigger?: boolean;
+  } = $props();
+
   const locale = { locale: appLocale() };
-  let open = $state(false);
   let selection = $state(ARABIC_SELECTION);
   let savedCount = $state<number | null>(null);
 
@@ -82,124 +95,159 @@
   }
 </script>
 
-{#if pins.count > 0}
-  <Button
-    variant="ghost"
-    size="sm"
-    class="flex-none gap-2"
-    title={reader_pins_trigger(undefined, locale)}
-    aria-label={reader_pins_trigger_count({ count: pins.count }, locale)}
-    onclick={() => (open = true)}
-    data-pins-trigger
-  >
-    <Icon name="pin" size={15} />
-    <span class="tabular-nums">{pins.count}</span>
-  </Button>
+{#if showTrigger && pins.count > 0}
+  <TooltipProvider delayDuration={300}>
+    <Tooltip>
+      <TooltipTrigger>
+        {#snippet child({ props })}
+          <Button
+            {...props}
+            variant="ghost"
+            size="sm"
+            class="flex-none gap-2"
+            aria-label={reader_pins_trigger_count({ count: pins.count }, locale)}
+            onclick={() => (open = true)}
+            data-pins-trigger
+          >
+            <Icon name="pin" size={15} />
+            <span class="tabular-nums">{pins.count}</span>
+          </Button>
+        {/snippet}
+      </TooltipTrigger>
+      <TooltipContent>{reader_pins_trigger(undefined, locale)}</TooltipContent>
+    </Tooltip>
+  </TooltipProvider>
 {/if}
 
 <Sheet bind:open>
   <SheetContent side="bottom" class="max-h-[88dvh] overflow-y-auto" data-pins-sheet>
-    <SheetHeader>
-      <SheetTitle>{reader_pins_title(undefined, locale)}</SheetTitle>
-      <SheetDescription>{reader_pins_description(undefined, locale)}</SheetDescription>
-    </SheetHeader>
+    <TooltipProvider delayDuration={300}>
+      <SheetHeader>
+        <SheetTitle>{reader_pins_title(undefined, locale)}</SheetTitle>
+        <SheetDescription>{reader_pins_description(undefined, locale)}</SheetDescription>
+      </SheetHeader>
 
-    {#if pins.count === 0}
-      <p class="px-4 pb-4 text-sm text-foreground-secondary">{reader_pins_empty(undefined, locale)}</p>
-    {:else}
-      <ol class="flex flex-col gap-1 px-4" data-pins-list>
-        {#each pins.list as pin, index (pin.key)}
-          <li class="flex items-center gap-2 rounded-control border border-border px-3 py-2">
-            <span class="min-w-0 flex-1 truncate text-sm font-medium tabular-nums">{pin.key}</span>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={reader_pins_move_up(undefined, locale)}
-              disabled={index === 0}
-              onclick={() => pins.move(pin.key, -1)}
-            >
-              <ArrowUpIcon size={12} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={reader_pins_move_down(undefined, locale)}
-              disabled={index === pins.count - 1}
-              onclick={() => pins.move(pin.key, 1)}
-            >
-              <ArrowDownIcon size={12} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={reader_pins_remove(undefined, locale)}
-              onclick={() => pins.remove(pin.key)}
-            >
-              <Icon name="x" size={13} />
-            </Button>
-          </li>
-        {/each}
-      </ol>
-
-      <div class="flex flex-col gap-3 px-4 pt-4">
-        <label class="flex items-center justify-between gap-3 text-sm">
-          <span class="font-medium">{reader_pins_compare_with(undefined, locale)}</span>
-          <select
-            value={activeSelection}
-            onchange={onSelectionChange}
-            aria-label={reader_pins_compare_with(undefined, locale)}
-            class="h-9 max-w-[60%] rounded-control border border-border bg-background px-2 text-sm"
-            data-pins-selection
-          >
-            {#each selections as id (id)}
-              <option value={id}>{selectionLabel(id)}</option>
-            {/each}
-          </select>
-        </label>
-
-        <div class="pins-compare" data-pins-compare>
-          {#each pins.list as pin (pin.key)}
-            {@const cell = compareCell(pin, activeSelection)}
-            <article class="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-3" data-pin-cell={pin.key}>
-              <span class="text-xs font-medium tabular-nums text-foreground-secondary">{pin.key}</span>
-              {#if cell.arabic !== null}
-                <p dir="rtl" lang="ar" class="font-arabic text-lg leading-[2.1] text-quran-foreground">
-                  {cell.arabic}
-                </p>
-              {:else if activeSelection === ARABIC_SELECTION}
-                <p class="text-sm text-muted-foreground">{reader_pins_no_arabic(undefined, locale)}</p>
-              {/if}
-              {#if activeSelection !== ARABIC_SELECTION}
-                {#if cell.translation !== null}
-                  <p
-                    dir={directionFor(activeSelection)}
-                    lang={languageFor(activeSelection)}
-                    class="text-sm text-foreground"
-                  >
-                    {cell.translation}
-                  </p>
-                {:else}
-                  <p class="text-sm text-muted-foreground">{reader_pins_no_text(undefined, locale)}</p>
-                {/if}
-              {/if}
-            </article>
+      {#if pins.count === 0}
+        <p class="px-4 pb-4 text-sm text-foreground-secondary">{reader_pins_empty(undefined, locale)}</p>
+      {:else}
+        <ol class="flex flex-col gap-1 px-4" data-pins-list>
+          {#each pins.list as pin, index (pin.key)}
+            <li class="flex items-center gap-2 rounded-control border border-border px-3 py-2">
+              <span class="min-w-0 flex-1 truncate text-sm font-medium tabular-nums">{pin.key}</span>
+              <Tooltip>
+                <TooltipTrigger>
+                  {#snippet child({ props })}
+                    <Button
+                      {...props}
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={reader_pins_move_up(undefined, locale)}
+                      disabled={index === 0}
+                      onclick={() => pins.move(pin.key, -1)}
+                    >
+                      <ArrowUpIcon size={12} />
+                    </Button>
+                  {/snippet}
+                </TooltipTrigger>
+                <TooltipContent>{reader_pins_move_up(undefined, locale)}</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger>
+                  {#snippet child({ props })}
+                    <Button
+                      {...props}
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={reader_pins_move_down(undefined, locale)}
+                      disabled={index === pins.count - 1}
+                      onclick={() => pins.move(pin.key, 1)}
+                    >
+                      <ArrowDownIcon size={12} />
+                    </Button>
+                  {/snippet}
+                </TooltipTrigger>
+                <TooltipContent>{reader_pins_move_down(undefined, locale)}</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger>
+                  {#snippet child({ props })}
+                    <Button
+                      {...props}
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={reader_pins_remove(undefined, locale)}
+                      onclick={() => pins.remove(pin.key)}
+                    >
+                      <Icon name="x" size={13} />
+                    </Button>
+                  {/snippet}
+                </TooltipTrigger>
+                <TooltipContent>{reader_pins_remove(undefined, locale)}</TooltipContent>
+              </Tooltip>
+            </li>
           {/each}
-        </div>
-      </div>
-    {/if}
+        </ol>
 
-    <SheetFooter>
-      {#if savedCount !== null}
-        <p role="status" class="text-sm text-foreground-secondary">
-          {reader_pins_saved({ count: savedCount }, locale)}
-        </p>
+        <div class="flex flex-col gap-3 px-4 pt-4">
+          <label class="flex items-center justify-between gap-3 text-sm">
+            <span class="font-medium">{reader_pins_compare_with(undefined, locale)}</span>
+            <select
+              value={activeSelection}
+              onchange={onSelectionChange}
+              aria-label={reader_pins_compare_with(undefined, locale)}
+              class="h-9 max-w-[60%] rounded-control border border-border bg-background px-2 text-sm"
+              data-pins-selection
+            >
+              {#each selections as id (id)}
+                <option value={id}>{selectionLabel(id)}</option>
+              {/each}
+            </select>
+          </label>
+
+          <div class="pins-compare" data-pins-compare>
+            {#each pins.list as pin (pin.key)}
+              {@const cell = compareCell(pin, activeSelection)}
+              <article class="flex min-w-0 flex-col gap-2 rounded-card border border-border p-3" data-pin-cell={pin.key}>
+                <span class="text-xs font-medium tabular-nums text-foreground-secondary">{pin.key}</span>
+                {#if cell.arabic !== null}
+                  <p dir="rtl" lang="ar" class="font-arabic text-lg leading-[2.1] text-quran-foreground">
+                    {cell.arabic}
+                  </p>
+                {:else if activeSelection === ARABIC_SELECTION}
+                  <p class="text-sm text-muted-foreground">{reader_pins_no_arabic(undefined, locale)}</p>
+                {/if}
+                {#if activeSelection !== ARABIC_SELECTION}
+                  {#if cell.translation !== null}
+                    <p
+                      dir={directionFor(activeSelection)}
+                      lang={languageFor(activeSelection)}
+                      class="text-sm text-foreground"
+                    >
+                      {cell.translation}
+                    </p>
+                  {:else}
+                    <p class="text-sm text-muted-foreground">{reader_pins_no_text(undefined, locale)}</p>
+                  {/if}
+                {/if}
+              </article>
+            {/each}
+          </div>
+        </div>
       {/if}
-      {#if pins.count > 0}
-        <Button variant="secondary" onclick={saveAsFolder} data-pins-save>
-          {reader_pins_save_folder(undefined, locale)}
-        </Button>
-      {/if}
-    </SheetFooter>
+
+      <SheetFooter>
+        {#if savedCount !== null}
+          <p role="status" class="text-sm text-foreground-secondary">
+            {reader_pins_saved({ count: savedCount }, locale)}
+          </p>
+        {/if}
+        {#if pins.count > 0}
+          <Button variant="outline-ink" onclick={saveAsFolder} data-pins-save>
+            {reader_pins_save_folder(undefined, locale)}
+          </Button>
+        {/if}
+      </SheetFooter>
+    </TooltipProvider>
   </SheetContent>
 </Sheet>
 

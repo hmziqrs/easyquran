@@ -2,9 +2,11 @@
 @import "tw-animate-css";
 @import "@hmziqrs/brand-core/system.css";
 @import "@hmziqrs/brand-core/prose.css";
-@source "../../node_modules/@hmziqrs/brand-svelte/dist/components/{site-footer,footer-columns,footer-family,footer-socials,footer-ui,mark,wordmark,logo-letters,logo-square,logo-style,brand-icon,social-icon,tag,icon-tile,question,questions,marker,notice,copy-button}.{svelte,js}";
+@source "../../node_modules/@hmziqrs/brand-svelte/dist/components/{site-footer,footer-columns,footer-family,footer-socials,footer-ui,mark,wordmark,logo-letters,logo-square,logo-style,brand-icon,social-icon,tag,icon-tile,question,questions,marker,notice,copy-button,segmented,line-tabs,ring-gauge}.{svelte,js}";
 @source "../../node_modules/@hmziqrs/brand-svelte/dist/blocks/site/{outline-card,summary-box,page-intro,site-page,section,prose,button-link,container,back-link}.svelte";
 @source "../../node_modules/@hmziqrs/brand-svelte/dist/blocks/sections/{accent-title,section-head}.svelte";
+@source "../../node_modules/@hmziqrs/brand-svelte/dist/blocks/app/settings/{settings-section,setting-row}.svelte";
+@source "../../node_modules/@hmziqrs/brand-svelte/dist/blocks/app/metrics/usage-meter.svelte";
 @source "../../node_modules/@hmziqrs/brand-svelte/dist/blocks/content/{legal-section,legal-document,post-contents,contact-channels,contact-page,about-page,faq-document,rich-blocks,rich-text}.svelte";
 @source "../../node_modules/@hmziqrs/brand-svelte/dist/ui/{alert,button}/*.{svelte,js}";
 @source "../../node_modules/@hmziqrs/brand-core/src/{recipes,logo,tones,social,contact-page,about-page,faq-document}.ts";

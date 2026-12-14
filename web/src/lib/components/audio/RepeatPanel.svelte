@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Trash2 from "@lucide/svelte/icons/trash-2";
+  import { Notice } from "@hmziqrs/brand-svelte";
   import { audio } from "#lib/audio/engine.svelte.js";
   import { REPEAT_LIMITS } from "#lib/audio/policy.js";
   import {
@@ -15,6 +17,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
+  import AudioIconButton from "./AudioIconButton.svelte";
 
   let {
     surah,
@@ -37,14 +40,15 @@
   );
   const surahPresets = $derived(presets.filter((preset) => preset.surah === surah));
   const running = $derived(audio.repeatStep !== null);
-  const progress = $derived(
-    audio.repeatStep === null
-      ? null
-      : copy.repeatProgress(audio.repeatStep.ayah, audio.repeatStep.pass, audio.repeatStep.passes),
-  );
+  const progress = $derived.by(() => {
+    if (audio.repeatStep === null) return null;
+    return copy.repeatProgress(
+      audio.repeatStep.ayah,
+      audio.repeatStep.pass,
+      audio.repeatStep.passes,
+    );
+  });
 
-  // A reader's "Repeat this verse" fills the range here. Runs on mount too, so a
-  // request made while the panel was closed still applies.
   $effect(() => {
     const request = audio.repeatRequest;
     if (request === null) return;
@@ -96,12 +100,12 @@
   }
 </script>
 
-<section class="audio-repeat" aria-labelledby="audio-repeat-title">
-  <h3 id="audio-repeat-title" class="audio-repeat__title">{copy.repeatTitle}</h3>
+<section aria-labelledby="audio-repeat-title" class="flex flex-col gap-4">
+  <h3 id="audio-repeat-title" class="sr-only">{copy.repeatTitle}</h3>
 
-  <div class="audio-repeat__grid">
-    <div>
-      <Label for="audio-repeat-from">{copy.repeatFrom}</Label>
+  <div class="grid grid-cols-2 gap-3">
+    <div class="flex flex-col gap-1">
+      <Label for="audio-repeat-from" class="text-xs text-muted-foreground">{copy.repeatFrom}</Label>
       <Input
         id="audio-repeat-from"
         type="number"
@@ -109,14 +113,25 @@
         max={ayahCount}
         step={1}
         bind:value={from}
+        class="tabular-nums"
       />
     </div>
-    <div>
-      <Label for="audio-repeat-to">{copy.repeatTo}</Label>
-      <Input id="audio-repeat-to" type="number" min={1} max={ayahCount} step={1} bind:value={to} />
+    <div class="flex flex-col gap-1">
+      <Label for="audio-repeat-to" class="text-xs text-muted-foreground">{copy.repeatTo}</Label>
+      <Input
+        id="audio-repeat-to"
+        type="number"
+        min={1}
+        max={ayahCount}
+        step={1}
+        bind:value={to}
+        class="tabular-nums"
+      />
     </div>
-    <div>
-      <Label for="audio-repeat-ayah">{copy.repeatAyahCount}</Label>
+    <div class="flex flex-col gap-1">
+      <Label for="audio-repeat-ayah" class="text-xs text-muted-foreground">
+        {copy.repeatAyahCount}
+      </Label>
       <Input
         id="audio-repeat-ayah"
         type="number"
@@ -124,10 +139,13 @@
         max={REPEAT_LIMITS.ayahRepeat.max}
         step={1}
         bind:value={ayahRepeat}
+        class="tabular-nums"
       />
     </div>
-    <div>
-      <Label for="audio-repeat-set">{copy.repeatSetCount}</Label>
+    <div class="flex flex-col gap-1">
+      <Label for="audio-repeat-set" class="text-xs text-muted-foreground">
+        {copy.repeatSetCount}
+      </Label>
       <Input
         id="audio-repeat-set"
         type="number"
@@ -135,93 +153,99 @@
         max={REPEAT_LIMITS.setRepeat.max}
         step={1}
         bind:value={setRepeat}
-      />
-    </div>
-    <div>
-      <Label for="audio-repeat-delay">{copy.repeatDelay}</Label>
-      <Input
-        id="audio-repeat-delay"
-        type="number"
-        min={REPEAT_LIMITS.delayMs.min}
-        max={REPEAT_LIMITS.delayMs.max}
-        step={100}
-        bind:value={delayMs}
+        class="tabular-nums"
       />
     </div>
   </div>
 
-  <div class="audio-repeat__actions">
+  <div class="flex flex-col gap-1">
+    <Label for="audio-repeat-delay" class="text-xs text-muted-foreground">{copy.repeatDelay}</Label>
+    <Input
+      id="audio-repeat-delay"
+      type="number"
+      min={REPEAT_LIMITS.delayMs.min}
+      max={REPEAT_LIMITS.delayMs.max}
+      step={100}
+      bind:value={delayMs}
+      class="tabular-nums"
+    />
+  </div>
+
+  <div class="flex items-center gap-2">
     {#if running}
-      <Button variant="secondary" onclick={() => audio.stopRepeat()}>{copy.repeatStop}</Button>
+      <Button variant="quiet" size="sm" onclick={() => audio.stopRepeat()} class="w-full">
+        {copy.repeatStop}
+      </Button>
     {:else}
-      <Button onclick={start} disabled={plan === null}>{copy.repeatStart}</Button>
+      <Button variant="primary" size="sm" onclick={start} disabled={plan === null} class="w-full">
+        {copy.repeatStart}
+      </Button>
     {/if}
   </div>
 
   {#if progress}
-    <p class="audio-repeat__progress" aria-live="polite">{progress}</p>
+    <p
+      aria-live="polite"
+      class="rounded-control border border-brand/30 bg-brand/10 px-3 py-2 text-xs font-medium text-brand-ink"
+    >
+      {progress}
+    </p>
   {/if}
-  {#if message}
-    <p class="audio-repeat__message" role="status">{message}</p>
-  {/if}
-  <p class="audio-repeat__note">{copy.repeatAwake}</p>
 
-  <div class="audio-repeat__presets">
-    <h4>{copy.presets}</h4>
+  {#if message}
+    <Notice tone="warning" title={message} />
+  {/if}
+
+  <p class="text-xs text-muted-foreground">{copy.repeatAwake}</p>
+
+  <div class="flex flex-col gap-3 border-t border-border pt-4">
+    <h4 class="text-sm font-medium text-foreground">{copy.presets}</h4>
+
     {#if surahPresets.length > 0}
-      <ul>
+      <ul class="flex flex-col gap-2">
         {#each surahPresets as preset (preset.id)}
-          <li>
-            <span>{preset.name}</span>
-            <Button variant="ghost" size="sm" onclick={() => loadPreset(preset)}
-              >{copy.presetLoad}</Button
+          <li class="flex items-center gap-2 rounded-control border border-border px-3 py-2">
+            <button
+              type="button"
+              onclick={() => loadPreset(preset)}
+              class="min-w-0 flex-1 truncate text-start text-sm text-foreground transition-colors hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >
-            <Button variant="ghost" size="sm" onclick={() => deletePreset(preset.id)}
-              >{copy.presetDelete}</Button
-            >
+              {preset.name}
+            </button>
+            <Button variant="ghost" size="sm" onclick={() => loadPreset(preset)}>
+              {copy.presetLoad}
+            </Button>
+            <AudioIconButton label={copy.presetDelete} onclick={() => deletePreset(preset.id)}>
+              <Trash2 class="size-4" aria-hidden="true" />
+            </AudioIconButton>
           </li>
         {/each}
       </ul>
     {/if}
+
     <form
-      class="audio-repeat__save"
+      class="flex items-center gap-2"
       onsubmit={(event) => {
         event.preventDefault();
         savePreset();
       }}
     >
       <Label for="audio-preset-name" class="sr-only">{copy.presetName}</Label>
-      <Input id="audio-preset-name" bind:value={presetName} maxlength={60} placeholder={copy.presetName} />
-      <Button type="submit" variant="secondary" disabled={presetName.trim().length === 0}
-        >{copy.presetSave}</Button
+      <Input
+        id="audio-preset-name"
+        bind:value={presetName}
+        maxlength={60}
+        placeholder={copy.presetName}
+        class="min-w-0 flex-1"
+      />
+      <Button
+        type="submit"
+        variant="quiet"
+        size="sm"
+        disabled={presetName.trim().length === 0}
       >
+        {copy.presetSave}
+      </Button>
     </form>
   </div>
 </section>
-
-<style>
-  .audio-repeat__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-    gap: 0.75rem;
-  }
-  .audio-repeat__actions,
-  .audio-repeat__save,
-  .audio-repeat__presets li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-  }
-  .audio-repeat__presets ul {
-    list-style: none;
-    padding: 0;
-    margin: 0.5rem 0;
-  }
-  .audio-repeat__note,
-  .audio-repeat__progress,
-  .audio-repeat__message {
-    font-size: 0.875rem;
-    margin: 0.5rem 0;
-  }
-</style>

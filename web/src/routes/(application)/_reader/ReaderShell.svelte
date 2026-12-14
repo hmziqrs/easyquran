@@ -1,10 +1,23 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
+  import { mergeProps } from "bits-ui";
+  import SlidersHorizontalIcon from "@lucide/svelte/icons/sliders-horizontal";
   import { page } from "$app/state";
   import { SidebarProvider, SidebarInset, SidebarTrigger } from "#lib/components/ui/sidebar/index.js";
+  import { Popover, PopoverContent, PopoverTrigger } from "#lib/components/ui/popover/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { Container } from "#lib/components/index.js";
+  import { Icon } from "#lib/components/icon/index.js";
+  import { appLocale } from "#lib/i18n/app-locale.js";
+  import { reader_pins_title } from "#lib/i18n/m/reader.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { translationIdFromSegments } from "#lib/data/quran.js";
+  import { pins } from "#lib/stores/pins.svelte.js";
   import { reader } from "#lib/stores/reader.svelte.js";
   import { indopakFont } from "#lib/quran/view/indopak-font.svelte.js";
   import { stickyNav } from "#lib/stores/sticky-nav.svelte.js";
@@ -31,7 +44,10 @@
     children: Snippet;
   } = $props();
   let mounted = $state(false);
+  let optionsOpen = $state(false);
+  let pinsOpen = $state(false);
   const copy = getReaderUiCopy();
+  const locale = { locale: appLocale() };
 
   let headerTop = $derived(stickyNav.collapsed ? "0px" : `${stickyNav.height}px`);
 
@@ -59,60 +75,160 @@
   <SidebarInset>
     <header
       style:top={headerTop}
-      class="sticky z-30 border-b border-border bg-transparent transition-[top] duration-200 ease-out"
+      class="sticky z-30 bg-transparent transition-[top] duration-200 ease-out"
     >
-      <div class="mx-auto flex h-14 w-full max-w-[82rem] items-center gap-2 px-6 sm:gap-3">
-        {#if mounted}
-          <SidebarTrigger aria-label={copy.nav.sidebarToggle} title={copy.nav.sidebarToggle} />
-          {#if textTools || translationsTool}
+      <TooltipProvider delayDuration={300}>
+        <div class="mx-auto flex h-14 w-full max-w-[82rem] items-center gap-2 px-4 sm:gap-3 sm:px-6">
+          {#if mounted}
+            <Tooltip>
+              <TooltipTrigger>
+                {#snippet child({ props })}
+                  <SidebarTrigger {...props} aria-label={copy.nav.sidebarToggle} />
+                {/snippet}
+              </TooltipTrigger>
+              <TooltipContent>{copy.nav.sidebarToggle}</TooltipContent>
+            </Tooltip>
+          {/if}
+          <div class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden whitespace-nowrap">
+            {@render header()}
+            {#if position}
+              <PositionIndicator initial={position} />
+            {/if}
+          </div>
+          {#if mounted && (textTools || translationsTool)}
             <TranslationButton {routeTranslationId} {onStackChanged} />
           {/if}
-          {#if textTools}
-            <PinsDrawer />
-          {/if}
-        {/if}
-        <div class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden whitespace-nowrap">
-          {@render header()}
-          {#if position}
-            <PositionIndicator initial={position} />
+          {#if mounted && textTools}
+            <div class="hidden md:flex">
+              <ReaderModeToggle />
+            </div>
+            <Popover bind:open={optionsOpen}>
+              <Tooltip>
+                <TooltipTrigger>
+                  {#snippet child({ props: tooltipProps })}
+                    <PopoverTrigger>
+                      {#snippet child({ props: popoverProps })}
+                        <button
+                          type="button"
+                          {...mergeProps(tooltipProps, popoverProps)}
+                          aria-label={copy.appearanceTrigger}
+                          data-reader-options-trigger
+                          class="relative inline-flex size-9 shrink-0 touch-manipulation items-center justify-center rounded-control border border-border text-foreground-secondary transition-colors hover:border-border-strong hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px data-[state=open]:border-border-strong data-[state=open]:bg-brand/10 data-[state=open]:text-brand-ink"
+                        >
+                          <SlidersHorizontalIcon class="size-4" />
+                          {#if pins.count > 0}
+                            <span
+                              aria-hidden="true"
+                              class="absolute top-1 end-1 size-2 rounded-pill bg-brand"
+                            ></span>
+                          {/if}
+                        </button>
+                      {/snippet}
+                    </PopoverTrigger>
+                  {/snippet}
+                </TooltipTrigger>
+                <TooltipContent>{copy.appearanceTrigger}</TooltipContent>
+              </Tooltip>
+              <PopoverContent
+                align="end"
+                class="flex w-72 flex-col gap-4 rounded-card border border-border bg-popover p-4 shadow-raised ring-0"
+              >
+                <TooltipProvider delayDuration={300}>
+                  <div class="flex flex-col gap-2 md:hidden">
+                    <span class="text-xs font-medium text-muted-foreground">
+                      {copy.shell.readingModeLabel}
+                    </span>
+                    <ReaderModeToggle fullWidth />
+                  </div>
+
+                  <div class="flex flex-col gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-medium text-muted-foreground">
+                        {copy.shell.arabicTextSizeLabel}
+                      </span>
+                      <span class="text-xs tabular-nums text-muted-foreground">
+                        {reader.arabicSizePx}
+                      </span>
+                    </div>
+                    <div
+                      class="grid grid-cols-2 items-center gap-1 rounded-control border border-border p-1"
+                      role="group"
+                      aria-label={copy.shell.arabicTextSizeLabel}
+                    >
+                      <Tooltip>
+                        <TooltipTrigger>
+                          {#snippet child({ props })}
+                            <button
+                              type="button"
+                              {...props}
+                              onclick={() => changeTypography(() => reader.smaller())}
+                              aria-label={copy.shell.smallerArabicTextLabel}
+                              class="flex h-8 items-center justify-center rounded-button text-xs font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
+                            >
+                              A&minus;
+                            </button>
+                          {/snippet}
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">{copy.shell.smallerArabicTextLabel}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger>
+                          {#snippet child({ props })}
+                            <button
+                              type="button"
+                              {...props}
+                              onclick={() => changeTypography(() => reader.bigger())}
+                              aria-label={copy.shell.largerArabicTextLabel}
+                              class="flex h-8 items-center justify-center rounded-button text-sm font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
+                            >
+                              A+
+                            </button>
+                          {/snippet}
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom">{copy.shell.largerArabicTextLabel}</TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </div>
+
+                  {#if pins.count > 0}
+                    <div class="border-t border-border pt-3">
+                      <button
+                        type="button"
+                        data-pins-trigger
+                        onclick={() => {
+                          optionsOpen = false;
+                          pinsOpen = true;
+                        }}
+                        class="flex w-full items-center justify-between gap-3 rounded-control border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                      >
+                        <span class="flex items-center gap-2">
+                          <Icon name="pin" size={15} class="text-muted-foreground" />
+                          <span>{reader_pins_title(undefined, locale)}</span>
+                        </span>
+                        <span
+                          class="flex h-6 min-w-6 items-center justify-center rounded-control bg-brand/10 px-2 text-xs font-medium text-brand-ink tabular-nums dark:bg-brand/20"
+                        >
+                          {pins.count}
+                        </span>
+                      </button>
+                    </div>
+                  {/if}
+                </TooltipProvider>
+              </PopoverContent>
+            </Popover>
+            <PinsDrawer bind:open={pinsOpen} showTrigger={false} />
           {/if}
         </div>
-        {#if mounted && textTools}
-          <ReaderModeToggle />
-          <div
-            class="flex flex-none items-center gap-1 rounded-control border border-border p-1"
-            role="group"
-            aria-label={copy.shell.arabicTextSizeLabel}
-          >
-            <button
-              type="button"
-              onclick={() => changeTypography(() => reader.smaller())}
-              aria-label={copy.shell.smallerArabicTextLabel}
-              class="flex h-8 w-8 items-center justify-center rounded-button text-xs font-medium text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px sm:w-9"
-            >
-              A&minus;
-            </button>
-            <span class="h-4 w-px bg-border" aria-hidden="true"></span>
-            <button
-              type="button"
-              onclick={() => changeTypography(() => reader.bigger())}
-              aria-label={copy.shell.largerArabicTextLabel}
-              class="flex h-8 w-8 items-center justify-center rounded-button text-sm font-medium text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px sm:w-9"
-            >
-              A+
-            </button>
-          </div>
-        {/if}
-      </div>
+      </TooltipProvider>
     </header>
 
     <Container class="py-6">
       {#if mounted && reader.arabicScript === "indopak" && indopakFont.status === "loading"}
         <p role="status" class="mb-4 text-sm text-foreground-secondary">{copy.shell.indopakFontLoading}</p>
       {:else if mounted && reader.arabicScript === "indopak" && indopakFont.status === "error"}
-        <div role="alert" class="mb-4 flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface p-4 text-sm">
+        <div role="alert" class="mb-4 flex flex-wrap items-center gap-3 rounded-card border border-border p-4 text-sm">
           <p>{copy.shell.indopakFontUnavailable}</p>
-          <button type="button" onclick={() => window.location.reload()} class="rounded-pill border border-border bg-background px-3 py-2 text-xs font-medium transition-colors hover:border-border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">{copy.shell.reloadPage}</button>
+          <button type="button" onclick={() => window.location.reload()} class="rounded-pill border border-border px-3 py-2 text-xs font-medium transition-colors hover:border-border-strong hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">{copy.shell.reloadPage}</button>
         </div>
       {/if}
       {@render children()}

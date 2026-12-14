@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { OutlineCard } from "@hmziqrs/brand-svelte";
   import { Icon } from "#lib/components/icon/index.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { readerHrefFor } from "#lib/i18n/reader.js";
@@ -38,7 +39,7 @@
   }
 </script>
 
-<nav aria-label={copy.shell.surahNavLabel} class="flex flex-col gap-3">
+<nav aria-label={copy.shell.surahNavLabel} class="flex flex-col gap-4 pt-8 pb-4">
   {#if degraded && (previousPage || nextPage)}
     <div class="flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
       <span>{copy.shell.manualPagesLabel}</span>
@@ -46,7 +47,7 @@
         <a
           href={publicHref(pageHref(previousPage.globalPage))}
           data-sveltekit-preload-data="hover"
-          class="rounded-pill border border-border px-3 py-1 transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          class="rounded-pill border border-border px-3 py-1 transition-colors hover:border-border-strong hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           {copy.range.item("page", previousPage.globalPage)}
         </a>
@@ -55,7 +56,7 @@
         <a
           href={publicHref(pageHref(nextPage.globalPage))}
           data-sveltekit-preload-data="hover"
-          class="rounded-pill border border-border px-3 py-1 transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          class="rounded-pill border border-border px-3 py-1 transition-colors hover:border-border-strong hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           {copy.range.item("page", nextPage.globalPage)}
         </a>
@@ -63,76 +64,77 @@
     </div>
   {/if}
 
-  <div class="mx-[calc(50%_-_50vw)] border-t border-border bg-surface px-6 py-8">
-    <div class="mx-auto grid w-full max-w-[42rem] gap-4 sm:grid-cols-2">
-      {#if previousSurah}
-        <a
-          href={publicHref(surahHref(previousSurah))}
-          data-sveltekit-preload-data="hover"
-          aria-label="{copy.shell.prevSurahLabel}: {previousSurah.name}"
-          title="{copy.shell.prevSurahLabel}: {previousSurah.name}"
-          class="group flex min-w-0 items-center gap-3 rounded-card border border-border bg-background p-4 text-start transition-colors hover:border-border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
+  <div class="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+    {#if previousSurah}
+      <OutlineCard
+        href={publicHref(surahHref(previousSurah))}
+        data-sveltekit-preload-data="hover"
+        aria-label="{copy.shell.prevSurahLabel}: {previousSurah.name}"
+        class="group flex-row items-center gap-4 p-4 text-start"
+      >
+        <Icon
+          name="arrow-right"
+          size={16}
+          class="shrink-0 -scale-x-100 text-muted-foreground transition-colors group-hover:text-foreground rtl:scale-x-100"
+        />
+        <span
+          dir="ltr"
+          class="flex size-10 shrink-0 items-center justify-center rounded-control bg-brand/10 text-sm font-medium text-brand-ink tabular-nums dark:bg-brand/20"
         >
-          <Icon
-            name="arrow-right"
-            size={16}
-            class="flex-none -scale-x-100 text-muted-foreground transition-colors group-hover:text-foreground rtl:scale-x-100"
-          />
-          <span
-            dir="ltr"
-            class="flex size-8 flex-none items-center justify-center rounded-control bg-brand/10 text-xs font-medium text-brand-ink tabular-nums dark:bg-brand/20"
-          >
-            {previousSurah.num}
-          </span>
-          <span class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="flex min-w-0 items-baseline gap-2">
-              <span class="truncate text-sm font-medium text-foreground"
-                >{previousSurah.name}</span
-              >
-              <span class="truncate font-arabic text-base leading-none text-foreground-secondary"
-                >{previousSurah.arabic}</span
-              >
-            </span>
-            <span class="truncate text-xs text-muted-foreground">{previousSurah.meaning}</span>
-          </span>
-        </a>
-      {:else}
-        <span></span>
-      {/if}
-      {#if nextSurah}
-        <a
-          href={publicHref(surahHref(nextSurah))}
-          data-sveltekit-preload-data="hover"
-          aria-label="{copy.shell.nextSurahLabel}: {nextSurah.name}"
-          title="{copy.shell.nextSurahLabel}: {nextSurah.name}"
-          class="group flex min-w-0 items-center justify-end gap-3 rounded-card bg-primary p-4 text-end transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
-        >
-          <span class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="flex min-w-0 items-baseline justify-end gap-2">
-              <span class="truncate text-sm font-medium text-primary-foreground"
-                >{nextSurah.name}</span
-              >
-              <span class="truncate font-arabic text-base leading-none text-primary-foreground/85"
-                >{nextSurah.arabic}</span
-              >
-            </span>
-            <span class="truncate text-xs text-primary-foreground/75"
-              >{nextSurah.meaning}</span
+          {previousSurah.num}
+        </span>
+        <span class="flex min-w-0 flex-1 flex-col gap-1">
+          <span class="text-xs text-muted-foreground">{copy.shell.prevSurahLabel}</span>
+          <span class="flex min-w-0 items-baseline gap-2">
+            <span class="truncate text-sm font-medium text-foreground">{previousSurah.name}</span>
+            <span
+              dir="rtl"
+              lang="ar"
+              class="shrink-0 font-arabic text-base leading-none text-muted-foreground transition-colors group-hover:text-foreground"
             >
+              {previousSurah.arabic}
+            </span>
           </span>
-          <span
-            dir="ltr"
-            class="flex size-8 flex-none items-center justify-center rounded-control bg-primary-foreground/15 text-xs font-medium text-primary-foreground tabular-nums"
-          >
-            {nextSurah.num}
+          <span class="truncate text-xs text-muted-foreground">{previousSurah.meaning}</span>
+        </span>
+      </OutlineCard>
+    {:else}
+      <span class="hidden sm:block" aria-hidden="true"></span>
+    {/if}
+
+    {#if nextSurah}
+      <OutlineCard
+        href={publicHref(surahHref(nextSurah))}
+        data-sveltekit-preload-data="hover"
+        aria-label="{copy.shell.nextSurahLabel}: {nextSurah.name}"
+        class="group flex-row items-center justify-end gap-4 p-4 text-end"
+      >
+        <span class="flex min-w-0 flex-1 flex-col items-end gap-1">
+          <span class="text-xs text-brand-ink">{copy.shell.nextSurahLabel}</span>
+          <span class="flex min-w-0 items-baseline justify-end gap-2">
+            <span class="truncate text-sm font-medium text-foreground">{nextSurah.name}</span>
+            <span
+              dir="rtl"
+              lang="ar"
+              class="shrink-0 font-arabic text-base leading-none text-muted-foreground transition-colors group-hover:text-foreground"
+            >
+              {nextSurah.arabic}
+            </span>
           </span>
-          <Icon
-            name="arrow-right"
-            size={16}
-            class="flex-none text-primary-foreground/85 transition-colors group-hover:text-primary-foreground rtl:-scale-x-100"
-          />
-        </a>
-      {/if}
-    </div>
+          <span class="truncate text-xs text-muted-foreground">{nextSurah.meaning}</span>
+        </span>
+        <span
+          dir="ltr"
+          class="flex size-10 shrink-0 items-center justify-center rounded-control bg-brand/10 text-sm font-medium text-brand-ink tabular-nums dark:bg-brand/20"
+        >
+          {nextSurah.num}
+        </span>
+        <Icon
+          name="arrow-right"
+          size={16}
+          class="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+        />
+      </OutlineCard>
+    {/if}
   </div>
 </nav>

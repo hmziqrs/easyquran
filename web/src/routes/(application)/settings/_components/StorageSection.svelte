@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { Notice, OutlineCard, SectionHead, Tag } from "@hmziqrs/brand-svelte";
+  import { Notice, SettingRow, SettingsSection, Tag, UsageMeter } from "@hmziqrs/brand-svelte";
   import { tick } from "svelte";
   import { browser } from "$app/env";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { OfflinePack } from "#lib/components/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { isArabicSourceId, QuranSourceId } from "#lib/data/quran-types.js";
   import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
   import { sourceProfile } from "#lib/quran/view/source-profiles.js";
@@ -16,12 +17,14 @@
     type DeleteOutcome,
   } from "#lib/stores/storage-report.svelte.js";
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
-  import { cn, formatBytes } from "#lib/utils.js";
+  import { formatBytes } from "#lib/utils.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
   import UsageBar from "./UsageBar.svelte";
   import StorageArtifactRow from "./StorageArtifactRow.svelte";
+
+  const BYTES_PER_MB = 1024 * 1024;
 
   let {
     id,
@@ -52,16 +55,21 @@
       .toSorted((a, b) => b.sizeBytes - a.sizeBytes),
   );
   const inUseIds = $derived(new Set(stackedTranslations.ids));
+
   function opfsSupported(): boolean {
     return browser && !!navigator.storage?.getDirectory;
   }
+
   let opfsAbsent = $state(false);
   let hasController = $state(false);
+
   const usedLabel = $derived(
     usage !== null && quota !== null
       ? copy.usedOf(formatBytes(usage))
       : copy.usage,
   );
+  const usedMb = $derived(usage !== null ? Math.round((usage / BYTES_PER_MB) * 10) / 10 : 0);
+  const quotaMb = $derived(quota !== null ? Math.max(1, Math.round(quota / BYTES_PER_MB)) : null);
   const quotaHigh = $derived(isQuotaHigh(usage, quota));
   const capHigh = $derived(isTranslationCapHigh(layers));
 
@@ -69,10 +77,10 @@
   let busyAll = $state(false);
   let actionNotice = $state<string | null>(null);
   let refocusRemoveAll = $state(false);
-  let downloadsHeading = $state<HTMLHeadingElement>();
-  let persistHeading = $state<HTMLHeadingElement>();
-  let removeAllButton = $state<HTMLButtonElement>();
-  let confirmAllButton = $state<HTMLButtonElement>();
+  let downloadsHeading = $state<HTMLSpanElement>();
+  let persistHeading = $state<HTMLSpanElement>();
+  let removeAllButton = $state<HTMLElement | null>(null);
+  let confirmAllButton = $state<HTMLElement | null>(null);
   let clearingPages = $state(false);
   let clearedPages = $state(false);
   let persistBusy = $state(false);
@@ -104,6 +112,13 @@
       refocusRemoveAll = false;
     }
   });
+
+  function persistStatusText(): string {
+    if (report.persisted === true) return copy.persistGranted;
+    if (persistDeclined && report.persisted === false) return copy.persistDeclined;
+    if (report.persisted === false) return copy.persistDenied;
+    return copy.persistUnavailable;
+  }
 
   function artifactName(sourceId: string): string {
     if (isArabicSourceId(sourceId)) {
@@ -196,210 +211,199 @@
       persistDeclined = true;
     }
   }
-
-  const quiet =
-    "rounded-pill border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
-  const danger =
-    "rounded-pill border border-danger/50 px-4 py-2 text-sm font-medium text-danger transition-colors hover:bg-danger/10";
-  const dangerConfirm =
-    "rounded-pill border border-danger bg-danger/10 px-4 py-2 text-sm font-medium text-danger transition-colors hover:bg-danger/20";
 </script>
 
-<div {id} tabindex="-1" class="flex max-w-[46rem] scroll-mt-24 flex-col gap-6">
-  <SectionHead
-    title={heading}
-    lede={copy.intro}
-    size="md"
-    layout="stack"
-    more={{ label: copy.downloadsLink, href: downloadsHref }}
-  />
+<div {id} tabindex="-1" class="flex scroll-mt-24 flex-col gap-12 outline-none">
+  <SettingsSection title={heading}>
+    {#snippet description()}
+      <span class="block">{copy.intro}</span>
+      <a
+        href={downloadsHref}
+        class="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      >
+        {copy.downloadsLink}
+      </a>
+    {/snippet}
 
-  {#if phase === "boot"}
-    <p class="text-sm text-muted-foreground" role="status">{copy.loading}</p>
-  {:else if phase === "error"}
-    <div class="flex flex-col gap-4">
-      <Notice tone="destructive" title={copy.error} />
-      <div>
-        <button type="button" onclick={() => report.refresh()} class={quiet}>
-          {copy.retry}
-        </button>
+    {#if phase === "boot"}
+      <div class="px-4 py-4 sm:px-6">
+        <p class="text-sm text-muted-foreground" role="status">{copy.loading}</p>
       </div>
-    </div>
-  {:else}
-    <OutlineCard class="gap-4 bg-surface" aria-label={copy.usage}>
-      <div class="flex flex-col gap-1">
-        {#if quota !== null}
-          <p class="text-base font-medium tabular-nums text-foreground">{usedLabel}</p>
-          <p class="text-sm tabular-nums text-muted-foreground">
-            {copy.quotaNote(formatBytes(quota))}
+    {:else if phase === "error"}
+      <div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
+        <Notice tone="destructive" title={copy.error} />
+        <div>
+          <Button variant="outline-ink" size="sm" onclick={() => report.refresh()}>
+            {copy.retry}
+          </Button>
+        </div>
+      </div>
+    {:else}
+      <div class="flex flex-col gap-4 px-4 py-4 sm:px-6" aria-label={copy.usage}>
+        {#if usage !== null && quota !== null}
+          <UsageMeter
+            label={copy.usage}
+            used={usedMb}
+            limit={quotaMb}
+            unit="MB"
+            variant="ring"
+            {locale}
+            limitMessage={copy.quotaWarning}
+          />
+          <p class="text-xs tabular-nums text-muted-foreground">
+            {usedLabel} · {copy.quotaNote(formatBytes(quota))}
           </p>
         {:else}
-          <p class="text-base font-medium text-foreground">{copy.usage}</p>
+          <p class="text-sm font-medium text-foreground">{copy.usage}</p>
         {/if}
+
+        <UsageBar
+          {layers}
+          labels={copy.layers}
+          usageBytes={quota !== null ? usage : null}
+          {usedLabel}
+        />
+
+        {#if quotaHigh}
+          <Notice tone="destructive" title={copy.quotaWarning} />
+        {/if}
+        {#if capHigh}
+          <Notice tone="info" title={copy.capNote} />
+        {/if}
+        {#if opfsAbsent}
+          <Notice tone="info" title={copy.opfsAbsent} />
+        {/if}
+        <p class="text-xs text-muted-foreground">{copy.estimateNote}</p>
       </div>
 
-      <UsageBar {layers} labels={copy.layers} usageBytes={quota !== null ? usage : null} {usedLabel} />
-
-      {#if quotaHigh}
-        <Notice tone="destructive" title={copy.quotaWarning} />
-      {/if}
-      {#if capHigh}
-        <Notice tone="info" title={copy.capNote} />
-      {/if}
-      <p class="text-sm text-muted-foreground">{copy.estimateNote}</p>
-    </OutlineCard>
-
-    <div class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
-      {#if opfsAbsent}
-        <div class="p-4 sm:px-6">
-          <Notice tone="info" title={copy.opfsAbsent} />
-        </div>
-      {/if}
-
-      <section aria-label={copy.persistHeading} class="divide-y divide-border">
-        <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div class="flex min-w-0 flex-col gap-1">
-            <h3 class="text-sm font-medium text-foreground" tabindex="-1" bind:this={persistHeading}>
-              {copy.persistHeading}
-            </h3>
-            <p aria-live="polite" class="text-sm text-muted-foreground">
-              {#if report.persisted === true}
-                {copy.persistGranted}
-              {:else if persistDeclined && report.persisted === false}
-                {copy.persistDeclined}
-              {:else if report.persisted === false}
-                {copy.persistDenied}
-              {:else}
-                {copy.persistUnavailable}
-              {/if}
-            </p>
-          </div>
-          {#if report.persisted === false && !persistDeclined}
-            <button
-              type="button"
-              disabled={persistBusy}
-              onclick={requestPersist}
-              class={cn(quiet, "shrink-0")}
-            >
-              {copy.persistRequest}
-            </button>
-          {/if}
-        </div>
-      </section>
-
-      {#if arabicArtifacts.length > 0}
-        <section aria-label={copy.requiredGroup} class="divide-y divide-border">
-          <div class="flex flex-col gap-1 px-4 py-4 sm:px-6">
-            <h3 class="text-sm font-medium text-foreground">{copy.requiredGroup}</h3>
-            <p class="text-sm text-muted-foreground">{copy.requiredNote}</p>
-          </div>
-          {#each arabicArtifacts as artifact (artifact.id)}
-            <div class="flex items-center justify-between gap-4 px-4 py-4 sm:px-6">
-              <div class="flex min-w-0 flex-wrap items-center gap-2">
-                <span class="truncate text-sm text-foreground">{artifactName(artifact.id)}</span>
-                <Tag>{storeLabelFor(artifact.store)}</Tag>
-              </div>
-              <span class="shrink-0 text-end text-sm tabular-nums text-muted-foreground">
-                {formatBytes(artifact.sizeBytes)}
-              </span>
-            </div>
-          {/each}
-        </section>
-      {/if}
-
-      <section aria-label={copy.downloadsHeading} class="divide-y divide-border">
-        <div class="px-4 py-4 sm:px-6">
-          <h3
-            class="text-sm font-medium text-foreground"
-            tabindex="-1"
-            bind:this={downloadsHeading}
+      <SettingRow orientation="horizontal">
+        {#snippet label()}
+          <span tabindex="-1" bind:this={persistHeading}>{copy.persistHeading}</span>
+        {/snippet}
+        {#snippet description()}
+          <span aria-live="polite">{persistStatusText()}</span>
+        {/snippet}
+        {#if report.persisted === false && !persistDeclined}
+          <Button
+            variant="outline-ink"
+            size="sm"
+            disabled={persistBusy}
+            onclick={requestPersist}
           >
-            {copy.downloadsHeading}
-          </h3>
-        </div>
-        {#if translationArtifacts.length === 0}
-          <div class="px-4 py-4 sm:px-6">
-            <p class="text-sm text-muted-foreground">{copy.empty}</p>
-          </div>
-        {:else}
-          {#each translationArtifacts as artifact (artifact.id)}
-            <div class="px-4 sm:px-6">
-              <StorageArtifactRow
-                {artifact}
-                name={artifactName(artifact.id)}
-                language={artifactLanguage(artifact.id)}
-                inUse={inUseIds.has(artifact.id)}
-                {copy}
-                {locale}
-                onremove={removeOne}
-              />
-            </div>
-          {/each}
+            {copy.persistRequest}
+          </Button>
         {/if}
+      </SettingRow>
+    {/if}
+  </SettingsSection>
+
+  {#if phase !== "boot" && phase !== "error"}
+    {#if arabicArtifacts.length > 0}
+      <SettingsSection title={copy.requiredGroup} description={copy.requiredNote}>
+        {#each arabicArtifacts as artifact (artifact.id)}
+          <div class="flex items-center justify-between gap-4 px-4 py-4 sm:px-6">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span class="truncate text-sm font-medium text-foreground">
+                {artifactName(artifact.id)}
+              </span>
+              <Tag>{storeLabelFor(artifact.store)}</Tag>
+            </div>
+            <span class="shrink-0 text-end text-sm tabular-nums text-muted-foreground">
+              {formatBytes(artifact.sizeBytes)}
+            </span>
+          </div>
+        {/each}
+      </SettingsSection>
+    {/if}
+
+    <SettingsSection description={copy.retentionNote}>
+      {#snippet title()}
+        <span tabindex="-1" bind:this={downloadsHeading}>{copy.downloadsHeading}</span>
+      {/snippet}
+
+      {#if translationArtifacts.length === 0}
+        <div class="px-4 py-4 sm:px-6">
+          <p class="text-sm text-muted-foreground">{copy.empty}</p>
+        </div>
+      {:else}
+        {#each translationArtifacts as artifact (artifact.id)}
+          <StorageArtifactRow
+            {artifact}
+            name={artifactName(artifact.id)}
+            language={artifactLanguage(artifact.id)}
+            inUse={inUseIds.has(artifact.id)}
+            {copy}
+            {locale}
+            onremove={removeOne}
+          />
+        {/each}
+      {/if}
+
+      {#if translationArtifacts.length > 0 || confirmingAll || actionNotice}
         <div class="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-6" aria-live="polite">
           {#if confirmingAll}
             <span class="text-sm text-muted-foreground">{copy.removeAllConfirm}</span>
-            <button
-              type="button"
-              bind:this={confirmAllButton}
+            <Button
+              variant="ghost"
+              size="sm"
+              bind:ref={confirmAllButton}
               onclick={confirmRemoveAll}
               onkeydown={onKeydown}
-              class={dangerConfirm}
+              class="border-destructive bg-destructive/10 text-destructive hover:bg-destructive/20"
             >
               {copy.removeConfirmAction}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="outline-ink"
+              size="sm"
               onclick={cancelConfirmAll}
               onkeydown={onKeydown}
-              class={quiet}
             >
               {copy.removeCancel}
-            </button>
+            </Button>
           {:else}
             {#if translationArtifacts.length > 0}
-              <button
-                type="button"
-                bind:this={removeAllButton}
+              <Button
+                variant="ghost"
+                size="sm"
+                bind:ref={removeAllButton}
                 onclick={() => (confirmingAll = true)}
-                class={danger}
+                class="border-destructive/40 text-destructive hover:bg-destructive/10"
               >
                 {copy.removeAll}
-              </button>
+              </Button>
             {/if}
             {#if actionNotice}
               <span class="text-sm text-muted-foreground">{actionNotice}</span>
             {/if}
           {/if}
         </div>
-      </section>
+      {/if}
+    </SettingsSection>
 
-      <section aria-label={copy.offlinePack.heading} class="divide-y divide-border">
-        <div class="flex flex-col gap-2 px-4 py-4 sm:px-6">
-          <OfflinePack copy={copy.offlinePack} headingTag="h3" />
-          <p class="text-sm text-muted-foreground">{copy.offlinePackNote}</p>
-        </div>
-      </section>
+    <SettingsSection title={copy.offlinePack.heading} description={copy.offlinePackNote}>
+      <div class="px-4 py-4 sm:px-6">
+        <OfflinePack copy={copy.offlinePack} headingTag="h3" />
+      </div>
 
-      <div class="flex flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
-        <button
-          type="button"
+      <SettingRow
+        label={copy.clearPages}
+        description={clearedPages ? copy.clearPagesDone : undefined}
+        orientation="horizontal"
+      >
+        <Button
+          variant="outline-ink"
+          size="sm"
           disabled={!hasController || clearingPages}
           title={hasController ? undefined : copy.clearPagesUnavailable}
           onclick={clearPages}
-          class={quiet}
         >
           {copy.clearPages}
-        </button>
-        {#if clearedPages}
-          <span class="text-sm text-muted-foreground" aria-live="polite">{copy.clearPagesDone}</span>
-        {/if}
+        </Button>
         {#if !hasController}
           <span class="sr-only">{copy.clearPagesUnavailable}</span>
         {/if}
-      </div>
-    </div>
-
-    <p class="text-sm text-muted-foreground">{copy.retentionNote}</p>
+      </SettingRow>
+    </SettingsSection>
   {/if}
 </div>

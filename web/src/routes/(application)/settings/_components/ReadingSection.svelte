@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Notice, OutlineCard, SectionHead } from "@hmziqrs/brand-svelte";
+  import { Notice, Segmented, SettingRow, SettingsSection } from "@hmziqrs/brand-svelte";
   import { onMount } from "svelte";
 
   import {
@@ -7,7 +7,6 @@
     arabicFontStack,
     enabledArabicFontIds,
     type ArabicFontId,
-    type TranslationFamily,
   } from "#lib/config/reader-fonts.js";
   import { loadArabicFont } from "#lib/fonts/arabic-fonts.js";
   import {
@@ -20,10 +19,11 @@
   import { clientQuranEnvironment } from "#lib/quran/client-environment.js";
   import { isScriptEnabled } from "#lib/quran/script-availability.js";
   import { parseTajweedSegments, tajweedRuleColor } from "#lib/quran/view/tajweed.js";
-  import { reader, type ReaderMode } from "#lib/stores/reader.svelte.js";
+  import { reader } from "#lib/stores/reader.svelte.js";
   import { prefs } from "#lib/stores/prefs.svelte.js";
   import { cn } from "#lib/utils.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
+  import SettingSwitch from "./SettingSwitch.svelte";
 
   let {
     id,
@@ -78,17 +78,6 @@
     }
   });
 
-  const pill =
-    "flex items-center rounded-pill border px-4 py-2 text-start text-sm font-medium transition-colors duration-150";
-  const pillOn = "border-primary bg-primary-soft text-foreground";
-  const pillOff =
-    "border-border text-foreground-secondary hover:border-border-strong hover:text-foreground";
-  const pillDisabled = "cursor-not-allowed opacity-50";
-
-  function pillClass(active: boolean): string {
-    return cn(pill, active ? pillOn : pillOff);
-  }
-
   const environment = clientQuranEnvironment();
   const arabicFonts = enabledArabicFontIds(environment);
 
@@ -102,9 +91,15 @@
 
   const hasDisabledScripts = SCRIPTS.some((script) => !isScriptEnabled(script, environment));
 
-  function scriptPillClass(script: QuranSourceIdValue, enabled: boolean): string {
-    if (!enabled) return cn(pill, pillOff, pillDisabled);
-    return pillClass(reader.arabicScript === script);
+  const choiceBase =
+    "rounded-control border px-3 py-2 text-start text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  const choiceActive = "border-primary bg-primary/10 text-brand-ink dark:bg-primary/20";
+  const choiceIdle = "border-border bg-transparent text-muted-foreground hover:border-border-strong hover:text-foreground";
+  const choiceDisabled = "cursor-not-allowed opacity-40";
+
+  function choiceClass(active: boolean, enabled = true): string {
+    if (!enabled) return cn(choiceBase, choiceIdle, choiceDisabled);
+    return cn(choiceBase, active ? choiceActive : choiceIdle);
   }
 
   function scriptLabel(script: QuranSourceIdValue): string {
@@ -125,14 +120,15 @@
     return copy.fontNames.notoNaskh;
   }
 
-  const modes: ReaderMode[] = ["verse", "reading"];
+  const modeOptions = $derived([
+    { value: "verse", label: copy.modeNames.verse },
+    { value: "reading", label: copy.modeNames.reading },
+  ]);
 
-  function modeLabel(mode: ReaderMode): string {
-    return mode === "verse" ? copy.modeNames.verse : copy.modeNames.reading;
-  }
-
-  function selectMode(mode: ReaderMode): void {
-    reader.setMode(mode);
+  function onModeChange(value: string): void {
+    if (value === "verse" || value === "reading") {
+      reader.setMode(value);
+    }
   }
 
   function chooseScript(script: QuranSourceIdValue): void {
@@ -145,220 +141,199 @@
     void loadArabicFont(fontId);
   }
 
-  const families: TranslationFamily[] = TRANSLATION_FAMILIES.map((f) => f.id);
+  const familyOptions = $derived(
+    TRANSLATION_FAMILIES.map((family) => ({
+      value: family.id,
+      label: family.id === "sans" ? copy.fontFamilies.sans : copy.fontFamilies.serif,
+    })),
+  );
 
-  function familyLabel(family: TranslationFamily): string {
-    return family === "sans" ? copy.fontFamilies.sans : copy.fontFamilies.serif;
+  function onFamilyChange(value: string): void {
+    if (value === "sans" || value === "serif") {
+      reader.setTranslationFamily(value);
+    }
   }
 
   const stepperButton =
-    "flex size-10 items-center justify-center rounded-pill border border-border text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:pointer-events-none disabled:opacity-40";
-
-  const resumeToggle = "rounded-pill border px-4 py-2 text-sm font-medium transition-colors duration-150";
-  const resumeToggleOn = "border-primary bg-primary-soft text-foreground";
-  const resumeToggleOff =
-    "border-border text-foreground-secondary hover:border-border-strong hover:text-foreground";
+    "flex size-8 items-center justify-center rounded-control text-sm font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-40";
 
   function toggleInstantResume(): void {
     prefs.setInstantResume(!prefs.instantResume);
   }
 </script>
 
-<div {id} tabindex="-1" class="flex scroll-mt-24 flex-col gap-6">
-  <SectionHead title={heading} lede={copy.intro} size="md" layout="stack" />
-
-  <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,30rem)] lg:items-start lg:gap-8">
-    <aside class="lg:sticky lg:top-20 lg:order-2" aria-label={copy.preview}>
-      <OutlineCard class="gap-4 bg-background-subtle">
-        <p class="text-xs font-medium text-muted-foreground">{copy.preview}</p>
-        {#if reader.mode === "verse"}
-          <div class="grid gap-6">
-            {#each specimen as verse (verse.marker)}
-              <div>
-                <p class:indopak-spec={specimenIsIndopak} class="spec-arabic" dir="rtl" lang="ar"
-                  >{#if specimenIsTajweed}{#each parseTajweedSegments(verse.text) as segment}{#if segment.rule}<span
-                        class="tajweed-run"
-                        style:color={tajweedRuleColor(segment.rule)}>{segment.text}</span
-                      >{:else}{segment.text}{/if}{/each}{:else}{verse.text}{/if}<span
-                    class="ayah-marker">{verse.marker}</span></p
-                >
-                <p class="spec-translation" dir="auto">{verse.sample()}</p>
-              </div>
-            {/each}
-          </div>
-        {:else}
-          <p class:indopak-spec={specimenIsIndopak} class="spec-flow" dir="rtl" lang="ar">
-            {#each specimen as verse (verse.marker)}{#if specimenIsTajweed}{#each parseTajweedSegments(
-                verse.text,
-              ) as segment}{#if segment.rule}<span
-                  class="tajweed-run"
-                  style:color={tajweedRuleColor(segment.rule)}>{segment.text}</span
-                >{:else}{segment.text}{/if}{/each}{:else}{verse.text}{/if}<span class="ayah-marker"
-                >{verse.marker}</span
-              >{" "}
-            {/each}
-          </p>
-        {/if}
-      </OutlineCard>
-    </aside>
-
-    <div
-      class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface lg:order-1"
-    >
-      <div class="px-4 py-4 sm:px-6">
-        <span class="text-sm font-medium text-foreground">{copy.mode}</span>
-        <div class="mt-3 grid max-w-md gap-2">
-          {#each modes as mode (mode)}
-            <button
-              type="button"
-              class={pillClass(reader.mode === mode)}
-              aria-pressed={reader.mode === mode}
-              onclick={() => selectMode(mode)}
-            >
-              {modeLabel(mode)}
-            </button>
+<div {id} tabindex="-1" class="flex scroll-mt-24 flex-col gap-12 outline-none">
+  <SettingsSection title={copy.preview}>
+    <div class="p-6" aria-label={copy.preview}>
+      {#if reader.mode === "verse"}
+        <div class="grid gap-6">
+          {#each specimen as verse (verse.marker)}
+            <div>
+              <p class:indopak-spec={specimenIsIndopak} class="spec-arabic" dir="rtl" lang="ar"
+                >{#if specimenIsTajweed}{#each parseTajweedSegments(verse.text) as segment}{#if segment.rule}<span
+                      class="tajweed-run"
+                      style:color={tajweedRuleColor(segment.rule)}>{segment.text}</span
+                    >{:else}{segment.text}{/if}{/each}{:else}{verse.text}{/if}<span
+                  class="ayah-marker">{verse.marker}</span></p
+              >
+              <p class="spec-translation" dir="auto">{verse.sample()}</p>
+            </div>
           {/each}
         </div>
-      </div>
-
-      <div class="px-4 py-4 sm:px-6">
-        <span class="text-sm font-medium text-foreground">{copy.arabicScript}</span>
-        <div class="mt-3 grid max-w-md gap-2">
-          {#each SCRIPTS as script (script)}
-            {@const scriptEnabled = isScriptEnabled(script, environment)}
-            <button
-              type="button"
-              class={scriptPillClass(script, scriptEnabled)}
-              aria-pressed={reader.arabicScript === script}
-              disabled={!scriptEnabled}
-              onclick={() => chooseScript(script)}
-            >
-              {scriptLabel(script)}
-            </button>
+      {:else}
+        <p class:indopak-spec={specimenIsIndopak} class="spec-flow" dir="rtl" lang="ar">
+          {#each specimen as verse (verse.marker)}{#if specimenIsTajweed}{#each parseTajweedSegments(
+              verse.text,
+            ) as segment}{#if segment.rule}<span
+                class="tajweed-run"
+                style:color={tajweedRuleColor(segment.rule)}>{segment.text}</span
+              >{:else}{segment.text}{/if}{/each}{:else}{verse.text}{/if}<span class="ayah-marker"
+              >{verse.marker}</span
+            >{" "}
           {/each}
-        </div>
-        {#if hasDisabledScripts}
-          <Notice tone="info" title={copy.scriptDisabledNote} class="mt-3 max-w-md" />
-        {/if}
-      </div>
+        </p>
+      {/if}
+    </div>
+  </SettingsSection>
 
-      <div class="px-4 py-4 sm:px-6">
-        <span class="text-sm font-medium text-foreground">{copy.arabicFont}</span>
-        <div class="mt-3 grid max-w-md gap-2">
-          {#each arabicFonts as fontId (fontId)}
-            <button
-              type="button"
-              class={pillClass(reader.arabicFont === fontId)}
-              aria-pressed={reader.arabicFont === fontId}
-              style:font-family={arabicFontStack(fontId)}
-              onclick={() => chooseArabicFont(fontId)}
-            >
-              {fontLabel(fontId)}
-            </button>
-          {/each}
-        </div>
-      </div>
+  <SettingsSection title={heading} description={copy.intro}>
+    <SettingRow label={copy.mode} orientation="horizontal">
+      <Segmented
+        label={copy.mode}
+        options={modeOptions}
+        value={reader.mode}
+        onValueChange={onModeChange}
+      />
+    </SettingRow>
 
-      <div class="px-4 py-4 sm:px-6">
-        <span class="text-sm font-medium text-foreground">{copy.arabicSize}</span>
-        <div class="mt-3 flex items-center gap-3" role="group" aria-label={copy.arabicSize}>
+    <SettingRow label={copy.arabicScript} orientation="vertical">
+      <div class="flex flex-wrap gap-2 pt-1" role="group" aria-label={copy.arabicScript}>
+        {#each SCRIPTS as script (script)}
+          {@const scriptEnabled = isScriptEnabled(script, environment)}
           <button
             type="button"
-            class={stepperButton}
-            aria-label="{copy.arabicSize} −"
-            disabled={reader.arabicSizePx === `${ARABIC_FONT_MIN}px`}
-            onclick={() => reader.smaller()}
+            class={choiceClass(reader.arabicScript === script, scriptEnabled)}
+            aria-pressed={reader.arabicScript === script}
+            disabled={!scriptEnabled}
+            onclick={() => chooseScript(script)}
           >
-            −
+            {scriptLabel(script)}
           </button>
-          <span
-            class="min-w-12 text-center text-sm tabular-nums text-foreground-secondary"
-            aria-live="polite"
-          >
-            {reader.arabicSizePx}
-          </span>
+        {/each}
+      </div>
+      {#if hasDisabledScripts}
+        <Notice tone="info" title={copy.scriptDisabledNote} class="mt-3" />
+      {/if}
+    </SettingRow>
+
+    <SettingRow label={copy.arabicFont} orientation="vertical">
+      <div class="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2" role="group" aria-label={copy.arabicFont}>
+        {#each arabicFonts as fontId (fontId)}
           <button
             type="button"
-            class={stepperButton}
-            aria-label="{copy.arabicSize} +"
-            disabled={reader.arabicSizePx === `${ARABIC_FONT_MAX}px`}
-            onclick={() => reader.bigger()}
+            class={choiceClass(reader.arabicFont === fontId)}
+            aria-pressed={reader.arabicFont === fontId}
+            style:font-family={arabicFontStack(fontId)}
+            onclick={() => chooseArabicFont(fontId)}
           >
-            +
+            {fontLabel(fontId)}
           </button>
-        </div>
+        {/each}
       </div>
+    </SettingRow>
 
-      <div class="px-4 py-4 sm:px-6">
-        <span class="text-sm font-medium text-foreground">{copy.translationFont}</span>
-        <div class="mt-3 grid max-w-md gap-2">
-          {#each families as family (family)}
-            <button
-              type="button"
-              class={pillClass(reader.translationFamily === family)}
-              aria-pressed={reader.translationFamily === family}
-              onclick={() => reader.setTranslationFamily(family)}
-            >
-              {familyLabel(family)}
-            </button>
-          {/each}
-        </div>
-      </div>
-
-      <div class="px-4 py-4 sm:px-6">
-        <span class="text-sm font-medium text-foreground">{copy.translationSize}</span>
-        <div
-          class="mt-3 flex items-center gap-3"
-          role="group"
-          aria-label={copy.translationSize}
-        >
-          <button
-            type="button"
-            class={stepperButton}
-            aria-label="{copy.translationSize} −"
-            disabled={reader.translationSizePx === `${TRANSLATION_FONT_MIN}px`}
-            onclick={() => reader.shrinkTranslation()}
-          >
-            −
-          </button>
-          <span
-            class="min-w-12 text-center text-sm tabular-nums text-foreground-secondary"
-            aria-live="polite"
-          >
-            {reader.translationSizePx}
-          </span>
-          <button
-            type="button"
-            class={stepperButton}
-            aria-label="{copy.translationSize} +"
-            disabled={reader.translationSizePx === `${TRANSLATION_FONT_MAX}px`}
-            onclick={() => reader.growTranslation()}
-          >
-            +
-          </button>
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-        <div class="flex min-w-0 flex-col gap-1">
-          <span class="text-sm font-medium text-foreground">{copy.resume}</span>
-          <p class="text-sm text-muted-foreground">{copy.resumeNote}</p>
-        </div>
+    <SettingRow label={copy.arabicSize} orientation="horizontal">
+      <div
+        class="inline-flex items-center gap-1 rounded-card border border-border p-1"
+        role="group"
+        aria-label={copy.arabicSize}
+      >
         <button
           type="button"
-          aria-pressed={prefs.instantResume}
-          onclick={toggleInstantResume}
-          class={cn(
-            resumeToggle,
-            "shrink-0",
-            prefs.instantResume ? resumeToggleOn : resumeToggleOff,
-          )}
+          class={stepperButton}
+          aria-label="{copy.arabicSize} −"
+          title="{copy.arabicSize} −"
+          disabled={reader.arabicSizePx === `${ARABIC_FONT_MIN}px`}
+          onclick={() => reader.smaller()}
         >
-          {prefs.instantResume ? copy.on : copy.off}
+          −
+        </button>
+        <span
+          class="min-w-12 text-center text-sm tabular-nums text-foreground"
+          aria-live="polite"
+        >
+          {reader.arabicSizePx}
+        </span>
+        <button
+          type="button"
+          class={stepperButton}
+          aria-label="{copy.arabicSize} +"
+          title="{copy.arabicSize} +"
+          disabled={reader.arabicSizePx === `${ARABIC_FONT_MAX}px`}
+          onclick={() => reader.bigger()}
+        >
+          +
         </button>
       </div>
-    </div>
-  </div>
+    </SettingRow>
+
+    <SettingRow label={copy.translationFont} orientation="horizontal">
+      <Segmented
+        label={copy.translationFont}
+        options={familyOptions}
+        value={reader.translationFamily}
+        onValueChange={onFamilyChange}
+      />
+    </SettingRow>
+
+    <SettingRow label={copy.translationSize} orientation="horizontal">
+      <div
+        class="inline-flex items-center gap-1 rounded-card border border-border p-1"
+        role="group"
+        aria-label={copy.translationSize}
+      >
+        <button
+          type="button"
+          class={stepperButton}
+          aria-label="{copy.translationSize} −"
+          title="{copy.translationSize} −"
+          disabled={reader.translationSizePx === `${TRANSLATION_FONT_MIN}px`}
+          onclick={() => reader.shrinkTranslation()}
+        >
+          −
+        </button>
+        <span
+          class="min-w-12 text-center text-sm tabular-nums text-foreground"
+          aria-live="polite"
+        >
+          {reader.translationSizePx}
+        </span>
+        <button
+          type="button"
+          class={stepperButton}
+          aria-label="{copy.translationSize} +"
+          title="{copy.translationSize} +"
+          disabled={reader.translationSizePx === `${TRANSLATION_FONT_MAX}px`}
+          onclick={() => reader.growTranslation()}
+        >
+          +
+        </button>
+      </div>
+    </SettingRow>
+
+    <SettingRow
+      label={copy.resume}
+      description={copy.resumeNote}
+      for="reading-instant-resume"
+      orientation="horizontal"
+    >
+      <SettingSwitch
+        id="reading-instant-resume"
+        checked={prefs.instantResume}
+        onToggle={toggleInstantResume}
+      />
+    </SettingRow>
+  </SettingsSection>
 </div>
 
 <style>

@@ -14,4 +14,4 @@
   const position = $derived(reader.position ?? initial);
 </script>
 
-<span class="min-w-0 truncate text-xs tabular-nums text-muted-foreground">{positionLabel(copy, position)}</span>
+<span class="hidden min-w-0 truncate text-xs tabular-nums text-muted-foreground sm:inline">{positionLabel(copy, position)}</span>

@@ -562,6 +562,7 @@
   "reader_reading_bookmark_set_on": "{source} · حُفظ في {date}",
   "reader_pin_verse": "تثبيت الآية",
   "reader_unpin_verse": "إلغاء تثبيت الآية",
+  "reader_verse_more": "المزيد من إجراءات الآية",
   "reader_pins_trigger": "الآيات المثبتة",
   "reader_pins_trigger_count": "الآيات المثبتة ({count})",
   "reader_pins_title": "الآيات المثبتة",

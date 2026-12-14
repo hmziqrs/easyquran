@@ -2,7 +2,7 @@
 //
 // Settings page: storage, reading, privacy and account sections. Lazy: downloaded whole when the settings route loads or the reader appearance panel opens (offline-pack + notification toggle copy). The marketing appearance panel and the settings privacy section reuse reader_* notifications strings instead and never pull this namespace.
 //
-// 169 messages. Import this barrel, never
+// 172 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
 
 export { settings_account_device_note } from "#lib/paraglide/messages/settings_account_device_note.js";
@@ -25,6 +25,8 @@ export { settings_app_status_unknown } from "#lib/paraglide/messages/settings_ap
 export { settings_app_status_up_to_date } from "#lib/paraglide/messages/settings_app_status_up_to_date.js";
 export { settings_app_status_update_ready } from "#lib/paraglide/messages/settings_app_status_update_ready.js";
 export { settings_app_version_not_controlling } from "#lib/paraglide/messages/settings_app_version_not_controlling.js";
+export { settings_appearance_floater } from "#lib/paraglide/messages/settings_appearance_floater.js";
+export { settings_appearance_floater_note } from "#lib/paraglide/messages/settings_appearance_floater_note.js";
 export { settings_appearance_intro } from "#lib/paraglide/messages/settings_appearance_intro.js";
 export { settings_data_error_future } from "#lib/paraglide/messages/settings_data_error_future.js";
 export { settings_data_error_malformed } from "#lib/paraglide/messages/settings_data_error_malformed.js";
@@ -96,6 +98,7 @@ export { settings_reading_translation_size } from "#lib/paraglide/messages/setti
 export { settings_section_account } from "#lib/paraglide/messages/settings_section_account.js";
 export { settings_section_app } from "#lib/paraglide/messages/settings_section_app.js";
 export { settings_section_appearance } from "#lib/paraglide/messages/settings_section_appearance.js";
+export { settings_section_audio } from "#lib/paraglide/messages/settings_section_audio.js";
 export { settings_section_data } from "#lib/paraglide/messages/settings_section_data.js";
 export { settings_section_privacy } from "#lib/paraglide/messages/settings_section_privacy.js";
 export { settings_section_reading } from "#lib/paraglide/messages/settings_section_reading.js";

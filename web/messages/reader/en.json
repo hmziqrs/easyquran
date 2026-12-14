@@ -562,6 +562,7 @@
   "reader_reading_bookmark_set_on": "{source} · Set {date}",
   "reader_pin_verse": "Pin verse",
   "reader_unpin_verse": "Unpin verse",
+  "reader_verse_more": "More verse actions",
   "reader_pins_trigger": "Pinned verses",
   "reader_pins_trigger_count": "Pinned verses ({count})",
   "reader_pins_title": "Pinned verses",

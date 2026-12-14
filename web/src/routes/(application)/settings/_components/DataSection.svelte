@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { SectionHead } from "@hmziqrs/brand-svelte";
+  import { SettingRow, SettingsSection } from "@hmziqrs/brand-svelte";
   import { toast } from "svelte-sonner";
-  import { cn } from "#lib/utils.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import {
     applyImport,
@@ -22,9 +22,6 @@
   } = $props();
 
   let fileInput = $state<HTMLInputElement>();
-
-  const quiet =
-    "rounded-pill border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground";
 
   function failureMessage(reason: ParseFailure): string {
     if (reason === "future-version") return copy.errors.future;
@@ -55,25 +52,15 @@
   }
 </script>
 
-<div {id} tabindex="-1" class="flex max-w-[46rem] scroll-mt-24 flex-col gap-6">
-  <SectionHead title={heading} lede={copy.intro} size="md" layout="stack" />
-
-  <div class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
-    <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-      <div class="flex min-w-0 flex-col gap-1">
-        <h3 class="text-sm font-medium text-foreground">{copy.exportLabel}</h3>
-        <p class="text-sm text-muted-foreground">{copy.exportNote}</p>
-      </div>
-      <button type="button" onclick={() => downloadExportFile()} class={cn(quiet, "shrink-0")}>
+<div {id} tabindex="-1" class="scroll-mt-24 outline-none">
+  <SettingsSection title={heading} description={copy.intro}>
+    <SettingRow label={copy.exportLabel} description={copy.exportNote} orientation="horizontal">
+      <Button variant="outline-ink" size="sm" onclick={() => downloadExportFile()}>
         {copy.exportLabel}
-      </button>
-    </div>
+      </Button>
+    </SettingRow>
 
-    <div class="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-      <div class="flex min-w-0 flex-col gap-1">
-        <h3 class="text-sm font-medium text-foreground">{copy.importLabel}</h3>
-        <p class="text-sm text-muted-foreground">{copy.importNote}</p>
-      </div>
+    <SettingRow label={copy.importLabel} description={copy.importNote} orientation="horizontal">
       <input
         bind:this={fileInput}
         type="file"
@@ -83,9 +70,9 @@
         aria-hidden="true"
         onchange={onPick}
       />
-      <button type="button" onclick={() => fileInput?.click()} class={cn(quiet, "shrink-0")}>
+      <Button variant="outline-ink" size="sm" onclick={() => fileInput?.click()}>
         {copy.importLabel}
-      </button>
-    </div>
-  </div>
+      </Button>
+    </SettingRow>
+  </SettingsSection>
 </div>

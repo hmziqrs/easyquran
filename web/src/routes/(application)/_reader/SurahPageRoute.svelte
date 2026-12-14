@@ -222,9 +222,9 @@
 
 <ReaderShell position={{ globalPage: activePage.page.globalPage, juz: data.juz, hizb: data.hizb }}>
   {#snippet header()}
-    <span class="hidden min-w-0 items-baseline gap-2 truncate text-sm font-medium text-foreground-secondary sm:inline-flex">
+    <span class="inline-flex min-w-0 items-baseline gap-2 truncate text-sm font-medium text-foreground">
       <span class="truncate">{surah.num}. {surah.name}</span>
-      <span dir="rtl" lang="ar" class="shrink-0 font-arabic text-base leading-none text-foreground">{surah.arabic}</span>
+      <span dir="rtl" lang="ar" class="hidden shrink-0 font-arabic text-base leading-none text-muted-foreground sm:inline">{surah.arabic}</span>
     </span>
   {/snippet}
 

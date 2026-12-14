@@ -2,11 +2,13 @@
   import { tick } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
+  import { AUDIO_ENABLED } from "#lib/audio/catalogue.js";
   import { getSettingsCopy } from "#lib/i18n/settings-copy.js";
   import type { IconName } from "#lib/components/icon/index.js";
   import AppearanceSection from "./_components/AppearanceSection.svelte";
   import StorageSection from "./_components/StorageSection.svelte";
   import ReadingSection from "./_components/ReadingSection.svelte";
+  import AudioSection from "./_components/AudioSection.svelte";
   import AppSection from "./_components/AppSection.svelte";
   import PrivacySection from "./_components/PrivacySection.svelte";
   import AccountSection from "./_components/AccountSection.svelte";
@@ -15,12 +17,23 @@
 
   const copy = getSettingsCopy();
 
-  type SectionId = "storage" | "appearance" | "reading" | "app" | "privacy" | "account" | "data";
+  type SectionId =
+    | "storage"
+    | "appearance"
+    | "reading"
+    | "audio"
+    | "app"
+    | "privacy"
+    | "account"
+    | "data";
 
   const sections: { id: SectionId; label: string; icon: IconName }[] = [
     { id: "storage", label: copy.nav.storage, icon: "database" },
     { id: "appearance", label: copy.nav.appearance, icon: "swatches" },
     { id: "reading", label: copy.nav.reading, icon: "book" },
+    ...(AUDIO_ENABLED
+      ? [{ id: "audio" as const, label: copy.nav.audio, icon: "play" as const }]
+      : []),
     { id: "app", label: copy.nav.app, icon: "arrows-clockwise" },
     { id: "privacy", label: copy.nav.privacy, icon: "shield" },
     { id: "data", label: copy.nav.data, icon: "share" },
@@ -75,6 +88,8 @@
       />
     {:else if active === "reading"}
       <ReadingSection id="reading" heading={copy.nav.reading} copy={copy.reading} />
+    {:else if active === "audio" && AUDIO_ENABLED}
+      <AudioSection id="audio" heading={copy.nav.audio} />
     {:else if active === "app"}
       <AppSection id="app" heading={copy.nav.app} copy={copy.app} />
     {:else if active === "privacy"}
