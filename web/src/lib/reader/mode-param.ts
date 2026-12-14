@@ -12,17 +12,28 @@ export function parseModeParam(url: URL | ReadonlyURL): ReaderMode | null {
   return value && VALID_MODES.has(value) ? (value as ReaderMode) : null;
 }
 
+export function cleanReaderQuery(url: URL): URL {
+  if (
+    url.search.includes("%3A") ||
+    url.search.includes("%3a") ||
+    url.search.includes("%2C") ||
+    url.search.includes("%2c")
+  ) {
+    url.search = url.search
+      .replace(/([?&](?:v|ayah)=[^&]*)/g, (match) => match.replace(/%3A/gi, ":"))
+      .replace(/([?&]more=[^&]*)/g, (match) => match.replace(/%2C/gi, ","));
+  }
+  return url;
+}
+
 export function withModeParam(
   url: URL | ReadonlyURL | string,
   mode: ReaderMode,
   base?: URL | ReadonlyURL | string,
 ): URL {
-  // kit 3 types page.url as a ReadonlyURL, and the readonly input must never be
-  // mutated in place, so always clone (toString() is absolute for URL inputs,
-  // leaving `base` to matter only for relative string inputs, as before).
   const next = new URL(url.toString(), base?.toString());
   next.searchParams.set(READER_MODE_PARAM, mode);
-  return next;
+  return cleanReaderQuery(next);
 }
 
 export function modeParamMatches(url: URL | ReadonlyURL, mode: ReaderMode): boolean {

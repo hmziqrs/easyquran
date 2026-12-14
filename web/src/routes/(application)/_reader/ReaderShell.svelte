@@ -151,7 +151,7 @@
                       </span>
                     </div>
                     <div
-                      class="grid grid-cols-2 items-center gap-1 rounded-control border border-border p-1"
+                      class="grid grid-cols-2 items-center gap-1 rounded-card border border-border p-1"
                       role="group"
                       aria-label={copy.shell.arabicTextSizeLabel}
                     >
@@ -163,7 +163,7 @@
                               {...props}
                               onclick={() => changeTypography(() => reader.smaller())}
                               aria-label={copy.shell.smallerArabicTextLabel}
-                              class="flex h-8 items-center justify-center rounded-button text-xs font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
+                              class="flex h-8 items-center justify-center rounded-control text-xs font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
                             >
                               A&minus;
                             </button>
@@ -179,7 +179,7 @@
                               {...props}
                               onclick={() => changeTypography(() => reader.bigger())}
                               aria-label={copy.shell.largerArabicTextLabel}
-                              class="flex h-8 items-center justify-center rounded-button text-sm font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
+                              class="flex h-8 items-center justify-center rounded-control text-sm font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
                             >
                               A+
                             </button>

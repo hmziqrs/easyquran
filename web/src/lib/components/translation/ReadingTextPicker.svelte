@@ -38,7 +38,7 @@
 
 <TooltipProvider delayDuration={400}>
   <div
-    class={cn("flex w-full items-center gap-1 rounded-control border border-border p-1", className)}
+    class={cn("flex w-full items-center gap-1 rounded-card border border-border p-1", className)}
     role="group"
     aria-label={copy.shell.readingTranslationPick}
   >

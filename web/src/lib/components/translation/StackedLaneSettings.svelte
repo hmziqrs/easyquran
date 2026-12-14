@@ -48,7 +48,7 @@
     <div
       role="group"
       aria-labelledby="lane-layout-label"
-      class="flex flex-none items-center gap-1 rounded-control border border-border p-1"
+      class="flex flex-none items-center gap-1 rounded-card border border-border p-1"
     >
       {#each LAYOUTS as layout (layout)}
         {@const active = stackedTranslations.layout === layout}
@@ -78,7 +78,7 @@
         <span class={cn("min-w-0 truncate text-sm text-foreground", meta.fontClass)}>
           <bdi>{meta.name}</bdi>
         </span>
-        <div class="flex flex-none items-center gap-1 rounded-control border border-border p-1">
+        <div class="flex flex-none items-center gap-1 rounded-card border border-border p-1">
           <button
             type="button"
             data-lane-smaller

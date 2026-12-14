@@ -1,5 +1,6 @@
 import type { ReadonlyURL } from "$app/state";
 import { uniq } from "es-toolkit";
+import { cleanReaderQuery } from "./mode-param";
 
 export const READER_MORE_PARAM = "more";
 
@@ -19,16 +20,13 @@ export function withMoreParam(
   ids: readonly string[],
   base?: URL | ReadonlyURL | string,
 ): URL {
-  // kit 3 types page.url as a ReadonlyURL, and the readonly input must never be
-  // mutated in place, so always clone (toString() is absolute for URL inputs,
-  // leaving `base` to matter only for relative string inputs, as before).
   const next = new URL(url.toString(), base?.toString());
   if (ids.length > 0) {
     next.searchParams.set(READER_MORE_PARAM, uniq(ids).join(","));
   } else {
     next.searchParams.delete(READER_MORE_PARAM);
   }
-  return next;
+  return cleanReaderQuery(next);
 }
 
 export function moreParamMatches(url: URL | ReadonlyURL, ids: readonly string[]): boolean {
