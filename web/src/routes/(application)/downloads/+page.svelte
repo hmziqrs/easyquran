@@ -174,8 +174,6 @@
     if (state === "missing") return "destructive";
     return undefined;
   }
-
-  const card = "divide-y divide-border overflow-hidden rounded-card border border-border";
 </script>
 
 <svelte:head>
@@ -233,65 +231,56 @@
     {/if}
 
     <SettingsSection title={copy.quranHeading} description={copy.quranNote}>
-      <div class="flex flex-col gap-6">
-        <div class={card}>
-          <div class="grid gap-2 px-4 py-4 sm:px-6">
-            <div class="flex items-center justify-between gap-4">
-              <span class="text-sm font-medium text-foreground">
-                {copy.overall(readyCount, arabicRows.length)}
-              </span>
-              <span class="text-xs tabular-nums text-muted-foreground">{overall}%</span>
-            </div>
-            {@render progressBar(overall, copy.overallLabel)}
-            {#if quran.status === "error" || report.phase === "error"}
-              <Notice tone="destructive" role="alert" title={copy.quranError} />
-            {/if}
-          </div>
-          {#each arabicRows as row (row.id)}
-            {@render dbRow(row)}
-          {/each}
+      <div class="grid gap-2 px-4 py-4 sm:px-6">
+        <div class="flex items-center justify-between gap-4">
+          <span class="text-sm font-medium text-foreground">
+            {copy.overall(readyCount, arabicRows.length)}
+          </span>
+          <span class="text-xs tabular-nums text-muted-foreground">{overall}%</span>
         </div>
-
-        <div class="flex flex-col gap-2">
-          <h3 class="text-sm font-medium text-muted-foreground">{copy.translationsHeading}</h3>
-          <div class={card}>
-            {#if pendingTranslation}
-              {@render dbRow(pendingTranslation)}
-            {/if}
-            {#each storedTranslations as artifact (artifact.id)}
-              <div class="px-4 sm:px-6">
-                <StorageArtifactRow
-                  {artifact}
-                  name={sourceName(artifact.id)}
-                  language={artifactLanguage(artifact.id)}
-                  inUse={inUseIds.has(artifact.id)}
-                  copy={storageCopy}
-                  locale={copy.locale}
-                  onremove={removeTranslation}
-                />
-              </div>
-            {/each}
-            {#if !pendingTranslation && storedTranslations.length === 0}
-              <p class="px-4 py-4 text-sm text-muted-foreground sm:px-6">
-                {report.phase === "ready" ? copy.translationsEmpty : copy.states.checking}
-              </p>
-            {/if}
-          </div>
-        </div>
+        {@render progressBar(overall, copy.overallLabel)}
+        {#if quran.status === "error" || report.phase === "error"}
+          <Notice tone="destructive" role="alert" title={copy.quranError} />
+        {/if}
       </div>
+      {#each arabicRows as row (row.id)}
+        {@render dbRow(row)}
+      {/each}
+    </SettingsSection>
+
+    <SettingsSection title={copy.translationsHeading}>
+      {#if pendingTranslation}
+        {@render dbRow(pendingTranslation)}
+      {/if}
+      {#each storedTranslations as artifact (artifact.id)}
+        <div class="px-4 sm:px-6">
+          <StorageArtifactRow
+            {artifact}
+            name={sourceName(artifact.id)}
+            language={artifactLanguage(artifact.id)}
+            inUse={inUseIds.has(artifact.id)}
+            copy={storageCopy}
+            locale={copy.locale}
+            onremove={removeTranslation}
+          />
+        </div>
+      {/each}
+      {#if !pendingTranslation && storedTranslations.length === 0}
+        <p class="px-4 py-4 text-sm text-muted-foreground sm:px-6">
+          {report.phase === "ready" ? copy.translationsEmpty : copy.states.checking}
+        </p>
+      {/if}
     </SettingsSection>
 
     <SettingsSection title={copy.packHeading} description={storageCopy.offlinePackNote}>
-      <div class={card}>
-        <div class="grid gap-3 px-4 py-4 sm:px-6">
-          <OfflinePack copy={storageCopy.offlinePack} />
-          {#if packWorking}
-            <div class="grid gap-2">
-              <span class="text-end text-xs tabular-nums text-muted-foreground">{offline.pct}%</span>
-              {@render progressBar(offline.pct, storageCopy.offlinePack.heading)}
-            </div>
-          {/if}
-        </div>
+      <div class="grid gap-3 px-4 py-4 sm:px-6">
+        <OfflinePack copy={storageCopy.offlinePack} />
+        {#if packWorking}
+          <div class="grid gap-2">
+            <span class="text-end text-xs tabular-nums text-muted-foreground">{offline.pct}%</span>
+            {@render progressBar(offline.pct, storageCopy.offlinePack.heading)}
+          </div>
+        {/if}
       </div>
     </SettingsSection>
 
@@ -310,7 +299,7 @@
     </SettingsSection>
 
     <SettingsSection title={settings.nav.storage}>
-      <div class="rounded-card border border-border p-6">
+      <div class="px-4 py-4 sm:px-6">
         {#if report.usage === null && report.quota === null && report.phase !== "boot"}
           <p class="text-sm text-muted-foreground">{copy.storageUnknown}</p>
         {:else}
