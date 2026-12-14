@@ -113,7 +113,6 @@
   --radius-xl: 14px; /* large panels only */
   --radius-pill: 999px;
   --radius-highlight: 16px;
-  --radius-control-inner: max(2px, calc(var(--radius-control) - 4px));
 
   --breakpoint-3xl: 1440px;
 
