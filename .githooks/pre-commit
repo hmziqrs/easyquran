@@ -15,10 +15,7 @@ fi
 staged_web=$(git diff --cached --name-only -- web/ 2>/dev/null)
 if [ -n "$staged_web" ]; then
   (cd web && bun run lint) || exit 1
-  staged_web_src=$(git diff --cached --name-only --diff-filter=ACMR -- web/src/ 2>/dev/null | sed 's|^web/||')
-  if [ -n "$staged_web_src" ]; then
-    (cd web && ./node_modules/.bin/hmziq-brand check --no-html $staged_web_src) || exit 1
-  fi
+  (cd web && bun run brand:check) || exit 1
 fi
 
 staged_icons=$(git diff --cached --name-only -- native/icon-generator.json native/nsh.json native/assets/icons/ web/src/lib/assets/open-pages.svg 2>/dev/null)

@@ -72,6 +72,7 @@
   let today = $state(todayLocal(preferences.now()));
   let days = $state.raw<readonly ReadingDay[] | null>(null);
   let loaded = $state(false);
+  let customOpen = $state(false);
   let error = $state<GoalDraftError | null>(null);
 
   let customKind = $state<GoalKind>("daily_minutes");
@@ -174,31 +175,42 @@
   const fieldClass =
     "h-9 rounded-control border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
   const pillBtn =
-    "inline-flex h-9 items-center rounded-control border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "inline-flex h-9 items-center rounded-control border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
 <section class="flex flex-col gap-4 rounded-card border border-border p-6" aria-labelledby="goals-heading">
-  <h3 id="goals-heading" class="text-sm font-medium text-muted-foreground">{reader_goals_title(undefined, msg)}</h3>
+  <div class="flex items-center justify-between gap-3">
+    <h3 id="goals-heading" class="text-sm font-medium text-muted-foreground">{reader_goals_title(undefined, msg)}</h3>
+    {#if loaded && days !== null}
+      <span class="text-xs font-medium text-foreground tabular-nums">{reader_goals_streak({ count: streak }, msg)}</span>
+    {/if}
+  </div>
 
   {#if !signedIn}
-    <p class="text-sm text-muted-foreground">{reader_goals_local_note(undefined, msg)}</p>
+    <p class="text-xs text-muted-foreground">{reader_goals_local_note(undefined, msg)}</p>
   {/if}
 
   {#if loaded && days === null}
-    <p class="text-sm text-danger" role="status">{reader_goals_unavailable(undefined, msg)}</p>
+    <p class="text-sm text-destructive" role="alert">{reader_goals_unavailable(undefined, msg)}</p>
   {:else if !loaded}
-    <p class="text-sm text-muted-foreground" aria-busy="true">…</p>
+    <div class="flex flex-col gap-2" aria-busy="true">
+      <div class="h-4 w-32 animate-pulse rounded-control bg-foreground/10"></div>
+      <div class="h-24 w-full max-w-xs animate-pulse rounded-control bg-foreground/10"></div>
+    </div>
   {:else}
-    <p class="text-sm font-medium text-foreground">{reader_goals_streak({ count: streak }, msg)}</p>
-
     <div class="flex flex-col gap-2">
       <h4 class="text-xs font-medium text-muted-foreground">{reader_goals_calendar(undefined, msg)}</h4>
-      <ol class="grid grid-cols-7 gap-1" aria-label={reader_goals_calendar(undefined, msg)}>
+      <ol class="grid max-w-xs grid-cols-7 gap-1" aria-label={reader_goals_calendar(undefined, msg)}>
         {#each cells as day (day)}
           <li
             title={dayLabel(day)}
             aria-label={dayLabel(day)}
-            class="flex aspect-square items-center justify-center rounded-control text-xs tabular-nums {readDays.has(day) ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}"
+            class={[
+              "flex size-9 items-center justify-center rounded-control text-xs tabular-nums",
+              readDays.has(day)
+                ? "bg-brand font-medium text-on-brand"
+                : "border border-border text-muted-foreground",
+            ]}
           >
             {Number(day.slice(8, 10))}
           </li>
@@ -238,7 +250,7 @@
                   aria-valuenow={Math.round(Math.min(progress.done, progress.target))}
                   class="h-2 w-full overflow-hidden rounded-pill bg-foreground/10"
                 >
-                  <div class="h-full rounded-pill bg-primary" style="width: {percent(progress.done, progress.target)}%"></div>
+                  <div class="h-full rounded-pill bg-brand" style="width: {percent(progress.done, progress.target)}%"></div>
                 </div>
                 <p class="text-xs tabular-nums text-muted-foreground">{progressText(goal, progress)}</p>
               {/if}
@@ -283,6 +295,18 @@
         </div>
       </div>
 
+      <div>
+        <button
+          type="button"
+          class={pillBtn}
+          aria-expanded={customOpen}
+          onclick={() => (customOpen = !customOpen)}
+        >
+          {reader_goals_custom_heading(undefined, msg)}
+        </button>
+      </div>
+
+      {#if customOpen}
       <form
         class="grid gap-3 sm:grid-cols-2"
         onsubmit={(event) => {
@@ -290,7 +314,6 @@
           addCustom();
         }}
       >
-        <p class="text-xs font-medium text-muted-foreground sm:col-span-2">{reader_goals_custom_heading(undefined, msg)}</p>
         <label class="flex flex-col gap-1 text-xs text-muted-foreground">
           {reader_goals_kind(undefined, msg)}
           <select bind:value={customKind} class={fieldClass}>
@@ -323,7 +346,7 @@
           <button
             type="submit"
             disabled={customProblem !== null}
-            class="inline-flex h-9 items-center rounded-control border border-border px-3 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-surface-hover disabled:opacity-50"
+            class="inline-flex h-9 items-center rounded-control bg-brand px-4 text-sm font-medium text-on-brand transition-colors hover:bg-brand/90 disabled:opacity-50"
           >
             {reader_goals_create(undefined, msg)}
           </button>
@@ -332,9 +355,10 @@
           {/if}
         </div>
       </form>
+      {/if}
 
       {#if error !== null}
-        <p class="text-xs text-danger" role="alert">{errorText(error)}</p>
+        <p class="text-xs text-destructive" role="alert">{errorText(error)}</p>
       {/if}
     </div>
   {/if}

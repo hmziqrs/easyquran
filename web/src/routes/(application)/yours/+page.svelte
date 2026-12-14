@@ -274,9 +274,9 @@
   });
 
   const actionPill =
-    "inline-flex h-9 items-center gap-1 rounded-control border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "inline-flex h-9 items-center gap-2 rounded-control border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
   const reorderBtn =
-    "inline-flex size-9 items-center justify-center rounded-control border border-border text-xs text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "inline-flex size-9 items-center justify-center rounded-control border border-border text-xs text-foreground-secondary transition-colors hover:border-border-strong hover:bg-brand/5 hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
 <svelte:head>
@@ -331,17 +331,11 @@
   {#snippet header()}
     <h1 class="sr-only">{copy.index.yoursTitle}</h1>
     <IndexTabs active="yours" />
-    <button
-      type="button"
-      class="flex h-9 flex-none items-center rounded-control border border-border px-3 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      aria-pressed={editing}
-      onclick={() => (editing = !editing)}>{editing ? h.done : h.edit}</button
-    >
   {/snippet}
 
   <TooltipProvider delayDuration={300}>
   <div class="flex flex-col gap-8 pb-8">
-    <div>
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <Tabs
         value={view}
         onValueChange={(value) => {
@@ -353,6 +347,21 @@
           <TabsTrigger value="notes">{reader_yours_tab_notes(undefined, msgOptions)}</TabsTrigger>
         </TabsList>
       </Tabs>
+      {#if view === "overview"}
+        <button
+          type="button"
+          class={[
+            "inline-flex h-9 items-center gap-2 rounded-control border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+            editing
+              ? "border-transparent bg-brand/10 text-brand-ink dark:bg-brand/20"
+              : "border-border text-foreground-secondary hover:border-border-strong hover:bg-brand/5 hover:text-foreground",
+          ]}
+          aria-pressed={editing}
+          onclick={() => (editing = !editing)}
+        >
+          {editing ? h.done : h.edit}
+        </button>
+      {/if}
     </div>
 
     {#if mounted && readingChoice.chosen === null && choiceOptions.length > 1}
@@ -394,6 +403,7 @@
     {:else if mounted}
       <ReadingBookmarkCard {quranData} />
 
+      <div class={editing ? "flex flex-col gap-8" : "grid grid-cols-1 items-start gap-8 lg:grid-cols-2"}>
       {#each widgets as widget (widget.id)}
         {#if widget.visible && widget.id === "continue-reading"}
           <section aria-labelledby="yours-continue" class="flex flex-col gap-3">
@@ -471,14 +481,19 @@
               >
             </div>
             {#if notesRows.length === 0}
-              <p class="text-sm text-muted-foreground">{h.notesEmpty}</p>
+              <OutlineCard class="flex-row items-center gap-4">
+                <IconTile tone="brand">
+                  <Icon name="note" size={18} />
+                </IconTile>
+                <p class="text-sm text-foreground-secondary">{h.notesEmpty}</p>
+              </OutlineCard>
             {:else}
               <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
                 {#each notesRows as note (note.key)}
                   <li>
                     <button
                       type="button"
-                      class="flex w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-surface-hover sm:px-6"
+                      class="flex w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-brand/5 sm:px-6"
                       onclick={() => openNote(note)}
                     >
                       <span class="min-w-0 flex-1">
@@ -520,7 +535,7 @@
                   {surah?.name ?? `Surah ${dailyAyah.surah}`}
                   <span class="font-normal text-muted-foreground">· {dailyAyah.surah}:{dailyAyah.ayah}</span>
                 </p>
-                <p class="arabic text-foreground" dir="rtl" lang="ar">
+                <p class="arabic text-quran-foreground" dir="rtl" lang="ar">
                   {dailyAyah.text}
                 </p>
                 {#if surah}
@@ -533,19 +548,24 @@
                       class={actionPill}
                     >
                       {h.dailyAyahOpen}
-                      <Icon name="arrow-right" size={14} class="rtl:-scale-x-100" />
+                      <Icon name="arrow-right" size={14} />
                     </a>
                   </div>
                 {/if}
               </OutlineCard>
             {:else if dailyAyahLoaded}
-              <p class="text-sm text-muted-foreground">{h.dailyAyahUnavailable}</p>
+              <OutlineCard>
+                <p class="text-sm text-muted-foreground">{h.dailyAyahUnavailable}</p>
+              </OutlineCard>
             {:else}
-              <p class="text-sm text-muted-foreground" aria-busy="true">…</p>
+              <OutlineCard class="gap-3" aria-busy="true">
+                <Skeleton class="h-4 w-32" />
+                <Skeleton class="h-12 w-full" />
+              </OutlineCard>
             {/if}
           </section>
         {:else if widget.visible && widget.id === "cards"}
-          <section aria-labelledby="yours-cards" class="flex flex-col gap-3">
+          <section aria-labelledby="yours-cards" class="flex flex-col gap-3 lg:col-span-2">
             <div class="flex items-center justify-between gap-3">
               <h2 id="yours-cards" class="text-sm font-medium text-muted-foreground">{h.cards.title}</h2>
               <span class="flex items-center gap-3 text-xs tabular-nums text-muted-foreground"
@@ -557,7 +577,7 @@
               <Notice tone="info" role="status" title={reader_cards_removed(undefined, msgOptions)}>
                 <div class="flex flex-wrap items-center gap-3">
                   {#if undo.failed}
-                    <span role="alert" class="text-sm font-medium text-danger">{h.cards.full}</span>
+                    <span role="alert" class="text-sm font-medium text-destructive">{h.cards.full}</span>
                   {/if}
                   <Button
                     type="button"
@@ -611,13 +631,8 @@
           </section>
         {/if}
       {/each}
+      </div>
     {/if}
-
-    <p class="text-xs text-muted-foreground">
-      <a href={publicHref(readerHrefFor(copy.locale, "/surah"))} class="underline-offset-4 hover:underline">
-        {copy.seo.home}
-      </a>
-    </p>
   </div>
   </TooltipProvider>
 </ReaderShell>

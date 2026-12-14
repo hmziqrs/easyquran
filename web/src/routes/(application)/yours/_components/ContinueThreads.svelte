@@ -80,7 +80,7 @@
     return { total, fraction: total > 0 ? Math.min(1, thread.ayah / total) : 0 };
   }
   const dismissBtnClass =
-    "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-control text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-control text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
 {#if sessions.storageFailed}
@@ -149,11 +149,11 @@
           aria-valuenow={lead.ayah}
           aria-valuemax={progress.total}
         >
-          <div class="h-full rounded-pill bg-primary" style:width="{Math.round(progress.fraction * 100)}%"></div>
+          <div class="h-full rounded-pill bg-brand" style:width="{Math.round(progress.fraction * 100)}%"></div>
         </div>
       {/if}
       <div>
-        <Button onclick={() => resumeThread(lead, ctx)} arrow>{continueLabel}</Button>
+        <Button size="sm" onclick={() => resumeThread(lead, ctx)} arrow>{continueLabel}</Button>
       </div>
     </div>
     {#if rest.length > 0}

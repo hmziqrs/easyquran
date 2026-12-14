@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+import { OutlineCard } from "@hmziqrs/brand-svelte";
+import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { readingAnalytics, type ReadingSummary } from "#lib/analytics/reading-analytics.js";
   import type { QuranData } from "#lib/data/quran-data.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
@@ -31,9 +33,14 @@
 </script>
 
 {#if !loaded}
-  <p class="text-sm text-muted-foreground" aria-busy="true">…</p>
+  <OutlineCard class="gap-3" aria-busy="true">
+    <Skeleton class="h-4 w-48" />
+    <Skeleton class="h-12 w-full" />
+  </OutlineCard>
 {:else if empty || summary === null}
-  <p class="text-sm text-muted-foreground">{reader_widget_most_read_empty(undefined, msg)}</p>
+  <OutlineCard>
+    <p class="text-sm text-muted-foreground">{reader_widget_most_read_empty(undefined, msg)}</p>
+  </OutlineCard>
 {:else}
   <div class="overflow-hidden rounded-card border border-border">
     <p class="border-b border-border px-4 py-3 text-sm text-foreground sm:px-6">
