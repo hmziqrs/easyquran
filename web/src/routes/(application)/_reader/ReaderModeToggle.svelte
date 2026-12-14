@@ -41,7 +41,7 @@
   <div
     data-reader-mode-toggle
     class={[
-      "flex items-center gap-1 rounded-card border border-border p-1",
+      "flex h-9 items-center gap-1 rounded-control border border-border p-1",
       fullWidth ? "w-full" : "flex-none",
     ]}
     role="group"
@@ -59,7 +59,7 @@
               aria-label={option.label}
               onclick={() => setMode(option.mode)}
               class={[
-                "flex h-8 min-w-8 touch-manipulation items-center justify-center gap-2 rounded-control px-3 text-xs font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-brand/10 aria-pressed:text-brand-ink aria-pressed:hover:bg-brand/10 dark:aria-pressed:bg-brand/20 dark:aria-pressed:hover:bg-brand/20",
+                "flex h-full min-w-8 touch-manipulation items-center justify-center gap-2 rounded-(--radius-control-inner) px-3 text-xs font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-brand/10 aria-pressed:text-brand-ink aria-pressed:hover:bg-brand/10 dark:aria-pressed:bg-brand/20 dark:aria-pressed:hover:bg-brand/20",
                 fullWidth && "flex-1",
               ]}
             >

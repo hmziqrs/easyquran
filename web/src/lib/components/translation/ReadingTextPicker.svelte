@@ -33,12 +33,12 @@
   const copy = $derived(getReaderUiCopy(locale));
 
   const pill =
-    "flex h-8 min-w-0 flex-1 cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-control px-3 text-xs font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-brand/10 aria-pressed:text-brand-ink dark:aria-pressed:bg-brand/20 sm:flex-none";
+    "flex h-full min-w-0 flex-1 cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-(--radius-control-inner) px-3 text-xs font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-brand/10 aria-pressed:text-brand-ink dark:aria-pressed:bg-brand/20 sm:flex-none";
 </script>
 
 <TooltipProvider delayDuration={400}>
   <div
-    class={cn("flex w-full items-center gap-1 rounded-card border border-border p-1", className)}
+    class={cn("flex h-9 w-full items-center gap-1 rounded-control border border-border p-1", className)}
     role="group"
     aria-label={copy.shell.readingTranslationPick}
   >
@@ -67,7 +67,7 @@
             aria-haspopup="dialog"
             aria-label={copy.shell.readingTranslationPick}
             onclick={onOpen}
-            class="flex h-8 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-foreground-secondary transition-colors hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            class="flex h-full w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-(--radius-control-inner) text-foreground-secondary transition-colors hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
             <ChevronDownIcon class="size-4" aria-hidden="true" />
           </button>

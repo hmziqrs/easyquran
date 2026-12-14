@@ -48,7 +48,7 @@
     <div
       role="group"
       aria-labelledby="lane-layout-label"
-      class="flex flex-none items-center gap-1 rounded-card border border-border p-1"
+      class="flex h-9 flex-none items-center gap-1 rounded-control border border-border p-1"
     >
       {#each LAYOUTS as layout (layout)}
         {@const active = stackedTranslations.layout === layout}
@@ -58,7 +58,7 @@
           aria-pressed={active}
           onclick={() => stackedTranslations.setLayout(layout)}
           class={cn(
-            "h-8 cursor-pointer touch-manipulation rounded-control px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+            "h-full cursor-pointer touch-manipulation rounded-(--radius-control-inner) px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
             active
               ? "bg-brand/10 text-brand-ink dark:bg-brand/20"
               : "text-foreground-secondary hover:text-foreground",
@@ -78,14 +78,14 @@
         <span class={cn("min-w-0 truncate text-sm text-foreground", meta.fontClass)}>
           <bdi>{meta.name}</bdi>
         </span>
-        <div class="flex flex-none items-center gap-1 rounded-card border border-border p-1">
+        <div class="flex h-9 flex-none items-center gap-1 rounded-control border border-border p-1">
           <button
             type="button"
             data-lane-smaller
             aria-label={reader_lanes_text_smaller({ name: meta.name }, msg)}
             disabled={step <= LANE_STEP_MIN}
             onclick={() => stackedTranslations.stepLane(id, -1)}
-            class="h-8 w-8 cursor-pointer touch-manipulation rounded-control text-xs font-medium text-foreground transition-colors hover:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40"
+            class="h-full w-8 cursor-pointer touch-manipulation rounded-(--radius-control-inner) text-xs font-medium text-foreground transition-colors hover:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40"
           >
             A&minus;
           </button>
@@ -95,7 +95,7 @@
             aria-label={reader_lanes_text_reset({ name: meta.name }, msg)}
             disabled={step === 0}
             onclick={() => stackedTranslations.resetLane(id)}
-            class="h-8 cursor-pointer touch-manipulation rounded-control px-2 text-xs font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40"
+            class="h-full cursor-pointer touch-manipulation rounded-(--radius-control-inner) px-2 text-xs font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40"
           >
             A
           </button>
@@ -105,7 +105,7 @@
             aria-label={reader_lanes_text_larger({ name: meta.name }, msg)}
             disabled={step >= LANE_STEP_MAX}
             onclick={() => stackedTranslations.stepLane(id, 1)}
-            class="h-8 w-8 cursor-pointer touch-manipulation rounded-control text-sm font-medium text-foreground transition-colors hover:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40"
+            class="h-full w-8 cursor-pointer touch-manipulation rounded-(--radius-control-inner) text-sm font-medium text-foreground transition-colors hover:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40"
           >
             A+
           </button>
