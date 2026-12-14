@@ -7,11 +7,9 @@
   import { installPurgeHook } from "#lib/auth/purge-hook.js";
   import { isMessagingConfigured } from "#lib/firebase/index.js";
   import { notificationsStatus } from "#lib/components/notifications/notifications-copy.js";
-  import { consent } from "#lib/stores/consent.svelte.js";
   import { notifications } from "#lib/stores/notifications.svelte.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import GoalReminders from "./GoalReminders.svelte";
-  import SettingSwitch from "./SettingSwitch.svelte";
 
   let {
     id,
@@ -29,10 +27,6 @@
   onMount(() => {
     installPurgeHook(authState);
   });
-
-  function toggleAnalytics(): void {
-    consent.setAnalytics(!consent.analytics);
-  }
 
   async function onSignOut(): Promise<void> {
     if (logout.pending) return;
@@ -52,12 +46,8 @@
 
 <div {id} tabindex="-1" class="scroll-mt-24 outline-none">
   <SettingsSection title={heading} description={copy.intro}>
-    <SettingRow label={copy.analytics} for="privacy-analytics" orientation="horizontal">
-      <SettingSwitch
-        id="privacy-analytics"
-        checked={consent.analytics}
-        onToggle={toggleAnalytics}
-      />
+    <SettingRow label={copy.analytics} description={copy.analyticsNote} orientation="horizontal">
+      <Tag tone="success">{copy.analyticsStatus}</Tag>
     </SettingRow>
 
     <SettingRow label={copy.notifications} orientation="horizontal">

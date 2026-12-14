@@ -350,7 +350,7 @@ describe("applyImport", () => {
 });
 
 describe("settings import", () => {
-  it("never turns consent on, whatever the file says", () => {
+  it("never turns advertising on, whatever the file says", () => {
     const base = defaultSettings();
     const doc: SettingsDoc = { ...base, privacy: { analytics: true, advertising: true } };
     const consentSets: unknown[] = [];
@@ -374,7 +374,7 @@ describe("settings import", () => {
     const stores: SettingsDocStores = {
       prefs: { current: prefs, set: () => undefined, apply: () => undefined },
       consent: {
-        current: { analytics: false, advertising: false },
+        current: { analytics: true, advertising: false },
         set: (patch) => {
           consentSets.push(patch);
         },
@@ -382,7 +382,7 @@ describe("settings import", () => {
       reader,
     };
     applySettingsDoc(doc, stores);
-    expect(consentSets.at(-1)).toEqual({ analytics: false, advertising: false });
+    expect(consentSets.at(-1)).toEqual({ advertising: false });
   });
 });
 

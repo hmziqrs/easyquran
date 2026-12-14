@@ -24,12 +24,10 @@ vi.mock("#lib/firebase/analytics.js", () => {
 
 describe("consent gate", () => {
   beforeEach(() => {
-    consent.set({ analytics: false });
-    // A34: analytics also waits for auth status to resolve (latches once set).
-    consent.markAuthResolved();
+    consent.setMinorAccount(true);
   });
 
-  it("loads nothing until consent turns on", async () => {
+  it("loads nothing until auth resolves to a non-minor account", async () => {
     const stop = startAnalytics();
     const stopCrash = startCrashReporting();
     window.dispatchEvent(new ErrorEvent("error", { message: "boom" }));
@@ -37,7 +35,11 @@ describe("consent gate", () => {
     expect(loaded.count).toBe(0);
     expect(loaded.exceptions).toBe(0);
 
-    consent.set({ analytics: true });
+    consent.markAuthResolved();
+    await vi.dynamicImportSettled();
+    expect(loaded.count).toBe(0);
+
+    consent.setMinorAccount(false);
     await vi.dynamicImportSettled();
     expect(loaded.count).toBe(1);
 

@@ -5,7 +5,7 @@
 // Vite-generated file list (`build`) is `$app/manifest`'s `immutable`, the
 // static-dir file list (`files`) is its `assets`, and `base`-prefixed paths
 // are built with `resolve()` from `$app/paths`.
-import { version } from "$app/env";
+import { dev, version } from "$app/env";
 import { assets, immutable } from "$app/manifest";
 import { resolve } from "$app/paths";
 
@@ -770,7 +770,7 @@ sw.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.origin === sw.location.origin) {
+  if (url.origin === sw.location.origin && !dev) {
     event.respondWith(swrApp(req));
   }
 });

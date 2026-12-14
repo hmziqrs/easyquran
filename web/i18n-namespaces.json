@@ -8,6 +8,11 @@
       "keys": ["tweaks_customize_appearance"]
     },
     {
+      "id": "analytics-notice",
+      "description": "One-time analytics notice. Lazy: only downloaded for a visitor who has not seen it yet.",
+      "prefixes": ["analytics_notice"]
+    },
+    {
       "id": "theme",
       "description": "Theme mode names. Shared by chrome (nav toggle) and both appearance panels.",
       "prefixes": ["theme"]

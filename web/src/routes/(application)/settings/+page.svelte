@@ -2,6 +2,7 @@
   import { tick } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
+  import { browser } from "$app/env";
   import { AUDIO_ENABLED } from "#lib/audio/catalogue.js";
   import { getSettingsCopy } from "#lib/i18n/settings-copy.js";
   import type { IconName } from "#lib/components/icon/index.js";
@@ -50,7 +51,7 @@
     return "storage";
   }
 
-  let active = $state<SectionId>("storage");
+  let active = $state<SectionId>(browser ? sectionFromHash(location.hash) : "storage");
 
   $effect(() => {
     active = sectionFromHash(location.hash);

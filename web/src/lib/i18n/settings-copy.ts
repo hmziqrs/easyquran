@@ -61,6 +61,8 @@ import {
   settings_palette_sepia_label,
   settings_palette_sepia_note,
   settings_privacy_intro,
+  settings_privacy_analytics_status,
+  settings_privacy_analytics_note,
   settings_privacy_reminders,
   settings_privacy_reminders_error,
   settings_privacy_reminders_intro,
@@ -143,6 +145,7 @@ import {
   settings_storage_pack_status_active,
   settings_storage_pack_status_downloading,
   settings_storage_pack_status_error,
+  settings_storage_pack_status_unavailable,
   settings_storage_pack_status_off,
   settings_storage_pack_status_on,
   settings_storage_pack_status_staging,
@@ -374,6 +377,8 @@ export interface SettingsCopy {
   readonly privacy: {
     readonly intro: string;
     readonly analytics: string;
+    readonly analyticsStatus: string;
+    readonly analyticsNote: string;
     readonly on: string;
     readonly off: string;
     readonly notifications: string;
@@ -528,6 +533,7 @@ export function getSettingsCopy(locale: UiLocale = getLocale() as UiLocale): Set
           downloading: noArgs(settings_storage_pack_status_downloading),
           staging: noArgs(settings_storage_pack_status_staging),
           error: noArgs(settings_storage_pack_status_error),
+          unavailable: noArgs(settings_storage_pack_status_unavailable),
           off: noArgs(settings_storage_pack_status_off),
         }),
         routes: (entries: number, size: string) =>
@@ -636,6 +642,8 @@ export function getSettingsCopy(locale: UiLocale = getLocale() as UiLocale): Set
     privacy: {
       intro: noArgs(settings_privacy_intro),
       analytics: noArgs(reader_analytics),
+      analyticsStatus: noArgs(settings_privacy_analytics_status),
+      analyticsNote: noArgs(settings_privacy_analytics_note),
       on: noArgs(reader_on),
       off: noArgs(reader_off),
       notifications: noArgs(reader_notifications),

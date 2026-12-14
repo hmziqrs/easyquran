@@ -19,6 +19,7 @@
   import { setBrandSite } from "@hmziqrs/brand-svelte";
   import { siteJsonLdGraph } from "#lib/seo/site-schema.js";
   import { startAnalytics } from "#lib/boot/analytics.js";
+  import { showAnalyticsNotice } from "#lib/boot/analytics-notice.js";
   import { startMinorGate } from "#lib/boot/minor-gate.svelte.js";
   import { startNotesOwnerSync } from "#lib/boot/notes-owner.svelte.js";
   import { startPreferenceSync } from "#lib/preferences/sources.svelte.js";
@@ -105,6 +106,7 @@
     const thirdParty = isAppealPath(location.pathname)
       ? []
       : [startMinorGate(), startAnalytics(), startCrashReporting()];
+    if (!isAppealPath(location.pathname)) void showAnalyticsNotice();
     const cleanups = [
       ...thirdParty,
       startPreferenceSync(),

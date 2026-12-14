@@ -2,7 +2,7 @@
 //
 // Settings page: storage, reading, privacy and account sections. Lazy: downloaded whole when the settings route loads or the reader appearance panel opens (offline-pack + notification toggle copy). The marketing appearance panel and the settings privacy section reuse reader_* notifications strings instead and never pull this namespace.
 //
-// 172 messages. Import this barrel, never
+// 175 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
 
 export { settings_account_device_note } from "#lib/paraglide/messages/settings_account_device_note.js";
@@ -54,6 +54,8 @@ export { settings_palette_sapphire_label } from "#lib/paraglide/messages/setting
 export { settings_palette_sapphire_note } from "#lib/paraglide/messages/settings_palette_sapphire_note.js";
 export { settings_palette_sepia_label } from "#lib/paraglide/messages/settings_palette_sepia_label.js";
 export { settings_palette_sepia_note } from "#lib/paraglide/messages/settings_palette_sepia_note.js";
+export { settings_privacy_analytics_note } from "#lib/paraglide/messages/settings_privacy_analytics_note.js";
+export { settings_privacy_analytics_status } from "#lib/paraglide/messages/settings_privacy_analytics_status.js";
 export { settings_privacy_intro } from "#lib/paraglide/messages/settings_privacy_intro.js";
 export { settings_privacy_reminders } from "#lib/paraglide/messages/settings_privacy_reminders.js";
 export { settings_privacy_reminders_error } from "#lib/paraglide/messages/settings_privacy_reminders_error.js";
@@ -142,6 +144,7 @@ export { settings_storage_pack_status_error } from "#lib/paraglide/messages/sett
 export { settings_storage_pack_status_off } from "#lib/paraglide/messages/settings_storage_pack_status_off.js";
 export { settings_storage_pack_status_on } from "#lib/paraglide/messages/settings_storage_pack_status_on.js";
 export { settings_storage_pack_status_staging } from "#lib/paraglide/messages/settings_storage_pack_status_staging.js";
+export { settings_storage_pack_status_unavailable } from "#lib/paraglide/messages/settings_storage_pack_status_unavailable.js";
 export { settings_storage_pack_toggle_off } from "#lib/paraglide/messages/settings_storage_pack_toggle_off.js";
 export { settings_storage_pack_toggle_on } from "#lib/paraglide/messages/settings_storage_pack_toggle_on.js";
 export { settings_storage_pack_usage } from "#lib/paraglide/messages/settings_storage_pack_usage.js";

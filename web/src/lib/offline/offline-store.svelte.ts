@@ -10,7 +10,7 @@ const MIRROR_KEY = "easyquran.offline.pack";
 // an old manifest and hide a newly published pack. `no-cache` revalidates each time.
 const MANIFEST_FETCH: RequestInit = { cache: "no-cache" };
 
-export type OfflineStatus = "idle" | "downloading" | "staging" | "active" | "error";
+export type OfflineStatus = "idle" | "downloading" | "staging" | "active" | "error" | "unavailable";
 
 interface PackMirror {
   packId: string;
@@ -215,6 +215,10 @@ class OfflineStore {
       let manifest = existingManifest;
       if (!manifest) {
         const manifestResponse = await fetch("/offline/manifest.json", MANIFEST_FETCH);
+        if (manifestResponse.status === 404 && !previousPackId) {
+          this.#status = "unavailable";
+          return;
+        }
         if (!manifestResponse.ok) throw new Error(`manifest ${manifestResponse.status}`);
         manifest = decodeOfflineManifest(await manifestResponse.json());
         if (!manifest) throw new Error("manifest malformed");

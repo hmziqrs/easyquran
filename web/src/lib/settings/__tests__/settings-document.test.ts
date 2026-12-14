@@ -225,7 +225,7 @@ describe("toSettingsDoc / applySettingsDoc", () => {
       instantResume: true,
     });
     const sourceConsent = createConsent();
-    sourceConsent.set({ analytics: true, advertising: true });
+    sourceConsent.set({ advertising: true });
     const sourceReader = createReader();
     sourceReader.bigger();
     sourceReader.setMode("reading");
@@ -270,12 +270,11 @@ describe("toSettingsDoc / applySettingsDoc", () => {
     expect(targetPrefs.applied()).toBe(1);
     expect(
       toSettingsDoc({ prefs: targetPrefs, consent: targetConsent, reader: targetReader }),
-    ).toEqual({ ...doc, privacy: { analytics: false, advertising: false } });
+    ).toEqual({ ...doc, privacy: { analytics: true, advertising: false } });
   });
 
-  it("never turns consent on from an imported file", () => {
+  it("never turns advertising on from an imported file", () => {
     const target = createConsent();
-    target.set({ analytics: true });
     const doc = decodeSettingsDoc({
       v: SETTINGS_DOC_VERSION,
       privacy: { analytics: true, advertising: true },
@@ -287,7 +286,7 @@ describe("toSettingsDoc / applySettingsDoc", () => {
       consent: target,
       reader: createReader(),
     });
-    expect(target.current).toEqual({ analytics: false, advertising: false });
+    expect(target.current).toEqual({ analytics: true, advertising: false });
   });
 
   it("fans reading fields out through the reader setters", () => {

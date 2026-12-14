@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Container, Notice, OutlineCard, SettingRow, SettingsSection, Tag } from "@hmziqrs/brand-svelte";
+  import { Notice, OutlineCard, SettingRow, SettingsSection, Tag } from "@hmziqrs/brand-svelte";
+  import { Container } from "#lib/components/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { QURAN } from "#lib/config/site.js";
   import { isArabicSourceId, QuranSourceId } from "#lib/data/quran-types.js";
@@ -212,7 +213,7 @@
 {/snippet}
 
 <Container lang={copy.locale} dir={copy.direction} class="pt-12 pb-16 md:pt-16">
-  <div class="flex max-w-4xl flex-col gap-12">
+  <div class="flex flex-col gap-12">
     <header class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-title font-medium text-foreground">{copy.title}</h1>

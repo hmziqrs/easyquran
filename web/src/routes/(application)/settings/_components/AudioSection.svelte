@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { Segmented, SettingRow, SettingsSection } from "@hmziqrs/brand-svelte";
+  import * as Select from "#lib/components/ui/select/index.js";
   import { AUDIO_CATALOGUE, reciterById } from "#lib/audio/catalogue.js";
   import { audio } from "#lib/audio/engine.svelte.js";
   import { PLAYBACK_RATES } from "#lib/audio/policy.js";
@@ -25,6 +26,11 @@
     value: recording.id,
     label: reciterById(recording.reciterId)?.name ?? recording.label,
   }));
+
+  function reciterLabel(): string {
+    const current = reciterOptions.find((option) => option.value === audio.preferredRecordingId);
+    return current?.label ?? reciterOptions[0]?.label ?? "";
+  }
 
   function onPlacementChange(value: string): void {
     if (value === "reader" || value === "everywhere") {
@@ -63,12 +69,21 @@
 
     {#if reciterOptions.length > 0}
       <SettingRow label={copy.reciter} orientation="horizontal">
-        <Segmented
-          label={copy.reciter}
-          options={reciterOptions}
+        <Select.Root
+          type="single"
           value={audio.preferredRecordingId ?? ""}
           onValueChange={onReciterChange}
-        />
+          items={reciterOptions}
+        >
+          <Select.Trigger aria-label={copy.reciter} class="min-w-56">
+            {reciterLabel()}
+          </Select.Trigger>
+          <Select.Content>
+            {#each reciterOptions as option (option.value)}
+              <Select.Item value={option.value} label={option.label}>{option.label}</Select.Item>
+            {/each}
+          </Select.Content>
+        </Select.Root>
       </SettingRow>
     {/if}
 

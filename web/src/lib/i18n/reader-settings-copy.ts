@@ -71,6 +71,7 @@ import {
   settings_storage_pack_status_active,
   settings_storage_pack_status_downloading,
   settings_storage_pack_status_error,
+  settings_storage_pack_status_unavailable,
   settings_storage_pack_status_off,
   settings_storage_pack_status_on,
   settings_storage_pack_status_staging,
@@ -135,6 +136,7 @@ export function getReaderSettingsCopy(locale: UiLocale): ReaderSettingsCopy {
         downloading: noArgs(settings_storage_pack_status_downloading),
         staging: noArgs(settings_storage_pack_status_staging),
         error: noArgs(settings_storage_pack_status_error),
+        unavailable: noArgs(settings_storage_pack_status_unavailable),
         off: noArgs(settings_storage_pack_status_off),
       }),
       routes: (entries: number, size: string) =>

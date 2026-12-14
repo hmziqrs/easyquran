@@ -4,6 +4,7 @@
   import { cn, formatBytes } from "#lib/utils.js";
 
   const working = $derived(offline.status === "downloading" || offline.status === "staging");
+  const disabled = $derived(offline.busy || offline.status === "unavailable");
   const savedAt = $derived(offline.activePack?.savedAt ?? null);
 
   let {
@@ -50,7 +51,7 @@
   {/if}
   <button
     type="button"
-    disabled={offline.busy}
+    {disabled}
     onclick={toggle}
     aria-pressed={!!offline.activePack}
     class={cn(
@@ -58,7 +59,7 @@
       offline.activePack
         ? "border-border text-foreground-secondary hover:border-border-strong hover:bg-brand/5 hover:text-foreground"
         : "border-transparent bg-brand text-on-brand hover:bg-brand/90",
-      offline.busy && "cursor-not-allowed opacity-50",
+      disabled && "cursor-not-allowed opacity-50",
     )}
   >
     {label}

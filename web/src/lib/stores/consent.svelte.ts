@@ -11,14 +11,10 @@ export interface ConsentFlags {
   advertising: boolean;
 }
 
-type ConsentPatch = Partial<ConsentFlags>;
+export type ConsentPatch = Partial<Pick<ConsentFlags, "advertising">>;
 
-/**
- * Off until the visitor turns it on in Settings. Personal reading insights are
- * product data, not consent data, and are not gated here.
- */
 const DEFAULT_FLAGS: ConsentFlags = {
-  analytics: false,
+  analytics: true,
   advertising: false,
 };
 
@@ -27,23 +23,19 @@ export function decodeConsent(raw: unknown): ConsentFlags {
   const stored = asObject(raw);
   if (!stored) return { ...DEFAULT_FLAGS };
   return {
-    analytics: stored.analytics === true ? true : DEFAULT_FLAGS.analytics,
+    analytics: DEFAULT_FLAGS.analytics,
     advertising: stored.advertising === true ? true : DEFAULT_FLAGS.advertising,
   };
 }
 
 export interface Consent {
   readonly current: Readonly<ConsentFlags>;
-  /** Stored preference for a non-minor account. Drives the Settings toggle. */
   readonly analytics: boolean;
   readonly advertising: boolean;
   /** Analytics may leave the device now: preference on, not a minor, auth status resolved. */
   readonly analyticsAllowed: boolean;
   readonly consentSettings: ConsentSettings;
   set(patch: ConsentPatch): void;
-  setAnalytics(on: boolean): void;
-  allowAll(): void;
-  denyAll(): void;
   hydrate(): void;
   /** Signed-in account is a declared minor (A34): analytics and ads stay off, whatever is stored. */
   setMinorAccount(on: boolean): void;
@@ -61,7 +53,6 @@ export function createConsent(): Consent {
   let authResolved = $state(false);
 
   const set = (patch: ConsentPatch): void => {
-    if (patch.analytics !== undefined) flags.analytics = patch.analytics;
     if (patch.advertising !== undefined) flags.advertising = patch.advertising;
     if (browser) {
       writeJSON(STORAGE_KEY, flags);
@@ -77,13 +68,13 @@ export function createConsent(): Consent {
       return flags;
     },
     get analytics(): boolean {
-      return flags.analytics && !minorAccount;
+      return !minorAccount;
     },
     get advertising(): boolean {
       return flags.advertising && !minorAccount;
     },
     get analyticsAllowed(): boolean {
-      return flags.analytics && !held();
+      return !held();
     },
     get consentSettings(): ConsentSettings {
       const g = (on: boolean) => (on ? "granted" : "denied");
@@ -91,15 +82,12 @@ export function createConsent(): Consent {
         ad_storage: g(flags.advertising && !held()),
         ad_user_data: g(flags.advertising && !held()),
         ad_personalization: g(flags.advertising && !held()),
-        analytics_storage: g(flags.analytics && !held()),
+        analytics_storage: g(!held()),
         functionality_storage: "granted",
         security_storage: "granted",
       };
     },
     set,
-    setAnalytics: (on: boolean) => set({ analytics: on }),
-    allowAll: () => set({ analytics: true, advertising: true }),
-    denyAll: () => set({ analytics: false, advertising: false }),
     hydrate(): void {
       if (hydrated || !browser) return;
       hydrated = true;

@@ -32,7 +32,7 @@ import { reader } from "#lib/stores/reader.svelte.js";
  * by id. It adds only ids this device lacks, through the stores, so the added rows
  * get stamps and `dirty` like any other write (contracts/sync.md). Settings are the
  * one exception: they are a document, applied whole, and `applySettingsDoc` keeps
- * consent off.
+ * advertising off.
  */
 
 export const EXPORT_FORMAT = "easyquran.export";

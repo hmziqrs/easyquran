@@ -11,13 +11,13 @@ import { decodeConsent } from "../consent.svelte";
 import { decodeFcm } from "../notifications.svelte";
 
 describe("decodeConsent", () => {
-  it("is off for a new visitor and on only for an explicit true", () => {
-    expect(decodeConsent(null)).toEqual({ analytics: false, advertising: false });
-    expect(decodeConsent({})).toEqual({ analytics: false, advertising: false });
-    expect(decodeConsent({ analytics: true })).toEqual({ analytics: true, advertising: false });
-    expect(decodeConsent({ advertising: true })).toEqual({ analytics: false, advertising: true });
+  it("keeps analytics on whatever is stored, and ads on only for an explicit true", () => {
+    expect(decodeConsent(null)).toEqual({ analytics: true, advertising: false });
+    expect(decodeConsent({})).toEqual({ analytics: true, advertising: false });
+    expect(decodeConsent({ analytics: false })).toEqual({ analytics: true, advertising: false });
+    expect(decodeConsent({ advertising: true })).toEqual({ analytics: true, advertising: true });
     expect(decodeConsent({ analytics: "true", advertising: 1 })).toEqual({
-      analytics: false,
+      analytics: true,
       advertising: false,
     });
   });

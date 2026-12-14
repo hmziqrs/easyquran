@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import { browser } from "$app/env";
   import { Button } from "#lib/components/ui/button/index.js";
+  import * as Select from "#lib/components/ui/select/index.js";
   import { prefs } from "#lib/stores/prefs.svelte.js";
   import { APPEARANCE_MODES, PALETTES, type AppearanceMode } from "#lib/config/site.js";
   import type { CustomSeeds } from "#lib/theme/derive.js";
@@ -24,15 +25,17 @@
     return `/${target}/settings#${id}`;
   }
 
-  const languages = $derived(
-    SUPPORTED_UI_LOCALES.map((target) => ({
-      locale: target,
-      label: UI_LOCALES[target].endonym,
-      direction: UI_LOCALES[target].direction,
-      href: publicHref(settingsHrefFor(target)),
-      current: target === locale,
-    })),
-  );
+  const languages = SUPPORTED_UI_LOCALES.map((target) => ({
+    value: target,
+    label: UI_LOCALES[target].endonym,
+    direction: UI_LOCALES[target].direction,
+  }));
+
+  function onLanguageChange(value: string): void {
+    const target = SUPPORTED_UI_LOCALES.find((candidate) => candidate === value);
+    if (!target || target === locale) return;
+    window.location.assign(publicHref(settingsHrefFor(target)));
+  }
 
   const panel = $derived(copy.panel);
   const appearanceOptions = $derived(
@@ -108,30 +111,18 @@
 <div {id} tabindex="-1" class="scroll-mt-24 outline-none">
   <SettingsSection title={heading} description={copy.intro}>
     <SettingRow label={copy.language} orientation="horizontal">
-      <div
-        class="inline-flex h-9 w-fit items-center gap-1 rounded-control border border-border p-1"
-        role="group"
-        aria-label={copy.language}
-      >
-        {#each languages as option (option.locale)}
-          <a
-            href={option.href}
-            hreflang={option.locale}
-            lang={option.locale}
-            dir={option.direction}
-            aria-current={option.current ? "true" : undefined}
-            data-sveltekit-reload
-            class={cn(
-              "inline-flex h-full items-center rounded-control-inner px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-              option.current
-                ? "bg-primary/10 text-brand-ink dark:bg-primary/20"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {option.label}
-          </a>
-        {/each}
-      </div>
+      <Select.Root type="single" value={locale} onValueChange={onLanguageChange} items={languages}>
+        <Select.Trigger aria-label={copy.language} class="min-w-40">
+          <span lang={locale} dir={UI_LOCALES[locale].direction}>{UI_LOCALES[locale].endonym}</span>
+        </Select.Trigger>
+        <Select.Content>
+          {#each languages as option (option.value)}
+            <Select.Item value={option.value} label={option.label}>
+              <span lang={option.value} dir={option.direction}>{option.label}</span>
+            </Select.Item>
+          {/each}
+        </Select.Content>
+      </Select.Root>
     </SettingRow>
 
     <SettingRow label={panel.appearanceLabel} orientation="horizontal">

@@ -9,7 +9,12 @@ import { QURAN_SOURCE_IDS, type QuranSourceId } from "#lib/data/quran-types.js";
 import { clientQuranEnvironment } from "#lib/quran/client-environment.js";
 import { isScriptEnabled } from "#lib/quran/script-availability.js";
 import { asLiteral, asNumber, asObject, asString } from "#lib/storage/index.js";
-import { consent, decodeConsent, type ConsentFlags } from "#lib/stores/consent.svelte.js";
+import {
+  consent,
+  decodeConsent,
+  type ConsentFlags,
+  type ConsentPatch,
+} from "#lib/stores/consent.svelte.js";
 import { prefs, type Prefs } from "#lib/stores/prefs.svelte.js";
 import {
   ARABIC_FONT_MAX,
@@ -53,7 +58,7 @@ export interface SettingsPrefsPort {
 
 export interface SettingsConsentPort {
   readonly current: Readonly<ConsentFlags>;
-  set(patch: Partial<ConsentFlags>): void;
+  set(patch: ConsentPatch): void;
 }
 
 export interface SettingsReaderPort {
@@ -226,12 +231,12 @@ function applyArabicScript(store: SettingsReaderPort, sourceId: QuranSourceId): 
   store.setArabicScript(sourceId);
 }
 
-/** Apply a file the user imported. An import can never turn consent on, whatever it claims. */
+/** Apply a file the user imported. An import can never turn advertising on, whatever it claims. */
 export function applySettingsDoc(
   doc: SettingsDoc,
   stores: SettingsDocStores = { prefs, consent, reader },
 ): void {
-  stores.consent.set({ analytics: false, advertising: false });
+  stores.consent.set({ advertising: false });
   applySyncedSettings(doc, stores);
 }
 

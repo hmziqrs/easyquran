@@ -25,6 +25,7 @@ export interface OfflinePackStatusMessages {
   readonly downloading: string;
   readonly staging: string;
   readonly error: string;
+  readonly unavailable: string;
   readonly off: string;
 }
 
@@ -38,6 +39,7 @@ export function offlinePackStatus(
     if (state.status === "downloading") return messages.downloading;
     if (state.status === "staging") return messages.staging;
     if (state.status === "error") return messages.error;
+    if (state.status === "unavailable") return messages.unavailable;
     return messages.off;
   };
 }
