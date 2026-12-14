@@ -14,7 +14,7 @@
   bind:this={ref}
   data-slot="command-shortcut"
   class={cn(
-    "ms-auto shrink-0 rounded-control-inner border border-line-2 px-2 py-1 text-xs font-medium text-fg-4",
+    "ms-auto shrink-0 rounded-control-inner border border-border px-2 py-1 text-xs font-medium text-muted-foreground",
     className,
   )}
   {...restProps}
