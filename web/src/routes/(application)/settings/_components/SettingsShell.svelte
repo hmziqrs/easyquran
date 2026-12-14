@@ -79,7 +79,7 @@
 </header>
 
 <Container class="py-8 md:py-12">
-  <div class="max-w-[64rem]" aria-live="polite">
+  <div aria-live="polite">
     {#key active}
       <div class="animate-fade-up">
         {@render children()}
