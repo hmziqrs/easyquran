@@ -1,11 +1,6 @@
 import { matchesKeyboardEvent } from "@tanstack/hotkeys";
 import { describe, expect, it } from "vitest";
 
-// Guards patches/@tanstack__hotkeys@0.8.0.patch: isSingleLetterKey matched any
-// Unicode letter (\p{Letter}), so a non-Latin input method produced a localized
-// event.key that early-exited before the event.code fallback — and Mod+K never
-// fired. If the library upgrades and the patch is dropped, these go red.
-
 describe("matchesKeyboardEvent across non-Latin keyboard layouts", () => {
   // The physical K key under each layout (code stays "KeyK", event.key localizes).
   it.each([
