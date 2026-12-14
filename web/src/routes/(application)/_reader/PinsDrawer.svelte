@@ -120,7 +120,11 @@
 {/if}
 
 <Sheet bind:open>
-  <SheetContent side="bottom" class="max-h-[88dvh] overflow-y-auto" data-pins-sheet>
+  <SheetContent
+    side="bottom"
+    class="max-h-[88dvh] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]"
+    data-pins-sheet
+  >
     <TooltipProvider delayDuration={300}>
       <SheetHeader>
         <SheetTitle>{reader_pins_title(undefined, locale)}</SheetTitle>

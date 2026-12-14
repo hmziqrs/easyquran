@@ -56,8 +56,6 @@
       .filter((link): link is AuthFooterLink => link !== null),
   );
 
-  // Title lives here, not in each +page.svelte: children are gated behind `ready`,
-  // so a page-level title would be missing from the prerendered HTML.
   const pageTitle = $derived(authPageTitle(page.url.pathname));
 
   async function hydrateRouteAuth(): Promise<void> {
@@ -87,61 +85,49 @@
   lang={copy.locale}
   dir={copy.direction}
 >
-  <!-- Auth chrome is one slim row on mobile/tablet; the aside carries the identity on
-       desktop. Never a stacked identity block above the form. -->
   <AuthTopBar class="lg:hidden" locale={copy.locale} readLabel={readQuranLabel} />
 
-  <!-- Brand panel: the accent half carries the identity on auth pages so the form
-       column stays chrome-free. Hidden below lg — the top bar above takes over. -->
   <aside
-    class="relative hidden overflow-hidden bg-primary p-10 text-primary-foreground lg:flex lg:w-[45%] lg:flex-col lg:justify-between xl:p-16"
+    class="relative hidden overflow-hidden bg-brand p-8 text-on-brand lg:flex lg:w-[45%] lg:flex-col lg:justify-between xl:p-16"
   >
     <div class="relative">
       <Brand tone="on-accent" homeHref={marketingHomeHref(copy.locale)} />
     </div>
-    <figure class="relative flex flex-col gap-5">
+    <figure class="relative flex flex-col gap-6">
       <blockquote
-        class="text-balance font-arabic text-[clamp(26px,2.6vw,38px)] leading-[2] text-primary-foreground"
+        class="text-balance font-arabic text-[clamp(26px,2.6vw,38px)] leading-[2] text-on-brand"
         lang="ar"
         dir="rtl"
       >
         أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ
       </blockquote>
-      <!-- Solid on-primary text: /70 measured 3.64:1 (light) / 3.90:1 (dark) on bg-primary,
-           below the 4.5:1 floor for this 13px copy; solid primary-foreground is 5.77/6.27:1. -->
-      <figcaption class="flex items-center gap-3 text-sm text-primary-foreground">
-        <span aria-hidden="true" class="h-px w-8 bg-primary-foreground/40"></span>
+      <figcaption class="flex items-center gap-3 text-sm text-on-brand">
+        <span aria-hidden="true" class="h-px w-8 bg-on-brand/40"></span>
         <span lang="ar" dir="rtl">سورة الرعد · ١٣:٢٨</span>
       </figcaption>
     </figure>
-    <p class="relative max-w-[38ch] text-sm leading-relaxed text-primary-foreground">
+    <p class="relative max-w-[38ch] text-sm leading-relaxed text-on-brand">
       {copy.dialogDescription}
     </p>
   </aside>
 
-  <div class="flex min-w-0 flex-1 items-center justify-center px-5 py-10 sm:px-10 lg:py-14">
-    <!-- `main#main` renders unconditionally: the root layout's skip link targets #main, and
-         gating it behind `ready` left prerendered auth pages without the anchor, failing the
-         build with `no element with id="main" exists`. `tabindex="-1"` makes the skip-link
-         focus move land reliably. -->
+  <div class="flex min-w-0 flex-1 items-center justify-center px-4 py-8 sm:px-8 lg:py-12">
     <main id="main" tabindex="-1" class="w-full max-w-[420px]">
       {#if ready}
         {@render children()}
       {:else}
-        <p class="text-center text-sm text-fg-2" role="status" aria-live="polite">
+        <p class="text-center text-sm text-muted-foreground" role="status" aria-live="polite">
           Checking your session…
         </p>
       {/if}
       {#if footerLinks.length > 0}
-        <!-- Purpose-scoped exits, outside the ready gate so they exist in the prerendered
-             HTML too: legal at account creation, support at recovery. -->
         <div
-          class="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-fg-2"
+          class="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground"
         >
           {#each footerLinks as link (link.href)}
             <a
               href={link.href}
-              class="inline-flex min-h-11 items-center transition-colors hover:text-foreground"
+              class="inline-flex h-9 items-center transition-colors hover:text-foreground"
               >{link.label}</a
             >
           {/each}

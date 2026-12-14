@@ -30,7 +30,7 @@
     onclick={toggleSurah}
     aria-pressed={activeHere}
     class={cn(
-      "inline-flex h-8 items-center gap-2 rounded-control border px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+      "inline-flex h-9 items-center gap-2 rounded-control border px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
       activeHere
         ? "border-brand/30 bg-brand/10 text-brand-ink hover:bg-brand/15"
         : "border-border text-foreground hover:bg-foreground/5",

@@ -169,7 +169,7 @@
               <button
                 type="button"
                 onclick={() => engine.runWhole(q)}
-                class="rounded-pill border border-border bg-surface px-3 py-1 text-sm text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
+                class="inline-flex h-9 items-center rounded-control border border-border px-3 text-sm text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
               >
                 {q}
               </button>
@@ -194,7 +194,7 @@
 
       <div class="flex flex-col gap-6" aria-label={copy.resultsLabel}>
         {#if committedTooShort}
-          <OutlineCard class="flex-row items-center gap-4 bg-surface">
+          <OutlineCard class="flex-row items-center gap-4">
             <IconTile tone="brand">
               <Icon name="search" size={18} />
             </IconTile>
@@ -205,7 +205,7 @@
             {/if}
           </OutlineCard>
         {:else if orderedSections.length === 0}
-          <OutlineCard class="flex-row items-center gap-4 bg-surface">
+          <OutlineCard class="flex-row items-center gap-4">
             <IconTile tone="brand">
               <Icon name="search" size={18} />
             </IconTile>

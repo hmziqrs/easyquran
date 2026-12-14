@@ -49,11 +49,11 @@
   });
 </script>
 
-<OutlineCard aria-label={copy.filterTitle} class="gap-4 bg-surface">
+<OutlineCard aria-label={copy.filterTitle} class="gap-4">
   <h2 class="text-base font-medium text-foreground">{copy.filterTitle}</h2>
 
   <label
-    class="flex items-center gap-2 rounded-pill border border-border bg-background-subtle px-4 py-2 transition-colors focus-within:border-border-strong focus-within:ring-2 focus-within:ring-focus-ring/40"
+    class="flex h-9 items-center gap-2 rounded-control border border-border bg-background px-3 transition-colors focus-within:border-border-strong focus-within:ring-2 focus-within:ring-focus-ring/40"
   >
     <span class="sr-only">{copy.filterPlaceholder}</span>
     <input

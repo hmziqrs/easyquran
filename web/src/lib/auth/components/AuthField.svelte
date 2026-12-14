@@ -50,11 +50,16 @@
   const describedBy = $derived([errorId, hintId].filter(Boolean).join(" ") || undefined);
 </script>
 
-<div class="flex flex-col gap-1.5">
-  <Label for={id} class="text-[13px] font-medium text-foreground-secondary">{label}</Label>
+<div class="flex flex-col gap-2">
+  <Label for={id} class="text-xs font-medium text-muted-foreground">{label}</Label>
   <div class="relative">
     <Input
-      class={cn("peer h-11 rounded-lg", leadingIcon && "ps-10", trailing && "pe-11", className)}
+      class={cn(
+        "peer h-9 rounded-control bg-background px-3 text-sm aria-invalid:border-destructive",
+        leadingIcon && "ps-9",
+        trailing && "pe-10",
+        className,
+      )}
       {id}
       name={name ?? id}
       {type}
@@ -72,13 +77,13 @@
     />
     {#if leadingIcon}
       <span
-        class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3.5 text-muted-foreground transition-colors peer-focus:text-primary"
+        class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-muted-foreground transition-colors peer-focus:text-brand-ink"
       >
         {@render leadingIcon()}
       </span>
     {/if}
     {#if trailing}
-      <div class="absolute inset-y-0 end-0 flex items-center pe-1.5">
+      <div class="absolute inset-y-0 end-0 flex items-center pe-1">
         {@render trailing()}
       </div>
     {/if}

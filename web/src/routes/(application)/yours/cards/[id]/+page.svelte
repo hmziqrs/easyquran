@@ -237,7 +237,7 @@
         <Skeleton class="h-24 w-full rounded-card" />
       </div>
     {:else if card === undefined}
-      <OutlineCard class="gap-4 bg-surface">
+      <OutlineCard class="gap-4">
         <div class="flex items-center gap-4">
           <IconTile tone="brand">
             <Icon name="book" size={18} />
@@ -326,37 +326,37 @@
 
       <div class="flex flex-col gap-3">
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <OutlineCard class="gap-1 bg-surface p-4">
+          <OutlineCard class="gap-1 p-4">
             <span class="text-xs font-medium text-muted-foreground">{h.stats.total}</span>
             <span class="text-xl font-medium tabular-nums text-foreground">{stats.total}</span>
           </OutlineCard>
-          <OutlineCard class="gap-1 bg-surface p-4">
+          <OutlineCard class="gap-1 p-4">
             <span class="text-xs font-medium text-muted-foreground">{h.stats.today}</span>
             <span class="text-xl font-medium tabular-nums text-foreground">{stats.today}</span>
           </OutlineCard>
-          <OutlineCard class="gap-1 bg-surface p-4">
+          <OutlineCard class="gap-1 p-4">
             <span class="text-xs font-medium text-muted-foreground">{h.stats.week}</span>
             <span class="text-xl font-medium tabular-nums text-foreground">{stats.last7}</span>
           </OutlineCard>
-          <OutlineCard class="gap-1 bg-surface p-4">
+          <OutlineCard class="gap-1 p-4">
             <span class="text-xs font-medium text-muted-foreground">{h.stats.month}</span>
             <span class="text-xl font-medium tabular-nums text-foreground">{stats.last30}</span>
           </OutlineCard>
         </div>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <OutlineCard class="gap-1 bg-surface p-4">
+          <OutlineCard class="gap-1 p-4">
             <span class="text-xs font-medium text-muted-foreground">{h.streaks.current}</span>
             <span class="text-xl font-medium tabular-nums text-foreground"
               >{streakDays(stats.currentStreak)}</span
             >
           </OutlineCard>
-          <OutlineCard class="gap-1 bg-surface p-4">
+          <OutlineCard class="gap-1 p-4">
             <span class="text-xs font-medium text-muted-foreground">{h.streaks.best}</span>
             <span class="text-xl font-medium tabular-nums text-foreground"
               >{streakDays(stats.bestStreak)}</span
             >
           </OutlineCard>
-          <OutlineCard class="col-span-2 gap-1 bg-surface p-4 sm:col-span-2">
+          <OutlineCard class="col-span-2 gap-1 p-4 sm:col-span-2">
             <span class="text-xs font-medium text-muted-foreground">{h.lastRecited}</span>
             <span class="text-xl font-medium text-foreground"
               >{stats.lastRecitedAt === null ? h.never : formatDate(stats.lastRecitedAt)}</span
@@ -387,9 +387,7 @@
           {#each stats.activity30 as day (day.day)}
             <span
               aria-hidden="true"
-              class="h-2 flex-1 rounded-pill"
-              class:bg-primary={day.count > 0}
-              class:bg-surface-hover={day.count === 0}
+              class={["h-2 flex-1 rounded-pill", day.count > 0 ? "bg-primary" : "bg-foreground/10"]}
             ></span>
           {/each}
         </div>
@@ -399,12 +397,12 @@
       <section class="flex flex-col gap-3">
         <h2 class="text-sm font-medium text-muted-foreground">{h.contents}</h2>
         {#if contentsLoading}
-          <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface" aria-busy="true">
+          <ul class="divide-y divide-border overflow-hidden rounded-card border border-border" aria-busy="true">
             <li class="px-4 py-3 sm:px-6"><Skeleton class="h-11 w-full" /></li>
             <li class="px-4 py-3 sm:px-6"><Skeleton class="h-11 w-full" /></li>
           </ul>
         {:else}
-          <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+          <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
             {#each rows as row, index (index)}
               <li>
                 {#if row.href !== null}
@@ -454,7 +452,7 @@
         {#if scheduleSlots.length === 0}
           <p class="text-sm text-muted-foreground">{h.scheduleEmpty}</p>
         {:else}
-          <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+          <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
             {#each scheduleSlots as slotEntry (slotEntry.id)}
               <li class="flex items-center justify-between gap-3 px-4 py-3 text-sm sm:px-6">
                 <span class="min-w-0 truncate text-foreground-secondary">{slotEntry.label}</span>

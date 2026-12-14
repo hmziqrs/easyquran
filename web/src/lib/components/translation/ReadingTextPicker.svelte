@@ -33,7 +33,7 @@
   const copy = $derived(getReaderUiCopy(locale));
 
   const pill =
-    "flex h-full min-w-0 flex-1 cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-control-inner px-3 text-xs font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-brand/10 aria-pressed:text-brand-ink dark:aria-pressed:bg-brand/20 sm:flex-none";
+    "flex h-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-control-inner px-3 text-xs font-medium text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:bg-brand/10 aria-pressed:text-brand-ink dark:aria-pressed:bg-brand/20";
 </script>
 
 <TooltipProvider delayDuration={400}>
@@ -42,7 +42,12 @@
     role="group"
     aria-label={copy.shell.readingTranslationPick}
   >
-    <button type="button" aria-pressed={flowing === "arabic"} onclick={onArabic} class={pill}>
+    <button
+      type="button"
+      aria-pressed={flowing === "arabic"}
+      onclick={onArabic}
+      class={cn(pill, "flex-none")}
+    >
       <Icon name="continuous" size={13} />
       <span>{copy.shell.readingArabic}</span>
     </button>
@@ -50,9 +55,9 @@
       type="button"
       aria-pressed={flowing === "translation"}
       onclick={onTranslation}
-      class={pill}
+      class={cn(pill, "min-w-0 flex-1 sm:flex-none")}
     >
-      <span class="max-w-44 truncate" dir="auto">
+      <span class="truncate sm:max-w-44" dir="auto">
         {flowing === "translation" && translationName
           ? translationName
           : copy.shell.readingTranslation}

@@ -35,7 +35,7 @@
 {:else if empty || summary === null}
   <p class="text-sm text-muted-foreground">{reader_widget_most_read_empty(undefined, msg)}</p>
 {:else}
-  <div class="overflow-hidden rounded-card border border-border bg-surface">
+  <div class="overflow-hidden rounded-card border border-border">
     <p class="border-b border-border px-4 py-3 text-sm text-foreground sm:px-6">
       {reader_insights_summary(
         {

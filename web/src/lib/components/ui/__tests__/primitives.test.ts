@@ -6,12 +6,7 @@ import { describe, expect, it } from "vitest";
 import { buttonVariants } from "#lib/components/ui/button/button-variants.js";
 import { cn, RAMP_TEXT_ROLES } from "#lib/utils.js";
 
-/**
- * Machine guard for the §35–§38 primitive contracts (documentation/design-system.md), restyled onto
- * the foundations semantic tokens: §61 forbids hard-coded palette colors in component code,
- * so every file below must style through utilities that resolve via the palette blocks.
- */
-// Read via process.cwd() (vitest runs from web/) — Vite rewrites `new URL(..., import.meta.url)`.
+// why: Vite rewrites new URL(..., import.meta.url), so vitest reads via process.cwd().
 const read = (path: string): string => readFileSync(resolve(process.cwd(), path), "utf8");
 
 const button = read("src/lib/components/ui/button/button-variants.ts");
@@ -39,9 +34,6 @@ const PRIMITIVE_SOURCES = [
 ] as const;
 
 describe("primitives §61 — semantic tokens only", () => {
-  /* Bare white/black, every shaded family (`sky-500`, `slate-900`, …), and alpha forms
-     (`bg-black/5`) — semantic tokens never carry a \d{2,3} shade, so no false positives
-     (border-b-2 / outline-2 / text-[11px] style classes cannot match). */
   const paletteClass =
     /\b(?:bg|text|border|outline|fill|stroke)-(?:white|black|[a-z]+-\d{2,3})(?:\/\d+)?\b/;
 
@@ -63,8 +55,6 @@ describe("button §35 + plan 03 state matrix", () => {
   });
 
   it("twMerge classifier keeps the on-fill text colour next to every ramp size role (vision r1 C3/C6)", () => {
-    /* tailwind-merge's default classifier files unknown text-<word> under text-COLOUR, so
-       the size role deleted the variant colour. cn() must keep BOTH for every role. */
     for (const role of RAMP_TEXT_ROLES) {
       const merged = cn("bg-primary text-primary-foreground", `min-h-11 px-6 text-${role}`);
       expect(merged, `role ${role} must not eat text-primary-foreground`).toContain(
@@ -93,18 +83,18 @@ describe("button §35 + plan 03 state matrix", () => {
     expect(button).toMatch(/\baccent:\s*"bg-primary text-primary-foreground/);
   });
 
-  it("secondary uses surface + border, ghost stays transparent until hover", () => {
-    expect(button).toMatch(/\bsecondary:\s*"bg-surface text-foreground border-border/);
+  it("secondary stays transparent with border, ghost stays transparent until hover", () => {
+    expect(button).toMatch(/\bsecondary:\s*"bg-transparent text-foreground border-border/);
     expect(button).toMatch(/\bghost:\s*"bg-transparent text-foreground hover:bg-surface-hover"/);
   });
 
-  it("default size is a 44px target with board pill padding and pill radius", () => {
+  it("default size is a 44px target with control radius", () => {
     expect(button).toContain("min-h-11");
     expect(button).toContain("px-6");
-    expect(button).toContain("rounded-pill");
+    expect(button).toContain("rounded-control");
   });
 
-  it("is a pill control — never a block radius (plan 03 geometry)", () => {
+  it("uses control radius — never raw md/lg", () => {
     expect(button).not.toContain("rounded-md");
     expect(button).not.toContain("rounded-lg");
   });
@@ -115,8 +105,8 @@ describe("button §35 + plan 03 state matrix", () => {
     );
   });
 
-  it("state matrix: active translate, disabled no-events + opacity, base owns focus-visible", () => {
-    expect(button).toContain("active:translate-y-px");
+  it("state matrix: no active translate, disabled no-events + opacity, base owns focus-visible", () => {
+    expect(button).not.toContain("active:translate-y-px");
     expect(button).toContain("disabled:pointer-events-none disabled:opacity-50");
   });
 
@@ -145,14 +135,14 @@ describe("icon button §36/§51 + plan 03 geometry", () => {
     expect(iconButton.match(/\[&_svg\]:stroke-\[1\.75\]/g)).toHaveLength(3);
   });
 
-  it("is a pill control at every size (999px on a square = the board's circular icon button)", () => {
-    const radii = iconButton.match(/rounded-(?:sm|md|lg|xl|pill)/g) ?? [];
+  it("uses control radius at every size", () => {
+    const radii = iconButton.match(/rounded-(?:sm|md|lg|xl|pill|control)/g) ?? [];
     expect(radii.length).toBeGreaterThanOrEqual(3);
-    expect([...new Set(radii)]).toEqual(["rounded-pill"]);
+    expect([...new Set(radii)]).toEqual(["rounded-control"]);
   });
 
-  it("state matrix: active translate + per-variant hover, focus ring in base", () => {
-    expect(iconButton).toContain("active:translate-y-px");
+  it("state matrix: no active translate + per-variant hover, focus ring in base", () => {
+    expect(iconButton).not.toContain("active:translate-y-px");
     expect(iconButton).toContain("focus-visible:outline-focus-ring");
     for (const match of iconButton.matchAll(/(?:ghost|secondary|primary):\s*\n?\s*"([^"]+)"/g)) {
       expect(match[1]).toContain("hover:");
@@ -165,20 +155,20 @@ describe("icon button §36/§51 + plan 03 geometry", () => {
   });
 });
 
-describe("inputs §37 + plan 03 geometry", () => {
-  it("input is a 44px PILL field with focus-ring outline and offset", () => {
-    expect(input).toContain("h-11");
-    expect(input).toContain("border-border bg-surface");
-    expect(input).toContain("rounded-pill");
+describe("inputs §37", () => {
+  it("input is a control-radius field with focus-ring outline and offset", () => {
+    expect(input).toContain("h-9");
+    expect(input).toContain("border-border bg-background");
+    expect(input).toContain("rounded-control");
     expect(input).toContain(
       "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
     );
     expect(input).not.toContain("ring-3");
   });
 
-  it("textarea is the multiline TEXT BLOCK — 10px block radius, never a pill lozenge", () => {
-    expect(textarea).toContain("border-border bg-surface");
-    expect(textarea).toContain("rounded-md");
+  it("textarea uses control radius and background ground, never a pill", () => {
+    expect(textarea).toContain("border-border bg-background");
+    expect(textarea).toContain("rounded-control");
     expect(textarea).not.toContain("rounded-pill");
     expect(textarea).toContain("outline-focus-ring");
   });
@@ -188,19 +178,19 @@ describe("inputs §37 + plan 03 geometry", () => {
   });
 });
 
-describe("tabs §38 + plan 03 geometry", () => {
-  it("list is a plain pill row — no hairline, no container chrome", () => {
-    expect(tabsList).toContain("inline-flex items-center gap-2");
+describe("tabs §38", () => {
+  it("list is a bordered control row", () => {
+    expect(tabsList).toContain(
+      "inline-flex h-9 items-center gap-1 rounded-control border border-border p-1",
+    );
     expect(tabsList).not.toContain("border-b");
   });
 
-  it("trigger is a 44px pill with primary-fill active state, hover and focus ring", () => {
-    expect(tabsTrigger).toContain("min-h-11");
-    expect(tabsTrigger).toContain("rounded-pill");
-    expect(tabsTrigger).toContain("hover:bg-surface-hover");
-    expect(tabsTrigger).toContain("data-[state=active]:bg-primary");
-    expect(tabsTrigger).toContain("data-[state=active]:text-primary-foreground");
-    expect(tabsTrigger).toContain("data-[state=active]:hover:bg-primary");
+  it("trigger uses control-inner radius with brand active tint, hover and focus ring", () => {
+    expect(tabsTrigger).toContain("rounded-control-inner");
+    expect(tabsTrigger).toContain("hover:bg-brand/5");
+    expect(tabsTrigger).toContain("data-[state=active]:bg-brand/10");
+    expect(tabsTrigger).toContain("data-[state=active]:text-brand-ink");
     expect(tabsTrigger).toContain("outline-focus-ring");
   });
 });

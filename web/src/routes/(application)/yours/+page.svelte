@@ -14,6 +14,12 @@
   import { appLocale } from "#lib/i18n/app-locale.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import { Seo, Icon } from "#lib/components/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { reader } from "#lib/stores/reader.svelte.js";
@@ -268,7 +274,9 @@
   });
 
   const actionPill =
-    "inline-flex h-8 items-center gap-1 rounded-pill border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "inline-flex h-9 items-center gap-1 rounded-control border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  const reorderBtn =
+    "inline-flex size-9 items-center justify-center rounded-control border border-border text-xs text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
 <svelte:head>
@@ -280,20 +288,36 @@
 {#snippet editControls(id: HomeWidgetId)}
   {#if editing}
     <span class="flex flex-none items-center gap-1">
-      <button
-        type="button"
-        class="flex size-7 items-center justify-center rounded-pill border border-border text-xs text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-        aria-label="{h.moveUp}: {widgetTitle(id)}"
-        disabled={widgetIndex(id) === 0}
-        onclick={() => homeLayout.move(id, -1)}>↑</button
-      >
-      <button
-        type="button"
-        class="flex size-7 items-center justify-center rounded-pill border border-border text-xs text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-        aria-label="{h.moveDown}: {widgetTitle(id)}"
-        disabled={widgetIndex(id) === widgets.length - 1}
-        onclick={() => homeLayout.move(id, 1)}>↓</button
-      >
+      <Tooltip>
+        <TooltipTrigger>
+          {#snippet child({ props })}
+            <button
+              {...props}
+              type="button"
+              class={reorderBtn}
+              aria-label="{h.moveUp}: {widgetTitle(id)}"
+              disabled={widgetIndex(id) === 0}
+              onclick={() => homeLayout.move(id, -1)}>↑</button
+            >
+          {/snippet}
+        </TooltipTrigger>
+        <TooltipContent>{h.moveUp}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger>
+          {#snippet child({ props })}
+            <button
+              {...props}
+              type="button"
+              class={reorderBtn}
+              aria-label="{h.moveDown}: {widgetTitle(id)}"
+              disabled={widgetIndex(id) === widgets.length - 1}
+              onclick={() => homeLayout.move(id, 1)}>↓</button
+            >
+          {/snippet}
+        </TooltipTrigger>
+        <TooltipContent>{h.moveDown}</TooltipContent>
+      </Tooltip>
       <button
         type="button"
         class={actionPill}
@@ -309,12 +333,13 @@
     <IndexTabs active="yours" />
     <button
       type="button"
-      class="flex h-8 flex-none items-center rounded-button border border-border px-3 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      class="flex h-9 flex-none items-center rounded-control border border-border px-3 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       aria-pressed={editing}
       onclick={() => (editing = !editing)}>{editing ? h.done : h.edit}</button
     >
   {/snippet}
 
+  <TooltipProvider delayDuration={300}>
   <div class="flex flex-col gap-8 pb-8">
     <div>
       <Tabs
@@ -353,7 +378,7 @@
             {#if !widget.visible}
               <button
                 type="button"
-                class="flex h-8 items-center gap-1 rounded-pill border border-dashed border-border-strong px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                class="inline-flex h-9 items-center gap-1 rounded-control border border-dashed border-border-strong px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                 onclick={() => homeLayout.toggle(widget.id)}
                 >{widgetTitle(widget.id)}
                 <span aria-hidden="true">+</span></button
@@ -402,7 +427,7 @@
                 <p class="text-body text-foreground-secondary">{h.bookmarksEmpty}</p>
               </OutlineCard>
             {:else if bookmarkRows.length > 0}
-              <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+              <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
                 {#each bookmarkRows as row (row.bookmark.id)}
                   <BookmarkRow
                     copy={rowCopy}
@@ -424,7 +449,7 @@
               </div>
             {:else}
               <ul
-                class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface"
+                class="divide-y divide-border overflow-hidden rounded-card border border-border"
                 aria-busy="true"
               >
                 <li class="px-4 py-3 sm:px-6"><Skeleton class="h-11 w-full" /></li>
@@ -448,7 +473,7 @@
             {#if notesRows.length === 0}
               <p class="text-sm text-muted-foreground">{h.notesEmpty}</p>
             {:else}
-              <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+              <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
                 {#each notesRows as note (note.key)}
                   <li>
                     <button
@@ -490,7 +515,7 @@
             </div>
             {#if dailyAyah}
               {@const surah = quranData?.surahByNum(dailyAyah.surah)}
-              <OutlineCard class="gap-4 bg-surface">
+              <OutlineCard class="gap-4">
                 <p class="text-sm font-medium text-foreground">
                   {surah?.name ?? `Surah ${dailyAyah.surah}`}
                   <span class="font-normal text-muted-foreground">· {dailyAyah.surah}:{dailyAyah.ayah}</span>
@@ -594,4 +619,5 @@
       </a>
     </p>
   </div>
+  </TooltipProvider>
 </ReaderShell>

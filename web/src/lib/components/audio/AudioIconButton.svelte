@@ -48,7 +48,7 @@
         {disabled}
         {onclick}
         class={cn(
-          "inline-flex size-8 shrink-0 items-center justify-center rounded-control transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-40",
+          "inline-flex size-9 shrink-0 items-center justify-center rounded-control transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-40",
           toneClass(),
           className,
         )}

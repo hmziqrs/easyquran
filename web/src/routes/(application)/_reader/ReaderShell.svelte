@@ -64,6 +64,18 @@
       stickyNav.hasSubHeader = false;
     };
   });
+
+  $effect(() => {
+    if (!optionsOpen) return;
+    const startY = window.scrollY;
+    function onScroll(): void {
+      if (Math.abs(window.scrollY - startY) > 4) {
+        optionsOpen = false;
+      }
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  });
 </script>
 
 <section lang={copy.locale} dir={copy.direction} data-reader-shell>
@@ -83,7 +95,7 @@
             <Tooltip>
               <TooltipTrigger>
                 {#snippet child({ props })}
-                  <SidebarTrigger {...props} size="icon" aria-label={copy.nav.sidebarToggle} />
+                  <SidebarTrigger {...props} size="icon-sm" aria-label={copy.nav.sidebarToggle} />
                 {/snippet}
               </TooltipTrigger>
               <TooltipContent>{copy.nav.sidebarToggle}</TooltipContent>
@@ -113,7 +125,7 @@
                           {...mergeProps(tooltipProps, popoverProps)}
                           aria-label={copy.appearanceTrigger}
                           data-reader-options-trigger
-                          class="relative inline-flex size-9 shrink-0 touch-manipulation items-center justify-center rounded-control border border-border text-foreground-secondary transition-colors hover:border-border-strong hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px data-[state=open]:border-border-strong data-[state=open]:bg-brand/10 data-[state=open]:text-brand-ink"
+                          class="relative inline-flex size-9 shrink-0 touch-manipulation items-center justify-center rounded-control border border-border text-foreground-secondary transition-colors hover:border-border-strong hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring data-[state=open]:border-border-strong data-[state=open]:bg-brand/10 data-[state=open]:text-brand-ink"
                         >
                           <SlidersHorizontalIcon class="size-4" />
                           {#if pins.count > 0}
@@ -131,7 +143,7 @@
               </Tooltip>
               <PopoverContent
                 align="end"
-                class="flex w-72 flex-col gap-4 rounded-card border border-border bg-popover p-4 shadow-raised ring-0"
+                class="flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-4 rounded-card border border-border bg-popover p-4 ring-0"
               >
                 <TooltipProvider delayDuration={300}>
                   <div class="flex flex-col gap-2 md:hidden">
@@ -163,7 +175,7 @@
                               {...props}
                               onclick={() => changeTypography(() => reader.smaller())}
                               aria-label={copy.shell.smallerArabicTextLabel}
-                              class="flex h-full items-center justify-center rounded-control-inner text-xs font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
+                              class="flex h-full items-center justify-center rounded-control-inner text-xs font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                             >
                               A&minus;
                             </button>
@@ -179,7 +191,7 @@
                               {...props}
                               onclick={() => changeTypography(() => reader.bigger())}
                               aria-label={copy.shell.largerArabicTextLabel}
-                              class="flex h-full items-center justify-center rounded-control-inner text-sm font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
+                              class="flex h-full items-center justify-center rounded-control-inner text-sm font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                             >
                               A+
                             </button>

@@ -51,22 +51,24 @@
     </div>
   </div>
 
-  {#if AUDIO_ENABLED}
-    {#await import("#lib/components/audio/AudioSurahAction.svelte") then surahAudio}
-      <div class="sm:ms-auto">
-        <surahAudio.default surah={initial.surah.num} ayahCount={initial.surah.ayahCount} />
-      </div>
-    {/await}
-  {/if}
+  {#if AUDIO_ENABLED || (clientMounted && reader.isReadingMode)}
+    <div class="flex w-full flex-wrap items-center gap-2 sm:ms-auto sm:w-auto sm:flex-nowrap">
+      {#if AUDIO_ENABLED}
+        {#await import("#lib/components/audio/AudioSurahAction.svelte") then surahAudio}
+          <surahAudio.default surah={initial.surah.num} ayahCount={initial.surah.ayahCount} />
+        {/await}
+      {/if}
 
-  {#if clientMounted && reader.isReadingMode}
-    <ReadingTextPicker
-      class="sm:ms-auto sm:w-auto"
-      flowing={readingText}
-      translationName={readingText === "translation" ? readingFlowName : null}
-      onArabic={onReadArabic}
-      onTranslation={readingText === "translation" ? onPickTranslation : onReadTranslation}
-      onOpen={onPickTranslation}
-    />
+      {#if clientMounted && reader.isReadingMode}
+        <ReadingTextPicker
+          class="sm:w-auto"
+          flowing={readingText}
+          translationName={readingText === "translation" ? readingFlowName : null}
+          onArabic={onReadArabic}
+          onTranslation={readingText === "translation" ? onPickTranslation : onReadTranslation}
+          onOpen={onPickTranslation}
+        />
+      {/if}
+    </div>
   {/if}
 </div>

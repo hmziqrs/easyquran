@@ -43,11 +43,9 @@
     BrowseMode.Sajda,
   ] as const;
   const SORTS = [SurahSort.Mushaf, SurahSort.Revelation] as const;
-  /** Range families the sidebar lists. Each value is a QuranData `RangeKind` literal. */
   type BrowseRangeKind = "juz" | "page" | "ruku" | "manzil";
-  // Active rows take a soft primary fill instead of the grey sidebar accent.
   const ROW =
-    "h-auto items-center gap-2 px-3 py-2.5 data-[active=true]:bg-primary/15 data-[active=true]:hover:bg-primary/15";
+    "h-auto items-center gap-2 px-3 py-2 data-[active=true]:bg-primary/15 data-[active=true]:hover:bg-primary/15";
   const copy = getReaderUiCopy();
   const sidebar = useSidebar();
   const dataPromise = $derived(sidebar.openMobile ? loadQuranData() : null);
@@ -81,7 +79,6 @@
     return "page";
   }
 
-  /** The surah and ayah a row opens, or null when the key names no surah in the data. */
   function verseTarget(
     quranData: QuranData,
     key: string,
@@ -97,10 +94,6 @@
     );
   }
 
-  /**
-   * Juz and page rows link to their index routes. Ruku and manzil have no route
-   * of their own, so they open the surah at the first verse they start on.
-   */
   function rangeHref(kind: BrowseRangeKind, rg: RangeEntry, quranData: QuranData): string | null {
     if (kind === "ruku" || kind === "manzil") {
       const target = verseTarget(quranData, rg.first);
@@ -123,11 +116,6 @@
     return Number.isSafeInteger(n) && n >= 1 && n <= surah.ayahCount ? n : 1;
   }
 
-  /**
-   * Ayah of `surah` the current route or reader position points at — hash
-   * anchor, shared ?v= position, or the sticky bar's live mushaf page. Used to
-   * reveal the matching row; deep links always name something now.
-   */
   function routeAyah(quranData: QuranData, surah: CatalogEntry): number {
     const hash = new RegExp(`^#ayah-${surah.num}-(\\d+)$`).exec(page.url.hash)?.[1];
     if (hash !== undefined) return clampAyah(surah, Number(hash));
@@ -144,7 +132,6 @@
     return 1;
   }
 
-  /** Global ayah the current route points at, used to reveal the matching row. */
   function currentGlobal(quranData: QuranData): number | null {
     const slug = page.params.surah;
     if (slug) {
@@ -159,8 +146,6 @@
     return quranData.rangeByIndex(kind, n)?.startGlobal ?? null;
   }
 
-  // Rows list (user pick, /design/mix lists=b): a juz names where it ends and how many
-  // pages it spans; a page names where it ends and its juz. Memoised per data instance.
   const juzPageCounts = new WeakMap<QuranData, Map<number, number>>();
   function pagesInJuz(quranData: QuranData, juz: RangeEntry): number {
     let counts = juzPageCounts.get(quranData);
@@ -182,7 +167,6 @@
     return quranData.surahByNum(num)?.name ?? `${copy.sidebar.mode("surah")} ${num}`;
   }
 
-  /** "to Al-Kahf 18:74", or just "to 67:12" when the range ends in the surah it starts in. */
   function rangeEnd(quranData: QuranData, rg: RangeEntry): string {
     const start = parseKey(rg.first);
     const end = parseKey(rg.last);
@@ -190,7 +174,6 @@
     return `→ ${surahNameOf(quranData, end.num)} ${rg.last}`;
   }
 
-  /** Second line of a range row: where it ends, plus the juz or page count where that helps. */
   function rangeDetail(quranData: QuranData, kind: BrowseRangeKind, rg: RangeEntry): string {
     const end = rangeEnd(quranData, rg);
     if (kind === "juz") return `${end} · ${copy.index.pageCount(pagesInJuz(quranData, rg))}`;
@@ -213,13 +196,7 @@
   body: Snippet,
   entry: boolean = true,
 )}
-  <!-- A div, not SidebarMenuItem's <li>: SidebarVirtualList's row is already the list
-       item, and an <li> outside a <ul> rendered the browser's default bullet. -->
   <div data-sidebar="menu-item" class="group/menu-item relative">
-    <!-- bg-transparent: rows must rest on the sidebar ground. The button's hover/
-         active affordance is --sidebar-accent (= surface-hover); with no explicit
-         resting background the row already wore that exact value, so hover and
-         focus were invisible — the feedback area looked smaller than the row. -->
     <SidebarMenuButton isActive={isActive} aria-current={ariaCurrent} class={cn(cls, "bg-transparent")}>
       {#snippet child({ props })}
         <a
@@ -239,7 +216,7 @@
 <Sidebar collapsible="offcanvas">
   <SidebarHeader>
     <div
-      class="grid grid-cols-4 gap-1 rounded-md bg-background-subtle p-1"
+      class="grid grid-cols-4 gap-1 rounded-control border border-border p-1"
       role="group"
       aria-label={copy.sidebar.browseLabel}
     >
@@ -249,7 +226,7 @@
           aria-pressed={reader.browseMode === b}
           onclick={() => selectBrowse(b)}
           class={cn(
-            "rounded-sm py-2 text-[12.5px] font-medium capitalize transition-colors",
+            "rounded-control-inner py-2 text-xs font-medium capitalize transition-colors",
             reader.browseMode === b
               ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary hover:text-primary-foreground"
               : "text-muted-foreground hover:text-foreground-secondary",
@@ -261,11 +238,11 @@
     </div>
     {#if reader.browseSurah}
       <div class="mt-2 flex items-center gap-2">
-        <span id="surah-sort-label" class="flex-none text-[12px] text-muted-foreground">
+        <span id="surah-sort-label" class="flex-none text-xs text-muted-foreground">
           {copy.sidebar.sortLabel}
         </span>
         <div
-          class="grid flex-1 grid-cols-2 gap-1 rounded-md bg-background-subtle p-1"
+          class="grid flex-1 grid-cols-2 gap-1 rounded-control border border-border p-1"
           role="group"
           aria-labelledby="surah-sort-label"
         >
@@ -275,7 +252,7 @@
               aria-pressed={surahSort === sort}
               onclick={() => (surahSort = sort)}
               class={cn(
-                "rounded-sm py-1.5 text-[12px] font-medium transition-colors",
+                "rounded-control-inner py-2 text-xs font-medium transition-colors",
                 surahSort === sort
                   ? "bg-foreground text-background hover:text-background"
                   : "text-muted-foreground hover:text-foreground-secondary",
@@ -313,19 +290,19 @@
                   {#snippet body()}
                     <span
                       class={[
-                        "w-9 flex-none text-[15px] font-medium tabular-nums",
+                        "w-9 flex-none text-base font-medium tabular-nums",
                         active ? "text-primary" : "text-foreground",
                       ]}
                     >
                       {s.num}
                     </span>
                     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span class="truncate text-[14.5px] font-medium text-foreground">{s.name}</span>
-                      <span class="truncate text-[12.5px] text-foreground-secondary">
+                      <span class="truncate text-sm font-medium text-foreground">{s.name}</span>
+                      <span class="truncate text-xs text-foreground-secondary">
                         {s.meaning} · {surahMeta(s)}
                       </span>
                     </span>
-                    <span dir="rtl" lang="ar" class="flex-none font-quran text-[19px] leading-none text-foreground">
+                    <span dir="rtl" lang="ar" class="flex-none font-quran text-lg leading-none text-foreground">
                       {s.arabic}
                     </span>
                   {/snippet}
@@ -359,11 +336,11 @@
                   {#if v}
                     {#snippet body()}
                       <span
-                        class="flex h-6 w-6 flex-none items-center justify-center rounded-pill border border-border text-[11px] text-muted-foreground"
+                        class="flex h-6 w-6 flex-none items-center justify-center rounded-pill border border-border text-xs text-muted-foreground"
                       >
                         {n}
                       </span>
-                      <span dir="rtl" class="min-w-0 flex-1 truncate font-arabic text-[15px]">
+                      <span dir="rtl" class="min-w-0 flex-1 truncate font-arabic text-base">
                         {v}
                       </span>
                     {/snippet}
@@ -373,9 +350,8 @@
                       ),
                       n === routeVerse ? true : undefined,
                       n === routeVerse ? "page" : undefined,
-                      "h-auto gap-3 px-3.5 py-2.5",
+                      "h-auto gap-3 px-3 py-2 data-[active=true]:bg-brand/10 data-[active=true]:text-brand-ink dark:data-[active=true]:bg-brand/20",
                       body,
-                      // Verse rows move within the surah being read: continuation.
                       false,
                     )}
                   {/if}
@@ -403,7 +379,7 @@
                     {#snippet body()}
                       <span
                         class={[
-                          "w-11 flex-none text-[19px] font-medium tabular-nums",
+                          "w-11 flex-none text-lg font-medium tabular-nums",
                           active ? "text-primary" : "text-foreground",
                         ]}
                       >
@@ -411,10 +387,10 @@
                         <span aria-hidden="true">{i + 1}</span>
                       </span>
                       <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span class="truncate text-[14.5px] font-medium text-foreground">
+                        <span class="truncate text-sm font-medium text-foreground">
                           {target.surah.name} {sajda.surah}:{sajda.ayah}
                         </span>
-                        <span class="truncate text-[12.5px] text-foreground-secondary">
+                        <span class="truncate text-xs text-foreground-secondary">
                           {copy.index.sajda} · {copy.sidebar.sajdaKind(sajda.kind)}
                         </span>
                       </span>
@@ -447,7 +423,7 @@
                     {#snippet body()}
                       <span
                         class={[
-                          "w-11 flex-none text-[19px] font-medium tabular-nums",
+                          "w-11 flex-none text-lg font-medium tabular-nums",
                           active ? "text-primary" : "text-foreground",
                         ]}
                       >
@@ -455,10 +431,10 @@
                         <span aria-hidden="true">{rg.index}</span>
                       </span>
                       <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span class="truncate text-[14.5px] font-medium text-foreground">
+                        <span class="truncate text-sm font-medium text-foreground">
                           {surahNameOf(quranData, num)} {rg.first}
                         </span>
-                        <span class="truncate text-[12.5px] text-foreground-secondary">
+                        <span class="truncate text-xs text-foreground-secondary">
                           {rangeDetail(quranData, rangeKind, rg)}
                         </span>
                       </span>

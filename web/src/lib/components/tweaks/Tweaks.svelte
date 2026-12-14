@@ -6,6 +6,12 @@
   import type { CustomSeeds } from "#lib/theme/derive.js";
   import { Notifications } from "#lib/components/notifications/index.js";
   import { OfflinePack } from "#lib/components/status/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { offline } from "#lib/offline/offline-store.svelte.js";
   import { cn } from "#lib/utils.js";
   import { uiDirection, type UiLocale } from "#lib/i18n/locales.js";
@@ -17,19 +23,8 @@
     loadCopy,
     showReaderTools = true,
   }: {
-    /**
-     * UI locale of the surrounding chrome. This portal owns its direction so its placement and
-     * alignment stay correct even if a parent reader passage has a different content direction.
-     */
     locale: UiLocale;
-    /** Rendered on the closed trigger, so it is the only appearance string a page eagerly needs. */
     triggerLabel: string;
-    /**
-     * Resolves the panel copy on first open. Deliberately a loader, not a value: the appearance
-     * panel owns ~40 messages that nothing renders until the user asks for it, and eagerly
-     * resolving them put every one of those strings in every page's bundle.
-     * See documentation/quran-system.md (Part 2, Message chunking).
-     */
     loadCopy: () => Promise<TweaksResolvedCopy>;
     showReaderTools?: boolean;
   } = $props();
@@ -39,7 +34,6 @@
   let copy = $state<TweaksResolvedCopy>();
   let copyRequest: Promise<void> | undefined;
 
-  /** §25 palette/appearance copy — resolved from the same lazy appearance namespace on first open. */
   interface PalettePanelCopy {
     appearanceLabel: string;
     paletteLabel: string;
@@ -114,7 +108,7 @@
     { key: "pop", fallbackVar: "--accent" },
   ];
 
-  const pill = "rounded-md border px-3 py-1 text-caption transition-colors duration-150";
+  const pill = "rounded-control border px-3 py-1 text-caption transition-colors duration-150";
   const on = "border-primary bg-primary-soft text-foreground";
   const off = "border-border-strong text-foreground-secondary hover:text-foreground";
 
@@ -122,8 +116,6 @@
     return cn(pill, active ? on : off);
   }
 
-  /* Swatch renders the ACCENT, not the ground (plan 00 D1) — shared ground means
-     identical ground swatches; the accent is the only visible difference left. */
   function accentSwatch(accent: { light: string; dark: string }): string {
     return prefs.theme === "light" ? accent.light : accent.dark;
   }
@@ -209,25 +201,35 @@
   data-tweaks-root
   class="fixed end-5 bottom-5 z-[1000] hidden flex-col items-end gap-3 md:flex"
 >
+  <TooltipProvider delayDuration={400}>
   {#if open && copy && paletteCopy}
+    {@const closeLabel = copy.closePanel}
     <div
       id="tweaks-panel"
       bind:this={panelEl}
       role="dialog"
       aria-modal="false"
       aria-label={copy.settings}
-      class="flex max-h-[min(80vh,640px)] w-[288px] flex-col overflow-hidden rounded-xl border border-border-strong bg-surface/95 shadow-md backdrop-blur"
+      class="flex max-h-[min(80vh,640px)] w-[288px] flex-col overflow-hidden rounded-card border border-border-strong bg-popover/95 shadow-md backdrop-blur-md"
     >
-      <div class="overflow-y-auto overflow-x-hidden p-3.5">
+      <div class="overflow-y-auto overflow-x-hidden p-4">
       <div class="mb-3 flex items-center justify-between gap-2">
         <span class="eyebrow">{copy.settings}</span>
-        <button
-          type="button"
-          class="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-          onclick={() => (open = false)}
-          bind:this={firstControl}
-          aria-label={copy.closePanel}>✕</button
-        >
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                class="inline-flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                onclick={() => (open = false)}
+                bind:this={firstControl}
+                aria-label={closeLabel}>✕</button
+              >
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent class="z-[1010]">{closeLabel}</TooltipContent>
+        </Tooltip>
       </div>
 
       <div class="grid grid-cols-1 gap-3.5">
@@ -255,14 +257,14 @@
                 aria-pressed={prefs.palette === p.id}
                 onclick={() => prefs.setPalette(p.id)}
                 class={cn(
-                  "flex items-center gap-2.5 rounded-md border px-2 py-1.5 text-start transition-colors",
+                  "flex items-center gap-2.5 rounded-control border px-2 py-1.5 text-start transition-colors",
                   prefs.palette === p.id
                     ? "border-primary bg-primary-soft"
                     : "border-border hover:border-border-strong",
                 )}
               >
                 <span
-                  class="size-5 flex-none rounded-sm border border-border-strong"
+                  class="size-5 flex-none rounded-control-inner border border-border-strong"
                   style={`background:${accentSwatch(p.accentHex)}`}
                 ></span>
                 <span class="min-w-0">
@@ -295,19 +297,28 @@
                   aria-label={copy.colourInputLabel(copy.seedNames[s.key])}
                   value={seedValue(s.key, s.fallbackVar)}
                   oninput={(e) => prefs.setCustom(s.key, e.currentTarget.value)}
-                  class="size-7 flex-none cursor-pointer rounded-md border border-border-strong bg-transparent p-0.5"
+                  class="size-7 flex-none cursor-pointer rounded-control border border-border-strong bg-transparent p-0.5"
                 />
                 <span class="flex-1 text-caption text-foreground-secondary">{copy.seedNames[s.key]}</span>
                 <span class="font-mono text-micro text-muted-foreground">
                   {prefs.custom[s.key] ?? copy.preset}
                 </span>
                 {#if prefs.custom[s.key]}
-                  <button
-                    type="button"
-                    aria-label={copy.resetToPresetLabel(copy.seedNames[s.key])}
-                    class="text-muted-foreground transition-colors hover:text-foreground"
-                    onclick={() => prefs.setCustom(s.key, undefined)}>✕</button
-                  >
+                  {@const resetLabel = copy.resetToPresetLabel(copy.seedNames[s.key])}
+                  <Tooltip>
+                    <TooltipTrigger>
+                      {#snippet child({ props })}
+                        <button
+                          {...props}
+                          type="button"
+                          aria-label={resetLabel}
+                          class="inline-flex size-7 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                          onclick={() => prefs.setCustom(s.key, undefined)}>✕</button
+                        >
+                      {/snippet}
+                    </TooltipTrigger>
+                    <TooltipContent class="z-[1010]">{resetLabel}</TooltipContent>
+                  </Tooltip>
                 {/if}
               </div>
             {/each}
@@ -341,16 +352,25 @@
     </div>
   {/if}
 
-  <button
-    type="button"
-    bind:this={triggerButton}
-    onclick={toggle}
-    aria-label={triggerLabel}
-    aria-expanded={open}
-    aria-controls="tweaks-panel"
-    class="flex size-11 items-center justify-center rounded-pill border border-border-strong bg-surface/95 text-foreground-secondary shadow-md backdrop-blur transition-colors hover:text-foreground"
-  >
-    {#if open}<span class="text-sm">✕</span>{:else}<span class="text-lg leading-none">◐</span>{/if}
-  </button>
+  <Tooltip>
+    <TooltipTrigger>
+      {#snippet child({ props })}
+        <button
+          {...props}
+          type="button"
+          bind:this={triggerButton}
+          onclick={toggle}
+          aria-label={triggerLabel}
+          aria-expanded={open}
+          aria-controls="tweaks-panel"
+          class="flex size-9 items-center justify-center rounded-control border border-border-strong bg-popover/95 text-foreground-secondary shadow-md backdrop-blur-md transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
+          {#if open}<span class="text-sm">✕</span>{:else}<span class="text-lg leading-none">◐</span>{/if}
+        </button>
+      {/snippet}
+    </TooltipTrigger>
+    <TooltipContent class="z-[1010]">{triggerLabel}</TooltipContent>
+  </Tooltip>
+  </TooltipProvider>
 </div>
 {/if}

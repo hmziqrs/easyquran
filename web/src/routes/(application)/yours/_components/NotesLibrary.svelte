@@ -141,7 +141,7 @@
   {:else if visible.length === 0}
     <p class="text-sm text-muted-foreground">{reader_notes_empty_search(undefined, msgOptions)}</p>
   {:else}
-    <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+    <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
       {#each visible as note (note.key)}
         <li class="px-4 py-3 sm:px-6">
           <div class="flex items-start gap-3">

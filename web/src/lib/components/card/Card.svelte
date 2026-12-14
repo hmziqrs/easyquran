@@ -17,7 +17,7 @@
 
 <div
   class={cn(
-    "rounded-lg border border-border bg-surface p-6 transition-colors duration-200",
+    "rounded-card border border-border bg-transparent p-6 transition-colors duration-200",
     interactive && "hover:border-border-strong",
     className,
   )}

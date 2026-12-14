@@ -313,13 +313,13 @@
   {#each groups as g (g.surah.num)}
     <div>
       <div class="flex items-center justify-between gap-3 border-b border-reader-divider py-3">
-        <span class="text-sm font-medium text-foreground">{g.surah.num}. {g.surah.name}</span>
+        <span class="min-w-0 truncate text-sm font-medium text-foreground">{g.surah.num}. {g.surah.name}</span>
         <button
           type="button"
           onclick={() => openSurah(g.surah)}
           aria-label={copy.range.fullSurah}
           title={copy.range.fullSurah}
-          class="flex items-center gap-2 text-xs text-brand-ink transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          class="flex shrink-0 items-center gap-2 text-xs text-brand-ink transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           <span dir="rtl" lang="ar" class="font-arabic text-base">{g.surah.arabic}</span>
           <span>{copy.range.fullSurah}</span>
@@ -413,7 +413,7 @@
 
 <style>
   .surah-opener-bismillah {
-    margin-block: 44px;
+    margin-block: 48px;
   }
 
   :global([data-reader-mode="reading"] [data-source-kind="arabic"]) .ayah-list {

@@ -98,7 +98,12 @@
   <meta name="description" content={`This page does not exist on ${SITE.domain}.`} />
 </svelte:head>
 
-<div lang={locale} dir={chrome.direction} data-marketing-root>
+<div
+  lang={locale}
+  dir={chrome.direction}
+  data-marketing-root
+  class="flex min-h-screen flex-col bg-background text-foreground"
+>
   <a
     href="#main"
     class="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-[101] focus:rounded focus:bg-surface focus:px-3 focus:py-2 focus:text-body-s focus:text-foreground focus:shadow-md"
@@ -123,11 +128,11 @@
           class="font-arabic pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 text-[180px] leading-none text-foreground/5 select-none sm:text-[240px]"
         >٤٠٤</p>
         <Bismillah class="relative w-40 text-foreground sm:w-48" />
-        <p class="relative mt-6 text-caption font-medium tracking-[0.14em] text-muted-foreground uppercase">
+        <p class="relative mt-6 text-sm font-medium text-muted-foreground">
           404 · {SITE.domain}
         </p>
         <h1
-          class="relative mt-3 max-w-[22ch] text-balance text-4xl font-semibold tracking-[-0.025em] text-foreground sm:text-5xl"
+          class="relative mt-3 max-w-[22ch] text-balance text-h1 text-foreground"
         >
           This page wandered off the path
         </h1>
@@ -153,7 +158,7 @@
 
       <Container class="pb-6">
         <div class="mb-4 flex items-end justify-between gap-4">
-          <h2 class="text-xl font-semibold tracking-[-0.01em] text-foreground">Often opened</h2>
+          <h2 class="text-h3 text-foreground">Often opened</h2>
           <a
             href={surahIndexHref}
             data-sveltekit-preload-data="hover"
@@ -169,17 +174,17 @@
                 data-session-origin="index"
                 href={publicHref(readerHrefFor(locale, surahPathFor(ARABIC_CTX, s.slug)))}
                 data-sveltekit-preload-data="hover"
-                class="group flex items-center gap-3.5 rounded-md border border-border p-4 transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                class="group flex items-center gap-3.5 rounded-card border border-border p-4 transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
               >
                 <span
-                  class="flex size-10 flex-none items-center justify-center rounded-full border-2 text-[15px] font-medium"
+                  class="flex size-10 flex-none items-center justify-center rounded-full border-2 text-sm font-medium"
                   style:border-color={HUE_EDGE[hue]}
                   style:background={HUE_DIM[hue]}
                   style:color={HUE_EDGE[hue]}>{s.num}</span
                 >
                 <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span
-                    class="truncate text-[16px] font-medium leading-tight tracking-[-0.01em] text-foreground"
+                    class="truncate text-base font-medium leading-tight tracking-[-0.01em] text-foreground"
                     >{#if locale === "ar"}{s.arabic}{:else}{s.name}{/if}</span
                   >
                   <span class="flex min-w-0 items-baseline justify-between gap-3">
@@ -210,7 +215,7 @@
         <a
           {href}
           data-sveltekit-preload-data="hover"
-          class="group flex items-center gap-3 rounded-sm px-2 py-2.5 transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          class="group flex items-center gap-3 rounded-control px-2 py-2.5 transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           <span
             class="flex size-9 flex-none items-center justify-center rounded-pill border border-border text-foreground-secondary transition-colors group-hover:text-foreground"
@@ -223,7 +228,7 @@
           <Icon
             name="arrow-right"
             size={15}
-            class="flex-none text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5"
+            class="flex-none text-muted-foreground"
           />
         </a>
       {/snippet}
@@ -231,7 +236,7 @@
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <nav
             aria-label="Keep reading"
-            class="flex flex-col gap-1 rounded-md border border-border bg-surface p-3"
+            class="flex flex-col gap-1 rounded-card border border-border p-4"
           >
             <h2 class="eyebrow px-2 pt-1">Keep reading</h2>
             {@render quickLink(searchHref, "search", "Search the Qur'an", "Words, phrases, references")}
@@ -241,7 +246,7 @@
           </nav>
           <nav
             aria-label="Account and tools"
-            class="flex flex-col gap-1 rounded-md border border-border bg-surface p-3"
+            class="flex flex-col gap-1 rounded-card border border-border p-4"
           >
             <h2 class="eyebrow px-2 pt-1">Account and tools</h2>
             {@render quickLink(loginHref, "user", "Sign in", "Sync bookmarks across devices")}
@@ -256,9 +261,9 @@
         width="narrow"
         class="flex min-h-[60vh] flex-col items-center justify-center gap-4 py-24 text-center"
       >
-        <span class="text-sm text-fg-3">{status}</span>
-        <h1 class="text-3xl font-medium tracking-[-0.02em]">Something went wrong</h1>
-        <p class="max-w-md text-fg-2">{errorBody()}</p>
+        <span class="text-sm text-muted-foreground">{status}</span>
+        <h1 class="text-h1 text-foreground">Something went wrong</h1>
+        <p class="max-w-md text-muted-foreground">{errorBody()}</p>
         <div class="flex flex-wrap items-center justify-center gap-3">
           <Button onclick={retry} variant="secondary">Try again</Button>
           <Button href={homeHref} arrow>Back to {SITE.name}</Button>
@@ -270,9 +275,7 @@
 </div>
 
 <style>
-  /* Same duplicate-skip-link fix as (marketing)/+layout.svelte: the root
-       layout's link is a sibling of this [data-marketing-root] div, so the
-       sibling form matches it — the old body > a form matched nothing. */
+  /* why: root layout's skip link is a sibling of [data-marketing-root], not a direct child of body. */
   :global(a[href="#main"]:has(~ [data-marketing-root])) {
     display: none;
   }

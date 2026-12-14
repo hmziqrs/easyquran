@@ -1,5 +1,11 @@
 <script lang="ts">
   import { Icon } from "#lib/components/icon/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import type { SearchCopy } from "#lib/i18n/search-copy.js";
   import VoiceSearchButton from "#lib/components/search/VoiceSearchButton.svelte";
 
@@ -42,7 +48,7 @@
         aria-busy={searching}
         autocomplete="off"
         spellcheck="false"
-        class="h-12 w-full rounded-pill border border-border bg-surface ps-12 pe-4 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class="h-12 w-full rounded-control border border-border bg-background ps-12 pe-4 text-base text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-border-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       />
     </div>
     <div class="mt-3">
@@ -50,12 +56,13 @@
     </div>
   </div>
 
+  <TooltipProvider delayDuration={300}>
   <div class="flex flex-wrap items-center gap-2">
     <button
       type="button"
       onclick={onTogglePicker}
       aria-expanded={pickerOpen}
-      class="flex items-center gap-2 rounded-pill border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
+      class="inline-flex h-9 items-center gap-2 rounded-control border border-border px-4 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
     >
       {copy.filterOpen}
       {#if selected.length > 0}
@@ -66,18 +73,27 @@
 
     {#each selected as chip (chip.id)}
       <span
-        class="flex items-center gap-2 rounded-pill border border-transparent bg-primary px-3 py-1 text-xs font-medium text-primary-foreground"
+        class="inline-flex h-9 items-center gap-2 rounded-control border border-transparent bg-primary px-3 text-xs font-medium text-primary-foreground"
       >
         <span class="max-w-48 truncate">{chip.name}</span>
-        <button
-          type="button"
-          onclick={() => onRemove(chip.id)}
-          aria-label={`${chip.name} ×`}
-          class="p-1 opacity-80 transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
-        >
-          ×
-        </button>
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                onclick={() => onRemove(chip.id)}
+                aria-label={`${chip.name} ×`}
+                class="p-1 opacity-80 transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
+              >
+                ×
+              </button>
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent>{chip.name} ×</TooltipContent>
+        </Tooltip>
       </span>
     {/each}
   </div>
+  </TooltipProvider>
 </div>

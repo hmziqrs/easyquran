@@ -21,11 +21,6 @@
     type VoiceRecognizer,
   } from "#lib/search/voice/recognition.js";
 
-  /**
-   * Voice input for a search box (F15). Renders nothing where the browser has no
-   * speech recognition. The transcript goes to `onTranscript` as plain text, the
-   * same path typed input takes, so Arabic normalization is unchanged.
-   */
   let { onTranscript }: { onTranscript: (text: string) => void } = $props();
 
   type Status = "idle" | "listening" | VoiceFailure;
@@ -71,7 +66,6 @@
 
   function start(): void {
     if (ctor === null) return;
-    // Events from a session that was replaced must not change the current one's status.
     recognizer?.abort();
     status = "listening";
     const active: VoiceRecognizer = createVoiceRecognizer(ctor, voiceLang(locale), {
@@ -103,20 +97,20 @@
 </script>
 
 {#if supported}
-  <div class="flex flex-col gap-1.5">
+  <div class="flex flex-col gap-2">
     <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
         onclick={toggle}
-        class="flex h-8 items-center gap-1.5 rounded-pill border border-border-strong bg-surface px-3 text-[12.5px] text-foreground-secondary transition-colors hover:border-border hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class="inline-flex h-9 items-center gap-2 rounded-control border border-border px-3 text-xs text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       >
         <Icon name="mic" size={14} class={listening ? "text-primary" : ""} />
         <span>{listening ? copy.stop : copy.start}</span>
       </button>
-      <p role="status" aria-live="polite" class="min-w-0 text-[12.5px] text-foreground-secondary">
+      <p role="status" aria-live="polite" class="min-w-0 text-xs text-foreground-secondary">
         {statusText(status)}
       </p>
     </div>
-    <p class="text-[11.5px] leading-normal text-muted-foreground">{copy.privacy}</p>
+    <p class="text-xs leading-normal text-muted-foreground">{copy.privacy}</p>
   </div>
 {/if}

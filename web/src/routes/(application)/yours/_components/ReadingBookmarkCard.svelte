@@ -44,7 +44,7 @@
     <h2 id="yours-reading-place" class="text-sm font-medium text-muted-foreground">
       {reader_reading_bookmark_title(undefined, msgOptions)}
     </h2>
-    <OutlineCard class="flex-row items-center justify-between gap-4 bg-surface">
+    <OutlineCard class="flex-row items-center justify-between gap-4">
       <div class="min-w-0 flex-1">
         <p class="truncate text-base font-medium text-foreground">
           {reader_reading_bookmark_detail({ surah: surahName, ayah: place.ayah }, msgOptions)}

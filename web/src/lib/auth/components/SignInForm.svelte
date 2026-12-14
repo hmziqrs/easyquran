@@ -101,7 +101,7 @@
       {/snippet}
     </totpForm.Field>
     {#snippet footer()}
-      <button type="button" class="text-primary hover:underline" onclick={cancelTotp}>
+      <button type="button" class="text-brand-ink hover:underline" onclick={cancelTotp}>
         {copy.useDifferentAccount}
       </button>
     {/snippet}
@@ -158,14 +158,12 @@
     {#snippet footer()}
       <span>
         {copy.forgotPasswordPrompt}
-        <a href="/forgot-password" class="text-primary hover:underline">{copy.resetPasswordLink}</a>
+        <a href="/forgot-password" class="text-brand-ink hover:underline">{copy.resetPasswordLink}</a>
       </span>
-      <!-- Page variant has no tab switcher, so the register link is the only path there;
-           the modal carries Sign in / Create account tabs already — link would duplicate it. -->
       {#if variant === "page"}
         <span>
           {copy.noAccountPrompt}
-          <a href="/register" class="text-primary hover:underline">{copy.createOneLink}</a>
+          <a href="/register" class="text-brand-ink hover:underline">{copy.createOneLink}</a>
         </span>
       {/if}
     {/snippet}

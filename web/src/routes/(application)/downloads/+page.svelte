@@ -169,7 +169,7 @@
       : storageCopy.usage,
   );
 
-  const card = "divide-y divide-border overflow-hidden rounded-card border border-border bg-surface";
+  const card = "divide-y divide-border overflow-hidden rounded-card border border-border";
   const sectionHeading = "text-lg font-medium text-foreground";
 </script>
 
@@ -184,7 +184,7 @@
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={pct}
-    class="h-2 w-full overflow-hidden rounded-pill bg-surface-hover"
+    class="h-2 w-full overflow-hidden rounded-pill bg-foreground/10"
   >
     <div
       class="h-full rounded-pill bg-primary transition-[width] duration-150 ease-out"
@@ -221,7 +221,7 @@
     </header>
 
     {#if popupHidden}
-      <OutlineCard class="flex-row flex-wrap items-center justify-between gap-4 bg-surface">
+      <OutlineCard class="flex-row flex-wrap items-center justify-between gap-4">
         <span class="text-sm text-muted-foreground">{copy.popupHidden}</span>
         <Button variant="secondary" size="sm" onclick={() => downloadDismissal.show()}>{copy.popupShow}</Button>
       </OutlineCard>

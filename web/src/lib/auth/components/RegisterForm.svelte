@@ -57,7 +57,7 @@
       flow.turnstileToken = captchaToken;
       const ok = await flow.submit();
       if (!ok) {
-        // The token is single-use — force a fresh widget for the retry.
+        // why: Turnstile tokens are single-use, so a retry requires remounting the widget.
         captchaToken = null;
         captchaAttempt += 1;
         registerErrors.adopt(flow.fieldErrors);
@@ -121,7 +121,7 @@
       {/snippet}
     </totpForm.Field>
     {#snippet footer()}
-      <button type="button" class="text-primary hover:underline" onclick={cancelTotp}>
+      <button type="button" class="text-brand-ink hover:underline" onclick={cancelTotp}>
         {copy.useDifferentAccount}
       </button>
     {/snippet}
@@ -248,11 +248,10 @@
       {/key}
     {/if}
     {#snippet footer()}
-      <!-- Same rule as SignInForm: link only where there is no tab switcher. -->
       {#if variant === "page"}
         <span>
           {copy.haveAccountPrompt}
-          <a href="/login" class="text-primary hover:underline">{copy.signIn}</a>
+          <a href="/login" class="text-brand-ink hover:underline">{copy.signIn}</a>
         </span>
       {/if}
     {/snippet}

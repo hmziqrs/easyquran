@@ -2,6 +2,12 @@
   import LockIcon from "phosphor-svelte/lib/LockIcon";
   import EyeIcon from "phosphor-svelte/lib/EyeIcon";
   import EyeSlashIcon from "phosphor-svelte/lib/EyeSlashIcon";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import AuthField from "./AuthField.svelte";
   import { getAuthCopy } from "#lib/i18n/auth-copy.js";
 
@@ -37,12 +43,8 @@
 
   let visible = $state(false);
   let type = $derived(visible ? "text" : "password");
-  // Field-scoped name: both register fields render this toggle, so the bare
-  // "Show password" is ambiguous between Password and Confirm password. The
-  // toggle controls exactly its own field's input (same id).
-  const toggleAria = $derived(
-    `${visible ? copy.hidePasswordAria : copy.showPasswordAria} — ${label}`,
-  );
+  const toggleLabel = $derived(visible ? copy.hidePasswordAria : copy.showPasswordAria);
+  const toggleAria = $derived(`${toggleLabel} — ${label}`);
 </script>
 
 <AuthField
@@ -63,18 +65,28 @@
     <LockIcon weight="fill" size={16} aria-hidden="true" />
   {/snippet}
   {#snippet trailing()}
-    <button
-      type="button"
-      aria-label={toggleAria}
-      aria-controls={id}
-      class="inline-flex h-8 w-8 items-center justify-center rounded-pill text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      onclick={() => (visible = !visible)}
-    >
-      {#if visible}
-        <EyeIcon weight="fill" size={16} aria-hidden="true" />
-      {:else}
-        <EyeSlashIcon weight="fill" size={16} aria-hidden="true" />
-      {/if}
-    </button>
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger>
+          {#snippet child({ props })}
+            <button
+              {...props}
+              type="button"
+              aria-label={toggleAria}
+              aria-controls={id}
+              class="inline-flex size-7 items-center justify-center rounded-control-inner text-muted-foreground transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              onclick={() => (visible = !visible)}
+            >
+              {#if visible}
+                <EyeIcon weight="fill" size={16} aria-hidden="true" />
+              {:else}
+                <EyeSlashIcon weight="fill" size={16} aria-hidden="true" />
+              {/if}
+            </button>
+          {/snippet}
+        </TooltipTrigger>
+        <TooltipContent>{toggleLabel}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   {/snippet}
 </AuthField>

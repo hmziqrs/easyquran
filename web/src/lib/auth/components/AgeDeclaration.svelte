@@ -8,11 +8,6 @@
   import { forgetDeviceIdFor } from "#lib/device/identity.js";
   import { getAccountCopy } from "#lib/i18n/account-copy.js";
 
-  /**
-   * One-time age record for accounts created without a date of birth (A34). Account page
-   * only, never a gate: the reader and sync work the same whether or not this is answered.
-   * The date is sent once and kept only in this component's state, then cleared.
-   */
   const copy = getAccountCopy();
 
   let dateOfBirth = $state("");
@@ -43,8 +38,7 @@
       const profile = res.data;
       authState.setUser(profile);
       done = true;
-      // A minor's device identity is memory-only from here on. Reload so every sync
-      // store starts with that id; nothing persisted under the old id survives.
+      // why: a minor's device id must stay memory-only, so reloading resets every sync store without the persisted id.
       if (profile.is_minor === true) {
         forgetDeviceIdFor(String(profile.id));
         location.reload();
@@ -63,10 +57,10 @@
   <section class="flex flex-col gap-4" aria-labelledby="account-age-heading">
     <h2 id="account-age-heading" class="text-lg font-medium">{copy.ageHeading}</h2>
     {#if done}
-      <p role="status" aria-live="polite" class="text-sm text-accent">{copy.ageDone}</p>
+      <p role="status" aria-live="polite" class="text-sm text-brand-ink">{copy.ageDone}</p>
     {:else}
-      <Card class="gap-3 p-5">
-        <p class="text-sm text-fg-2">{copy.ageDescription}</p>
+      <Card class="gap-3 rounded-card border border-border bg-transparent p-6 ring-0">
+        <p class="text-sm text-muted-foreground">{copy.ageDescription}</p>
         <form
           class="flex flex-col gap-3"
           onsubmit={(event: SubmitEvent) => {
@@ -74,12 +68,13 @@
             void submit();
           }}
         >
-          <div class="flex flex-col gap-1.5">
+          <div class="flex flex-col gap-2">
             <Label for="account-age-dob">{copy.ageField}</Label>
             <Input
               id="account-age-dob"
               type="date"
               autocomplete="bday"
+              class="h-9 rounded-control bg-background px-3 text-sm"
               bind:value={dateOfBirth}
               disabled={pending}
               required
@@ -88,7 +83,12 @@
           {#if error}
             <p role="alert" aria-live="assertive" class="text-sm text-destructive">{error}</p>
           {/if}
-          <Button variant="accent" class="self-start" type="submit" disabled={pending}>
+          <Button
+            variant="accent"
+            class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+            type="submit"
+            disabled={pending}
+          >
             {pending ? copy.ageSaving : copy.ageSubmit}
           </Button>
         </form>
@@ -96,5 +96,5 @@
     {/if}
   </section>
 {:else if alreadyDeclared}
-  <p role="status" aria-live="polite" class="text-sm text-fg-2">{copy.ageAlready}</p>
+  <p role="status" aria-live="polite" class="text-sm text-muted-foreground">{copy.ageAlready}</p>
 {/if}

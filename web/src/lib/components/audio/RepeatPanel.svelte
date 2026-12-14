@@ -173,11 +173,17 @@
 
   <div class="flex items-center gap-2">
     {#if running}
-      <Button variant="quiet" size="sm" onclick={() => audio.stopRepeat()} class="w-full">
+      <Button variant="quiet" size="sm" onclick={() => audio.stopRepeat()} class="w-full rounded-control">
         {copy.repeatStop}
       </Button>
     {:else}
-      <Button variant="primary" size="sm" onclick={start} disabled={plan === null} class="w-full">
+      <Button
+        variant="primary"
+        size="sm"
+        onclick={start}
+        disabled={plan === null}
+        class="w-full rounded-control"
+      >
         {copy.repeatStart}
       </Button>
     {/if}
@@ -212,7 +218,7 @@
             >
               {preset.name}
             </button>
-            <Button variant="ghost" size="sm" onclick={() => loadPreset(preset)}>
+            <Button variant="ghost" size="sm" class="rounded-control" onclick={() => loadPreset(preset)}>
               {copy.presetLoad}
             </Button>
             <AudioIconButton label={copy.presetDelete} onclick={() => deletePreset(preset.id)}>
@@ -242,6 +248,7 @@
         type="submit"
         variant="quiet"
         size="sm"
+        class="rounded-control"
         disabled={presetName.trim().length === 0}
       >
         {copy.presetSave}

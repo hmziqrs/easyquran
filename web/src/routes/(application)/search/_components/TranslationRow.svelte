@@ -66,7 +66,7 @@
         type="button"
         onclick={download}
         disabled={pct !== null}
-        class="flex-none rounded-pill border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-50"
+        class="inline-flex h-9 flex-none items-center rounded-control border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-50"
       >
         {#if pct !== null}
           {copy.downloading}
@@ -78,7 +78,7 @@
   </div>
 
   {#if pct !== null && !cached}
-    <div class="ms-6 h-1 w-full max-w-64 overflow-hidden rounded-pill bg-surface-hover">
+    <div class="ms-6 h-1 w-full max-w-64 overflow-hidden rounded-pill bg-foreground/10">
       <div class="h-full rounded-pill bg-primary transition-[width]" style:width={`${pct}%`}></div>
     </div>
   {/if}

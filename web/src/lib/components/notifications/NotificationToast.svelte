@@ -1,5 +1,11 @@
 <script lang="ts">
   import { notifications } from "#lib/stores/notifications.svelte.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import type { Attachment } from "svelte/attachments";
 
   function dismiss(): void {
@@ -40,7 +46,7 @@
       {@attach autoDismiss}
       role="status"
       aria-live="polite"
-      class="fixed left-1/2 top-4 z-[1001] flex w-[min(92vw,380px)] -translate-x-1/2 items-start gap-3 rounded-xl border border-border-strong bg-surface/95 p-3.5 backdrop-blur"
+      class="fixed left-1/2 top-4 z-[1001] flex w-[min(92vw,380px)] -translate-x-1/2 items-start gap-3 rounded-card border border-border-strong bg-popover/95 p-4 backdrop-blur-md"
     >
       <div class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary-soft text-primary">
         <span class="text-base leading-none" aria-hidden="true">✦</span>
@@ -60,12 +66,22 @@
           </a>
         {/if}
       </div>
-      <button
-        type="button"
-        onclick={dismiss}
-        aria-label="Dismiss notification"
-        class="shrink-0 text-muted-foreground transition-colors hover:text-foreground">✕</button
-      >
+      <TooltipProvider delayDuration={400}>
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                onclick={dismiss}
+                aria-label="Dismiss notification"
+                class="inline-flex size-9 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">✕</button
+              >
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent class="z-[1010]">Dismiss notification</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
   {/key}
 {/if}

@@ -172,12 +172,12 @@
   }
 
   const fieldClass =
-    "rounded-control border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "h-9 rounded-control border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
   const pillBtn =
-    "rounded-pill border border-border px-3 py-1 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "inline-flex h-9 items-center rounded-control border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
-<section class="flex flex-col gap-4 rounded-card border border-border bg-surface p-6" aria-labelledby="goals-heading">
+<section class="flex flex-col gap-4 rounded-card border border-border p-6" aria-labelledby="goals-heading">
   <h3 id="goals-heading" class="text-sm font-medium text-muted-foreground">{reader_goals_title(undefined, msg)}</h3>
 
   {#if !signedIn}
@@ -198,7 +198,7 @@
           <li
             title={dayLabel(day)}
             aria-label={dayLabel(day)}
-            class="flex aspect-square items-center justify-center rounded-control text-xs tabular-nums {readDays.has(day) ? 'bg-primary text-primary-foreground' : 'bg-surface-hover text-muted-foreground'}"
+            class="flex aspect-square items-center justify-center rounded-control text-xs tabular-nums {readDays.has(day) ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground'}"
           >
             {Number(day.slice(8, 10))}
           </li>
@@ -236,7 +236,7 @@
                   aria-valuemin={0}
                   aria-valuemax={Math.round(progress.target)}
                   aria-valuenow={Math.round(Math.min(progress.done, progress.target))}
-                  class="h-2 w-full overflow-hidden rounded-pill bg-surface-hover"
+                  class="h-2 w-full overflow-hidden rounded-pill bg-foreground/10"
                 >
                   <div class="h-full rounded-pill bg-primary" style="width: {percent(progress.done, progress.target)}%"></div>
                 </div>
@@ -323,7 +323,7 @@
           <button
             type="submit"
             disabled={customProblem !== null}
-            class="rounded-control border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-surface-hover disabled:opacity-50"
+            class="inline-flex h-9 items-center rounded-control border border-border px-3 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-surface-hover disabled:opacity-50"
           >
             {reader_goals_create(undefined, msg)}
           </button>

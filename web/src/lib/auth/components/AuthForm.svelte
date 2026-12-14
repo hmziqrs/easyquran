@@ -35,10 +35,10 @@
 
   let headingClass = $derived(
     variant === "modal"
-      ? "text-[22px] font-medium leading-tight tracking-[-0.01em]"
-      : "text-[28px] font-medium leading-tight tracking-[-0.02em]",
+      ? "text-h3 font-medium"
+      : "text-h2 font-medium",
   );
-  let subheadingClass = $derived(variant === "modal" ? "text-[14px] text-foreground-secondary" : "text-[15px] text-foreground-secondary");
+  let subheadingClass = "text-sm text-muted-foreground";
 
   let formEl: HTMLFormElement | null = $state(null);
 
@@ -46,15 +46,13 @@
     event.preventDefault();
     if (pending) return;
     await onsubmit();
-    // Errors render in the same microtask batch as the submit result; wait for
-    // the DOM before hunting for the first invalid control.
     await tick();
     if (!formEl) return;
     focusFirstInvalid(formEl);
   }
 </script>
 
-<form bind:this={formEl} onsubmit={handleSubmit} class="flex flex-col gap-5" novalidate>
+<form bind:this={formEl} onsubmit={handleSubmit} class="flex flex-col gap-4" novalidate>
   <div class="flex flex-col gap-2">
     <h1 class={headingClass}>{heading}</h1>
     {#if subheading}
@@ -63,11 +61,11 @@
   </div>
 
   {#if serverError}
-    <p role="alert" aria-live="assertive" class="rounded-md border border-danger/30 bg-danger/5 px-3.5 py-2.5 text-sm text-danger">
+    <p role="alert" aria-live="assertive" class="rounded-control border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
       {serverError}
     </p>
   {:else if successNotice}
-    <p role="status" aria-live="polite" class="rounded-md border border-primary/30 bg-primary-soft px-3.5 py-2.5 text-sm text-primary">
+    <p role="status" aria-live="polite" class="rounded-control border border-brand/30 bg-brand/10 px-3 py-2 text-sm text-brand-ink">
       {successNotice}
     </p>
   {/if}
@@ -76,12 +74,17 @@
     {#if children}{@render children()}{/if}
   </div>
 
-  <Button type="submit" variant="accent" size="lg" disabled={pending} class="mt-1 w-full">
+  <Button
+    type="submit"
+    variant="accent"
+    disabled={pending}
+    class="mt-1 h-9 min-h-0 w-full rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+  >
     {pending ? copy.pleaseWait : submitLabel}
   </Button>
 
   {#if footer}
-    <div class="flex flex-col gap-1.5 text-center text-sm text-foreground-secondary">
+    <div class="flex flex-col gap-2 text-center text-sm text-muted-foreground">
       {@render footer()}
     </div>
   {/if}

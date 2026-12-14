@@ -44,15 +44,19 @@
         name="appeal-entry"
         autocomplete="off"
         spellcheck={false}
+        class="h-9 rounded-control bg-background px-3 text-sm aria-invalid:border-destructive"
         aria-describedby="appeal-entry-help"
         aria-invalid={invalid ? "true" : undefined}
         bind:value={entry}
       />
       <p id="appeal-entry-help" class="text-xs text-muted-foreground">{appeal_entry_help()}</p>
       {#if invalid}
-        <p role="alert" class="text-sm text-danger">{appeal_invalid_link()}</p>
+        <p role="alert" class="text-sm text-destructive">{appeal_invalid_link()}</p>
       {/if}
-      <Button type="submit" class="self-start">{appeal_entry_submit()}</Button>
+      <Button
+        type="submit"
+        class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+      >{appeal_entry_submit()}</Button>
     </form>
   </Page>
 </main>

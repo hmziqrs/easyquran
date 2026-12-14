@@ -17,7 +17,7 @@
 	{closeOnSelect}
 	data-slot="dropdown-menu-radio-item"
 	class={cn(
-		"relative flex w-full cursor-default items-center gap-1.5 rounded-sm py-1.5 pe-8 ps-2.5 text-start text-[13px] text-foreground-secondary outline-none select-none transition-colors data-[highlighted]:bg-surface-hover data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
+		"relative flex w-full cursor-default items-center gap-1.5 rounded-control-inner py-1.5 pe-8 ps-2.5 text-start text-sm text-foreground-secondary outline-none select-none transition-colors data-[highlighted]:bg-surface-hover data-[highlighted]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
 		className
 	)}
 	{...restProps}

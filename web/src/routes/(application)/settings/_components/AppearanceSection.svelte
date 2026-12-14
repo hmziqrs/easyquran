@@ -109,7 +109,7 @@
   <SettingsSection title={heading} description={copy.intro}>
     <SettingRow label={copy.language} orientation="horizontal">
       <div
-        class="inline-flex w-fit flex-wrap gap-1 rounded-card border border-border p-1"
+        class="inline-flex h-9 w-fit items-center gap-1 rounded-control border border-border p-1"
         role="group"
         aria-label={copy.language}
       >
@@ -122,7 +122,7 @@
             aria-current={option.current ? "true" : undefined}
             data-sveltekit-reload
             class={cn(
-              "inline-flex h-8 items-center rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+              "inline-flex h-full items-center rounded-control-inner px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
               option.current
                 ? "bg-primary/10 text-brand-ink dark:bg-primary/20"
                 : "text-muted-foreground hover:text-foreground",

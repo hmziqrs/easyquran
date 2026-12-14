@@ -67,7 +67,7 @@
 <ReaderShell textTools={false}>
   {#snippet header()}
     <h1 class="sr-only">{copy.index.pagesTitle}</h1>
-    <IndexTabs active="pages" count={copy.index.pageCount(data.rows.length)} />
+    <IndexTabs active="pages" />
   {/snippet}
 
   <div class="flex flex-col gap-12">

@@ -6,7 +6,7 @@
     tabs,
     active,
     label,
-    count,
+    count: _count,
     class: className = "",
   }: {
     tabs: readonly IndexTab[];
@@ -39,7 +39,4 @@
       >
     {/each}
   </nav>
-  {#if count}
-    <span class="ms-auto flex flex-none items-center text-sm text-muted-foreground">{count}</span>
-  {/if}
 </div>

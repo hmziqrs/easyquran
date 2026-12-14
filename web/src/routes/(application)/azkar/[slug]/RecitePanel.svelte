@@ -17,6 +17,12 @@
   import { isTargetDone, nextZikrCard } from "#lib/home/next-zikr.js";
   import type { QuranData } from "#lib/data/quran-data.js";
   import { Icon } from "#lib/components/icon/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
 
   let { card, quranData }: { card: SnippetCard; quranData: QuranData | undefined } = $props();
 
@@ -54,8 +60,9 @@
   const nextRevealed = $derived(card.target === undefined ? card.count !== arrivalCount : done);
 </script>
 
+<TooltipProvider delayDuration={300}>
 <div
-  class="zikr-panel flex flex-col gap-4 rounded-card border bg-surface p-6 transition-colors duration-150"
+  class="zikr-panel flex flex-col gap-4 rounded-card border p-6 transition-colors duration-150"
   class:zikr-reached={done}
   class:border-border-strong={done}
   class:border-border={done === false}
@@ -78,15 +85,22 @@
           {reader_cards_target_done(undefined, msgOptions)}
         </Tag>
       {/if}
-      <a
-        {...cardEntryAttrs(card)}
-        href={publicHref(cardDetailHref(card.id))}
-        aria-label={`${reader_cards_open(undefined, msgOptions)}: ${card.slug}`}
-        title={reader_cards_open(undefined, msgOptions)}
-        class="flex size-8 flex-none items-center justify-center rounded-pill text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring rtl:[&>svg]:-scale-x-100"
-      >
-        <Icon name="arrow-right" size={16} />
-      </a>
+      <Tooltip>
+        <TooltipTrigger>
+          {#snippet child({ props })}
+            <a
+              {...props}
+              {...cardEntryAttrs(card)}
+              href={publicHref(cardDetailHref(card.id))}
+              aria-label={`${reader_cards_open(undefined, msgOptions)}: ${card.slug}`}
+              class="flex size-9 flex-none items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring rtl:[&>svg]:-scale-x-100"
+            >
+              <Icon name="arrow-right" size={16} />
+            </a>
+          {/snippet}
+        </TooltipTrigger>
+        <TooltipContent>{reader_cards_open(undefined, msgOptions)}</TooltipContent>
+      </Tooltip>
     </div>
   </div>
 
@@ -113,9 +127,9 @@
       type="button"
       aria-label={`${reader_cards_plus_one(undefined, msgOptions)}: ${card.slug}`}
       onclick={() => homeCards.increment(card.id)}
-      class="flex h-12 w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-pill border px-6 text-sm font-medium transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px {done
+      class="flex h-11 w-full cursor-pointer touch-manipulation items-center justify-center gap-2 rounded-control border px-6 text-sm font-medium transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring {done
         ? 'border-transparent bg-primary-soft text-brand-ink hover:bg-primary/15'
-        : 'border-border bg-background text-foreground hover:border-border-strong hover:bg-surface-hover'}"
+        : 'border-border text-foreground hover:border-border-strong hover:bg-surface-hover'}"
     >
       <Icon name="plus" size={14} />
       {reader_cards_plus_one(undefined, msgOptions)}
@@ -127,9 +141,9 @@
         href={publicHref(nextHref)}
         data-next-zikr
         data-sveltekit-preload-data="hover"
-        class="flex min-h-12 w-full cursor-pointer items-center justify-between gap-2 rounded-pill border px-4 py-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring rtl:[&>svg]:-scale-x-100 {done
+        class="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-control border px-4 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring rtl:[&>svg]:-scale-x-100 {done
           ? 'border-transparent bg-primary-soft text-brand-ink hover:bg-primary/15'
-          : 'border-border bg-background text-foreground-secondary hover:border-border-strong hover:text-foreground'}"
+          : 'border-border text-foreground-secondary hover:border-border-strong hover:text-foreground'}"
       >
         <span class="min-w-0 truncate">{reader_zikr_next({ title: nextTitle }, msgOptions)}</span>
         <Icon name="arrow-right" size={16} />
@@ -141,6 +155,7 @@
     {/if}
   </div>
 </div>
+</TooltipProvider>
 
 <style>
   .zikr-reached {

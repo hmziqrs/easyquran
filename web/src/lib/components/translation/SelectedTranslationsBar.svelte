@@ -61,7 +61,7 @@
             aria-pressed={current}
             onclick={() => onPick(entry.id)}
             class={cn(
-              "inline-flex h-11 max-w-full flex-none cursor-pointer touch-manipulation items-center gap-2 rounded-control border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:h-8",
+              "inline-flex h-9 max-w-full flex-none cursor-pointer touch-manipulation items-center gap-2 rounded-control border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
               current
                 ? "border-brand bg-brand/10 text-brand-ink dark:bg-brand/20"
                 : "border-border bg-transparent text-foreground hover:border-border-strong",
@@ -79,7 +79,7 @@
     </div>
   {/if}
 {:else if selectedRows.length > 0}
-  <div data-stack-toggle class="flex items-center justify-between gap-3">
+  <div data-stack-toggle class="flex flex-wrap items-center justify-between gap-3">
     <span class="text-sm font-medium text-foreground">{copy.stacked.show}</span>
     <div class="flex items-center gap-2">
       <button
@@ -88,7 +88,7 @@
         aria-expanded={settingsOpen}
         onclick={() => (settingsOpen = !settingsOpen)}
         class={cn(
-          "inline-flex h-9 flex-none cursor-pointer touch-manipulation items-center gap-2 rounded-control border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:h-8",
+          "inline-flex h-9 flex-none cursor-pointer touch-manipulation items-center gap-2 rounded-control border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
           settingsOpen
             ? "border-brand bg-brand/10 text-brand-ink dark:bg-brand/20"
             : "border-border bg-transparent text-foreground-secondary hover:border-border-strong hover:text-foreground",
@@ -108,7 +108,7 @@
         aria-pressed={stackedTranslations.enabled}
         onclick={onToggleEnabled}
         class={cn(
-          "flex h-9 flex-none cursor-pointer touch-manipulation items-center rounded-pill border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:h-8",
+          "flex h-9 flex-none cursor-pointer touch-manipulation items-center rounded-control border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
           stackedTranslations.enabled
             ? "border-brand bg-brand/10 text-brand-ink dark:bg-brand/20"
             : "border-border bg-transparent text-foreground-secondary hover:border-border-strong hover:text-foreground",
@@ -127,7 +127,7 @@
         {@const extraIndex = selectedIds.indexOf(entry.id)}
         <div
           data-chip={entry.id}
-          class="group/chip inline-flex h-11 max-w-full flex-none touch-manipulation items-center gap-1 rounded-pill border border-border bg-transparent ps-3 pe-1 transition-colors hover:border-border-strong md:h-8"
+          class="group/chip inline-flex h-9 max-w-full flex-none touch-manipulation items-center gap-1 rounded-control border border-border bg-transparent ps-3 pe-1 transition-colors hover:border-border-strong"
         >
           <span class="flex-none text-xs leading-none" aria-hidden="true">
             {flagFor(entry.languageCode).flag}
@@ -149,7 +149,7 @@
                   onclick={() => onReorder(entry.id, -1)}
                   disabled={extraIndex <= 0}
                   aria-label={copy.stacked.moveUp}
-                  class="relative flex h-11 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground opacity-0 transition-[width,opacity] before:absolute before:-inset-x-2 before:inset-y-0 before:content-[''] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring group-hover/chip:opacity-100 group-focus-within/chip:opacity-100 md:h-8 [@media(hover:hover)]:w-0 [@media(hover:hover)]:overflow-hidden [@media(hover:hover)]:group-hover/chip:w-8 [@media(hover:hover)]:group-focus-within/chip:w-8 [@media(hover:hover)]:focus-visible:w-8 [@media(hover:none)]:enabled:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
+                  class="relative flex h-9 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground opacity-0 transition-[width,opacity] before:absolute before:-inset-x-2 before:inset-y-0 before:content-[''] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring group-hover/chip:opacity-100 group-focus-within/chip:opacity-100 [@media(hover:hover)]:w-0 [@media(hover:hover)]:overflow-hidden [@media(hover:hover)]:group-hover/chip:w-8 [@media(hover:hover)]:group-focus-within/chip:w-8 [@media(hover:hover)]:focus-visible:w-8 [@media(hover:none)]:enabled:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
                 >
                   <ArrowUpIcon size={12} />
                 </button>
@@ -166,7 +166,7 @@
                   onclick={() => onReorder(entry.id, 1)}
                   disabled={extraIndex === -1 || extraIndex >= selectedIds.length - 1}
                   aria-label={copy.stacked.moveDown}
-                  class="relative flex h-11 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground opacity-0 transition-[width,opacity] before:absolute before:-inset-x-2 before:inset-y-0 before:content-[''] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring group-hover/chip:opacity-100 group-focus-within/chip:opacity-100 md:h-8 [@media(hover:hover)]:w-0 [@media(hover:hover)]:overflow-hidden [@media(hover:hover)]:group-hover/chip:w-8 [@media(hover:hover)]:group-focus-within/chip:w-8 [@media(hover:hover)]:focus-visible:w-8 [@media(hover:none)]:enabled:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
+                  class="relative flex h-9 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground opacity-0 transition-[width,opacity] before:absolute before:-inset-x-2 before:inset-y-0 before:content-[''] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring group-hover/chip:opacity-100 group-focus-within/chip:opacity-100 [@media(hover:hover)]:w-0 [@media(hover:hover)]:overflow-hidden [@media(hover:hover)]:group-hover/chip:w-8 [@media(hover:hover)]:group-focus-within/chip:w-8 [@media(hover:hover)]:focus-visible:w-8 [@media(hover:none)]:enabled:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
                 >
                   <ArrowDownIcon size={12} />
                 </button>
@@ -182,7 +182,7 @@
                   type="button"
                   onclick={() => onRemove(entry.id)}
                   aria-label={copy.stacked.remove}
-                  class="relative flex h-11 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-colors before:absolute before:-inset-x-2 before:inset-y-0 before:content-[''] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:h-8"
+                  class="relative flex h-9 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-colors before:absolute before:-inset-x-2 before:inset-y-0 before:content-[''] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                 >
                   <Icon name="x" size={13} />
                 </button>
@@ -200,7 +200,7 @@
       <button
         type="button"
         onclick={onClear}
-        class="relative cursor-pointer touch-manipulation rounded-control py-2.5 transition-colors before:absolute before:-inset-2 before:content-[''] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        class="relative inline-flex h-9 cursor-pointer touch-manipulation items-center rounded-control px-2 transition-colors before:absolute before:-inset-1 before:content-[''] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       >
         {copy.stacked.clear}
       </button>

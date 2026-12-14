@@ -34,9 +34,7 @@
     {...(rest as HTMLAnchorAttributes)}
   >
     {@render children?.()}
-    {#if arrow}<span
-        class="transition-transform duration-150 ease-out group-hover:translate-x-0.5">→</span
-      >{/if}
+    {#if arrow}<span>→</span>{/if}
   </a>
 {:else}
   <button
@@ -45,8 +43,6 @@
     {...(rest as HTMLButtonAttributes)}
   >
     {@render children?.()}
-    {#if arrow}<span
-        class="transition-transform duration-150 ease-out group-hover:translate-x-0.5">→</span
-      >{/if}
+    {#if arrow}<span>→</span>{/if}
   </button>
 {/if}

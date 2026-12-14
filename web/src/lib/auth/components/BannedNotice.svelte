@@ -15,7 +15,7 @@
 <section
   role="alert"
   aria-live="assertive"
-  class="flex flex-col gap-3 rounded-md border border-danger/30 bg-danger/5 px-3.5 py-3 text-sm text-danger"
+  class="flex flex-col gap-3 rounded-card border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
 >
   <h2 class="text-base font-semibold">{copy.bannedHeading}</h2>
   <p>{copy.bannedBody}</p>
@@ -23,11 +23,11 @@
     <p class="text-xs">{copy.bannedReasonCode(notice.reasonCode)}</p>
   {/if}
   {#if notice.appealPath}
-    <a href={notice.appealPath} class="text-primary underline underline-offset-2">
+    <a href={notice.appealPath} class="text-brand-ink underline underline-offset-2">
       {copy.bannedAppealLink}
     </a>
   {/if}
-  <button type="button" class="self-start text-primary hover:underline" onclick={ondismiss}>
+  <button type="button" class="self-start text-brand-ink hover:underline" onclick={ondismiss}>
     {copy.useDifferentAccount}
   </button>
 </section>

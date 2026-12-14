@@ -2,8 +2,14 @@
   import { Icon } from "#lib/components/icon/index.js";
   import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { mergeProps } from "bits-ui";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { iconButtonVariants } from "#lib/components/ui/icon-button/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { Tag } from "@hmziqrs/brand-svelte";
@@ -80,7 +86,8 @@
     </Button>
   </form>
 
-  <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+  <TooltipProvider delayDuration={300}>
+  <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
     {#each folders as folder (folder.id)}
       {@const slot = movable.findIndex((entry) => entry.id === folder.id)}
       <li class="flex min-h-14 items-center gap-3 px-4 py-2 sm:px-6">
@@ -101,12 +108,25 @@
           {/if}
           <span class="shrink-0 text-xs tabular-nums text-muted-foreground">{countIn(folder.id)}</span>
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger
-              aria-label={folder.name}
-              class={iconButtonVariants({ variant: "ghost", size: "sm" })}
-            >
-              <Icon name="dots" size={18} />
-            </DropdownMenu.Trigger>
+            <Tooltip>
+              <TooltipTrigger>
+                {#snippet child({ props: tooltipProps })}
+                  <DropdownMenu.Trigger>
+                    {#snippet child({ props: menuProps })}
+                      <button
+                        type="button"
+                        {...mergeProps(tooltipProps, menuProps)}
+                        aria-label={folder.name}
+                        class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-control text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                      >
+                        <Icon name="dots" size={18} />
+                      </button>
+                    {/snippet}
+                  </DropdownMenu.Trigger>
+                {/snippet}
+              </TooltipTrigger>
+              <TooltipContent>{folder.name}</TooltipContent>
+            </Tooltip>
             <DropdownMenu.Content align="end" sideOffset={4}>
               <DropdownMenu.Group>
                 <DropdownMenu.Item onSelect={() => startRename(folder)}>{copy.rename}</DropdownMenu.Item>
@@ -136,6 +156,7 @@
       </li>
     {/each}
   </ul>
+  </TooltipProvider>
 </section>
 
 <AlertDialog.Root

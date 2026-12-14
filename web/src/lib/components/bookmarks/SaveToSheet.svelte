@@ -10,8 +10,6 @@
   import { Label } from "#lib/components/ui/label/index.js";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
 
-  // "Save to…" picker: one verse, every folder as a checkbox (a verse may sit
-  // in many folders), plus an inline "New folder" that also files the verse.
   const copy = getBookmarksCopy();
   let newName = $state("");
 
@@ -46,7 +44,10 @@
     if (!open) saveToPicker.close();
   }}
 >
-  <Sheet.Content side="bottom" class="mx-auto w-full max-w-lg rounded-t-xl px-5 pb-6">
+  <Sheet.Content
+    side="bottom"
+    class="mx-auto max-h-[88dvh] w-full max-w-lg rounded-t-xl px-5 pb-[max(1rem,env(safe-area-inset-bottom))]"
+  >
     <Sheet.Header class="px-0">
       <Sheet.Title>{copy.saveTo}</Sheet.Title>
       <Sheet.Description>{reference}</Sheet.Description>
@@ -65,7 +66,9 @@
             />
             <span class="min-w-0 flex-1 truncate text-sm text-foreground">{folder.name}</span>
             {#if folder.isDefault}
-              <Badge variant="secondary">{copy.defaultBadge}</Badge>
+              <Badge variant="outline" class="border-border bg-transparent text-muted-foreground">
+                {copy.defaultBadge}
+              </Badge>
             {/if}
             <span class="text-xs text-muted-foreground">{bookmarks.countIn(folder.id)}</span>
           </Label>
@@ -81,7 +84,12 @@
         placeholder={copy.newFolder}
         class="flex-1"
       />
-      <Button type="submit" variant="secondary" disabled={newName.trim().length === 0}>
+      <Button
+        type="submit"
+        variant="ghost"
+        class="border border-border"
+        disabled={newName.trim().length === 0}
+      >
         {copy.createFolder}
       </Button>
     </form>

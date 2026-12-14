@@ -283,7 +283,7 @@
 
         {#if selected.size > 0}
           <div
-            class="flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface px-4 py-3 sm:px-6"
+            class="flex flex-wrap items-center gap-3 rounded-card border border-border px-4 py-3 sm:px-6"
           >
             <span class="text-sm tabular-nums text-foreground-secondary">
               {copy.selected(selected.size)}
@@ -363,7 +363,7 @@
                 {#each groups as group (group.id)}
                   <section
                     aria-labelledby="bookmarks-group-{group.id}"
-                    class="overflow-hidden rounded-card border border-border bg-surface"
+                    class="overflow-hidden rounded-card border border-border"
                   >
                     <h2
                       id="bookmarks-group-{group.id}"
@@ -381,7 +381,7 @@
                 {/each}
               </div>
             {:else if flatRows.length > 0}
-              <div class="overflow-hidden rounded-card border border-border bg-surface">
+              <div class="overflow-hidden rounded-card border border-border">
                 {@render rowList(flatRows)}
               </div>
             {/if}
@@ -389,7 +389,7 @@
         {/if}
 
         {#if !authed && !authUnknown}
-          <OutlineCard class="flex-row flex-wrap items-center justify-between gap-4 bg-surface">
+          <OutlineCard class="flex-row flex-wrap items-center justify-between gap-4">
             <p class="max-w-[46rem] text-sm text-foreground-secondary">
               {copy.signInNote}
             </p>

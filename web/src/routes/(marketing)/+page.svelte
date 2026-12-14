@@ -142,7 +142,7 @@
                 <Icon
                   name="arrow-right"
                   size={16}
-                  class="text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+                  class="text-muted-foreground transition-colors group-hover:text-foreground"
                 />
               {/if}
             </div>

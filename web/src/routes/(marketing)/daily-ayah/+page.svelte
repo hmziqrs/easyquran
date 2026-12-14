@@ -53,8 +53,8 @@
   />
 
   {#if data.daily}
-    <figure class="flex flex-col gap-6 rounded-card border border-border bg-background-subtle p-6 md:p-8">
-      <p dir="rtl" lang="ar" class="font-quran text-[26px] leading-[2] text-foreground md:text-[30px]">
+    <figure class="flex flex-col gap-6 rounded-card border border-border p-6 md:p-8">
+      <p dir="rtl" lang="ar" class="font-quran text-[26px] leading-[2] text-quran-foreground md:text-[30px]">
         {data.daily.text}
       </p>
       <figcaption

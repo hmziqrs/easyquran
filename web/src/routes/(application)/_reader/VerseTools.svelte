@@ -46,7 +46,7 @@
   const COPY_FEEDBACK_MS = 1500;
   const NOTE_FEEDBACK_MS = 4000;
   const ACTION_CLASS =
-    "verse-action inline-flex size-9 shrink-0 touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-[color,background-color,opacity] duration-150 hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px data-[state=open]:bg-brand/10 data-[state=open]:text-brand-ink";
+    "verse-action inline-flex size-9 shrink-0 touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-[color,background-color,opacity] duration-150 hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring data-[state=open]:bg-brand/10 data-[state=open]:text-brand-ink";
   const ACTIVE_CLASS =
     "bg-brand/10 text-brand-ink hover:bg-brand/10 hover:text-brand-ink dark:bg-brand/20 dark:hover:bg-brand/20";
   const ITEM_ICON_CLASS = "shrink-0 text-muted-foreground";

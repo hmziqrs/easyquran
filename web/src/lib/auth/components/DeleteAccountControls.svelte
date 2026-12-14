@@ -19,8 +19,6 @@
   let pending = $state(false);
   let error = $state<string | null>(null);
 
-  // The server ends every session before it erases. On success this removes the account's
-  // browser data (outbox, device key, account-keyed storage); device-only reading data stays.
   async function remove(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (pending) return;
@@ -38,7 +36,7 @@
         typed = "";
         toast.success(copy.deleteDone);
         await logout.run();
-        // After logout: the logout hook may still write account-keyed state; purge runs last.
+        // why: logout hooks can write account-keyed state, so local purge must run after logout.
         if (userId !== null) await purgeAccountLocalData(userId);
         await goto("/");
         return;
@@ -52,19 +50,23 @@
   }
 </script>
 
-<section class="flex flex-col gap-4 rounded-xl border border-line-2 bg-bg-2 p-5">
+<section class="flex flex-col gap-4 rounded-card border border-border bg-transparent p-6">
   <div class="flex flex-col gap-1">
     <h2 class="text-lg font-medium">{copy.deleteHeading}</h2>
-    <p class="text-sm text-fg-2">{copy.deleteDescription}</p>
+    <p class="text-sm text-muted-foreground">{copy.deleteDescription}</p>
   </div>
   <div class="flex flex-col gap-2">
-    <p class="text-sm text-fg-2">{copy.deleteExportHint}</p>
-    <Button variant="secondary" class="self-start" onclick={() => downloadExportFile()}>
+    <p class="text-sm text-muted-foreground">{copy.deleteExportHint}</p>
+    <Button
+      variant="secondary"
+      class="h-9 min-h-0 self-start rounded-control border border-border bg-transparent px-4 text-sm font-medium text-foreground hover:border-border-strong hover:bg-brand/5"
+      onclick={() => downloadExportFile()}
+    >
       {copy.deleteExport}
     </Button>
   </div>
   <form class="flex flex-col gap-3" onsubmit={remove}>
-    <div class="flex flex-col gap-1.5">
+    <div class="flex flex-col gap-2">
       <Label for="delete-account-email">{copy.deleteFieldEmail}</Label>
       <Input
         id="delete-account-email"
@@ -72,11 +74,17 @@
         autocomplete="off"
         maxlength={320}
         required
+        class="h-9 rounded-control bg-background px-3 text-sm"
         bind:value={typed}
         disabled={pending}
       />
     </div>
-    <Button type="submit" variant="secondary" class="self-start text-destructive" disabled={pending}>
+    <Button
+      type="submit"
+      variant="secondary"
+      class="h-9 min-h-0 self-start rounded-control border border-destructive/30 bg-transparent px-4 text-sm font-medium text-destructive hover:border-destructive hover:bg-destructive/5"
+      disabled={pending}
+    >
       {pending ? copy.deleteDeleting : copy.deleteSubmit}
     </Button>
   </form>

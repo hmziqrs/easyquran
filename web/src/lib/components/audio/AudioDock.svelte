@@ -297,8 +297,8 @@
             />
           </div>
 
-          <div class="flex items-center gap-2 px-3 py-2 sm:gap-3 sm:px-4 sm:py-3">
-            <div class="flex shrink-0 items-center gap-1">
+          <div class="flex flex-wrap items-center gap-2 px-3 py-2 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-3">
+            <div class="order-2 flex shrink-0 items-center gap-1 sm:order-1">
               <AudioIconButton label={copy.previous} onclick={() => audio.prev()}>
                 <SkipBack class="size-4 rtl:scale-x-[-1]" aria-hidden="true" />
               </AudioIconButton>
@@ -323,7 +323,7 @@
               </AudioIconButton>
             </div>
 
-            <div class="min-w-0 flex-1" aria-live="polite">
+            <div class="order-1 min-w-0 flex-1 basis-full sm:order-2 sm:basis-auto" aria-live="polite">
               <div class="flex items-baseline gap-2">
                 {#if readerHref}
                   <a
@@ -359,7 +359,7 @@
               </p>
             </div>
 
-            <div class="flex shrink-0 items-center gap-1">
+            <div class="order-3 ms-auto flex shrink-0 items-center gap-1 sm:ms-0">
               {#if audio.status === "error"}
                 <AudioIconButton label={copy.retry} onclick={() => audio.retry()}>
                   <RotateCcw class="size-4" aria-hidden="true" />
@@ -477,7 +477,7 @@
       {#if audio.status === "error"}
         <Notice tone="warning" title={copy.error}>
           <div class="mt-2">
-            <Button variant="quiet" size="sm" onclick={() => audio.retry()}>
+            <Button variant="quiet" size="sm" class="rounded-control" onclick={() => audio.retry()}>
               {copy.retry}
             </Button>
           </div>
@@ -491,6 +491,7 @@
           options={speedOptions}
           value={String(audio.rate)}
           onValueChange={onSpeedChange}
+          class="max-w-full flex-nowrap overflow-x-auto"
         />
       </div>
 
@@ -538,12 +539,13 @@
             <Button
               variant="quiet"
               size="sm"
+              class="rounded-control"
               onclick={saveOffline}
               disabled={busy || audio.caching}
             >
               {copy.offlineSave}
             </Button>
-            <Button variant="ghost" size="sm" onclick={clearOffline}>
+            <Button variant="ghost" size="sm" class="rounded-control" onclick={clearOffline}>
               {copy.offlineClear}
             </Button>
           </div>
@@ -573,10 +575,10 @@
   {#snippet queueTab()}
     <div class="flex flex-col gap-4">
       <div class="flex items-center justify-between gap-2">
-        <Button variant="quiet" size="sm" onclick={() => audio.prevSurah()}>
+        <Button variant="quiet" size="sm" class="rounded-control" onclick={() => audio.prevSurah()}>
           {copy.previousSurah}
         </Button>
-        <Button variant="quiet" size="sm" onclick={() => audio.nextSurah()}>
+        <Button variant="quiet" size="sm" class="rounded-control" onclick={() => audio.nextSurah()}>
           {copy.nextSurah}
         </Button>
       </div>
@@ -590,7 +592,7 @@
               aria-current={current ? "true" : undefined}
               onclick={() => audio.jumpTo(row.index)}
               class={cn(
-                "flex h-8 w-full items-center justify-center rounded-control border text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                "flex h-9 w-full items-center justify-center rounded-control border text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                 current
                   ? "border-brand/40 bg-brand/10 text-brand-ink"
                   : "border-border text-muted-foreground hover:bg-foreground/5 hover:text-foreground",

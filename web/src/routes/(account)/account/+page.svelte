@@ -40,7 +40,6 @@
     type LinkNotice,
   } from "./account-view";
 
-  // The link-notice helper still speaks the auth copy shape (provider banners live there).
   const authCopy = getAuthCopy();
   const copy = getAccountCopy();
 
@@ -49,7 +48,6 @@
 
   const logout = createLogoutFlow();
   const passkey = createPasskeyFlow();
-  // Passkey membership changes flip the connected-accounts last-method gate.
   const passkeyKey = $derived(passkey.passkeys.map((pk) => pk.id).join(","));
 
   let sessions = $state<SessionInfo[]>([]);
@@ -65,8 +63,6 @@
   let renameError = $state<string | null>(null);
   let renamePending = $state(false);
 
-  // A session bound to a listed device shows under that device. Any other session has
-  // no device the server can name, so it shows as an unknown-device row.
   const listedDeviceIds = $derived(new Set(devices.map((device) => device.id)));
   const unboundSessions = $derived(
     sessions.filter((s) => s.deviceId === undefined || !listedDeviceIds.has(s.deviceId)),
@@ -178,7 +174,6 @@
     }
   }
 
-  /** Remote sign-out (devices.md D4): acts at once, with a toast and no dialog. */
   async function signOutDevice(device: DeviceInfo): Promise<void> {
     if (devicePendingId || !user) return;
     devicePendingId = device.id;
@@ -205,7 +200,6 @@
     renameError = null;
   }
 
-  // Stamps the rename from this install's clock, so a newer name always wins (contracts/sync.md).
   function deviceNameStamp(owner: number): string {
     const key = String(owner);
     return createClock(deviceIdFor(key), localClockStorage(key)).stamp();
@@ -260,43 +254,60 @@
     aria-live="polite"
   >
     <span
-      class="h-8 w-8 animate-spin rounded-full border-2 border-line-2 border-t-accent"
+      class="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-brand"
       aria-hidden="true"></span>
     <div class="flex flex-col gap-1">
       <h1 class="text-xl font-medium">{copy.loadingHeading}</h1>
-      <p class="text-sm text-fg-2">{copy.loadingBody}</p>
+      <p class="text-sm text-muted-foreground">{copy.loadingBody}</p>
     </div>
-    <Button variant="ghost" size="sm" onclick={() => authState.probe()}>{copy.retry}</Button>
+    <Button
+      variant="ghost"
+      class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
+      onclick={() => authState.probe()}>{copy.retry}</Button
+    >
   </div>
 {:else if view === "anonymous"}
   <section class="mx-auto flex w-full max-w-[420px] flex-col gap-6">
     <div class="flex flex-col gap-2">
-      <h1 class="text-[28px] font-medium leading-tight tracking-[-0.02em]">{copy.heading}</h1>
-      <p class="text-[15px] leading-relaxed text-fg-2">{copy.anonymousBody}</p>
+      <h1 class="text-h2 font-medium">{copy.heading}</h1>
+      <p class="text-sm leading-relaxed text-muted-foreground">{copy.anonymousBody}</p>
     </div>
     <div class="flex flex-col gap-3 sm:flex-row">
-      <Button variant="accent" size="lg" onclick={() => authModal.show("login")}>
+      <Button
+        variant="accent"
+        class="h-9 min-h-0 rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+        onclick={() => authModal.show("login")}
+      >
         {copy.signIn}
       </Button>
-      <Button variant="secondary" size="lg" onclick={() => authModal.show("register")}>
+      <Button
+        variant="secondary"
+        class="h-9 min-h-0 rounded-control border border-border bg-transparent px-4 text-sm font-medium text-foreground hover:border-border-strong hover:bg-brand/5"
+        onclick={() => authModal.show("register")}
+      >
         {copy.createAccount}
       </Button>
     </div>
   </section>
 {:else}
-  <div class="flex flex-col gap-10">
+  <div class="flex flex-col gap-8">
     <div class="flex items-start justify-between gap-4">
       <div class="flex flex-col gap-1">
-        <h1 class="text-[28px] font-medium leading-tight tracking-[-0.02em]">{copy.heading}</h1>
-        <p class="text-sm text-fg-2">{copy.signedInBody}</p>
+        <h1 class="text-h2 font-medium">{copy.heading}</h1>
+        <p class="text-sm text-muted-foreground">{copy.signedInBody}</p>
       </div>
-      <Button variant="ghost" size="sm" disabled={logout.pending} onclick={doLogout}>
+      <Button
+        variant="ghost"
+        class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
+        disabled={logout.pending}
+        onclick={doLogout}
+      >
         {logout.pending ? copy.signingOut : copy.signOut}
       </Button>
     </div>
 
     {#if linkNotice?.kind === "success"}
-      <p role="status" aria-live="polite" class="text-sm text-accent">{linkNotice.text}</p>
+      <p role="status" aria-live="polite" class="text-sm text-brand-ink">{linkNotice.text}</p>
     {:else if linkNotice}
       <p role="alert" aria-live="assertive" class="text-sm text-destructive">{linkNotice.text}</p>
     {/if}
@@ -304,29 +315,36 @@
     <section class="flex flex-col gap-4">
       <h2 class="text-lg font-medium">{copy.profileHeading}</h2>
       <div class="flex flex-col gap-3">
-        <div class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-2">
           <Label for="account-name">{copy.fieldName}</Label>
           <Input
             id="account-name"
             type="text"
             autocomplete="name"
+            class="h-9 rounded-control bg-background px-3 text-sm"
             bind:value={nameDraft}
             disabled={profilePending}
           />
         </div>
-        <div class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-2">
           <Label for="account-email">{copy.fieldEmail}</Label>
-          <Input id="account-email" type="email" value={user?.email ?? ""} disabled />
+          <Input
+            id="account-email"
+            type="email"
+            class="h-9 rounded-control bg-background px-3 text-sm"
+            value={user?.email ?? ""}
+            disabled
+          />
         </div>
         {#if profileError}
           <p role="alert" aria-live="assertive" class="text-sm text-destructive">{profileError}</p>
         {/if}
         {#if profileSaved}
-          <p role="status" aria-live="polite" class="text-sm text-accent">{copy.profileSaved}</p>
+          <p role="status" aria-live="polite" class="text-sm text-brand-ink">{copy.profileSaved}</p>
         {/if}
         <Button
           variant="accent"
-          class="self-start"
+          class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
           disabled={profilePending}
           onclick={saveProfile}
         >
@@ -340,21 +358,31 @@
     <section class="flex flex-col gap-4">
       <div class="flex flex-col gap-1">
         <h2 class="text-lg font-medium">{copy.devicesHeading}</h2>
-        <p class="text-sm text-fg-2">{copy.devicesDescription}</p>
+        <p class="text-sm text-muted-foreground">{copy.devicesDescription}</p>
       </div>
       {#if devicesError}
         <p role="alert" aria-live="assertive" class="text-sm text-destructive">{devicesError}</p>
-        <Button variant="ghost" size="sm" onclick={refreshAll}>{copy.retry}</Button>
+        <Button
+          variant="ghost"
+          class="h-9 min-h-0 self-start rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
+          onclick={refreshAll}>{copy.retry}</Button
+        >
       {/if}
       {#if sessionsError}
         <p role="alert" aria-live="assertive" class="text-sm text-destructive">{sessionsError}</p>
-        <Button variant="ghost" size="sm" onclick={loadSessions}>{copy.retry}</Button>
+        <Button
+          variant="ghost"
+          class="h-9 min-h-0 self-start rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
+          onclick={loadSessions}>{copy.retry}</Button
+        >
       {/if}
       {#if !hasRows}
         {#if devicesLoading || sessionsLoading}
-          <p class="text-sm text-fg-2" role="status" aria-live="polite">{copy.devicesLoading}</p>
+          <p class="text-sm text-muted-foreground" role="status" aria-live="polite">
+            {copy.devicesLoading}
+          </p>
         {:else if !devicesError && !sessionsError}
-          <p class="text-sm text-fg-2">{copy.sessionsEmpty}</p>
+          <p class="text-sm text-muted-foreground">{copy.sessionsEmpty}</p>
         {/if}
       {:else}
         <ul class="flex flex-col gap-2">
@@ -363,7 +391,10 @@
             {@const typeLabel = deviceTypeLabel(device, copy.deviceUnknown)}
             {@const lastSeen = sessionLastSeenLabel(device.lastSeenAt, copy.locale)}
             <li>
-              <Card size="sm" class="flex-row flex-wrap items-center justify-between gap-3 px-4">
+              <Card
+                size="sm"
+                class="flex-row flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-transparent p-4 ring-0"
+              >
                 {#if renameId === device.id}
                   <form
                     class="flex w-full flex-col gap-2"
@@ -378,6 +409,7 @@
                       type="text"
                       maxlength={40}
                       autocomplete="off"
+                      class="h-9 rounded-control bg-background px-3 text-sm"
                       bind:value={renameDraft}
                       disabled={renamePending}
                     />
@@ -387,41 +419,61 @@
                       </p>
                     {/if}
                     <div class="flex flex-wrap gap-2">
-                      <Button variant="accent" size="sm" type="submit" disabled={renamePending}>
+                      <Button
+                        variant="accent"
+                        type="submit"
+                        class="h-9 min-h-0 rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+                        disabled={renamePending}
+                      >
                         {copy.deviceRenameSave}
                       </Button>
-                      <Button variant="ghost" size="sm" type="button" onclick={cancelRename}>
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
+                        onclick={cancelRename}
+                      >
                         {copy.deviceRenameCancel}
                       </Button>
                     </div>
                   </form>
                 {:else}
                   <div class="flex min-w-0 items-start gap-3">
-                    <Icon name={deviceIconName(device)} size={18} class="mt-0.5 flex-none text-fg-3" />
-                    <div class="flex min-w-0 flex-col gap-0.5">
+                    <Icon
+                      name={deviceIconName(device)}
+                      size={18}
+                      class="mt-0.5 flex-none text-muted-foreground"
+                    />
+                    <div class="flex min-w-0 flex-col gap-1">
                       <span class="text-sm font-medium">
                         {title}
                         {#if device.isCurrent}
                           <span
-                            class="ms-2 rounded-pill bg-accent-soft px-2 py-0.5 text-xs text-accent"
+                            class="ms-2 rounded-control-inner bg-brand/10 px-2 py-0.5 text-xs text-brand-ink dark:bg-brand/20"
                           >{copy.deviceThis}</span>
                         {/if}
                       </span>
                       {#if device.displayName !== null}
-                        <span class="text-xs text-fg-2">{typeLabel}</span>
+                        <span class="text-xs text-muted-foreground">{typeLabel}</span>
                       {/if}
                       {#if lastSeen}
-                        <span class="text-xs text-fg-3">{copy.sessionLastSeen(lastSeen)}</span>
+                        <span class="text-xs text-muted-foreground">
+                          {copy.sessionLastSeen(lastSeen)}
+                        </span>
                       {/if}
                     </div>
                   </div>
                   <div class="flex items-center gap-1">
-                    <Button variant="ghost" size="sm" onclick={() => startRename(device)}>
+                    <Button
+                      variant="ghost"
+                      class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
+                      onclick={() => startRename(device)}
+                    >
                       {copy.deviceRename}
                     </Button>
                     <Button
                       variant="ghost"
-                      size="sm"
+                      class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
                       disabled={devicePendingId === device.id}
                       onclick={() => (device.isCurrent ? doLogout() : signOutDevice(device))}
                     >
@@ -442,23 +494,28 @@
             {@const device = sessionDeviceLabel(s.userAgent, copy.deviceUnknown)}
             {@const lastSeen = sessionLastSeenLabel(s.lastSeenAt, copy.locale)}
             <li>
-              <Card size="sm" class="flex-row flex-wrap items-center justify-between gap-3 px-4">
-                <div class="flex flex-col gap-0.5">
+              <Card
+                size="sm"
+                class="flex-row flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-transparent p-4 ring-0"
+              >
+                <div class="flex flex-col gap-1">
                   <span class="text-sm font-medium">
                     {device}
                     {#if s.isCurrent}
                       <span
-                        class="ms-2 rounded-pill bg-accent-soft px-2 py-0.5 text-xs text-accent"
+                        class="ms-2 rounded-control-inner bg-brand/10 px-2 py-0.5 text-xs text-brand-ink dark:bg-brand/20"
                       >{copy.sessionThis}</span>
                     {/if}
                   </span>
                   {#if lastSeen}
-                    <span class="text-xs text-fg-3">{copy.sessionLastSeen(lastSeen)}</span>
+                    <span class="text-xs text-muted-foreground">
+                      {copy.sessionLastSeen(lastSeen)}
+                    </span>
                   {/if}
                 </div>
                 <Button
                   variant="ghost"
-                  size="sm"
+                  class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
                   disabled={terminatePendingId === s.id}
                   onclick={() => terminate(s.id, s.isCurrent)}
                 >
@@ -476,16 +533,16 @@
 
     <section class="flex flex-col gap-4">
       <h2 class="text-lg font-medium">{copy.securityHeading}</h2>
-      <div class="flex flex-col gap-5">
+      <div class="flex flex-col gap-6">
         <TwoFactorControls />
 
-        <Card class="gap-3 p-5">
+        <Card class="gap-3 rounded-card border border-border bg-transparent p-6 ring-0">
           <div class="flex flex-col gap-1">
             <h3 class="text-base font-medium">{copy.passkeysHeading}</h3>
-            <p class="text-sm text-fg-2">{copy.passkeysDescription}</p>
+            <p class="text-sm text-muted-foreground">{copy.passkeysDescription}</p>
           </div>
           {#if !passkey.supported}
-            <p class="text-sm text-fg-2">{copy.passkeysUnsupported}</p>
+            <p class="text-sm text-muted-foreground">{copy.passkeysUnsupported}</p>
           {:else}
             {#if passkey.passkeys.length > 0}
               <ul class="flex flex-col gap-2">
@@ -494,7 +551,7 @@
                     <span class="text-sm">{pk.label || copy.passkeyDefaultLabel}</span>
                     <Button
                       variant="ghost"
-                      size="sm"
+                      class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
                       disabled={passkey.pending}
                       onclick={() => passkey.remove(pk.id)}
                     >
@@ -511,7 +568,7 @@
             {/if}
             <Button
               variant="accent"
-              class="self-start"
+              class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
               disabled={passkey.pending}
               onclick={() => passkey.register()}
             >

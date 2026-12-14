@@ -19,8 +19,6 @@
     client?: AccountClient;
     navigate?: (url: string) => void;
     onAnonymous?: () => void | Promise<void>;
-    // Bump when other account surfaces change the sign-in methods (e.g. the
-    // Passkeys card) so the last-method gate reloads instead of going stale.
     refreshKey?: string;
   }
 
@@ -72,14 +70,10 @@
     try {
       res = await client.getIdentities();
     } catch {
-      // auth-client throws AuthTransportError on fetch reject/abort (timeout).
       res = null;
     } finally {
-      // A stale call must not clear a newer call's loading state.
       if (seq === loadSeq) loading = false;
     }
-    // A newer load (refreshKey flip, unlink refresh, Retry) wins; a late or
-    // thrown response must never overwrite its summary or error.
     if (seq !== loadSeq) return;
     if (res === null) {
       loadError = genericTryAgain();
@@ -131,11 +125,8 @@
     try {
       res = await client.unlinkIdentity(provider);
     } catch {
-      // auth-client throws AuthTransportError on fetch reject/abort (timeout).
       res = null;
     } finally {
-      // Single-flight via pendingProvider, so settling both flags is safe even
-      // when the request throws instead of returning a result.
       pendingProvider = null;
       confirmingProvider = null;
     }
@@ -147,10 +138,6 @@
     }
     if (res.status === "ok") {
       if (res.data) {
-        // The unlink response is a newer authoritative snapshot: invalidate any
-        // in-flight load (seq bump) and settle its pending flags, so neither a
-        // stale payload nor a stale error/Retry affordance can overwrite the
-        // fresh post-unlink state.
         loadSeq += 1;
         loading = false;
         loadError = null;
@@ -200,27 +187,33 @@
 <section bind:this={root} class="flex flex-col gap-4">
   <div class="flex flex-col gap-1">
     <h2 class="text-lg font-medium">{copy.connectedAccountsHeading}</h2>
-    <p class="text-sm text-fg-2">{copy.connectedAccountsDescription}</p>
+    <p class="text-sm text-muted-foreground">{copy.connectedAccountsDescription}</p>
   </div>
 
   {#if loadError}
     <p role="alert" aria-live="assertive" class="text-sm text-destructive">{loadError}</p>
-    <Button variant="ghost" size="sm" class="self-start" onclick={() => void load()}>
+    <Button
+      variant="ghost"
+      class="h-9 min-h-0 self-start rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
+      onclick={() => void load()}
+    >
       {copy.connectedRetry}
     </Button>
   {:else if loading && !summary}
-    <p class="text-sm text-fg-2" role="status" aria-live="polite">{copy.connectedLoading}</p>
+    <p class="text-sm text-muted-foreground" role="status" aria-live="polite">
+      {copy.connectedLoading}
+    </p>
   {:else if summary}
     {#if summary.identities.length > 0}
       <ul class="flex flex-col gap-2">
         {#each summary.identities as identity (identity.provider)}
           <li
-            class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line-2 bg-bg-2 px-4 py-3"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-transparent p-4"
           >
-            <div class="flex flex-col gap-0.5">
+            <div class="flex flex-col gap-1">
               <span class="text-sm font-medium">{identityProviderLabel(identity.provider)}</span>
               {#if identity.createdAt}
-                <span class="text-xs text-fg-3">
+                <span class="text-xs text-muted-foreground">
                   {copy.connectedLinkedOn(linkedOn(identity.createdAt))}
                 </span>
               {/if}
@@ -229,7 +222,7 @@
               <div class="flex items-center gap-2">
                 <Button
                   variant="ghost"
-                  size="sm"
+                  class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-destructive hover:bg-destructive/5"
                   bind:ref={confirmButton}
                   aria-label="{copy.connectedUnlinkConfirm} {identityProviderLabel(
                     identity.provider,
@@ -243,7 +236,7 @@
                 </Button>
                 <Button
                   variant="ghost"
-                  size="sm"
+                  class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
                   aria-label="{copy.connectedUnlinkCancel} {identityProviderLabel(identity.provider)}"
                   disabled={pendingProvider !== null}
                   onclick={() => void cancelConfirm()}
@@ -254,7 +247,7 @@
             {:else}
               <Button
                 variant="ghost"
-                size="sm"
+                class="h-9 min-h-0 rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
                 data-unlink-provider={identity.provider}
                 aria-label="{copy.connectedUnlink} {identityProviderLabel(identity.provider)}"
                 disabled={!canUnlink || pendingProvider !== null}
@@ -267,7 +260,7 @@
         {/each}
       </ul>
       {#if !canUnlink}
-        <p class="text-xs text-fg-3">{copy.connectedLastMethodHint}</p>
+        <p class="text-xs text-muted-foreground">{copy.connectedLastMethodHint}</p>
       {/if}
     {/if}
 
@@ -278,7 +271,12 @@
     {#if linkableProviders.length > 0}
       <div class="flex flex-wrap gap-2">
         {#each linkableProviders as provider (provider)}
-          <Button variant="secondary" size="sm" disabled={pendingProvider !== null} onclick={() => link(provider)}>
+          <Button
+            variant="secondary"
+            class="h-9 min-h-0 rounded-control border border-border bg-transparent px-4 text-sm font-medium text-foreground hover:border-border-strong hover:bg-brand/5"
+            disabled={pendingProvider !== null}
+            onclick={() => link(provider)}
+          >
             {copy.connectedLinkProvider(identityProviderLabel(provider))}
           </Button>
         {/each}

@@ -72,7 +72,7 @@
     <PageHeader title={appeal_page_title()} />
 
     {#if !tokenLooksValid}
-      <p role="alert" class="text-sm text-danger">{appeal_invalid_link()}</p>
+      <p role="alert" class="text-sm text-destructive">{appeal_invalid_link()}</p>
     {:else if phase === "received"}
       <p role="status" class="text-sm text-foreground">{appeal_received()}</p>
     {:else}
@@ -82,6 +82,7 @@
           id="appeal-statement"
           name="appeal-statement"
           rows={8}
+          class="rounded-control bg-background px-3 py-2 text-sm aria-invalid:border-destructive"
           aria-describedby="appeal-statement-help"
           aria-invalid={statementInvalid ? "true" : undefined}
           bind:value={statement}
@@ -90,12 +91,16 @@
           {appeal_statement_help()}
         </p>
         {#if statementInvalid}
-          <p role="alert" class="text-sm text-danger">{appeal_statement_invalid()}</p>
+          <p role="alert" class="text-sm text-destructive">{appeal_statement_invalid()}</p>
         {/if}
         {#if phase === "error"}
-          <p role="alert" class="text-sm text-danger">{appeal_error()}</p>
+          <p role="alert" class="text-sm text-destructive">{appeal_error()}</p>
         {/if}
-        <Button type="submit" class="self-start" disabled={phase === "sending"}>
+        <Button
+          type="submit"
+          class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+          disabled={phase === "sending"}
+        >
           {phase === "sending" ? appeal_sending() : appeal_submit()}
         </Button>
       </form>

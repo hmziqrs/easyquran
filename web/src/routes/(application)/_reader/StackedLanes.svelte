@@ -192,7 +192,7 @@
   }
 
   .verse-extra--tafsir {
-    background: var(--surface);
+    background: transparent;
     border: 1px solid var(--border);
     border-inline-start: 2px solid var(--foreground-secondary);
     padding-block: 12px;

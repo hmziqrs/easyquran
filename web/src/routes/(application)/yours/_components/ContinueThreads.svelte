@@ -2,7 +2,12 @@
   import { IconTile, Notice, OutlineCard } from "@hmziqrs/brand-svelte";
   import { Icon } from "#lib/components/icon/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { iconButtonVariants } from "#lib/components/ui/icon-button/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import type { QuranData } from "#lib/data/quran-data.js";
   import type { SurahRouteContext } from "#lib/data/quran.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
@@ -74,6 +79,8 @@
     const total = quranData?.surahByNum(thread.surah)?.ayahCount ?? 0;
     return { total, fraction: total > 0 ? Math.min(1, thread.ayah / total) : 0 };
   }
+  const dismissBtnClass =
+    "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-control text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
 {#if sessions.storageFailed}
@@ -103,7 +110,8 @@
   </OutlineCard>
 {:else}
   {@const progress = progressOf(lead)}
-  <div class="overflow-hidden rounded-card border border-border bg-surface">
+  <TooltipProvider delayDuration={300}>
+  <div class="overflow-hidden rounded-card border border-border">
     <div class="flex flex-col gap-4 p-6">
       <div class="flex items-start gap-3">
         <div class="min-w-0 flex-1">
@@ -117,19 +125,26 @@
             <span class="text-muted-foreground">· {where(lead)}</span>
           </p>
         </div>
-        <button
-          type="button"
-          class={iconButtonVariants({ variant: "ghost", size: "sm" })}
-          aria-label={reader_threads_dismiss(undefined, msg)}
-          title={reader_threads_dismiss(undefined, msg)}
-          onclick={() => sessions.dismiss(lead.id)}
-        >
-          <Icon name="x" size={16} />
-        </button>
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                class={dismissBtnClass}
+                aria-label={reader_threads_dismiss(undefined, msg)}
+                onclick={() => sessions.dismiss(lead.id)}
+              >
+                <Icon name="x" size={16} />
+              </button>
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent>{reader_threads_dismiss(undefined, msg)}</TooltipContent>
+        </Tooltip>
       </div>
       {#if progress.total > 0}
         <div
-          class="h-2 w-full overflow-hidden rounded-pill bg-surface-hover"
+          class="h-2 w-full overflow-hidden rounded-pill bg-foreground/10"
           role="progressbar"
           aria-valuenow={lead.ayah}
           aria-valuemax={progress.total}
@@ -155,18 +170,26 @@
               </span>
               <span class="text-xs text-muted-foreground">{where(thread)}</span>
             </button>
-            <button
-              type="button"
-              class={iconButtonVariants({ variant: "ghost", size: "sm" })}
-              aria-label={reader_threads_dismiss(undefined, msg)}
-              title={reader_threads_dismiss(undefined, msg)}
-              onclick={() => sessions.dismiss(thread.id)}
-            >
-              <Icon name="x" size={14} />
-            </button>
+            <Tooltip>
+              <TooltipTrigger>
+                {#snippet child({ props })}
+                  <button
+                    {...props}
+                    type="button"
+                    class={dismissBtnClass}
+                    aria-label={reader_threads_dismiss(undefined, msg)}
+                    onclick={() => sessions.dismiss(thread.id)}
+                  >
+                    <Icon name="x" size={14} />
+                  </button>
+                {/snippet}
+              </TooltipTrigger>
+              <TooltipContent>{reader_threads_dismiss(undefined, msg)}</TooltipContent>
+            </Tooltip>
           </li>
         {/each}
       </ul>
     {/if}
   </div>
+  </TooltipProvider>
 {/if}

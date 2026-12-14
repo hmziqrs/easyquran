@@ -6,6 +6,12 @@
   import { isArabicSourceId, QuranScript } from "#lib/data/quran-types.js";
   import { sourceProfile } from "#lib/quran/view/source-profiles.js";
   import { Icon } from "#lib/components/icon/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
@@ -24,7 +30,6 @@
   import { downloadDismissal } from "./download-dismissal.svelte.js";
   import { milestonePercent, quranRunFraction, toPercent } from "./download-progress.js";
 
-  // Locale changes are full navigations, so resolving once at init is sound — same idiom as UpdateToast.
   // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
   const locale = getLocale() as UiLocale;
   const options = { locale } as const;
@@ -59,7 +64,6 @@
     quran.download !== null && quran.status !== "ready" && quran.status !== "error",
   );
   const packActive = $derived(offline.status === "downloading" || offline.status === "staging");
-  // The downloads screen shows the same progress in full; no popup on top of it.
   const onDownloadsScreen = $derived((page.route.id ?? "").endsWith(DOWNLOADS_PATH));
 
   function scriptLabel(): string {
@@ -95,7 +99,6 @@
 
   const milestones = $derived(rows.map((row) => milestoneText(row)).join(". "));
 
-  // Published height so the bottom-center toaster stacks above the popup (root +layout.svelte).
   let height = $state(0);
   $effect(() => {
     const root = document.documentElement;
@@ -106,14 +109,12 @@
 </script>
 
 {#if rows.length > 0}
-  <!-- Bottom on every viewport: at the top it covered the mobile header. Sits above the audio
-       dock (which publishes --eq-dock-h) and clears the home-indicator safe area. -->
   <div
     bind:offsetHeight={height}
     class="pointer-events-none fixed inset-x-0 bottom-[calc(var(--eq-dock-h,0px)+env(safe-area-inset-bottom))] z-[80] flex justify-center px-3 pb-3"
   >
     <div
-      class="pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-xl border border-border bg-surface py-2.5 ps-3.5 pe-2 text-caption text-foreground shadow-md"
+      class="pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-card border border-border bg-popover/95 p-4 text-caption text-foreground shadow-md backdrop-blur-md"
     >
       <div class="grid min-w-0 flex-1 gap-2">
         {#each rows as row (row.id)}
@@ -146,17 +147,25 @@
           >{copy.details}</a
         >
       </div>
-      <button
-        type="button"
-        onclick={() => downloadDismissal.hide()}
-        aria-label={copy.hide}
-        title={copy.hide}
-        class="grid size-8 shrink-0 place-items-center rounded-pill text-muted-foreground transition-colors hover:bg-background-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      >
-        <Icon name="x" size={14} />
-      </button>
+      <TooltipProvider delayDuration={400}>
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                onclick={() => downloadDismissal.hide()}
+                aria-label={copy.hide}
+                class="grid size-9 shrink-0 place-items-center rounded-control text-muted-foreground transition-colors hover:bg-background-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              >
+                <Icon name="x" size={14} />
+              </button>
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent class="z-[100]">{copy.hide}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
   </div>
 {/if}
-<!-- Always mounted so screen readers pick up changes; 25% steps, never every byte. -->
 <span class="sr-only" role="status" aria-live="polite">{milestones}</span>

@@ -75,29 +75,26 @@
 </script>
 
 {#if !verified}
-  <p class="text-sm text-foreground-secondary">{verifyEmailNext()}</p>
+  <p class="text-sm text-muted-foreground">{verifyEmailNext()}</p>
 {:else if showVerifyPanel && flow.setupData}
-  <section class="flex flex-col gap-4 rounded-xl border border-border-strong bg-background-subtle p-5">
+  <section class="flex flex-col gap-4 rounded-card border border-border bg-transparent p-6">
     <div class="flex flex-col gap-1">
       <h3 class="text-base font-medium">{auth_two_fa_verify_heading()}</h3>
-      <p class="text-sm text-foreground-secondary">
+      <p class="text-sm text-muted-foreground">
         {auth_two_fa_verify_body()}
       </p>
     </div>
     <div class="flex flex-col gap-1">
       <span class="text-xs font-medium text-muted-foreground">{auth_two_fa_secret_label()}</span>
-      <code class="break-all rounded-md bg-surface px-3 py-2 font-mono text-sm">{flow.setupData.secret}</code>
+      <code class="break-all rounded-control border border-border bg-background px-3 py-2 font-mono text-sm">{flow.setupData.secret}</code>
     </div>
     {#if flow.setupData.backupCodes.length > 0}
-      <div class="flex flex-col gap-1.5">
-        <!-- View-once warning sits outside the disclosure: the server stores only
-             hashes of these codes, so they can never be re-displayed after this
-             dialog — a user who never expands the group must still see that. -->
+      <div class="flex flex-col gap-2">
         <p class="text-xs font-medium text-muted-foreground">
           {auth_two_fa_backup_warning()}
         </p>
-        <details class="flex flex-col gap-1.5">
-          <summary class="cursor-pointer text-sm font-medium text-foreground-secondary">{auth_two_fa_show_backup()}</summary>
+        <details class="flex flex-col gap-2">
+          <summary class="cursor-pointer text-sm font-medium text-muted-foreground">{auth_two_fa_show_backup()}</summary>
           <ul class="grid grid-cols-2 gap-1 font-mono text-sm">
             {#each flow.setupData.backupCodes as code (code)}
               <li>{code}</li>
@@ -136,7 +133,12 @@
       {#if flow.genericError}
         <span role="alert" class="text-xs text-destructive">{flow.genericError}</span>
       {/if}
-      <Button type="submit" variant="accent" disabled={flow.pending}>
+      <Button
+        type="submit"
+        variant="accent"
+        class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+        disabled={flow.pending}
+      >
         {flow.pending ? auth_two_fa_verifying() : auth_two_fa_confirm_enable()}
       </Button>
     </form>
@@ -145,12 +147,17 @@
   <section class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
       <h3 class="text-base font-medium">{auth_two_fa_setup_heading()}</h3>
-      <p class="text-sm text-foreground-secondary">{auth_two_fa_setup_body()}</p>
+      <p class="text-sm text-muted-foreground">{auth_two_fa_setup_body()}</p>
     </div>
     {#if flow.genericError}
       <p role="alert" class="text-sm text-destructive">{flow.genericError}</p>
     {/if}
-    <Button variant="accent" class="self-start" disabled={flow.pending} onclick={() => flow.setup()}>
+    <Button
+      variant="accent"
+      class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+      disabled={flow.pending}
+      onclick={() => flow.setup()}
+    >
       {flow.pending ? auth_two_fa_starting() : auth_two_fa_set_up()}
     </Button>
   </section>
@@ -158,7 +165,7 @@
   <section class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
       <h3 class="text-base font-medium">{auth_two_fa_on_heading()}</h3>
-      <p class="text-sm text-foreground-secondary">
+      <p class="text-sm text-muted-foreground">
         {auth_two_fa_on_body()}
       </p>
     </div>
@@ -192,7 +199,12 @@
       {#if flow.genericError}
         <span role="alert" class="text-xs text-destructive">{flow.genericError}</span>
       {/if}
-      <Button type="submit" variant="ghost" class="self-start" disabled={flow.pending}>
+      <Button
+        type="submit"
+        variant="ghost"
+        class="h-9 min-h-0 self-start rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
+        disabled={flow.pending}
+      >
         {flow.pending ? auth_two_fa_disabling() : auth_two_fa_disable()}
       </Button>
     </form>
@@ -201,12 +213,17 @@
   <section class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
       <h3 class="text-base font-medium">{auth_two_fa_off_heading()}</h3>
-      <p class="text-sm text-foreground-secondary">{auth_two_fa_off_body()}</p>
+      <p class="text-sm text-muted-foreground">{auth_two_fa_off_body()}</p>
     </div>
     {#if flow.genericError}
       <p role="alert" class="text-sm text-destructive">{flow.genericError}</p>
     {/if}
-    <Button variant="accent" class="self-start" disabled={flow.pending} onclick={() => flow.setup()}>
+    <Button
+      variant="accent"
+      class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+      disabled={flow.pending}
+      onclick={() => flow.setup()}
+    >
       {flow.pending ? auth_two_fa_starting() : auth_two_fa_set_up()}
     </Button>
   </section>

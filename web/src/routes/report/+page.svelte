@@ -70,7 +70,10 @@
   let status = $state<Status>("idle");
 
   const inputClass =
-    "w-full rounded-control border border-border bg-background px-3 py-2 text-body text-foreground focus-visible:outline-2 focus-visible:outline-focus-ring";
+    "h-9 w-full rounded-control border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  const textareaClass =
+    "w-full rounded-control border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+  const statusIsError = $derived(status === "error" || status === "invalid");
 
   const statusMessage = $derived.by(() => {
     if (status === "sent") return report_success(undefined, { locale });
@@ -149,7 +152,7 @@
 
     <label class="flex flex-col gap-2 text-body font-medium text-foreground">
       {report_details_label(undefined, { locale })}
-      <textarea class={inputClass} rows="4" maxlength={REPORT_DETAILS_MAX} bind:value={details}
+      <textarea class={textareaClass} rows="4" maxlength={REPORT_DETAILS_MAX} bind:value={details}
       ></textarea>
     </label>
 
@@ -161,12 +164,16 @@
     <div class="flex flex-wrap items-center gap-4">
       <button
         type="submit"
-        class="rounded-button bg-foreground px-6 py-3 text-body font-medium text-background disabled:opacity-60"
+        class="h-9 rounded-control bg-brand px-4 text-sm font-medium text-on-brand transition-colors hover:bg-brand/90 disabled:opacity-50"
         disabled={status === "sending"}
       >
         {report_submit(undefined, { locale })}
       </button>
-      <p role="status" aria-live="polite" class="text-body text-foreground-secondary">
+      <p
+        role={statusIsError ? "alert" : "status"}
+        aria-live={statusIsError ? "assertive" : "polite"}
+        class="text-sm {statusIsError ? 'text-destructive' : 'text-muted-foreground'}"
+      >
         {statusMessage}
       </p>
     </div>

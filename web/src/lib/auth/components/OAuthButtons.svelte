@@ -1,6 +1,12 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { Button } from "#lib/components/ui/button/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import KeyIcon from "phosphor-svelte/lib/KeyIcon";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
   import { createOAuthFlows } from "#lib/auth/flows.svelte.js";
@@ -14,7 +20,6 @@
 
   type Props = {
     onPasskeySuccess?: () => void | Promise<void>;
-    /** Injectable for tests; defaults to the shared flows. */
     flows?: Record<OAuthProvider, OAuthFlow>;
   };
 
@@ -39,8 +44,6 @@
   );
 
   async function begin(provider: OAuthProvider): Promise<void> {
-    // Carry the page we're on through the OAuth round-trip; null on auth
-    // surfaces keeps a ?returnTo target the login page already stored.
     const target = currentAppReturnPath() ?? undefined;
     if (provider !== "google") {
       await oauth[provider].begin(target);
@@ -52,10 +55,7 @@
       await goto(`/auth/${provider}/success`);
       return;
     }
-    // Buttons are disabled while an attempt is pending, so a duplicate click is
-    // a no-op rather than a fallback navigation.
     if (outcome === "in_flight") return;
-    // Popup blocked, cancelled, failed, or timed out → classic full-page redirect fallback.
     await oauth.google.begin(target);
   }
 
@@ -79,47 +79,48 @@
   </div>
 
   {#if socialError}
-    <p role="alert" aria-live="assertive" class="text-center text-sm text-danger">
+    <p role="alert" aria-live="assertive" class="text-center text-sm text-destructive">
       {socialError}
     </p>
   {/if}
 
-  <!-- Providers are icon-only (label lives in aria-label/title); the passkey keeps its
-       dedicated labelled button below. -->
-  <div class="grid grid-cols-3 gap-2.5">
-    {#each providers as p (p.id)}
-      <Button
-        type="button"
-        variant="ghost"
-        size="lg"
-        aria-label={copy.continueWithProvider(p.label)}
-        title={copy.continueWithProvider(p.label)}
-        disabled={socialPending}
-        onclick={() => begin(p.id)}
-      >
-        <OAuthIcon
-          provider={p.id}
-          size={20}
-          class="mx-auto transition-opacity {oauth[p.id].pending ? 'opacity-40' : ''}"
-        />
-      </Button>
-    {/each}
-  </div>
+  <TooltipProvider>
+    <div class="grid grid-cols-3 gap-2">
+      {#each providers as p (p.id)}
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <Button
+                {...props}
+                type="button"
+                variant="ghost"
+                class="h-9 min-h-0 rounded-control border border-border bg-transparent px-3 hover:border-border-strong hover:bg-brand/5"
+                aria-label={copy.continueWithProvider(p.label)}
+                disabled={socialPending}
+                onclick={() => begin(p.id)}
+              >
+                <OAuthIcon
+                  provider={p.id}
+                  size={18}
+                  class="mx-auto transition-opacity {oauth[p.id].pending ? 'opacity-40' : ''}"
+                />
+              </Button>
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent>{copy.continueWithProvider(p.label)}</TooltipContent>
+        </Tooltip>
+      {/each}
+    </div>
+  </TooltipProvider>
   {#if passkey.supported}
     <Button
       type="button"
       variant="ghost"
-      size="lg"
-      class="relative w-full"
+      class="h-9 min-h-0 w-full rounded-control border border-border bg-transparent px-4 text-sm font-medium text-foreground hover:border-border-strong hover:bg-brand/5"
       disabled={socialPending}
       onclick={passkeyLogin}
     >
-      <KeyIcon
-        weight="fill"
-        size={16}
-        class="absolute start-[18px] top-1/2 -translate-y-1/2"
-        aria-hidden="true"
-      />
+      <KeyIcon weight="fill" size={16} aria-hidden="true" />
       <span>{passkey.pending ? copy.pleaseWait : copy.continueWithPasskey}</span>
     </Button>
   {/if}

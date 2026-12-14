@@ -210,7 +210,7 @@
         type="button"
         aria-label={plusLabel}
         onclick={() => homeCards.increment(card.id)}
-        class="inline-flex h-9 flex-none cursor-pointer touch-manipulation items-center gap-2 rounded-control border border-border px-3 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:translate-y-px"
+        class="inline-flex h-9 flex-none cursor-pointer touch-manipulation items-center gap-2 rounded-control border border-border px-3 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       >
         <Icon name="plus" size={14} />
         {reader_cards_plus_one(undefined, msgOptions)}

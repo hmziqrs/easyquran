@@ -4,8 +4,14 @@
   import { Tag } from "@hmziqrs/brand-svelte";
   import { Icon } from "#lib/components/icon/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { mergeProps } from "bits-ui";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { iconButtonVariants } from "#lib/components/ui/icon-button/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import type { QuranData } from "#lib/data/quran-data.js";
   import type { SurahRouteContext } from "#lib/data/quran.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
@@ -87,7 +93,8 @@
         {reader_threads_clear_all(undefined, msg)}
       </Button>
     </div>
-    <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+    <TooltipProvider delayDuration={300}>
+    <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
       {#each items as thread (thread.id)}
         <li class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-hover sm:px-6">
           <button type="button" class="min-w-0 flex-1 text-start" onclick={() => resumeThread(thread, ctx)}>
@@ -99,10 +106,25 @@
           </button>
           <Tag tone={thread.endReason === "completed" ? "brand" : undefined}>{status(thread)}</Tag>
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger class={iconButtonVariants({ variant: "ghost", size: "sm" })}>
-              <Icon name="dots" size={16} />
-              <span class="sr-only">{reader_threads_delete(undefined, msg)}</span>
-            </DropdownMenu.Trigger>
+            <Tooltip>
+              <TooltipTrigger>
+                {#snippet child({ props: tooltipProps })}
+                  <DropdownMenu.Trigger>
+                    {#snippet child({ props: menuProps })}
+                      <button
+                        type="button"
+                        {...mergeProps(tooltipProps, menuProps)}
+                        class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-control text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                        aria-label={reader_threads_delete(undefined, msg)}
+                      >
+                        <Icon name="dots" size={16} />
+                      </button>
+                    {/snippet}
+                  </DropdownMenu.Trigger>
+                {/snippet}
+              </TooltipTrigger>
+              <TooltipContent>{reader_threads_delete(undefined, msg)}</TooltipContent>
+            </Tooltip>
             <DropdownMenu.Content align="end" sideOffset={4}>
               <DropdownMenu.Group>
                 <DropdownMenu.Item variant="destructive" onSelect={() => sessions.remove(thread.id)}>
@@ -114,6 +136,7 @@
         </li>
       {/each}
     </ul>
+    </TooltipProvider>
     {#if canShowMore}
       <div>
         <Button variant="secondary" size="sm" disabled={archive.loading} onclick={showMore}>

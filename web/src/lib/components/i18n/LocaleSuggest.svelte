@@ -2,6 +2,12 @@
   import { onMount, untrack } from "svelte";
   import { Dialog as DialogPrimitive } from "bits-ui";
   import { Icon } from "#lib/components/icon/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
   import { commandPalette } from "#lib/stores/command-palette.svelte.js";
   import { localeSuggest } from "#lib/i18n/locale-suggest.svelte.js";
@@ -14,12 +20,10 @@
     locale_suggest_title,
   } from "#lib/i18n/m/chrome.js";
 
-  // Past LCP and the offline-engine kick (plan §5.3); only the initial evaluation waits.
   const INITIAL_DELAY_MS = 1500;
 
   const copy = $derived.by(() => {
     const target = localeSuggest.target;
-    // The endonym placeholder ships pre-wrapped in Unicode isolates inside the message strings.
     const name = { locale: target === null ? "" : UI_LOCALES[target].endonym };
     return {
       title: locale_suggest_title(name, { locale: localeSuggest.current }),
@@ -31,7 +35,6 @@
     };
   });
 
-  // Condition 6: force-close when a heavier modal opens on top; retry-once when it closes.
   $effect(() => {
     const busy = authModal.open || commandPalette.open;
     if (busy) untrack(() => localeSuggest.forceClose());
@@ -42,7 +45,6 @@
     localeSuggest.hydrate();
     let timer: ReturnType<typeof setTimeout> | null = null;
     let secondFrame = 0;
-    // Own double-rAF: the root layout's firstPaintComplete is a closure sibling components can't read (§5.3).
     const firstFrame = requestAnimationFrame(() => {
       secondFrame = requestAnimationFrame(() => {
         timer = setTimeout(() => localeSuggest.evaluate(location.pathname), INITIAL_DELAY_MS);
@@ -63,7 +65,7 @@
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
         data-slot="locale-suggest-overlay"
-        class="fixed inset-0 z-[92] bg-black/55 supports-backdrop-filter:backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+        class="fixed inset-0 z-[92] bg-background/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
       />
       <DialogPrimitive.Content
         data-slot="locale-suggest-dialog"
@@ -71,24 +73,34 @@
         dir={copy.direction}
         onEscapeKeydown={() => localeSuggest.noteCloseIntent("escape")}
         onInteractOutside={() => localeSuggest.noteCloseIntent("overlay")}
-        class="fixed left-1/2 top-1/2 z-[93] w-[calc(100vw-2rem)] max-w-[400px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-border bg-surface-raised px-6 py-7 outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
+        class="fixed left-1/2 top-1/2 z-[93] w-[calc(100vw-2rem)] max-w-[400px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-card border border-border bg-popover p-6 outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
       >
-        <DialogPrimitive.Close
-          onclick={() => localeSuggest.noteCloseIntent("close_icon")}
-          class="absolute end-3.5 top-3.5 z-10 inline-flex size-9 items-center justify-center rounded-pill text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          aria-label={copy.close}><Icon name="x" size={18} /></DialogPrimitive.Close
-        >
-        <DialogPrimitive.Title class="pe-9 text-[17px] font-medium tracking-[-0.02em] text-foreground"
+        <TooltipProvider delayDuration={400}>
+          <Tooltip>
+            <TooltipTrigger>
+              {#snippet child({ props })}
+                <DialogPrimitive.Close
+                  {...props}
+                  onclick={() => localeSuggest.noteCloseIntent("close_icon")}
+                  class="absolute end-3.5 top-3.5 z-10 inline-flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  aria-label={copy.close}><Icon name="x" size={18} /></DialogPrimitive.Close
+                >
+              {/snippet}
+            </TooltipTrigger>
+            <TooltipContent class="z-[100]">{copy.close}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+        <DialogPrimitive.Title class="pe-9 text-base font-medium tracking-[-0.02em] text-foreground"
           >{copy.title}</DialogPrimitive.Title
         >
-        <DialogPrimitive.Description class="mt-1 text-[14.5px] leading-relaxed text-foreground-secondary"
+        <DialogPrimitive.Description class="mt-1 text-sm leading-relaxed text-foreground-secondary"
           >{copy.body}</DialogPrimitive.Description
         >
         <div class="mt-5 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onclick={() => localeSuggest.dismiss("button")}
-            class="rounded-pill border border-border-strong px-3.5 py-2 text-caption text-foreground-secondary transition-colors duration-150 hover:border-border hover:text-foreground"
+            class="inline-flex h-9 items-center justify-center rounded-control border border-border bg-transparent px-4 text-sm font-medium text-foreground-secondary transition-colors duration-150 hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >{copy.dismiss}</button
           >
           <a
@@ -97,7 +109,7 @@
             lang={localeSuggest.target ?? undefined}
             data-sveltekit-reload
             onclick={() => localeSuggest.accept()}
-            class="rounded-pill bg-primary px-3.5 py-2 text-caption font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary-hover"
+            class="inline-flex h-9 items-center justify-center rounded-control bg-brand px-4 text-sm font-medium text-on-brand transition-colors duration-150 hover:bg-brand/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >{copy.accept}</a
           >
         </div>

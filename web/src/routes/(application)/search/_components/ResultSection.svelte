@@ -55,17 +55,17 @@
       <button
         type="button"
         onclick={() => onRetry(section.id)}
-        class="w-fit rounded-pill border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
+        class="inline-flex h-9 w-fit items-center rounded-control border border-border px-4 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
       >
         {copy.retry}
       </button>
     </div>
   {:else if section.hits.length === 0}
-    <OutlineCard class="bg-surface">
+    <OutlineCard>
       <p class="text-sm text-muted-foreground">{copy.noResults}</p>
     </OutlineCard>
   {:else}
-    <div class="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface">
+    <div class="divide-y divide-border overflow-hidden rounded-card border border-border">
       {#each section.hits as hit (keyFor(hit))}
         <AyahResult {hit} {section} {quranData} />
       {/each}
@@ -76,7 +76,7 @@
       <button
         type="button"
         onclick={() => onLoadMore(section.id)}
-        class="w-fit rounded-pill border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
+        class="inline-flex h-9 w-fit items-center rounded-control border border-border px-4 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
       >
         {copy.loadMore}
       </button>

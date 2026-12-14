@@ -100,42 +100,81 @@
   }
 </script>
 
-<section class="flex flex-col gap-4 rounded-xl border border-line-2 bg-bg-2 p-5">
+<section class="flex flex-col gap-4 rounded-card border border-border bg-transparent p-6">
   <div class="flex flex-col gap-1">
     <h2 class="text-lg font-medium">{auth_fresh_heading()}</h2>
-    <p class="text-sm text-fg-2">{auth_fresh_body()}</p>
+    <p class="text-sm text-muted-foreground">{auth_fresh_body()}</p>
   </div>
   {#if status?.ready}
-    <p role="status" class="text-sm text-accent">{auth_fresh_ready()}</p>
+    <p role="status" class="text-sm text-brand-ink">{auth_fresh_ready()}</p>
   {/if}
   {#if status?.has_password}
     <form class="flex flex-col gap-3" onsubmit={(event) => { event.preventDefault(); void confirm(); }}>
-      <div class="flex flex-col gap-1.5">
+      <div class="flex flex-col gap-2">
         <Label for="fresh-auth-password">{auth_fresh_current_password()}</Label>
-        <Input id="fresh-auth-password" type="password" autocomplete="current-password" minlength={12} maxlength={256} required bind:value={password} disabled={pending} />
+        <Input
+          id="fresh-auth-password"
+          type="password"
+          autocomplete="current-password"
+          minlength={12}
+          maxlength={256}
+          required
+          class="h-9 rounded-control bg-background px-3 text-sm"
+          bind:value={password}
+          disabled={pending}
+        />
       </div>
       {#if status.two_fa_enabled}
-        <div class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-2">
           <Label for="fresh-auth-code">{auth_fresh_code_label()}</Label>
-          <Input id="fresh-auth-code" type="text" autocomplete="one-time-code" maxlength={64} required bind:value={code} disabled={pending} />
+          <Input
+            id="fresh-auth-code"
+            type="text"
+            autocomplete="one-time-code"
+            maxlength={64}
+            required
+            class="h-9 rounded-control bg-background px-3 text-sm"
+            bind:value={code}
+            disabled={pending}
+          />
         </div>
       {/if}
-      <Button type="submit" variant="accent" class="self-start" disabled={pending}>{pending ? auth_fresh_confirming() : auth_fresh_confirm()}</Button>
+      <Button
+        type="submit"
+        variant="accent"
+        class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
+        disabled={pending}
+      >{pending ? auth_fresh_confirming() : auth_fresh_confirm()}</Button>
     </form>
   {/if}
   {#if providers.length > 0}
     <div class="flex flex-wrap gap-2">
       {#each providers as provider (provider)}
-        <Button variant="secondary" size="sm" disabled={pending} onclick={() => providerSignIn(provider)}>{auth_fresh_confirm_with({ provider: identityProviderLabel(provider) })}</Button>
+        <Button
+          variant="secondary"
+          class="h-9 min-h-0 rounded-control border border-border bg-transparent px-4 text-sm font-medium text-foreground hover:border-border-strong hover:bg-brand/5"
+          disabled={pending}
+          onclick={() => providerSignIn(provider)}
+        >{auth_fresh_confirm_with({ provider: identityProviderLabel(provider) })}</Button>
       {/each}
     </div>
-    <p class="text-xs text-fg-3">{auth_fresh_provider_hint()}</p>
+    <p class="text-xs text-muted-foreground">{auth_fresh_provider_hint()}</p>
   {:else if status && !status.has_password}
-    <p class="text-sm text-fg-2">{auth_fresh_sign_in_again_body()}</p>
-    <Button variant="secondary" class="self-start" disabled={logout.pending} onclick={signInAgain}>{auth_sign_in_again()}</Button>
+    <p class="text-sm text-muted-foreground">{auth_fresh_sign_in_again_body()}</p>
+    <Button
+      variant="secondary"
+      class="h-9 min-h-0 self-start rounded-control border border-border bg-transparent px-4 text-sm font-medium text-foreground hover:border-border-strong hover:bg-brand/5"
+      disabled={logout.pending}
+      onclick={signInAgain}
+    >{auth_sign_in_again()}</Button>
   {/if}
   {#if error}
     <p role="alert" class="text-sm text-destructive">{error}</p>
   {/if}
-  <Button variant="ghost" size="sm" class="self-start" disabled={pending} onclick={refresh}>{auth_fresh_check()}</Button>
+  <Button
+    variant="ghost"
+    class="h-9 min-h-0 self-start rounded-control bg-transparent px-3 text-sm text-muted-foreground hover:bg-brand/5 hover:text-foreground"
+    disabled={pending}
+    onclick={refresh}
+  >{auth_fresh_check()}</Button>
 </section>

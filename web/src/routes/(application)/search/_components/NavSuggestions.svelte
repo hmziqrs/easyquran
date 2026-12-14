@@ -74,7 +74,7 @@
           {#if href !== null}
             <a
               href={href}
-              class="flex items-baseline gap-2 rounded-pill border border-border bg-surface px-4 py-2 text-sm text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
+              class="flex items-baseline gap-2 rounded-pill border border-border px-4 py-2 text-sm text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
             >
               <span class="truncate">{labelFor(match)}</span>
               {#if target.kind === "sajda"}
@@ -83,7 +83,7 @@
             </a>
           {:else}
             <span
-              class="flex items-baseline gap-2 rounded-pill border border-border bg-surface px-4 py-2 text-sm text-muted-foreground"
+              class="flex items-baseline gap-2 rounded-pill border border-border px-4 py-2 text-sm text-muted-foreground"
             >
               <span class="truncate">{labelFor(match)}</span>
               {#if target.kind === "sajda"}

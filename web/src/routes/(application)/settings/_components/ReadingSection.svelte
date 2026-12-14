@@ -23,6 +23,12 @@
   import { prefs } from "#lib/stores/prefs.svelte.js";
   import { cn } from "#lib/utils.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import SettingSwitch from "./SettingSwitch.svelte";
 
   let {
@@ -155,7 +161,7 @@
   }
 
   const stepperButton =
-    "flex size-8 items-center justify-center rounded-control text-sm font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-40";
+    "flex h-full w-8 items-center justify-center rounded-control-inner text-sm font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-40";
 
   function toggleInstantResume(): void {
     prefs.setInstantResume(!prefs.instantResume);
@@ -243,38 +249,54 @@
     </SettingRow>
 
     <SettingRow label={copy.arabicSize} orientation="horizontal">
-      <div
-        class="inline-flex items-center gap-1 rounded-card border border-border p-1"
-        role="group"
-        aria-label={copy.arabicSize}
-      >
-        <button
-          type="button"
-          class={stepperButton}
-          aria-label="{copy.arabicSize} −"
-          title="{copy.arabicSize} −"
-          disabled={reader.arabicSizePx === `${ARABIC_FONT_MIN}px`}
-          onclick={() => reader.smaller()}
+      <TooltipProvider delayDuration={300}>
+        <div
+          class="inline-flex h-9 items-center gap-1 rounded-control border border-border p-1"
+          role="group"
+          aria-label={copy.arabicSize}
         >
-          −
-        </button>
-        <span
-          class="min-w-12 text-center text-sm tabular-nums text-foreground"
-          aria-live="polite"
-        >
-          {reader.arabicSizePx}
-        </span>
-        <button
-          type="button"
-          class={stepperButton}
-          aria-label="{copy.arabicSize} +"
-          title="{copy.arabicSize} +"
-          disabled={reader.arabicSizePx === `${ARABIC_FONT_MAX}px`}
-          onclick={() => reader.bigger()}
-        >
-          +
-        </button>
-      </div>
+          <Tooltip>
+            <TooltipTrigger>
+              {#snippet child({ props })}
+                <button
+                  {...props}
+                  type="button"
+                  class={stepperButton}
+                  aria-label="{copy.arabicSize} −"
+                  disabled={reader.arabicSizePx === `${ARABIC_FONT_MIN}px`}
+                  onclick={() => reader.smaller()}
+                >
+                  −
+                </button>
+              {/snippet}
+            </TooltipTrigger>
+            <TooltipContent>{copy.arabicSize} −</TooltipContent>
+          </Tooltip>
+          <span
+            class="min-w-12 text-center text-sm tabular-nums text-foreground"
+            aria-live="polite"
+          >
+            {reader.arabicSizePx}
+          </span>
+          <Tooltip>
+            <TooltipTrigger>
+              {#snippet child({ props })}
+                <button
+                  {...props}
+                  type="button"
+                  class={stepperButton}
+                  aria-label="{copy.arabicSize} +"
+                  disabled={reader.arabicSizePx === `${ARABIC_FONT_MAX}px`}
+                  onclick={() => reader.bigger()}
+                >
+                  +
+                </button>
+              {/snippet}
+            </TooltipTrigger>
+            <TooltipContent>{copy.arabicSize} +</TooltipContent>
+          </Tooltip>
+        </div>
+      </TooltipProvider>
     </SettingRow>
 
     <SettingRow label={copy.translationFont} orientation="horizontal">
@@ -287,38 +309,54 @@
     </SettingRow>
 
     <SettingRow label={copy.translationSize} orientation="horizontal">
-      <div
-        class="inline-flex items-center gap-1 rounded-card border border-border p-1"
-        role="group"
-        aria-label={copy.translationSize}
-      >
-        <button
-          type="button"
-          class={stepperButton}
-          aria-label="{copy.translationSize} −"
-          title="{copy.translationSize} −"
-          disabled={reader.translationSizePx === `${TRANSLATION_FONT_MIN}px`}
-          onclick={() => reader.shrinkTranslation()}
+      <TooltipProvider delayDuration={300}>
+        <div
+          class="inline-flex h-9 items-center gap-1 rounded-control border border-border p-1"
+          role="group"
+          aria-label={copy.translationSize}
         >
-          −
-        </button>
-        <span
-          class="min-w-12 text-center text-sm tabular-nums text-foreground"
-          aria-live="polite"
-        >
-          {reader.translationSizePx}
-        </span>
-        <button
-          type="button"
-          class={stepperButton}
-          aria-label="{copy.translationSize} +"
-          title="{copy.translationSize} +"
-          disabled={reader.translationSizePx === `${TRANSLATION_FONT_MAX}px`}
-          onclick={() => reader.growTranslation()}
-        >
-          +
-        </button>
-      </div>
+          <Tooltip>
+            <TooltipTrigger>
+              {#snippet child({ props })}
+                <button
+                  {...props}
+                  type="button"
+                  class={stepperButton}
+                  aria-label="{copy.translationSize} −"
+                  disabled={reader.translationSizePx === `${TRANSLATION_FONT_MIN}px`}
+                  onclick={() => reader.shrinkTranslation()}
+                >
+                  −
+                </button>
+              {/snippet}
+            </TooltipTrigger>
+            <TooltipContent>{copy.translationSize} −</TooltipContent>
+          </Tooltip>
+          <span
+            class="min-w-12 text-center text-sm tabular-nums text-foreground"
+            aria-live="polite"
+          >
+            {reader.translationSizePx}
+          </span>
+          <Tooltip>
+            <TooltipTrigger>
+              {#snippet child({ props })}
+                <button
+                  {...props}
+                  type="button"
+                  class={stepperButton}
+                  aria-label="{copy.translationSize} +"
+                  disabled={reader.translationSizePx === `${TRANSLATION_FONT_MAX}px`}
+                  onclick={() => reader.growTranslation()}
+                >
+                  +
+                </button>
+              {/snippet}
+            </TooltipTrigger>
+            <TooltipContent>{copy.translationSize} +</TooltipContent>
+          </Tooltip>
+        </div>
+      </TooltipProvider>
     </SettingRow>
 
     <SettingRow

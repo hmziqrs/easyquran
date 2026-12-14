@@ -190,17 +190,24 @@
         {/if}
 
         {#if href}
-          <a
-            href={publicHref(readerHrefFor(copy.locale, href))}
-            data-switch
-            data-sveltekit-preload-data="hover"
-            onclick={onNavigate}
-            aria-label={`${copy.translations.goTo}: ${rowLabel(entry)}`}
-            title={copy.translations.goTo}
-            class="flex w-11 flex-none cursor-pointer touch-manipulation items-center justify-center self-stretch rounded-control text-muted-foreground transition-[opacity,color] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:group-focus-within/row:opacity-100"
-          >
-            <Icon name="arrow-right" size={15} />
-          </a>
+          <Tooltip>
+            <TooltipTrigger>
+              {#snippet child({ props: switchProps })}
+                <a
+                  {...switchProps}
+                  href={publicHref(readerHrefFor(copy.locale, href))}
+                  data-switch
+                  data-sveltekit-preload-data="hover"
+                  onclick={onNavigate}
+                  aria-label={`${copy.translations.goTo}: ${rowLabel(entry)}`}
+                  class="flex w-11 flex-none cursor-pointer touch-manipulation items-center justify-center self-stretch rounded-control text-muted-foreground transition-[opacity,color] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:group-focus-within/row:opacity-100"
+                >
+                  <Icon name="arrow-right" size={15} />
+                </a>
+              {/snippet}
+            </TooltipTrigger>
+            <TooltipContent>{copy.translations.goTo}</TooltipContent>
+          </Tooltip>
         {/if}
       </li>
     {/snippet}

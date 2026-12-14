@@ -14,7 +14,6 @@
   import type { UiLocale } from "#lib/i18n/locales.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
-  // Locale changes navigate to a localized URL (full reload), so resolving once at init is sound — same idiom as UpdateToast.
   // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
   const locale = getLocale() as UiLocale;
   const options = { locale } as const;
@@ -25,19 +24,13 @@
     signOutNote: auth_sign_out_unsynced_note(undefined, options),
   };
 
-  /** §9.5 (EC-15/16/19): stays until the next successful sign-in (auth-state clears it). */
   const expired = $derived(authState.sessionExpired);
 
   let showSignOutNote = $state(false);
   const SIGN_OUT_NOTE_MS = 8000;
-  // Plain latch, not state: it only gates this effect's control flow. Needed
-  // because consuming the armed flag writes the same signal this effect reads
-  // (untrack covers read-tracking, not write-invalidation), which would re-run
-  // the effect and let its cleanup kill the still-running timer.
+  // why: Svelte's untrack only skips read-tracking, not write-invalidation, so consuming the armed signal would re-run this effect and cancel the timer.
   let noticed = false;
 
-  // §9.5 (EC-14 notice): armed right before the account view tears down,
-  // consumed exactly once here — the line shows briefly, then lapses.
   $effect(() => {
     const armed = signOutNoticeArmed();
     if (!armed) {
@@ -67,13 +60,13 @@
   >
     {#if expired}
       <div
-        class="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 p-3.5 backdrop-blur"
+        class="flex items-center justify-between gap-3 rounded-card border border-border bg-popover/95 p-4 backdrop-blur-md"
       >
-        <p class="text-body-s text-foreground">{copy.expired}</p>
+        <p class="text-sm text-foreground">{copy.expired}</p>
         <button
           type="button"
           onclick={openSignIn}
-          class="shrink-0 rounded-pill bg-primary px-2.5 py-1 text-caption font-medium text-primary-foreground transition-[filter] duration-150 hover:brightness-[0.96]"
+          class="h-9 shrink-0 rounded-control bg-brand px-3 text-sm font-medium text-on-brand transition-colors hover:bg-brand/90"
         >
           {copy.signIn}
         </button>
@@ -81,7 +74,7 @@
     {/if}
     {#if showSignOutNote}
       <p
-        class="rounded-xl border border-border bg-surface/95 p-3.5 text-caption leading-relaxed text-foreground-secondary backdrop-blur"
+        class="rounded-card border border-border bg-popover/95 p-4 text-xs leading-relaxed text-muted-foreground backdrop-blur-md"
       >
         {copy.signOutNote}
       </p>
