@@ -45,7 +45,7 @@
   const SORTS = [SurahSort.Mushaf, SurahSort.Revelation] as const;
   type BrowseRangeKind = "juz" | "page" | "ruku" | "manzil";
   const ROW =
-    "h-auto items-center gap-2 px-3 py-2 data-[active=true]:bg-brand/10 data-[active=true]:text-brand-ink dark:data-[active=true]:bg-brand/20";
+    "h-auto items-center gap-3 px-3 py-2 data-[active=true]:bg-brand/10 data-[active=true]:text-brand-ink dark:data-[active=true]:bg-brand/20";
   const copy = getReaderUiCopy();
   const sidebar = useSidebar();
   const dataPromise = $derived(sidebar.openMobile ? loadQuranData() : null);
@@ -188,6 +188,24 @@
 </script>
 
 
+{#snippet indexBadge(value: number, active: boolean, srLabel?: string)}
+  <span
+    class={[
+      "flex h-8 min-w-8 flex-none items-center justify-center rounded-control border px-1 text-xs font-medium tabular-nums",
+      active
+        ? "border-transparent bg-brand/10 text-brand-ink dark:bg-brand/20"
+        : "border-border text-muted-foreground",
+    ]}
+  >
+    {#if srLabel}
+      <span class="sr-only">{srLabel}</span>
+      <span aria-hidden="true">{value}</span>
+    {:else}
+      {value}
+    {/if}
+  </span>
+{/snippet}
+
 {#snippet navRow(
   href: string,
   isActive: boolean | undefined,
@@ -214,9 +232,9 @@
 {/snippet}
 
 <Sidebar collapsible="offcanvas">
-  <SidebarHeader>
+  <SidebarHeader class="gap-2">
     <div
-      class="grid grid-cols-4 gap-1 rounded-control border border-border p-1"
+      class="flex h-9 items-center gap-1 overflow-x-auto rounded-control border border-border p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       role="group"
       aria-label={copy.sidebar.browseLabel}
     >
@@ -226,7 +244,7 @@
           aria-pressed={reader.browseMode === b}
           onclick={() => selectBrowse(b)}
           class={cn(
-            "rounded-control-inner py-2 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+            "inline-flex h-full shrink-0 items-center justify-center rounded-control-inner px-3 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
             reader.browseMode === b
               ? "bg-brand/10 text-brand-ink dark:bg-brand/20"
               : "text-muted-foreground hover:bg-brand/5 hover:text-foreground",
@@ -237,12 +255,12 @@
       {/each}
     </div>
     {#if reader.browseSurah}
-      <div class="mt-2 flex items-center gap-2">
+      <div class="flex items-center gap-2">
         <span id="surah-sort-label" class="flex-none text-xs text-muted-foreground">
           {copy.sidebar.sortLabel}
         </span>
         <div
-          class="grid flex-1 grid-cols-2 gap-1 rounded-control border border-border p-1"
+          class="grid h-9 flex-1 grid-cols-2 items-center gap-1 rounded-control border border-border p-1"
           role="group"
           aria-labelledby="surah-sort-label"
         >
@@ -252,7 +270,7 @@
               aria-pressed={surahSort === sort}
               onclick={() => (surahSort = sort)}
               class={cn(
-                "rounded-control-inner py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+                "inline-flex h-full items-center justify-center rounded-control-inner px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                 surahSort === sort
                   ? "bg-brand/10 text-brand-ink dark:bg-brand/20"
                   : "text-muted-foreground hover:bg-brand/5 hover:text-foreground",
@@ -288,15 +306,8 @@
                   {@const s = surahs[i]!}
                   {@const active = page.params.surah === s.slug}
                   {#snippet body()}
-                    <span
-                      class={[
-                        "w-9 flex-none text-base font-medium tabular-nums",
-                        active ? "text-brand-ink" : "text-foreground",
-                      ]}
-                    >
-                      {s.num}
-                    </span>
-                    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                    {@render indexBadge(s.num, active)}
+                    <span class="flex min-w-0 flex-1 flex-col gap-1">
                       <span class="truncate text-sm font-medium text-foreground">{s.name}</span>
                       <span class="truncate text-xs text-foreground-secondary">
                         {s.meaning} · {surahMeta(s)}
@@ -334,12 +345,9 @@
                   {@const n = i + 1}
                   {@const v = verses[i]}
                   {#if v}
+                    {@const active = n === routeVerse}
                     {#snippet body()}
-                      <span
-                        class="flex h-6 w-6 flex-none items-center justify-center rounded-pill border border-border text-xs text-muted-foreground"
-                      >
-                        {n}
-                      </span>
+                      {@render indexBadge(n, active)}
                       <span dir="rtl" class="min-w-0 flex-1 truncate font-arabic text-base">
                         {v}
                       </span>
@@ -348,9 +356,9 @@
                       publicHref(
                         readerHrefFor(copy.locale, surahAyahPathFor(routeCtx, cur, n)),
                       ),
-                      n === routeVerse ? true : undefined,
-                      n === routeVerse ? "page" : undefined,
-                      "h-auto gap-3 px-3 py-2 data-[active=true]:bg-brand/10 data-[active=true]:text-brand-ink dark:data-[active=true]:bg-brand/20",
+                      active ? true : undefined,
+                      active ? "page" : undefined,
+                      ROW,
                       body,
                       false,
                     )}
@@ -377,16 +385,8 @@
                   {#if target}
                     {@const active = sajda.globalIndex === cur}
                     {#snippet body()}
-                      <span
-                        class={[
-                          "w-11 flex-none text-lg font-medium tabular-nums",
-                          active ? "text-brand-ink" : "text-foreground",
-                        ]}
-                      >
-                        <span class="sr-only">{copy.index.sajda} {i + 1}</span>
-                        <span aria-hidden="true">{i + 1}</span>
-                      </span>
-                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                      {@render indexBadge(i + 1, active, `${copy.index.sajda} ${i + 1}`)}
+                      <span class="flex min-w-0 flex-1 flex-col gap-1">
                         <span class="truncate text-sm font-medium text-foreground">
                           {target.surah.name} {sajda.surah}:{sajda.ayah}
                         </span>
@@ -421,16 +421,8 @@
                   {@const active = i === activeRange}
                   {#if href}
                     {#snippet body()}
-                      <span
-                        class={[
-                          "w-11 flex-none text-lg font-medium tabular-nums",
-                          active ? "text-brand-ink" : "text-foreground",
-                        ]}
-                      >
-                        <span class="sr-only">{copy.sidebar.rangeItem(rangeKind, rg.index)}</span>
-                        <span aria-hidden="true">{rg.index}</span>
-                      </span>
-                      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                      {@render indexBadge(rg.index, active, copy.sidebar.rangeItem(rangeKind, rg.index))}
+                      <span class="flex min-w-0 flex-1 flex-col gap-1">
                         <span class="truncate text-sm font-medium text-foreground">
                           {surahNameOf(quranData, num)} {rg.first}
                         </span>

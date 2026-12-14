@@ -31,6 +31,7 @@ export default defineConfig({
         "src/routes/(application)/_reader/ReaderShell.svelte",
         "src/routes/(application)/_reader/ReaderStatusBanner.svelte",
         "src/routes/(application)/_reader/ResumePill.svelte",
+        "src/routes/(application)/_reader/Sidebar.svelte",
         "src/routes/(application)/_reader/VerseTools.svelte",
         "src/routes/(application)/juz/+page.svelte",
         "src/routes/(marketing)/about/+page.svelte",
@@ -59,6 +60,9 @@ export default defineConfig({
         "slide-in-from-left-2",
         "slide-in-from-right-2",
       ],
+      exempt: {
+        scale: ["src/routes/(application)/_reader/Sidebar.svelte"],
+      },
     },
   ],
 });
