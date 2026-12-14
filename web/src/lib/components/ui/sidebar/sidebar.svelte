@@ -21,8 +21,7 @@
 
 	const sidebar = useSidebar();
 
-	// Touch screens: focus the sheet itself, not its first field. Auto-focusing the search box
-	// raised the on-screen keyboard over the list the reader opened the sheet to browse.
+	// why: focusing the first field on touch raises the on-screen keyboard over the list.
 	function focusSheetOnTouch(event: Event): void {
 		if (globalThis.matchMedia?.("(pointer: coarse)").matches !== true) return;
 		event.preventDefault();
@@ -49,7 +48,7 @@
 			data-slot="sidebar"
 			data-mobile="true"
 			class={cn(
-				"w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden",
+				"w-(--sidebar-width) bg-popover p-0 text-popover-foreground [&>button]:hidden",
 				className
 			)}
 			style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
@@ -103,7 +102,7 @@
 			<div
 				data-sidebar="sidebar"
 				data-slot="sidebar-inner"
-				class="bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border flex size-full flex-col"
+				class="bg-sidebar group-data-[variant=floating]:rounded-card group-data-[variant=floating]:border group-data-[variant=floating]:border-border flex size-full flex-col"
 			>
 				{@render children?.()}
 			</div>

@@ -74,7 +74,7 @@
     {/if}
     {#if showSignOutNote}
       <p
-        class="rounded-card border border-border bg-popover/95 p-4 text-xs leading-relaxed text-muted-foreground backdrop-blur-md"
+        class="rounded-card border border-border bg-popover/95 p-4 text-xs text-muted-foreground backdrop-blur-md"
       >
         {copy.signOutNote}
       </p>

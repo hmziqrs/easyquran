@@ -45,7 +45,7 @@
   const SORTS = [SurahSort.Mushaf, SurahSort.Revelation] as const;
   type BrowseRangeKind = "juz" | "page" | "ruku" | "manzil";
   const ROW =
-    "h-auto items-center gap-2 px-3 py-2 data-[active=true]:bg-primary/15 data-[active=true]:hover:bg-primary/15";
+    "h-auto items-center gap-2 px-3 py-2 data-[active=true]:bg-brand/10 data-[active=true]:text-brand-ink dark:data-[active=true]:bg-brand/20";
   const copy = getReaderUiCopy();
   const sidebar = useSidebar();
   const dataPromise = $derived(sidebar.openMobile ? loadQuranData() : null);
@@ -226,10 +226,10 @@
           aria-pressed={reader.browseMode === b}
           onclick={() => selectBrowse(b)}
           class={cn(
-            "rounded-control-inner py-2 text-xs font-medium capitalize transition-colors",
+            "rounded-control-inner py-2 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
             reader.browseMode === b
-              ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary hover:text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground-secondary",
+              ? "bg-brand/10 text-brand-ink dark:bg-brand/20"
+              : "text-muted-foreground hover:bg-brand/5 hover:text-foreground",
           )}
         >
           {copy.sidebar.mode(b)}
@@ -252,10 +252,10 @@
               aria-pressed={surahSort === sort}
               onclick={() => (surahSort = sort)}
               class={cn(
-                "rounded-control-inner py-2 text-xs font-medium transition-colors",
+                "rounded-control-inner py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                 surahSort === sort
-                  ? "bg-foreground text-background hover:text-background"
-                  : "text-muted-foreground hover:text-foreground-secondary",
+                  ? "bg-brand/10 text-brand-ink dark:bg-brand/20"
+                  : "text-muted-foreground hover:bg-brand/5 hover:text-foreground",
               )}
             >
               {sort === SurahSort.Revelation ? copy.sidebar.sortRevelation : copy.sidebar.sortMushaf}
@@ -291,7 +291,7 @@
                     <span
                       class={[
                         "w-9 flex-none text-base font-medium tabular-nums",
-                        active ? "text-primary" : "text-foreground",
+                        active ? "text-brand-ink" : "text-foreground",
                       ]}
                     >
                       {s.num}
@@ -380,7 +380,7 @@
                       <span
                         class={[
                           "w-11 flex-none text-lg font-medium tabular-nums",
-                          active ? "text-primary" : "text-foreground",
+                          active ? "text-brand-ink" : "text-foreground",
                         ]}
                       >
                         <span class="sr-only">{copy.index.sajda} {i + 1}</span>
@@ -424,7 +424,7 @@
                       <span
                         class={[
                           "w-11 flex-none text-lg font-medium tabular-nums",
-                          active ? "text-primary" : "text-foreground",
+                          active ? "text-brand-ink" : "text-foreground",
                         ]}
                       >
                         <span class="sr-only">{copy.sidebar.rangeItem(rangeKind, rg.index)}</span>

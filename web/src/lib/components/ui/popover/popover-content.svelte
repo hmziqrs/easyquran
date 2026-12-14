@@ -23,7 +23,7 @@
 		{sideOffset}
 		{align}
 		class={cn(
-			"bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 flex max-h-(--bits-popover-content-available-height) flex-col gap-2.5 overflow-y-auto rounded-card border border-border p-2.5 text-sm duration-100 z-50 w-72 origin-(--bits-popover-content-transform-origin) outline-hidden",
+			"bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 flex max-h-(--bits-popover-content-available-height) flex-col gap-3 overflow-y-auto rounded-card border border-border p-3 text-sm duration-100 z-50 w-72 origin-(--bits-popover-content-transform-origin) outline-hidden",
 			className
 		)}
 		{...restProps}

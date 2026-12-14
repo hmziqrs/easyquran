@@ -4,7 +4,7 @@ import { rampTwMergeConfig } from "#lib/utils.js";
 
 export const buttonVariants = tv(
   {
-    base: "group inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control border border-transparent font-sans tracking-tight transition-[background-color,border-color,color,filter] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50",
+    base: "group inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control border border-transparent font-sans transition-[background-color,border-color,color,filter] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-50",
     variants: {
       variant: {
         primary: "bg-primary text-primary-foreground font-medium hover:bg-primary-hover",
@@ -20,7 +20,7 @@ export const buttonVariants = tv(
       size: {
         sm: "h-9 px-4 text-caption",
         md: "min-h-11 px-6 text-body-s",
-        lg: "min-h-12 px-7 text-body",
+        lg: "min-h-12 px-8 text-body",
         icon: "size-11 p-0",
         "icon-sm": "size-9 p-0",
       },

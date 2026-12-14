@@ -69,8 +69,8 @@
   </TooltipTrigger>
   <TooltipContent
     side="top"
-    arrowClasses="bg-surface"
-    class="flex-col items-start gap-1 rounded-card border border-border bg-surface px-4 py-3 text-start shadow-overlay"
+    arrowClasses="bg-popover"
+    class="flex-col items-start gap-1 rounded-card border border-border bg-popover px-4 py-3 text-start"
   >
     {#if meta()}
       {@const m = meta()}

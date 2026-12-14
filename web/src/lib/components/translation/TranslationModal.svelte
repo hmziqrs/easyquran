@@ -403,11 +403,11 @@
 <Dialog.Root bind:open>
   <Dialog.Portal>
     <Dialog.Overlay
-      class="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in-0"
+      class="fixed inset-0 z-50 bg-background/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0"
     />
     <Dialog.Content
       {onOpenAutoFocus}
-      class="fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-background bg-clip-padding pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] text-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 max-md:data-[state=open]:slide-in-from-bottom-6 md:inset-auto md:left-1/2 md:top-1/2 md:h-[min(720px,86vh)] md:w-[min(94vw,880px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:border md:border-border md:pt-0 md:data-[state=open]:zoom-in-95"
+      class="fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-popover bg-clip-padding pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 max-md:data-[state=open]:slide-in-from-bottom-6 md:inset-auto md:left-1/2 md:top-1/2 md:h-[min(720px,86vh)] md:w-[min(94vw,880px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-card md:border md:border-border md:pt-0 md:data-[state=open]:zoom-in-95"
     >
       <TooltipProvider delayDuration={400}>
         <div class="flex flex-none flex-col gap-3 px-4 py-4 md:px-6">
@@ -424,7 +424,7 @@
                     type="button"
                     onclick={closeModal}
                     aria-label={copy.translations.close}
-                    class="-me-2 hidden h-11 w-11 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:flex"
+                    class="-me-1 hidden size-9 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:flex"
                   >
                     <Icon name="x" size={16} />
                   </button>
@@ -456,7 +456,7 @@
                       type="button"
                       onclick={() => (searchQuery = "")}
                       aria-label={copy.sidebar.clearSearch}
-                      class="relative flex h-8 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-colors before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                      class="relative flex size-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control-inner text-muted-foreground transition-colors before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                     >
                       <Icon name="x" size={13} />
                     </button>
@@ -498,7 +498,7 @@
               data-recent-group
               class="row-start-1 flex-none border-b border-border px-2 pb-2 md:col-span-2"
             >
-              <h4 class="px-3 pt-3 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <h4 class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
                 {recentLabel}
               </h4>
               <ul class="flex flex-col gap-1">
@@ -552,17 +552,17 @@
                 aria-label={copy.translations.back}
                 class="-ms-2 flex h-11 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-control px-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:hidden"
               >
-                <Icon name="arrow-right" size={14} class="rotate-180" />
+                <Icon name="arrow-right" size={14} class="rotate-180 rtl:rotate-0" />
                 {copy.translations.back}
               </button>
             {/snippet}
 
             {#if searchActive}
               <div
-                class="sticky top-0 z-10 flex h-12 flex-none items-center gap-2 border-b border-border bg-background px-4"
+                class="sticky top-0 z-10 flex h-12 flex-none items-center gap-2 border-b border-border bg-popover px-4"
               >
                 {@render paneBack()}
-                <p data-results-count class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <p data-results-count class="text-xs font-medium text-muted-foreground">
                   {copy.translations.results(matches.length)}
                 </p>
               </div>
@@ -627,7 +627,7 @@
               {/if}
             {:else if activeGroup}
               <div
-                class="sticky top-0 z-10 flex h-12 flex-none items-center gap-2 border-b border-border bg-background px-4"
+                class="sticky top-0 z-10 flex h-12 flex-none items-center gap-2 border-b border-border bg-popover px-4"
               >
                 {@render paneBack()}
                 <h3 class="text-sm font-medium text-foreground">{activeGroup.language}</h3>
@@ -690,7 +690,7 @@
               </ul>
               {#if commentaryVisible}
                 <section data-commentary-group class="flex-none border-t border-border px-2 py-2">
-                  <h4 class="px-3 pt-2 pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  <h4 class="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
                     {commentaryLabel}
                   </h4>
                   <ul class="flex flex-col gap-1">

@@ -110,7 +110,7 @@
         class="group flex-row items-center justify-end gap-4 p-4 text-end"
       >
         <span class="flex min-w-0 flex-1 flex-col items-end gap-1">
-          <span class="text-xs text-brand-ink">{copy.shell.nextSurahLabel}</span>
+          <span class="text-xs text-muted-foreground">{copy.shell.nextSurahLabel}</span>
           <span class="flex min-w-0 items-baseline justify-end gap-2">
             <span class="truncate text-sm font-medium text-foreground">{nextSurah.name}</span>
             <span

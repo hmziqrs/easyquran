@@ -122,7 +122,7 @@
 <Sheet bind:open>
   <SheetContent
     side="bottom"
-    class="max-h-[88dvh] overflow-y-auto pb-[max(1rem,env(safe-area-inset-bottom))]"
+    class="max-h-[88dvh] overflow-y-auto rounded-t-card pb-[max(1rem,env(safe-area-inset-bottom))]"
     data-pins-sheet
   >
     <TooltipProvider delayDuration={300}>

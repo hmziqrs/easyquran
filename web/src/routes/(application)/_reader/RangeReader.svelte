@@ -30,7 +30,12 @@
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
   import { OutlineCard } from "@hmziqrs/brand-svelte";
   import { Icon } from "#lib/components/icon/index.js";
-  import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   // why: the brand barrel pulls Brand -> config/site -> $app/env/public, which breaks this module graph.
   import Bismillah from "#lib/components/brand/Bismillah.svelte";
   import type { Ayah, RangePageData, SurahNormalization } from "#lib/data/quran-types.js";
@@ -310,29 +315,36 @@
 >
   <div class="sr-only" aria-live="polite">{stackedAnnouncement}</div>
   <ResumePill />
-  {#each groups as g (g.surah.num)}
-    <div>
-      <div class="flex items-center justify-between gap-3 border-b border-reader-divider py-3">
-        <span class="min-w-0 truncate text-sm font-medium text-foreground">{g.surah.num}. {g.surah.name}</span>
-        <button
-          type="button"
-          onclick={() => openSurah(g.surah)}
-          aria-label={copy.range.fullSurah}
-          title={copy.range.fullSurah}
-          class="flex shrink-0 items-center gap-2 text-xs text-brand-ink transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-        >
-          <span dir="rtl" lang="ar" class="font-arabic text-base">{g.surah.arabic}</span>
-          <span>{copy.range.fullSurah}</span>
-        </button>
-      </div>
-      {#if g.opener}
-        <div
-          class="surah-opener-bismillah flex justify-center border-b border-reader-divider pb-6"
-        >
-          <Bismillah class="w-44 text-quran-foreground" title={g.opener} />
+  <TooltipProvider delayDuration={300}>
+    {#each groups as g (g.surah.num)}
+      <div>
+        <div class="flex items-center justify-between gap-3 border-b border-reader-divider py-3">
+          <span class="min-w-0 truncate text-sm font-medium text-foreground">{g.surah.num}. {g.surah.name}</span>
+          <Tooltip>
+            <TooltipTrigger>
+              {#snippet child({ props })}
+                <button
+                  {...props}
+                  type="button"
+                  onclick={() => openSurah(g.surah)}
+                  aria-label={copy.range.fullSurah}
+                  class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-control px-3 text-xs font-medium text-brand-ink transition-colors hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                >
+                  <span dir="rtl" lang="ar" class="font-arabic text-base">{g.surah.arabic}</span>
+                  <span>{copy.range.fullSurah}</span>
+                </button>
+              {/snippet}
+            </TooltipTrigger>
+            <TooltipContent>{copy.range.fullSurah}</TooltipContent>
+          </Tooltip>
         </div>
-      {/if}
-      <TooltipProvider delayDuration={300}>
+        {#if g.opener}
+          <div
+            class="surah-opener-bismillah flex justify-center border-b border-reader-divider pb-6"
+          >
+            <Bismillah class="w-44 text-quran-foreground" title={g.opener} />
+          </div>
+        {/if}
         <ol class="ayah-list flex list-none flex-col p-0">
           {#each g.ayahs as a (a.key)}
             <VerseRow
@@ -347,9 +359,9 @@
             />
           {/each}
         </ol>
-      </TooltipProvider>
-    </div>
-  {/each}
+      </div>
+    {/each}
+  </TooltipProvider>
 
   {#if displayed.ayahs.length === 0}
     <div

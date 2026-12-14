@@ -21,7 +21,7 @@
 <CommandPrimitive.Group
   bind:ref
   data-slot="command-group"
-  class={cn("overflow-hidden p-1.5", className)}
+  class={cn("overflow-hidden p-2", className)}
   {...restProps}
 >
   {#if heading}
@@ -29,7 +29,7 @@
       data-slot="command-group-heading"
       {...headingProps}
       class={cn(
-        "px-2.5 pb-1 pt-1.5 text-[12px] font-medium text-fg-4",
+        "px-3 pb-1 pt-2 text-xs font-medium text-fg-4",
         headingProps?.class,
       )}
     >

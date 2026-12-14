@@ -46,7 +46,7 @@
       type="button"
       onclick={onRetry}
       aria-label={copy.shell.retry}
-      class="shrink-0 rounded-pill border border-border px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-border-strong hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      class="h-9 shrink-0 rounded-control border border-border px-3 text-sm font-medium text-foreground transition-colors hover:border-border-strong hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
     >
       {copy.shell.retry}
     </button>

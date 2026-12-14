@@ -1,16 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { fly, fade } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
   import { page } from "$app/state";
   import { cn } from "#lib/utils.js";
   import { prefs } from "#lib/stores/prefs.svelte.js";
   import { online } from "#lib/offline/online.svelte.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
-  import { Icon } from "#lib/components/icon/index.js";
+  import { Icon, type IconName } from "#lib/components/icon/index.js";
   import { Brand } from "#lib/components/brand/index.js";
   import { SearchTrigger } from "#lib/components/search/index.js";
+  import { Sheet, SheetContent, SheetTitle } from "#lib/components/ui/sheet/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { stickyNav } from "#lib/stores/sticky-nav.svelte.js";
   import type {
     BrandResolvedCopy,
@@ -18,8 +23,6 @@
     NavResolvedCopy,
   } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
-
-  const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   const DEFAULT_COPY: NavResolvedCopy = {
     primaryLabel: "Primary",
@@ -46,6 +49,7 @@
   interface NavIndexLink {
     readonly label: string;
     readonly href: string;
+    readonly icon?: IconName;
   }
 
   let {
@@ -65,8 +69,6 @@
   } = $props();
 
   let open = $state(false);
-  let toggleBtn: HTMLButtonElement | undefined = $state();
-  let panelEl: HTMLDivElement | undefined = $state();
 
   let lastY = 0;
   let ticking = false;
@@ -105,28 +107,24 @@
     stickyNav.hasSubHeader && !hidden ? `${stickyNav.height * 2}px` : `${stickyNav.height}px`,
   );
 
-  let wasOpen = false;
-  $effect(() => {
-    const isOpen = open;
-    if (isOpen) {
-      const first = panelEl?.querySelector<HTMLElement>(FOCUSABLE);
-      first?.focus();
-    } else if (wasOpen) {
-      toggleBtn?.focus();
-    }
-    wasOpen = isOpen;
-  });
-
   function isCurrent(href: string): boolean {
     const path = page.url.pathname.replace(/\/+$/, "");
     return path === href || path.startsWith(`${href}/`);
+  }
+
+  function indexLinkIcon(link: NavIndexLink): IconName {
+    if (link.icon) return link.icon;
+    const segment = link.href.replace(/\/+$/, "").split("/").at(-1);
+    if (segment === "juz") return "continuous";
+    if (segment === "pages") return "page";
+    if (segment === "yours") return "bookmark";
+    return "book";
   }
 
   let accountHref: "/account" | "/login" = $derived(
     authState.authenticated ? "/account" : "/login",
   );
   let accountLabel = $derived(authState.authenticated ? copy.account : copy.signIn);
-  let panelOffset = $derived(direction === "rtl" ? -320 : 320);
   let offline = $derived(online.hydrated && !online.online);
 
   const panelLinks = $derived([
@@ -148,31 +146,14 @@
     e.preventDefault();
     authModal.show("login");
   }
-  function onKeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") open = false;
-  }
-  function onPanelKeydown(e: KeyboardEvent) {
-    if (e.key !== "Tab" || !panelEl) return;
-    const focusables = Array.from(panelEl.querySelectorAll<HTMLElement>(FOCUSABLE));
-    const first = focusables.at(0);
-    const last = focusables.at(-1);
-    if (!first || !last) return;
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
 
   const iconButton =
-    "inline-flex size-10 items-center justify-center rounded-button text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "inline-flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
   const panelRow =
-    "flex w-full items-center gap-3 rounded-control px-3 py-3 text-body text-foreground-secondary transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "flex h-9 w-full items-center gap-3 rounded-control px-3 text-sm font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-[current=page]:bg-brand/10 aria-[current=page]:text-brand-ink dark:aria-[current=page]:bg-brand/20";
 </script>
 
-<svelte:window onkeydown={onKeydown} onscroll={onScroll} />
+<svelte:window onscroll={onScroll} />
 
 <div
   aria-hidden="true"
@@ -206,89 +187,92 @@
         </span>
       {/if}
       <SearchTrigger label={copy.searchQuran} inert={open} />
-      <a
-        href={publicHref(accountHref)}
-        aria-label={accountLabel}
-        title={accountLabel}
-        inert={open || undefined}
-        aria-hidden={open || undefined}
-        onclick={onAccountClick}
-        class={iconButton}
-      >
-        <Icon name="user" size={18} title={accountLabel} />
-      </a>
-      <button
-        type="button"
-        onclick={toggle}
-        aria-expanded={open}
-        aria-controls="site-panel"
-        aria-label={open ? copy.closePanel : copy.openPanel}
-        title={open ? copy.closePanel : copy.openPanel}
-        bind:this={toggleBtn}
-        class={iconButton}
-      >
-        <Icon name={open ? "x" : "menu"} size={20} />
-      </button>
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <a
+                {...props}
+                href={publicHref(accountHref)}
+                aria-label={accountLabel}
+                inert={open || undefined}
+                aria-hidden={open || undefined}
+                onclick={onAccountClick}
+                class={iconButton}
+              >
+                <Icon name="user" size={18} />
+              </a>
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent>{accountLabel}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                onclick={toggle}
+                aria-expanded={open}
+                aria-controls="site-panel"
+                aria-label={open ? copy.closePanel : copy.openPanel}
+                class={iconButton}
+              >
+                <Icon name={open ? "x" : "menu"} size={20} />
+              </button>
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent>{open ? copy.closePanel : copy.openPanel}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
   </div>
 </nav>
 
-{#if open}
-  <button
-    type="button"
-    aria-label={copy.closePanel}
-    tabindex="-1"
-    class="fixed inset-0 top-14 z-40 cursor-default bg-background/40 backdrop-blur-sm"
-    transition:fade={{ duration: 150 }}
-    onclick={close}
-  ></button>
-  <div
+<Sheet bind:open>
+  <SheetContent
     id="site-panel"
-    role="dialog"
-    aria-modal="true"
-    aria-label={copy.sitePanel}
+    side="right"
     dir={direction}
-    tabindex="-1"
-    bind:this={panelEl}
-    onkeydown={onPanelKeydown}
-    transition:fly={{ x: panelOffset, duration: 200, easing: cubicOut }}
-    class="fixed end-0 top-14 bottom-0 z-50 flex w-[320px] max-w-[88vw] flex-col gap-6 overflow-y-auto border-s border-border bg-background/85 p-4 backdrop-blur-xl"
+    class="flex flex-col gap-4 bg-popover p-4"
   >
+    <SheetTitle class="sr-only">{copy.sitePanel}</SheetTitle>
+    <div class="flex h-9 items-center pe-12">
+      <Brand homeHref={brandHomeHref} homeLabel={brandCopy.homeLabel} />
+    </div>
+
     {#if indexLinks.length > 0}
-      <ul class="flex flex-col">
+      <ul class="flex flex-col gap-1 border-t border-border pt-4">
         {#each indexLinks as link (link.href)}
           <li>
             <a
               href={link.href}
               aria-current={isCurrent(link.href) ? "page" : undefined}
-              class={cn(panelRow, "aria-[current=page]:text-foreground")}
-            >{link.label}</a>
+              onclick={close}
+              class={panelRow}
+            >
+              <Icon name={indexLinkIcon(link)} size={16} />
+              {link.label}
+            </a>
           </li>
         {/each}
       </ul>
     {/if}
 
-    <ul class="flex flex-col">
+    <ul class="flex flex-col gap-1 border-t border-border pt-4">
       {#each panelLinks as link (link.href)}
         <li>
-          <a href={link.href} class={panelRow}>
+          <a
+            href={link.href}
+            aria-current={isCurrent(link.href) ? "page" : undefined}
+            onclick={close}
+            class={panelRow}
+          >
             <Icon name={link.icon} size={16} />
             {link.label}
           </a>
         </li>
       {/each}
-      <li>
-        <button
-          type="button"
-          onclick={() => prefs.toggleTheme()}
-          aria-label={copy.toggleTheme}
-          class={panelRow}
-        >
-          <Icon name={prefs.theme === "dark" ? "moon" : "sun"} size={16} />
-          {copy.appearance}
-          <span class="ms-auto text-sm text-muted-foreground">{copy.themeNames[prefs.theme]}</span>
-        </button>
-      </li>
     </ul>
 
     {#if offline}
@@ -297,5 +281,18 @@
         {copy.offlineDetail}
       </p>
     {/if}
-  </div>
-{/if}
+
+    <div class="mt-auto border-t border-border pt-4">
+      <button
+        type="button"
+        onclick={() => prefs.toggleTheme()}
+        aria-label={copy.toggleTheme}
+        class={panelRow}
+      >
+        <Icon name={prefs.theme === "dark" ? "moon" : "sun"} size={16} />
+        {copy.appearance}
+        <span class="ms-auto text-sm text-muted-foreground">{copy.themeNames[prefs.theme]}</span>
+      </button>
+    </div>
+  </SheetContent>
+</Sheet>

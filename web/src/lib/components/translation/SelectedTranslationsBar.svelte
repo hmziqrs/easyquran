@@ -149,7 +149,7 @@
                   onclick={() => onReorder(entry.id, -1)}
                   disabled={extraIndex <= 0}
                   aria-label={copy.stacked.moveUp}
-                  class="relative flex h-9 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground opacity-0 transition-[width,opacity] before:absolute before:-inset-x-2 before:inset-y-0 before:content-[''] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring group-hover/chip:opacity-100 group-focus-within/chip:opacity-100 [@media(hover:hover)]:w-0 [@media(hover:hover)]:overflow-hidden [@media(hover:hover)]:group-hover/chip:w-8 [@media(hover:hover)]:group-focus-within/chip:w-8 [@media(hover:hover)]:focus-visible:w-8 [@media(hover:none)]:enabled:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
+                  class="relative flex size-7 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control-inner text-muted-foreground transition-colors before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-30"
                 >
                   <ArrowUpIcon size={12} />
                 </button>
@@ -166,7 +166,7 @@
                   onclick={() => onReorder(entry.id, 1)}
                   disabled={extraIndex === -1 || extraIndex >= selectedIds.length - 1}
                   aria-label={copy.stacked.moveDown}
-                  class="relative flex h-9 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground opacity-0 transition-[width,opacity] before:absolute before:-inset-x-2 before:inset-y-0 before:content-[''] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring group-hover/chip:opacity-100 group-focus-within/chip:opacity-100 [@media(hover:hover)]:w-0 [@media(hover:hover)]:overflow-hidden [@media(hover:hover)]:group-hover/chip:w-8 [@media(hover:hover)]:group-focus-within/chip:w-8 [@media(hover:hover)]:focus-visible:w-8 [@media(hover:none)]:enabled:opacity-100 disabled:cursor-not-allowed disabled:opacity-30"
+                  class="relative flex size-7 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control-inner text-muted-foreground transition-colors before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-30"
                 >
                   <ArrowDownIcon size={12} />
                 </button>
@@ -182,7 +182,7 @@
                   type="button"
                   onclick={() => onRemove(entry.id)}
                   aria-label={copy.stacked.remove}
-                  class="relative flex h-9 w-8 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-colors before:absolute before:-inset-x-2 before:inset-y-0 before:content-[''] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                  class="relative flex size-7 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control-inner text-muted-foreground transition-colors before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] hover:bg-foreground/[0.04] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                 >
                   <Icon name="x" size={13} />
                 </button>
@@ -194,9 +194,16 @@
       {/each}
     </div>
     <div class="flex flex-none touch-manipulation items-center gap-3 text-xs text-muted-foreground">
-      <span class="tabular-nums" title={copy.translations.capNote(STACKED_MAX_EXTRAS)}>
-        {copy.stacked.count(selectedIds.length, STACKED_MAX_EXTRAS)}
-      </span>
+      <Tooltip>
+        <TooltipTrigger>
+          {#snippet child({ props })}
+            <span {...props} class="tabular-nums">
+              {copy.stacked.count(selectedIds.length, STACKED_MAX_EXTRAS)}
+            </span>
+          {/snippet}
+        </TooltipTrigger>
+        <TooltipContent>{copy.translations.capNote(STACKED_MAX_EXTRAS)}</TooltipContent>
+      </Tooltip>
       <button
         type="button"
         onclick={onClear}

@@ -20,15 +20,13 @@
 
 	const mergedProps = $derived({
 		class: cn(
-			"h-7 gap-2 rounded-md px-2 text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>svg]:size-4 [&>svg]:text-sidebar-accent-foreground flex min-w-0 -translate-x-px items-center overflow-hidden outline-hidden group-data-[collapsible=icon]:hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:shrink-0",
+			"h-9 gap-2 rounded-control px-2 text-sidebar-foreground hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring active:bg-brand/10 active:text-foreground data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-brand/10 data-active:text-brand-ink dark:data-active:bg-brand/20 [&>svg]:size-4 [&>svg]:text-sidebar-accent-foreground flex min-w-0 items-center overflow-hidden outline-hidden group-data-[collapsible=icon]:hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:shrink-0",
 			className
 		),
 		"data-slot": "sidebar-menu-sub-button",
 		"data-sidebar": "menu-sub-button",
 		"data-size": size,
-		// Presence selector: `data-active:` matches any value, so a literal
-		// `false` attr would paint every inactive row with the accent. Emit the
-		// attribute only when actually active.
+		// why: Tailwind data-active matches attribute presence, so "false" would style inactive rows.
 		"data-active": isActive ? "true" : undefined,
 		...restProps,
 	});

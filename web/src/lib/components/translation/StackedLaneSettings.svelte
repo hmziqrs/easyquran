@@ -38,7 +38,7 @@
 </script>
 
 <section data-lane-settings class="flex flex-col gap-3">
-  <h3 class="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+  <h3 class="text-xs font-medium text-muted-foreground">
     {reader_lanes_settings_title(undefined, msg)}
   </h3>
 
@@ -129,7 +129,7 @@
                   aria-label={largerLabel}
                   disabled={step >= LANE_STEP_MAX}
                   onclick={() => stackedTranslations.stepLane(id, 1)}
-                  class="h-full w-8 cursor-pointer touch-manipulation rounded-control-inner text-sm font-medium text-foreground transition-colors hover:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40"
+                  class="h-full w-8 cursor-pointer touch-manipulation rounded-control-inner text-xs font-medium text-foreground transition-colors hover:bg-foreground/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   A+
                 </button>

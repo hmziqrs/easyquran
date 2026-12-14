@@ -29,9 +29,9 @@
 
   function toneClass(): string {
     if (active) {
-      return "border border-brand/30 bg-brand/10 text-brand-ink hover:bg-brand/15";
+      return "border border-brand/30 bg-brand/10 text-brand-ink hover:bg-brand/15 dark:bg-brand/20";
     }
-    return "border border-transparent text-muted-foreground hover:bg-foreground/5 hover:text-foreground";
+    return "border border-transparent text-muted-foreground hover:bg-brand/5 hover:text-foreground";
   }
 </script>
 

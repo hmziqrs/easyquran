@@ -218,7 +218,7 @@
         class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-end px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:px-6"
       >
         <div
-          class="pointer-events-auto relative overflow-hidden rounded-card border border-border bg-background/85 shadow-sm backdrop-blur-md backdrop-saturate-150"
+          class="pointer-events-auto relative overflow-hidden rounded-card border border-border bg-popover/95 backdrop-blur-md"
         >
           <div class="h-1 w-full bg-border/60" aria-hidden="true">
             <div
@@ -244,7 +244,7 @@
             <button
               type="button"
               onclick={() => (minimized = false)}
-              class="flex min-w-0 items-center gap-2 rounded-control px-2 py-1 text-start transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              class="flex h-9 min-w-0 items-center gap-2 rounded-control px-3 text-start transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >
               <span
                 class={cn(
@@ -278,13 +278,9 @@
         class="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] sm:px-6"
       >
         <div
-          class="pointer-events-auto mx-auto w-full max-w-xl overflow-hidden rounded-card border border-border bg-background/85 shadow-sm backdrop-blur-md backdrop-saturate-150"
+          class="pointer-events-auto mx-auto w-full max-w-xl overflow-hidden rounded-card border border-border bg-popover/95 backdrop-blur-md"
         >
           <div class="relative h-1 w-full bg-border/60">
-            <div
-              class="pointer-events-none h-full bg-brand transition-[width] duration-150"
-              style:width={`${progressPct}%`}
-            ></div>
             <input
               type="range"
               aria-label={copy.seek}
@@ -293,8 +289,16 @@
               step="0.1"
               value={audio.positionSec}
               oninput={(event) => audio.seek(Number(event.currentTarget.value))}
-              class="absolute -top-2 inset-x-0 h-4 w-full cursor-pointer opacity-0"
+              class="peer absolute -top-2 inset-x-0 z-10 h-4 w-full cursor-pointer opacity-0"
             />
+            <div
+              class="pointer-events-none h-full w-full peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring"
+            >
+              <div
+                class="h-full bg-brand transition-[width] duration-150"
+                style:width={`${progressPct}%`}
+              ></div>
+            </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2 px-3 py-2 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-3">
@@ -392,7 +396,7 @@
         side={sheetSide}
         showCloseButton={false}
         dir={copy.direction}
-        class="flex w-full flex-col gap-0 border-border bg-background/95 p-0 backdrop-blur-md backdrop-saturate-150 sm:max-w-md"
+        class="flex w-full flex-col gap-0 border-border p-0 sm:max-w-md"
       >
         <header class="flex items-start justify-between gap-3 border-b border-border px-4 py-4">
           <div class="min-w-0 flex-1">
@@ -510,7 +514,7 @@
                 class={cn(
                   "flex flex-col gap-1 rounded-control border px-3 py-2 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                   selected
-                    ? "border-brand/40 bg-brand/10 text-brand-ink"
+                    ? "border-brand/40 bg-brand/10 text-brand-ink dark:bg-brand/20"
                     : "border-border text-foreground hover:bg-foreground/5",
                 )}
               >
@@ -526,7 +530,7 @@
         <a
           href={readerHref}
           onclick={() => audio.setPanelOpen(false)}
-          class="inline-flex items-center gap-2 text-sm font-medium text-brand-ink transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          class="inline-flex items-center gap-2 rounded-control text-sm font-medium text-brand-ink transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           <span>{copy.openAyah(item.surah, item.ayah)}</span>
           <ExternalLink class="size-4 shrink-0" aria-hidden="true" />
@@ -594,7 +598,7 @@
               class={cn(
                 "flex h-9 w-full items-center justify-center rounded-control border text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
                 current
-                  ? "border-brand/40 bg-brand/10 text-brand-ink"
+                  ? "border-brand/40 bg-brand/10 text-brand-ink dark:bg-brand/20"
                   : "border-border text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
               )}
             >

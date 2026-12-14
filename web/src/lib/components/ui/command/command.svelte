@@ -15,7 +15,7 @@
   bind:value
   data-slot="command"
   class={cn(
-    "flex h-full w-full flex-col overflow-hidden rounded-xl bg-bg-elev text-fg",
+    "flex h-full w-full flex-col overflow-hidden rounded-card bg-bg-elev text-fg",
     className,
   )}
   {...restProps}

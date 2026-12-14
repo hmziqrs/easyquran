@@ -2,11 +2,18 @@
   import { toast } from "svelte-sonner";
   import { peekQuranData } from "#lib/data/quran-data-client.js";
   import type { VerseKey } from "#lib/data/quran.js";
+  import { Icon } from "#lib/components/icon/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Segmented } from "@hmziqrs/brand-svelte";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { appLocale } from "#lib/i18n/app-locale.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import {
@@ -29,6 +36,7 @@
     reader_share_range_invalid,
     reader_share_range_too_long,
     reader_share_to,
+    reader_threads_close,
   } from "#lib/i18n/m/reader.js";
   import { reader } from "#lib/stores/reader.svelte.js";
   import type { ShareVerse } from "#lib/stores/reader-share.svelte.js";
@@ -150,9 +158,29 @@
 
 <Dialog.Root bind:open>
   <Dialog.Content>
-    <div class="flex flex-col gap-2">
-      <Dialog.Title>{reader_share_dialog_title(undefined, msg)}</Dialog.Title>
-      <Dialog.Description>{reader_share_dialog_description(undefined, msg)}</Dialog.Description>
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex min-w-0 flex-1 flex-col gap-2">
+        <Dialog.Title>{reader_share_dialog_title(undefined, msg)}</Dialog.Title>
+        <Dialog.Description>{reader_share_dialog_description(undefined, msg)}</Dialog.Description>
+      </div>
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                onclick={() => (open = false)}
+                aria-label={reader_threads_close(undefined, msg)}
+                class="-me-1 -mt-1 flex size-9 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              >
+                <Icon name="x" size={16} />
+              </button>
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent>{reader_threads_close(undefined, msg)}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
 
     <div class="grid grid-cols-2 gap-3">

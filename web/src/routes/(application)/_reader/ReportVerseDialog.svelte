@@ -1,9 +1,16 @@
 <script lang="ts">
   import { authClient } from "#lib/auth/auth-client.js";
+  import { Icon } from "#lib/components/icon/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import {
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+  } from "#lib/components/ui/tooltip/index.js";
   import { appLocale } from "#lib/i18n/app-locale.js";
   import {
     reader_report_cancel,
@@ -16,6 +23,7 @@
     reader_report_sent,
     reader_report_title,
     reader_report_too_long,
+    reader_threads_close,
   } from "#lib/i18n/m/reader.js";
   import { buildReportPayload, REPORT_DETAILS_MAX } from "#lib/report/payload.js";
 
@@ -35,6 +43,8 @@
   let details = $state("");
   let contactEmail = $state("");
   let status = $state<Status>("idle");
+
+  const isError = $derived(status === "error" || status === "invalid" || status === "too_long");
 
   const statusMessage = $derived.by(() => {
     if (status === "sent") return reader_report_sent(undefined, msg);
@@ -72,9 +82,29 @@
 
 <Dialog.Root bind:open>
   <Dialog.Content>
-    <div class="flex flex-col gap-2">
-      <Dialog.Title>{reader_report_title(undefined, msg)}</Dialog.Title>
-      <Dialog.Description>{reader_report_description(undefined, msg)}</Dialog.Description>
+    <div class="flex items-start justify-between gap-3">
+      <div class="flex min-w-0 flex-1 flex-col gap-2">
+        <Dialog.Title>{reader_report_title(undefined, msg)}</Dialog.Title>
+        <Dialog.Description>{reader_report_description(undefined, msg)}</Dialog.Description>
+      </div>
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                onclick={() => (open = false)}
+                aria-label={reader_threads_close(undefined, msg)}
+                class="-me-1 -mt-1 flex size-9 flex-none cursor-pointer touch-manipulation items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+              >
+                <Icon name="x" size={16} />
+              </button>
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent>{reader_threads_close(undefined, msg)}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
 
     <form class="flex flex-col gap-4" onsubmit={submit}>
@@ -89,7 +119,12 @@
       </label>
 
       {#if statusMessage !== ""}
-        <p role="status" class="text-caption text-muted-foreground">{statusMessage}</p>
+        <p
+          role={isError ? "alert" : "status"}
+          class={isError ? "text-caption text-destructive" : "text-caption text-muted-foreground"}
+        >
+          {statusMessage}
+        </p>
       {/if}
 
       <div class="flex flex-wrap justify-end gap-2">
