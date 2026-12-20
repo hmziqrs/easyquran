@@ -41,12 +41,6 @@ web-preview environment="prod":
 web-check:
     cd web && bun run check
 
-web-baseline label="phase0":
-    cd web && bun scripts/measure-baselines.ts "{{label}}"
-
-web-assert-quran-data:
-    cd web && bun scripts/assert-quran-data-boundary.ts
-
 api-dev: _env
     cd rust && cargo run -p ruxlog
 

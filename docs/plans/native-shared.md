@@ -2,7 +2,7 @@
 
 [Back to index](../README.md)
 
-Work both apps need. The apps build on the contracts from [sync.md](sync.md) and [devices.md](devices.md), and do not invent their own.
+Work both apps need. The apps build on the contracts from [sync.md](../../contracts/sync.md) and [devices.md](../../contracts/devices.md), and do not invent their own. Note: `native/` (NSH 0.9.0) replaced the originally planned separate Expo (`apps/mobile`) and GPUI (`apps/desktop`) apps; treat references to mobile/desktop layout below as historical unless explicitly revived.
 
 #### N1. Repo layout and shared client core
 
@@ -12,9 +12,9 @@ Build:
 2. Move the pure client logic out of `web/src/lib/sync` into `packages/client-core`, used by web and mobile: ids, clock, merge, wire types, status mapping. No Svelte, DOM or storage imports. Storage and transport are injected.
 3. Move the Rust merge core to `rust/crates/eq-sync-core`, used by the API and by desktop through a path dependency. It also holds ids and the clock for desktop.
 4. CI runs `contracts/*.json` vectors against all three implementations on any change to them.
-5. Update the toolchain rule in `AGENTS.MD` for the new directories, and add load-on-demand context lines for them.
+5. Update the toolchain rule in `AGENTS.md` for the new directories, and add load-on-demand context lines for them.
 
-Files: root `package.json`, `web/vite.config.ts`, `web/src/lib/sync/*`, `rust/Cargo.toml`, new `packages/client-core/`, new `rust/crates/eq-sync-core/`, `.github/workflows/images.yml`, `AGENTS.MD`.
+Files: root `package.json`, `web/vite.config.ts`, `web/src/lib/sync/*`, `rust/Cargo.toml`, new `packages/client-core/`, new `rust/crates/eq-sync-core/`, `.github/workflows/images.yml`, `AGENTS.md`.
 
 Done when: web and API behave the same after the move, all gates green; vectors pass through the shared packages; `cargo build` in `rust/` compiles no GPUI code.
 

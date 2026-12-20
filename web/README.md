@@ -1,6 +1,6 @@
 # EasyQuran — web
 
-SvelteKit 3 + Svelte 5 (runes). TS strict. Tailwind v4. `@hmziqrs/brand-*` 0.3.0. Firebase. Vite + Vitest + Oxlint + Oxfmt. `adapter-bun`: Arabic reader routes stay prerendered; translation routes render on demand and use bounded 7-day disk-TTL HTML caching (see `documentation/quran-system.md`). Build and serve both run on Bun — `bun run build` shells out to `bun run --bun vite build` (adapter-bun's `adapt()` calls `Bun.build`) and `bun start` is `bun server.ts`, so builds need bun ≥ 1.4 on PATH even from Node shells.
+SvelteKit 3 + Svelte 5 (runes). TS strict. Tailwind v4. `@hmziqrs/brand-*` 0.3.0. Firebase. Vite + Vitest + Oxlint + Oxfmt. `adapter-bun`: Arabic reader routes stay prerendered; translation routes render on demand and use bounded 7-day disk-TTL HTML caching (see `docs/contracts/quran-system.md`). Build and serve both run on Bun — `bun run build` shells out to `bun run --bun vite build` (adapter-bun's `adapt()` calls `Bun.build`) and `bun start` is `bun server.ts`, so builds need bun ≥ 1.4 on PATH even from Node shells.
 
 ## Run
 
@@ -45,7 +45,7 @@ and Discord (1024px), with opaque cobalt backgrounds and padding for circular cr
     │  ├─ layout.css         # design system: @theme + token values
     │  ├─ +layout.svelte     # global: css, JSON-LD, prefs, analytics boot
     │  ├─ (marketing)/       # public, indexable, prerendered
-    │  ├─ (application)/     # product UI, noindex; Arabic prerendered (surah, page, juz, hizb — scheme A: unprefixed en, /ar ar), translated routes SSR + disk-TTL (see `documentation/quran-system.md` Part 5, divergence #1)
+    │  ├─ (application)/     # product UI, noindex; Arabic prerendered (surah, page, juz, hizb — scheme A: unprefixed en, /ar ar), translated routes SSR + disk-TTL (see `docs/contracts/quran-system.md` Part 5, divergence #1)
     │  ├─ sitemap.xml/ llms.txt/ llms-full.txt/
     │  ├─ [slug=marketingText].md/ [slug].txt/  # marketing text variants (matcher-split from the reader twins)
     │  └─ (application)/[surah=surahSlug].md/   # reader text variants (114 baked slugs)

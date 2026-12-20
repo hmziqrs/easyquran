@@ -319,7 +319,7 @@ fn device_signal_alone_resolves_to_challenge_not_ban() {
 
 #[test]
 fn moderation_sop_lists_the_multi_account_checklist() {
-    let sop = include_str!("../../../../deploy/moderation-sop.md").to_lowercase();
+    let sop = include_str!("../../../../docs/ops/moderation-sop.md").to_lowercase();
     for step in [
         "prior case link",
         "functional test",

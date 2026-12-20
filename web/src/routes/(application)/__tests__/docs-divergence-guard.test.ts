@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 function findRepoRoot(): string {
   let dir = process.cwd();
   for (let i = 0; i < 12; i += 1) {
-    if (existsSync(resolve(dir, "documentation/quran-system.md")) && existsSync(resolve(dir, "AGENTS.MD"))) {
+    if (existsSync(resolve(dir, "docs/contracts/quran-system.md")) && existsSync(resolve(dir, "AGENTS.md"))) {
       return dir;
     }
     dir = resolve(dir, "..");
@@ -15,8 +15,8 @@ function findRepoRoot(): string {
 }
 
 const ROOT = findRepoRoot();
-const QURAN_SYSTEM = readFileSync(resolve(ROOT, "documentation/quran-system.md"), "utf8");
-const AGENTS = readFileSync(resolve(ROOT, "AGENTS.MD"), "utf8");
+const QURAN_SYSTEM = readFileSync(resolve(ROOT, "docs/contracts/quran-system.md"), "utf8");
+const AGENTS = readFileSync(resolve(ROOT, "AGENTS.md"), "utf8");
 
 const TRANSLATED_MARKER = /translated|\/app\/t\/|\/\[surah\]\/t\/|\/t\/\[lang\]/i;
 const SSG_MARKER = /\bSSG\b|prerender/i;
@@ -68,33 +68,33 @@ function repoFileLinks(text: string, base: string): { label: string; target: str
 }
 
 describe("docs divergence guard (W9)", () => {
-  it("documentation/quran-system.md never claims translated routes are SSG/prerendered", () => {
+  it("docs/contracts/quran-system.md never claims translated routes are SSG/prerendered", () => {
     expect(translatedSsgClaims(QURAN_SYSTEM), "translated-as-SSG claim leaked into quran-system.md").toEqual([]);
   });
 
-  it("documentation/quran-system.md never claims bare /app/** is prerendered (unscoped)", () => {
+  it("docs/contracts/quran-system.md never claims bare /app/** is prerendered (unscoped)", () => {
     expect(
       bareAppPrerenderClaims(QURAN_SYSTEM),
       "unscoped /app/** prerender claim leaked into quran-system.md",
     ).toEqual([]);
   });
 
-  it("documentation/quran-system.md never asserts an unsupported artifact-safety claim (W9 #7)", () => {
+  it("docs/contracts/quran-system.md never asserts an unsupported artifact-safety claim (W9 #7)", () => {
     expect(
       artifactSafetyClaims(QURAN_SYSTEM),
       "unsupported artifact-safety claim (remote metadata selecting bytes / partial DB becoming active) leaked into quran-system.md",
     ).toEqual([]);
   });
 
-  it("AGENTS.MD markdown links to repo files resolve", () => {
+  it("AGENTS.md markdown links to repo files resolve", () => {
     const links = repoFileLinks(AGENTS, ROOT);
     for (const l of links) {
-      expect(existsSync(l.path), `broken AGENTS.MD link [${l.label}](${l.target}) -> ${l.path}`).toBe(true);
+      expect(existsSync(l.path), `broken AGENTS.md link [${l.label}](${l.target}) -> ${l.path}`).toBe(true);
     }
   });
 
-  it("documentation/quran-system.md markdown links to repo files resolve", () => {
-    const links = repoFileLinks(QURAN_SYSTEM, resolve(ROOT, "documentation"));
+  it("docs/contracts/quran-system.md markdown links to repo files resolve", () => {
+    const links = repoFileLinks(QURAN_SYSTEM, resolve(ROOT, "docs/contracts"));
     for (const l of links) {
       expect(existsSync(l.path), `broken quran-system.md link [${l.label}](${l.target}) -> ${l.path}`).toBe(true);
     }

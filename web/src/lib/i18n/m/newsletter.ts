@@ -3,7 +3,7 @@
 // Newsletter subscription confirm page (/newsletter/confirm). Renders without an account.
 //
 // 7 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { newsletter_confirm_error } from "#lib/paraglide/messages/newsletter_confirm_error.js";
 export { newsletter_confirm_heading } from "#lib/paraglide/messages/newsletter_confirm_heading.js";

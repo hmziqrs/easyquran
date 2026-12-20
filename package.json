@@ -10,7 +10,6 @@
     "font:indopak:preview": "python3 scripts/fonts/indopak/build.py --preview",
     "font:indopak:audit": "python3 scripts/fonts/indopak/audit.py --font web/static/fonts/indopak-reader-compat-v4.ttf --font web/static/fonts/indopak-reader-compat-v4.woff2",
     "font:indopak:test": "python3 -m unittest discover -s scripts/fonts/indopak -p 'test_*.py'",
-    "font:indopak:browser": "node scripts/fonts/indopak/browser-check.mjs",
     "quran:audit": "bun scripts/quran/audit-qurancom-parity.ts",
     "quran:check": "bun run quran:typecheck && bun run quran:test",
     "quran:mirror": "bun scripts/quran/mirror-qurancom.ts",
@@ -30,7 +29,6 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "playwright": "1.63.0",
     "typescript": "^5.7.2"
   },
   "overrides": {

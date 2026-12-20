@@ -3,7 +3,7 @@
 // One-time analytics notice. Lazy: only downloaded for a visitor who has not seen it yet.
 //
 // 4 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { analytics_notice_body } from "#lib/paraglide/messages/analytics_notice_body.js";
 export { analytics_notice_ok } from "#lib/paraglide/messages/analytics_notice_ok.js";

@@ -1,6 +1,6 @@
 # Sync contract
 
-The only spec a client needs to sync. Web, React Native and GPUI all follow it. Rules here are enforced by `rust/crates/eq-sync-core` and `web/src/lib/sync/merge.ts`. Both pass `contracts/sync-vectors.json`, and any new client must too.
+The only spec a client needs to sync. Web and native (NSH) all follow it. Rules here are enforced by `rust/crates/eq-sync-core` and `web/src/lib/sync/merge.ts`. Both pass `contracts/sync-vectors.json`, and any new client must too.
 
 ## Stamps
 

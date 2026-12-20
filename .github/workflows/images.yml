@@ -115,11 +115,12 @@ jobs:
         working-directory: rust
         run: cargo check -p ruxlog --features seed-system --locked
 
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --locked
 
       - name: Audit dependencies
-        run: python3 scripts/security/cargo-audit-gate.py
+        working-directory: rust
+        run: cargo deny check advisories bans
 
   meta:
     runs-on: ubuntu-26.04

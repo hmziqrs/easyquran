@@ -91,7 +91,8 @@ Operator procedure for an appeal received through the intake (A35, `appeal_v1`).
 5. Send the decision to the appellant using the same template fields above, with
    the reason and the outcome.
 
-**Clock.** Internal target is 7 days (`DECISION_CLOCK_SECS`). The code records
-the appeal but does not enforce that clock, and no API records the decision yet.
-Decisions live in the case notes until `legal-debt.md` row 7 closes. Do not publish
-a seven-day promise until then.
+**Clock.** Internal target is 7 days (`DECISION_CLOCK_SECS`). Record the decision
+via `POST /admin/appeals/v1/{id}/decision` (`upheld` or `overturned`, audited as
+`appeal.decision`), which stops the decision clock; reversing a ban remains a
+separate audited step (`POST /admin/users/bans/{id}/revoke`). See
+`legal-debt.md` row 7. Do not publish a seven-day promise until row 7 closes.

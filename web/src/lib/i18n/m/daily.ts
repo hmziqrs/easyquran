@@ -3,7 +3,7 @@
 // Public ayah of the day (/daily-ayah): one SSR verse per UTC date, with its reader link.
 //
 // 7 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { daily_ayah_date } from "#lib/paraglide/messages/daily_ayah_date.js";
 export { daily_ayah_description } from "#lib/paraglide/messages/daily_ayah_description.js";

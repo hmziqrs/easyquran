@@ -9,9 +9,8 @@ Quran reading, translation, tafsir, and multi-device sync across web, API, and n
 - `native/` — Native client app (`nsh` + `eq-core`)
 - `contracts/` — Shared client contracts
 - `scripts/` — Quran data and font tooling
-- `deploy/` — Dockerfiles, compose files, and Quran DB fetch script
-- `docs/` — Active build plan index and remaining sub-plans
-- `documentation/` — Human-owned permanent records (read-only for agents)
+- `deploy/` — Dockerfiles, compose files, and provisioning/smoke scripts
+- `docs/` — Unified documentation tree (`contracts/`, `ops/`, `plans/`, `research/`, `records/`)
 
 Quran SQLite databases are immutable and live in R2 (`easyquran`). They are provisioned into the gitignored `db/` directory out of band.
 

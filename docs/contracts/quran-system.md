@@ -6,7 +6,7 @@ that must survive refactors. Parts 1–5 are settled contracts; Part 6 lists kno
 
 Related: [`search-system.md`](./search-system.md) (client search and ranking),
 [`settings-system.md`](./settings-system.md) (settings, storage administration, reader
-presentation), [`my-plan-raw.md`](./my-plan-raw.md) (owner intent, not delivered architecture).
+presentation), [`my-plan-raw.md`](../records/my-plan-raw.md) (owner intent, not delivered architecture).
 
 ---
 
@@ -241,8 +241,7 @@ scripture or translation-content semantics.
 - `MARKETING_PUBLICATIONS` gates localized publication. Locale switches are links and preserve
   query/fragment; there is no locale cookie or Accept-Language override. The one client-side
   locale record is the locale-suggest dismissal (`easyquran.localeSuggest`,
-  `{v, resolved: {locale: "accepted" | "dismissed"}}`, `docs/plan/09-locale-suggest.md` —
-  next-features Feature 10): it only suppresses the one-time suggest popup. The URL stays the
+  `{v, resolved: {locale: "accepted" | "dismissed"}}`): it only suppresses the one-time suggest popup. The URL stays the
   sole locale truth — the record is never read to pick, redirect, or rewrite a locale.
 
 ## Message chunking
@@ -299,7 +298,7 @@ unclaimed or multiply claimed keys fail generation.
 
 # Part 5 — Divergences from `my-plan-raw.md`
 
-[`my-plan-raw.md`](./my-plan-raw.md) is read-only owner intent. Shipped architecture wins:
+[`my-plan-raw.md`](../records/my-plan-raw.md) is read-only owner intent. Shipped architecture wins:
 
 1. Translated pages use SSR plus a seven-day disk cache and are never SSG (surah shapes alone
    would be ~76,000 routes).
@@ -323,7 +322,7 @@ unclaimed or multiply claimed keys fail generation.
     the `/app` hub are gone, and one first-match 308 table maps every legacy spelling with
     `cache-control: public, max-age=86400`. `/en/**` is permanently reserved. `/search`,
     `/settings`, `/bookmarks` and `/yours` have `/ar` twins via the reroute table. Background:
-    [`history.md`](./history.md) (Navigation audit and URL scheme A).
+    [`history.md`](../records/history.md) (Navigation audit and URL scheme A).
 
 ---
 

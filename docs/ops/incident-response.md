@@ -1,8 +1,8 @@
 # Incident response runbook
 
 Operator runbook for abuse reports, P0 alerts, the daily digest, and the drill.
-Companion: `deploy/moderation-sop.md` (ban decision checklist). Legal open items:
-`deploy/legal-debt.md`.
+Companion: `docs/ops/moderation-sop.md` (ban decision checklist). Legal open items:
+`docs/ops/legal-debt.md`.
 
 Owner steps still open: O12 (operator FCM device), O13 (drill), O19 (uptime monitor).
 
@@ -56,13 +56,13 @@ register a device (O12) for push to reach anyone.
    Each place and renew writes a `legal_hold.*` audit row; `just legal-hold list` shows holds.
 4. Hide or remove the content through the existing comment or post controls. Each action
    writes its own audit row.
-5. Account action, if the evidence supports one: follow `deploy/moderation-sop.md`
+5. Account action, if the evidence supports one: follow `docs/ops/moderation-sop.md`
    (checklist, reason code, `sharedDeviceChecked`, `singleOperatorControl` for renewals).
    Create via `POST /admin/users/bans` (requires `ABUSE_BAN_WRITES_ENABLED`). Check
    `deliveryState` in the response. `sent` means the provider accepted; anything else
    needs follow-up with the resend route.
 6. CSAM: the code does not refer material to any authority. The referral step is a
-   legal and operational duty outside this build. See `deploy/legal-debt.md` item 1.
+   legal and operational duty outside this build. See `docs/ops/legal-debt.md` item 1.
 7. Set the review status: `POST /admin/reports/v1/{id}/status` with `{"status": "reviewing" |
    "actioned" | "dismissed"}` (admin session). Each change writes one `report.status_set`
    audit row. Open P0 and P1 counts in the digest fall only when the status leaves `open`.
@@ -95,8 +95,8 @@ Triage. Human-confirmed violating content only. The code never removes stored co
 3. Remove: `DELETE /media/v1/{id}` (A30 takedown: storage objects, CDN purge when
    `CDN_PURGE_ZONE_ID` and `CDN_PURGE_API_TOKEN` are set, tombstone and audit row).
 4. Report to NCMEC: outside this build. The code makes no referral. Owner (O29) and
-   `deploy/legal-debt.md` item 1.
-5. Freeze the account: L6 ban via `POST /admin/users/bans` per `deploy/moderation-sop.md`
+   `docs/ops/legal-debt.md` item 1.
+5. Freeze the account: L6 ban via `POST /admin/users/bans` per `docs/ops/moderation-sop.md`
    (human decision before effect; needs `ABUSE_BAN_WRITES_ENABLED`).
 6. Case note: times, who confirmed, hold id, tombstone id, report id if any.
 

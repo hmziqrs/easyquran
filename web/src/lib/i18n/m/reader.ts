@@ -3,7 +3,7 @@
 // Reader shell, sidebar, search, sources, verse tools, offline and update notices, reader SEO.
 //
 // 553 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { reader_account } from "#lib/paraglide/messages/reader_account.js";
 export { reader_appearance } from "#lib/paraglide/messages/reader_appearance.js";

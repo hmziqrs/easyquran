@@ -102,7 +102,7 @@ Every sentence on `/privacy` and `/terms` and the code that makes it true. A sen
 | T-2 | Reader, search, bookmarks, personal notes, without warranty | `quran_v1`, `search_v1`, `bookmark_v1`, local notes | Kept |
 | T-2b | Free of charge | Billing modules exist (`billing_v1`, plans). Owner to confirm reader pricing | Removed |
 | T-2c | Made by oxlabs, run by hmziq.rs | Owner-supplied identity. No code claim | Kept (owner) |
-| T-3 | Care with Arabic text; errors possible; rely on printed mushaf | Quran data immutable (`AGENTS.MD`, `db/` provisioning). Advice wording | Kept |
+| T-3 | Care with Arabic text; errors possible; rely on printed mushaf | Quran data immutable (`AGENTS.md`, `db/` provisioning). Advice wording | Kept |
 | T-4 | Your notes and bookmarks remain yours; notes never leave device | P-S5 | Kept |
 | T-5 | Sync permission to store and transfer bookmarks and sessions, for that feature only | `bookmark_v1`, `reading_session_v1` | Kept |
 | T-6 | No licence over content beyond running the service | No code claim | Kept (owner review) |

@@ -3,7 +3,7 @@
 // Downloads page (/downloads): Quran database, offline pack and app-shell progress. Lazy: downloaded whole when the downloads route loads.
 //
 // 25 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { downloads_app_active } from "#lib/paraglide/messages/downloads_app_active.js";
 export { downloads_app_heading } from "#lib/paraglide/messages/downloads_app_heading.js";

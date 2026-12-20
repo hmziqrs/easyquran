@@ -1,24 +1,60 @@
-# Build plan
+# Docs index
 
-The master index. It holds the build order; the detail for each item lives in its sub-plan. One agent implements it top to bottom, one item at a time.
+Single documentation tree for EasyQuran, organized into five layers:
 
-## Sub-plans
+- `contracts/` — owner-guarded shipped system contracts (`DOCS_OVERRIDE=1` required to edit)
+- `ops/` — operational runbooks, moderation SOP, bulk-data limits, legal debt ledger
+- `plans/` — active build plan sub-plans and human-only owner steps
+- `research/` — reference research (`abuse-prevention/`, `mushaf-rendering-research.md`)
+- `records/` — historical records and original owner intent (`my-plan-raw.md` is owner-guarded)
+
+Cross-client wire and merge specifications live at repo root in `contracts/`.
+
+## Contracts (`contracts/`)
+
+| Doc | Covers |
+| --- | --- |
+| [quran-system.md](contracts/quran-system.md) | Quran data identity, delivery, SSR/SSG split, copy ownership, divergences from `my-plan-raw.md` |
+| [search-system.md](contracts/search-system.md) | Search architecture, indexing, query semantics |
+| [settings-system.md](contracts/settings-system.md) | Reader settings schema, persistence, defaults |
+| [qurancom-mirror.md](contracts/qurancom-mirror.md) | Reference mirror contract and asset restrictions |
+| [indopak.md](contracts/indopak.md) | IndoPak script rules and KFGQPC asset policy |
+
+## Operations (`ops/`)
+
+| Doc | Covers |
+| --- | --- |
+| [bulk-data.md](ops/bulk-data.md) | Offline pack paths, per-address limits, integrity rule |
+| [incident-response.md](ops/incident-response.md) | Abuse reports, P0 alerts, CSAM triage, appeals, drill log |
+| [legal-debt.md](ops/legal-debt.md) | Open legal/compliance triggers, erasure procedure, policy sentence ledger |
+| [moderation-sop.md](ops/moderation-sop.md) | Account ban ladder, 7-step multi-account checklist, statement of reasons, appeal handling |
+
+## Active plans (`plans/`)
 
 | Plan | Covers |
 | --- | --- |
-| [rules.md](plans/rules.md) | Standing rules, closed decisions, what already shipped. Applies to every item |
-| [product.md](plans/product.md) | Product features and copy |
-| [native-shared.md](plans/native-shared.md) | Shared app foundations: repo, feature matrix, Quran data, deep links, privacy |
-| [edge-cases.md](plans/edge-cases.md) | Every known scenario and its required behaviour |
+| [rules.md](plans/rules.md) | Standing rules, closed decisions, what already shipped |
+| [product.md](plans/product.md) | Remaining product features (blocked on licensed sources) |
+| [native-shared.md](plans/native-shared.md) | Shared native app foundations (`native/` NSH 0.9.0 replaced separate Expo/GPUI plans) |
+| [edge-cases.md](plans/edge-cases.md) | Edge-case ledger |
 | [owner.md](plans/owner.md) | Human-only steps |
 
-Research that items cite stays in `research/abuse-prevention/`.
+## Research (`research/`)
 
-## Scope
+| Doc | Covers |
+| --- | --- |
+| [mushaf-rendering-research.md](research/mushaf-rendering-research.md) | Mushaf rendering research notes |
+| `research/abuse-prevention/` | Abuse-prevention design and legal research cited by plans and SOPs |
 
-Web items come first, then the native app (`native/`). `contracts/` holds what all clients must obey and outlives the items that create it.
+## Records (`records/`)
 
-## How to work
+| Doc | Covers |
+| --- | --- |
+| [design-system-v2.md](records/design-system-v2.md) | Prior design system record (superseded by `@hmziqrs/brand-*`) |
+| [history.md](records/history.md) | Historical landed-control record |
+| [my-plan-raw.md](records/my-plan-raw.md) | Original owner intent (owner-guarded, read-only) |
+
+## How to work on `plans/`
 
 1. Take the first item in **Build order** below whose `Blocked by` items are all gone from this index. Read it in full in its sub-plan. Skip blocked items and come back to them.
 2. Build it and its tests. Follow `AGENTS.md`, [the rules](plans/rules.md), and the area docs it names.

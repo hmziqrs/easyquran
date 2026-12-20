@@ -3,7 +3,7 @@
 // Contact page.
 //
 // 7 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { contact_abuse_title } from "#lib/paraglide/messages/contact_abuse_title.js";
 export { contact_email_title } from "#lib/paraglide/messages/contact_email_title.js";

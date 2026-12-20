@@ -18,7 +18,6 @@ What every client must do for account devices.
 - A cursor move writes the cursor's `device` and `deviceId` from the install that made it. Lifecycle-only writes keep the last cursor writer.
 - "Here" means the same `deviceId`. Two phones are two devices. A row with no `deviceId` falls back to comparing the kind.
 - Label order: this device (no label), then the device's name, then "on your {kind}".
-- Not yet built: export and import (F6) must drop `device_id` and stamps, and import may only add ids it does not hold.
 
 ## Device keys and continuity (D3)
 
@@ -102,6 +101,9 @@ Retired and merged rows never appear in the device list. Sync rows keep their de
 | Remote sign-out while offline | `a_removed_id_cannot_register_again` (D2) |
 
 Manual only (need a device): iOS and Android reinstall (server side: `rung_three_*`), Android lock-screen removal, Android device-to-device transfer, Android multi-user and work profile, backup restored onto a new phone or Mac, phone locked during background sync, and iOS key detection.
+
+| Case | Expected behaviour |
+| --- | --- |
 | Keychain item visible but key unusable | Treated as lost |
 | Android lock screen removed | No user-auth binding, so key survives |
 | Phone locked during background sync | Sync uses no key |
@@ -204,5 +206,8 @@ A client is ready when it passes, from `contracts/`:
 7. Sign in with Apple, next to the other social sign-in options (O31).
 8. APNs delivery of the alert block with the production APNs key (O34).
 9. Device lifecycle rows from D3 (reinstall, backup restore, device-to-device transfer) and the push rows in the edge ledger that need a device.
+
+| Case | Expected behaviour |
+| --- | --- |
 | Device with no push (GPUI) | No token; local notifications |
 | Push token rotates or goes stale | Re-uploaded on refresh; terminal errors prune it |

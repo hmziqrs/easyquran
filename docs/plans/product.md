@@ -33,5 +33,3 @@ Build: Source switching, credit, missing-verse note and offline rules already wo
 Files: `web/src/lib/data/translations.json`, tafsir allow-list
 Done when: each new source is credited and missing verses show a clear state.
 Blocked by: O24
-
-## Copy

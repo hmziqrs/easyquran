@@ -3,7 +3,7 @@
 // Account page (/account): chrome, profile, sessions, security. Lazy: ships only inside the account route chunk.
 //
 // 63 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { account_age_already } from "#lib/paraglide/messages/account_age_already.js";
 export { account_age_description } from "#lib/paraglide/messages/account_age_description.js";

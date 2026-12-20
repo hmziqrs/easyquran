@@ -1,6 +1,4 @@
-import { createQuranData } from "#lib/data/quran-data.js";
-
-import quranDataRaw from "../../../static/quran-meta/quran-data.json";
+import { QURAN_DATA } from "#lib/server/quran-data.js";
 
 export interface OftenOpenedSurah {
   num: number;
@@ -12,8 +10,7 @@ export interface OftenOpenedSurah {
 const OFTEN_OPENED = [1, 18, 36, 55, 67] as const;
 
 export const load = () => {
-  const data = createQuranData(quranDataRaw);
-  const byNum = new Map(data.surahs.map((s) => [s.num, s]));
+  const byNum = new Map(QURAN_DATA.surahs.map((s) => [s.num, s]));
   const oftenOpened: OftenOpenedSurah[] = [];
   for (const num of OFTEN_OPENED) {
     const s = byNum.get(num);

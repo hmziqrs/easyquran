@@ -101,7 +101,7 @@ pub async fn create_ban(
     check_expiry(payload.expires_at, now)?;
     if payload.shared_device_checked != Some(true) {
         return Err(invalid(
-            "sharedDeviceChecked must be true: run the shared-device step in deploy/moderation-sop.md",
+            "sharedDeviceChecked must be true: run the shared-device step in docs/ops/moderation-sop.md",
         ));
     }
     if payload

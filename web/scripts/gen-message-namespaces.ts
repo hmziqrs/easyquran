@@ -103,7 +103,7 @@ function render(namespace: NamespaceConfig, keys: string[]): string {
     `// ${namespace.description}`,
     `//`,
     `// ${keys.length} message${keys.length === 1 ? "" : "s"}. Import this barrel, never`,
-    `// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).`,
+    `// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).`,
     ``,
     exports,
     ``,

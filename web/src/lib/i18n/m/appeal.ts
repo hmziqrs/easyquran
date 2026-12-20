@@ -3,7 +3,7 @@
 // Appeal intake pages (/appeal, /appeal/<token>). Lazy: ships only on the appeal routes.
 //
 // 13 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { appeal_entry_help } from "#lib/paraglide/messages/appeal_entry_help.js";
 export { appeal_entry_label } from "#lib/paraglide/messages/appeal_entry_label.js";

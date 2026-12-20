@@ -3,7 +3,7 @@
 // Recitation player (F19) and repeat engine (F20). Lazy: downloaded only with the dock, which mounts only once a recording is licensed (web/src/lib/audio/catalogue.ts).
 //
 // 59 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { audio_attribution } from "#lib/paraglide/messages/audio_attribution.js";
 export { audio_attribution_source } from "#lib/paraglide/messages/audio_attribution_source.js";

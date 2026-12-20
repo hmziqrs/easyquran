@@ -1,9 +1,9 @@
 #!/bin/sh
-# why: documentation/ is human-owned; refuse staged changes unless the owner passes DOCS_OVERRIDE=1.
+# why: docs/contracts/ and docs/records/my-plan-raw.md are human-owned; refuse staged changes unless DOCS_OVERRIDE=1.
 if [ -z "$DOCS_OVERRIDE" ]; then
-  staged=$(git diff --cached --name-only -- documentation/ 2>/dev/null)
+  staged=$(git diff --cached --name-only -- docs/contracts/ docs/records/my-plan-raw.md 2>/dev/null)
   if [ -n "$staged" ]; then
-    echo "pre-commit: documentation/ is human-owned and untouchable." >&2
+    echo "pre-commit: docs/contracts/ and docs/records/my-plan-raw.md are human-owned and untouchable." >&2
     echo "Refusing staged change to:" >&2
     printf '%s\n' "$staged" | sed 's/^/  /' >&2
     echo "Owner bypass: DOCS_OVERRIDE=1 git commit ..." >&2

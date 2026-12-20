@@ -3,7 +3,7 @@
 // Auth modal + /login /register routes. Lazy: ships only inside the lazy auth chunk + auth routes.
 //
 // 163 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { auth_account_exists_resend } from "#lib/paraglide/messages/auth_account_exists_resend.js";
 export { auth_already_signed_in_reset } from "#lib/paraglide/messages/auth_already_signed_in_reset.js";

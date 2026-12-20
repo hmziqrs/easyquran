@@ -8,7 +8,7 @@ Load skills `caveman`, `nsh`, `nsh-design-guides`, `nsh-native-ux` (where presen
 
 ## Hard rules
 
-- Never edit `web/`, `documentation/`, `db/`, `rust/` or the repo-root files. Read them freely. A needed backend change is reported as a proposal, not made.
+- Never edit `web/`, `docs/contracts/`, `docs/records/my-plan-raw.md`, `db/`, `rust/` or the repo-root files. Read them freely. A needed backend change is reported as a proposal, not made.
 - Quran databases are immutable: opened read-only, identified by **id**, never hashed (no SHA-256 over Quran data anywhere), never modified, never versioned. Text goes verbatim from database to screen: no trimming, no normalising.
 - Do not invent features `web/` lacks; do not drop ones it has. Mirror the web behaviour named in PARITY.md.
 - No nested ternaries / no nested `if … else` expressions used as a ternary chain: use a named function with early returns or a `match`.

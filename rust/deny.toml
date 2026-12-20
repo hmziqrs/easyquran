@@ -4,7 +4,18 @@ yanked = "deny"
 unmaintained = "all"
 unsound = "all"
 ignore = [
-  { id = "RUSTSEC-2023-0071", reason = "RSA is absent from the compiled Linux workspace graph; The local cargo-audit-gate.py check rejects it if enabled. No patched upstream version exists." },
+  { id = "RUSTSEC-2023-0071", reason = "RSA is absent from the compiled Linux workspace graph; [bans].deny rejects it if enabled. No patched upstream version exists." },
+  { id = "RUSTSEC-2026-0429", reason = "utoipa-swagger-ui build script unpacks its own pinned asset, never user input." },
+  { id = "RUSTSEC-2026-0367", reason = "utoipa-swagger-ui build script unpacks its own pinned asset, never user input." },
+  { id = "RUSTSEC-2026-0368", reason = "utoipa-swagger-ui build script unpacks its own pinned asset, never user input." },
+  { id = "RUSTSEC-2026-0369", reason = "utoipa-swagger-ui build script unpacks its own pinned asset, never user input." },
+  { id = "RUSTSEC-2026-0545", reason = "utoipa-swagger-ui build script unpacks its own pinned asset, never user input." },
+  { id = "RUSTSEC-2026-0548", reason = "utoipa-swagger-ui build script unpacks its own pinned asset, never user input." },
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend only; production target is aarch64 and ed25519-dalek 2.x has no 5.x release." },
+  { id = "RUSTSEC-2026-0459", reason = "pinned transitively by sqlx-sqlite 0.8.6 / sea-orm 1.1.20 with no 1.x upstream fix." },
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained notices only; sea-orm 1.x requires chrono." },
+  { id = "RUSTSEC-2026-0555", reason = "unmaintained notices only; sea-orm 1.x requires chrono." },
+  { id = "RUSTSEC-2026-0559", reason = "unmaintained notices only; sea-orm 1.x requires chrono." },
 ]
 
 [licenses]
@@ -29,10 +40,16 @@ allow = [
 ]
 confidence-threshold = 0.93
 
+[graph]
+targets = ["aarch64-unknown-linux-gnu"]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "warn"
 highlight = "all"
+deny = [
+  { crate = "rsa", reason = "RUSTSEC-2023-0071 has no patched upstream version; keep rsa out of the Linux dependency graph." },
+]
 skip = [
   { name = "getrandom", version = "0.2" },
   { name = "getrandom", version = "0.3" },

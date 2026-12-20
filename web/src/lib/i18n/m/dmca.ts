@@ -3,7 +3,7 @@
 // DMCA takedown notice policy body.
 //
 // 13 messages. Import this barrel, never
-// #lib/paraglide/messages.js — see documentation/quran-system.md (Part 2, Message chunking).
+// #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { legal_dmca_contact_body } from "#lib/paraglide/messages/legal_dmca_contact_body.js";
 export { legal_dmca_contact_heading } from "#lib/paraglide/messages/legal_dmca_contact_heading.js";

@@ -4,27 +4,12 @@
 
 Every scenario we know of, its required behaviour, and who owns it. Finished rows move to `contracts/sync.md` (Sync) or `contracts/devices.md` (the rest). Accepted limits are deliberate; tell the owner before changing one.
 
-### Clocks and time
-
-| Case                                         | Required behaviour                                                                     | Item   |
-| -------------------------------------------- | -------------------------------------------------------------------------------------- | ------ |
-
-### Offline and conflicts
-
-| Case                                                      | Required behaviour                                            | Item   |
-| --------------------------------------------------------- | ------------------------------------------------------------- | ------ |
-
 ### Failures and crashes
 
 | Case                                                      | Required behaviour                                                                            | Item       |
 | --------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------- |
 | Safari 7-day cap or site data cleared, with unsynced rows | Accepted limit: those local rows are lost. Session cookie survives, so the device row is kept | D3, O32    |
 | Server restored from backup                               | `sync_epoch` forces full pull and re-push                                                     | S6, O2     |
-
-### Accounts and sessions
-
-| Case                                           | Required behaviour                                                                                                    | Item       |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------- |
 
 ### Device identity
 
