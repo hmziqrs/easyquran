@@ -1,7 +1,3 @@
-// W3C-001: HTTP-level guard that the read-only BAN_EXPORT_TOKEN is accepted ONLY
-// by /admin/bans/export and can never authorize a mutation (DELETE /admin/bans),
-// which sits behind the session admin ACL. An invalid bearer is rejected (401 +
-// the admin-bans challenge) without falling through to the session path.
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -28,8 +24,6 @@ use sea_orm::ActiveModelTrait;
 
 const EXPORT_TOKEN: &str = "test-export-secret-token-xyz";
 
-// ruxlog is built without cfg(test) when linked into an integration test
-// binary; pin the env once so is_production() takes the dev path.
 static DEV_ENV: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 fn ensure_dev_env() {
     DEV_ENV.get_or_init(|| std::env::set_var("APP_ENV", "development"));
@@ -174,10 +168,6 @@ async fn state() -> AppState {
     }
 }
 
-// Real admin_bans_v1 router + the same wrapping layers production uses:
-// SessionManagerLayer (provides Session) + Extension<AppState> (the from_fn
-// guard extracts both). No CSRF layer here so the rejection under test is the
-// auth guard alone, not CSRF.
 fn router_with_state(state: AppState) -> axum::Router {
     let cookie_key = tower_sessions::cookie::Key::derive_from(state.settings.cookie_key.as_bytes());
     let session_layer = tower_sessions::SessionManagerLayer::new((*state.session_store).clone())
@@ -216,8 +206,6 @@ async fn invalid_export_bearer_token_rejected_on_export_route() {
         )
         .await
         .unwrap();
-    // The guard rejects an invalid bearer without falling through to the
-    // session check, so a token guess cannot be probed via the session path.
     assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
         res.headers()
@@ -271,10 +259,6 @@ async fn no_credentials_rejected_on_export_route() {
 
 #[tokio::test]
 async fn export_token_does_not_authorize_delete_mutation() {
-    // The DELETE route is on the session_admin router (verified_with_role<
-    // ROLE_ADMIN>); the export token guard is NEVER installed there. A request
-    // bearing the valid export token but no admin session must be rejected —
-    // proving the read-only token cannot mutate bans.
     let app = app().await;
     let res = app
         .oneshot(
@@ -297,8 +281,6 @@ async fn export_token_does_not_authorize_delete_mutation() {
 
 #[tokio::test]
 async fn export_token_does_not_authorize_list_route() {
-    // GET /admin/bans (list) is also on the session_admin router, so the export
-    // token must not unlock it either — only /admin/bans/export accepts it.
     let app = app().await;
     let res = app
         .oneshot(
@@ -320,16 +302,8 @@ async fn export_token_does_not_authorize_list_route() {
 
 #[tokio::test]
 async fn admin_session_fallthrough_authorizes_export_route() {
-    // Positive coverage of the human-access branch of admin_or_export_token: a
-    // request carrying a valid admin SESSION cookie but NO bearer token must reach
-    // the read-only export handler. The sibling tests cover the export-TOKEN path
-    // (valid accepted, invalid rejected, never honored on mutation/list routes);
-    // this one proves the session-ACL fallthrough succeeds for a real admin.
     let state = state().await;
 
-    // The fallthrough session check reaches the DB (get_user + check_ban), so apply the
-    // real schema and seed an admin directly through the sea-orm model (before_save
-    // backfills the per-user session_auth_secret that binds the session).
     Migrator::up(&state.sea_db, None)
         .await
         .expect("migrations apply");
@@ -349,9 +323,6 @@ async fn admin_session_fallthrough_authorizes_export_route() {
     .await
     .expect("admin user seeded");
 
-    // Establish a real authenticated session in the SAME store the router uses, via the
-    // real AuthSession::login path. This populates the `rux_auth` session key and binds
-    // session_auth_hash so the fallthrough branch authenticates on the next request.
     let backend = AuthBackend::new(
         &state.sea_db,
         state.session_store.clone(),
@@ -368,11 +339,6 @@ async fn admin_session_fallthrough_authorizes_export_route() {
         .to_string();
     drop(auth);
 
-    // The router reads the session id from a PRIVATE ruxlog.sid cookie. Mint that cookie
-    // with the same key the SessionManagerLayer derives, so the request carries a genuine
-    // signed + encrypted session id — the value is opaque to the client, exactly as in
-    // production. (No route in this isolated router establishes a session on its own, so
-    // we forge the cookie the layer would otherwise issue on a Set-Cookie response.)
     let cookie_key = tower_sessions::cookie::Key::derive_from(state.settings.cookie_key.as_bytes());
     let mut jar = tower_sessions::cookie::CookieJar::new();
     jar.private_mut(&cookie_key)

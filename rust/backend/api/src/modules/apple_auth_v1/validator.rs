@@ -3,18 +3,12 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use validator::{Validate, ValidationError, ValidationErrors};
 
-/// Apple Sign in with Apple web callback query (W8d).
-///
-/// Accepts the success shape (`code`+`state`, both non-empty) OR the Apple cancellation/error
-/// shape (`error`/`error_description`). The controller branches on [`Self::is_error`] and
-/// redirects to the opaque frontend failure path. Validation stays strict for the success shape.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct AppleCallbackQuery {
     #[serde(default)]
     pub code: Option<String>,
     #[serde(default)]
     pub state: Option<String>,
-    // Apple reports cancel/error via the OAuth2 standard `error`/`error_description` params.
     #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]
@@ -22,7 +16,6 @@ pub struct AppleCallbackQuery {
 }
 
 impl AppleCallbackQuery {
-    /// Apple signalled cancellation or an error (`?error=user_cancelled`, etc.).
     pub fn is_error(&self) -> bool {
         self.error.is_some() || self.error_description.is_some()
     }
@@ -71,7 +64,6 @@ pub struct AppleExchangeRequest {
     pub state: String,
 }
 
-// Mobile Sign in with Apple flow: app obtains a signed identity token and posts it here.
 #[derive(Debug, Deserialize, Serialize, Validate)]
 #[serde(deny_unknown_fields)]
 pub struct AppleTokenRequest {
@@ -79,7 +71,6 @@ pub struct AppleTokenRequest {
     pub identity_token: String,
 }
 
-// Apple sends `email_verified` / `is_private_email` as the STRINGS "true"/"false", not booleans — keep them as Option<String> or deserialization/verification breaks.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AppleIdTokenClaims {
     pub iss: String,

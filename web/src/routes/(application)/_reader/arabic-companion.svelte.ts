@@ -7,12 +7,6 @@ import { bodyText } from "#lib/quran/view/source-view.js";
 import type { AyahCoordinateValidator } from "#lib/quran/wire.js";
 import { quranWorker } from "#lib/quran/worker-client.js";
 
-/**
- * The Arabic for a translation route. A /t/ page's own text is its translation (SSR, SEO),
- * but Ayah-by-Ayah never drops the Arabic: this fetches the reader's Arabic script for the
- * loaded range so each row leads with the Arabic and the route's translation becomes the
- * first lane. Opener (bismillah) prefixes are stripped exactly like the Arabic route.
- */
 export interface ArabicAyah {
   readonly text: string;
   readonly script: QuranScript;
@@ -29,9 +23,7 @@ export interface ArabicCompanion {
 }
 
 export interface CreateArabicCompanionOptions {
-  /** Fetch only while it is needed (a translation route in Ayah-by-Ayah). */
   readonly enabled: () => boolean;
-  /** The reader's Arabic script source id. */
   readonly source: () => string;
   readonly from: () => number;
   readonly to: () => number;
@@ -50,12 +42,7 @@ export function createArabicCompanion(opts: CreateArabicCompanionOptions): Arabi
   let inFlight: AbortController | null = null;
   let stopWorkerStatus: (() => void) | null = null;
 
-  function fetchRange(
-    from: number,
-    to: number,
-    source: string,
-    validator: AyahCoordinateValidator,
-  ): void {
+  function fetchRange(from: number, to: number, source: string, validator: AyahCoordinateValidator): void {
     const startGen = ++gen;
     inFlight?.abort();
     const controller = new AbortController();
@@ -89,7 +76,6 @@ export function createArabicCompanion(opts: CreateArabicCompanionOptions): Arabi
   }
 
   function onWorkerStatus(status: WorkerStatus): void {
-    // A cold first read can fail while the Arabic artifact is still landing; retry once warm.
     if (disposed || status !== "ready" || !failed) return;
     lastFrom = -1;
     lastTo = -1;
@@ -97,8 +83,7 @@ export function createArabicCompanion(opts: CreateArabicCompanionOptions): Arabi
   }
 
   function sync(): void {
-    if (!stopWorkerStatus && !disposed)
-      stopWorkerStatus = quranWorker.onStatus?.(onWorkerStatus) ?? null;
+    if (!stopWorkerStatus && !disposed) stopWorkerStatus = quranWorker.onStatus?.(onWorkerStatus) ?? null;
     const identity = `${opts.routeKey()}|${opts.source()}`;
     if (identity !== lastIdentity) {
       lastIdentity = identity;

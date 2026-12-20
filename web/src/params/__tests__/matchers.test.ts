@@ -12,16 +12,6 @@ vi.mock("$app/env/public", () => ({
 
 import { matchMarketingText as marketingText, matchSurahSlug as surahSlug } from "../../params.js";
 
-/**
- * Dispatcher split for the two same-depth single-segment `.md` families
- * (scheme A moved the reader tree to the site root, so `[slug].md` and
- * `[surah].md` would otherwise be resolved by SvelteKit's param-name
- * tie-break). The matchers make the two families disjoint by construction:
- * `about.md` can only be the marketing twin, `al-baqarah.md` only the reader
- * twin, and an unknown slug matches neither (404). Kit 3 matchers return the
- * parsed param on match and `undefined` on no-match (the boolean `true`/`false`
- * era is gone), so these specs assert the echoed slug or `undefined`.
- */
 describe("[slug=marketingText] matcher", () => {
   it("admits exactly the six marketing text-variant slugs", () => {
     expect(marketingText("index")).toBe("index");

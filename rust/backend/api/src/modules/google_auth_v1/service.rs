@@ -175,7 +175,6 @@ fn verify_id_token_with_keys_core(
     expected_iss: &[&str],
     expected_nonce: Option<&str>,
 ) -> Result<GoogleIdTokenClaims, IdTokenError> {
-    // Pin RS256: accepting any other alg enables an alg-confusion (signature forgery) attack.
     let header = decode_header(id_token).map_err(|e| {
         warn!(error = ?e, "Google id_token header decode failed");
         IdTokenError::malformed("Malformed id_token header")
@@ -216,7 +215,7 @@ fn verify_id_token_with_keys_core(
 
     if let Some(expected) = expected_nonce {
         match &token_data.claims.nonce {
-            Some(actual) if actual == expected => { /* bound */ }
+            Some(actual) if actual == expected => {}
             other => {
                 warn!(
                     ?other,
@@ -306,7 +305,6 @@ async fn fetch_google_jwks() -> Result<Vec<GoogleJwkKey>, ErrorResponse> {
 async fn fetch_google_jwks_bypass_cache() -> Result<Vec<GoogleJwkKey>, ErrorResponse> {
     let http_client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        // Bound the fetch so a wedged Google endpoint can't pin the login handler (CWE-400).
         .connect_timeout(std::time::Duration::from_secs(5))
         .timeout(std::time::Duration::from_secs(15))
         .pool_idle_timeout(std::time::Duration::from_secs(30))

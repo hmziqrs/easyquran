@@ -72,12 +72,6 @@ impl Entity {
         Ok(results)
     }
 
-    /// Record the account's one self-declared age (A34). Returns the updated row, or
-    /// `None` when the age was already declared (the first answer stands). An under-18
-    /// answer also sets `is_minor` and deletes the account's device rows and push tokens
-    /// in the same transaction, so no device state survives the flag.
-    ///
-    /// Undeclared rows are never flagged, so writing `is_minor` here never clears a flag.
     pub async fn declare_age(
         conn: &DbConn,
         user_id: i32,
@@ -97,7 +91,6 @@ impl Entity {
             .await
             .map_err_to_response()?;
         if claimed.rows_affected == 0 {
-            // Already declared, or the account is gone. Nothing was written.
             return Ok(None);
         }
         if is_minor {
@@ -154,9 +147,6 @@ impl Entity {
         match user.insert(&transaction).await {
             Ok(model) => {
                 tracing::Span::current().record("user_id", model.id);
-                // A10: counted inside the insert transaction, excluding the new
-                // row, so concurrent registrations for one mailbox see each
-                // other's rows. A refusal rolls the insert back.
                 if let Err(refused) = registration_admission::ensure_identity_capacity(
                     &transaction,
                     &identity_hash,
@@ -261,11 +251,6 @@ impl Entity {
         }
     }
 
-    /// Completes a parked email change (A12). The code must match the live row
-    /// for this user. The address switches here, not at request time, so a
-    /// mistyped address never takes the account over. Verified on the new
-    /// mailbox, so `is_verified` is true; the session secret rotates like any
-    /// credential change.
     pub async fn confirm_email_change(
         conn: &DbConn,
         user_id: i32,
@@ -326,9 +311,6 @@ impl Entity {
         Ok(updated)
     }
 
-    /// Fills `verification_identity_hash` for rows written before m000022. Runs
-    /// once at boot after migrations and touches only NULL rows, so it is safe to
-    /// repeat. Returns how many rows it filled.
     pub async fn backfill_verification_identity(conn: &DbConn) -> DbResult<u64> {
         let rows = Self::find()
             .filter(Column::VerificationIdentityHash.is_null())
@@ -383,7 +365,6 @@ impl Entity {
         user_active.password = Set(Some(hash));
         user_active.updated_at = Set(chrono::Utc::now().fixed_offset());
 
-        // Rotate session_auth_secret so prior sessions die with the old credential.
         user_active.session_auth_secret =
             Set(super::model::new_session_auth_secret().map_err(|err| {
                 ErrorResponse::new(ErrorCode::InternalServerError)
@@ -451,7 +432,6 @@ impl Entity {
         }
     }
 
-    /// google_id is encrypted at rest; encrypt here or the lookup can't match.
     pub async fn find_by_google_id<T: ConnectionTrait>(
         conn: &T,
         google_id: String,
@@ -646,10 +626,6 @@ impl Entity {
         }
     }
 
-    /// Deletes the user and writes the `user.delete` audit row (carrying the
-    /// pre-state `snapshot`) in the same transaction. The cascade removes bans,
-    /// sessions and reports, so the snapshot is the only record of them. Returns
-    /// 0 and writes nothing when the user does not exist.
     pub async fn admin_delete(
         conn: &DbConn,
         user_id: i32,

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  translationJuzPath,
-  translationSegmentsFromId,
-  translationSurahPath,
-} from "#lib/data/quran.js";
+import { translationJuzPath, translationSegmentsFromId, translationSurahPath } from "#lib/data/quran.js";
 import { TRANSLATIONS } from "#lib/data/translations.js";
 import { readerHrefFor } from "#lib/i18n/reader.js";
 
@@ -20,12 +16,7 @@ describe("canonical reader hrefs accept every baked translation id", () => {
   });
 
   it("accepts underscore translator segments from every provenance family", () => {
-    // quranenc ids carry underscores (en.hilali_khan) — the historical crash
-    // was exactly this family failing TRANSLATOR_SEGMENT.
-    expect(readerHrefFor("en", "/al-fatihah/t/quranenc/en.hilali_khan")).toBe(
-      "/al-fatihah/t/quranenc/en.hilali_khan",
-    );
-    // qul ids carry digits in the language segment (r158).
+    expect(readerHrefFor("en", "/al-fatihah/t/quranenc/en.hilali_khan")).toBe("/al-fatihah/t/quranenc/en.hilali_khan");
     const qul = TRANSLATIONS.find((translation) => translation.id.startsWith("qul."));
     expect(qul).toBeDefined();
     if (qul) {
@@ -34,26 +25,17 @@ describe("canonical reader hrefs accept every baked translation id", () => {
         `/ar/al-fatihah/t/${lang}/${translator}`,
       );
     }
-    // tanzil dotted translators (en.sahih.int) keep working.
     expect(readerHrefFor("en", "/al-fatihah/t/en/sahih.int")).toBe("/al-fatihah/t/en/sahih.int");
   });
 
   it("accepts underscore translators on range routes and translated surah roots", () => {
-    expect(readerHrefFor("en", "/t/quranenc/en.hilali_khan/juz/30")).toBe(
-      "/t/quranenc/en.hilali_khan/juz/30",
-    );
-    expect(readerHrefFor("en", "/al-baqarah/t/quranenc/en.hilali_khan")).toBe(
-      "/al-baqarah/t/quranenc/en.hilali_khan",
-    );
-    expect(readerHrefFor("en", "/t/quranenc/en.hilali_khan/hizb/60")).toBe(
-      "/t/quranenc/en.hilali_khan/hizb/60",
-    );
+    expect(readerHrefFor("en", "/t/quranenc/en.hilali_khan/juz/30")).toBe("/t/quranenc/en.hilali_khan/juz/30");
+    expect(readerHrefFor("en", "/al-baqarah/t/quranenc/en.hilali_khan")).toBe("/al-baqarah/t/quranenc/en.hilali_khan");
+    expect(readerHrefFor("en", "/t/quranenc/en.hilali_khan/hizb/60")).toBe("/t/quranenc/en.hilali_khan/hizb/60");
   });
 
   it("round-trips translationJuzPath through readerHrefFor for a qul id", () => {
     const { lang, translator } = translationSegmentsFromId("qul.r158.bayan-ul-quran");
-    expect(readerHrefFor("ar", translationJuzPath(lang, translator, 1))).toBe(
-      `/ar/t/${lang}/${translator}/juz/1`,
-    );
+    expect(readerHrefFor("ar", translationJuzPath(lang, translator, 1))).toBe(`/ar/t/${lang}/${translator}/juz/1`);
   });
 });

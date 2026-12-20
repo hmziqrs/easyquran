@@ -1,9 +1,6 @@
 import { translationGlobalPagePath, translationIdFromSegments } from "#lib/data/quran.js";
 import { readerHrefFor } from "#lib/i18n/reader.js";
-import {
-  markdownRenderFetcher,
-  loadTranslationRangeData,
-} from "#lib/server/quran-translation-page.js";
+import { markdownRenderFetcher, loadTranslationRangeData } from "#lib/server/quran-translation-page.js";
 import { renderRangePageMarkdown } from "#lib/server/reader-markdown.js";
 import { requireRangeIndex } from "#lib/server/reader-route-guards.js";
 

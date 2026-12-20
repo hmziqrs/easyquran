@@ -4,20 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Case evidence and legal holds (A25). Evidence tables: no FK to users, no
-// ON DELETE CASCADE from users, every row carries epoch-second expiry and a
-// retention class for the A32 sweeper. `case_evidence` is append-only and
-// self-contained: each row is one snapshot object (comment, flags, user,
-// sessions, views, media metadata, audit rows) copied before removal.
-//
-// `legal_holds.retention_class` names the hold rule:
-//   csam_hold_1y              CSAM hold, 1 year, never auto-released
-//   law_enforcement_90d       law-enforcement preservation, 90 days, renewable
-//   enforcement_12m           enforcement record, 12 months
-// `legal_hold_subjects` copies subject kind and id at hold time, no FK to users.
-//
-// Every statement is IF NOT EXISTS and the whole block is one transaction, so a
-// re-run is a no-op.
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS case_evidence (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -31,7 +31,6 @@ fn hkdf_sha256(ikm: &[u8], info: &[u8]) -> [u8; 32] {
 
 fn csrf_signing_key() -> &'static [u8] {
     CSRF_SIGNING_KEY.get_or_init(|| {
-        // No fallback key: a default makes every client's CSRF token forgeable — COOKIE_KEY (>= 32 bytes) must be set in prod, panic rather than degrade.
         let ikm = match std::env::var("COOKIE_KEY") {
             Ok(k) if !k.is_empty() => k.into_bytes(),
             #[cfg(not(test))]
@@ -66,16 +65,12 @@ fn is_csrf_exempt(path: &str) -> bool {
             | "/auth/github/v1/token"
             | "/auth/github/v1/native/exchange"
             | "/auth/discord/v1/token"
-            // Apple's `form_post` is a cross-site POST with no session; the relay only
-            // reflects to a fixed app target (services/oauth/native_relay.rs).
             | "/auth/apple/v1/native/relay"
             | "/csrf/v1/generate"
     ) {
         return true;
     }
-    // RFC 8058 one-click unsubscribe: mail clients POST here with no session and no
-    // CSRF token. The token in the path is an HMAC, so a forged cross-site POST cannot
-    // act on any row (A29).
+    // why: RFC 8058 one-click unsubscribe POSTs arrive with no session or CSRF token.
     if let Some(rest) = path.strip_prefix("/newsletter/v1/unsubscribe/") {
         let mut parts = rest.split('/');
         return matches!(
@@ -188,19 +183,18 @@ mod tests {
         assert!(is_csrf_exempt("/billing/v1/webhook/stripe"));
         assert!(is_csrf_exempt("/billing/v1/webhook/paddle"));
         assert!(!is_csrf_exempt("/billing/v1/webhook-evil/x"));
-        assert!(!is_csrf_exempt("/billing/v1/webhook")); // no provider segment
-        assert!(!is_csrf_exempt("/billing/v1/webhook/a/b")); // too many segments
+        assert!(!is_csrf_exempt("/billing/v1/webhook"));
+        assert!(!is_csrf_exempt("/billing/v1/webhook/a/b"));
 
         assert!(is_csrf_exempt("/mail/v1/webhook/cloudflare"));
         assert!(!is_csrf_exempt("/mail/v1/webhook-evil/x"));
-        assert!(!is_csrf_exempt("/mail/v1/webhook")); // no provider segment
-        assert!(!is_csrf_exempt("/mail/v1/webhook/a/b")); // too many segments
+        assert!(!is_csrf_exempt("/mail/v1/webhook"));
+        assert!(!is_csrf_exempt("/mail/v1/webhook/a/b"));
 
         assert!(is_csrf_exempt("/auth/google/v1/callback"));
         assert!(is_csrf_exempt("/auth/google/v1/login"));
         assert!(is_csrf_exempt("/csrf/v1/generate"));
 
-        // Mobile token sign-in endpoints are exempt — native SDK flows can't carry the double-submit header.
         assert!(is_csrf_exempt("/auth/google/v1/token"));
         assert!(is_csrf_exempt("/auth/google/v1/token/nonce"));
         assert!(is_csrf_exempt("/auth/apple/v1/token"));
@@ -212,13 +206,11 @@ mod tests {
         assert!(is_csrf_exempt("/auth/apple/v1/native/relay"));
         assert!(!is_csrf_exempt("/auth/apple/v1/native/relay/x"));
         assert!(!is_csrf_exempt("/auth/google/v1/token-evil"));
-        // Authenticated native link endpoints stay CSRF-gated.
         assert!(!is_csrf_exempt("/auth/google/v1/token/link"));
         assert!(!is_csrf_exempt("/auth/apple/v1/token/link"));
         assert!(!is_csrf_exempt("/auth/facebook/v1/token/link"));
         assert!(!is_csrf_exempt("/auth/discord/v1/token/link"));
         assert!(!is_csrf_exempt("/auth/github/v1/native/link"));
-        // Browser SPA code-exchange endpoints stay CSRF-gated.
         assert!(!is_csrf_exempt("/auth/apple/v1/exchange"));
         assert!(!is_csrf_exempt("/auth/facebook/v1/exchange"));
 

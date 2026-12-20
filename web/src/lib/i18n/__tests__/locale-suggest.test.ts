@@ -12,7 +12,6 @@ import {
   isLocaleSuggestSurface,
 } from "#lib/i18n/locale-suggest.svelte.js";
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- minimal navigator double: the paraglide runtime reads only .languages, and matrix rows feed it exact browser-language lists.
 function stubLanguages(languages: readonly string[]): void {
   vi.stubGlobal("navigator", { languages });
 }
@@ -61,14 +60,7 @@ describe("locale suggest trigger matrix (plan §3)", () => {
   });
 
   it("skips surfaces without a localized twin and records nothing", () => {
-    for (const pathname of [
-      "/about",
-      "/ar/about",
-      "/login",
-      "/health",
-      "/app/settings",
-      "/faq.md",
-    ]) {
+    for (const pathname of ["/about", "/ar/about", "/login", "/health", "/app/settings", "/faq.md"]) {
       expect(freshStore(["ar", "en"], pathname).open, pathname).toBe(false);
     }
     expect(localStorage.getItem(LOCALE_SUGGEST_STORAGE_KEY)).toBeNull();
@@ -121,20 +113,15 @@ describe("locale suggest trigger matrix (plan §3)", () => {
       "/favicon.ico",
       "/al-fatihah/",
     ];
-    for (const pathname of ineligible)
-      expect(isLocaleSuggestSurface(pathname), pathname).toBe(false);
+    for (const pathname of ineligible) expect(isLocaleSuggestSurface(pathname), pathname).toBe(false);
   });
 
   it("never suggests a locale the user already answered; /ar normalizes so en lands on /", () => {
     for (const value of ["dismissed", "accepted"] as const) {
-      localStorage.setItem(
-        LOCALE_SUGGEST_STORAGE_KEY,
-        JSON.stringify({ v: 1, resolved: { ar: value } }),
-      );
+      localStorage.setItem(LOCALE_SUGGEST_STORAGE_KEY, JSON.stringify({ v: 1, resolved: { ar: value } }));
       expect(freshStore(["ar", "en"], "/").open, value).toBe(false);
     }
     expect(buildTargetHref("/ar", "", "", "en")).toBe("/");
-    // Same-path guard: an accept link that reloads the current page must never ship.
     expect(buildTargetHref("/", "", "", "en")).toBe("");
     expect(buildTargetHref("/", "?v=1", "#2:255", "ar")).toBe("/ar/?v=1#2:255");
   });
@@ -232,11 +219,7 @@ describe("lifecycle (plan §5.3)", () => {
     const store = freshStore(["ar", "en"], "/");
     expect(store.open).toBe(true);
     const off = store.subscribeExternal();
-    // The other tab's answer lands in storage, then the storage event fires here.
-    localStorage.setItem(
-      LOCALE_SUGGEST_STORAGE_KEY,
-      JSON.stringify({ v: 1, resolved: { ar: "dismissed" } }),
-    );
+    localStorage.setItem(LOCALE_SUGGEST_STORAGE_KEY, JSON.stringify({ v: 1, resolved: { ar: "dismissed" } }));
     const setItem = vi.spyOn(localStorage, "setItem");
     window.dispatchEvent(new StorageEvent("storage", { key: LOCALE_SUGGEST_STORAGE_KEY }));
     expect(store.open).toBe(false);

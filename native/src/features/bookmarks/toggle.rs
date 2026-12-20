@@ -1,10 +1,3 @@
-//! One-tap bookmarking for the reader (web `lib/bookmarks/feedback.svelte.ts`
-//! and `SaveToSheet.svelte`): a tap saves to the last-used folder and says
-//! where ("Saved to Hifz · Change"); a second tap removes the verse from
-//! every folder with an Undo. "Change" opens the folder picker, where a
-//! verse may sit in many folders and a new folder also files it. A held
-//! finger (phones) or a right click (desktops) chooses folders directly.
-
 use std::collections::{HashMap, HashSet};
 
 use eq_core::{
@@ -41,25 +34,17 @@ use crate::{
     },
 };
 
-/// `bookmark`, filled: the verse is saved.
 const BOOKMARK_FILLED: &str = lucide!(
     r#"<path fill="currentColor" d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>"#
 );
 
-/// How long a finger rests on the button before the folder picker opens
-/// instead of the tap's toggle.
 const HOLD_MS: f32 = 450.0;
 
-/// The verses that have a bookmark (with their folders) and the live
-/// folders, read once per bookmark-area version and shared by every toggle
-/// on the surface.
 #[derive(Default, Clone)]
 struct Marks {
     version: Option<u64>,
     loading: Option<u64>,
-    /// Each saved verse's folder ids.
     keys: HashMap<(i64, i64), HashSet<String>>,
-    /// The live folders in shelf order: (id, name).
     folders: Vec<(String, String)>,
 }
 
@@ -67,7 +52,6 @@ fn marks() -> Signal<Marks> {
     global::<Marks>()
 }
 
-/// What one read of the area gives: the folders and the verse marks.
 type MarksRead = (Vec<(String, String)>, HashMap<(i64, i64), HashSet<String>>);
 
 fn request_marks(version: u64) {
@@ -77,9 +61,6 @@ fn request_marks(version: u64) {
         return;
     }
     marks().update(|m| m.loading = Some(version));
-    // Detached: the read starts from a virtualized row's effect, and a row
-    // that recycles before it returns would drop the callback, leaving
-    // `loading` set so no row ever asks for this version again.
     Owner::detached().run(|| read_marks(version));
 }
 
@@ -117,12 +98,10 @@ fn read_marks(version: u64) {
     );
 }
 
-/// Whether the verse has a bookmark (tracked).
 fn is_marked(surah: i64, ayah: i64) -> bool {
     marks().with(|m| m.keys.contains_key(&(surah, ayah)))
 }
 
-/// Whether the verse sits in `folder_id` (tracked).
 fn is_marked_in(surah: i64, ayah: i64, folder_id: &str) -> bool {
     marks().with(|m| {
         m.keys
@@ -131,8 +110,6 @@ fn is_marked_in(surah: i64, ayah: i64, folder_id: &str) -> bool {
     })
 }
 
-/// Shows a write's outcome at once, before the area's re-read lands, so
-/// the icon fills in step with its acknowledgement.
 fn mark_now(surah: i64, ayah: i64, folder_id: &str, on: bool) {
     marks().update(|m| {
         if on {
@@ -152,16 +129,12 @@ fn mark_now(surah: i64, ayah: i64, folder_id: &str, on: bool) {
     });
 }
 
-/// The verse left every folder.
 fn unmark_now(surah: i64, ayah: i64) {
     marks().update(|m| {
         m.keys.remove(&(surah, ayah));
     });
 }
 
-/// Tap: save to the last-used folder or remove from every folder, with
-/// the feedback offer; `picker` opens on "Change". `beat` acknowledges
-/// the outcome on the button: a pop on save, a soft pulse on removal.
 fn toggle(surah: i64, ayah: i64, source_id: Option<String>, picker: Signal<bool>, beat: Motion) {
     write(
         move |s| bookmarks::toggle(s, surah, ayah, source_id),
@@ -198,19 +171,10 @@ fn toggle(surah: i64, ayah: i64, source_id: Option<String>, picker: Signal<bool>
     );
 }
 
-/// The verse's bookmark button for the reader: reflects and toggles the
-/// verse's bookmark (Arabic reader context). Mount
-/// [`super::feedback_bar`] once on the same surface for "Change" / Undo.
 pub fn bookmark_toggle(surah: u16, ayah: u16) -> impl IntoElement {
     bookmark_toggle_in(surah, ayah, None)
 }
 
-/// [`bookmark_toggle`] on a translation route: `source_id` is saved with
-/// the bookmark so it reopens in that translation.
-///
-/// A tap toggles. Folders are chosen with a held finger on phones (the
-/// picker) and a right click on the desktops (a menu of the folders as
-/// checkable items, then "Save to…" for the picker).
 pub fn bookmark_toggle_in(surah: u16, ayah: u16, source_id: Option<String>) -> impl IntoElement {
     let (surah, ayah) = (i64::from(surah), i64::from(ayah));
     let sync = crate::features::bookmarks::store();
@@ -224,8 +188,6 @@ pub fn bookmark_toggle_in(surah: u16, ayah: u16, source_id: Option<String>) -> i
     let beat = motion::handle();
     let on = computed(move || is_marked(surah, ayah));
     let source = stored(source_id.clone());
-    // The motion sits on a box that outlives the button's state swaps, so
-    // the beat plays across the change from outline to filled.
     let button = move || {
         view()
             .bind_motion(&beat)
@@ -250,8 +212,6 @@ pub fn bookmark_toggle_in(surah: u16, ayah: u16, source_id: Option<String>) -> i
     }))
 }
 
-/// The desktop context menu of the button: one checkable row per folder
-/// (checked while the verse is in it), then "Save to…" for the picker.
 fn folder_items(
     folders: Vec<(String, String)>,
     surah: i64,
@@ -274,8 +234,6 @@ fn folder_items(
     items
 }
 
-/// One folder of the context menu, two-way with the store: checking it
-/// files the verse there, unchecking takes it out.
 fn folder_item(
     id: String,
     name: String,
@@ -316,10 +274,6 @@ fn folder_item(
     .into_element()
 }
 
-/// The button itself: ghost while unsaved, filled while saved, its colors
-/// easing and a press shrinking it a touch. On phones a held finger opens
-/// `picker` instead of toggling (the engine gives the release of a long
-/// press no tap).
 fn icon_button_for(on: bool, picker: Signal<bool>, press: impl Fn() + 'static) -> AnyElement {
     let (icon, variant) = if on {
         (BOOKMARK_FILLED, IconButtonVariant::Primary)
@@ -341,8 +295,6 @@ fn icon_button_for(on: bool, picker: Signal<bool>, press: impl Fn() + 'static) -
         .accessibility_hint(Some(SharedString::from(tr(
             keys::NATIVE_BOOKMARK_HOLD_HINT,
         ))))
-        // Listens only to the long press, inside the button: the taps stay
-        // the button's, the held finger is this view's.
         .child(
             view()
                 .absolute()
@@ -359,7 +311,6 @@ fn icon_button_for(on: bool, picker: Signal<bool>, press: impl Fn() + 'static) -
         .into_element()
 }
 
-/// Whether the verse sits in `folder_id` on this shelf.
 fn in_folder(shelf: &Shelf, surah: i64, ayah: i64, folder_id: &str) -> bool {
     shelf
         .bookmarks
@@ -367,7 +318,6 @@ fn in_folder(shelf: &Shelf, surah: i64, ayah: i64, folder_id: &str) -> bool {
         .any(|b| b.surah == surah && b.ayah == ayah && b.folder_id == folder_id)
 }
 
-/// One folder's checkbox in the picker, two-way with the store.
 fn folder_check(
     shelf: Signal<Shelf>,
     folder_id: String,
@@ -400,7 +350,6 @@ fn folder_check(
     checkbox_row(label, checked)
 }
 
-/// The "Save to…" picker of one verse.
 fn save_to_sheet(
     open: Signal<bool>,
     surah: i64,
@@ -482,7 +431,6 @@ fn save_to_sheet(
                                     ayah,
                                     source_cell.get(),
                                 )))
-                                // Its own box, so the row centres it.
                                 .child(f.is_default.then(|| {
                                     view().child(badge_of(
                                         t(keys::READER_BOOKMARKS_DEFAULT_BADGE),

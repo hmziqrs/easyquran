@@ -33,10 +33,6 @@ pub const MAIL_RCPT_CFG: AbuseLimiterConfig = AbuseLimiterConfig {
     block_duration: 24 * 60 * 60,
 };
 
-/// Transactional mail (password reset / verification) is exempt from the tight
-/// marketing cap but not uncapped: 30/hour per recipient stops a reset-mail
-/// flood (~1440/day) against a victim's mailbox while leaving legitimate
-/// account-recovery flows untouched.
 pub const MAIL_RCPT_TRANSACTIONAL_CFG: AbuseLimiterConfig = AbuseLimiterConfig {
     temp_block_attempts: 30,
     temp_block_range: 60 * 60,
@@ -55,9 +51,6 @@ pub const MAIL_PROVIDER_CFG: AbuseLimiterConfig = AbuseLimiterConfig {
     block_duration: 60 * 60,
 };
 
-/// Hourly cap that admits exactly `allowed` sends per hour. The limiter blocks the
-/// attempt that reaches `temp_block_attempts`, so the threshold is `allowed + 1`.
-/// A tripped cap blocks for the rest of the hour. The long tier never fires.
 const fn hourly_cap(allowed: usize) -> AbuseLimiterConfig {
     AbuseLimiterConfig {
         temp_block_attempts: allowed + 1,
@@ -69,26 +62,16 @@ const fn hourly_cap(allowed: usize) -> AbuseLimiterConfig {
     }
 }
 
-/// Global cap on password-reset mail, separate from verification so one cannot
-/// starve the other (A29).
 pub const GLOBAL_RESET_CAP: usize = 500;
-/// Global cap on verification mail (A29).
 pub const GLOBAL_VERIFY_CAP: usize = 500;
-/// Per recipient domain, every template class (A29).
 pub const DOMAIN_CAP: usize = 100;
-/// Per recipient and template: a repeat inside this many seconds is throttled (A29).
 pub const SEND_COOLDOWN_SECS: usize = 60;
 
-/// Bounce guard (A29): pause all sends when more than `GUARD_MAX_BOUNCE_PCT` percent
-/// of the hour's sends bounced. Needs `GUARD_MIN_SAMPLE` sends first, so one early
-/// bounce cannot pause the site.
 pub const GUARD_MIN_SAMPLE: u64 = 20;
 pub const GUARD_MAX_BOUNCE_PCT: u64 = 5;
 pub const GUARD_PAUSE_SECS: usize = 15 * 60;
-/// Store key for the pause. Read with `ban_status`, set with `set_block`.
 pub const GUARD_PAUSE_KEY: &str = "mail:guard:paused";
 
-/// Recipient suppression applies to bounces for this long after the last bounce.
 const BOUNCE_SUPPRESSION_COOLDOWN_SECS: i64 = 24 * 60 * 60;
 
 #[derive(Clone)]
@@ -120,7 +103,6 @@ impl Default for MailRouterLimits {
     }
 }
 
-/// Sends and bounces seen in the current UTC hour, for the bounce guard.
 #[derive(Default)]
 struct GuardWindow {
     hour: i64,
@@ -179,10 +161,6 @@ impl MailRouter {
         self.registry.get(name).map_err(MailError::from)
     }
 
-    /// Best-effort redaction of the rate-limit key for logs. The recipient key
-    /// embeds the full mailbox (`mail:send:rcpt:{email}`); collapse it to the
-    /// recipient domain. Provider keys (`mail:send:provider:{name}`) carry no PII
-    /// and pass through verbatim. Matches the module's domain-only PII policy.
     fn redact_rate_key(key: &str) -> String {
         if let Some(rest) = key.strip_prefix("mail:send:rcpt:") {
             let domain = rest.split('@').nth(1).unwrap_or("unknown");
@@ -192,12 +170,10 @@ impl MailRouter {
         }
     }
 
-    /// The suppression row for a recipient, if any. A lookup error is `Err(())`.
     async fn lookup_suppression(&self, recipient: &str) -> Result<Option<SuppressionRow>, ()> {
         match SuppressionEntity::find_by_recipient(&self.db, recipient).await {
             Ok(row) => Ok(row),
             Err(e) => {
-                // PII: log only the recipient domain, never the full address.
                 let domain = recipient.split('@').nth(1).unwrap_or("unknown");
                 warn!(error = %e, %domain, "suppression lookup failed");
                 Err(())
@@ -205,10 +181,6 @@ impl MailRouter {
         }
     }
 
-    /// Whether a row blocks this template. Complaint rows never stop enforcement
-    /// notices (A21). Rows with `blocks_transactional = false` (webhook source, not
-    /// yet reviewed) never stop transactional mail (A29). Marketing mail stops on
-    /// any active row.
     fn suppression_blocks(&self, row: &SuppressionRow, template: Option<&str>, now: i64) -> bool {
         let within_cooldown = now - row.last_seen.timestamp() <= self.limits.soft_cooldown_secs;
         let active = row.permanent || (row.reason == SuppressionReason::Bounce && within_cooldown);
@@ -238,7 +210,6 @@ impl MailRouter {
         }
     }
 
-    /// Refuses every send while the bounce guard holds the pause (A29).
     async fn check_paused(&self) -> Result<(), MailError> {
         let Ok(Some(ban)) = self.gate_store.ban_status(GUARD_PAUSE_KEY).await else {
             return Ok(());
@@ -263,9 +234,6 @@ impl MailRouter {
         let domain = recipient.split('@').nth(1).unwrap_or("unknown");
         self.enforce(&format!("mail:send:domain:{domain}"), self.limits.domain)
             .await?;
-        // Transactional mail gets its own (looser) bucket: a shared key would
-        // mix two configs into one attempt deque and let a reset-mail burst
-        // burn the marketing budget (or vice versa).
         let (rcpt_key, rcpt_cfg) = if transactional {
             (
                 format!("mail:send:rcpt:txn:{recipient}"),
@@ -275,7 +243,6 @@ impl MailRouter {
             (format!("mail:send:rcpt:{recipient}"), self.limits.rcpt)
         };
         self.enforce(&rcpt_key, rcpt_cfg).await?;
-        // Provider-wide circuit breaker is marketing-only; transactional sends are per-user limited at the controller.
         if !transactional {
             self.enforce(
                 &format!("mail:send:provider:{}", self.registry.default_provider()),
@@ -298,9 +265,6 @@ impl MailRouter {
                 Err(MailError::Throttled { retry_after_secs })
             }
             Err(e) => {
-                // PII: the rcpt key embeds the full recipient address — log only a
-                // redacted form (recipient domain) so ops still see which limiter
-                // fired without leaking the mailbox.
                 warn!(
                     error = %e,
                     rate_key = %Self::redact_rate_key(key),
@@ -331,8 +295,6 @@ impl MailRouter {
         format!("mail:dedup:{}:{digest}", msg.template.unwrap_or("default"))
     }
 
-    /// Per-recipient, per-template send cooldown key (A29). It uses the dedup
-    /// primitive, not the abuse limiter, so it never becomes a lockout lever.
     fn cooldown_key(msg: &OutboundEmail) -> String {
         format!(
             "mail:send:cooldown:{}:{}",
@@ -347,8 +309,6 @@ impl MailRouter {
         w.sent += 1;
     }
 
-    /// Counts one bounce toward the hour's rate and pauses sends when it crosses
-    /// the threshold. Called for send-time bounces and for webhook bounces (A29).
     pub async fn note_bounce(&self) {
         let (sent, bounced, tripped) = {
             let mut w = self.guard.lock().unwrap_or_else(|e| e.into_inner());
@@ -439,8 +399,6 @@ impl MailProvider for MailRouter {
 
         let transactional = is_transactional(msg.template);
 
-        // Fail closed on a lookup error for every template (A29). Enforcement
-        // notices keep their complaint exemption (A21).
         let suppressed = match self.lookup_suppression(&msg.to).await {
             Ok(Some(row)) => self.suppression_blocks(&row, msg.template, Utc::now().timestamp()),
             Ok(None) => false,
@@ -452,8 +410,6 @@ impl MailProvider for MailRouter {
         if suppressed {
             router_metrics.suppressed.add(1, &[]);
             if transactional {
-                // Anti-enumeration: MUST return Ok and look identical to a real send — erroring would leak that the account is suppressed.
-                // The receipt flag is internal: callers that must not reveal suppression ignore it.
                 debug!(template = ?msg.template, "suppressed transactional send dropped");
                 return Ok(SendReceipt {
                     suppressed: true,
@@ -463,7 +419,6 @@ impl MailProvider for MailRouter {
             return Err(MailError::Suppressed);
         }
 
-        // Dedup must run before rate-limiting, else a duplicate blast burns provider quota and self-DoSes all non-transactional mail.
         let dedup_claim = if msg.template == Some(TEMPLATE_NEWSLETTER) {
             let key = self.dedup_key(&msg);
             if rux_request_gate::dedup_nx(&self.gate_store, &key, self.limits.dedup_ttl_secs).await
@@ -478,8 +433,6 @@ impl MailProvider for MailRouter {
             None
         };
 
-        // Enforcement notices skip the cooldown: each one is an admin action on a
-        // case, and an admin resend must go out at once (A21).
         let cooldown_key =
             (msg.template != Some(TEMPLATE_ENFORCEMENT_NOTICE)).then(|| Self::cooldown_key(&msg));
         if let Some(key) = &cooldown_key {
@@ -492,7 +445,6 @@ impl MailProvider for MailRouter {
             }
         }
 
-        // Transactional sends are also per-user limited at the controller; here they pass under the looser transactional bucket (30/hour) instead of no cap at all.
         if self.rate_limit_enabled {
             if let Err(e) = self.check_rate(&msg.to, msg.template, transactional).await {
                 self.release_dedup(dedup_claim.as_deref()).await;
@@ -608,7 +560,6 @@ mod tests {
         db
     }
 
-    /// Cooldown off, so repeat sends to one address exercise the hourly caps.
     async fn capped_router() -> MailRouter {
         let limits = MailRouterLimits {
             cooldown_secs: 0,
@@ -646,7 +597,6 @@ mod tests {
                 "transactional sends below the hourly threshold must pass"
             );
         }
-        // The 30th attempt within the hour trips the temp block.
         match router.send(txn_msg("victim@example.com")).await {
             Err(MailError::Throttled { .. }) => {}
             other => panic!("expected Throttled on the 30th send, got {other:?}"),
@@ -674,8 +624,6 @@ mod tests {
         let router = capped_router().await;
         let mut sent = 0usize;
         let mut throttled = 0usize;
-        // 10,000 distinct addresses across 500 domains: per-domain and per-recipient
-        // caps stay out of the way, so only the global verification cap can refuse.
         for i in 0..10_000usize {
             let to = format!("user{i}@d{}.test", i % 500);
             match router.send(verify_msg(&to)).await {
@@ -725,7 +673,6 @@ mod tests {
                 .await
                 .is_ok());
         }
-        // 2 of 40 is exactly 5 percent: not above the threshold.
         router.note_bounce().await;
         router.note_bounce().await;
         assert!(router
@@ -734,7 +681,6 @@ mod tests {
             .await
             .unwrap()
             .is_none());
-        // The third and fourth bounces cross it.
         router.note_bounce().await;
         router.note_bounce().await;
         assert!(router
@@ -802,7 +748,6 @@ mod tests {
 
     #[tokio::test]
     async fn lookup_failure_fails_closed_for_every_template() {
-        // No migrations: the suppression table is missing, so the lookup errors.
         let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
         let router = router_with(db, MailRouterLimits::default()).await;
         assert!(matches!(

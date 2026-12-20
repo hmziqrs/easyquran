@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { Tooltip, TooltipContent, TooltipTrigger } from "#lib/components/ui/tooltip/index.js";
+  import { Tooltip, TooltipContent, TooltipTrigger } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { cn } from "#lib/utils.js";
 
   let {

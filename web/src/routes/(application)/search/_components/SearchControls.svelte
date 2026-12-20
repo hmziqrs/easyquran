@@ -5,7 +5,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import type { SearchCopy } from "#lib/i18n/search-copy.js";
   import VoiceSearchButton from "#lib/components/search/VoiceSearchButton.svelte";
 

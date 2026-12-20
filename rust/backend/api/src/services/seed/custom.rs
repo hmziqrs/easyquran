@@ -133,7 +133,6 @@ where
         .map(|m| m.id)
         .unwrap_or(0);
 
-    // A28: seeding never mints Admin accounts.
     let roles = [user::UserRole::Author, user::UserRole::User];
 
     for i in 0..count {

@@ -5,7 +5,6 @@ use crate::error::DbResult;
 use super::model::{ActiveModel, ReportReason, ReportTargetKind};
 use super::*;
 
-/// Retention class for incident reports (the A32 sweeper reads it).
 pub const RETENTION_REPORT_12M: &str = "report_12m";
 const RETENTION_SECS: i64 = 365 * 24 * 60 * 60;
 
@@ -20,8 +19,6 @@ pub struct NewReport {
 }
 
 impl Entity {
-    /// Insert the report inside the caller's transaction, so the row and its
-    /// audit row commit or roll back together.
     pub async fn insert_report<C: ConnectionTrait>(conn: &C, new: NewReport) -> DbResult<Model> {
         let now = chrono::Utc::now();
         let row = ActiveModel {
@@ -42,7 +39,6 @@ impl Entity {
         Ok(row.insert(conn).await?)
     }
 
-    /// Open reports at one priority (`p0` or `p1`). Used by the daily digest (A26).
     pub async fn count_open<C: ConnectionTrait>(conn: &C, priority: &str) -> DbResult<u64> {
         Ok(Self::find()
             .filter(Column::Status.eq("open"))
@@ -51,7 +47,6 @@ impl Entity {
             .await?)
     }
 
-    /// Reports for the operator review list, newest first. Filters apply when set.
     pub async fn list_for_review<C: ConnectionTrait>(
         conn: &C,
         status: Option<&str>,
@@ -70,7 +65,6 @@ impl Entity {
         Ok(query.limit(limit).all(conn).await?)
     }
 
-    /// Sets the review status of one report. None when the report does not exist.
     pub async fn set_status<C: ConnectionTrait>(
         conn: &C,
         id: i64,
@@ -85,7 +79,6 @@ impl Entity {
     }
 }
 
-/// Review statuses an operator may set. `open` is the intake state; the rest close review.
 pub const REPORT_STATUSES: &[&str] = &["open", "reviewing", "actioned", "dismissed"];
 
 pub fn is_report_status(raw: &str) -> bool {

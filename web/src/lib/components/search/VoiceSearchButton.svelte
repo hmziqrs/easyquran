@@ -25,7 +25,6 @@
 
   type Status = "idle" | "listening" | VoiceFailure;
 
-  // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
   const locale = getLocale() as UiLocale;
   const text = (message: (inputs?: undefined, options?: { locale?: UiLocale }) => string): string =>
     message(undefined, { locale });
@@ -111,6 +110,6 @@
         {statusText(status)}
       </p>
     </div>
-    <p class="text-xs leading-normal text-muted-foreground">{copy.privacy}</p>
+    <p class="text-xs text-muted-foreground">{copy.privacy}</p>
   </div>
 {/if}

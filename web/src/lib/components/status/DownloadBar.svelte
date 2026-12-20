@@ -11,7 +11,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { publicHref } from "#lib/i18n/public-href.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
@@ -30,7 +30,6 @@
   import { downloadDismissal } from "./download-dismissal.svelte.js";
   import { milestonePercent, quranRunFraction, toPercent } from "./download-progress.js";
 
-  // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
   const locale = getLocale() as UiLocale;
   const options = { locale } as const;
 
@@ -114,13 +113,13 @@
     class="pointer-events-none fixed inset-x-0 bottom-[calc(var(--eq-dock-h,0px)+env(safe-area-inset-bottom))] z-[80] flex justify-center px-3 pb-3"
   >
     <div
-      class="pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-card border border-border bg-popover/95 p-4 text-caption text-foreground shadow-md backdrop-blur-md"
+      class="pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-card border border-border bg-popover/95 p-4 text-caption text-foreground shadow-raised backdrop-blur-md"
     >
       <div class="grid min-w-0 flex-1 gap-2">
         {#each rows as row (row.id)}
-          <div class="grid gap-1.5">
+          <div class="grid gap-2">
             <div class="flex items-center gap-2">
-              <span class="inline-block size-1.5 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true"></span>
+              <span class="inline-block size-2 shrink-0 animate-pulse rounded-full bg-primary" aria-hidden="true"></span>
               <span class="truncate">
                 {row.label}{#if row.detail}<span class="opacity-60"> · {row.detail}</span>{/if}
               </span>
@@ -143,7 +142,7 @@
         {/each}
         <a
           href={detailsHref}
-          class="justify-self-start rounded-sm text-caption font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          class="justify-self-start rounded-control text-caption font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >{copy.details}</a
         >
       </div>

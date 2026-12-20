@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Icon } from "#lib/components/icon/index.js";
-  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-  import * as Select from "#lib/components/ui/select/index.js";
+  import { Checkbox } from "@hmziqrs/brand-svelte/ui/checkbox";
+  import * as Select from "@hmziqrs/brand-svelte/ui/select";
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import type { BookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
   import type { BookmarkFolder } from "#lib/bookmarks/schema.js";

@@ -1,13 +1,3 @@
-//! The reader's rows (web `VerseRow.svelte`, `ReadingAyah.svelte`,
-//! `IndoPakAyah.svelte`, the surah header of `ReaderHeader.svelte` and the
-//! range readers' group bands). Every Quran string goes to the screen as
-//! stored: tajweed runs and IndoPak word pieces are verbatim slices of the
-//! row; ornaments and separators are spans beside the text, never in it.
-//!
-//! Seam for the verse-tools / word-view / translations slice:
-//! [`verse_row`] takes `extra_lanes` (more elements under the lanes) and
-//! `actions` (the row's tool strip).
-
 use eq_core::i18n::{self, keys};
 use eq_core::quran::{
     meta::{DivisionPosition, Place, SajdaKind, meta},
@@ -38,7 +28,6 @@ use crate::{
     },
 };
 
-/// The app's text script of an edition (the style only tells IndoPak apart).
 pub fn ui_script(script: Script) -> QuranScript {
     match script {
         Script::SimpleClean => QuranScript::SimpleClean,
@@ -56,7 +45,6 @@ fn segment(s: TajweedSegment) -> ArabicSegment {
     }
 }
 
-/// Runs of verbatim text: tajweed runs, or the whole text as one run.
 fn runs_of(text: &str, script: Script) -> Vec<ArabicSegment> {
     if is_tajweed_script(script) {
         return parse_tajweed_segments(text)
@@ -67,16 +55,10 @@ fn runs_of(text: &str, script: Script) -> Vec<ArabicSegment> {
     vec![ArabicSegment::plain(text.to_owned())]
 }
 
-/// The ornament's whitespace and sign spacing: kept in the text, drawn
-/// zero-width (`.indopak-space { font-size: 0 }`).
 fn zero_width(s: String) -> Text {
     text(s).text_size(px(0.01))
 }
 
-/// One verse's Arabic with its ayah-end ornament (`ReadingAyah`).
-/// IndoPak follows `IndoPakAyah`: body words, the final word, the end
-/// sign's marks (their source spaces drawn zero-width), then the IndoPak
-/// medallion with Urdu digits after the sign.
 pub fn arabic_of(verse: &VerseView, prefs: ReaderStore) -> Text {
     let script = ui_script(verse.script);
     let style = move || prefs.style_for(script);
@@ -123,8 +105,6 @@ pub fn arabic_of(verse: &VerseView, prefs: ReaderStore) -> Text {
     ))
 }
 
-/// The ayah-end ornament with its card (`AyahOrnament`): the glyph as
-/// [`ayah_ornament`] draws it; the card is built only when it opens.
 fn ornament(
     surah: u16,
     ayah: u16,
@@ -136,9 +116,6 @@ fn ornament(
     })
 }
 
-/// The card's content: "Al-Baqarah 2:255 The Cow", "البقرة · ٢:٢٥٥",
-/// "Medinan · Page 42 · Juz 3 · Hizb 5", and the sajda's kind when the
-/// verse has one.
 fn ornament_card(surah: u16, ayah: u16) -> AnyElement {
     let key = format!("{surah}:{ayah}");
     let Some(entry) = meta().surah(surah) else {
@@ -218,7 +195,6 @@ fn ornament_card(surah: u16, ayah: u16) -> AnyElement {
         .into_element()
 }
 
-/// "Page 42 · Juz 3 · Hizb 5" in the current locale (`positionLabel`).
 fn position_label(p: DivisionPosition) -> String {
     let l = locale();
     let part = |key, name, n: u16| i18n::tr_args(l, key, &[(name, i64::from(n).into())]);
@@ -237,8 +213,6 @@ fn sajda_label(kind: SajdaKind) -> eq_core::i18n::Key {
     }
 }
 
-/// A translation lane (`StackedLanes`): verbatim text in the reader's
-/// translation size, its declared direction, 1.85 line height.
 pub fn lane(lane: &LaneText, prefs: ReaderStore, labelled: bool) -> View {
     let rtl = lane.rtl;
     let size = move || {
@@ -268,9 +242,6 @@ pub fn lane(lane: &LaneText, prefs: ReaderStore, labelled: bool) -> View {
         )
 }
 
-/// A pressable list row's feedback in the reader's pickers: colors ease
-/// over [`motion::FAST`]; desktops tint under the pointer and darken while
-/// pressed, without moving; touch screens give the small press.
 pub fn row_feedback(row: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
     let row = motion::eased(row);
     if is_desktop() {
@@ -286,15 +257,10 @@ pub fn row_feedback(row: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
     })
 }
 
-/// The verse row's hover fill: half the quiet hover tint, so a long
-/// verse never reads as selected.
 fn verse_hover() -> AdaptiveColor {
     tokens::surface_hover().opacity(0.5)
 }
 
-/// One verse (Ayah-by-Ayah). `actions` is the row's tool strip (verse
-/// tools slice), `extra_lanes` more content under the lanes (word view,
-/// stacked-lane states).
 pub fn verse_row(
     verse: &VerseView,
     lanes: &[LaneText],
@@ -303,10 +269,6 @@ pub fn verse_row(
     extra_lanes: Vec<AnyElement>,
 ) -> View {
     let labelled = lanes.len() > 1;
-    // The verse under the pointer lifts a shade so the eye keeps its
-    // place and its tools read as its own. Style only: the reader's cells
-    // are recycled. Touch rows take no press (the row itself is not a
-    // control; its tools are).
     motion::eased(view())
         .w_full()
         .px_4()
@@ -318,7 +280,6 @@ pub fn verse_row(
         .hover(|s| s.bg(verse_hover))
         .label(verse.key.clone())
         .child(
-            // The verse's number leading, its tools trailing, on one line.
             view()
                 .flex_row()
                 .items_center()
@@ -340,8 +301,6 @@ pub fn verse_row(
         .children(extra_lanes)
 }
 
-/// Reading: the verses of one page as one justified paragraph, each with
-/// its ornament, a space between them.
 pub fn flow_row(verses: &[VerseView], prefs: ReaderStore) -> View {
     let script = verses
         .first()
@@ -368,8 +327,6 @@ fn place_label(place: Place) -> eq_core::i18n::Key {
     }
 }
 
-/// The opener (bismillah) above verse 1, verbatim from the source's
-/// normalization; tajweed keeps its colours.
 fn opener_view(opener: &Opener, prefs: ReaderStore) -> View {
     let script = ui_script(opener.normalization.script);
     let style = move || ArabicStyle {
@@ -382,9 +339,6 @@ fn opener_view(opener: &Opener, prefs: ReaderStore) -> View {
     ))
 }
 
-/// A surah's band (`ReaderHeader` strip): number, name, Arabic name,
-/// "Meccan · 286 ayahs" (and Play surah on phones), then the opener when
-/// the run starts at verse 1.
 pub fn surah_header(surah: u16, opener: Option<&Opener>, prefs: ReaderStore) -> View {
     let Some(s) = meta().surah(surah) else {
         return view();
@@ -394,9 +348,6 @@ pub fn surah_header(surah: u16, opener: Option<&Opener>, prefs: ReaderStore) -> 
     let meta_line = t_args(keys::READER_INDEX_AYAH_COUNT, move || {
         vec![("count", i64::from(count).into())]
     });
-    // The surah's number in a quiet disc, its name over "Medinan · 286
-    // ayahs", the Arabic name trailing; a phone's Play surah under them
-    // (the desktops' toolbar has it).
     let play = (!is_desktop())
         .then(|| {
             crate::features::audio::surah_action_with(
@@ -441,8 +392,6 @@ pub fn surah_header(surah: u16, opener: Option<&Opener>, prefs: ReaderStore) -> 
                         .min_w(px(0.0))
                         .gap(px(2.0))
                         .child(
-                            // The header for screen readers is the name
-                            // alone: a header band would swallow Play.
                             text(s.name.clone())
                                 .text_lg()
                                 .font_weight(FontWeight::SEMIBOLD)

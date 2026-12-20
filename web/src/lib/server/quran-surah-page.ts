@@ -4,10 +4,7 @@ import { QURAN_DATA, toSurahRenderMetadata } from "#lib/server/quran-data.js";
 import { surahRouteNav } from "#lib/server/quran-page-shape.js";
 import { readRangeText } from "#lib/server/quran-sqlite.js";
 
-export function readSurahLocalPageData(
-  surah: CatalogEntry,
-  localPage: number,
-): SurahLocalPageData | undefined {
+export function readSurahLocalPageData(surah: CatalogEntry, localPage: number): SurahLocalPageData | undefined {
   const page = QURAN_DATA.surahLocalPage(surah.num, localPage);
   if (!page) return undefined;
   const range = readRangeText(page.startGlobal, page.endGlobal);
@@ -28,10 +25,7 @@ export function readSurahLocalPageData(
   };
 }
 
-export function readSurahRouteData(
-  surah: CatalogEntry,
-  localPage: number,
-): SurahRouteData | undefined {
+export function readSurahRouteData(surah: CatalogEntry, localPage: number): SurahRouteData | undefined {
   const pageData = readSurahLocalPageData(surah, localPage);
   if (!pageData) return undefined;
   return {

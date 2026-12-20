@@ -3,8 +3,8 @@
   import { defaultRecordingId } from "#lib/audio/catalogue.js";
   import { getAudioCopy } from "#lib/i18n/audio-copy.js";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Tooltip, TooltipTrigger, TooltipContent } from "#lib/components/ui/tooltip/index.js";
-  import { DropdownMenuItem } from "#lib/components/ui/dropdown-menu/index.js";
+  import { Tooltip, TooltipTrigger, TooltipContent } from "@hmziqrs/brand-svelte/ui/tooltip";
+  import { DropdownMenuItem } from "@hmziqrs/brand-svelte/ui/dropdown-menu";
 
   let {
     surah,

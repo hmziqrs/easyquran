@@ -71,16 +71,6 @@ pub fn router(state: AppState) -> Router<AppState> {
                 .layer(rate_limit::rate_limit_layer(&state, 60, 60)),
         );
 
-    // Auth nests mount ONLY when WEB_AUTH_ENABLED (W8f). CSRF generation stays
-    // unconditional (it is foundation, used by anonymous sessions too).
-    //
-    // Bucket layout: these nests use `rate_limit_layer` (PathKey::Matched), so
-    // each bucket key is per-IP unit + MATCHED ROUTE PATTERN (e.g.
-    // `ratelimit:{ip}:/auth/v1/log_in`) — NOT one bucket per nest. Login,
-    // login/totp, 2fa/verify, register, logout, each OAuth begin/callback, and
-    // passkey begin/finish hold independent per-IP budgets, so register/logout
-    // noise cannot exhaust the login budget. Pinned by
-    // `nest_level_limiter_keys_buckets_per_matched_route` in middlewares/rate_limit.rs.
     if web_auth_enabled {
         router = router.nest(
             "/auth/v1",
@@ -136,9 +126,6 @@ pub fn router(state: AppState) -> Router<AppState> {
             );
     }
 
-    // Matched-route keying: each /user/v1 endpoint (including each /admin
-    // sub-route) gets its own per-IP 60/min bucket, so admin pages never share
-    // or exhaust the identities budget.
     router = router.nest(
         "/user/v1",
         user_v1::routes().layer(rate_limit::rate_limit_layer(&state, 60, 60)),
@@ -158,8 +145,6 @@ pub fn router(state: AppState) -> Router<AppState> {
         post_comment_v1::routes().layer(rate_limit::rate_limit_layer(&state, 100, 60)),
     );
 
-    // Every nest below is metered (A28). `tests/admin_safety.rs` scans this file
-    // and fails when a nest call or admin merge lacks a rate-limit layer.
     router = router
         .nest(
             "/category/v1",
@@ -187,7 +172,6 @@ pub fn router(state: AppState) -> Router<AppState> {
         newsletter_v1::routes().layer(rate_limit::rate_limit_layer(&state, 100, 60)),
     );
 
-    // Incident intake (A24): public, CSRF from the global stack, rate limited in the controller.
     router = router.nest(
         "/report/v1",
         report_v1::routes().layer(rate_limit::rate_limit_layer(&state, 30, 60)),
@@ -208,32 +192,23 @@ pub fn router(state: AppState) -> Router<AppState> {
         admin_acl_v1::routes().layer(rate_limit::rate_limit_layer(&state, 60, 60)),
     );
 
-    // Merged (not nested) so the module's absolute, spec-exact operator URLs
-    // (/admin/bans, /admin/bans/export) are served verbatim. Auth layers and the
-    // origin/CSRF/session stack come from the enclosing private router.
     router =
         router.merge(admin_bans_v1::routes().layer(rate_limit::rate_limit_layer(&state, 60, 60)));
 
-    // Abuse measurement summary (A5): session admin ACL, same guard as bans.
     router =
         router.merge(admin_abuse_v1::routes().layer(rate_limit::rate_limit_layer(&state, 60, 60)));
 
-    // Operator review of reports and appeals (A24, A35): session admin ACL, audited writes.
     router =
         router.merge(admin_review_v1::routes().layer(rate_limit::rate_limit_layer(&state, 60, 60)));
 
-    // Legal holds (A25) for operators: place, renew, list. Session admin ACL, audited writes.
     router = router
         .merge(admin_legal_hold_v1::routes().layer(rate_limit::rate_limit_layer(&state, 60, 60)));
 
-    // Account ban contract (A19). Ships dark: nothing mounts unless
-    // ABUSE_BAN_WRITES_ENABLED=true. Flip only with A20, A21, A22, A35 deployed.
     if admin_user_bans_v1::controller::writes_enabled() {
         router = router.nest(
             "/admin/users/bans",
             admin_user_bans_v1::routes().layer(rate_limit::rate_limit_layer(&state, 60, 60)),
         );
-        // Appeal intake (A35) ships with the bans: one release, same flag.
         router = router.nest(
             "/appeal/v1",
             appeal_v1::routes().layer(rate_limit::rate_limit_layer(&state, 10, 60)),
@@ -304,20 +279,12 @@ pub fn router(state: AppState) -> Router<AppState> {
         );
     }
 
-    // `Router::layer` wraps only the routes present now, so every route above is
-    // bounded and the ones merged below are not. 504 (not 408): the client sent its
-    // request in time, and browsers may silently replay a 408. Inside
-    // with_observability, so metrics/trace see the 504 and every outer header layer
-    // in main.rs (private_no_store, security_headers) still stamps it.
+    // why: browsers may silently replay 408 responses, so timeouts return 504.
     router = router.layer(TimeoutLayer::with_status_code(
         StatusCode::GATEWAY_TIMEOUT,
         crate::config::settings::request_timeout(),
     ));
 
-    // Unbounded: dropping these mid-flight would strand half-done storage work.
-    // media_v1 writes/deletes several R2 objects and runs the image optimizer, with
-    // cleanup only on the error path; erasure walks every subject media object; seed
-    // bulk-inserts by design.
     if crate::services::image_moderation::media_upload_enabled() {
         router = router.nest(
             "/media/v1",
@@ -413,7 +380,6 @@ async fn sitemap_xml(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
     let raw_base_url = state.settings.site.consumer_site_url.clone();
-    // Slugs are author-controlled and only length-validated: escape before XML interpolation, or it's a stored XML-injection vector.
     let base_url = xml_escape(&raw_base_url);
 
     let mut urls = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");

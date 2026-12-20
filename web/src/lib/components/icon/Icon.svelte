@@ -14,15 +14,7 @@
   const stroked = $derived("stroke" in icon && icon.stroke === true);
   const labelled = $derived(title !== undefined);
 
-  /* Directional glyphs mirror under RTL (plan 04 step 5 punt, landed here per plan 06):
-     flipping is a property of the icon, not of each call site. Mirroring happens on the
-     PATH, inside the viewBox, so a consumer's own rotate-* utility still composes. Locale
-     switches go through full navigations (data-sveltekit-reload), so reading it once per
-     render is sufficient. */
   const DIRECTIONAL: ReadonlySet<IconName> = new Set(["arrow-right"]);
-  // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so
-  // getLocale() only ever returns a UiLocale at runtime — the same cast the search
-  // palette component uses.
   const rtl = uiDirection(getLocale() as UiLocale) === "rtl";
 
   function mirrorTransform(def: IconDef): string | undefined {

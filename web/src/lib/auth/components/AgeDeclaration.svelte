@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Card } from "#lib/components/ui/card/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Card } from "@hmziqrs/brand-svelte/ui/card";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
   import { accountClient } from "#lib/auth/account-client.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { forgetDeviceIdFor } from "#lib/device/identity.js";
@@ -84,7 +84,7 @@
             <p role="alert" aria-live="assertive" class="text-sm text-destructive">{error}</p>
           {/if}
           <Button
-            variant="accent"
+            variant="primary"
             class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
             type="submit"
             disabled={pending}

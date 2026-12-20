@@ -34,7 +34,6 @@ interface Vectors {
   hints: { name: string; salt_b64u: string; os_id: string; normalised: string; hint: string }[];
 }
 
-// SAFETY: the vector file is pinned in contracts/ and its shape is enforced by the Rust suite.
 const vectors = rawVectors as Vectors;
 
 function hex(text: string): Uint8Array<ArrayBuffer> {
@@ -49,13 +48,10 @@ function b64u(text: string): Uint8Array<ArrayBuffer> {
 
 describe("base64url", () => {
   it("is strict: one spelling per value, no padding, no foreign characters", () => {
-    expect(base64UrlDecode(base64UrlEncode(new Uint8Array([251, 255, 0])))).toEqual(
-      new Uint8Array([251, 255, 0]),
-    );
+    expect(base64UrlDecode(base64UrlEncode(new Uint8Array([251, 255, 0])))).toEqual(new Uint8Array([251, 255, 0]));
     expect(base64UrlDecode("AAA=")).toBeNull();
     expect(base64UrlDecode("a+b/")).toBeNull();
     expect(base64UrlDecode("A")).toBeNull();
-    // Trailing bits must be zero, or two strings would name one value.
     expect(base64UrlDecode("AB")).toBeNull();
   });
 });

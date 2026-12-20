@@ -26,8 +26,6 @@ impl Entity {
             invalid_at: Set(None),
             ..Default::default()
         };
-        // Read the row back by token. `exec_with_returning` on an ON CONFLICT update
-        // looks up the wrong row in SQLite, so a token that moved accounts 404ed.
         Self::insert(am)
             .on_conflict(
                 OnConflict::column(Column::Token)
@@ -75,7 +73,6 @@ impl Entity {
         Ok(res.rows_affected)
     }
 
-    /// Drop every push token a device owns (sign-out, device delete, eviction).
     pub async fn delete_for_device(conn: &DbConn, user_id: i32, device_id: &str) -> DbResult<u64> {
         let res = Self::delete_many()
             .filter(Column::UserId.eq(user_id))
@@ -86,8 +83,6 @@ impl Entity {
         Ok(res.rows_affected)
     }
 
-    /// The account that holds this push token, if any. The token is unique, so at
-    /// most one row. Used to detect a token moving between accounts (A36).
     pub async fn owner_of_token(conn: &DbConn, token: &str) -> DbResult<Option<i32>> {
         let row = Self::find()
             .filter(Column::Token.eq(token))
@@ -97,7 +92,6 @@ impl Entity {
         Ok(row.map(|r| r.user_id))
     }
 
-    /// Count one non-terminal rejection and return the new strike total.
     pub async fn record_invalid(conn: &DbConn, id: i32) -> DbResult<i32> {
         let row = Self::find_by_id(id).one(conn).await.map_err_to_response()?;
         let Some(row) = row else {
@@ -117,7 +111,6 @@ impl Entity {
         Ok(strikes)
     }
 
-    /// A successful send ends any strike run.
     pub async fn clear_invalid(conn: &DbConn, id: i32) -> DbResult<()> {
         Self::update_many()
             .col_expr(Column::InvalidStrikes, Expr::value(0))

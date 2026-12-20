@@ -1,13 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// freshHarness() re-imports the whole graph per test (see comment below); the
-// first test pays the cold transform/import cost, which busts the default 5s
-// under CI load. Same ceiling LocaleSuggest.test.ts uses.
 vi.setConfig({ testTimeout: 15_000 });
 
-// The component binds the real auth-state singleton; only `sessionExpired` is
-// needed, so a plain object stands in (each case sets the flag before mount —
-// a plain property is not a signal, so it is never flipped mid-test).
 const authStateMock = vi.hoisted(() => ({ sessionExpired: false }));
 
 vi.mock("#lib/auth/auth-state.svelte.js", () => ({ authState: authStateMock }));
@@ -19,9 +13,6 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-// Each test re-imports the whole graph (svelte runtime included, so the component
-// and mount() share one runtime): the component closes over singletons, and the
-// sign-out notice state must be the same instance the component consumed.
 async function freshHarness() {
   vi.resetModules();
   const [svelte, notice, authModalModule, component] = await Promise.all([
@@ -94,14 +85,12 @@ describe("SyncNotices (§9.5 sync UI)", () => {
     const rig = await freshHarness();
     target = rig.target;
     dispose = rig.dispose;
-    // Arm after mount: the armed flip is what triggers the render.
     rig.notice.armSignOutNotice(7, (domain) => (domain.endsWith(":7") ? 3 : 0));
     await settle();
     expect(rig.target.textContent).toContain("Your unsynced changes are kept on this device");
     await vi.advanceTimersByTimeAsync(8001);
     await settle();
     expect(rig.target.textContent).not.toContain("Your unsynced changes");
-    // Consumed once the line lapses — it can never re-show for this sign-out.
     expect(rig.notice.signOutNoticeArmed()).toBe(false);
   });
 });

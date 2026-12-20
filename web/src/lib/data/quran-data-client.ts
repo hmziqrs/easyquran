@@ -2,10 +2,6 @@ import { publicHref } from "#lib/i18n/public-href.js";
 
 import { createQuranData, type QuranData } from "./quran-data";
 
-// quran-meta/quran-data.json is emitted by the quran vite plugin at build
-// time, so it never appears in the static-dir scan behind kit 3's AssetPath
-// union and cannot ride asset(). publicHref applies the same base-path
-// prefix asset() would (paths.assets is unset in this app's kit config).
 export const QURAN_DATA_URL = publicHref("/quran-meta/quran-data.json");
 
 let dataPromise: Promise<QuranData> | undefined;

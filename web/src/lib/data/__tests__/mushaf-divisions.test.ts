@@ -59,7 +59,6 @@ describe("mushaf divisions from the baked JSON", () => {
     expect(juzOfPage(QURAN_DATA, 1)).toBe(1);
     expect(quarterOfPage(QURAN_DATA, 1)).toBe(1);
     expect(hizbOfPage(QURAN_DATA, 1)).toBe(1);
-    // The last ayah of the mushaf sits in page 604 / juz 30 / hizb 60.
     expect(pageOfGlobal(QURAN_DATA, 6236)).toBe(604);
     expect(juzOfPage(QURAN_DATA, 6236)).toBe(30);
     expect(hizbOfPage(QURAN_DATA, 6236)).toBe(60);
@@ -79,7 +78,6 @@ describe("mushaf divisions from the baked JSON", () => {
   });
 
   it("derives the sticky-position triplet from one global ayah (page 2 payload spot-check)", () => {
-    // Mushaf page 2 opens in juz 1, hizb 1.
     const page2 = QURAN_DATA.rangeByIndex(RangeKind.Page, 2);
     if (!page2) throw new Error("missing mushaf page 2");
     expect(positionForGlobal(QURAN_DATA, page2.startGlobal)).toEqual({

@@ -1,19 +1,3 @@
-//! Static pages (PARITY A4, A5): about, FAQ, contact, privacy, terms, and
-//! the footer. Contract: `pub fn about_page()`, `faq_page()`,
-//! `contact_page()`, `privacy_page()`, `terms_page()`, each
-//! `-> impl IntoElement`; `pub fn footer() -> impl IntoElement` for the
-//! home screen (and the not-found page) to mount.
-//!
-//! Mirrors `web/src/routes/(marketing)/{about,faq,contact,privacy,terms}`
-//! and `lib/components/footer/Footer.svelte`. All copy is the web's
-//! catalogue (`about_*`, `faq_*`, `contact_*`, `legal_*`, `footer_*`).
-//! Each page body is made again on a locale switch (`dynamic` over
-//! `locale()`), so lists and spoken names follow it.
-//!
-//! Divergence: the contact page's X row uses the web's fallback owner
-//! profile (`lib/server/owner.ts` `FALLBACK_PROFILE`, `@hmziqrs`); the web
-//! server may replace it with a remote profile this app does not fetch.
-
 use eq_core::i18n::{self, Key, Locale, keys};
 use eq_core::quran::catalogue;
 use nsh_core::prelude::*;
@@ -33,8 +17,6 @@ use crate::ui::{
     tokens,
 };
 
-// --- Site facts (`lib/config/site.ts`): proper nouns and addresses, not copy --
-
 const OWNER_URL: &str = "https://hmziq.rs";
 const OWNER: &str = "hmziq.rs";
 const MAKER_URL: &str = "https://oxlabs.dev";
@@ -45,7 +27,6 @@ const ABUSE_EMAIL: &str = "abuse@easyquran.fyi";
 const OWNER_X_URL: &str = "https://x.com/hmziqrs";
 const OWNER_X_HANDLE: &str = "@hmziqrs";
 
-/// A data source on the about page: its published name and site, if any.
 struct Source {
     name: &'static str,
     href: Option<&'static str>,
@@ -94,10 +75,8 @@ const MAIL_ICON: &str = lucide!(
 );
 const ARROW_RIGHT: &str = lucide!(r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#);
 const ARROW_LEFT: &str = lucide!(r#"<path d="M19 12H5"/><path d="m12 19-7-7 7-7"/>"#);
-/// The X mark (`x-brand`), filled in `currentColor`.
 const X_ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg>"#;
 
-/// The forward arrow, pointing with the reading direction.
 pub(crate) fn forward_arrow(l: Locale) -> &'static str {
     if l.is_rtl() {
         return ARROW_LEFT;
@@ -105,10 +84,6 @@ pub(crate) fn forward_arrow(l: Locale) -> &'static str {
     ARROW_RIGHT
 }
 
-// --- Frame --------------------------------------------------------------------
-
-/// A static page: one scroll, the page column capped at a reading measure,
-/// its content made for the current locale.
 fn static_page(content: impl Fn(Locale) -> AnyElement + 'static) -> impl IntoElement {
     scroll()
         .flex_1()
@@ -127,21 +102,16 @@ fn tr(l: Locale, key: Key) -> &'static str {
     i18n::tr(l, key)
 }
 
-/// The page's heading in the ramp's h1, where the platform does not show
-/// it in its own header.
 fn heading(label: &'static str) -> impl IntoElement {
     when(text::page_heading_shown, move || {
         text::role(label, TextRole::H2).into_element()
     })
 }
 
-/// Secondary body copy (`text-foreground-secondary`).
 fn secondary(label: impl Into<SharedString>, role: TextRole) -> Text {
     text::role(label.into(), role).text_color(tokens::foreground_secondary)
 }
 
-/// "Prompt", then the in-app action under it: a button never sits inside
-/// a sentence, where its frame breaks the line.
 fn prompt_with_link(prompt: &'static str, link: &'static str, to: Route) -> impl IntoElement {
     view()
         .flex_col()
@@ -158,19 +128,12 @@ fn prompt_with_link(prompt: &'static str, link: &'static str, to: Route) -> impl
         ))
 }
 
-/// The eyebrow over a page heading, where the page draws its heading:
-/// on phones the system header names the page, and an eyebrow left alone
-/// would float over nothing.
 fn eyebrow_over_heading(label: &'static str) -> impl IntoElement {
     when(text::page_heading_shown, move || {
         layout::eyebrow(label).into_element()
     })
 }
 
-// --- About --------------------------------------------------------------------
-
-/// The catalogue's totals (`about/+page.server.ts`): translations and
-/// distinct languages.
 fn catalogue_counts() -> (usize, usize) {
     let all = catalogue::translations();
     let mut languages: Vec<&str> = all.iter().map(|t| t.language.as_str()).collect();
@@ -280,7 +243,6 @@ fn feature_bullet(body: String) -> impl IntoElement {
         .gap_3()
         .child(
             view()
-                // On the first line's center: (22.5 line - 6 dot) / 2.
                 .mt_2()
                 .size(px(6.0))
                 .flex_none()
@@ -317,8 +279,6 @@ fn source_group(label: &'static str, sources: &'static [Source]) -> impl IntoEle
         )
 }
 
-// --- FAQ ----------------------------------------------------------------------
-
 const FAQ: [(&str, Key, Key); 7] = [
     ("free", keys::FAQ_FREE_QUESTION, keys::FAQ_FREE_ANSWER),
     (
@@ -342,8 +302,6 @@ const FAQ: [(&str, Key, Key); 7] = [
 ];
 
 pub fn faq_page() -> impl IntoElement {
-    // One open entry at a time (`type="single"`), kept across a locale
-    // switch: entries are named by stable ids.
     let open = signal(Vec::<SharedString>::new());
     static_page(move |l| {
         let entries: Vec<AccordionEntry> = FAQ
@@ -358,8 +316,6 @@ pub fn faq_page() -> impl IntoElement {
             .w_full()
             .flex_col()
             .gap_8()
-            // The whole block goes on phones: an empty block would still
-            // take the column's 32pt gap above the questions.
             .child(when(text::page_heading_shown, move || {
                 view()
                     .flex_col()
@@ -382,8 +338,6 @@ pub fn faq_page() -> impl IntoElement {
             .into_element()
     })
 }
-
-// --- Contact ------------------------------------------------------------------
 
 pub fn contact_page() -> impl IntoElement {
     static_page(|l| {
@@ -431,8 +385,6 @@ pub fn contact_page() -> impl IntoElement {
     })
 }
 
-/// One way to reach us: icon tile, caption over the address, an arrow;
-/// the press opens it (mail app, browser).
 fn contact_row(
     icon: &'static str,
     title: &'static str,
@@ -496,8 +448,6 @@ pub(crate) fn icon_svg(
         .accessible(false)
         .text_color(color)
 }
-
-// --- Privacy and terms --------------------------------------------------------
 
 const PRIVACY_SECTIONS: [(&str, Key, Key); 8] = [
     (
@@ -585,8 +535,6 @@ const TERMS_SECTIONS: [(&str, Key, Key); 8] = [
     ),
 ];
 
-/// A legal page (`LegalPageCopy`): eyebrow, heading, the updated line, an
-/// optional summary panel, the sections, then the outro link.
 struct Legal {
     heading: Key,
     summary: Option<Key>,
@@ -614,11 +562,8 @@ fn legal_page(legal: Legal) -> impl IntoElement {
                     .child(eyebrow_over_heading(tr(l, keys::LEGAL_EYEBROW)))
                     .child(heading(tr(l, legal.heading)))
                     .child(
-                        text::role(
-                            format!("{updated} · {}", tr(l, keys::LEGAL_PLACEHOLDER_NOTE)),
-                            TextRole::Caption,
-                        )
-                        .text_color(tokens::muted_text),
+                        text::role(updated, TextRole::Caption)
+                            .text_color(tokens::muted_text),
                     ),
             )
             .children(legal.summary.map(|key| {
@@ -670,10 +615,6 @@ pub fn terms_page() -> impl IntoElement {
     })
 }
 
-// --- Footer -------------------------------------------------------------------
-
-/// A footer column: its heading, its spoken name and its links (web
-/// hrefs, opened through the route grammar).
 type FooterColumn = (Key, Key, &'static [(Key, &'static str)]);
 
 const FOOTER_COLUMNS: [FooterColumn; 3] = [
@@ -705,14 +646,10 @@ const FOOTER_COLUMNS: [FooterColumn; 3] = [
     ),
 ];
 
-/// The route a footer href opens; the home page for one the grammar does
-/// not know (`/#surahs`, the landing's surah list, is the home page).
 fn footer_route(href: &str) -> Route {
     eq_core::routes::parse_path(href).map_or(Route::Home, route_from_link)
 }
 
-/// The site footer (`Footer.svelte`): the brand and blurb, the product,
-/// company and legal columns, the copyright and credits.
 pub fn footer() -> impl IntoElement {
     view()
         .w_full()
@@ -799,13 +736,11 @@ fn footer_body(l: Locale) -> impl IntoElement {
         )
 }
 
-/// The current year (UTC), for the copyright line.
 fn current_year() -> i64 {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let days = i64::try_from(secs / 86_400).unwrap_or(0);
-    // Howard Hinnant's civil_from_days.
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z - era * 146_097;

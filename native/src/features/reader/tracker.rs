@@ -1,17 +1,3 @@
-//! Read tracking (PARITY C12; web `lib/analytics/read-tracker.ts`): a
-//! verse counts as read once it stayed on screen at least
-//! `max(150 ms, 10 ms per Arabic letter)` (a hafiz reading fast is never
-//! penalised: the floor is a skim, not a reading speed) and then left past
-//! the top of the viewport, or is still on screen at a flush. A verse is
-//! counted at most once per 30 s. Active time (interactions within the
-//! last 5 min, while visible) is split across the verses read in each
-//! window by letters and handed to the emit hook.
-//!
-//! Plain Rust over injected milliseconds, no engine types: the reader
-//! feeds it the list's viewable rows (`intersect`) and activity.
-//! Domain logic that would sit in `eq-core`; it lives here because this
-//! slice may not edit `eq-core` (report: move it to `eq_core::reading`).
-
 use std::collections::HashMap;
 
 pub const MIN_DWELL_MS: f64 = 150.0;
@@ -19,24 +5,20 @@ pub const MS_PER_LETTER: f64 = 10.0;
 pub const IDLE_MS: f64 = 5.0 * 60.0 * 1000.0;
 const REPEAT_GAP_MS: f64 = 30_000.0;
 const FALLBACK_LETTERS: usize = 56;
-/// How often a window of reads is flushed (`WINDOW_FLUSH_MS`).
 pub const WINDOW_FLUSH_MS: u64 = 10_000;
 
-/// `dwellFloorMs`.
 pub fn dwell_floor_ms(letters: usize) -> f64 {
     #[allow(clippy::cast_precision_loss)]
     let by_letters = letters as f64 * MS_PER_LETTER;
     MIN_DWELL_MS.max(by_letters)
 }
 
-/// `arabicLetterCount`: letters in U+0621-064A and U+0671-06D3.
 pub fn arabic_letter_count(text: &str) -> usize {
     text.chars()
         .filter(|c| matches!(*c, '\u{0621}'..='\u{064A}' | '\u{0671}'..='\u{06D3}'))
         .count()
 }
 
-/// Letters of a verse for the dwell floor, with the web's fallback.
 pub fn letters_or_fallback(text: &str) -> usize {
     match arabic_letter_count(text) {
         0 => FALLBACK_LETTERS,
@@ -54,18 +36,14 @@ struct Watch {
     visible_ms: f64,
 }
 
-/// One counted read waiting for its share of the window's active time.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadEvent {
     pub surah: u16,
     pub ayah: u16,
     pub letters: usize,
-    /// Active milliseconds credited to this verse.
     pub ms: f64,
 }
 
-/// The tracker state (`ReadTracker`). `on_read` runs at each counted
-/// read; `flush_window` returns the window's events.
 #[derive(Debug, Default)]
 pub struct ReadTracker {
     watches: HashMap<(u16, u16), Watch>,
@@ -98,13 +76,11 @@ impl ReadTracker {
         now.min(self.last_interaction + IDLE_MS)
     }
 
-    /// Scroll, drag, press: the reader is active.
     pub fn interaction(&mut self, now: f64) {
         self.tick(now);
         self.last_interaction = now;
     }
 
-    /// Starts watching a verse (its row was laid out).
     pub fn track(&mut self, surah: u16, ayah: u16, letters: usize) {
         self.watches.entry((surah, ayah)).or_insert(Watch {
             surah,
@@ -116,9 +92,6 @@ impl ReadTracker {
         });
     }
 
-    /// The verse entered or left the viewport; `above`: it left past the
-    /// top (read on), not the bottom (scrolled back). Returns a counted
-    /// read.
     pub fn intersect(
         &mut self,
         surah: u16,
@@ -172,7 +145,6 @@ impl ReadTracker {
         }
         self.last_counted.insert(key, now);
         if self.pending.is_empty() {
-            // A new window starts here: time before the first read was browsing.
             self.tick(now);
             self.active_ms = self.active_ms.min(watch.visible_ms);
         }
@@ -180,7 +152,6 @@ impl ReadTracker {
         Some((watch.surah, watch.ayah))
     }
 
-    /// The window lost or regained visibility (app to background).
     pub fn set_visible(&mut self, visible: bool, now: f64) -> Vec<(u16, u16)> {
         self.tick(now);
         let mut counted = Vec::new();
@@ -205,7 +176,6 @@ impl ReadTracker {
         counted
     }
 
-    /// Counts every verse still on screen that already met its floor.
     pub fn flush_visible(&mut self, now: f64) -> Vec<(u16, u16)> {
         let dwell = self.dwell_now(now);
         let hidden = self.hidden;
@@ -233,7 +203,6 @@ impl ReadTracker {
         counted
     }
 
-    /// Closes the window: its active time split by letters.
     pub fn flush_window(&mut self, now: f64) -> Vec<ReadEvent> {
         self.tick(now);
         let pending = std::mem::take(&mut self.pending);

@@ -1,6 +1,3 @@
-// Daily cross-domain write ceiling and the full-pull snapshot guard (A7,
-// contracts/sync.md). The ceiling is one counter per user shared by reading
-// session sync, bookmark sync and analytics events. Pulls never charge it.
 mod reading_common;
 
 use axum::body::{to_bytes, Body};
@@ -27,7 +24,6 @@ fn bid(i: u32) -> String {
     format!("c0c0c0c0-c0c0-7c0c-8c0c-{i:012x}")
 }
 
-/// Burn `n` slots of today's ceiling for one user, as if writes had been accepted.
 async fn spend(h: &Harness, uid: i32, n: u64) {
     for _ in 0..n {
         let c = charge(&h.state.gate_store, uid, Utc::now()).await.unwrap();
@@ -35,7 +31,6 @@ async fn spend(h: &Harness, uid: i32, n: u64) {
     }
 }
 
-/// POST that also returns the response headers (for Retry-After).
 async fn post(
     app: &axum::Router,
     cookie: &str,
@@ -116,7 +111,6 @@ async fn refusals_write_exactly_one_ledger_row_per_day() {
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     }
     assert_eq!(ledger_rows(&h, h.uid_a).await, 1);
-    // Another user is untouched by this user's day.
     assert_eq!(ledger_rows(&h, h.uid_b).await, 0);
 }
 
@@ -231,7 +225,6 @@ async fn insert_folders(h: &Harness, from: u32, to: u32) {
 #[tokio::test]
 async fn full_pull_at_the_folder_quota_passes_and_one_over_is_507() {
     let h = harness(bookmark_v1::routes()).await;
-    // The ensured default folder counts toward the 200-folder quota: 199 + 1 fits.
     insert_folders(&h, 1, 199).await;
     let (status, _, body) = bookmark_round(&h, 0, vec![]).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -245,7 +238,6 @@ async fn full_pull_at_the_folder_quota_passes_and_one_over_is_507() {
         "no truncated snapshot is returned"
     );
 
-    // A delta pull never runs the snapshot guard, so incremental sync keeps going.
     let (status, _, body) = bookmark_round(&h, 1, vec![]).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 }

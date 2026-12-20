@@ -15,7 +15,6 @@ import {
   signOutNoticeArmed,
 } from "#lib/auth/sign-out-notice.svelte.js";
 
-/** Counts per domain — stands in for the engine's durable pending counters. */
 function counter(domains: Record<string, number>): (domain: string) => number {
   return (domain) => domains[domain] ?? 0;
 }

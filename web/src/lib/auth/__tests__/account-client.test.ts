@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -7,18 +6,13 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import {
-  createAccountClient,
-  decodeIdentitySummary,
-  decodeSessionList,
-} from "#lib/auth/account-client.js";
+import { createAccountClient, decodeIdentitySummary, decodeSessionList } from "#lib/auth/account-client.js";
 import type { AuthClient, AuthRequestResult } from "#lib/auth/auth-client.js";
 
 function mockClient(): AuthClient & {
   unsafeRequest: ReturnType<typeof vi.fn>;
   get: ReturnType<typeof vi.fn>;
 } {
-  // SAFETY: test double — AccountClient calls only unsafeRequest and get; AuthClient's private CSRF machinery is never invoked here.
   return {
     apiBase: "https://eq.test/api",
     unsafeRequest: vi.fn(),
@@ -60,21 +54,21 @@ describe("decodeSessionList isCurrent decode", () => {
       page: 1,
     });
     expect(list).toHaveLength(2);
-    expect(list[0]!.id).toBe("1");
-    expect(list[0]!.isCurrent).toBe(true);
-    expect(list[0]!.userAgent).toBe("MacBook/Safari");
-    expect(list[0]!.lastSeenAt).toBe("2026-01-01T00:00:00Z");
-    expect(list[1]!.id).toBe("2");
-    expect(list[1]!.isCurrent).toBe(false);
+    expect(list[0]?.id).toBe("1");
+    expect(list[0]?.isCurrent).toBe(true);
+    expect(list[0]?.userAgent).toBe("MacBook/Safari");
+    expect(list[0]?.lastSeenAt).toBe("2026-01-01T00:00:00Z");
+    expect(list[1]?.id).toBe("2");
+    expect(list[1]?.isCurrent).toBe(false);
   });
 
   it("tolerates snake_case is_current + numeric-string id", () => {
     const list = decodeSessionList({
       data: [{ id: "42", is_current: true, last_seen: "2026-02-01T00:00:00Z" }],
     });
-    expect(list[0]!.id).toBe("42");
-    expect(list[0]!.isCurrent).toBe(true);
-    expect(list[0]!.lastSeenAt).toBe("2026-02-01T00:00:00Z");
+    expect(list[0]?.id).toBe("42");
+    expect(list[0]?.isCurrent).toBe(true);
+    expect(list[0]?.lastSeenAt).toBe("2026-02-01T00:00:00Z");
   });
 
   it("drops entries missing any id, keeps numeric + string ids", () => {
@@ -161,7 +155,6 @@ describe("AccountClient.terminateSession", () => {
     client.unsafeRequest.mockResolvedValueOnce(ok({ message: "Session terminated" }));
     const ac = createAccountClient(client);
     await ac.terminateSession("a b/c");
-    // SAFETY: unsafeRequest records (path, init); the first argument is the endpoint path string.
     const path = (client.unsafeRequest.mock.calls[0] as [string, unknown])[0];
     expect(path).toBe("/auth/v1/sessions/terminate/a%20b%2Fc");
   });
@@ -195,7 +188,6 @@ describe("AccountClient.updateProfile", () => {
     expect(res.status).toBe("ok");
     expect(res.data?.name).toBe("New");
     expect(res.data?.avatar_id).toBe(4);
-    // SAFETY: unsafeRequest records (path, init); updateProfile's second element carries { body } with the snake_case payload.
     const [, init] = client.unsafeRequest.mock.calls[0] as [string, { body: unknown }];
     expect(init.body).toEqual({ name: "New", avatar_id: 4 });
   });
@@ -205,7 +197,6 @@ describe("AccountClient.updateProfile", () => {
     client.unsafeRequest.mockResolvedValueOnce(ok({ id: 3, email: "n@eq.test" }));
     const ac = createAccountClient(client);
     await ac.updateProfile({ name: "Only" });
-    // SAFETY: unsafeRequest records (path, init); updateProfile's second element carries { body } with the snake_case payload.
     const [, init] = client.unsafeRequest.mock.calls[0] as [string, { body: unknown }];
     expect(init.body).toEqual({ name: "Only" });
   });
@@ -271,9 +262,7 @@ describe("AccountClient.getIdentities", () => {
     const client = mockClient();
     client.get.mockResolvedValueOnce(
       ok({
-        identities: [
-          { provider: "github", provider_user_id: "gh-1", created_at: "2026-01-01T00:00:00Z" },
-        ],
+        identities: [{ provider: "github", provider_user_id: "gh-1", created_at: "2026-01-01T00:00:00Z" }],
         has_password: false,
         passkey_count: 0,
         can_unlink_any: true,

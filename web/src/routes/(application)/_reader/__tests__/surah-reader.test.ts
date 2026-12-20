@@ -7,7 +7,6 @@ import type { SurahLocalPageData } from "#lib/data/quran.js";
 import type { ReadTierStatus } from "#lib/quran/fetch.js";
 import type { AyahCoordinateValidator } from "#lib/quran/wire.js";
 
-// Minimal surface of the ReaderHeader props the tests drive.
 interface HeaderStubProps {
   readingText: "arabic" | "translation";
   readingFlowName: string | null;
@@ -16,7 +15,6 @@ interface HeaderStubProps {
   onPickTranslation: () => void;
 }
 
-// ---- hoisted doubles -------------------------------------------------------
 const {
   nav,
   workerStub,
@@ -32,32 +30,24 @@ const {
   nav: {
     state: {},
     url: new URL("https://example.test/al-fatihah"),
-    // ReadingAyah/VerseRow resolve the route translation (TRX-11) from params.
-    // SAFETY: {} is trivially a Record<string, string>; the assertion only names the double's type so readers can assign route params later.
-    params: {} as Record<string, string>,
+    params: {},
   },
   workerStub: {
     ready: true,
     whenReady: vi.fn(),
     readRange: vi.fn(),
     onStatus: vi.fn().mockReturnValue(() => {}),
-    // TranslationModal hydrates the storage report (TRX-16 offline line); the
-    // stub must answer the artifact listing or refresh() rejects unhandled.
     listArtifacts: vi.fn().mockResolvedValue([]),
   },
   loadQuranDataStub: vi.fn(),
-  // SAFETY: the double mirrors the real store contract; beforeEach reassigns status to arbitrary status strings and error to string | null, and both seed values are members of those unions.
-  quranStore: { status: "idle" as string, error: null as string | null },
+  quranStore: { status: "idle", error: null as string | null },
   refreshAllSpy: vi.fn().mockResolvedValue(undefined),
   gotoSpy: vi.fn().mockResolvedValue(undefined),
   readerStub: {
     hasLastRead: false,
-    // Mirrors the real store contract's default mushaf script (schema v4 field).
     arabicScript: "uthmani",
-    // SAFETY: tests below reassign lastRead to { num, n, sourceId } objects or null; null is a member of that union.
     lastRead: null as { num: number; n: number; sourceId?: string } | null,
     lastReadRef: "",
-    // SAFETY: null is a member of the seeded union; no test in this file ever sets a concrete anchor.
     lastReadAnchor: null as { verseKey: string; localPage: number; ratio: number } | null,
     markRead: vi.fn(),
     setLastReadAnchor: vi.fn(),
@@ -71,12 +61,7 @@ const {
     setMode: vi.fn(),
   },
   mountStub: () => {},
-  // Real ReaderHeader props captured on mount so tests can drive Reading's text
-  // pills exactly like the header does.
-  // SAFETY: null is the not-yet-mounted member of the nullable holder; tests assign the captured HeaderStubProps on mount.
   headerProps: { current: null as HeaderStubProps | null },
-  // VerseRow props captured per mount so tests can read what each row was given.
-  // SAFETY: an empty array literal of the captured-props record; tests only push stub props objects.
   rowProps: [] as {
     isTranslation?: boolean;
     arabicPending?: boolean;
@@ -96,7 +81,6 @@ vi.mock("$app/navigation", () => ({
   goto: gotoSpy,
   refreshAll: refreshAllSpy,
 }));
-// kit 3: base is gone; resolve() prefixes the (always-empty) base with a slash.
 vi.mock("$app/paths", () => ({ resolve: (p: string) => `/${p}` }));
 vi.mock("$app/state", () => ({ page: nav }));
 
@@ -131,22 +115,18 @@ vi.mock("#lib/stores/reader.svelte.js", () => ({
   ReaderMode: { Reading: "reading", Verse: "verse" },
 }));
 
-// child components as trivial stubs so mount never depends on their internals.
 vi.mock("../ReaderHeader.svelte", () => ({
   default: (...args: unknown[]) => {
-    // SAFETY: Svelte 5 invokes child components as (anchor, props); the props object is always the last argument, so the assertion only widens unknown[] back to the stub contract.
     headerProps.current = args[args.length - 1] as HeaderStubProps;
   },
 }));
 vi.mock("../ReaderPageNav.svelte", () => ({ default: mountStub }));
 vi.mock("../VerseRow.svelte", () => ({
   default: (...args: unknown[]) => {
-    // SAFETY: Svelte 5 invokes child components as (anchor, props); the props object is the last argument.
     rowProps.push(args[args.length - 1] as (typeof rowProps)[number]);
   },
 }));
 
-// ---- helpers ---------------------------------------------------------------
 function flushMicrotasks(n = 12): Promise<void> {
   let p = Promise.resolve();
   for (let i = 0; i < n; i++) p = p.then(() => undefined);
@@ -155,7 +135,6 @@ function flushMicrotasks(n = 12): Promise<void> {
 
 const SURAH = { num: 1, slug: "al-fatihah", name: "Al-Fatihah", arabic: "الفاتحة" };
 
-// SurahLocalPageData with a minimal valid shape.
 function pageData(opts: { localPage?: number; ayahs?: number; pageCount?: number } = {}) {
   const localPage = opts.localPage ?? 1;
   const count = opts.ayahs ?? 0;
@@ -194,23 +173,18 @@ function pageData(opts: { localPage?: number; ayahs?: number; pageCount?: number
   };
 }
 
-// rAF queue: forward-fill / viewport callbacks queue here and flush on demand
-// so page loads (and thus readRange) are driven deterministically.
 const rafQueue: Array<() => void> = [];
 function flushRaf(): void {
   const queue = rafQueue.splice(0);
   for (const cb of queue) {
     try {
       cb();
-    } catch {
-      /* swallow — rAF callbacks are non-fatal to the assertions */
-    }
+    } catch {}
   }
 }
 
 function propsFor(initial: ReturnType<typeof pageData>): ComponentProps<typeof SurahReader> {
   return {
-    // SAFETY: pageData() builds a minimal valid SurahLocalPageData; the only difference from the declared type is widened field literals (e.g. script: string vs union), so the assertion is a narrowing, not a shape change.
     initial: initial as SurahLocalPageData,
     previousPage: null,
     nextPage: null,
@@ -257,12 +231,9 @@ beforeEach(() => {
   });
   headerProps.current = null;
   nav.url = new URL("https://example.test/al-fatihah");
-  // writeHistoryState only writes while the address bar still shows the reader
-  // path; happy-dom defaults to "/", which would skip every write.
   window.history.replaceState({}, "", "/al-fatihah");
   localStorage.clear();
 
-  // happy-dom lacks ResizeObserver; the reader attaches one in two places.
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -280,8 +251,6 @@ beforeEach(() => {
       removeEventListener(): void {}
     },
   );
-  // Drive requestAnimationFrame synchronously so forward-fill / measurement
-  // callbacks run within the test's microtask flushes.
   vi.stubGlobal(
     "requestAnimationFrame",
     vi.fn((cb: () => void) => {
@@ -290,7 +259,6 @@ beforeEach(() => {
     }),
   );
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
-  // Patch document.fonts for restoreHistory.
   Object.defineProperty(document, "fonts", {
     configurable: true,
     value: { ready: Promise.resolve() },
@@ -301,13 +269,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// writeHistoryState rides the same goto double as real navigations since the
-// kit 3 replaceState migration (shallow + replace + state.surahReader);
-// these predicates split the two so "no navigation" assertions stay honest.
 function isHistoryWrite(call: unknown[]): boolean {
-  // SAFETY: gotoSpy is an untyped vi.fn() double; its call rows are
-  // [url, GotoOptions]-shaped — writeHistoryState is the only caller passing
-  // options and it always sets shallow + state.surahReader.
   const opts = call[1] as { shallow?: boolean; state?: object } | undefined;
   return opts?.shallow === true && opts.state !== undefined && "surahReader" in opts.state;
 }
@@ -321,29 +283,22 @@ function historyWriteGotos(): unknown[][] {
 }
 
 describe("SurahReader anchor history", () => {
-  it.each([true, false])(
-    "protects a requested anchor while scrolling=%s",
-    async (anchorScrolling) => {
-      const view = mount(SurahReader, {
-        target,
-        props: { ...propsFor(pageData({ ayahs: 7, pageCount: 1 })), anchorScrolling },
-      });
-      for (let frame = 0; frame < 5; frame += 1) {
-        await flushMicrotasks(20);
-        flushRaf();
-      }
+  it.each([true, false])("protects a requested anchor while scrolling=%s", async (anchorScrolling) => {
+    const view = mount(SurahReader, {
+      target,
+      props: { ...propsFor(pageData({ ayahs: 7, pageCount: 1 })), anchorScrolling },
+    });
+    for (let frame = 0; frame < 5; frame += 1) {
       await flushMicrotasks(20);
-      if (anchorScrolling) expect(historyWriteGotos()).toHaveLength(0);
-      else expect(historyWriteGotos().length).toBeGreaterThan(0);
-      await unmount(view);
-    },
-  );
+      flushRaf();
+    }
+    await flushMicrotasks(20);
+    if (anchorScrolling) expect(historyWriteGotos()).toHaveLength(0);
+    else expect(historyWriteGotos().length).toBeGreaterThan(0);
+    await unmount(view);
+  });
 
-  // Kit 3's shallow goto replaces whatever entry the address bar sits on, with
-  // no pathname check — these pin the guard that keeps reader writes off
-  // entries the browser has already traversed to.
   it("writes no history entry once the address bar has left the reader path", async () => {
-    // Back-traversal state: popstate moved the address bar, the reader is still mounted.
     window.history.replaceState({}, "", "/settings");
     mount(SurahReader, { target, props: propsFor(pageData({ ayahs: 7, pageCount: 1 })) });
     for (let frame = 0; frame < 5; frame += 1) {
@@ -355,8 +310,6 @@ describe("SurahReader anchor history", () => {
   });
 
   it("builds the written URL from the page store, not the live address bar", async () => {
-    // A foreign query parked in the address bar must not ride along: the base
-    // is visibleUrl(appPage) (page.shallow in kit 3), never window.location.
     window.history.replaceState({}, "", "/al-fatihah?foreign=1");
     mount(SurahReader, { target, props: propsFor(pageData({ ayahs: 7, pageCount: 1 })) });
     for (let frame = 0; frame < 5; frame += 1) {
@@ -375,7 +328,6 @@ describe("SurahReader anchor history", () => {
 describe("SurahReader W7 single-page empty recovery", () => {
   it("calls refreshAll exactly once then falls back to W5 readRange (no goto)", async () => {
     const empty = pageData({ ayahs: 0, pageCount: 1 });
-    // readRange resolves with content so the W5 fallback is observable.
     workerStub.readRange.mockResolvedValue({
       ayahs: [{ key: "1:1", surah: 1, ayah: 1, globalIndex: 1, text: "x" }],
       normalizations: [empty.normalization],
@@ -386,13 +338,11 @@ describe("SurahReader W7 single-page empty recovery", () => {
 
     expect(refreshAllSpy).toHaveBeenCalledTimes(1);
     expect(workerStub.readRange).toHaveBeenCalled();
-    // Recovery never performs document navigation.
     expect(navigationGotos()).toHaveLength(0);
   });
 
   it("does not re-enter retryInitialPage while one is already in flight", async () => {
     const empty = pageData({ ayahs: 0, pageCount: 1 });
-    // Block refreshAll so initialRetryInFlight stays true across triggers.
     let resolveInvalidate!: () => void;
     refreshAllSpy.mockReturnValue(new Promise<void>((r) => (resolveInvalidate = r)));
 
@@ -400,17 +350,13 @@ describe("SurahReader W7 single-page empty recovery", () => {
     await flushMicrotasks();
     await flushMicrotasks();
 
-    // Even after several flushes, only a single refreshAll is in flight.
     expect(refreshAllSpy).toHaveBeenCalledTimes(1);
-    resolveInvalidate!();
+    resolveInvalidate();
     await flushMicrotasks();
   });
 });
 
 describe("SurahReader W7 distinct, clearable degradation state", () => {
-  // Drive an adjacent-page load deterministically: forward-fill schedules an
-  // rAF; flushing it triggers requestNextPage -> loadPage -> readRange, whose
-  // onStatus callback is the SurahReader's degradation signal.
   async function driveAdjacentRead(): Promise<void> {
     await flushMicrotasks();
     flushRaf();
@@ -440,7 +386,6 @@ describe("SurahReader W7 distinct, clearable degradation state", () => {
 
     expect(workerStub.readRange).toHaveBeenCalled();
     const region = target.querySelector('[role="status"]');
-    // API-degraded message is the distinct "Network is slow…" copy.
     expect(region?.textContent ?? "").toMatch(/network is slow/i);
     expect(region?.textContent ?? "").not.toMatch(/local offline copy/i);
   });
@@ -468,23 +413,19 @@ describe("SurahReader W7 distinct, clearable degradation state", () => {
 
     expect(workerStub.readRange).toHaveBeenCalled();
     const region = target.querySelector('[role="status"]');
-    // Worker-degraded message is the distinct "Local offline copy…" copy.
     expect(region?.textContent ?? "").toMatch(/local offline copy/i);
     expect(region?.textContent ?? "").not.toMatch(/network is slow/i);
   });
 
   it("retries a failed adjacent page in-page without document navigation", async () => {
     const full = pageData({ ayahs: 7, pageCount: 3 });
-    // The adjacent page read rejects -> loadFailed/failedPage set.
     workerStub.readRange.mockRejectedValue(new Error("boom"));
 
     mount(SurahReader, { target, props: propsFor(full) });
     await driveAdjacentRead();
 
-    // No document navigation on failure.
     expect(navigationGotos()).toHaveLength(0);
     expect(refreshAllSpy).not.toHaveBeenCalled();
-    // Inline retry affordance is shown with the failed page number.
     const region = target.querySelector('[role="status"]');
     expect(region?.textContent ?? "").toMatch(/couldn't be loaded/i);
     expect(target.querySelector('button[type="button"]')).not.toBeNull();
@@ -498,15 +439,11 @@ describe("SurahReader W7 degradation state lifecycle", () => {
     await flushMicrotasks(20);
   }
 
-  // Re-arm forward-fill via a resize so the next page (requestNextPage) loads
-  // deterministically without depending on happy-dom scroll geometry.
   function fireForwardFill(): void {
     window.dispatchEvent(new Event("resize"));
     flushRaf();
   }
 
-  // Force an upward-scroll processScroll cycle so requestPreviousPage runs.
-  // lastScrollY starts at 0 on mount; a negative scrollY yields direction -1.
   function scrollUp(): void {
     Object.defineProperty(window, "scrollY", {
       configurable: true,
@@ -576,12 +513,8 @@ describe("SurahReader W7 degradation state lifecycle", () => {
     }
     await jump;
     expect(workerStub.whenReady).toHaveBeenCalledOnce();
-    // loadPage's boot gate waits for whenReady before reading, so the cold
-    // worker's first attempt succeeds — no failed read + ensureAyah re-read.
     expect(workerStub.readRange.mock.calls.filter(([from]) => from === 15)).toHaveLength(1);
-    expect(target.querySelector('[role="status"]')?.textContent ?? "").not.toMatch(
-      /couldn't be loaded/i,
-    );
+    expect(target.querySelector('[role="status"]')?.textContent ?? "").not.toMatch(/couldn't be loaded/i);
     window.dispatchEvent(new WheelEvent("wheel", { deltaY: -500 }));
     for (let frame = 0; frame < 8; frame += 1) {
       await flushMicrotasks(20);
@@ -592,8 +525,6 @@ describe("SurahReader W7 degradation state lifecycle", () => {
     geometry.mockRestore();
   });
 
-  // W7-R2-2: a worker-degraded flag set by one adjacent read clears on a
-  // subsequent clean adjacent read (the status callback re-assigns, not merges).
   it("clears workerDegraded when a later adjacent read succeeds cleanly", async () => {
     stubDistinctRanges();
     workerStub.readRange.mockImplementation(
@@ -624,8 +555,6 @@ describe("SurahReader W7 degradation state lifecycle", () => {
     expect(region).toBeNull();
   });
 
-  // W7-R2-2 mirror: an api-degraded flag set by one adjacent read clears on a
-  // subsequent clean adjacent read (the status callback re-assigns, not merges).
   it("clears apiDegraded when a later adjacent read succeeds cleanly", async () => {
     stubDistinctRanges();
     workerStub.readRange.mockImplementation(
@@ -656,8 +585,6 @@ describe("SurahReader W7 degradation state lifecycle", () => {
     expect(region).toBeNull();
   });
 
-  // W7 both-down: worker AND API failing in one status surfaces a clearable
-  // degraded state (worker copy wins the template if/else; status re-assigns, not merges).
   it("surfaces worker+API both-down as a single clearable degraded state", async () => {
     stubDistinctRanges();
     workerStub.readRange.mockImplementation(
@@ -696,12 +623,6 @@ describe("SurahReader W7 degradation state lifecycle", () => {
     expect(region).toBeNull();
   });
 
-  // W7-R2-3: a route-key change (navigation) discards stale degraded state.
-  // Svelte 5 removed imperative $set on mounted instances, so the in-place
-  // route-key $effect (which clears degraded when `initial` changes on a LIVING
-  // instance) cannot be driven here without a wrapper component. This covers the
-  // real navigation path — SvelteKit remounts the route with a new initial — and
-  // asserts the new instance starts clean and owns independent degradation state.
   it("does not carry degraded state from a prior route into a fresh mount", async () => {
     stubDistinctRanges();
     workerStub.readRange.mockImplementation(
@@ -722,9 +643,7 @@ describe("SurahReader W7 degradation state lifecycle", () => {
       props: propsFor(pageData({ ayahs: 7, pageCount: 3 })),
     });
     await driveAdjacentRead();
-    expect(target.querySelector('[role="status"]')?.textContent ?? "").toMatch(
-      /local offline copy/i,
-    );
+    expect(target.querySelector('[role="status"]')?.textContent ?? "").toMatch(/local offline copy/i);
     await unmount(first);
 
     const next = document.createElement("div");
@@ -742,15 +661,11 @@ describe("SurahReader W7 degradation state lifecycle", () => {
     expect(next.querySelector('[role="status"]')?.textContent ?? "").toMatch(/local offline copy/i);
   });
 
-  // W7-R2-4: regression for the round-1 loadFailed-scoping fix — a successful
-  // adjacent-page load must NOT blanket-clear a different page's loadFailed.
-  // Page 3 fails (failedPage=3); loading page 1 succeeds and must leave page 3's
-  // inline retry visible.
   it("keeps a different page's loadFailed + retry visible after an adjacent success", async () => {
     stubDistinctRanges();
     workerStub.readRange.mockImplementation((from: number) => {
-      if (from >= 15) return Promise.reject(new Error("boom")); // page 3 fails
-      return Promise.resolve(surahOneRange(from, from + 6)); // page 1 succeeds
+      if (from >= 15) return Promise.reject(new Error("boom"));
+      return Promise.resolve(surahOneRange(from, from + 6));
     });
 
     mount(SurahReader, {
@@ -789,13 +704,11 @@ describe("SurahReader W7-R2-1 retry-button gate", () => {
 });
 
 import { readingText } from "#lib/stores/reading-text.svelte.js";
-// ---- reading mode: Arabic or one translation, never a dialog -----------------
 import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
 
 describe("SurahReader reading mode", () => {
   function translationPageData(): ReturnType<typeof pageData> {
     const base = pageData({ ayahs: 7, pageCount: 3 });
-    // Route translation instead of the default uthmani source id.
     return { ...base, normalization: { ...base.normalization, sourceId: "en.sahih" } };
   }
   function settle(): Promise<void> {
@@ -810,8 +723,6 @@ describe("SurahReader reading mode", () => {
   beforeEach(() => {
     stackedTranslations.clear();
     readingText.readArabic();
-    // Stacked translations fetch through the worker; give the stub a resolving range
-    // so the controller's sync effect never awaits undefined.
     workerStub.readRange.mockResolvedValue({ ayahs: [], normalizations: [] });
   });
 
@@ -819,7 +730,6 @@ describe("SurahReader reading mode", () => {
     stackedTranslations.setIds(["en.sahih", "en.arberry"]);
     mount(SurahReader, { target, props: propsFor(pageData({ ayahs: 7, pageCount: 3 })) });
     await flushMicrotasks();
-    // The mode flips from the sticky bar's ReaderModeToggle; the reader follows the store.
     readerStub.setMode("reading");
     await settle();
     expect(readerStub.mode).toBe("reading");
@@ -922,7 +832,6 @@ describe("SurahReader reading mode", () => {
     expect(readingText.text).toBe("arabic");
     expect(navigationGotos()).toHaveLength(1);
     const href = String(navigationGotos()[0]?.[0]);
-    // One URL per surah: the Arabic twin is the bare root, mode rides in query.
     expect(href).toContain("/al-fatihah");
     expect(href).not.toContain("/page/");
     expect(href).not.toContain("/t/");

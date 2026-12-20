@@ -1,22 +1,3 @@
-//! Bookmarks, folders, sync indicator and notices (PARITY F1, F4), and the
-//! verse-level pieces the reader mounts (bookmark toggle, note editor, pins
-//! drawer). Contract: `pub fn page() -> impl IntoElement`.
-//!
-//! Mirrors `web/src/routes/(application)/bookmarks/+page.svelte`: header
-//! with the sync line (signed in) or "Saved on this device"; the empty
-//! state; the folders panel; the bulk-selection bar; sort (date / folder /
-//! surah) and folder filter; rows grouped by folder or flat; the sign-in
-//! note when signed out. Removals and folder deletes are optimistic with
-//! one Undo (the feedback bar stands in for the web's action toast).
-//!
-//! Public API for the reader:
-//! - [`bookmark_toggle`] / [`bookmark_toggle_in`]: the verse's bookmark button
-//!   with the "Save to…" folder picker.
-//! - [`note_editor`] / [`note_editor_in`] / [`note_sheet`]: the verse note.
-//! - [`pins_drawer`]: the pinned verses trigger + sheet.
-//! - [`feedback_bar`]: mount once per surface that toggles bookmarks.
-//! - [`sync_notices`]: the app-wide sync notices.
-
 mod data;
 mod folders;
 mod note;
@@ -62,8 +43,6 @@ use crate::{
     },
 };
 
-/// Authed with nothing yet: the skeleton waits at most this long for the
-/// first round.
 const FIRST_SYNC_SKELETON: std::time::Duration = std::time::Duration::from_secs(10);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,7 +60,6 @@ fn sort_mode(value: Option<SharedString>) -> SortMode {
     }
 }
 
-/// One folder's section in the grouped view.
 #[derive(Clone, PartialEq)]
 struct Group {
     id: String,
@@ -97,11 +75,6 @@ fn by_verse(a: &Bookmark, b: &Bookmark) -> std::cmp::Ordering {
     (a.surah, a.ayah).cmp(&(b.surah, b.ayah))
 }
 
-/// A bookmark write that outlives the view it was started from. The
-/// commands that start one (a row's menu, the selection bar, the Undo on
-/// the feedback bar, a folder's rename form) unmount with the press, and a
-/// write spawned under their owner would be cancelled before it ran.
-/// Callbacks touch only globals or guard with `try_set`.
 pub(super) fn lasting_write<T: Send + 'static>(
     job: impl FnOnce(&mut eq_core::store::AppStore) -> Result<T, eq_core::store::StoreError>
     + Send
@@ -111,7 +84,6 @@ pub(super) fn lasting_write<T: Send + 'static>(
     Owner::detached().run(|| write(job, then));
 }
 
-/// Optimistic removal with one Undo (rapid removes share it).
 pub(crate) fn remove_rows(ids: Vec<String>) {
     lasting_write(
         move |s| bookmarks::remove_many(s, &ids),
@@ -146,11 +118,8 @@ fn remove_one(id: String) {
     remove_rows(vec![id]);
 }
 
-/// Bulk move with one Undo: Undo puts every moved row back in its folder.
 fn move_selected(selected: Signal<BTreeSet<String>>, folder_id: String, folder_name: String) {
     let ids: Vec<String> = selected.get_untracked().into_iter().collect();
-    // Clearing unmounts the selection bar this was pressed on; the write
-    // is detached, so it still runs.
     selected.set(BTreeSet::new());
     lasting_write(
         move |s| bookmarks::move_many(s, &ids, &folder_id),
@@ -173,15 +142,12 @@ fn move_selected(selected: Signal<BTreeSet<String>>, folder_id: String, folder_n
     );
 }
 
-/// The sort orders, by the value `sort` holds, and their labels.
 const SORTS: [(&str, Key); 3] = [
     ("date", keys::READER_BOOKMARKS_SORT_DATE),
     ("folder", keys::READER_BOOKMARKS_SORT_FOLDER),
     ("surah", keys::READER_BOOKMARKS_SORT_SURAH),
 ];
 
-/// The sort picker: a menu of the orders, the current one checked (the
-/// system's menu on the iPhone).
 fn sort_menu(sort: Signal<Option<SharedString>>) -> AnyElement {
     let current = move || sort.get().unwrap_or_else(|| SharedString::from("folder"));
     action_menu(
@@ -214,9 +180,6 @@ fn sort_menu(sort: Signal<Option<SharedString>>) -> AnyElement {
     )
 }
 
-/// The bulk-selection bar: the count, then Clear and the commands
-/// ("Move selected to…", Remove): one system menu on phones, a menu and
-/// buttons on the desktops.
 fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> impl IntoElement {
     let move_actions = move || {
         shelf.with(|s| {
@@ -233,7 +196,6 @@ fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> im
     };
     let remove = move || {
         let ids: Vec<String> = selected.get_untracked().into_iter().collect();
-        // Unmounts this bar; `remove_rows` writes detached.
         selected.set(BTreeSet::new());
         remove_rows(ids);
     };
@@ -250,7 +212,6 @@ fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> im
             .flex_row()
             .items_center()
             .gap_2()
-            // No folders yet: no "Move selected to…" with an empty menu.
             .child(when(
                 move || shelf.with(|s| !s.folders.is_empty()),
                 move || {
@@ -280,8 +241,6 @@ fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> im
                 crate::ui::icons::MORE,
                 tr(keys::NATIVE_MENU_MORE),
                 move || {
-                    // No folders yet: an empty "Move selected to…" list
-                    // would open a blank sheet, so it is left out.
                     let folders = move_actions();
                     let mut list = Vec::new();
                     if !folders.is_empty() {
@@ -329,9 +288,6 @@ fn selection_bar(shelf: Signal<Shelf>, selected: Signal<BTreeSet<String>>) -> im
         .child(commands)
 }
 
-/// One line of the bookmarks list, flattened so the page is one
-/// `virtual_list`: a folder's heading and its empty note (grouped view),
-/// or a bookmark row with its place in its framed card.
 #[derive(Clone, PartialEq)]
 enum Line {
     Head {
@@ -350,8 +306,6 @@ enum Line {
     },
 }
 
-/// What a cell draws: it is rebuilt only when this changes, and rebinds
-/// in place while it holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum LineKind {
     Head,
@@ -368,7 +322,6 @@ impl Line {
         }
     }
 
-    /// The line's identity, stable across sorts and filters.
     fn key(&self) -> String {
         match self {
             Self::Head { id, .. } => format!("h:{id}"),
@@ -378,7 +331,6 @@ impl Line {
     }
 }
 
-/// `rows` as one framed card's lines.
 fn row_lines(rows: Vec<Bookmark>, out: &mut Vec<Line>) {
     let last = rows.len().saturating_sub(1);
     out.extend(
@@ -392,8 +344,6 @@ fn row_lines(rows: Vec<Bookmark>, out: &mut Vec<Line>) {
     );
 }
 
-/// The grouped view's lines: each folder's heading, then its rows or its
-/// empty note.
 fn group_lines(groups: Vec<Group>) -> Vec<Line> {
     let mut out = Vec::new();
     for (at, group) in groups.into_iter().enumerate() {
@@ -412,8 +362,6 @@ fn group_lines(groups: Vec<Group>) -> Vec<Line> {
     out
 }
 
-/// A folder's heading in the grouped view: its name and count, 24pt
-/// above every group but the first, 8pt above its card.
 fn head_cell(line: Memo<Option<Line>>) -> AnyElement {
     let field = move |f: fn(&str, usize) -> SharedString| {
         line.with(|l| match l {
@@ -441,8 +389,6 @@ fn head_cell(line: Memo<Option<Line>>) -> AnyElement {
         .into_element()
 }
 
-/// A bookmark row in its framed card. The row reads its bookmark from the
-/// line, so a recycled cell rebinds to its new row.
 fn row_cell(line: Memo<Option<Line>>, actions: RowActions) -> AnyElement {
     let place = move |f: fn(bool, bool) -> bool| {
         line.with(|l| match l {
@@ -450,8 +396,6 @@ fn row_cell(line: Memo<Option<Line>>, actions: RowActions) -> AnyElement {
             _ => false,
         })
     };
-    // Built while the line is a row: that row stands in for the moment the
-    // cell turns into another kind, before it is rebuilt.
     let Some(Line::Row {
         bookmark: initial, ..
     }) = line.get_untracked()
@@ -473,7 +417,6 @@ fn row_cell(line: Memo<Option<Line>>, actions: RowActions) -> AnyElement {
     .into_element()
 }
 
-/// The cell at one position of the page's list.
 fn line_cell(lines: Memo<Vec<Line>>, at: Position, actions: RowActions) -> impl IntoElement {
     let line = computed(move || lines.with(|l| l.get(at.index()).cloned()));
     let kind = computed(move || line.with(|l| l.as_ref().map(Line::kind)));
@@ -495,7 +438,6 @@ fn line_cell(lines: Memo<Vec<Line>>, at: Position, actions: RowActions) -> impl 
         }))
 }
 
-/// The folder filter: "All folders" or one folder.
 fn filter_menu(
     shelf: Signal<Shelf>,
     filter: Signal<Option<String>>,
@@ -518,7 +460,6 @@ fn filter_menu(
     action_menu(label, move || {
         let folders = shelf.with(|s| s.folders.clone());
         let current = filter.get_untracked();
-        // Selection is for the rows on screen: a new filter starts clean.
         let mut actions = vec![
             Action::new(tr(keys::READER_BOOKMARKS_FILTER_ALL), move || {
                 filter.set(None);
@@ -604,7 +545,6 @@ pub fn page() -> impl IntoElement {
         })
     };
 
-    // The folder pill shows on flat lists over every folder.
     let show_folder = signal(false);
     effect(move || {
         show_folder.set(filter.get().is_none() && sort_mode(sort.get()) != SortMode::Folder);
@@ -618,7 +558,6 @@ pub fn page() -> impl IntoElement {
         on_remove: remove_one,
     };
 
-    // A Mac window shows the sync state in its toolbar, beside the title.
     let in_toolbar = crate::shell::page::system_window();
     let status = move || -> Option<AnyElement> {
         if auth_unknown() {
@@ -651,9 +590,6 @@ pub fn page() -> impl IntoElement {
         )
     };
 
-    // Sort and folder filter: two menus whose labels say what they hold
-    // ("Sort: Folder", "All folders"), one compact row at the leading
-    // edge, each menu at its own width (a toolbar-like row on desktops).
     let controls = move || {
         view()
             .w_full()
@@ -666,9 +602,6 @@ pub fn page() -> impl IntoElement {
             .child(filter_menu(shelf, filter, selected))
     };
 
-    // The list's lines: the grouped view's headings and rows, or the flat
-    // rows. None while loading or with nothing saved (the header holds the
-    // skeleton and the empty state then).
     let lines = computed(move || {
         if loading() || !has_any() {
             return Vec::new();
@@ -730,13 +663,10 @@ pub fn page() -> impl IntoElement {
             .child(when(has_any, controls))
     };
 
-    // One virtualized list owns the page's scroll: what sits above the
-    // rows is its header, the sign-in note its footer.
     let list_header = view()
         .w_full()
         .flex_col()
         .gap_6()
-        // The page's 24pt section gap before the first row.
         .style_when(has_lines, |s| s.pb_6())
         .text_color(move || theme().foreground)
         .on_press(dismiss_keyboard)
@@ -773,14 +703,11 @@ pub fn page() -> impl IntoElement {
     .keys(move || lines.with(|l| l.iter().map(Line::key).collect::<Vec<_>>()))
     .header(list_header)
     .footer(footer)
-    // A bookmark row: the name line over the meta line.
     .estimated_item_size(px(row::ROW_HEIGHT))
     .content_padding_x(px(PAGE_LIST_PAD))
     .content_padding_top(px(PAGE_LIST_PAD))
     .content_padding_bottom(page_list_end)
     .content_inset(page_insets(0.0))
-    // Folder names are typed on this page: a drag or a tap outside a
-    // control puts the keyboard away.
     .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
     .on_press(dismiss_keyboard)
     .flex_1()

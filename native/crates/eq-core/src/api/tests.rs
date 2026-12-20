@@ -1,7 +1,3 @@
-//! Session transport (D6) and auth state, over a scripted fake transport.
-//! Costly-bug class: a wrong header here signs people out or leaks the
-//! session.
-
 use std::{
     cell::RefCell,
     collections::{BTreeMap, VecDeque},
@@ -24,7 +20,6 @@ use crate::{
     sync::transport::SyncPost,
 };
 
-/// Runs a future whose awaits all complete at once (the fake transport's).
 fn block_on<F: Future>(fut: F) -> F::Output {
     let mut fut = std::pin::pin!(fut);
     let mut cx = Context::from_waker(Waker::noop());
@@ -58,8 +53,6 @@ impl SecretStore for MemorySecrets {
     }
 }
 
-/// Answers each request with the next scripted reply for its path, and
-/// records what was sent.
 #[derive(Default)]
 struct Script {
     replies: RefCell<VecDeque<(String, Response)>>,
@@ -142,14 +135,12 @@ fn full_native_flow_keeps_rotates_and_clears_the_session() {
     let seen = kinds.clone();
     machine.on_transition(move |t| seen.borrow_mut().push(t.kind));
 
-    // Fresh install: CSRF first (empty header), the reply carries a session.
     script.reply(
         "/csrf/v1/generate",
         200,
         &[(SESSION_HEADER, "anon0")],
         json!({"token": "csrf0"}),
     );
-    // Sign-in rotates the session id.
     script.reply(
         "/auth/v1/log_in",
         200,
@@ -161,7 +152,6 @@ fn full_native_flow_keeps_rotates_and_clears_the_session() {
     assert!(matches!(step, Ok(SignInStep::Done(ref u)) if u.id == 7));
     assert_eq!(secrets.get(SESSION_KEY).as_deref(), Some("sess1"));
 
-    // A response without the header keeps the value; the new CSRF is sent.
     script.reply("/device/v1/list", 200, &[], json!({"devices": []}));
     block_on(client.devices()).unwrap();
     assert_eq!(secrets.get(SESSION_KEY).as_deref(), Some("sess1"));
@@ -200,7 +190,6 @@ fn full_native_flow_keeps_rotates_and_clears_the_session() {
         );
     }
 
-    // Revoked elsewhere: 401 clears the value, signs out with the notice.
     script.reply(
         "/device/v1/list",
         401,
@@ -231,7 +220,6 @@ fn log_out_clears_the_stored_value() {
     let (script, secrets, client) = setup(KeyStoreKind::File);
     let machine = AuthMachine::new(client.clone(), Rc::new(MemoryKv::new()));
     secrets.set(SESSION_KEY, "sess1").unwrap();
-    // Hydrate reads with GETs: no CSRF before them.
     script.reply(
         "/auth/v1/login/totp/pending",
         200,
@@ -281,7 +269,6 @@ fn pending_login_needs_the_totp_step() {
     assert_eq!(machine.phase(), AuthPhase::PendingTotp);
     assert!(machine.user().is_none(), "not signed in before the code");
 
-    // A wrong code shares AUTH_009 with CSRF but is not retried.
     script.reply(
         "/auth/v1/login/totp",
         401,
@@ -425,7 +412,6 @@ fn keyed_registration_signs_a_fresh_nonce_and_adopts_the_server_id() {
     let stored = crate::device::register::load_device_key(secrets.as_ref(), 7).unwrap();
     assert_eq!(stored.device_id, "server-id");
 
-    // Not due again within the day.
     let again = block_on(ensure_device_registered(
         &client, &kv, &clock, &env, &profile, None,
     ));

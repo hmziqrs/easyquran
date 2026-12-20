@@ -1,26 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Asserts (1) the §6.1 delivery contract against the web origin and (2) the W2
-# ingress identity contract against the api origin. Run before each release:
-#
-#   web/scripts/assert-headers.sh http://localhost:8080 http://localhost:8888
-#
-# W2 ingress notes:
-#   - The api origin must run in production (RUST_ENV=production,
-#     IP_SOURCE=CfConnectingIp). External requests are simulated by sending
-#     CF-Connecting-IP directly — the SAME header Cloudflare sets. Proving a
-#     public caller CANNOT forge it requires the live CF→Traefik path (restrict
-#     origin ingress to Cloudflare ranges; see deploy/README.md). That live
-#     negative test is owner-run and documented there.
-#   - INTERNAL_QURAN_API_TOKEN may be exported to exercise the internal-SSR
-#     bucket; if unset, the token checks warn instead of failing hard.
-
 ORIGIN="${1:-http://localhost:8080}"
 API_ORIGIN="${2:-}"
 INTERNAL_TOKEN="${INTERNAL_QURAN_API_TOKEN:-}"
-# A simulated verified client IP (TEST-NET-3 / documentation range). Behind real
-# Cloudflare this header is set by CF, not by the caller.
 CF_IP="${CF_CONNECTING_IP:-203.0.113.10}"
 fail=0
 
@@ -45,8 +28,6 @@ code_is() {
 
 printf 'Asserting §6.1 delivery contract against %s\n' "$ORIGIN"
 
-# Scheme A: /surah is the real prerendered index page the probes below need;
-# the old /en/app + /app spellings are 308s owned by the hooks rule table.
 html=$(curl -sS -H 'Accept: text/html' "$ORIGIN/surah")
 
 immutable=$(grep -oE '/_app/immutable/[^"]+\.js' <<<"$html" | head -n1 || true)
@@ -65,13 +46,11 @@ for p in /surah /al-kahf /ar/al-kahf; do
 done
 ok "clean-URL HTML routes resolve (200)"
 
-# F15: the microphone is open to this origin only (voice search); camera and location stay closed.
 pp_headers=$(curl -sSI "$ORIGIN/surah")
 contains "web Permissions-Policy allows microphone for self only" "$pp_headers" 'permissions-policy: .*microphone=(self)'
 contains "web Permissions-Policy keeps camera closed" "$pp_headers" 'camera=()'
 absent "web Permissions-Policy does not open microphone to all origins" "$pp_headers" 'microphone=\*'
 
-# Scheme A legacy 308 map: single hop, deterministic Location, bounded public TTL.
 assert_redirect() {
 	local from="$1" want="$2"
 	local headers location code
@@ -93,7 +72,6 @@ assert_redirect /app/2 /al-baqarah
 assert_redirect /ar/2 /ar/al-baqarah
 ok "legacy 308 rule table resolves in one hop"
 
-# Localized translated reader path — SSR + 7-day disk cache, ar UI chrome.
 translation_path=/ar/al-fatihah/t/en/sahih
 translation_html=$(curl -sS "$ORIGIN$translation_path")
 contains "$translation_path renders translated ayahs in SSR HTML" "$translation_html" 'data-verse-key="1:1"'
@@ -146,8 +124,7 @@ for p in /al-kahf.md /juz/1.md /index.md /index.txt; do
 done
 [[ "$robots_ok" -eq 1 ]] || warn "no .md/.txt text-variant found — skipping robots check"
 
-# GET probe: HEAD responses carry no content-encoding on several servers
-# (vite preview / sirv), which would make this check unpassable everywhere.
+# why: HEAD responses carry no content-encoding on several servers (vite preview / sirv).
 br=$(curl -s -D - -o /dev/null -H 'Accept-Encoding: br'   "$ORIGIN/surah" | grep -i '^content-encoding:' || true)
 gz=$(curl -s -D - -o /dev/null -H 'Accept-Encoding: gzip' "$ORIGIN/surah" | grep -i '^content-encoding:' || true)
 if grep -qi 'br' <<<"$br" || grep -qi 'gzip' <<<"$gz"; then
@@ -174,13 +151,10 @@ fi
 if [[ -n "$API_ORIGIN" ]]; then
 	printf '\nAsserting W2 ingress identity contract against %s\n' "$API_ORIGIN"
 
-	# A verified external caller (CF-Connecting-IP set, as Cloudflare does).
 	cf=(-H "cf-connecting-ip: $CF_IP")
 
-	# External Quran reads require the verified header (content bucket).
 	quran_range=$(curl -sS "${cf[@]}" "$API_ORIGIN/quran/sources/en.sahih/range?from=1&to=7")
 	contains "external Quran read succeeds with CF-Connecting-IP" "$quran_range" '"ayahs"'
-	# Second read exercises translation-pool hit path before sampling health.
 	curl -sS "${cf[@]}" -o /dev/null "$API_ORIGIN/quran/sources/en.sahih/range?from=1&to=7"
 	quran_health=$(curl -sS "$API_ORIGIN/quran/health/ready")
 	contains "Quran readiness exports Arabic resident bytes" "$quran_health" '"arabicResidentBytes"'
@@ -188,21 +162,15 @@ if [[ -n "$API_ORIGIN" ]]; then
 	contains "Quran readiness exports eviction rate" "$quran_health" '"evictionsPerMinute"'
 
 	printf '\n  -- negative identity checks --\n'
-	# An external request WITHOUT CF-Connecting-IP is rejected at origin (never
-	# collapsed into the 'unknown' bucket).
 	no_cf_code=$(curl -sS -o /dev/null -w '%{http_code}' "$API_ORIGIN/quran/sources/en.sahih/range?from=1&to=7" || true)
 	code_is "external request without CF-Connecting-IP rejected" "$no_cf_code" "400"
 
-	# A public caller cannot buy internal treatment by sending a forged token
-	# without a valid CF identity either.
 	forged_code=$(curl -sS -o /dev/null -w '%{http_code}' \
 		-H 'x-easyquran-internal-token: attacker-forged' \
 		"$API_ORIGIN/quran/sources/en.sahih/range?from=1&to=7" || true)
 	code_is "forged internal token without CF identity rejected" "$forged_code" "400"
 
 	printf '\n  -- health isolation checks --\n'
-	# Docker/localhost healthchecks carry no CF header and no token; /healthz and
-	# /quran/health/ready stay 200 (exempt from identity + route blocker).
 	healthz_code=$(curl -sS -o /dev/null -w '%{http_code}' "$API_ORIGIN/healthz" || true)
 	code_is "/healthz exempt from identity gate (Docker health)" "$healthz_code" "200"
 	ready_code=$(curl -sS -o /dev/null -w '%{http_code}' "$API_ORIGIN/quran/health/ready" || true)
@@ -210,13 +178,10 @@ if [[ -n "$API_ORIGIN" ]]; then
 
 	if [[ -n "$INTERNAL_TOKEN" ]]; then
 		printf '\n  -- internal SSR bucket checks --\n'
-		# Valid token → trusted internal SSR (service bucket), no CF header needed.
 		internal_code=$(curl -sS -o /dev/null -w '%{http_code}' \
 			-H "x-easyquran-internal-token: $INTERNAL_TOKEN" \
 			"$API_ORIGIN/quran/sources/en.sahih/range?from=1&to=7" || true)
 		code_is "valid internal token enters service bucket (200)" "$internal_code" "200"
-		# Invalid token (wrong value) never grants internal treatment → rejected
-		# without a CF identity.
 		invalid_code=$(curl -sS -o /dev/null -w '%{http_code}' \
 			-H "x-easyquran-internal-token: not-the-real-token" \
 			"$API_ORIGIN/quran/sources/en.sahih/range?from=1&to=7" || true)

@@ -2,10 +2,6 @@ import { asNumber, asObject, asString } from "#lib/storage/index.js";
 
 import { preferences, READING_BOOKMARK_KEY, type PreferencesStore } from "./store.svelte";
 
-/**
- * The page the reader chose to come back to. Separate from automatic resume: nothing
- * in the reader writes it except an explicit set, replace, clear or undo.
- */
 export interface ReadingBookmark {
   readonly surah: number;
   readonly ayah: number;
@@ -22,7 +18,6 @@ export function currentReadingBookmark(store: PreferencesStore = preferences): R
   return { surah, ayah, sourceId: asString(value?.sourceId) ?? null, setAt };
 }
 
-/** Set or replace. Returns what it replaced, for Undo. */
 export function setReadingBookmark(
   next: { readonly surah: number; readonly ayah: number; readonly sourceId: string | null },
   store: PreferencesStore = preferences,
@@ -32,10 +27,6 @@ export function setReadingBookmark(
   return previous;
 }
 
-/** Undo puts the earlier value back with a newer stamp, or clears when there was none. */
-export function restoreReadingBookmark(
-  previous: ReadingBookmark | null,
-  store: PreferencesStore = preferences,
-): void {
+export function restoreReadingBookmark(previous: ReadingBookmark | null, store: PreferencesStore = preferences): void {
   store.set(READING_BOOKMARK_KEY, previous === null ? null : { ...previous });
 }

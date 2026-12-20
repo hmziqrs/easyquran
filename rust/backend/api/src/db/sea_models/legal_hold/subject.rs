@@ -1,8 +1,6 @@
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Subject of a legal hold. Kind and id are copied at hold time, so the hold still
-/// names the subject after the source row is gone. No FK to users.
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "legal_hold_subjects")]
 pub struct Model {

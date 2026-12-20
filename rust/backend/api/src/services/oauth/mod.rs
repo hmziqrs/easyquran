@@ -21,8 +21,6 @@ pub use state::{
     NATIVE_TOKEN_NONCE_TTL_SECS,
 };
 
-/// Consumes a browser OAuth state under the failure-only IP budget (A13). A rejected state
-/// (unknown, replayed, or from another session) counts one failure against the client IP.
 pub async fn consume_oauth_state_guarded(
     state: &crate::AppState,
     client_ip: std::net::IpAddr,
@@ -51,17 +49,11 @@ pub async fn consume_oauth_state_guarded(
     consumed
 }
 
-/// Provider callback URL: explicit `<PROVIDER>_REDIRECT_URI` env override, else
-/// derived from `FRONTEND_URL` as `{origin}/api/auth/{provider}/v1/callback`.
-/// Shared mapping so provider services stay one-liners.
 pub fn redirect_uri(env_key: &str, provider: &str) -> Result<String, ErrorResponse> {
     crate::config::settings::provider_redirect_uri(env_key, provider)
         .map_err(|error| ErrorResponse::new(ErrorCode::ConfigurationError).with_message(error))
 }
 
-/// Sandbox seam: non-production runs may point a provider at a local fake OAuth
-/// server via `<PROVIDER>_OAUTH_BASE_URL` / `<PROVIDER>_API_BASE_URL`. Production
-/// always uses the real endpoints — the overrides are ignored there.
 pub fn provider_env_base(key: &str, default: &str) -> String {
     if !matches!(crate::config::settings::is_production(), Ok(false)) {
         return default.to_string();
@@ -76,8 +68,6 @@ pub fn provider_env_base(key: &str, default: &str) -> String {
 static TOKEN_EXCHANGE_HTTP_CLIENT: LazyLock<Result<reqwest::Client, String>> =
     LazyLock::new(|| {
         reqwest::Client::builder()
-            // oauth2 5.x drives exchanges through a caller-owned client; never follow
-            // redirects so a hostile token endpoint cannot SSRF the server.
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(std::time::Duration::from_secs(5))
             .timeout(std::time::Duration::from_secs(15))
@@ -94,8 +84,6 @@ pub fn token_exchange_http_client() -> Result<&'static reqwest::Client, ErrorRes
     })
 }
 
-/// Native provider-token endpoints are CSRF-exempt because native SDK clients have no browser
-/// session. Reject browser-origin requests so they cannot create or replace a cookie session.
 pub fn ensure_native_token_request(headers: &HeaderMap) -> Result<(), ErrorResponse> {
     if headers.contains_key(ORIGIN) {
         warn!("Rejecting browser-origin request to native provider-token endpoint");

@@ -15,11 +15,7 @@ vi.mock("$app/env/public", () => ({
 import { DEFAULTS } from "#lib/config/site.js";
 import { QURAN_SOURCE_IDS, type QuranSourceId } from "#lib/data/quran-types.js";
 import { QuranDataEnvironment } from "#lib/quran/environment.js";
-import {
-  enabledScriptIds,
-  isScriptEnabled,
-  PRODUCTION_DISABLED_SOURCES,
-} from "#lib/quran/script-availability.js";
+import { enabledScriptIds, isScriptEnabled, PRODUCTION_DISABLED_SOURCES } from "#lib/quran/script-availability.js";
 import {
   applySettingsDoc,
   SETTINGS_DOC_VERSION,
@@ -80,13 +76,7 @@ describe("script availability", () => {
   });
 
   it("lists enabled scripts in source order", () => {
-    expect(enabledScriptIds(LOCAL)).toEqual([
-      "uthmani",
-      "uthmani-annotated",
-      "simple-clean",
-      "indopak",
-      "tajweed",
-    ]);
+    expect(enabledScriptIds(LOCAL)).toEqual(["uthmani", "uthmani-annotated", "simple-clean", "indopak", "tajweed"]);
     expect(enabledScriptIds(PROD)).toEqual(["uthmani", "uthmani-annotated", "simple-clean"]);
   });
 });

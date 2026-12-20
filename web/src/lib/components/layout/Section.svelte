@@ -4,13 +4,6 @@
   import type { HTMLAttributes } from "svelte/elements";
   import type { Snippet } from "svelte";
 
-  /**
-   * DEPRECATED (plan 04): the contained-section model the band model replaces. Kept
-   * rendering-identical, reimplemented over `Band` (tone="page" paints nothing,
-   * pad="none" + its own legacy padding, contentClass restores the old fixed px-6
-   * gutter across the whole §15 ladder), so no existing call site moves. New surfaces
-   * use `Band` directly.
-   */
   let {
     width = "default",
     border = true,

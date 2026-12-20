@@ -13,12 +13,6 @@ function sajdaDetail(sajdaKind: "recommended" | "obligatory"): string {
   return "Recommended prostration";
 }
 
-/**
- * The fifteen prostration verses, gated behind the sajda keyword (`sajda`,
- * `سجدة`, `sujud`…). Bare keyword lists them all; `sajda 7` narrows to surah
- * 7's, `sajda 7:206` to the exact verse. Own group so the list never floods
- * "Juz & pages".
- */
 export const quranSajdasSource: PaletteSource = {
   id: SOURCE_ID,
   groups: [PaletteGroups.Sajdas],
@@ -34,12 +28,7 @@ export const quranSajdasSource: PaletteSource = {
     for (const match of matches) {
       if (match.target.kind !== "sajda") continue;
       const surah = query.quranData.surahByNum(match.target.surah);
-      const href = ayahHref(
-        query.routeContext,
-        query.quranData,
-        match.target.surah,
-        match.target.ayah,
-      );
+      const href = ayahHref(query.routeContext, query.quranData, match.target.surah, match.target.ayah);
       if (!surah || !href) continue;
       entries.push({
         id: `${SOURCE_ID}:${match.target.surah}:${match.target.ayah}`,

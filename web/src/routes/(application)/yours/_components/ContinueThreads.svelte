@@ -3,13 +3,13 @@
   import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
   import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import type { QuranData } from "#lib/data/quran-data.js";
   import type { SurahRouteContext } from "#lib/data/quran.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
@@ -155,7 +155,7 @@
         </div>
       {/if}
       <div>
-        <Button size="sm" onclick={() => resumeThread(lead, ctx)} arrow>{continueLabel}</Button>
+        <Button size="sm" onclick={() => resumeThread(lead, ctx)}>{continueLabel} <Icon name="arrow-right" size={16} /></Button>
       </div>
     </div>
     {#if rest.length > 0}

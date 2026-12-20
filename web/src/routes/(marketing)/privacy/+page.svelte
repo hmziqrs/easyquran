@@ -11,24 +11,14 @@
   const copy = $derived(resolvePrivacyCopy(locale));
   const summary = $derived(resolvePrivacySummary(locale));
 
-  function cleanHeading(text: string): string {
-    return text.replace(/^[0-9٠-٩]+\.\s*/, "");
-  }
-
-  function cleanSummary(text: string): string {
-    const stripped = text.replace(/^(?:The short version|باختصار):\s*/, "");
-    if (stripped === text) return text;
-    return stripped.charAt(0).toUpperCase() + stripped.slice(1);
-  }
-
   const legalDoc: LegalDocumentData = $derived({
-    id: "",
+    id: "privacy",
     title: copy.heading,
     updated: "2026-07-30",
-    lede: cleanSummary(summary),
+    lede: summary,
     sections: copy.sections.map((section) => ({
       id: section.id,
-      title: cleanHeading(section.heading),
+      title: section.heading,
       blocks: [["p", section.body] as const],
     })),
     ask: copy.outroPrompt,
@@ -43,8 +33,4 @@
   inLanguage={locale}
 />
 
-<LegalDocument
-  doc={legalDoc}
-  note={`${copy.updated} · ${copy.placeholderNote}`}
-  class="pt-12 pb-16 md:pt-24"
-/>
+<LegalDocument doc={legalDoc} class="pt-12 pb-16 md:pt-24 md:pb-24" />

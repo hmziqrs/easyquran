@@ -17,8 +17,7 @@ export function indopakSelectionText(selection: Selection | null): string | null
       texts.push(fragment.textContent ?? "");
       continue;
     }
-    for (const verse of fragment.querySelectorAll("[data-indopak-ayah]"))
-      texts.push(verse.textContent ?? "");
+    for (const verse of fragment.querySelectorAll("[data-indopak-ayah]")) texts.push(verse.textContent ?? "");
   }
   return texts.join("\n");
 }

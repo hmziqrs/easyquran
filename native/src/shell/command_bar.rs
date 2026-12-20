@@ -1,17 +1,3 @@
-//! The macOS command bar: the palette as a window of its own, Raycast
-//! style. A borderless, non-activating panel on Liquid Glass
-//! (`NSGlassEffectView`; the HUD material before macOS 26) with a search
-//! field and the command list, opened by Cmd+K in the app, by Option+Space
-//! from any app, and from the menu bar item, which works with the main
-//! window hidden.
-//!
-//! It was built on NSH 0.4.0, which had no second window, status item or
-//! global shortcut, so AppKit draws all of it. 0.5.0 has all three
-//! (`Window`, `Tray`, global shortcuts); moving onto them is a follow-up. A hidden native component in the shell
-//! ([`bridge`]) hands the panel its commands and carries the chosen one back
-//! into the app, where [`palette::dispatch`] runs it. Elsewhere the in-app
-//! palette stays.
-
 use nsh_core::{JsonValue, element::NativeEvent, prelude::*};
 
 use eq_core::i18n::{Key, keys};
@@ -19,35 +5,27 @@ use eq_core::i18n::{Key, keys};
 use crate::shell::{palette, routes::Route};
 use crate::stores::locale::tr;
 
-/// The bridge's name among the native components.
 pub const BRIDGE: &str = "eq.command-bar";
 
-/// The global shortcut, as the menu bar item shows it.
 pub const HOTKEY_LABEL: &str = "⌥Space";
 
-/// The command bar replaces the in-app palette here.
 pub fn available() -> bool {
     cfg!(target_os = "macos") && os() == nsh_core::platform::Os::MacOs
 }
 
-/// How many times the app asked for the bar: the bridge opens it on each
-/// new value.
 #[derive(Default, Clone, PartialEq)]
 struct Requests(u64);
 
-/// Opens the bar (Cmd+K, the header's button).
 pub fn open() {
     global::<Requests>().update(|r| r.0 += 1);
 }
 
-/// One command the bar lists.
 struct Command {
     id: &'static str,
     title: &'static str,
     group: &'static str,
     symbol: &'static str,
     shortcut: &'static str,
-    /// Brings the main window forward first (a destination).
     front: bool,
 }
 
@@ -55,7 +33,6 @@ fn commands() -> Vec<Command> {
     commands_in(tr)
 }
 
-/// The commands, with `text` giving each catalogue key its words.
 fn commands_in(text: impl Fn(Key) -> &'static str) -> Vec<Command> {
     let mut list: Vec<Command> = Route::DESTINATIONS
         .iter()
@@ -115,8 +92,6 @@ fn commands_json() -> JsonValue {
     )
 }
 
-/// The bar's own text (its query field, empty list, menu bar item), in the
-/// current locale.
 fn copy_json() -> JsonValue {
     serde_json::json!({
         "placeholder": tr(keys::NATIVE_COMMAND_BAR_PLACEHOLDER),
@@ -127,14 +102,12 @@ fn copy_json() -> JsonValue {
     })
 }
 
-/// The hidden element joining the shell to the bar; nothing elsewhere.
 pub fn bridge() -> AnyElement {
     if !available() {
         return view().into_element();
     }
     let requests = global::<Requests>();
     nsh_core::element::native(BRIDGE)
-        // Closures: `tr` reads the locale, so a switch resends the text.
         .prop("items", commands_json)
         .prop("copy", copy_json)
         .prop("open", move || JsonValue::from(requests.get().0))
@@ -151,9 +124,6 @@ pub fn bridge() -> AnyElement {
         .into_element()
 }
 
-/// How well `title` (or its `group`) matches `query`: a prefix beats a
-/// word start, which beats a substring, which beats the letters in order.
-/// `None`: no match.
 pub fn score(query: &str, title: &str, group: &str) -> Option<u32> {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
@@ -183,8 +153,6 @@ pub fn score(query: &str, title: &str, group: &str) -> Option<u32> {
         .then_some(100)
 }
 
-/// The indices of `titles` matching `query`, best first, ties in list
-/// order.
 pub fn rank(query: &str, entries: &[(String, String)]) -> Vec<usize> {
     let mut hits: Vec<(u32, usize)> = entries
         .iter()
@@ -228,7 +196,6 @@ mod macos {
     const ROW: f64 = 44.0;
     const RADIUS: f64 = 18.0;
 
-    /// One command, as the bridge sent it.
     #[derive(Clone)]
     struct Item {
         id: String,
@@ -239,14 +206,12 @@ mod macos {
         front: bool,
     }
 
-    /// The panel's views, made on first use.
     struct Views {
         panel: Retained<AnyObject>,
         field: Retained<AnyObject>,
         list: Retained<AnyObject>,
     }
 
-    /// The bar's own text, as the bridge sent it.
     #[derive(Clone)]
     struct BarCopy {
         placeholder: String,
@@ -272,20 +237,13 @@ mod macos {
     struct State {
         items: Vec<Item>,
         copy: BarCopy,
-        /// The menu bar item's entries (open, show, quit), retitled when
-        /// the copy changes.
         entries: Vec<Retained<AnyObject>>,
-        /// The listed items, best match first.
         shown: Vec<usize>,
         selected: usize,
-        /// The row backgrounds, for the highlight.
         rows: Vec<Retained<AnyObject>>,
         views: Option<Views>,
-        /// The bridge: its context reaches the app, its view's window is
-        /// the main window.
         context: Option<ComponentContext>,
         bridge: Option<Retained<NSView>>,
-        /// The menu bar item (kept: the status bar does not retain it).
         status: Option<Retained<AnyObject>>,
         main_patched: bool,
     }
@@ -390,8 +348,6 @@ mod macos {
         unsafe { msg_send![class(c"NSString"), stringWithUTF8String: text.as_ptr()] }
     }
 
-    /// The field's text.
-    ///
     /// # Safety
     /// `control` answers `stringValue`.
     unsafe fn string_value(control: &AnyObject) -> String {
@@ -426,8 +382,6 @@ mod macos {
         }
     }
 
-    /// A one-line label in `size` points, `secondary` in the quieter color.
-    ///
     /// # Safety
     /// On the main thread.
     unsafe fn label(text: &str, frame: NSRect, size: f64, secondary: bool) -> Retained<AnyObject> {
@@ -437,7 +391,6 @@ mod macos {
             let label: Retained<AnyObject> =
                 msg_send![class(c"NSTextField"), labelWithString: &*ns_string(text)];
             let _: () = msg_send![&*label, setFrame: frame];
-            // NSFontWeightMedium for titles, regular for the rest.
             let weight = if secondary { 0.0_f64 } else { 0.23_f64 };
             let font: Retained<AnyObject> =
                 msg_send![class(c"NSFont"), systemFontOfSize: size, weight: weight];
@@ -453,9 +406,6 @@ mod macos {
         }
     }
 
-    /// A subclass of `superclass` answering `selector` with YES: a panel
-    /// that can take the keyboard while borderless, a list laid out top
-    /// down.
     fn yes_subclass(name: &CStr, superclass: &CStr, selector: Sel) -> &'static AnyClass {
         if let Some(made) = AnyClass::get(name) {
             return made;
@@ -472,8 +422,6 @@ mod macos {
         builder.register()
     }
 
-    // Carbon's global hot keys: the one API that sees a shortcut while
-    // another app is active, without the accessibility permission.
     #[repr(C)]
     struct EventTypeSpec {
         event_class: u32,
@@ -513,8 +461,6 @@ mod macos {
     }
 
     fn register_hot_key() {
-        // kEventClassKeyboard ('keyb'), kEventHotKeyPressed; kVK_Space
-        // with optionKey.
         let pressed = EventTypeSpec {
             event_class: u32::from_be_bytes(*b"keyb"),
             event_kind: 5,
@@ -548,7 +494,6 @@ mod macos {
     }
 
     impl Controller {
-        /// The menu bar item and the global shortcut, once per app.
         fn install(&self) {
             register_hot_key();
             let copy = self.ivars().borrow().copy.clone();
@@ -556,7 +501,6 @@ mod macos {
             // API, on the main thread.
             let status = unsafe {
                 let bar: Retained<AnyObject> = msg_send![class(c"NSStatusBar"), systemStatusBar];
-                // NSVariableStatusItemLength.
                 let item: Retained<AnyObject> = msg_send![&*bar, statusItemWithLength: -1.0_f64];
                 let button: Option<Retained<AnyObject>> = msg_send![&*item, button];
                 if let (Some(button), Some(image)) = (button, symbol("command.square")) {
@@ -579,12 +523,10 @@ mod macos {
                     entry
                 };
                 let open = add(&copy.open, sel!(openBar:), " ");
-                // NSEventModifierFlagOption: shown beside the entry.
                 let _: () = msg_send![&*open, setKeyEquivalentModifierMask: 1_usize << 19];
                 let show = add(&copy.show, sel!(showMain:), "");
                 let separator: Retained<AnyObject> = msg_send![class(c"NSMenuItem"), separatorItem];
                 let _: () = msg_send![&*menu, addItem: &*separator];
-                // No target: `terminate:` goes up the responder chain to NSApp.
                 let quit: Retained<AnyObject> = msg_send![
                     &*menu,
                     addItemWithTitle: &*ns_string(&copy.quit),
@@ -599,8 +541,6 @@ mod macos {
             state.entries = status.1;
         }
 
-        /// Puts the current copy on the menu bar item's entries and the
-        /// query field (a field made later reads it from the state).
         fn apply_copy(&self) {
             let (copy, entries, field) = {
                 let state = self.ivars().borrow();
@@ -624,7 +564,6 @@ mod macos {
             }
         }
 
-        /// The panel and its views, made on first use.
         fn views(&self) -> (Retained<AnyObject>, Retained<AnyObject>) {
             if let Some(views) = &self.ivars().borrow().views {
                 return (views.panel.clone(), views.field.clone());
@@ -639,7 +578,6 @@ mod macos {
                     c"NSPanel",
                     sel!(canBecomeKeyWindow),
                 );
-                // NSWindowStyleMaskBorderless | NonactivatingPanel; buffered.
                 let panel: Retained<AnyObject> = msg_send![
                     msg_send![panel_class, alloc],
                     initWithContentRect: rect(0.0, 0.0, WIDTH, HEIGHT),
@@ -655,43 +593,26 @@ mod macos {
                 let _: () = msg_send![&*panel, setHidesOnDeactivate: false];
                 let _: () = msg_send![&*panel, setReleasedWhenClosed: false];
                 let _: () = msg_send![&*panel, setMovableByWindowBackground: true];
-                // NSWindowAnimationBehaviorUtilityWindow: AppKit fades the
-                // panel in on order-front and out on order-out, as
-                // Spotlight's comes and goes (and not when the system asks
-                // for less motion); a borderless panel otherwise snaps.
                 let _: () = msg_send![&*panel, setAnimationBehavior: 4_isize];
-                // NSStatusWindowLevel: over full-screen apps too.
                 let _: () = msg_send![&*panel, setLevel: 25_isize];
-                // CanJoinAllSpaces | FullScreenAuxiliary.
                 let _: () = msg_send![&*panel, setCollectionBehavior: 1_usize | (1_usize << 8)];
                 let _: () = msg_send![&*panel, setDelegate: self];
 
-                // The window's content: the backdrop at the bottom, the
-                // bar's views over it as a sibling. Inside the glass's own
-                // content view they would take its tint and vibrancy.
                 let frame = rect(0.0, 0.0, WIDTH, HEIGHT);
                 let root: Retained<NSView> =
                     msg_send![msg_send![class(c"NSView"), alloc], initWithFrame: frame];
                 let _: () = msg_send![&*root, setWantsLayer: true];
                 let _: () = msg_send![&*panel, setContentView: &*root];
-                // The glass draws its own edge; the system shadow framed it
-                // as a hard box.
                 let _: () = msg_send![&*panel, setHasShadow: false];
                 let backdrop: Retained<AnyObject> = match AnyClass::get(c"NSGlassEffectView") {
                     Some(glass) => {
                         let backdrop: Retained<AnyObject> =
                             msg_send![msg_send![glass, alloc], initWithFrame: frame];
                         let _: () = msg_send![&*backdrop, setCornerRadius: RADIUS];
-                        // NSGlassEffectViewStyleClear: the raw glass, not the
-                        // appearance's dark or light panel.
                         let _: () = msg_send![&*backdrop, setStyle: 1_isize];
-                        // The heavily frosted variant (private, so asked for
-                        // only where it answers; gpui-starter's launcher).
                         if backdrop.class().responds_to(sel!(set_variant:)) {
                             let _: () = msg_send![&*backdrop, set_variant: 3_isize];
                         }
-                        // A breath of tint keeps text readable over a bright
-                        // desktop without turning the glass into a fill.
                         let tint: Retained<AnyObject> = msg_send![
                             class(c"NSColor"),
                             colorWithRed: 0.0_f64,
@@ -700,8 +621,6 @@ mod macos {
                             alpha: 0.06_f64
                         ];
                         let _: () = msg_send![&*backdrop, setTintColor: &*tint];
-                        // Glass renders only around a layer-backed content
-                        // view.
                         let inner: Retained<NSView> =
                             msg_send![msg_send![class(c"NSView"), alloc], initWithFrame: frame];
                         let _: () = msg_send![&*inner, setWantsLayer: true];
@@ -710,8 +629,6 @@ mod macos {
                         backdrop
                     }
                     None => {
-                        // Before macOS 26: the HUD material, behind the
-                        // window, always active, rounded by its layer.
                         let backdrop: Retained<AnyObject> = msg_send![
                             msg_send![class(c"NSVisualEffectView"), alloc],
                             initWithFrame: frame
@@ -732,7 +649,6 @@ mod macos {
                     msg_send![msg_send![class(c"NSView"), alloc], initWithFrame: frame];
                 let _: () = msg_send![&*root, addSubview: &*content];
 
-                // The search row.
                 if let Some(image) = symbol("magnifyingglass") {
                     let icon: Retained<AnyObject> =
                         msg_send![class(c"NSImageView"), imageViewWithImage: &*image];
@@ -749,7 +665,6 @@ mod macos {
                 let _: () = msg_send![&*field, setBezeled: false];
                 let _: () = msg_send![&*field, setBordered: false];
                 let _: () = msg_send![&*field, setDrawsBackground: false];
-                // NSFocusRingTypeNone.
                 let _: () = msg_send![&*field, setFocusRingType: 1_usize];
                 let font: Retained<AnyObject> =
                     msg_send![class(c"NSFont"), systemFontOfSize: 21.0_f64, weight: 0.0_f64];
@@ -761,8 +676,6 @@ mod macos {
                 let _: () = msg_send![&*field, setDelegate: self];
                 let _: () = msg_send![&*content, addSubview: &*field];
 
-                // NSBoxSeparator lines under the search row and over the
-                // footer.
                 for y in [HEIGHT - TOP, FOOTER] {
                     let line: Retained<AnyObject> = msg_send![
                         msg_send![class(c"NSBox"), alloc],
@@ -772,7 +685,6 @@ mod macos {
                     let _: () = msg_send![&*content, addSubview: &*line];
                 }
 
-                // The list, top down in a scroll view.
                 let list_class = yes_subclass(c"NshStarterCommandList", c"NSView", sel!(isFlipped));
                 let list_height = HEIGHT - TOP - FOOTER - 2.0;
                 let list: Retained<AnyObject> = msg_send![
@@ -791,7 +703,6 @@ mod macos {
                 let _: () = msg_send![&*scroll, setDocumentView: &*list];
                 let _: () = msg_send![&*content, addSubview: &*scroll];
 
-                // The footer: the keys, then the global shortcut.
                 let keys = label(
                     "↵ Open     ↑↓ Move     esc Close",
                     rect(24.0, 10.0, 360.0, 16.0),
@@ -805,7 +716,6 @@ mod macos {
                     12.0,
                     true,
                 );
-                // NSTextAlignmentRight.
                 let _: () = msg_send![&*anywhere, setAlignment: 1_isize];
                 let _: () = msg_send![&*content, addSubview: &*anywhere];
 
@@ -868,7 +778,6 @@ mod macos {
             }
         }
 
-        /// Ranks the commands against the field and redraws the rows.
         fn refilter(&self) {
             let field = self
                 .ivars()
@@ -929,7 +838,6 @@ mod macos {
                 let w = WIDTH - 20.0;
                 for (at, index) in shown.iter().enumerate() {
                     let item = &items[*index];
-                    // NSBoxCustom: a rounded fill, shown on the selected row.
                     let row: Retained<AnyObject> = msg_send![
                         msg_send![class(c"NSBox"), alloc],
                         initWithFrame: rect(10.0, 6.0 + at as f64 * ROW, w, ROW - 4.0)
@@ -961,8 +869,6 @@ mod macos {
                     let hint = label(hint, rect(w - 200.0, 12.0, 184.0, 16.0), 12.0, true);
                     let _: () = msg_send![&*hint, setAlignment: 1_isize];
                     let _: () = msg_send![&*body, addSubview: &*hint];
-                    // A borderless, transparent button over the row: the
-                    // click.
                     let hit: Retained<AnyObject> = msg_send![
                         msg_send![class(c"NSButton"), alloc],
                         initWithFrame: rect(0.0, 0.0, w, ROW - 4.0)
@@ -1012,8 +918,6 @@ mod macos {
             self.highlight();
         }
 
-        /// Runs the listed command `at`: hides the bar, brings the main
-        /// window forward for a destination, and hands the id to the app.
         fn run(&self, at: usize) {
             let picked = {
                 let state = self.ivars().borrow();
@@ -1058,16 +962,11 @@ mod macos {
             }
         }
 
-        /// The main window's close button and Cmd+W hide it instead: the
-        /// bridge and the app's state live in its content, and the menu bar
-        /// item must outlive it. The Dock icon (`chrome::show_on_reopen`)
-        /// and "Show easyquran" bring it back.
         fn patch_main(&self) {
             if self.ivars().borrow().main_patched {
                 return;
             }
             let Some(window) = self.main_window() else {
-                // Not in its window yet: try again shortly.
                 let none: Option<&AnyObject> = None;
                 // SAFETY: NSObject's `performSelector:withObject:afterDelay:`.
                 let _: () = unsafe {
@@ -1083,7 +982,6 @@ mod macos {
             // SAFETY: NSWindow, NSButton, NSApplication and NSMenu's
             // documented API.
             unsafe {
-                // NSWindowCloseButton.
                 let close: Option<Retained<AnyObject>> =
                     msg_send![&*window, standardWindowButton: 0_usize];
                 if let Some(close) = close {
@@ -1117,10 +1015,8 @@ mod macos {
         }
     }
 
-    /// The bridge: an empty view in the main window.
     struct Bridge {
         view: Retained<NSView>,
-        /// The last open request seen.
         opened: u64,
     }
 
@@ -1201,8 +1097,6 @@ mod macos {
         Box::new(Bridge { view, opened: 0 })
     }
 
-    /// Registers the bridge; the bar, the menu bar item and the shortcut
-    /// come with the first one made.
     pub fn register(components: &Components) {
         components.register(BRIDGE, Rc::new(make));
     }

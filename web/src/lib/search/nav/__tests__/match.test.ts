@@ -22,7 +22,9 @@ const DATA_PATH = [
   path.resolve(process.cwd(), "web/static/quran-meta/quran-data.json"),
 ].find((candidate) => existsSync(candidate));
 if (!DATA_PATH) throw new Error("missing quran-data.json fixture");
-const QURAN: QuranData = createQuranData(JSON.parse(readFileSync(DATA_PATH, "utf8")));
+const QURAN: QuranData = createQuranData(
+  JSON.parse(readFileSync(DATA_PATH, "utf8")) as Parameters<typeof createQuranData>[0],
+);
 
 function targets(matches: readonly NavMatch[]): string[] {
   return matches.map((match) => match.id);
@@ -35,14 +37,11 @@ function firstTarget(matches: readonly NavMatch[]): NavMatch["target"] {
 }
 
 describe("matchNav — ayah references", () => {
-  it.each(["2:255", "2 255", "2.255", "2-255", "surah 2 255", "٢:٢٥٥"])(
-    "resolves %s to ayah 2:255",
-    (query) => {
-      const matches = matchNav(QURAN, query);
-      expect(targets(matches)).toEqual(["ayah:2:255"]);
-      expect(firstTarget(matches)).toMatchObject({ kind: "ayah", surah: 2, ayah: 255 });
-    },
-  );
+  it.each(["2:255", "2 255", "2.255", "2-255", "surah 2 255", "٢:٢٥٥"])("resolves %s to ayah 2:255", (query) => {
+    const matches = matchNav(QURAN, query);
+    expect(targets(matches)).toEqual(["ayah:2:255"]);
+    expect(firstTarget(matches)).toMatchObject({ kind: "ayah", surah: 2, ayah: 255 });
+  });
 
   it("drops out-of-range ayah numbers", () => {
     expect(matchNav(QURAN, "1:8")).toEqual([]);
@@ -133,9 +132,7 @@ describe("matchNav — sajdas", () => {
     expect(matches.every((match) => match.score === 0.5)).toBe(true);
     const indexes = matches
       .map((match) => match.target)
-      .filter(
-        (target): target is Extract<typeof target, { kind: "sajda" }> => target.kind === "sajda",
-      )
+      .filter((target): target is Extract<typeof target, { kind: "sajda" }> => target.kind === "sajda")
       .map((target) => target.index);
     expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
   });
@@ -144,9 +141,7 @@ describe("matchNav — sajdas", () => {
     const kinds = new Set(
       matchNav(QURAN, "sajda", 20)
         .map((match) => match.target)
-        .filter(
-          (target): target is Extract<typeof target, { kind: "sajda" }> => target.kind === "sajda",
-        )
+        .filter((target): target is Extract<typeof target, { kind: "sajda" }> => target.kind === "sajda")
         .map((target) => target.sajdaKind),
     );
     expect(kinds.has("recommended")).toBe(true);

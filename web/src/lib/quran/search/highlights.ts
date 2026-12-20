@@ -7,18 +7,11 @@ export interface HighlightSegment {
   readonly highlighted: boolean;
 }
 
-export function highlightSegments(
-  text: string,
-  highlights: readonly Highlight[],
-): HighlightSegment[] {
+export function highlightSegments(text: string, highlights: readonly Highlight[]): HighlightSegment[] {
   const ranges = highlights
     .filter(
       ({ start, end }) =>
-        Number.isSafeInteger(start) &&
-        Number.isSafeInteger(end) &&
-        start >= 0 &&
-        end > start &&
-        start < text.length,
+        Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && end > start && start < text.length,
     )
     .map(({ start, end }) => ({ start, end: Math.min(end, text.length) }))
     .sort((a, b) => a.start - b.start || a.end - b.end);

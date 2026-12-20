@@ -4,13 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Data requests (A38). One row per subject request with its one-month response clock:
-// `due_at` = `received_at` + 30 days. `closed_at` and `receipt_id` are set when the
-// erase answers it. `subject_id` is text, like the receipts it links to. No FK to any
-// table: the request outlives the subject row it names. One open request per subject.
-// 24-month retention class, the same as erasure receipts.
-//
-// Every statement is IF NOT EXISTS and the block is one transaction, so a re-run is a no-op.
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS data_requests (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

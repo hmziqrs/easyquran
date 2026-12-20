@@ -1,7 +1,3 @@
-//! Now Playing and remote commands (`MediaPlayer.framework`), and on iOS the
-//! audio session. Loaded and messaged dynamically, as `notifications` does.
-//! Everything runs on the main queue, in the order it was asked.
-
 use std::{cell::RefCell, ffi::CStr, sync::OnceLock};
 
 use block2::RcBlock;
@@ -36,7 +32,6 @@ impl Drop for Target {
     }
 }
 
-/// The seconds of the web's `seekbackward` and `seekforward`.
 const SEEK_SECONDS: f64 = 10.0;
 
 fn send(command: Command) {
@@ -45,7 +40,6 @@ fn send(command: Command) {
     }
 }
 
-/// `MediaPlayer.framework`'s handle.
 fn framework() -> Option<usize> {
     static LOADED: OnceLock<usize> = OnceLock::new();
     let handle = *LOADED.get_or_init(|| {
@@ -56,7 +50,6 @@ fn framework() -> Option<usize> {
     (handle != 0).then_some(handle)
 }
 
-/// The framework's `NSString` constant `name`.
 fn constant(name: &CStr) -> Option<Retained<NSString>> {
     let handle = framework()? as *mut libc::c_void;
     // SAFETY: each `name` is a documented `NSString * const` of the
@@ -81,7 +74,6 @@ fn command_center() -> Option<Retained<AnyObject>> {
     Some(unsafe { msg_send![class, sharedCommandCenter] })
 }
 
-/// Answers `remote` (an `MPRemoteCommand`) with `command`.
 fn handle(remote: Retained<AnyObject>, command: Command) {
     let handler = RcBlock::new(move |_: *mut AnyObject| -> isize {
         send(command);
@@ -101,7 +93,6 @@ fn handle(remote: Retained<AnyObject>, command: Command) {
     }
 }
 
-/// A skip command with the web's interval.
 fn handle_skip(remote: Retained<AnyObject>, command: Command) {
     let seconds = number(SEEK_SECONDS);
     if let Some(seconds) = seconds {
@@ -209,7 +200,6 @@ fn show(now: Option<&NowPlaying>) {
     }
 }
 
-/// The `nowPlayingInfo` of `now`.
 fn dictionary(now: &NowPlaying) -> Option<Retained<AnyObject>> {
     let class = AnyClass::get(c"NSMutableDictionary")?;
     // SAFETY: documented class method.
@@ -251,12 +241,6 @@ fn dictionary(now: &NowPlaying) -> Option<Retained<AnyObject>> {
     Some(info)
 }
 
-/// The iOS audio session: `playback` while the player is in use, so it
-/// sounds with the silent switch on and goes on in the background, then
-/// what it was before. NSH's players set no session, its sounds set
-/// `ambient` once (nsh-platform-apple `audio.rs` `session()`), its videos
-/// and speech set theirs and put back what they found, so it is set again
-/// at each play and left alone when it is no longer ours.
 #[cfg(target_os = "ios")]
 mod session {
     use std::{
@@ -270,19 +254,16 @@ mod session {
 
     const PLAYBACK: &str = "AVAudioSessionCategoryPlayback";
     const SPOKEN: &str = "AVAudioSessionModeSpokenAudio";
-    /// AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation.
     const NOTIFY_OTHERS: usize = 1;
 
     type Category = (Retained<NSString>, Retained<NSString>, usize);
 
     thread_local! {
-        /// The session before the player took it, on the main thread.
         static BEFORE: RefCell<Option<Category>> = const { RefCell::new(None) };
         static ACTIVE: Cell<bool> = const { Cell::new(false) };
     }
 
     fn shared() -> Option<Retained<AnyObject>> {
-        // AVFoundation is loaded by the player (nsh-platform-apple).
         let class = AnyClass::get(c"AVAudioSession")?;
         // SAFETY: AVAudioSession's documented API.
         Some(unsafe { msg_send![class, sharedInstance] })
@@ -378,18 +359,15 @@ mod session {
         }
     }
 
-    /// Follows interruptions and unplugged outputs, where the system pauses
-    /// the player by itself and NSH reports nothing.
     pub(super) fn observe() {
-        add_observer("AVAudioSessionInterruptionNotification", |note| {
-            // AVAudioSessionInterruptionTypeBegan is 1, ...Ended 0.
-            match user_info(note, "AVAudioSessionInterruptionTypeKey") {
+        add_observer(
+            "AVAudioSessionInterruptionNotification",
+            |note| match user_info(note, "AVAudioSessionInterruptionTypeKey") {
                 Some(1) => {
                     ACTIVE.set(false);
                     send(Command::Interrupt);
                 }
                 Some(0) => {
-                    // AVAudioSessionInterruptionOptionShouldResume.
                     let resume =
                         user_info(note, "AVAudioSessionInterruptionOptionKey").unwrap_or(0) & 1;
                     if resume == 1 {
@@ -399,10 +377,9 @@ mod session {
                     }
                 }
                 _ => {}
-            }
-        });
+            },
+        );
         add_observer("AVAudioSessionRouteChangeNotification", |note| {
-            // AVAudioSessionRouteChangeReasonOldDeviceUnavailable.
             if user_info(note, "AVAudioSessionRouteChangeReasonKey") == Some(2) {
                 send(Command::Pause);
             }
@@ -437,7 +414,6 @@ mod session {
         }
     }
 
-    /// The number under `key` in a notification's `userInfo`.
     fn user_info(note: &AnyObject, key: &str) -> Option<usize> {
         // SAFETY: documented getters; the session's keys hold NSNumbers.
         unsafe {

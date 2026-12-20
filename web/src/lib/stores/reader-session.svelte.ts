@@ -8,8 +8,6 @@ import type { BrowseMode, LastReadAnchor, ReaderCore } from "./reader-core.svelt
 import type { ReaderPersistence } from "./reader-persistence.svelte";
 
 export function createReaderSession(core: ReaderCore, persistence: ReaderPersistence) {
-  // Reading position lives on the tab's thread (#lib/sessions): position
-  // writes go straight to the sessions store, never into the reader blob.
   return {
     get browseMode(): BrowseMode {
       return core.s.browse;
@@ -56,7 +54,6 @@ export function createReaderSession(core: ReaderCore, persistence: ReaderPersist
       core.s.openNote = null;
       persistence.writeNow();
     },
-    /** Jump to a verse (search hit, palette, resume): the reader route resolves the thread. */
     openVerse(num: number): void {
       core.s.current = num;
       core.nav.bump();

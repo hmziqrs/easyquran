@@ -25,7 +25,6 @@ const FIVE = ["en.sahih", "ur.jalandhry", "ms.basmeih", "fr.hamidullah", "tr.diy
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 
-/** Stub the viewport: the lanes read `(min-width: 768px)` through matchMedia. */
 function stubViewport(wide: boolean): void {
   media.wide = wide;
   Object.defineProperty(window, "matchMedia", {

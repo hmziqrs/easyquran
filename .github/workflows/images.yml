@@ -1,18 +1,3 @@
-# Build + push two runtime images. After both master images publish, CI tells
-# Dokploy to redeploy; pull_policy: always fetches new latest tags.
-#
-# Both Dockerfiles are packaging-only: the artifacts are produced by these jobs and COPYed
-# in. That is why each build job does its own toolchain work before touching Docker.
-#
-# The build jobs export image tars and never touch the registry: registry writes happen
-# only in the publish job, which runs solely on non-PR events and is the only job holding
-# a packages:write token. A pull_request run executes the PR's own copy of this file, so
-# it must never be handed a token that can move `latest` or reach Dokploy.
-#
-# db/ is gitignored, so a fresh clone has no databases: deploy/fetch-quran-db.sh pulls them
-# from the public R2 base (see that script), cached between runs because the corpus is
-# immutable. The web jobs need the Arabic set plus the generated catalogue (the sha-guard
-# test's input); gate-rust needs `all` — cargo test opens the corpus through db/quran.
 name: images
 
 on:
@@ -22,38 +7,27 @@ on:
   pull_request:
   workflow_dispatch:
 
-# One build per ref. A superseded master push has nothing worth finishing.
 concurrency:
   group: images-${{ github.ref }}
   cancel-in-progress: true
 
-# Baseline for every job, including pull_request runs. The publish job overrides
-# this with packages:write — no other job can write to the registry, and no PR
-# path can reach a write token at all.
 permissions:
   contents: read
 
 env:
-  # Same coordinates the justfile and docker-compose.yml resolve: ghcr.io/<owner>/easyquran-*
   REGISTRY: ghcr.io/${{ github.repository_owner }}
 
 jobs:
-  # Every check publication depends on. Both run for fork PRs too: neither holds a
-  # token nor a secret, and publish only ever runs on non-PR events.
   gate-web:
     runs-on: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+      - uses: ./.github/actions/setup-web
         with:
-          node-version: 24
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.4
+          save-cache: "true"
 
       - name: Cache Quran databases
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -66,25 +40,34 @@ jobs:
           deploy/fetch-quran-db.sh
           deploy/fetch-quran-db.sh catalogue
 
-      - run: bun install --frozen-lockfile
+      - name: Format check
+        working-directory: web
+        run: bun run --bun fmt:check
 
       - name: Check
         working-directory: web
-        run: bun run check
+        run: bun run --bun check
 
       - name: Lint
         working-directory: web
-        run: bun run lint
+        run: bun run --bun lint
+
+      - name: Brand source check
+        working-directory: web
+        run: bun run --bun brand:check:source
+
+      - name: Brand doctor
+        working-directory: web
+        run: bun run --bun doctor
 
       - name: Test
         working-directory: web
-        run: bun run test
+        run: bun run --bun test
 
-      # Accepted exceptions, both build or dev only, reviewed under owner step O36:
-      # deepmerge via vite-plugin-svelte, zod via puppeteer. A new advisory still fails.
+      # why: accepted dev/build-only advisory (deepmerge via vite-plugin-svelte); any new advisory still fails.
       - name: Audit dependencies
         working-directory: web
-        run: bun audit --ignore=GHSA-gcqx-w48m-w2h4 --ignore=GHSA-mrhx-c7xc-m3w5
+        run: bun audit --ignore=GHSA-gcqx-w48m-w2h4
 
       - name: Check Quran publisher
         run: bun run quran:check
@@ -92,12 +75,12 @@ jobs:
   gate-rust:
     runs-on: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      # Pinned: newer clippy adds lints this tree has not been cleaned against.
-      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f
+      # why: newer clippy adds lints this workspace has not been cleaned against.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
           toolchain: 1.98.1
           components: clippy, rustfmt
@@ -144,10 +127,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       push: ${{ github.event_name != 'pull_request' }}
     steps:
-      # A tag ships its own name (v1.2.0); a branch build ships the short sha. This value
-      # only lands in the image's OCI version label — the registry tags come from
-      # docker/metadata-action below. ref_name is injectable via a crafted tag name, so it
-      # reaches the shell only through the env block, never as a raw interpolation.
+      # why: ref_name is injectable via a crafted tag name, so it reaches the shell only through env.
       - id: version
         env:
           REF_TYPE: ${{ github.ref_type }}
@@ -161,55 +141,36 @@ jobs:
 
   web:
     needs: meta
-    # Same-repo PRs only: a fork PR cannot be trusted with two arm64 build
-    # runners (it still executes its own copy of this workflow).
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      # Bun owns the workspace: bun.lock carries catalog + patchedDependencies
-      # (root package.json). Node 24 still runs tsx in the build scripts.
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
-        with:
-          node-version: 24
+      - uses: ./.github/actions/setup-web
 
-      # adapter-bun calls Bun.build during adapt(), so the web build itself must
-      # run under bun (`bun run --bun vite build` in the build script). Pinned to the
-      # runtime the image ships (oven/bun:1.4.4-slim).
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
-        with:
-          bun-version: 1.4.4
-
-      # The Quran corpus is immutable and unversioned, so the cache key tracks the baked
-      # maps that name the artifacts, not the bytes.
       - name: Cache Quran databases
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: db/quran
           key: quran-db-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts') }}
 
-      # Arabic + metadata is all the prerender needs; the catalogue step is offline and
-      # only writes the generated runtime catalogue the web sha-guard test reads (db/ is
-      # gitignored, so a fresh runner has neither).
       - name: Provision Quran databases
         run: |
           deploy/fetch-quran-db.sh
           deploy/fetch-quran-db.sh catalogue
 
-      - run: bun install --frozen-lockfile
-
       - name: Check Quran publisher
         run: bun run quran:check
 
-      # adapter-bun output is pure JS (arch-independent). The whole build — vite,
-      # the Arabic sqlite prerender (bun 1.4+ implements node:sqlite), and the
-      # adapter's Bun.build pass — runs under bun via the build script.
       - run: bun run --filter web build
         env:
           PUBLIC_ENV: prod
+
+      - name: Brand check
+        working-directory: web
+        run: bun run --bun brand:check
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
 
@@ -223,8 +184,6 @@ jobs:
             type=ref,event=pr
             type=sha,format=short
 
-      # Build to a tar (tags/labels baked in) — this job has no registry
-      # credentials at all; the publish job loads and pushes the tars.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
@@ -237,7 +196,6 @@ jobs:
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
-      # PR runs build purely as validation; only the push path ships the tar.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: needs.meta.outputs.push == 'true'
         with:
@@ -247,15 +205,14 @@ jobs:
 
   api:
     needs: meta
-    # Same-repo PRs only — see the web job.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@e2a55d2ffb04f378e9626c28d38b36d230d1e12f
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
           toolchain: 1.98.1
           components: clippy, rustfmt
@@ -263,14 +220,9 @@ jobs:
       - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c
         with:
           workspaces: rust
-          # The vendored OpenSSL build lives in target/ and is expensive; keep it cached
-          # even when a build fails partway.
           cache-on-failure: true
 
-      # `--target` (rather than a bare release build) puts the binary at the path
-      # Dockerfile.api COPYs. `vendored-openssl` is not a cross-build workaround here — the
-      # runtime image (debian:trixie-slim) carries no libssl, so the binary must not link
-      # one dynamically.
+      # why: debian:trixie-slim has no libssl, so ruxlog must build with vendored-openssl and explicit target path for Dockerfile.api.
       - name: Build ruxlog
         working-directory: rust
         run: |
@@ -290,8 +242,6 @@ jobs:
             type=ref,event=pr
             type=sha,format=short
 
-      # Build to a tar (tags/labels baked in) — this job has no registry
-      # credentials at all; the publish job loads and pushes the tars.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
@@ -319,10 +269,6 @@ jobs:
           path: /tmp/easyquran-api.tar
           retention-days: 1
 
-  # The only job with packages:write, and it never runs for pull_request events
-  # (a PR executes its own copy of this file, so the gate must be the event
-  # itself, not anything PR-controlled). Loading an arm64 tar on an amd64
-  # runner is fine — pushing is manifest work, not execution.
   publish:
     needs: [meta, gate-web, gate-rust, web, api]
     if: github.event_name != 'pull_request' && needs.meta.outputs.push == 'true'
@@ -343,7 +289,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Push every tag baked into the tars (latest, short sha, v*/pr-N as applicable).
       - name: Push images
         run: |
           docker load -i /tmp/easyquran-web.tar
@@ -352,14 +297,29 @@ jobs:
             | grep "^$REGISTRY/easyquran-" \
             | while read -r ref; do docker push "$ref"; done
 
-  # Runs after both images publish. Tags do not move the stack's latest tag.
   deploy:
     needs: publish
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
     environment: production
+    concurrency:
+      group: production
     steps:
+      - id: tip
+        name: Check this commit is still master
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "master moved to $tip; skipping stale deploy for $GITHUB_SHA"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Redeploy Dokploy compose app
+        if: steps.tip.outputs.current == 'true'
         env:
           DOKPLOY_API_URL: ${{ secrets.DOKPLOY_API_URL }}
           DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}

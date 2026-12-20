@@ -21,22 +21,21 @@ interface DomainState {
   failWith: Error | null;
 }
 
-/** A row domain whose pushes can be held by a 429 while its pulls stay open. */
 function roundDomain(options: { pushHeld: boolean }) {
   const calls: RoundCall[] = [];
   const state: DomainState = { pushHeld: options.pushHeld, failWith: null };
   const domain: SyncDomain<never, never> = {
     name: "bookmarks.user:1",
-    async sync(): Promise<never> {
-      throw new Error("rounds only");
+    sync(): Promise<never> {
+      return Promise.reject(new Error("rounds only"));
     },
     applyServer(): void {},
-    async round(_signal?: AbortSignal, round?: SyncRoundOptions): Promise<RowRoundResult> {
+    round(_signal?: AbortSignal, round?: SyncRoundOptions): Promise<RowRoundResult> {
       const pullOnly = round?.pullOnly === true;
       calls.push({ pullOnly });
-      if (state.failWith !== null) throw state.failWith;
-      if (!pullOnly && state.pushHeld) throw new SyncRetryAfterError(60);
-      return { more: false };
+      if (state.failWith !== null) return Promise.reject(state.failWith);
+      if (!pullOnly && state.pushHeld) return Promise.reject(new SyncRetryAfterError(60));
+      return Promise.resolve({ more: false });
     },
   };
   return { domain, calls, state };
@@ -76,7 +75,6 @@ describe("a held push never holds the pull", () => {
 
     await engine.flush();
     await engine.flush();
-    // The held flush pulls and never pushes.
     expect(calls.slice(2)).toEqual([{ pullOnly: true }]);
 
     state.pushHeld = false;

@@ -1,8 +1,3 @@
-//! Password-work lanes under load (A11).
-//!
-//! The lanes are process-wide, so every test here takes `SERIAL` first. Each
-//! test drives the public `password_work` API the same way the auth handlers do.
-
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -10,7 +5,6 @@ use ruxlog::services::password_work::{self, PasswordWorkError, QUEUE_WAIT};
 
 static SERIAL: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
-/// Simulated Argon2 cost for one verification.
 const WORK: Duration = Duration::from_millis(20);
 
 #[tokio::test(flavor = "multi_thread")]
@@ -33,7 +27,6 @@ async fn twenty_parallel_logins_do_not_deny_a_twenty_first() {
 #[tokio::test(flavor = "multi_thread")]
 async fn saturated_public_lane_leaves_authenticated_and_dummy_lanes_free() {
     let _serial = SERIAL.lock().await;
-    // Hold every default public slot well past the queue wait.
     let holders: Vec<_> = (0..2)
         .map(|_| {
             tokio::spawn(password_work::run(|| {
@@ -51,8 +44,6 @@ async fn saturated_public_lane_leaves_authenticated_and_dummy_lanes_free() {
         "reserved and dummy lanes must not wait on the public lane"
     );
 
-    // The public lane is still full: a new anonymous call waits out the queue
-    // and is refused, and the saturation counter moves.
     let before = password_work::saturation_count();
     let refused = password_work::run(|| ()).await;
     assert!(matches!(refused, Err(PasswordWorkError::Busy)));

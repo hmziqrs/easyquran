@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { flushSync } from "svelte";
 import { describe, it, expect, vi } from "vitest";
 
@@ -28,33 +27,31 @@ describe("createReader — preserved public API", () => {
   const r: ReaderApi = createReader();
 
   it("exposes every USED member consumers depend on", () => {
-    expect(r.hydrate).toBeTypeOf("function");
-    expect(r.setBrowse).toBeTypeOf("function");
-    expect(r.toggleNote).toBeTypeOf("function");
-    expect(r.setCurrent).toBeTypeOf("function");
-    expect(r.openVerse).toBeTypeOf("function");
-    expect(r.markRead).toBeTypeOf("function");
-    expect(r.bigger).toBeTypeOf("function");
-    expect(r.smaller).toBeTypeOf("function");
-    expect(r.setMode).toBeTypeOf("function");
-    expect(r.getNote).toBeTypeOf("function");
-    expect(r.setNote).toBeTypeOf("function");
-    expect(r.versesFor).toBeTypeOf("function");
-    expect(r.seedAyahs).toBeTypeOf("function");
-    expect(r.refreshFromWorker).toBeTypeOf("function");
-    expect(r.copyVerse).toBeTypeOf("function");
-    expect(r.shareVerse).toBeTypeOf("function");
+    expect(typeof r.hydrate).toBe("function");
+    expect(typeof r.setBrowse).toBe("function");
+    expect(typeof r.toggleNote).toBe("function");
+    expect(typeof r.setCurrent).toBe("function");
+    expect(typeof r.openVerse).toBe("function");
+    expect(typeof r.markRead).toBe("function");
+    expect(typeof r.bigger).toBe("function");
+    expect(typeof r.smaller).toBe("function");
+    expect(typeof r.setMode).toBe("function");
+    expect(typeof r.getNote).toBe("function");
+    expect(typeof r.setNote).toBe("function");
+    expect(typeof r.versesFor).toBe("function");
+    expect(typeof r.seedAyahs).toBe("function");
+    expect(typeof r.refreshFromWorker).toBe("function");
+    expect(typeof r.copyVerse).toBe("function");
+    expect(typeof r.shareVerse).toBe("function");
   });
 
   it("removed the verified-dead public members", () => {
-    // SAFETY: createReader() returns the closed ReaderApi contract; the probed members are the verified-removed set, so each lookup is undefined.
     const dead = r as RemovedReaderMembers;
     expect(dead.surah).toBeUndefined();
     expect(dead.surahCount).toBeUndefined();
     expect(dead.fontSize).toBeUndefined();
     expect(dead.bookmarkList).toBeUndefined();
     expect(dead.bookmarkCount).toBeUndefined();
-    // Query state died with the sidebar search (palette owns search now).
     expect(dead.query).toBeUndefined();
     expect(dead.hasQuery).toBeUndefined();
     expect(dead.setQuery).toBeUndefined();

@@ -21,7 +21,6 @@ pub fn env_u64(key: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
-/// Percentage env var: result is clamped to 0..=100 (NOT a generic u8 parser).
 pub fn env_u8(key: &str, default: u8) -> u8 {
     let candidate = env::var(key)
         .ok()

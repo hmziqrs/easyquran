@@ -36,9 +36,7 @@ describe("marketing localization boundaries", () => {
   });
 
   it("loads both appearance panels lazily", () => {
-    const marketingTweaks = source(
-      "../../../routes/(marketing)/_components/MarketingTweaks.svelte",
-    );
+    const marketingTweaks = source("../../../routes/(marketing)/_components/MarketingTweaks.svelte");
     const readerLayout = source("../../../routes/(application)/+layout.svelte");
     const tweaks = source("../../components/tweaks/Tweaks.svelte");
 
@@ -83,7 +81,6 @@ describe("marketing localization boundaries", () => {
 });
 
 describe("landing surface (index-first home)", () => {
-  /** Every string the home renders, flattened through the typed shape. */
   function landingStrings(copy: LandingResolvedCopy): string[] {
     return [
       copy.heroTitleFull,
@@ -102,7 +99,6 @@ describe("landing surface (index-first home)", () => {
 
   it("resolves every string in both locales", () => {
     for (const locale of ["en", "ar"] as const) {
-      // i18n:check covers parity; this catches a key that resolves to "" and renders nothing.
       expect(
         landingStrings(resolveLandingCopy(locale)).every((s) => s.trim().length > 0),
         locale,
@@ -124,16 +120,12 @@ describe("landing surface (index-first home)", () => {
     const landing = source("../../../routes/(marketing)/+page.svelte");
     const trigger = source("../../components/search/SearchTrigger.svelte");
 
-    // The hero affordance is the shared pill that opens the palette, not an
-    // inline form; the page owns no query state of its own.
     expect(landing).toContain("<SearchTrigger");
     expect(landing).toContain('variant="pill"');
     expect(landing).not.toContain('method="GET"');
     expect(landing).not.toContain('name="q"');
-    // The trigger opens the global palette store and preloads on hover/focus.
     expect(trigger).toContain("commandPalette.show()");
     expect(trigger).toContain("loadPalette()");
-    // No hand-rolled key listeners for app shortcuts.
     expect(landing).not.toContain("onkeydown");
     expect(landing).not.toContain("addEventListener");
   });
@@ -153,8 +145,7 @@ describe("landing surface (index-first home)", () => {
 
     expect(layout).toContain("<Nav");
     expect(layout).not.toContain("MarketingHeader");
-    expect(layout).toContain("MarketingFooter");
-    // The interface language is switched from Settings only — never from the header.
+    expect(layout).toContain("<Footer");
     expect(nav).not.toContain("hreflang");
     expect(nav).not.toContain("localeLinks");
   });

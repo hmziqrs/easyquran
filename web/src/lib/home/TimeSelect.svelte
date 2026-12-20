@@ -1,12 +1,6 @@
 <script lang="ts">
-  import * as Select from "#lib/components/ui/select/index.js";
+  import * as Select from "@hmziqrs/brand-svelte/ui/select";
 
-  /**
-   * shadcn time picker for the card schedule: hour + minute selects bound to
-   * a strict `HH:MM` string (empty until both halves are picked). Minutes
-   * step by 5; an off-grid stored minute stays selectable so editing never
-   * rewrites it silently.
-   */
   let {
     value = $bindable(""),
     label,

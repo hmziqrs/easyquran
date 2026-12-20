@@ -1,7 +1,3 @@
-//! Scenario suite: real stores against a fake server that merges with the
-//! same `eq-sync-core` rules, answers the status table, and can lose
-//! responses after committing. The costliest bugs live here.
-
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap, VecDeque},
@@ -33,11 +29,8 @@ fn block_on<F: Future>(future: F) -> F::Output {
     }
 }
 
-// --- fake server ---
-
 enum Script {
     Fail(NetError),
-    /// Commit the request, then lose the response.
     LoseResponse,
 }
 
@@ -67,13 +60,9 @@ struct Server {
     epoch: RefCell<String>,
     users: RefCell<HashMap<i64, UserData>>,
     script: RefCell<VecDeque<Script>>,
-    /// Accepted mutations left today (`None`: unlimited).
     ceiling: Cell<Option<usize>>,
-    /// Every request body, by path.
     log: RefCell<Vec<(String, Value)>>,
-    /// Extra fields a "newer server" adds to each pulled thread.
     future_fields: RefCell<Option<Value>>,
-    /// The account the session belongs to.
     session_user: Cell<Option<i64>>,
 }
 
@@ -122,7 +111,6 @@ impl Server {
             return Err(err);
         }
         let mutations = body["mutations"].as_array().cloned().unwrap_or_default();
-        // Daily ceiling: nothing fits → 429; some fit → the rest `capped`.
         let mut room = self.ceiling.get();
         if room == Some(0) && !mutations.is_empty() {
             return Err(NetError::http(429, Some(3600), None));
@@ -462,8 +450,6 @@ impl SyncPost for Server {
     }
 }
 
-// --- devices ---
-
 struct Device {
     store: RefCell<AppStore>,
     engine: RefCell<SyncEngine>,
@@ -565,8 +551,6 @@ fn read(device: &Device, surah: i64, ayah: i64) {
     sessions::note_read(&mut store, surah, ayah).unwrap();
 }
 
-// --- scenarios ---
-
 #[test]
 fn signed_out_flush_is_a_no_op() {
     let server = Server::new();
@@ -586,13 +570,9 @@ fn offline_edits_on_two_devices_converge() {
     a.sync(&server);
     b.sync(&server);
 
-    // Offline: both edit bookmarks, folders, threads and a setting.
     let folder_a = bookmarks::create_folder(&mut a.store.borrow_mut(), "Hifz")
         .unwrap()
         .unwrap();
-    // Toggle before "Save to…": that remembers Hifz as the target folder
-    // (web `#rememberFolder`), and 1:1 must land in the default folder on
-    // both devices for the one-key rule below.
     bookmarks::toggle(&mut a.store.borrow_mut(), 1, 1, None).unwrap();
     bookmarks::set_in_folder(&mut a.store.borrow_mut(), 2, 255, &folder_a.id, true, None).unwrap();
     b.clock.advance(5);
@@ -614,20 +594,17 @@ fn offline_edits_on_two_devices_converge() {
     assert_eq!(a.status().phase, Phase::Error);
     assert!(a.pending() > 0);
 
-    // Back online: A, B, A.
     a.engine.borrow_mut().note_online();
     a.sync(&server);
     let report_b = b.sync(&server);
     a.sync(&server);
 
     assert_eq!(a.marks(), b.marks());
-    // One verse bookmarked on two devices in one folder: one row survives.
     assert_eq!(a.marks().iter().filter(|m| m.0 == 1 && m.1 == 1).count(), 1);
     assert_eq!(a.threads(), b.threads());
     assert_eq!(a.threads().len(), 2);
     assert_eq!(a.pending(), 0);
     assert_eq!(b.pending(), 0);
-    // Two settings changed on two devices both survive.
     assert!(
         report_b
             .settings
@@ -637,7 +614,6 @@ fn offline_edits_on_two_devices_converge() {
     let s = |d: &Device, k: &str| preferences::get(&d.store.borrow(), k).unwrap();
     assert_eq!(s(&a, "settings.reading.fontSize"), json!(30));
     assert_eq!(s(&b, "settings.appearance.theme"), json!("dark"));
-    // Progress keeps the MAX on both.
     assert_eq!(
         sessions::furthest_in(&b.store.borrow(), 2).unwrap(),
         Some(10)
@@ -699,7 +675,6 @@ fn kill_between_push_and_ack_loses_nothing() {
         server.push_script(Script::LoseResponse);
         server.push_script(Script::LoseResponse);
         device.sync(&server);
-        // The process dies here: server committed, no ack ever landed.
     }
     let mut store = open(2);
     store.sign_in(7, "dev").unwrap();
@@ -736,7 +711,6 @@ fn an_edit_while_the_request_flies_stays_dirty() {
     let response = server
         .handle("/reading-session/v1/sync", prepared.body.clone())
         .unwrap();
-    // The reader moves on before the response is applied.
     a.clock.advance(10);
     sessions::cursor(&mut a.store.borrow_mut(), 2, 9, None).unwrap();
     apply_round(
@@ -765,7 +739,6 @@ fn unknown_fields_and_registers_survive_a_round_trip() {
     b.sync(&server);
     let pulled = sessions::all(&b.store.borrow()).unwrap().remove(0);
     assert_eq!(pulled.extra.get("futureField"), Some(&json!({ "x": 1 })));
-    // B edits the thread: the unknown fields go back with it and stay local.
     let id = pulled.id.clone();
     {
         let mut store = b.store.borrow_mut();
@@ -789,7 +762,6 @@ fn unknown_fields_and_registers_survive_a_round_trip() {
     let after = sessions::all(&b.store.borrow()).unwrap().remove(0);
     assert_eq!(after.extra.get("mood"), Some(&json!("calm")));
     assert_eq!(after.ayah, 7);
-    // An unknown enum reads neutrally and the next round keeps working.
     *server.future_fields.borrow_mut() = Some(json!({ "origin": "voice-assistant" }));
     sessions::cursor(&mut b.store.borrow_mut(), 4, 8, None).unwrap();
     b.sync(&server);
@@ -802,7 +774,6 @@ fn account_switch_isolation() {
     let device = Device::signed_in(7, 1, "dev-1");
     bookmarks::toggle(&mut device.store.borrow_mut(), 1, 1, None).unwrap();
     read(&device, 1, 3);
-    // Session expires before a sync: rows wait for user 1.
     device.store.borrow_mut().sign_out();
     device.engine.borrow_mut().reset_for_account();
     device.store.borrow_mut().sign_in(2, "dev-2").unwrap();
@@ -813,9 +784,6 @@ fn account_switch_isolation() {
         assert_eq!(body["expectedUserId"], 2);
         let mutations = body["mutations"].as_array().unwrap();
         if path == preferences::SYNC_PATH {
-            // User 2's own first capture after the baseline pull (web
-            // `capture()`): the device's home layout and an empty goals
-            // document, stamped by dev-2. Nothing of user 1's.
             for m in mutations {
                 assert!(
                     m["key"] == preferences::LAYOUT_KEY || m["key"] == preferences::GOALS_KEY,
@@ -837,7 +805,6 @@ fn account_switch_isolation() {
             .get(&1)
             .is_some_and(|u| !u.marks.is_empty())
     );
-    // User 1 comes back: the waiting rows drain to user 1 only.
     device.store.borrow_mut().sign_out();
     device.store.borrow_mut().sign_in(1, "dev-1").unwrap();
     assert_eq!(device.pending(), 3);
@@ -911,7 +878,6 @@ fn a_429_holds_pushes_and_still_pulls() {
     bookmarks::toggle(&mut a.store.borrow_mut(), 1, 1, None).unwrap();
     server.ceiling.set(Some(0));
     a.sync_with(&server, true, Some(SyncDomain::Bookmarks));
-    // The push was held; the pull in the same flush brought B's row.
     assert!(a.marks().iter().any(|m| m.0 == 9));
     assert_eq!(a.pending(), 1);
     assert!(a.status().held_until.is_some());
@@ -922,7 +888,6 @@ fn a_429_holds_pushes_and_still_pulls() {
             .unwrap()
             .is_empty()
     );
-    // During the hold every flush pulls only; after it, pushes resume.
     server.ceiling.set(None);
     a.sync_with(&server, true, Some(SyncDomain::Bookmarks));
     assert_eq!(a.pending(), 1);
@@ -954,7 +919,6 @@ fn rejected_rows_are_kept_and_not_resent_until_edited() {
     let server = Server::new();
     let a = Device::signed_in(14, 7, "dev");
     read(&a, 2, 5);
-    // Lose the identity register locally so the server refuses the new id.
     {
         let store = a.store.borrow();
         let mut thread = sessions::all(&store).unwrap().remove(0);
@@ -986,7 +950,6 @@ fn a_restored_server_forces_a_full_pull_and_re_push() {
     let a = Device::signed_in(15, 7, "dev");
     bookmarks::toggle(&mut a.store.borrow_mut(), 1, 1, None).unwrap();
     a.sync(&server);
-    // Restore from backup: the server lost the row and the epoch changed.
     server.users.borrow_mut().clear();
     *server.epoch.borrow_mut() = "e2".into();
     a.sync(&server);
@@ -1008,13 +971,11 @@ fn a_thread_ended_on_one_device_stays_ended_when_a_stale_cursor_lands() {
     a.clock.advance(1000);
     sessions::dismiss(&mut a.store.borrow_mut(), &id).unwrap();
     a.sync(&server);
-    // A stale copy that never saw the end moves its cursor.
     let stale = Device::signed_in(18, 7, "dev-c");
     stale.sync(&server);
     {
         let store = stale.store.borrow();
         let mut thread = sessions::all(&store).unwrap().remove(0);
-        // Pretend C never saw the end: old lifecycle, newer cursor.
         thread.state = "open".into();
         thread.ended_at = None;
         thread.end_reason = None;
@@ -1045,7 +1006,6 @@ fn the_accounts_preferences_win_on_a_new_device_and_capture_runs_after_baseline(
     )
     .unwrap();
     a.sync(&server);
-    // B has a local "light" before its first pull: not captured yet.
     let b = Device::signed_in(20, 7, "dev-b");
     preferences::capture(
         &mut b.store.borrow_mut(),
@@ -1088,7 +1048,6 @@ fn goals_and_layout_sync_whole_and_owners_stay_apart() {
             .unwrap()
             .visible
     );
-    // Another account on B sees none of user 7's goals.
     b.store.borrow_mut().sign_out();
     b.store.borrow_mut().sign_in(8, "dev-b8").unwrap();
     assert!(goals::entries(&b.store.borrow()).unwrap().is_empty());
@@ -1148,8 +1107,6 @@ fn a_clock_years_ahead_is_rewritten_and_converges() {
     let fast = Device::signed_in(26, 7, "dev-fast");
     fast.clock.set(T0 + 365 * 86_400_000);
     bookmarks::toggle(&mut fast.store.borrow_mut(), 1, 1, None).unwrap();
-    // The server rewrites the stamp to server + 60 s; the device adopts it and
-    // its clock is pulled back.
     fast.sync(&server);
     let stored = bookmarks::bookmarks(&fast.store.borrow())
         .unwrap()
@@ -1173,7 +1130,6 @@ fn a_clock_years_ahead_is_rewritten_and_converges() {
         T0,
         "now() is device time corrected by the offset"
     );
-    // An honest device writing a minute later wins.
     let honest = Device::signed_in(27, 7, "dev-honest");
     honest.sync(&server);
     honest.clock.advance(61_000);

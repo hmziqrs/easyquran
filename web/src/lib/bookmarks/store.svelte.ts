@@ -46,7 +46,6 @@ import {
   type FolderTombstone,
 } from "./schema";
 
-/** Engine surface the store depends on; the real SyncEngine satisfies it structurally. */
 export interface SyncEngineLike {
   flush(domain?: string): Promise<void>;
   start(): () => void;
@@ -54,11 +53,9 @@ export interface SyncEngineLike {
   readonly status: SyncStatus;
 }
 
-/** Auth status source; authState satisfies this structurally. */
 export interface BookmarksAuthStateLike {
   readonly authenticated: boolean;
   readonly user: { readonly id: number } | null;
-  /** Session-loss seam: probe confirms; anonymous ⇒ terminate transition + banner. */
   notifySessionLost?(): void;
 }
 
@@ -70,47 +67,27 @@ export interface BookmarksStoreDeps {
   readonly unregister?: (name: string) => void;
 }
 
-/** What a verse toggle did — the UI shows "Saved to …" or an Undo for the removal. */
 export type ToggleResult =
   | { readonly kind: "added"; readonly folder: BookmarkFolder; readonly bookmark: Bookmark }
   | { readonly kind: "removed"; readonly bookmarks: readonly Bookmark[] }
   | { readonly kind: "noop" };
 
-/** Everything a folder delete took with it, for Undo. */
 export interface DeletedFolder {
   readonly folder: BookmarkFolder;
   readonly bookmarks: readonly Bookmark[];
 }
 
-/** What an import added. Folders and rows counted separately for the Settings toast. */
 export interface BookmarkImportCounts {
   readonly folders: number;
   readonly bookmarks: number;
 }
 
-/**
- * Bookmarks. One store, two owners:
- *
- * - signed out → the device owner: folders + bookmarks live in
- *   `easyquran.bookmarks.local` and every edit writes through;
- * - signed in → the account: the row is the queue. Each edit stamps its register
- *   and persists `dirty` with the row; a round sends the dirty rows and merges
- *   what it pulls (contracts/sync.md), so nothing waits in memory. Only a tombstone
- *   deletes, and tombstones stay as clean rows until the cap trims them.
- *
- * On sign-in the device's bookmarks join the account silently (the device
- * default folder maps onto the account default); `onMerged` reports how many.
- */
-
 const LOCAL_OWNER = "local";
 const LOCAL_KEY = "easyquran.bookmarks.local";
 const LOCAL_VERSION = 3;
 const SYNC_PAGE = 200;
-/** A device may hold this many clean tombstones. */
 const TOMBSTONE_CAP = 500;
-/** A cached account nobody signed into for this long loses its clean rows. */
 const IDLE_ACCOUNT_MS = 180 * 24 * 60 * 60 * 1000;
-/** First-pull backstop: a paused first round would otherwise wait for the 30s periodic sync. */
 const FIRST_SYNC_RETRY_MS = 2_000;
 const FIRST_SYNC_RETRY_MAX = 3;
 const EPOCH_ISO = "1970-01-01T00:00:00.000Z";
@@ -149,11 +126,8 @@ function seedDefault(id: string): BookmarkFolder {
   };
 }
 
-/** A stamp the server rewrote is below ours: adopt it. One it beat arrives with the row. */
 function lowerOf(result: string | null | undefined, local: string | null): string | null {
-  return result !== null && result !== undefined && local !== null && result < local
-    ? result
-    : local;
+  return result !== null && result !== undefined && local !== null && result < local ? result : local;
 }
 
 function bookmarkRegisters(row: Bookmark): JsonObject {
@@ -171,15 +145,12 @@ function bookmarkRegisters(row: Bookmark): JsonObject {
   };
 }
 
-/** Whole-row register: the winning side's row, with flags merged. */
 function mergeBookmarkRow(a: Bookmark, b: Bookmark): Bookmark {
   const merged = mergeBookmark(bookmarkRegisters(a), bookmarkRegisters(b));
   const winner = JSON.stringify(merged) === JSON.stringify(bookmarkRegisters(a)) ? a : b;
-  const dirty = mergedDirty(
-    { dirty: a.dirty, stamps: [a.stamp] },
-    { dirty: b.dirty, stamps: [b.stamp] },
-    [winner.stamp],
-  );
+  const dirty = mergedDirty({ dirty: a.dirty, stamps: [a.stamp] }, { dirty: b.dirty, stamps: [b.stamp] }, [
+    winner.stamp,
+  ]);
   return { ...winner, dirty, rejected: a.rejected && b.rejected };
 }
 
@@ -197,7 +168,6 @@ function folderStamps(row: BookmarkFolder): readonly (string | null)[] {
   return [row.nameStamp, row.positionStamp, row.deletedStamp];
 }
 
-/** Name, position and deleted each merge alone. */
 function mergeFolderRow(a: BookmarkFolder, b: BookmarkFolder): BookmarkFolder {
   const merged = mergeFolder(folderRegisters(a), folderRegisters(b));
   const register = (name: string) => {
@@ -217,20 +187,16 @@ function mergeFolderRow(a: BookmarkFolder, b: BookmarkFolder): BookmarkFolder {
     positionStamp,
     deletedStamp,
     updatedAt: a.updatedAt > b.updatedAt ? a.updatedAt : b.updatedAt,
-    dirty: mergedDirty(
-      { dirty: a.dirty, stamps: folderStamps(a) },
-      { dirty: b.dirty, stamps: folderStamps(b) },
-      [nameStamp, positionStamp, deletedStamp],
-    ),
+    dirty: mergedDirty({ dirty: a.dirty, stamps: folderStamps(a) }, { dirty: b.dirty, stamps: folderStamps(b) }, [
+      nameStamp,
+      positionStamp,
+      deletedStamp,
+    ]),
     rejected: a.rejected && b.rejected,
   };
 }
 
-function mergeRows<T extends { readonly id: string }>(
-  a: readonly T[],
-  b: readonly T[],
-  merge: (x: T, y: T) => T,
-): T[] {
+function mergeRows<T extends { readonly id: string }>(a: readonly T[], b: readonly T[], merge: (x: T, y: T) => T): T[] {
   const byId = new Map(a.map((row) => [row.id, row]));
   for (const row of b) {
     const mine = byId.get(row.id);
@@ -239,7 +205,6 @@ function mergeRows<T extends { readonly id: string }>(
   return [...byId.values()];
 }
 
-/** Clean tombstones beyond the cap go, oldest first. Live and dirty rows never do. */
 function trimTombstones<T extends { readonly deleted: boolean; readonly dirty: boolean }>(
   rows: readonly T[],
 ): readonly T[] {
@@ -256,7 +221,6 @@ export class BookmarksStore {
   readonly #register: (domain: RegisteredSyncDomain) => void;
   readonly #unregister: (name: string) => void;
 
-  /** Durable rows, tombstones included: the device envelope or the account's cache. */
   #folders = $state.raw<readonly BookmarkFolder[]>([]);
   #bookmarks = $state.raw<readonly Bookmark[]>([]);
   #owner = $state<string>(LOCAL_OWNER);
@@ -278,7 +242,6 @@ export class BookmarksStore {
   #epoch: string | null = null;
   #clock: SyncClock | null = null;
   #cappedIds = new Set<string>();
-  /** Past the tombstone floor: ids seen in this full pull. Others are gone. */
   #fullPullSeen: Set<string> | null = null;
 
   constructor(deps: BookmarksStoreDeps) {
@@ -289,9 +252,6 @@ export class BookmarksStore {
     this.#unregister = deps.unregister ?? unregisterDomain;
   }
 
-  // --- reads ---
-
-  /** True when the view is an account's (synced) bookmarks. */
   get authed(): boolean {
     return !this.#suspended && this.#owner !== LOCAL_OWNER;
   }
@@ -300,25 +260,15 @@ export class BookmarksStore {
     return this.#defaultIdFor(this.#owner);
   }
 
-  /** Live folders, default first then manual order. Always holds the default folder. */
   get folders(): readonly BookmarkFolder[] {
     const live = this.#folders.filter((f) => !f.deleted);
     const defaultId = this.defaultFolderId;
-    const withDefault = live.some((f) => f.id === defaultId)
-      ? live
-      : [...live, seedDefault(defaultId)];
+    const withDefault = live.some((f) => f.id === defaultId) ? live : [...live, seedDefault(defaultId)];
     return [...withDefault].sort(compareFolders);
   }
 
-  /**
-   * Live bookmarks, newest first, with the S1 set rules applied to the view. An
-   * older bookmark dies with a deleted folder and a newer one shows in the default
-   * folder, and one key shows one row, the highest stamp.
-   */
   get bookmarks(): readonly Bookmark[] {
-    const deletedFolders = new Map(
-      this.#folders.filter((f) => f.deleted).map((f) => [f.id, f.deletedStamp]),
-    );
+    const deletedFolders = new Map(this.#folders.filter((f) => f.deleted).map((f) => [f.id, f.deletedStamp]));
     const byKey = new Map<string, Bookmark>();
     for (const stored of this.#bookmarks) {
       if (stored.deleted) continue;
@@ -344,7 +294,6 @@ export class BookmarksStore {
     return a.updatedAt > b.updatedAt;
   }
 
-  /** Where a new tap saves: the last folder used, else the default. */
   get targetFolder(): BookmarkFolder {
     const folders = this.folders;
     const last = this.#lastFolder;
@@ -356,38 +305,31 @@ export class BookmarksStore {
     );
   }
 
-  /** Rows waiting to reach the server. */
   get pending(): number {
     if (this.#accountId() === null) return 0;
-    return [...this.#folders, ...this.#bookmarks].filter((row) => row.dirty && !row.rejected)
-      .length;
+    return [...this.#folders, ...this.#bookmarks].filter((row) => row.dirty && !row.rejected).length;
   }
 
   get status(): SyncStatus {
     return { ...this.#engine.status, pending: this.pending };
   }
 
-  /** Epoch ms of the last server snapshot for this account; null before the first. */
   get syncedAt(): number | null {
     return this.#syncedAt;
   }
 
-  /** The browser refused a durable write. Never report those rows as synced. */
   get storageFailed(): boolean {
     return this.#storageFailed;
   }
 
-  /** Rows the server refused, kept here and not resent until edited. */
   get rejectedCount(): number {
     return this.#rejected;
   }
 
-  /** Rows waiting for room under the account's quota. */
   get cappedCount(): number {
     return this.#capped;
   }
 
-  /** This build is below the server's minimum protocol. Reading keeps working. */
   get updateRequired(): boolean {
     return this.#updateRequired;
   }
@@ -404,11 +346,8 @@ export class BookmarksStore {
     return this.bookmarksIn(folderId).length;
   }
 
-  /** Single-verse rows for this verse, across every folder. */
   rowsFor(surah: number, ayah: number): readonly Bookmark[] {
-    return this.bookmarks.filter(
-      (b) => isSingleVerseBookmark(b) && b.surah === surah && b.ayah === ayah,
-    );
+    return this.bookmarks.filter((b) => isSingleVerseBookmark(b) && b.surah === surah && b.ayah === ayah);
   }
 
   isBookmarked(surah: number, ayah: number): boolean {
@@ -420,7 +359,6 @@ export class BookmarksStore {
     return coords !== null && this.isBookmarked(coords.surah, coords.ayah);
   }
 
-  /** Folder ids holding this verse. */
   foldersOf(surah: number, ayah: number): ReadonlySet<string> {
     return new Set(this.rowsFor(surah, ayah).map((b) => b.folderId));
   }
@@ -435,15 +373,11 @@ export class BookmarksStore {
     );
   }
 
-  /** Sign-in merge notices ("Added N bookmarks from this device"). */
   onMerged(fn: (count: number) => void): () => void {
     this.#mergeListeners.add(fn);
     return () => this.#mergeListeners.delete(fn);
   }
 
-  // --- writes ---
-
-  /** Verse tap: unsaved → save to the target folder; saved anywhere → remove from every folder. */
   toggle(surah: number, ayah: number, sourceId: string | null = null): ToggleResult {
     if (this.#suspended) return { kind: "noop" };
     this.#syncOwner();
@@ -453,7 +387,14 @@ export class BookmarksStore {
       return { kind: "removed", bookmarks: existing };
     }
     const folder = this.targetFolder;
-    const bookmark = this.#addBookmark(folder.id, surah, ayah, null, null, sourceId);
+    const bookmark = this.#addBookmark({
+      folderId: folder.id,
+      surah,
+      ayah,
+      endSurah: null,
+      endAyah: null,
+      sourceId,
+    });
     return { kind: "added", folder, bookmark };
   }
 
@@ -463,26 +404,18 @@ export class BookmarksStore {
     return this.toggle(coords.surah, coords.ayah, sourceId);
   }
 
-  /** "Save to…" checkbox: put this verse in (or take it out of) one folder. */
-  setInFolder(
-    surah: number,
-    ayah: number,
-    folderId: string,
-    on: boolean,
-    sourceId: string | null = null,
-  ): void {
+  setInFolder(surah: number, ayah: number, folderId: string, on: boolean, sourceId: string | null = null): void {
     if (this.#suspended || this.folderById(folderId) === undefined) return;
     this.#syncOwner();
     const row = this.rowsFor(surah, ayah).find((b) => b.folderId === folderId);
     if (on && row === undefined) {
-      this.#addBookmark(folderId, surah, ayah, null, null, sourceId);
+      this.#addBookmark({ folderId, surah, ayah, endSurah: null, endAyah: null, sourceId });
       this.#rememberFolder(folderId);
     } else if (!on && row !== undefined) {
       this.#deleteBookmark(row.id);
     }
   }
 
-  /** Range bookmark (snippets): toggles in the default folder. */
   toggleRange(surah: number, ayah: number, endSurah: number, endAyah: number): void {
     if (this.#suspended) return;
     this.#syncOwner();
@@ -497,7 +430,14 @@ export class BookmarksStore {
       for (const row of existing) this.#deleteBookmark(row.id);
       return;
     }
-    this.#addBookmark(this.defaultFolderId, surah, ayah, endSurah, endAyah, null);
+    this.#addBookmark({
+      folderId: this.defaultFolderId,
+      surah,
+      ayah,
+      endSurah,
+      endAyah,
+      sourceId: null,
+    });
   }
 
   remove(bookmarkId: string): Bookmark | null {
@@ -506,10 +446,6 @@ export class BookmarksStore {
     return row;
   }
 
-  /**
-   * Bulk remove (selection bar). Each row is a normal write: stamped and dirty
-   * when signed in. Returns the rows as they were, for `restore` on Undo.
-   */
   removeMany(bookmarkIds: readonly string[]): Bookmark[] {
     if (this.#suspended) return [];
     const removed: Bookmark[] = [];
@@ -520,11 +456,6 @@ export class BookmarksStore {
     return removed;
   }
 
-  /**
-   * Bulk move (selection bar). Rows already in the target folder are skipped.
-   * Returns the rows as they were before the move; `restore` on Undo puts each
-   * back in its old folder with a newer stamp, so the move reverts on every device.
-   */
   moveMany(bookmarkIds: readonly string[], folderId: string): Bookmark[] {
     if (this.#suspended || this.folderById(folderId) === undefined) return [];
     const before: Bookmark[] = [];
@@ -537,7 +468,6 @@ export class BookmarksStore {
     return before;
   }
 
-  /** Undo for removals: same ids, fresh timestamps — newer than the tombstones. */
   restore(rows: readonly Bookmark[]): void {
     for (const row of rows) this.#putBookmark({ ...row, deleted: false, updatedAt: nowIso() });
   }
@@ -550,7 +480,6 @@ export class BookmarksStore {
     const twin = this.bookmarks.find(
       (b) => b.folderId === folderId && liveKeyOf({ ...row, folderId }) === liveKeyOf(b),
     );
-    // Already in the target folder: the move collapses into the existing row.
     if (twin !== undefined) this.#deleteBookmark(row.id);
     else this.#putBookmark({ ...row, folderId, updatedAt: nowIso() });
     this.#rememberFolder(folderId);
@@ -592,7 +521,6 @@ export class BookmarksStore {
     this.#putFolder({ ...folder, position, updatedAt: nowIso() });
   }
 
-  /** Delete a folder and every bookmark in it (never the default). Returns what went, for Undo. */
   deleteFolder(id: string): DeletedFolder | null {
     const folder = this.folderById(id);
     if (folder === undefined || folder.isDefault || this.#suspended) return null;
@@ -602,7 +530,6 @@ export class BookmarksStore {
       this.#bookmarks = this.#bookmarks.filter((b) => b.folderId !== id);
       this.#writeLocal();
     } else {
-      // Rows in it follow the folder's stamp, here and on the server.
       this.#putFolder({ ...folder, deleted: true, updatedAt: nowIso() });
     }
     if (this.#lastFolder === id) this.#rememberFolder(null);
@@ -614,16 +541,7 @@ export class BookmarksStore {
     this.restore(deleted.bookmarks);
   }
 
-  /**
-   * Import (F6). Only ids this store lacks are added, and each lands through the
-   * normal write path, so it gets fresh stamps and `dirty`. Existing ids and
-   * tombstones are skipped; a folder id this store lacks (or has deleted) files
-   * into the default folder; a verse already live in that folder is skipped.
-   */
-  importRows(
-    incomingFolders: readonly BookmarkFolder[],
-    incomingBookmarks: readonly Bookmark[],
-  ): BookmarkImportCounts {
+  importRows(incomingFolders: readonly BookmarkFolder[], incomingBookmarks: readonly Bookmark[]): BookmarkImportCounts {
     if (this.#suspended) return { folders: 0, bookmarks: 0 };
     this.#syncOwner();
     let folders = 0;
@@ -643,7 +561,6 @@ export class BookmarksStore {
         dirty: false,
         rejected: false,
       });
-      // A position set on import needs its own stamp; setFolderPosition stamps it.
       if (folder.position !== null) this.setFolderPosition(folder.id, folder.position);
       folders += 1;
     }
@@ -662,8 +579,7 @@ export class BookmarksStore {
         updatedAt: nowIso(),
       };
       const twin = this.#bookmarks.some(
-        (b) =>
-          !b.deleted && b.folderId === candidate.folderId && liveKeyOf(b) === liveKeyOf(candidate),
+        (b) => !b.deleted && b.folderId === candidate.folderId && liveKeyOf(b) === liveKeyOf(candidate),
       );
       if (twin) continue;
       this.#putBookmark(candidate);
@@ -671,8 +587,6 @@ export class BookmarksStore {
     }
     return { folders, bookmarks: added };
   }
-
-  // --- lifecycle ---
 
   hydrate(): void {
     if (!browser || this.#hydrated) return;
@@ -687,7 +601,6 @@ export class BookmarksStore {
     });
   }
 
-  /** Auth edge: swap owners; signing in folds the device's bookmarks into the account. */
   onAuthChanged(): void {
     if (!this.#hydrated) return;
     this.#suspended = false;
@@ -696,17 +609,13 @@ export class BookmarksStore {
     if (ownerId !== null) void this.#beginSync(ownerId);
   }
 
-  /** Cookie account changed under us: hide the view until auth settles. */
   suspendAuth(): void {
     this.#suspended = true;
     this.#unregisterCurrent();
   }
 
-  /** Rows the next round sends: folders first, so a new bookmark finds its folder. */
   dirtyRows(): readonly BookmarksWireRow[] {
-    const ready = <T extends { id: string; dirty: boolean; rejected: boolean }>(
-      rows: readonly T[],
-    ): T[] => {
+    const ready = <T extends { id: string; dirty: boolean; rejected: boolean }>(rows: readonly T[]): T[] => {
       const dirty = rows.filter((row) => row.dirty && !row.rejected);
       return [
         ...dirty.filter((row) => !this.#cappedIds.has(row.id)),
@@ -740,11 +649,6 @@ export class BookmarksStore {
     return [...folders, ...bookmarks].slice(0, SYNC_PAGE);
   }
 
-  /**
-   * Apply one round durably. `dirty` clears only for a row whose current stamps are
-   * the ones sent. A row missing from a response means nothing: only a tombstone
-   * deletes.
-   */
   applyRound(round: BookmarksRound, sent: readonly BookmarksWireRow[]) {
     this.#clock?.onServerTime(round.serverTime);
     this.#mergeStored();
@@ -756,13 +660,42 @@ export class BookmarksStore {
 
     const folders = new Map(this.#folders.map((f) => [f.id, f]));
     const marks = new Map(this.#bookmarks.map((b) => [b.id, b]));
+    this.#applyRoundResults(round.results, sent, folders, marks);
+    this.#mergeRoundRows(round, folders, marks);
+
+    if (belowFloor) this.#fullPullSeen = new Set();
+    if (restored) this.#markAllDirty(folders, marks);
+
+    const reset = restored || belowFloor;
+    this.#advanceCursor(reset, round);
+    if (!reset && !round.more) this.#tombstoneUnseen(folders, marks);
+
+    this.#folders = trimTombstones([...folders.values()]);
+    this.#bookmarks = trimTombstones([...marks.values()]);
+    this.#epoch = round.syncEpoch ?? this.#epoch;
+    this.#syncedAt = Date.now();
+    this.#writeCache();
+
+    const progressed = round.results.some((r) => r.status === "applied" || r.status === "superseded");
+    const moreDirty = sent.length >= SYNC_PAGE && progressed && this.dirtyRows().length > 0;
+    return { more: reset || round.more || moreDirty };
+  }
+
+  #applyRoundResults(
+    results: readonly BookmarkRowResult[],
+    sent: readonly BookmarksWireRow[],
+    folders: Map<string, BookmarkFolder>,
+    marks: Map<string, Bookmark>,
+  ): void {
     const sentById = new Map(sent.map((row) => [row.id, row]));
-    for (const result of round.results) {
+    for (const result of results) {
       this.#applyResult(result, sentById.get(result.id), folders, marks);
     }
     this.#rejected = [...folders.values(), ...marks.values()].filter((r) => r.rejected).length;
     this.#capped = this.#cappedIds.size;
+  }
 
+  #mergeRoundRows(round: BookmarksRound, folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): void {
     for (const row of round.folders) {
       this.#clock?.observe(row.nameStamp);
       this.#clock?.observe(row.positionStamp);
@@ -778,51 +711,38 @@ export class BookmarksStore {
       marks.set(row.id, mine === undefined ? row : mergeBookmarkRow(mine, row));
       this.#fullPullSeen?.add(row.id);
     }
+  }
 
-    if (belowFloor) this.#fullPullSeen = new Set();
-    if (restored) {
-      // Rows and `rev` went backwards: this device pushes everything it holds
-      // again, which heals writes the restore lost.
-      for (const [id, row] of folders) folders.set(id, { ...row, dirty: true });
-      for (const [id, row] of marks) marks.set(id, { ...row, dirty: true });
-    }
+  #markAllDirty(folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): void {
+    for (const [id, row] of folders) folders.set(id, { ...row, dirty: true });
+    for (const [id, row] of marks) marks.set(id, { ...row, dirty: true });
+  }
 
-    const reset = restored || belowFloor;
-    const fullPull = this.#since === 0;
+  #advanceCursor(reset: boolean, round: BookmarksRound): void {
     if (reset) {
       this.#since = 0;
       this.#after = -1;
-    } else if (round.more && fullPull) {
+      return;
+    }
+    if (round.more && this.#since === 0) {
       this.#since = 0;
       this.#after = round.rev;
-    } else {
-      this.#since = round.rev;
-      this.#after = -1;
+      return;
     }
-    if (!reset && !round.more && this.#fullPullSeen !== null) {
-      // Past the floor, the server no longer holds tombstones for what is gone.
-      const seen = this.#fullPullSeen;
-      for (const [id, row] of folders) {
-        if (!row.dirty && !seen.has(id)) folders.set(id, { ...row, deleted: true });
-      }
-      for (const [id, row] of marks) {
-        if (!row.dirty && !seen.has(id)) marks.set(id, { ...row, deleted: true });
-      }
-      this.#fullPullSeen = null;
+    this.#since = round.rev;
+    this.#after = -1;
+  }
+
+  #tombstoneUnseen(folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): void {
+    const seen = this.#fullPullSeen;
+    if (seen === null) return;
+    for (const [id, row] of folders) {
+      if (!row.dirty && !seen.has(id)) folders.set(id, { ...row, deleted: true });
     }
-
-    this.#folders = trimTombstones([...folders.values()]);
-    this.#bookmarks = trimTombstones([...marks.values()]);
-    this.#epoch = round.syncEpoch ?? this.#epoch;
-    this.#syncedAt = Date.now();
-    // `since` is saved with the rows it covers, so an interrupted pull resumes.
-    this.#writeCache();
-
-    const progressed = round.results.some(
-      (r) => r.status === "applied" || r.status === "superseded",
-    );
-    const moreDirty = sent.length >= SYNC_PAGE && progressed && this.dirtyRows().length > 0;
-    return { more: reset || round.more || moreDirty };
+    for (const [id, row] of marks) {
+      if (!row.dirty && !seen.has(id)) marks.set(id, { ...row, deleted: true });
+    }
+    this.#fullPullSeen = null;
   }
 
   #applyResult(
@@ -877,7 +797,6 @@ export class BookmarksStore {
     }
   }
 
-  /** Delete only on a tombstone. A local undo with a newer stamp keeps its row. */
   #applyFolderTombstone(tombstone: FolderTombstone, folders: Map<string, BookmarkFolder>): void {
     this.#clock?.observe(tombstone.deletedStamp);
     const mine = folders.get(tombstone.id);
@@ -892,25 +811,23 @@ export class BookmarksStore {
     });
   }
 
-  // --- internals ---
-
-  #addBookmark(
-    folderId: string,
-    surah: number,
-    ayah: number,
-    endSurah: number | null,
-    endAyah: number | null,
-    sourceId: string | null,
-  ): Bookmark {
+  #addBookmark(input: {
+    folderId: string;
+    surah: number;
+    ayah: number;
+    endSurah: number | null;
+    endAyah: number | null;
+    sourceId: string | null;
+  }): Bookmark {
     const now = nowIso();
     const bookmark: Bookmark = {
       id: newEntityId(),
-      folderId,
-      surah,
-      ayah,
-      endSurah,
-      endAyah,
-      sourceId,
+      folderId: input.folderId,
+      surah: input.surah,
+      ayah: input.ayah,
+      endSurah: input.endSurah,
+      endAyah: input.endAyah,
+      sourceId: input.sourceId,
       createdAt: now,
       updatedAt: now,
       stamp: null,
@@ -924,10 +841,7 @@ export class BookmarksStore {
 
   #putBookmark(row: Bookmark): void {
     if (this.#accountId() === null) {
-      this.#bookmarks = [
-        ...this.#bookmarks.filter((b) => b.id !== row.id && liveKeyOf(b) !== liveKeyOf(row)),
-        row,
-      ];
+      this.#bookmarks = [...this.#bookmarks.filter((b) => b.id !== row.id && liveKeyOf(b) !== liveKeyOf(row)), row];
       this.#writeLocal();
       return;
     }
@@ -952,7 +866,6 @@ export class BookmarksStore {
     this.#putBookmark({ ...row, deleted: true, updatedAt: nowIso() });
   }
 
-  /** Only a register whose value changed gets a new stamp. */
   #putFolder(folder: BookmarkFolder): void {
     if (this.#accountId() === null) {
       this.#folders = [...this.#folders.filter((f) => f.id !== folder.id), folder];
@@ -965,14 +878,8 @@ export class BookmarksStore {
     const stamped: BookmarkFolder = {
       ...folder,
       nameStamp: next(prev === undefined || prev.name !== folder.name, folder.nameStamp),
-      positionStamp: next(
-        prev !== undefined && prev.position !== folder.position,
-        folder.positionStamp,
-      ),
-      deletedStamp: next(
-        prev !== undefined && prev.deleted !== folder.deleted,
-        folder.deletedStamp,
-      ),
+      positionStamp: next(prev !== undefined && prev.position !== folder.position, folder.positionStamp),
+      deletedStamp: next(prev !== undefined && prev.deleted !== folder.deleted, folder.deletedStamp),
       dirty: true,
       rejected: false,
     };
@@ -980,7 +887,6 @@ export class BookmarksStore {
     this.#afterAccountWrite();
   }
 
-  /** The dirty flag lands in the same write as the row, then a round picks it up. */
   #afterAccountWrite(): void {
     this.#writeCache();
     const ownerId = this.#accountId();
@@ -1018,8 +924,7 @@ export class BookmarksStore {
     if (local !== null) this.#absorb(local);
   }
 
-  /** Swap the in-memory view to `owner` (device envelope or cached account snapshot). */
-  #load(owner: string): void {
+  #resetOwnerState(owner: string): void {
     this.#unregisterCurrent();
     this.#generation += 1;
     this.#owner = owner;
@@ -1029,13 +934,9 @@ export class BookmarksStore {
     if (this.#firstSyncRetryTimer !== null) clearTimeout(this.#firstSyncRetryTimer);
     this.#firstSyncRetryTimer = null;
     this.#firstSyncRetries = 0;
-    const last = readRaw("local", lastFolderKeyFor(owner));
-    this.#lastFolder = last !== null && last.length > 0 ? last : null;
-    const accountId = owner === LOCAL_OWNER ? null : owner;
-    this.#clock =
-      accountId === null ? null : createClock(deviceIdFor(accountId), localClockStorage(accountId));
-    const raw = owner === LOCAL_OWNER ? readJSON(LOCAL_KEY) : readJSON(cacheKeyFor(Number(owner)));
-    const stored = decodeBookmarksStored(raw);
+  }
+
+  #applyStoredSnapshot(owner: string, stored: BookmarksStored | null): void {
     this.#folders = stored?.folders ?? [];
     this.#bookmarks = stored?.bookmarks ?? [];
     this.#since = stored?.since ?? 0;
@@ -1046,10 +947,19 @@ export class BookmarksStore {
     if (owner === LOCAL_OWNER && !this.#folders.some((f) => f.isDefault)) {
       this.#folders = [seedDefault(this.#defaultIdFor(owner)), ...this.#folders];
     }
-    if (accountId !== null) this.#writeCache();
   }
 
-  /** Another tab of this account wrote: fold its rows in. */
+  #load(owner: string): void {
+    this.#resetOwnerState(owner);
+    const last = readRaw("local", lastFolderKeyFor(owner));
+    this.#lastFolder = last !== null && last.length > 0 ? last : null;
+    const isLocal = owner === LOCAL_OWNER;
+    this.#clock = isLocal ? null : createClock(deviceIdFor(owner), localClockStorage(owner));
+    const raw = isLocal ? readJSON(LOCAL_KEY) : readJSON(cacheKeyFor(Number(owner)));
+    this.#applyStoredSnapshot(owner, decodeBookmarksStored(raw));
+    if (!isLocal) this.#writeCache();
+  }
+
   #mergeStored(): void {
     const ownerId = this.#accountId();
     if (ownerId === null) return;
@@ -1061,7 +971,6 @@ export class BookmarksStore {
     this.#epoch = this.#epoch ?? stored.epoch;
   }
 
-  /** Other accounts' clean rows go after 180 days away. Dirty rows wait for sign-in. */
   #pruneIdleAccounts(): void {
     const prefix = "easyquran.bookmarks.user.";
     const now = Date.now();
@@ -1077,9 +986,7 @@ export class BookmarksStore {
           bookmarks: stored.bookmarks.filter((b) => b.dirty),
         });
       }
-    } catch {
-      return;
-    }
+    } catch {}
   }
 
   #writeLocal(): void {
@@ -1114,12 +1021,10 @@ export class BookmarksStore {
     }
   }
 
-  /** Sign-in: device rows join the account; the device default maps onto the account default. */
   #absorb(local: BookmarksSnapshot): void {
     const localDefault = defaultFolderIdFor("local");
     const accountDefault = this.defaultFolderId;
     const remap = (id: string): string => (id === localDefault ? accountDefault : id);
-    // Each row folds in with a stamp from its own time, so a newer edit elsewhere wins.
     const at = (iso: string): string | null => {
       const ms = Date.parse(iso);
       return this.#clock?.stampAt(Number.isFinite(ms) ? ms : 0) ?? null;
@@ -1130,7 +1035,6 @@ export class BookmarksStore {
       const stamp = at(folder.updatedAt);
       folders.push({ ...folder, nameStamp: stamp, positionStamp: stamp, dirty: true });
     }
-    // A renamed device default carries its name to the account default.
     const renamed = local.folders.find((f) => f.isDefault && f.name !== DEFAULT_FOLDER_NAME);
     if (renamed !== undefined) {
       folders.push({
@@ -1179,11 +1083,13 @@ export class BookmarksStore {
           this.#updateRequired = true;
         },
       },
-      isCurrent,
-      () => {
-        if (!isCurrent()) return;
-        this.suspendAuth();
-        this.#state.notifySessionLost?.();
+      {
+        isCurrent,
+        onAccountMismatch: () => {
+          if (!isCurrent()) return;
+          this.suspendAuth();
+          this.#state.notifySessionLost?.();
+        },
       },
     );
     const roundOf = domain.round?.bind(domain);

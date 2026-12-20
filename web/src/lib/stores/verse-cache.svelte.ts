@@ -12,8 +12,6 @@ export function createVerseCache(core: ReaderCore) {
       const sub = core.verseTextBySurah.get(num);
       if (!sub) return [];
       const verses: string[] = [];
-      // Sidebar previews are a plain-text view: tajweed markup is stripped,
-      // never rendered or copied through.
       for (const [n, text] of sub) verses[n - 1] = stripTajweedMarkup(text);
       return verses;
     },

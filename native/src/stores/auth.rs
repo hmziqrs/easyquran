@@ -1,12 +1,3 @@
-//! The auth store (PARITY I1, I8): a `Copy` store over
-//! `eq_core::api::AuthMachine`. Screens read [`AuthStore::phase`] in
-//! bindings and call the async methods inside `spawn`. Made once in the
-//! root (`AuthStore::new`) and handed down by context.
-//!
-//! On start it opens the secret store off the engine thread, builds the
-//! API client, restores the session (offline keeps the cached account),
-//! and registers the device after every sign-in.
-
 use std::rc::Rc;
 
 use eq_core::{
@@ -29,20 +20,15 @@ use crate::services::{
     transport::NshTransport,
 };
 
-/// What the auth store is built from. The app passes
-/// [`AuthDeps::platform`]; tests inject a scripted transport and memory
-/// stores (`app::provide`).
 pub struct AuthDeps {
     pub config: ApiConfig,
     pub transport: Rc<dyn Transport>,
     pub kv: Rc<dyn KeyValue>,
-    /// `None`: the platform secret store, opened off the engine thread.
     pub secrets: Option<Rc<dyn SecretStore>>,
     pub device: DeviceEnv,
 }
 
 impl AuthDeps {
-    /// The real services: NSH fetch, NSH storage, Keychain/file secrets.
     pub fn platform() -> Self {
         Self {
             config: service::api_config(),
@@ -54,7 +40,6 @@ impl AuthDeps {
     }
 }
 
-/// Auth state for screens.
 #[derive(Clone, Copy)]
 pub struct AuthStore {
     phase: Signal<AuthPhase>,
@@ -87,14 +72,10 @@ impl Drop for RegistrationGuard {
 }
 
 impl AuthStore {
-    /// Makes the store over the platform services and starts it. Call
-    /// once, in the root (`app::provide` does).
     pub fn new() -> Self {
         Self::with(AuthDeps::platform())
     }
 
-    /// Makes the store over `deps` and starts it: secrets load (in
-    /// `blocking` for the platform store), then the session is restored.
     pub fn with(deps: AuthDeps) -> Self {
         let AuthDeps {
             config,
@@ -146,28 +127,22 @@ impl AuthStore {
         }
     }
 
-    /// The phase (tracked).
     pub fn phase(&self) -> AuthPhase {
         self.phase.get()
     }
 
-    /// The signed-in account (tracked).
     pub fn user(&self) -> Option<UserProfile> {
         self.phase.with(|p| p.user().cloned())
     }
 
-    /// Whether the first restore finished (tracked).
     pub fn ready(&self) -> bool {
         self.ready.get()
     }
 
-    /// The state machine, once started.
     pub fn machine(&self) -> Option<Rc<AuthMachine>> {
         self.machine.get()
     }
 
-    /// The API client, once started (other stores call endpoints and
-    /// sync through its `SyncPost`/`SyncGet` impls).
     pub fn client(&self) -> Option<Rc<ApiClient>> {
         self.machine().map(|m| m.client().clone())
     }
@@ -177,17 +152,14 @@ impl AuthStore {
             .ok_or_else(|| ApiError::Decode("auth is still starting".into()))
     }
 
-    /// Email and password. `TotpRequired`: call [`AuthStore::submit_totp`].
     pub async fn sign_in(self, email: String, password: Secret) -> Result<SignInStep, ApiError> {
         self.require()?.log_in(&email, &password).await
     }
 
-    /// The TOTP code of a pending sign-in.
     pub async fn submit_totp(self, code: Secret) -> Result<SignInStep, ApiError> {
         self.require()?.submit_totp(&code).await
     }
 
-    /// Applies a sign-in reply from a provider token or passkey flow.
     pub async fn complete_sign_in(
         self,
         result: Result<SignInOutcome, ApiError>,
@@ -196,16 +168,12 @@ impl AuthStore {
         self.require()?.complete_sign_in(result, kind).await
     }
 
-    /// Abandons a pending TOTP step.
     pub fn cancel_totp(self) {
         if let Some(m) = self.machine() {
             m.cancel_totp();
         }
     }
 
-    /// Signs out; `push_token` (default: this install's FCM token) is
-    /// deleted on the server first (devices.md "Sign-out on a shared
-    /// phone").
     pub async fn sign_out(self, push_token: Option<String>) -> Result<(), ApiError> {
         let machine = self.require()?;
         let account = machine.user().map(|user| user.id);
@@ -218,7 +186,6 @@ impl AuthStore {
         result
     }
 
-    /// Re-reads the account (after email verification, profile edits).
     pub async fn refresh_user(self) -> SessionProbe {
         match self.machine() {
             Some(m) => m.refresh_user().await,
@@ -226,16 +193,12 @@ impl AuthStore {
         }
     }
 
-    /// Shows an updated account (2FA on/off, profile, age) without a
-    /// sign-in edge.
     pub fn set_user(self, user: UserProfile) {
         if let Some(m) = self.machine() {
             m.set_user(user);
         }
     }
 
-    /// After `user/v1/delete`: wipes this install's records of the account
-    /// (the app root then purges its sync file).
     pub fn account_deleted(self, user_id: i32) {
         if let Some(m) = self.machine() {
             m.account_deleted(user_id);
@@ -243,12 +206,10 @@ impl AuthStore {
         self.deleted.set(Some(user_id));
     }
 
-    /// The account last deleted on this install (tracked).
     pub fn deleted_account(&self) -> Option<i32> {
         self.deleted.get()
     }
 
-    /// The key-value store account records live in.
     pub fn kv(&self) -> Rc<dyn KeyValue> {
         self.kv.get()
     }

@@ -9,15 +9,11 @@ export function startCrashReporting(): () => void {
   };
 
   const onError = (event: ErrorEvent): void =>
-    reportException(
-      `Uncaught: ${event.message} @ ${event.filename}:${event.lineno}:${event.colno}`,
-    );
+    reportException(`Uncaught: ${event.message} @ ${event.filename}:${event.lineno}:${event.colno}`);
 
   const onRejection = (event: PromiseRejectionEvent): void => {
     const reason =
-      event.reason instanceof Error
-        ? `${event.reason.name}: ${event.reason.message}`
-        : String(event.reason);
+      event.reason instanceof Error ? `${event.reason.name}: ${event.reason.message}` : String(event.reason);
     reportException(`Unhandled rejection: ${reason}`);
   };
 

@@ -1,8 +1,6 @@
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Evidence table (A24). No FK to users and no IP or device column: an account
-/// delete keeps the row, and intake records nothing that identifies a device.
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "reports")]
 pub struct Model {
@@ -27,7 +25,6 @@ pub enum Relation {}
 
 impl ActiveModelBehavior for ActiveModel {}
 
-/// Closed set of report reasons. Serialized snake_case on the wire and in the row.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReportReason {
@@ -57,7 +54,6 @@ impl ReportReason {
         }
     }
 
-    /// P0 classes: captured at intake and alerted first (A26 consumes the priority).
     pub fn is_p0(self) -> bool {
         matches!(self, Self::Csam | Self::Threat)
     }
@@ -71,9 +67,6 @@ impl ReportReason {
     }
 }
 
-/// What a report points at. Post and comment are database rows the snapshot can
-/// capture. Translation is one verse in an immutable translation database: the
-/// target id is `<source_id>:<surah>:<ayah>` and no row is captured.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReportTargetKind {

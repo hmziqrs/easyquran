@@ -18,28 +18,20 @@ export { STACKED_MAX_EXTRAS };
 const STACKED_STORAGE_KEY = "easyquran.reader.stacked";
 const STACKED_SCHEMA_VERSION = 1;
 
-/** How the extra translations sit under a verse: one after another, or side by side. */
 export type LaneLayout = "stacked" | "parallel";
 
-/** Per-lane text size steps, from smallest to largest. Step 0 is the reader's size. */
 export const LANE_STEP_MIN = -2;
 export const LANE_STEP_MAX = 2;
-/** Font scale per step, indexed by `step - LANE_STEP_MIN`. */
 const LANE_SCALES: readonly number[] = [0.75, 0.875, 1, 1.125, 1.25];
 
 interface PersistedStacked {
   v: number;
   ids: string[];
-  /** Additive field under the same schema version: false pauses the flow while
-   * keeping every selection (the modal's "Show translations" switch). */
   enabled?: boolean;
-  /** Additive: absent means stacked. Written only when parallel. */
   layout?: LaneLayout;
-  /** Additive: per-lane text size steps. Written only when some lane is stepped. */
   steps?: Record<string, number>;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON -> JSON.parse); asObject/asNumber validate
 function decodeSteps(raw: unknown, ids: readonly string[]) {
   const stored = asObject(raw);
   if (!stored) return {};
@@ -51,7 +43,6 @@ function decodeSteps(raw: unknown, ids: readonly string[]) {
   return steps;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON -> JSON.parse); isFutureSchema/asObject/asArray validate
 function decodeStacked(raw: unknown): PersistedStacked {
   const fallback: PersistedStacked = { v: STACKED_SCHEMA_VERSION, ids: [] };
   if (isFutureSchema(raw, STACKED_SCHEMA_VERSION)) return fallback;
@@ -78,7 +69,6 @@ function sameSteps(a: Record<string, number>, b: Record<string, number>): boolea
   return keys.every((id) => a[id] === b[id]);
 }
 
-/** Steps only for lanes still selected, so a removed lane leaves no size behind. */
 function stepsFor(ids: readonly string[], steps: Record<string, number>) {
   const kept: Record<string, number> = {};
   for (const id of ids) {
@@ -123,27 +113,22 @@ export class StackedTranslationsStore {
     return this.#ids;
   }
 
-  /** Whether the reader flows the selection at all. Selections survive a pause. */
   get enabled(): boolean {
     return this.#enabled;
   }
 
-  /** What the reader renders right now: the selection when on, nothing when paused. */
   get activeIds(): readonly string[] {
     return this.#enabled ? this.#ids : [];
   }
 
-  /** How the extras sit under a verse. Client-only: no change to what is fetched. */
   get layout(): LaneLayout {
     return this.#layout;
   }
 
-  /** One lane's size step (0 is the reader's size). */
   laneStep(id: string): number {
     return this.#steps[id] ?? 0;
   }
 
-  /** The font scale for one lane (1 at step 0). */
   laneScale(id: string): number {
     return LANE_SCALES[this.laneStep(id) - LANE_STEP_MIN] ?? 1;
   }
@@ -187,7 +172,6 @@ export class StackedTranslationsStore {
     this.#commit([...this.#ids], this.#enabled, layout);
   }
 
-  /** Make one selected lane a step larger (+1) or smaller (-1), clamped to the step range. */
   stepLane(id: string, delta: -1 | 1): void {
     if (!this.#ids.includes(id)) return;
     const current = this.#steps[id] ?? 0;

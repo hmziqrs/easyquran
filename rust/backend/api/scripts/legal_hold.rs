@@ -1,12 +1,3 @@
-//! Legal holds (A25) from the shell. Run through `just legal-hold`. Writes go through
-//! `services::legal_hold`, so each place and renew writes its `legal_hold.*` audit row (actor
-//! null: operator CLI). Validation is shared with the admin route.
-//!
-//!   just legal-hold list
-//!   just legal-hold place --rule enforcement_12m --authority "..." --reason "..." \
-//!       --owner "..." [--case-ref X] --subject user:42 [--subject media:9]
-//!   just legal-hold renew --id 3
-
 use ruxlog::db::sea_connect::try_connect;
 use ruxlog::modules::admin_legal_hold_v1::dto::{
     validate_place, HoldSubjectPayload, PlaceHoldPayload,

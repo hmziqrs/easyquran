@@ -1,9 +1,3 @@
-// Minor flag over HTTP (A34): a self-declared under-18 account gets no device
-// record, no push token, no stored reading events and no comments. The flag
-// persists on the user row and is read back at every gated path.
-//
-// Compile-verified only in the battery build; run with the usual gates when on
-// mains power.
 mod reading_common;
 
 use axum::{
@@ -132,13 +126,10 @@ fn set_cookie(reply: &Reply) -> String {
         .to_string()
 }
 
-/// Verified account with a password, created through the real user path.
-/// `is_minor` is the flag under test.
 async fn seed(state: &AppState, name: &str, is_minor: bool) -> user::Model {
     seed_with_age(state, name, is_minor, true).await
 }
 
-/// Account created without a date of birth (OAuth or pre-A34 email): never declared.
 async fn seed_undeclared(state: &AppState, name: &str) -> user::Model {
     seed_with_age(state, name, false, false).await
 }
@@ -169,7 +160,6 @@ async fn seed_with_age(
         .expect("account verified")
 }
 
-/// Browser-shaped sign-in: CSRF pair, then log in. Returns the session cookie.
 async fn sign_in(app: &Router, origin: &str, email: &str) -> (String, String) {
     let csrf = call(
         app,
@@ -193,8 +183,6 @@ async fn sign_in(app: &Router, origin: &str, email: &str) -> (String, String) {
     )
     .await;
     assert_eq!(login.status, StatusCode::OK, "{}", login.body);
-    // Login rotates the session id and CSRF is bound to it, so the pre-login token is stale.
-    // Mint a fresh pair for the signed-in session, as the browser does after sign-in.
     let session = set_cookie(&login);
     let fresh = call(
         app,
@@ -375,7 +363,6 @@ async fn sign_up_with_date_of_birth_records_the_declared_age() {
     );
 }
 
-/// Seeds one push token and one `user_devices` row for `user_id`.
 async fn seed_device_state(state: &AppState, user_id: i32) {
     device::Entity::upsert(
         &state.sea_db,

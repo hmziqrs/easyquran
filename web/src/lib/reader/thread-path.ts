@@ -10,16 +10,7 @@ import {
 } from "#lib/data/quran.js";
 import type { ReadingThread } from "#lib/sessions/schema.js";
 
-/**
- * Reader path that continues a thread in the reader it was read in: page /
- * juz / hizb threads reopen the division holding the cursor, snippet threads
- * their snippet, everything else the surah at the cursor ayah.
- */
-export function threadPath(
-  thread: ReadingThread,
-  ctx: SurahRouteContext,
-  quranData: QuranData,
-): `/${string}` | null {
+export function threadPath(thread: ReadingThread, ctx: SurahRouteContext, quranData: QuranData): `/${string}` | null {
   const [kind, ref] = thread.scope.split(":");
   const global = quranData.globalIndexOf(thread.surah, thread.ayah);
   if (kind === "snippet" && ref !== undefined) return snippetPathFor(ctx, ref);

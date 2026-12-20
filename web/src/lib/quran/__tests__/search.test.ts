@@ -15,7 +15,7 @@ const searchMock = vi.fn().mockResolvedValue({
 });
 
 vi.mock("#lib/quran/api-client.js", () => ({
-  quranApi: { search: (...a: unknown[]) => searchMock(...a) },
+  quranApi: { search: (...a: unknown[]): unknown => searchMock(...a) },
 }));
 
 vi.mock("#lib/quran/worker-client.js", () => ({
@@ -23,14 +23,14 @@ vi.mock("#lib/quran/worker-client.js", () => ({
 }));
 
 vi.mock("#lib/data/quran-data-client.js", () => ({
-  loadQuranData: async () => ({
-    surahs: [{ num: 1, name: "Fatiha", arabic: "الفاتحة", startGlobal: 0 }],
-    globalIndexOf: (surah: number, ayah: number) => {
-      forwarded();
-      // surah 1 starts at global 0, so ayah N -> global N-1
-      return surah === 1 ? ayah - 1 : -1;
-    },
-  }),
+  loadQuranData: () =>
+    Promise.resolve({
+      surahs: [{ num: 1, name: "Fatiha", arabic: "الفاتحة", startGlobal: 0 }],
+      globalIndexOf: (surah: number, ayah: number) => {
+        forwarded();
+        return surah === 1 ? ayah - 1 : -1;
+      },
+    }),
 }));
 
 import { quranSearch } from "#lib/quran/search.js";
@@ -41,15 +41,17 @@ describe("quranSearch api fallback", () => {
   it("forwards the coordinate validator to quranApi.search when the worker is not ready", async () => {
     await quranSearch("x");
     expect(searchMock).toHaveBeenCalledTimes(1);
-    const args = searchMock.mock.calls[0]!;
-    // search(query, opts, signal, validateCoordinate)
+    const args = must(searchMock.mock.calls[0]);
     const validate = args[3];
     expect(validate).toBeInstanceOf(Function);
-    // validator must actually be wired to the catalog
-    // SAFETY: quranSearch passes its coordinate validator as quranApi.search's 4th argument, so args[3] is that (g, s, a) => boolean fn
     const validator = validate as (g: number, s: number, a: number) => boolean;
-    expect(validator(0, 1, 1)).toBe(true); // global 0 = surah 1 ayah 1
+    expect(validator(0, 1, 1)).toBe(true);
     expect(validator(99, 1, 1)).toBe(false);
     expect(forwarded).toHaveBeenCalled();
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

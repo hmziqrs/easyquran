@@ -1,6 +1,3 @@
-//! Stamps: `{ms, 13 digits}-{counter, 4 hex}-{device id}`. Fixed widths make a
-//! bytewise compare the same as comparing the parts in order.
-
 use std::cmp::Ordering;
 
 const DEVICE_MAX: usize = 64;
@@ -52,7 +49,6 @@ pub fn format_stamp(ms: u64, counter: u32, device: &str) -> String {
     format!("{ms:013}-{:04x}-{device}", counter.min(COUNTER_MAX))
 }
 
-/// `None` (a row written before stamps existed) ranks lowest.
 pub fn compare_stamps(a: Option<&str>, b: Option<&str>) -> Ordering {
     match (a, b) {
         (None, None) => Ordering::Equal,

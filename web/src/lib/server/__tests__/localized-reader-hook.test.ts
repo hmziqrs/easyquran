@@ -34,9 +34,7 @@ function requestEvent(
   const url = new URL(pathname, ORIGIN);
   const request = new Request(url);
   for (const [name, value] of new Headers(headers)) request.headers.set(name, value);
-  // SAFETY: test double providing every RequestEvent member the handle() path reads; cookies and locals are inert placeholders in this test.
   return {
-    // SAFETY: handle() reads no cookies in these tests; the empty object satisfies the accessor shape RequestEvent declares.
     cookies: {} as RequestEvent["cookies"],
     fetch,
     getClientAddress: () => "127.0.0.1",
@@ -49,7 +47,6 @@ function requestEvent(
     request,
     route: { id: routeId },
     setHeaders: () => {},
-    // SAFETY: tracing is kit-internal telemetry; the localized handle() path under test never reads it.
     tracing: { enabled: false } as RequestEvent["tracing"],
     url,
   } as RequestEvent;
@@ -58,7 +55,7 @@ function requestEvent(
 function htmlResolve(body = "rendered"): Parameters<Handle>[0]["resolve"] {
   return vi.fn(async (_event, options) => {
     const source = `<html lang="%lang%" dir="%dir%"><body>${body}</body></html>`;
-    const html = options?.transformPageChunk
+    const html: string = options?.transformPageChunk
       ? await options.transformPageChunk({ html: source, done: true })
       : source;
     return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
@@ -67,9 +64,10 @@ function htmlResolve(body = "rendered"): Parameters<Handle>[0]["resolve"] {
 
 beforeEach(() => {
   cache.html.clear();
-  cache.get.mockReset().mockImplementation(async (key) => cache.html.get(key) ?? null);
-  cache.set.mockReset().mockImplementation(async (key, html) => {
+  cache.get.mockReset().mockImplementation((key) => Promise.resolve(cache.html.get(key) ?? null));
+  cache.set.mockReset().mockImplementation((key, html) => {
     cache.html.set(key, html);
+    return Promise.resolve();
   });
 });
 
@@ -77,7 +75,6 @@ describe("legacy prefix redirect map (scheme A 308 table)", () => {
   const resolve = (): Parameters<Handle>[0]["resolve"] => htmlResolve("must-not-render");
 
   it.each([
-    // [inbound, location] — every legacy spelling resolves in ONE hop.
     ["/en", "/"],
     ["/en/", "/"],
     ["/en/app", "/surah"],
@@ -89,11 +86,9 @@ describe("legacy prefix redirect map (scheme A 308 table)", () => {
     ["/ar/app", "/ar/surah"],
     ["/ar/app/al-fatihah", "/ar/al-fatihah"],
     ["/ar/app/page/13", "/ar/page/13"],
-    // single-hop composition: numeric alias
     ["/en/app/2", "/al-baqarah"],
     ["/app/2", "/al-baqarah"],
     ["/ar/app/114", "/ar/an-nas"],
-    // single-hop composition: removed surah-local shape (page one has no anchor)
     ["/app/al-fatihah/page/1", "/al-fatihah"],
     ["/en/app/al-fatihah/page/1", "/al-fatihah"],
     ["/ar/app/al-fatihah/page/1", "/ar/al-fatihah"],
@@ -114,7 +109,6 @@ describe("legacy prefix redirect map (scheme A 308 table)", () => {
     expect(res.status).toBe(308);
     expect(res.headers.get("location")).toBe(`/al-baqarah#ayah-2-${spread.startAyah}`);
 
-    // An inbound fragment wins over the computed anchor.
     const custom = await handle({
       event: requestEvent("/app/al-baqarah/page/2#custom", null, {}),
       resolve: htmlResolve("must-not-render"),
@@ -144,8 +138,8 @@ describe("legacy prefix redirect map (scheme A 308 table)", () => {
       const response = await handle({ event: requestEvent(inbound, null), resolve: resolve() });
       const location = response.headers.get("location");
       expect(response.status).toBe(308);
-      expect(location).not.toBeNull();
-      expect(new URL(location!, ORIGIN).origin).toBe(ORIGIN);
+      if (location === null) throw new Error("missing location");
+      expect(new URL(location, ORIGIN).origin).toBe(ORIGIN);
     },
   );
 
@@ -181,15 +175,12 @@ describe("legacy prefix redirect map (scheme A 308 table)", () => {
     const first = await handle({ event: requestEvent("/2", null, {}), resolve: r });
     expect(first.status).toBe(308);
     expect(first.headers.get("location")).toBe("/al-baqarah");
-    // The TTL rides on every 308 row, standalone numeric alias included.
     expect(first.headers.get("cache-control")).toBe("public, max-age=86400");
 
     const last = await handle({ event: requestEvent("/ar/114", null, {}), resolve: r });
     expect(last.headers.get("location")).toBe("/ar/an-nas");
     expect(last.headers.get("cache-control")).toBe("public, max-age=86400");
 
-    // Out-of-range numbers 404 through the localized parse gate (ar is
-    // prefix-detectable; unprefixed digits fall through to the [surah] 404).
     const over = await handle({ event: requestEvent("/ar/115", null, {}), resolve: r });
     expect(over.status).toBe(404);
     const zero = await handle({ event: requestEvent("/ar/0", null, {}), resolve: r });
@@ -202,7 +193,6 @@ describe("server localized reader integration", () => {
   it("partitions translated HTML by bounded UI locale while keeping content language", async () => {
     const routeId = "/(application)/[surah]/t/[lang]/[translator]";
     const params = { surah: "al-fatihah", lang: "en", translator: "sahih" };
-    // Scheme A: en is the unprefixed form, ar keeps the /ar prefix.
     const enResponse = await handle({
       event: requestEvent("/al-fatihah/t/en/sahih", routeId, params),
       resolve: htmlResolve("english-ui"),
@@ -224,17 +214,17 @@ describe("server localized reader integration", () => {
   });
 
   it("serves a warm translated hit only from the matching localized cache partition", async () => {
-    cache.get.mockImplementation(async (key) =>
-      key.endsWith("__ui-ar") ? '<html lang="en" dir="ltr"><body>cached-ar-ui</body></html>' : null,
+    cache.get.mockImplementation((key) =>
+      Promise.resolve(key.endsWith("__ui-ar") ? '<html lang="en" dir="ltr"><body>cached-ar-ui</body></html>' : null),
     );
     const resolve = htmlResolve("must-not-render");
 
     const response = await handle({
-      event: requestEvent(
-        "/ar/al-fatihah/t/en/sahih",
-        "/(application)/[surah]/t/[lang]/[translator]",
-        { surah: "al-fatihah", lang: "en", translator: "sahih" },
-      ),
+      event: requestEvent("/ar/al-fatihah/t/en/sahih", "/(application)/[surah]/t/[lang]/[translator]", {
+        surah: "al-fatihah",
+        lang: "en",
+        translator: "sahih",
+      }),
       resolve,
     });
 
@@ -242,7 +232,7 @@ describe("server localized reader integration", () => {
     expect(response.headers.get("x-easyquran-quran-cache")).toBe("hit");
     expect(response.headers.get("server-timing")).toContain("hit");
     expect(response.headers.get("content-security-policy")).toContain("default-src 'self'");
-    expect(cache.get.mock.calls[0]![0]).toContain("__ui-ar");
+    expect(cache.get.mock.calls[0]?.[0]).toContain("__ui-ar");
     expect(cache.set).not.toHaveBeenCalled();
     expect(resolve).not.toHaveBeenCalled();
   });
@@ -264,11 +254,11 @@ describe("server localized reader integration", () => {
 
   it("uses English document chrome for an English UI over RTL translation content", async () => {
     const response = await handle({
-      event: requestEvent(
-        "/al-fatihah/t/ur/jalandhry",
-        "/(application)/[surah]/t/[lang]/[translator]",
-        { surah: "al-fatihah", lang: "ur", translator: "jalandhry" },
-      ),
+      event: requestEvent("/al-fatihah/t/ur/jalandhry", "/(application)/[surah]/t/[lang]/[translator]", {
+        surah: "al-fatihah",
+        lang: "ur",
+        translator: "jalandhry",
+      }),
       resolve: htmlResolve(),
     });
 
@@ -276,11 +266,11 @@ describe("server localized reader integration", () => {
   });
 
   it("rejects an invalid localized translated source before cache lookup or rendering", async () => {
-    const event = requestEvent(
-      "/ar/al-fatihah/t/en/not-in-catalogue",
-      "/(application)/[surah]/t/[lang]/[translator]",
-      { surah: "al-fatihah", lang: "en", translator: "not-in-catalogue" },
-    );
+    const event = requestEvent("/ar/al-fatihah/t/en/not-in-catalogue", "/(application)/[surah]/t/[lang]/[translator]", {
+      surah: "al-fatihah",
+      lang: "en",
+      translator: "not-in-catalogue",
+    });
     const resolve = htmlResolve();
 
     const response = await handle({ event, resolve });

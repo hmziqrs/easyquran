@@ -1,6 +1,3 @@
-//! Shared harness for the reading-model integration tests (bookmarks,
-//! reading sessions, reading insights): a real AppState over in-memory SQLite
-//! with every migration applied, seeded users, and forged session cookies.
 #![allow(dead_code)]
 
 use std::collections::{HashMap, HashSet};
@@ -27,8 +24,6 @@ use ruxlog::db::sea_models::user::{self, UserRole};
 use ruxlog::services::auth::AuthBackend;
 use sea_orm::ActiveModelTrait;
 
-// ruxlog is built without cfg(test) when linked into an integration test
-// binary; pin the env once so is_production() takes the dev path.
 static DEV_ENV: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 fn ensure_dev_env() {
     DEV_ENV.get_or_init(|| std::env::set_var("APP_ENV", "development"));
@@ -171,10 +166,6 @@ pub async fn state() -> AppState {
     }
 }
 
-// Real reading_session_v1 router + the wrapping layers production uses
-// (SessionManagerLayer + Extension<AppState>); no CSRF layer, same as the
-// bookmarks_v1 harness, so failures under test are the auth guard / handler
-// alone.
 pub fn router_with_state(state: AppState, routes: axum::Router<AppState>) -> axum::Router {
     let cookie_key = tower_sessions::cookie::Key::derive_from(state.settings.cookie_key.as_bytes());
     let session_layer = tower_sessions::SessionManagerLayer::new((*state.session_store).clone())
@@ -206,9 +197,6 @@ pub async fn seed_user(state: &AppState, name: &str) -> user::Model {
     .expect("user seeded")
 }
 
-// Establish a real authenticated session in the SAME store the router uses,
-// via the real AuthSession::login path, then mint the PRIVATE ruxlog.sid
-// cookie the SessionManagerLayer would issue (see bookmarks_v1.rs).
 pub async fn login_cookie(state: &AppState, u: &user::Model) -> String {
     let backend = AuthBackend::new(
         &state.sea_db,
@@ -238,7 +226,6 @@ pub async fn login_cookie(state: &AppState, u: &user::Model) -> String {
         .to_string()
 }
 
-/// One migrated state with two signed-in accounts on the given routes.
 pub struct Harness {
     pub app: axum::Router,
     pub state: AppState,

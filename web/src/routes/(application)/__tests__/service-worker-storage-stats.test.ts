@@ -8,7 +8,6 @@ vi.mock("$app/env", () => ({
 }));
 
 vi.mock("$app/manifest", () => ({
-  // SAFETY: $app/manifest mock; assets/immutable are typed { path }[] but stay empty because no test enumerates them.
   assets: [],
   immutable: [],
   prerendered: [],
@@ -16,43 +15,33 @@ vi.mock("$app/manifest", () => ({
 }));
 
 vi.mock("$app/paths", () => ({
-  // base is "" in every deployment, so resolve()/asset() mock as a plain "/" prefix.
   resolve: (id: string) => `/${id}`,
   asset: (id: string) => `/${id}`,
-  match: async () => null,
+  match: () => Promise.resolve(null),
 }));
 
 const { memIdb } = vi.hoisted(() => ({ memIdb: new Map<string, Map<string, unknown>>() }));
 
 vi.mock("../../../lib/workers/idb", () => ({
   IDB_VERSION: 1,
-  openIdb: async (db: string, store: string) => ({ db, store }),
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- mocks lib/workers/idb idbGet; key mirrors the opaque IndexedDB key contract (callers live in service-worker.ts, outside this cluster)
-  idbGet: async (h: { db: string; store: string }, store: string, key: unknown) =>
-    // SAFETY: the SW only ever passes string data keys; the inner memIdb map is string-keyed and key was narrowed at its write boundary
-    memIdb.get(`${h.db} ${store}`)?.get(key as string),
-  idbPut: async (
-    h: { db: string; store: string },
-    store: string,
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- mocks lib/workers/idb idbPut; value is the opaque IDB payload stored verbatim by the SW
-    value: unknown,
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- mocks lib/workers/idb idbPut; key mirrors the opaque IndexedDB string key contract
-    key?: unknown,
-  ) => {
+  openIdb: (db: string, store: string) => Promise.resolve({ db, store }),
+  idbGet: (h: { db: string; store: string }, store: string, key: unknown) =>
+    Promise.resolve(memIdb.get(`${h.db} ${store}`)?.get(key as string)),
+  idbPut: (h: { db: string; store: string }, store: string, value: unknown, key?: unknown) => {
     const k = `${h.db} ${store}`;
-    if (!memIdb.has(k)) memIdb.set(k, new Map());
-    if (key !== undefined) {
-      // SAFETY: the SW only ever passes string data keys; the inner memIdb map is string-keyed
-      memIdb.get(k)!.set(key as string, value);
+    let map = memIdb.get(k);
+    if (!map) {
+      map = new Map();
+      memIdb.set(k, map);
     }
+    if (key !== undefined) map.set(key as string, value);
+    return Promise.resolve();
   },
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- mocks lib/workers/idb idbDelete; key mirrors the opaque IndexedDB key contract
-  idbDelete: async (h: { db: string; store: string }, store: string, key: unknown) => {
-    // SAFETY: the SW only ever passes string data keys; the inner memIdb map is string-keyed
+  idbDelete: (h: { db: string; store: string }, store: string, key: unknown) => {
     memIdb.get(`${h.db} ${store}`)?.delete(key as string);
+    return Promise.resolve();
   },
-  idbScan: async (h: { db: string; store: string }, store: string, prefix: string) => {
-    // eslint-disable-next-line anti-slop/no-unsafe-dictionary-type -- idbScan returns deserialized IDB values of unknown shape; the SW re-parses per consumer
+  idbScan: (h: { db: string; store: string }, store: string, prefix: string) => {
     const out: Record<string, unknown> = {};
     const storeMap = memIdb.get(`${h.db} ${store}`);
     if (storeMap) {
@@ -60,9 +49,9 @@ vi.mock("../../../lib/workers/idb", () => ({
         if (k.startsWith(prefix)) out[k.slice(prefix.length)] = v;
       }
     }
-    return out;
+    return Promise.resolve(out);
   },
-  runTxVoid: async () => {},
+  runTxVoid: () => Promise.resolve(),
 }));
 
 import {
@@ -78,56 +67,56 @@ import {
 class FakeCache {
   readonly entries = new Map<string, Response>();
 
-  async match(req: Request | string): Promise<Response | undefined> {
+  match(req: Request | string): Promise<Response | undefined> {
     const key = req instanceof Request ? normalizeDataKey(req.url) : req;
-    return this.entries.get(key);
+    return Promise.resolve(this.entries.get(key));
   }
 
-  async put(req: Request | string, res: Response): Promise<void> {
+  put(req: Request | string, res: Response): Promise<void> {
     const key = req instanceof Request ? normalizeDataKey(req.url) : req;
     this.entries.set(key, res);
+    return Promise.resolve();
   }
 
-  async delete(req: Request): Promise<boolean> {
+  delete(req: Request): Promise<boolean> {
     const key = normalizeDataKey(req.url);
-    return this.entries.delete(key);
+    return Promise.resolve(this.entries.delete(key));
   }
 
-  async keys(): Promise<Request[]> {
-    return [...this.entries.keys()].map((k) => new Request(`https://easyquran.fyi${k}`));
+  keys(): Promise<Request[]> {
+    return Promise.resolve([...this.entries.keys()].map((k) => new Request(`https://easyquran.fyi${k}`)));
   }
 }
 
 class FakeCacheStorage {
   readonly caches = new Map<string, FakeCache>();
 
-  async open(name: string): Promise<FakeCache> {
+  open(name: string): Promise<FakeCache> {
     let c = this.caches.get(name);
     if (!c) {
       c = new FakeCache();
       this.caches.set(name, c);
     }
-    return c;
+    return Promise.resolve(c);
   }
 
-  async has(name: string): Promise<boolean> {
-    return this.caches.has(name);
+  has(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.has(name));
   }
 
-  async delete(name: string): Promise<boolean> {
-    return this.caches.delete(name);
+  delete(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.delete(name));
   }
 
-  async keys(): Promise<string[]> {
-    return [...this.caches.keys()];
+  keys(): Promise<string[]> {
+    return Promise.resolve([...this.caches.keys()]);
   }
 }
 
 function responseWith(size: number, contentLength?: string): Response {
   const body = ".".repeat(size);
   const headers = { "content-type": "application/json" };
-  const withLength =
-    contentLength === undefined ? headers : { ...headers, "content-length": contentLength };
+  const withLength = contentLength === undefined ? headers : { ...headers, "content-length": contentLength };
   return new Response(body, { headers: withLength });
 }
 
@@ -224,14 +213,11 @@ describe("storageStats accounting", () => {
     await recordDataEntry(key, responseWith(30));
 
     const posted: unknown[] = [];
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes MessagePort.postMessage; message is the opaque structured-clone payload the SW ack writes
     const port = {
-      // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes MessagePort.postMessage; message is the opaque structured-clone payload the SW ack writes
       postMessage: (message: unknown): void => {
         posted.push(message);
       },
     };
-    // SAFETY: storageStatsHandler reads only postMessage off the port; the fake satisfies that single call surface.
     await storageStatsHandler(port as MessagePort);
     expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({

@@ -24,10 +24,6 @@ use crate::{
 
 use super::validator::V1SubmitReportPayload;
 
-/// 5 reports per hour and 20 per day per IP. Same limiter as the newsletter
-/// subscribe bucket: a temp block after the hourly count, a long block after the daily.
-/// The gate refuses the call that reaches `temp_block_attempts`, so the hourly
-/// threshold is 6 to let five through.
 pub fn report_limit_config() -> AbuseLimiterConfig {
     AbuseLimiterConfig {
         temp_block_attempts: 6,
@@ -43,7 +39,6 @@ fn invalid_target() -> ErrorResponse {
     ErrorResponse::new(ErrorCode::InvalidValue).with_message("Target id is not valid")
 }
 
-/// Row ids are positive integers for post and comment rows.
 fn parse_row_id(raw: &str) -> Result<i32, ErrorResponse> {
     let id: i32 = raw.trim().parse().map_err(|_| invalid_target())?;
     if id <= 0 {
@@ -52,8 +47,6 @@ fn parse_row_id(raw: &str) -> Result<i32, ErrorResponse> {
     Ok(id)
 }
 
-/// Translation source ids look like `ar.jalalayn`: a 2-3 letter language, a dot,
-/// then a short name. Membership in the baked translation list stays a web concern.
 fn valid_source_id(raw: &str) -> bool {
     let Some((lang, name)) = raw.split_once('.') else {
         return false;
@@ -66,8 +59,6 @@ fn valid_source_id(raw: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
-/// Translation target `<source_id>:<surah>:<ayah>`. Rebuilt from the parsed parts,
-/// so the stored id is canonical (no `+`, no leading zeros, no stray spaces).
 fn parse_translation_target(raw: &str) -> Result<String, ErrorResponse> {
     let parts: Vec<&str> = raw.trim().split(':').collect();
     let [source, surah, ayah] = parts.as_slice() else {
@@ -84,7 +75,6 @@ fn parse_translation_target(raw: &str) -> Result<String, ErrorResponse> {
     Ok(format!("{source}:{surah}:{ayah}"))
 }
 
-/// Canonical stored target id for the kind.
 fn parse_target(kind: ReportTargetKind, raw: &str) -> Result<String, ErrorResponse> {
     match kind {
         ReportTargetKind::Translation => parse_translation_target(raw),
@@ -92,9 +82,6 @@ fn parse_target(kind: ReportTargetKind, raw: &str) -> Result<String, ErrorRespon
     }
 }
 
-/// P0 capture (A24): copy the reported item into the report row at intake, so
-/// the content survives a later removal. `None` when the target no longer exists,
-/// and always `None` for translation: the verse lives in an immutable database.
 async fn capture_snapshot(
     db: &DatabaseConnection,
     kind: ReportTargetKind,
@@ -178,8 +165,6 @@ pub async fn submit(
         None
     };
 
-    // Row and audit row commit together. The audit metadata carries only the
-    // closed fields: free-text details and the contact address stay in the row.
     let txn = state.sea_db.begin().await?;
     let report = ReportEntity::insert_report(
         &txn,

@@ -6,7 +6,6 @@ function slot(label: string, time: string): ScheduleSlot {
   return { id: label, label, time };
 }
 
-/** Local wall-clock ms at HH:MM on a fixed date — TZ-independent by construction. */
 function at(hours: number, minutes: number): number {
   return new Date(2026, 0, 15, hours, minutes, 0, 0).getTime();
 }
@@ -48,8 +47,8 @@ describe("slotStateFor — inclusive ±30-minute due window", () => {
 
   it("marks a slot due inside the window and exactly at the edges", () => {
     expect(slotStateFor([NOON], at(12, 0))?.state).toBe("due");
-    expect(slotStateFor([NOON], at(11, 30))?.state).toBe("due"); // +30 edge
-    expect(slotStateFor([NOON], at(12, 30))?.state).toBe("due"); // -30 edge
+    expect(slotStateFor([NOON], at(11, 30))?.state).toBe("due");
+    expect(slotStateFor([NOON], at(12, 30))?.state).toBe("due");
     expect(slotStateFor([NOON], at(11, 29))?.state).toBe("later");
     expect(slotStateFor([NOON], at(12, 31))?.state).toBe("later");
   });
@@ -57,10 +56,10 @@ describe("slotStateFor — inclusive ±30-minute due window", () => {
   it("sees through midnight in both directions", () => {
     const late = slot("Isha", "23:50");
     const early = slot("Fajr", "00:10");
-    expect(slotStateFor([late], at(0, 10))?.state).toBe("due"); // 20 past midnight
-    expect(slotStateFor([early], at(23, 50))?.state).toBe("due"); // 20 before midnight
-    expect(slotStateFor([late], at(0, 21))?.state).toBe("later"); // 31 past midnight
-    expect(slotStateFor([early], at(0, 41))?.state).toBe("later"); // 31 after 00:10
+    expect(slotStateFor([late], at(0, 10))?.state).toBe("due");
+    expect(slotStateFor([early], at(23, 50))?.state).toBe("due");
+    expect(slotStateFor([late], at(0, 21))?.state).toBe("later");
+    expect(slotStateFor([early], at(0, 41))?.state).toBe("later");
   });
 
   it("points at the next slot across midnight", () => {
@@ -78,7 +77,6 @@ describe("slotStateFor — inclusive ±30-minute due window", () => {
   });
 
   it("prefers the chronologically earliest slot when several are due", () => {
-    // 12:30 is thirty minutes past, 13:00 thirty ahead — earliest occurrence wins.
     const state = slotStateFor([slot("Later", "13:00"), slot("Earlier", "12:30")], at(13, 0));
     if (state?.state !== "due") throw new Error("expected a due state");
     expect(state.slot.label).toBe("Earlier");

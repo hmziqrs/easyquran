@@ -5,14 +5,11 @@ use crate::error::DbResult;
 use super::model::ActiveModel;
 use super::*;
 
-/// Retention class for ban decisions and their notices (the A32 sweeper reads it).
 pub const RETENTION_ENFORCEMENT_12M: &str = "enforcement_12m";
 
 pub const CHANNEL_EMAIL: &str = "email";
 pub const SUBJECT_BAN: &str = "ban";
 pub const SUBJECT_COMMENT: &str = "comment";
-/// Reason codes a moderator may pick for a comment notice (A27). Same closed set as
-/// `reason_copy`; anything else is refused before a row is written.
 pub const COMMENT_REASON_CODES: &[&str] = &[
     "spam",
     "harassment",
@@ -21,9 +18,6 @@ pub const COMMENT_REASON_CODES: &[&str] = &[
     "other",
 ];
 
-/// Outcome of one delivery attempt. Stored as `delivery_state` (CHECK-constrained).
-/// `Sent` means the provider accepted the message for delivery or queued it. A
-/// provider `Ok` that accepted nothing is `SendFailed`, never `Sent`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeliveryState {
     Sent,
@@ -58,7 +52,6 @@ pub struct NewNotice {
     pub reason_code: String,
     pub reason_text: Option<String>,
     pub corroborator: String,
-    /// The operator ran the shared-device step (A22). Required true on create.
     pub shared_device_checked: bool,
     pub decided_by: i32,
     pub decided_at: i64,
@@ -67,8 +60,6 @@ pub struct NewNotice {
 }
 
 impl Entity {
-    /// Insert the case record inside the caller's transaction. `delivery_state`
-    /// stays NULL here; A21 sets it once the mail provider answers.
     pub async fn insert_notice<C: ConnectionTrait>(conn: &C, new: NewNotice) -> DbResult<Model> {
         let now = chrono::Utc::now().timestamp();
         let row = ActiveModel {
@@ -96,9 +87,6 @@ impl Entity {
         Ok(row.insert(conn).await?)
     }
 
-    /// Insert the case record for a comment hide or removal (A27), inside the caller's
-    /// transaction. There is no ban and no contact-free expiry: `expires_at` equals
-    /// `decided_at` (the mail copy shows no end date for comment notices).
     pub async fn insert_comment_notice<C: ConnectionTrait>(
         conn: &C,
         new: NewCommentNotice,
@@ -129,7 +117,6 @@ impl Entity {
         Ok(row.insert(conn).await?)
     }
 
-    /// The most recent notice for a ban decision (the one a resend targets).
     pub async fn find_latest_for_ban<C: ConnectionTrait>(
         conn: &C,
         ban_id: i32,
@@ -141,8 +128,6 @@ impl Entity {
             .await?)
     }
 
-    /// The notice an appeal token points at. Callers pass the keyed HMAC of the
-    /// presented token, never the token.
     pub async fn find_by_appeal_token_hash<C: ConnectionTrait>(
         conn: &C,
         token_hash: &str,
@@ -153,7 +138,6 @@ impl Entity {
             .await?)
     }
 
-    /// Replaces the notice's appeal token hash. A new token retires the old link.
     pub async fn set_appeal_token_hash<C: ConnectionTrait>(
         conn: &C,
         notice_id: i64,
@@ -169,7 +153,6 @@ impl Entity {
         Ok(())
     }
 
-    /// Record the provider-confirmed outcome. `sent_at` is set only for `sent`.
     pub async fn record_delivery<C: ConnectionTrait>(
         conn: &C,
         notice_id: i64,

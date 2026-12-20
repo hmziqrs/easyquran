@@ -1,34 +1,3 @@
-//! Provider sign-in (PARITY I4), per `contracts/devices.md` "Sign-in matrix".
-//!
-//! `nsh-auth` builds the authorize URL (PKCE `S256`, `state`), checks the
-//! callback and exchanges the code with the provider; the provider token
-//! then goes to `POST /auth/{provider}/v1/token`, whose reply runs through
-//! the same sign-in machine as the email path (a `pending_login` ends in
-//! `SignInStep::TotpRequired`). Provider tokens are held in memory for the
-//! one exchange and never stored.
-//!
-//! How the page comes back:
-//!
-//! - Google on desktop (macOS, Linux, Windows): the system browser and a
-//!   `127.0.0.1` loopback redirect (RFC 8252); `nsh-auth` has no desktop
-//!   launcher of its own, so the loopback listener stays here.
-//! - Google and Discord on iOS, Android: NSH's `open_auth_session`
-//!   (ASWebAuthenticationSession, Custom Tabs) with a private-use scheme
-//!   redirect.
-//! - Apple, Facebook, GitHub on every platform: the provider redirects to
-//!   the API's HTTPS relay (`/auth/<p>/v1/native/relay`), which answers
-//!   `302` to the fixed `fyi.easyquran.app:/oauth/<p>`. `open_auth_session`
-//!   takes that link back (desktop: system browser + the scheme claimed in
-//!   `nsh.json`). Apple's `form_post` already carries the id token; Facebook
-//!   exchanges the code itself (PKCE, no secret); GitHub sends the code and
-//!   verifier to the API's broker (`/auth/github/v1/native/exchange`),
-//!   which holds the secret. State and PKCE never leave the app.
-//!
-//! A provider shows only when this build has its client id (`option_env!`,
-//! listed in `native/README.md`), as the web hides disabled providers.
-//! On iOS, Sign in with Apple must sit next to any other social sign-in
-//! (O31): without an Apple id, iOS offers none.
-
 use std::sync::Arc;
 
 use eq_core::api::{
@@ -43,21 +12,13 @@ use nsh_core::element::{HttpRequest, create_root, fetch};
 use nsh_core::prelude::spawn;
 use sha2::{Digest, Sha256};
 
-/// The scheme of the app's OAuth redirects: the app id, which is also what
-/// Google's Android clients accept (`<package>:/oauth2redirect`). Claimed in
-/// `nsh.json` `schemes` so Android and desktop route it back. The API's
-/// relays answer with exactly this scheme.
 const APP_SCHEME: &str = "fyi.easyquran.app";
 
-/// The public API the relays live on (`EQ_OAUTH_RELAY_BASE`, no trailing
-/// slash), registered with Apple, Facebook and GitHub. Production unless a
-/// build says otherwise: providers only redirect to registered HTTPS URLs.
 const RELAY_BASE: &str = match option_env!("EQ_OAUTH_RELAY_BASE") {
     Some(base) => base,
     None => "https://easyquran.fyi/api",
 };
 
-/// `https://…/auth/<provider>/v1/native/relay`.
 fn relay_url(provider: OAuthProvider) -> String {
     format!(
         "{}/auth/{}/v1/native/relay",
@@ -66,7 +27,6 @@ fn relay_url(provider: OAuthProvider) -> String {
     )
 }
 
-/// The web's provider order (`OAuthButtons`).
 const ORDER: [OAuthProvider; 5] = [
     OAuthProvider::Google,
     OAuthProvider::Apple,
@@ -75,17 +35,14 @@ const ORDER: [OAuthProvider; 5] = [
     OAuthProvider::Discord,
 ];
 
-/// The providers this build can sign in with, in the web's order.
 pub fn providers() -> Vec<OAuthProvider> {
     let social: Vec<OAuthProvider> = ORDER.into_iter().filter(|p| setup(*p).is_some()).collect();
-    // O31: on iOS, no other social sign-in without Sign in with Apple.
     if cfg!(target_os = "ios") && !social.contains(&OAuthProvider::Apple) {
         return Vec::new();
     }
     social
 }
 
-/// The provider's display name (`OAuthButtons` labels).
 pub fn label(provider: OAuthProvider) -> &'static str {
     match provider {
         OAuthProvider::Google => "Google",
@@ -96,13 +53,10 @@ pub fn label(provider: OAuthProvider) -> &'static str {
     }
 }
 
-/// Runs `provider`'s sign-in to the end. `Err(())`: it failed or was
-/// cancelled (`lastErrorCode`; the buttons show `auth_oauth_error`).
 pub(crate) async fn sign_in(provider: OAuthProvider) -> Result<SignInStep, ()> {
     let setup = setup(provider).ok_or(())?;
     let store = crate::app::auth_store();
     let client = store.client().ok_or(())?;
-    // GitHub: the API's broker exchanges the code and signs in at once.
     if provider == OAuthProvider::Github {
         let code = github_code(&setup).await?;
         let result = client
@@ -118,7 +72,6 @@ pub(crate) async fn sign_in(provider: OAuthProvider) -> Result<SignInStep, ()> {
             .await
             .map_err(|_| ());
     }
-    // Google and Apple id tokens must carry the API's one-time nonce.
     let nonce = match provider.has_token_nonce() {
         true => Some(
             client
@@ -142,20 +95,12 @@ pub(crate) async fn sign_in(provider: OAuthProvider) -> Result<SignInStep, ()> {
         .map_err(|_| ())
 }
 
-/// Outcome of attempting to link an OAuth provider to the signed-in account.
 pub(crate) enum LinkError {
-    /// Browser flow cancelled or provider configuration absent.
     Cancelled,
-    /// Fresh authentication required before linking (checked before opening
-    /// the browser and also enforced server-side).
     FreshAuthRequired,
-    /// Backend API rejected the link (401, 409 already linked, etc.).
     Api(eq_core::api::ApiError),
 }
 
-/// Runs `provider`'s OAuth flow and links the resulting identity to the
-/// signed-in account via `/auth/{provider}/v1/token/link` (or
-/// `/auth/github/v1/native/link` for GitHub).
 pub(crate) async fn link_account(
     provider: OAuthProvider,
 ) -> Result<eq_core::api::types::IdentitySummary, LinkError> {
@@ -163,8 +108,6 @@ pub(crate) async fn link_account(
     let client = crate::app::auth_store()
         .client()
         .ok_or(LinkError::Cancelled)?;
-    // Confirm fresh auth before opening the system browser so the user is not
-    // sent through an OAuth round trip only to be refused at the end.
     match client.reauth_status().await {
         Ok(status) if !status.ready => return Err(LinkError::FreshAuthRequired),
         Err(err) => return Err(LinkError::Api(err)),
@@ -217,29 +160,24 @@ pub(crate) async fn link_account(
         .map_err(LinkError::Api)
 }
 
-/// How the provider's redirect reaches the app.
 enum Redirect {
-    /// `http://127.0.0.1:<port>`, a listener bound per attempt.
     #[cfg_attr(
         not(any(target_os = "macos", target_os = "linux", target_os = "windows")),
         allow(dead_code)
     )]
     Loopback,
-    /// `<scheme>:<path>` through `open_auth_session`.
     #[cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
-    Scheme { scheme: String, path: &'static str },
-    /// The API's HTTPS relay, which sends the browser on to
-    /// `fyi.easyquran.app:/oauth/<provider>` (through `open_auth_session`).
+    Scheme {
+        scheme: String,
+        path: &'static str,
+    },
     Relay(OAuthProvider),
 }
 
-/// One provider's build-time configuration on this platform.
 struct Setup {
     id: ProviderId,
     client_id: &'static str,
     redirect: Redirect,
-    /// Google's installed-app client secret (desktop clients only; Google
-    /// does not treat it as secret, but its token endpoint wants it).
     installed_secret: Option<&'static str>,
 }
 
@@ -269,7 +207,6 @@ fn setup(provider: OAuthProvider) -> Option<Setup> {
     }
 }
 
-/// A relayed provider: the same on every platform.
 fn relayed(
     id: ProviderId,
     provider: OAuthProvider,
@@ -293,8 +230,6 @@ fn google() -> Option<Setup> {
     })
 }
 
-/// Google iOS clients redirect to their reversed client id
-/// (`com.googleusercontent.apps.<prefix>:/oauth2redirect`).
 #[cfg(target_os = "ios")]
 fn google() -> Option<Setup> {
     let client_id = env_id(option_env!("EQ_GOOGLE_IOS_CLIENT_ID"))?;
@@ -310,8 +245,6 @@ fn google() -> Option<Setup> {
     })
 }
 
-/// Google Android clients (with "Custom URI scheme" enabled) redirect to
-/// the package name.
 #[cfg(target_os = "android")]
 fn google() -> Option<Setup> {
     Some(Setup {
@@ -336,7 +269,6 @@ fn google() -> Option<Setup> {
     None
 }
 
-/// Discord on phones: a public client with PKCE.
 #[cfg(any(target_os = "ios", target_os = "android"))]
 fn discord() -> Option<Setup> {
     Some(Setup {
@@ -355,8 +287,6 @@ fn discord() -> Option<Setup> {
     None
 }
 
-/// The provider half: authorize in the browser, check the callback,
-/// exchange the code.
 async fn run(setup: &Setup, api_nonce: Option<&str>) -> Result<Session, ()> {
     let (redirect_uri, listener) = match &setup.redirect {
         Redirect::Loopback => {
@@ -369,12 +299,9 @@ async fn run(setup: &Setup, api_nonce: Option<&str>) -> Result<Session, ()> {
     let mut config = AuthConfig::for_provider(setup.id)
         .client_id(setup.client_id)
         .redirect_uri(redirect_uri.as_str());
-    // The API reads the account itself and verifies the id token: no
-    // userinfo, JWKS or revocation calls from here.
     config.userinfo_url = None;
     config.jwks_url = None;
     config.revoke_url = None;
-    // The API's nonce goes into the request instead of the library's own.
     if api_nonce.is_some() {
         config.use_nonce = false;
     }
@@ -393,8 +320,6 @@ async fn run(setup: &Setup, api_nonce: Option<&str>) -> Result<Session, ()> {
     let url = authorize_url(setup.id, &request.url, api_nonce)?;
     let callback = match (&setup.redirect, listener) {
         (Redirect::Scheme { scheme, .. }, _) => scheme_session(url, scheme).await?,
-        // `nsh-auth` checks the callback against the HTTPS redirect URI it
-        // sent: hand it the relay URL with the query the relay passed on.
         (Redirect::Relay(provider), _) => {
             let callback = scheme_session(url, APP_SCHEME).await?;
             let query = relay_query(&callback, *provider)?;
@@ -408,9 +333,6 @@ async fn run(setup: &Setup, api_nonce: Option<&str>) -> Result<Session, ()> {
     auth.complete(setup.id, &callback).await.map_err(|_| ())
 }
 
-/// The library's authorize URL with the API's nonce, and for Google the
-/// account chooser instead of a forced consent screen (no refresh token
-/// is needed: the provider token is spent at once).
 fn authorize_url(id: ProviderId, url: &str, api_nonce: Option<&str>) -> Result<String, ()> {
     let mut parsed = url::Url::parse(url).map_err(|_| ())?;
     let drop: &[&str] = match id {
@@ -446,8 +368,6 @@ async fn scheme_session(url: String, scheme: &str) -> Result<String, ()> {
     }
 }
 
-/// The query of a relay's app link, when it is exactly
-/// `fyi.easyquran.app:/oauth/<provider>?…`.
 fn relay_query(callback: &str, provider: OAuthProvider) -> Result<String, ()> {
     let parsed = url::Url::parse(callback).map_err(|_| ())?;
     let path = format!("/oauth/{}", provider.as_str());
@@ -457,8 +377,6 @@ fn relay_query(callback: &str, provider: OAuthProvider) -> Result<String, ()> {
     Ok(parsed.query().unwrap_or_default().to_owned())
 }
 
-/// The relay's fields after the `state` check; a provider `error` (the
-/// user cancelled or the provider refused) ends the attempt.
 fn relay_fields(
     callback: &str,
     provider: OAuthProvider,
@@ -475,7 +393,6 @@ fn relay_fields(
     Ok(fields)
 }
 
-/// 32 random bytes, base64url: a `state`, or a PKCE verifier (43 chars).
 fn random_token() -> Result<String, ()> {
     use base64::Engine;
     let mut bytes = [0_u8; 32];
@@ -483,15 +400,11 @@ fn random_token() -> Result<String, ()> {
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
 }
 
-/// PKCE `S256` challenge of `verifier`.
 fn pkce_challenge(verifier: &str) -> String {
     use base64::Engine;
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-/// Sign in with Apple on the web flow: `response_type=code id_token` with
-/// `form_post` to the relay; the id token (carrying the API's nonce) is all
-/// the API needs, so no code exchange (that needs Apple's secret JWT).
 async fn apple_id_token(setup: &Setup, api_nonce: Option<&str>) -> Result<String, ()> {
     let state = random_token()?;
     let mut url = url::Url::parse("https://appleid.apple.com/auth/authorize").map_err(|_| ())?;
@@ -516,15 +429,12 @@ async fn apple_id_token(setup: &Setup, api_nonce: Option<&str>) -> Result<String
         .ok_or(())
 }
 
-/// What the GitHub broker takes. Held in memory for the one exchange.
 struct GithubCode {
     code: String,
     verifier: String,
     redirect_uri: String,
 }
 
-/// GitHub's authorize leg with PKCE `S256` through the relay; the code
-/// goes to the API's broker, which holds the client secret.
 async fn github_code(setup: &Setup) -> Result<GithubCode, ()> {
     let state = random_token()?;
     let verifier = random_token()?;
@@ -550,7 +460,6 @@ async fn github_code(setup: &Setup) -> Result<GithubCode, ()> {
     })
 }
 
-/// What `/auth/{provider}/v1/token` takes from the provider session.
 fn provider_token(provider: OAuthProvider, session: Session) -> Result<ProviderToken, ()> {
     match provider {
         OAuthProvider::Google => Ok(ProviderToken::Google {
@@ -566,8 +475,6 @@ fn provider_token(provider: OAuthProvider, session: Session) -> Result<ProviderT
     }
 }
 
-/// `nsh-auth`'s HTTP seam over the engine's `fetch`, so provider calls run
-/// under the `network` capability like every other request.
 struct NshHttp {
     installed_secret: Option<&'static str>,
 }
@@ -580,9 +487,6 @@ fn send(
     if let Some(token) = bearer {
         request = request.header("authorization", format!("Bearer {token}"));
     }
-    // The engine's `Fetch` is not `Send` and the library's futures must be:
-    // the fetch runs as an engine task (this is called on the engine
-    // thread) and hands its reply over a `Send` channel.
     let (tx, rx) = futures_channel::oneshot::channel();
     spawn(async move {
         let reply = fetch(request)
@@ -657,18 +561,14 @@ mod loopback {
         time::{Duration, Instant},
     };
 
-    /// How long the browser round trip may take before the attempt ends.
     const WAIT: Duration = Duration::from_secs(300);
 
-    /// A listener on an OS-assigned `127.0.0.1` port, and its redirect URI.
     pub fn bind() -> Result<(String, TcpListener), ()> {
         let listener = TcpListener::bind("127.0.0.1:0").map_err(|_| ())?;
         let port = listener.local_addr().map_err(|_| ())?.port();
         Ok((format!("http://127.0.0.1:{port}"), listener))
     }
 
-    /// Opens `url` in the system browser and returns the callback URL the
-    /// browser was redirected to.
     pub async fn wait(url: String, listener: TcpListener, redirect: &str) -> Result<String, ()> {
         if !nsh_core::prelude::open_url(url).await {
             return Err(());
@@ -680,8 +580,6 @@ mod loopback {
         Ok(format!("{redirect}/?{query}"))
     }
 
-    /// Reads one request's target (`/?code=…`), answers it, and returns its
-    /// query when it carries `code` or `error`.
     fn answer(mut stream: TcpStream) -> Option<String> {
         stream.set_nonblocking(false).ok()?;
         stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
@@ -693,7 +591,6 @@ mod loopback {
         let relevant = query
             .as_deref()
             .is_some_and(|q| q.contains("code=") || q.contains("error="));
-        // A browser page, not the app's UI: the platform shows it in English.
         let body = "<!doctype html><meta charset=utf-8><title>EasyQuran</title>\
                     <p>You can close this tab and return to EasyQuran.</p>";
         let status = if relevant { "200 OK" } else { "404 Not Found" };
@@ -706,7 +603,6 @@ mod loopback {
         if relevant { query } else { None }
     }
 
-    /// Waits for the browser's redirect on `listener`, up to [`WAIT`].
     fn wait_for_redirect(listener: TcpListener) -> Option<String> {
         listener.set_nonblocking(true).ok()?;
         let start = Instant::now();

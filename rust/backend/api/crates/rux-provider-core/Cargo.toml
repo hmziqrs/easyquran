@@ -7,5 +7,4 @@ publish = false
 
 [dependencies]
 thiserror = "2.0"
-# `http::HeaderMap` matches axum 0.8's `axum::http::HeaderMap` re-export (http 1.x), so a WebhookEvent built in the api crate type-checks against this crate's.
 http = "1.0"

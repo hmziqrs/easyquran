@@ -1,7 +1,4 @@
-import {
-  offlinePackStatus,
-  type OfflinePackCopy,
-} from "#lib/components/status/offline-pack-copy.js";
+import { offlinePackStatus, type OfflinePackCopy } from "#lib/components/status/offline-pack-copy.js";
 import type { AppearanceMode, PaletteId } from "#lib/config/site.js";
 import { QuranScript } from "#lib/data/quran-types.js";
 import type { UiDirection, UiLocale } from "#lib/i18n/locales.js";
@@ -21,11 +18,7 @@ import {
   reader_off,
   reader_on,
 } from "#lib/i18n/m/reader-settings.js";
-import {
-  reader_arabic_text_size,
-  reader_ayah_by_ayah,
-  reader_reading,
-} from "#lib/i18n/m/reader.js";
+import { reader_arabic_text_size, reader_ayah_by_ayah, reader_reading } from "#lib/i18n/m/reader.js";
 import {
   settings_account_device_note,
   settings_account_intro,
@@ -205,7 +198,6 @@ import { getLocale } from "#lib/paraglide/runtime.js";
 
 export type { ReaderSettingsCopy };
 
-/** Palette + appearance option copy (documentation/design-system.md §25/§59). */
 export interface AppearancePanelCopy {
   readonly appearanceLabel: string;
   readonly paletteLabel: string;
@@ -260,7 +252,6 @@ export interface SettingsCopy {
     readonly capNote: string;
     readonly retentionNote: string;
     readonly downloadsHeading: string;
-    /** Link to the /downloads progress screen. */
     readonly downloadsLink: string;
     readonly lastUsed: (when: string) => string;
     readonly neverUsed: string;
@@ -268,7 +259,6 @@ export interface SettingsCopy {
     readonly requiredGroup: string;
     readonly requiredNote: string;
     readonly scripts: Readonly<Record<QuranScript, string>>;
-    /** Annotated Uthmani shares QuranScript.Uthmani with the Tanzil edition, so storage rows resolve it separately. */
     readonly annotatedUthmani: string;
     readonly stores: {
       readonly opfs: string;
@@ -304,13 +294,8 @@ export interface SettingsCopy {
     readonly offlinePackNote: string;
     readonly offlinePack: OfflinePackCopy;
   };
-  /**
-   * §25 architecture: Palette (sacred/ink/sepia/sapphire) and Appearance (light/dark/system) are
-   * separate settings on top of the reader panel copy (custom seeds, copy-CSS, reset).
-   */
   readonly appearance: {
     readonly intro: string;
-    /** Interface language. The switcher lives here only — never in the header. */
     readonly language: string;
     readonly floater: string;
     readonly floaterNote: string;
@@ -326,7 +311,6 @@ export interface SettingsCopy {
       readonly indopak: string;
       readonly tajweed: string;
     };
-    /** Shown under the script group when any pill is disabled by production gating. */
     readonly scriptDisabledNote: string;
     readonly arabicFont: string;
     readonly fontNames: {
@@ -353,7 +337,6 @@ export interface SettingsCopy {
       readonly verse: string;
       readonly reading: string;
     };
-    /** Feature 5.9 — "Resume instantly" toggle (prefs.instantResume). */
     readonly resume: string;
     readonly resumeNote: string;
     readonly on: string;
@@ -421,134 +404,102 @@ export interface SettingsCopy {
   };
 }
 
-/**
- * Settings page copy. Loaded only by the settings route, never eagerly: the `settings` namespace
- * is a lazy chunk, and the appearance section reuses the reader-settings resolver so its messages
- * are not duplicated under new keys. See documentation/quran-system.md (Part 2, Message chunking).
- */
-// SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
-export function getSettingsCopy(locale: UiLocale = getLocale() as UiLocale): SettingsCopy {
+type SettingsNoArgs = (message: (inputs?: undefined, options?: { locale?: UiLocale }) => string) => string;
+
+function buildSettingsStorageCopy(locale: UiLocale, noArgs: SettingsNoArgs): SettingsCopy["storage"] {
   const options = { locale } as const;
-  const noArgs = (
-    message: (inputs?: undefined, options?: { locale?: UiLocale }) => string,
-  ): string => message(undefined, options);
   return {
-    locale,
-    direction: uiDirection(locale),
-    title: noArgs(settings_title),
-    sectionsLabel: noArgs(settings_sections_label),
-    nav: {
-      storage: noArgs(settings_section_storage),
-      appearance: noArgs(settings_section_appearance),
-      reading: noArgs(settings_section_reading),
-      audio: noArgs(settings_section_audio),
-      app: noArgs(settings_section_app),
-      privacy: noArgs(settings_section_privacy),
-      account: noArgs(settings_section_account),
-      data: noArgs(settings_section_data),
+    intro: noArgs(settings_storage_intro),
+    usage: noArgs(settings_storage_usage),
+    usedOf: (used: string) => settings_storage_used_of({ used }, options),
+    quotaNote: (quota: string) => settings_storage_quota_note({ quota }, options),
+    layers: {
+      arabic: noArgs(settings_storage_layer_arabic),
+      translations: noArgs(settings_storage_layer_translations),
+      pack: noArgs(settings_storage_layer_pack),
+      pages: noArgs(settings_storage_layer_pages),
+      data: noArgs(settings_storage_layer_data),
+      other: noArgs(settings_storage_layer_other),
     },
-    data: {
-      intro: noArgs(settings_data_intro),
-      exportLabel: noArgs(settings_data_export),
-      exportNote: noArgs(settings_data_export_note),
-      importLabel: noArgs(settings_data_import),
-      importNote: noArgs(settings_data_import_note),
-      imported: (added, skipped) => settings_data_import_done({ added, skipped }, options),
-      invalid: (count) => settings_data_import_invalid({ count }, options),
-      errors: {
-        malformed: noArgs(settings_data_error_malformed),
-        notExport: noArgs(settings_data_error_not_export),
-        future: noArgs(settings_data_error_future),
-        read: noArgs(settings_data_error_read),
-      },
+    quotaWarning: noArgs(settings_storage_quota_warning),
+    capNote: noArgs(settings_storage_cap_note),
+    retentionNote: noArgs(settings_storage_retention_note),
+    downloadsHeading: noArgs(settings_storage_downloads_heading),
+    downloadsLink: noArgs(settings_storage_downloads_link),
+    lastUsed: (when) => settings_storage_last_used({ when }, options),
+    neverUsed: noArgs(settings_storage_never_used),
+    inUse: noArgs(settings_storage_in_use),
+    requiredGroup: noArgs(settings_storage_required_group),
+    requiredNote: noArgs(settings_storage_required_note),
+    scripts: {
+      [QuranScript.Uthmani]: noArgs(settings_storage_script_uthmani),
+      [QuranScript.SimpleClean]: noArgs(settings_storage_script_simple_clean),
+      [QuranScript.IndoPak]: noArgs(settings_storage_script_indopak),
+      [QuranScript.Tajweed]: noArgs(settings_storage_script_tajweed),
+      [QuranScript.Translation]: noArgs(settings_storage_script_translation),
     },
-    storage: {
-      intro: noArgs(settings_storage_intro),
-      usage: noArgs(settings_storage_usage),
-      usedOf: (used: string) => settings_storage_used_of({ used }, options),
-      quotaNote: (quota: string) => settings_storage_quota_note({ quota }, options),
-      layers: {
-        arabic: noArgs(settings_storage_layer_arabic),
-        translations: noArgs(settings_storage_layer_translations),
-        pack: noArgs(settings_storage_layer_pack),
-        pages: noArgs(settings_storage_layer_pages),
-        data: noArgs(settings_storage_layer_data),
-        other: noArgs(settings_storage_layer_other),
-      },
-      quotaWarning: noArgs(settings_storage_quota_warning),
-      capNote: noArgs(settings_storage_cap_note),
-      retentionNote: noArgs(settings_storage_retention_note),
-      downloadsHeading: noArgs(settings_storage_downloads_heading),
-      downloadsLink: noArgs(settings_storage_downloads_link),
-      lastUsed: (when) => settings_storage_last_used({ when }, options),
-      neverUsed: noArgs(settings_storage_never_used),
-      inUse: noArgs(settings_storage_in_use),
-      requiredGroup: noArgs(settings_storage_required_group),
-      requiredNote: noArgs(settings_storage_required_note),
-      scripts: {
-        [QuranScript.Uthmani]: noArgs(settings_storage_script_uthmani),
-        [QuranScript.SimpleClean]: noArgs(settings_storage_script_simple_clean),
-        [QuranScript.IndoPak]: noArgs(settings_storage_script_indopak),
-        [QuranScript.Tajweed]: noArgs(settings_storage_script_tajweed),
-        [QuranScript.Translation]: noArgs(settings_storage_script_translation),
-      },
-      annotatedUthmani: noArgs(settings_storage_script_uthmani_annotated),
-      stores: {
-        opfs: noArgs(settings_storage_store_opfs),
-        idb: noArgs(settings_storage_store_idb),
-        memory: noArgs(settings_storage_store_memory),
-      },
-      remove: noArgs(settings_storage_remove),
-      removeConfirmTitle: (name) => settings_storage_remove_confirm_title({ name }, options),
-      removeConfirmAction: noArgs(settings_storage_remove_confirm_action),
-      removeCancel: noArgs(settings_storage_remove_cancel),
-      busyError: noArgs(settings_storage_busy_error),
-      arabicError: noArgs(settings_storage_arabic_error),
-      removeAll: noArgs(settings_storage_remove_all),
-      removeAllConfirm: noArgs(settings_storage_remove_all_confirm),
-      freed: (size) => settings_storage_freed({ size }, options),
-      removed: (name) => settings_storage_removed({ name }, options),
-      removedAll: noArgs(settings_storage_removed_all),
-      clearPages: noArgs(settings_storage_clear_pages),
-      clearPagesDone: noArgs(settings_storage_clear_pages_done),
-      clearPagesUnavailable: noArgs(settings_storage_clear_pages_unavailable),
-      persistHeading: noArgs(settings_storage_persist_heading),
-      persistGranted: noArgs(settings_storage_persist_granted),
-      persistDenied: noArgs(settings_storage_persist_denied),
-      persistDeclined: noArgs(settings_storage_persist_declined),
-      persistRequest: noArgs(settings_storage_persist_request),
-      persistUnavailable: noArgs(settings_storage_persist_unavailable),
-      empty: noArgs(settings_storage_empty),
-      opfsAbsent: noArgs(settings_storage_opfs_absent),
-      loading: noArgs(settings_storage_loading),
-      error: noArgs(settings_storage_error),
-      retry: noArgs(settings_storage_retry),
-      estimateNote: noArgs(settings_storage_estimate_note),
-      offlinePackNote: noArgs(settings_storage_offline_pack_note),
-      offlinePack: {
-        heading: noArgs(settings_storage_pack_heading),
-        status: offlinePackStatus({
-          active: (entries) => settings_storage_pack_status_active({ entries }, options),
-          on: noArgs(settings_storage_pack_status_on),
-          downloading: noArgs(settings_storage_pack_status_downloading),
-          staging: noArgs(settings_storage_pack_status_staging),
-          error: noArgs(settings_storage_pack_status_error),
-          unavailable: noArgs(settings_storage_pack_status_unavailable),
-          off: noArgs(settings_storage_pack_status_off),
-        }),
-        routes: (entries: number, size: string) =>
-          settings_storage_pack_routes({ entries, size }, options),
-        saved: (when: Date) =>
-          settings_storage_pack_saved({ when: when.toLocaleDateString(locale) }, options),
-        usage: (used: string) => settings_storage_pack_usage({ used }, options),
-        toggleOn: noArgs(settings_storage_pack_toggle_on),
-        toggleOff: noArgs(settings_storage_pack_toggle_off),
-        busy: noArgs(settings_storage_pack_busy),
-        retry: noArgs(settings_storage_pack_retry),
-        barPreparing: noArgs(settings_storage_pack_bar_preparing),
-        barReady: noArgs(settings_storage_pack_bar_ready),
-      },
+    annotatedUthmani: noArgs(settings_storage_script_uthmani_annotated),
+    stores: {
+      opfs: noArgs(settings_storage_store_opfs),
+      idb: noArgs(settings_storage_store_idb),
+      memory: noArgs(settings_storage_store_memory),
     },
+    remove: noArgs(settings_storage_remove),
+    removeConfirmTitle: (name) => settings_storage_remove_confirm_title({ name }, options),
+    removeConfirmAction: noArgs(settings_storage_remove_confirm_action),
+    removeCancel: noArgs(settings_storage_remove_cancel),
+    busyError: noArgs(settings_storage_busy_error),
+    arabicError: noArgs(settings_storage_arabic_error),
+    removeAll: noArgs(settings_storage_remove_all),
+    removeAllConfirm: noArgs(settings_storage_remove_all_confirm),
+    freed: (size) => settings_storage_freed({ size }, options),
+    removed: (name) => settings_storage_removed({ name }, options),
+    removedAll: noArgs(settings_storage_removed_all),
+    clearPages: noArgs(settings_storage_clear_pages),
+    clearPagesDone: noArgs(settings_storage_clear_pages_done),
+    clearPagesUnavailable: noArgs(settings_storage_clear_pages_unavailable),
+    persistHeading: noArgs(settings_storage_persist_heading),
+    persistGranted: noArgs(settings_storage_persist_granted),
+    persistDenied: noArgs(settings_storage_persist_denied),
+    persistDeclined: noArgs(settings_storage_persist_declined),
+    persistRequest: noArgs(settings_storage_persist_request),
+    persistUnavailable: noArgs(settings_storage_persist_unavailable),
+    empty: noArgs(settings_storage_empty),
+    opfsAbsent: noArgs(settings_storage_opfs_absent),
+    loading: noArgs(settings_storage_loading),
+    error: noArgs(settings_storage_error),
+    retry: noArgs(settings_storage_retry),
+    estimateNote: noArgs(settings_storage_estimate_note),
+    offlinePackNote: noArgs(settings_storage_offline_pack_note),
+    offlinePack: {
+      heading: noArgs(settings_storage_pack_heading),
+      status: offlinePackStatus({
+        active: (entries) => settings_storage_pack_status_active({ entries }, options),
+        on: noArgs(settings_storage_pack_status_on),
+        downloading: noArgs(settings_storage_pack_status_downloading),
+        staging: noArgs(settings_storage_pack_status_staging),
+        error: noArgs(settings_storage_pack_status_error),
+        unavailable: noArgs(settings_storage_pack_status_unavailable),
+        off: noArgs(settings_storage_pack_status_off),
+      }),
+      routes: (entries: number, size: string) => settings_storage_pack_routes({ entries, size }, options),
+      saved: (when: Date) => settings_storage_pack_saved({ when: when.toLocaleDateString(locale) }, options),
+      usage: (used: string) => settings_storage_pack_usage({ used }, options),
+      toggleOn: noArgs(settings_storage_pack_toggle_on),
+      toggleOff: noArgs(settings_storage_pack_toggle_off),
+      busy: noArgs(settings_storage_pack_busy),
+      retry: noArgs(settings_storage_pack_retry),
+      barPreparing: noArgs(settings_storage_pack_bar_preparing),
+      barReady: noArgs(settings_storage_pack_bar_ready),
+    },
+  };
+}
+
+function buildSettingsAppearanceAndReading(
+  locale: UiLocale,
+  noArgs: SettingsNoArgs,
+): Pick<SettingsCopy, "appearance" | "reading"> {
+  return {
     appearance: {
       intro: noArgs(settings_appearance_intro),
       language: noArgs(settings_language),
@@ -624,6 +575,15 @@ export function getSettingsCopy(locale: UiLocale = getLocale() as UiLocale): Set
       on: noArgs(reader_on),
       off: noArgs(reader_off),
     },
+  };
+}
+
+function buildSettingsAppPrivacyAccount(
+  locale: UiLocale,
+  noArgs: SettingsNoArgs,
+): Pick<SettingsCopy, "app" | "privacy" | "account"> {
+  const options = { locale } as const;
+  return {
     app: {
       intro: noArgs(settings_app_intro),
       installed: noArgs(settings_app_installed),
@@ -684,5 +644,44 @@ export function getSettingsCopy(locale: UiLocale = getLocale() as UiLocale): Set
       open: noArgs(settings_account_open),
       deviceNote: noArgs(settings_account_device_note),
     },
+  };
+}
+
+export function getSettingsCopy(locale: UiLocale = getLocale()): SettingsCopy {
+  const options = { locale } as const;
+  const noArgs: SettingsNoArgs = (message) => message(undefined, options);
+  return {
+    locale,
+    direction: uiDirection(locale),
+    title: noArgs(settings_title),
+    sectionsLabel: noArgs(settings_sections_label),
+    nav: {
+      storage: noArgs(settings_section_storage),
+      appearance: noArgs(settings_section_appearance),
+      reading: noArgs(settings_section_reading),
+      audio: noArgs(settings_section_audio),
+      app: noArgs(settings_section_app),
+      privacy: noArgs(settings_section_privacy),
+      account: noArgs(settings_section_account),
+      data: noArgs(settings_section_data),
+    },
+    data: {
+      intro: noArgs(settings_data_intro),
+      exportLabel: noArgs(settings_data_export),
+      exportNote: noArgs(settings_data_export_note),
+      importLabel: noArgs(settings_data_import),
+      importNote: noArgs(settings_data_import_note),
+      imported: (added, skipped) => settings_data_import_done({ added, skipped }, options),
+      invalid: (count) => settings_data_import_invalid({ count }, options),
+      errors: {
+        malformed: noArgs(settings_data_error_malformed),
+        notExport: noArgs(settings_data_error_not_export),
+        future: noArgs(settings_data_error_future),
+        read: noArgs(settings_data_error_read),
+      },
+    },
+    storage: buildSettingsStorageCopy(locale, noArgs),
+    ...buildSettingsAppearanceAndReading(locale, noArgs),
+    ...buildSettingsAppPrivacyAccount(locale, noArgs),
   };
 }

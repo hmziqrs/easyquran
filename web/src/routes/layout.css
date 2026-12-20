@@ -3,25 +3,15 @@
 @import "@hmziqrs/brand-core/theme.css";
 @import "@hmziqrs/brand-core/prose.css";
 @import "@hmziqrs/brand-svelte/styles/sources.css";
-/* Self-hosted fonts only — never a CDN (offline/SW constraint). */
+
 @import "@fontsource-variable/onest";
 @import "@fontsource/noto-sans-arabic/400.css";
 @import "@fontsource/noto-sans-arabic/600.css";
 @import "@fontsource-variable/jetbrains-mono";
 @import "@fontsource/amiri";
-/* Arabic subset of the ornament's parent face — the only fallback in the .ayah-ornament
-   chain that composes U+06DD + digits as a webfont (the chain is only as good as the
-   faces it can actually load; without this, font-display:swap / a failed 4 KB subset
-   lands on Amiri, which draws the ring and digits apart). */
+
 @import "@fontsource/scheherazade-new/arabic-400.css";
 
-/* End-of-ayah medallion face — a 4 KB Scheherazade New subset (SIL OFL 1.1, license in
-   static/fonts/ayah-ornament.OFL.txt; renamed "Ayah Ornament" per OFL Reserved Font Names).
-   Rebuild from the dependency, then rename name IDs 1/3/4/6 — and keep the Reserved Font
-   Name out of nameID 3, whose value is exactly "Ayah Ornament Regular" (fontTools 4.60.2):
-   python3 -m fontTools.subset \
-     node_modules/@fontsource/scheherazade-new/files/scheherazade-new-arabic-400-normal.woff2 \
-     --unicodes="U+06DD,U+0660-0669" --layout-features="*" --name-IDs="*" --flavor=woff2 */
 @font-face {
   font-family: "Ayah Ornament";
   font-style: normal;
@@ -34,33 +24,16 @@
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
 @theme {
-  /* §10 Typography roles (hmziq brand kit): one Latin face — Onest Variable — for UI,
-     display and translations; Noto Sans Arabic = Arabic UI. A neutral, normal-width face so
-     the Quran's calligraphy carries the page, not the Latin chrome around it. */
   --font-sans: "Onest Variable", "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-arabic-ui: "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif;
-  /* Quran stack resolves to the reader's runtime font choice; Amiri is the pre-hydration fallback. */
+
   --font-quran: var(--reader-arabic-family, var(--font-arabic));
-  /* Mono is for code only (2FA secrets, recovery codes) — never labels, refs or counts. */
-  --font-mono:
-    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --font-arabic: "Amiri", "Scheherazade New", "Traditional Arabic", "Geeza Pro", serif;
 
-  /* Amiri renders small next to Latin at the same nominal size, so Arabic beside Latin runs
-     at a ratio of the adjacent size. Onest's x-height is ≈7% taller than Nunito's (52.7 vs
-     49.3 per 100px, canvas-measured), so the board's 1.4 rises to 1.45 to keep the optical
-     match. The `.arabic` utility applies it; the Quran reading column has its own tuned
-     sizing and is out of scope. */
   --font-size-arabic-ratio: 1.45;
 
-  /* §11 type ramp: sizes/line-heights/tracking from the plan 02 boards, weights from the
-     hmziq brand kit — 400 text, 500 headings, nothing heavier than 600 (the wordmark).
-     Tracking is part of the ramp, not a per-use decision: −0.04em at 76px, −0.035em at
-     40px, −0.03em at 26px, −0.025em at 20px, 0 below (micro included — no spaced-out
-     labels). --text-display-l/--text-body-s are retired roles kept as aliases of their
-     nearest neighbour for one release. Legacy xs–4xl utilities stay untouched. Per-role
-     weights ride the text-* utility; an explicit font-* utility on the same element still
-     wins (Tailwind emits .text-* rules before .font-* rules). */
   --text-display-xl: 76px;
   --text-display-xl--line-height: 1.06;
   --text-display-xl--font-weight: 500;
@@ -97,14 +70,10 @@
   --text-micro--font-weight: 500;
   --text-micro--letter-spacing: 0;
 
-  /* §13 Radius (plan 03 geometry): controls pill 999; icon holders 8; blocks (rows, cards,
-     panels, popovers, sheets) 10; large panels 14; headline highlight 16 (a pill at 76px
-     becomes a lozenge and swallows the words). */
-  --radius-sm: 8px; /* icon holder — the square behind an icon */
-  --radius-md: 10px; /* block */
-  --radius-lg: 10px; /* block (collapsed from 18 — same meaning as --radius-md) */
-  --radius-xl: 14px; /* large panels only */
-  --radius-pill: 999px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
   --radius-highlight: 16px;
 
   --breakpoint-3xl: 1440px;
@@ -117,19 +86,7 @@
   --animate-fade-up: fade-up 0.18s var(--ease-out) both;
 }
 
-/* ── §15 Responsive ramp (plan 04): the boards are fixed 1440px, so the band model's
-   gutter + vertical rhythm below that width are DESIGNED ONCE, as the utility ladder
-   the Band component emits — px-5 md:px-8 lg:px-12 xl:px-18 (gutter 20/32/48/72) and
-   py-12 md:py-16 lg:py-20 xl:py-24 (band pad 48/64/80/96; tight py-10…py-16). NOT
-   custom properties: the viteplus CSS stage deterministically drops or mangles
-   @media rungs that re-declare ramp props on :root/html (judge round-1 major, six
-   probe builds), while Tailwind's own md/lg/xl variant blocks always survive. Pages
-   consume Band's pad/width props — they never invent breakpoints. A caller overriding
-   the ladder must override ALL its rungs (Section does: px-6 md:px-6 lg:px-6 xl:px-6)
-   — tailwind-merge resolves per-variant, a bare px-6 would leave md/lg/xl alive. */
-
 @theme inline {
-  /* ── §4 semantic contract → utilities ───────────────────────────────────────────────────── */
   --color-background: var(--background);
   --color-background-subtle: var(--background-subtle);
   --color-surface: var(--surface);
@@ -144,8 +101,7 @@
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-soft: var(--primary-soft);
-  /* Secondary hue (editorial gold retired, plan 01: --accent = the hue-2 family). The
-     `accent-*` Tailwind utilities stay INTERACTIVE (primary) for back-compat. */
+
   --color-gold: var(--accent);
   --color-gold-strong: var(--accent-strong);
   --color-gold-soft: var(--accent-soft);
@@ -158,11 +114,9 @@
   --color-translation-foreground: var(--translation-foreground);
   --color-reader-divider: var(--reader-divider);
 
-  /* §14 elevation — borders and tonal surfaces over shadows; dark mode keeps almost none. */
   --shadow-sm: var(--elev-sm);
   --shadow-md: var(--elev-md);
 
-  /* ── Legacy token names, aliased to the new contract so the existing tree keeps rendering ── */
   --color-bg: var(--background);
   --color-bg-1: var(--surface);
   --color-bg-2: var(--background-subtle);
@@ -189,7 +143,6 @@
 
   --color-ok: var(--success);
 
-  /* ── shadcn aliases over the contract ───────────────────────────────────────────────────── */
   --color-border: var(--border);
   --color-card: var(--surface);
   --color-card-foreground: var(--foreground);
@@ -210,16 +163,19 @@
   --color-sidebar-ring: var(--focus-ring);
 }
 
-/* ── palette blocks ─────────────────────────────────────────────────────────────────────────
-   Palette and mode are separate attributes (§4): <html data-palette="sacred" data-mode="dark">.
-   :root doubles as the sacred-dark default so no-JS/SSR markup always has a complete contract.
-   Plan 01: every palette shares one zero-chroma neutral ground; only the accent family and
-   (by mode) the hue set differ. --muted-foreground at 0.52/0.625 is the contrast floor for 13.5px
-   secondary text — do not raise it. */
 :root,
 [data-palette="sacred"][data-mode="dark"] {
   --background: oklch(0 0 0);
   --background-subtle: oklch(0.145 0 0);
+
+  --palette-swatch-sacred-light: #1a5cdf;
+  --palette-swatch-sacred-dark: #1957d2;
+  --palette-swatch-ink-light: #161616;
+  --palette-swatch-ink-dark: #f3f3f3;
+  --palette-swatch-sepia-light: #c7007c;
+  --palette-swatch-sepia-dark: #b90073;
+  --palette-swatch-sapphire-light: #00864e;
+  --palette-swatch-sapphire-dark: #007a49;
 
   --surface: oklch(0.17 0 0);
   --surface-raised: oklch(0.2 0 0);
@@ -232,38 +188,26 @@
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
 
-  /* Accent family (plan 01 remap: sacred → cobalt). Note the dark accent is DARKER than
-     the light one, not lighter — that is the white-on-colour decision (plan 00 D2). */
   --primary: oklch(0.5 0.2 262);
   --primary-hover: oklch(0.54 0.2 262);
   --primary-foreground: #ffffff;
   --primary-soft: oklch(0.3 0.055 262);
 
-  /* The editorial-gold role is retired (plan 01): --accent now means "the secondary hue". */
   --accent: var(--hue-2);
   --accent-strong: var(--hue-2);
   --accent-soft: var(--hue-2-soft);
 
-  /* Status set (plan 06, area-1 punt): one per mode, shared by every palette —
-     the ground is shared, so per-palette status variants no longer mean anything. */
   --success: #78bd91;
   --warning: #d9b55e;
   --danger: #df7777;
 
   --focus-ring: oklch(0.5 0.2 262);
 
-  /* Reader family (plan 06 step 1): derives from the neutral ground, not a tint.
-     Dark mode reads on true black (user pick, 2026-10-01: the grey ground read as washed
-     out); the bordered reader card and near-black panels sit one step above it. The Quran
-     text stays the highest-contrast element on the page in both modes. */
   --reader-background: oklch(0 0 0);
   --quran-foreground: oklch(0.975 0 0);
   --translation-foreground: oklch(0.775 0 0);
   --reader-divider: oklch(0.22 0 0);
 
-  /* Hue set (plan 01) — identical in every palette, mode-dependent. Hue 4 is rose
-     (replaces the retired amber, whose yellow band read poorly in the reader); the
-     dark values are the same L/C step-down the other hues use. */
   --hue-1: oklch(0.5 0.2 262);
   --hue-1-soft: oklch(0.3 0.055 262);
   --on-hue-1: #ffffff;
@@ -276,14 +220,12 @@
   --hue-4: oklch(0.5 0.19 25);
   --hue-4-soft: oklch(0.3 0.055 25);
   --on-hue-4: #ffffff;
-  /* L≈0.78 versions for numerals on the dark soft chips, where the deep fill disappears.
-     In light mode --hue-N-legible just is --hue-N. */
+
   --hue-1-legible: oklch(0.78 0.19 262);
   --hue-2-legible: oklch(0.78 0.14 162);
   --hue-3-legible: oklch(0.78 0.21 300);
   --hue-4-legible: oklch(0.78 0.19 25);
-  /* Extended card hues (2026-10): gold, orange, teal, magenta — eight-color card cycle.
-     These run brighter in dark mode with a dark on-color; the legacy four stay deep. */
+
   --hue-5: oklch(0.66 0.15 85);
   --hue-5-soft: oklch(0.3 0.06 85);
   --on-hue-5: oklch(0.2 0.02 85);
@@ -305,9 +247,6 @@
 }
 
 [data-palette="sacred"][data-mode="light"] {
-  /* Light mirrors dark: the ground is the absolute extreme (white here, black in dark),
-     and surfaces tint one step away from it — footer/band/input fields read as the
-     gray-tinted sub-surface on the white page. */
   --background: oklch(1 0 0);
   --background-subtle: oklch(0.968 0 0);
 
@@ -322,7 +261,6 @@
   --border: oklch(0.885 0 0);
   --border-strong: oklch(0.82 0 0);
 
-  /* Accent family (plan 01 remap: sacred → cobalt). */
   --primary: oklch(0.52 0.21 262);
   --primary-hover: oklch(0.48 0.21 262);
   --primary-foreground: #ffffff;
@@ -343,9 +281,6 @@
   --translation-foreground: oklch(0.4 0 0);
   --reader-divider: oklch(0.905 0 0);
 
-  /* Hue set (plan 01) — identical in every palette, mode-dependent. Hue 2 is the board's
-     oklch(0.54 0.16 162) nudged to L 0.53: white on the board value measures 4.47:1 in the
-     contrast gate's Ottosson math and the gate is the binding contract. */
   --hue-1: oklch(0.52 0.21 262);
   --hue-1-soft: oklch(0.95 0.045 262);
   --on-hue-1: #ffffff;
@@ -362,8 +297,7 @@
   --hue-2-legible: var(--hue-2);
   --hue-3-legible: var(--hue-3);
   --hue-4-legible: var(--hue-4);
-  /* Extended card hues (2026-10): gold, orange, teal, magenta — eight-color card cycle.
-     Deeper than the dark-mode values so white on-fill stays above 4.5:1. */
+
   --hue-5: oklch(0.52 0.14 85);
   --hue-5-soft: oklch(0.95 0.045 85);
   --on-hue-5: #ffffff;
@@ -399,8 +333,6 @@
   --border: oklch(0.885 0 0);
   --border-strong: oklch(0.82 0 0);
 
-  /* Accent family (plan 01 remap: ink → neutral). The accent is the ink itself; on-accent
-     is ground-inverted (white on near-black in light, near-black on white in dark). */
   --primary: oklch(0.2 0 0);
   --primary-hover: oklch(0.28 0 0);
   --primary-foreground: #ffffff;
@@ -421,7 +353,6 @@
   --translation-foreground: oklch(0.4 0 0);
   --reader-divider: oklch(0.905 0 0);
 
-  /* Hue set (plan 01), light values — identical in every palette (see sacred light). */
   --hue-1: oklch(0.52 0.21 262);
   --hue-1-soft: oklch(0.95 0.045 262);
   --on-hue-1: #ffffff;
@@ -438,8 +369,7 @@
   --hue-2-legible: var(--hue-2);
   --hue-3-legible: var(--hue-3);
   --hue-4-legible: var(--hue-4);
-  /* Extended card hues (2026-10): gold, orange, teal, magenta — eight-color card cycle.
-     Deeper than the dark-mode values so white on-fill stays above 4.5:1. */
+
   --hue-5: oklch(0.52 0.14 85);
   --hue-5-soft: oklch(0.95 0.045 85);
   --on-hue-5: #ffffff;
@@ -464,6 +394,15 @@
   --background: oklch(0 0 0);
   --background-subtle: oklch(0.145 0 0);
 
+  --palette-swatch-sacred-light: #1a5cdf;
+  --palette-swatch-sacred-dark: #1957d2;
+  --palette-swatch-ink-light: #161616;
+  --palette-swatch-ink-dark: #f3f3f3;
+  --palette-swatch-sepia-light: #c7007c;
+  --palette-swatch-sepia-dark: #b90073;
+  --palette-swatch-sapphire-light: #00864e;
+  --palette-swatch-sapphire-dark: #007a49;
+
   --surface: oklch(0.17 0 0);
   --surface-raised: oklch(0.2 0 0);
   --surface-hover: oklch(0.235 0 0);
@@ -475,7 +414,6 @@
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
 
-  /* Accent family (plan 01 remap: ink → neutral), dark: ground-inverted. */
   --primary: oklch(0.965 0 0);
   --primary-hover: oklch(1 0 0);
   --primary-foreground: oklch(0.2 0 0);
@@ -496,7 +434,6 @@
   --translation-foreground: oklch(0.775 0 0);
   --reader-divider: oklch(0.22 0 0);
 
-  /* Hue set (plan 01), dark values — identical in every palette (see sacred dark). */
   --hue-1: oklch(0.5 0.2 262);
   --hue-1-soft: oklch(0.3 0.055 262);
   --on-hue-1: #ffffff;
@@ -513,8 +450,7 @@
   --hue-2-legible: oklch(0.78 0.14 162);
   --hue-3-legible: oklch(0.78 0.21 300);
   --hue-4-legible: oklch(0.78 0.19 25);
-  /* Extended card hues (2026-10): gold, orange, teal, magenta — eight-color card cycle.
-     These run brighter in dark mode with a dark on-color; the legacy four stay deep. */
+
   --hue-5: oklch(0.66 0.15 85);
   --hue-5-soft: oklch(0.3 0.06 85);
   --on-hue-5: oklch(0.2 0.02 85);
@@ -550,7 +486,6 @@
   --border: oklch(0.885 0 0);
   --border-strong: oklch(0.82 0 0);
 
-  /* Accent family (plan 01 remap: sepia → magenta). */
   --primary: oklch(0.54 0.23 352);
   --primary-hover: oklch(0.5 0.23 352);
   --primary-foreground: #ffffff;
@@ -566,15 +501,11 @@
 
   --focus-ring: oklch(0.54 0.23 352);
 
-  /* Sepia reader is fully neutral (user feedback, twice: any warm cast in the
-     reading column reads as a yellow tint) — identical to the shared reader
-     family; sepia's identity lives in its magenta chrome, not the mushaf. */
   --reader-background: #ffffff;
   --quran-foreground: oklch(0.16 0 0);
   --translation-foreground: oklch(0.4 0 0);
   --reader-divider: oklch(0.905 0 0);
 
-  /* Hue set (plan 01), light values — identical in every palette (see sacred light). */
   --hue-1: oklch(0.52 0.21 262);
   --hue-1-soft: oklch(0.95 0.045 262);
   --on-hue-1: #ffffff;
@@ -591,8 +522,7 @@
   --hue-2-legible: var(--hue-2);
   --hue-3-legible: var(--hue-3);
   --hue-4-legible: var(--hue-4);
-  /* Extended card hues (2026-10): gold, orange, teal, magenta — eight-color card cycle.
-     Deeper than the dark-mode values so white on-fill stays above 4.5:1. */
+
   --hue-5: oklch(0.52 0.14 85);
   --hue-5-soft: oklch(0.95 0.045 85);
   --on-hue-5: #ffffff;
@@ -617,6 +547,15 @@
   --background: oklch(0 0 0);
   --background-subtle: oklch(0.145 0 0);
 
+  --palette-swatch-sacred-light: #1a5cdf;
+  --palette-swatch-sacred-dark: #1957d2;
+  --palette-swatch-ink-light: #161616;
+  --palette-swatch-ink-dark: #f3f3f3;
+  --palette-swatch-sepia-light: #c7007c;
+  --palette-swatch-sepia-dark: #b90073;
+  --palette-swatch-sapphire-light: #00864e;
+  --palette-swatch-sapphire-dark: #007a49;
+
   --surface: oklch(0.17 0 0);
   --surface-raised: oklch(0.2 0 0);
   --surface-hover: oklch(0.235 0 0);
@@ -628,7 +567,6 @@
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
 
-  /* Accent family (plan 01 remap: sepia → magenta), dark — darker than light (plan 00 D2). */
   --primary: oklch(0.51 0.22 352);
   --primary-hover: oklch(0.55 0.22 352);
   --primary-foreground: #ffffff;
@@ -644,13 +582,11 @@
 
   --focus-ring: oklch(0.51 0.22 352);
 
-  /* Reader fully neutral in dark mode too (see sepia light). */
   --reader-background: oklch(0 0 0);
   --quran-foreground: oklch(0.975 0 0);
   --translation-foreground: oklch(0.775 0 0);
   --reader-divider: oklch(0.22 0 0);
 
-  /* Hue set (plan 01), dark values — identical in every palette (see sacred dark). */
   --hue-1: oklch(0.5 0.2 262);
   --hue-1-soft: oklch(0.3 0.055 262);
   --on-hue-1: #ffffff;
@@ -667,8 +603,7 @@
   --hue-2-legible: oklch(0.78 0.14 162);
   --hue-3-legible: oklch(0.78 0.21 300);
   --hue-4-legible: oklch(0.78 0.19 25);
-  /* Extended card hues (2026-10): gold, orange, teal, magenta — eight-color card cycle.
-     These run brighter in dark mode with a dark on-color; the legacy four stay deep. */
+
   --hue-5: oklch(0.66 0.15 85);
   --hue-5-soft: oklch(0.3 0.06 85);
   --on-hue-5: oklch(0.2 0.02 85);
@@ -704,8 +639,6 @@
   --border: oklch(0.885 0 0);
   --border-strong: oklch(0.82 0 0);
 
-  /* Accent family (plan 01 remap: sapphire → emerald). Hue 2 is the board's L 0.54 nudged
-     to 0.53 so white on it clears the 4.5:1 contrast gate. */
   --primary: oklch(0.53 0.16 162);
   --primary-hover: oklch(0.49 0.16 162);
   --primary-foreground: #ffffff;
@@ -726,7 +659,6 @@
   --translation-foreground: oklch(0.4 0 0);
   --reader-divider: oklch(0.905 0 0);
 
-  /* Hue set (plan 01), light values — identical in every palette (see sacred light). */
   --hue-1: oklch(0.52 0.21 262);
   --hue-1-soft: oklch(0.95 0.045 262);
   --on-hue-1: #ffffff;
@@ -743,8 +675,7 @@
   --hue-2-legible: var(--hue-2);
   --hue-3-legible: var(--hue-3);
   --hue-4-legible: var(--hue-4);
-  /* Extended card hues (2026-10): gold, orange, teal, magenta — eight-color card cycle.
-     Deeper than the dark-mode values so white on-fill stays above 4.5:1. */
+
   --hue-5: oklch(0.52 0.14 85);
   --hue-5-soft: oklch(0.95 0.045 85);
   --on-hue-5: #ffffff;
@@ -769,6 +700,15 @@
   --background: oklch(0 0 0);
   --background-subtle: oklch(0.145 0 0);
 
+  --palette-swatch-sacred-light: #1a5cdf;
+  --palette-swatch-sacred-dark: #1957d2;
+  --palette-swatch-ink-light: #161616;
+  --palette-swatch-ink-dark: #f3f3f3;
+  --palette-swatch-sepia-light: #c7007c;
+  --palette-swatch-sepia-dark: #b90073;
+  --palette-swatch-sapphire-light: #00864e;
+  --palette-swatch-sapphire-dark: #007a49;
+
   --surface: oklch(0.17 0 0);
   --surface-raised: oklch(0.2 0 0);
   --surface-hover: oklch(0.235 0 0);
@@ -780,7 +720,6 @@
   --border: oklch(0.255 0 0);
   --border-strong: oklch(0.33 0 0);
 
-  /* Accent family (plan 01 remap: sapphire → emerald), dark — darker than light (plan 00 D2). */
   --primary: oklch(0.5 0.14 162);
   --primary-hover: oklch(0.53 0.14 162);
   --primary-foreground: #ffffff;
@@ -801,7 +740,6 @@
   --translation-foreground: oklch(0.775 0 0);
   --reader-divider: oklch(0.22 0 0);
 
-  /* Hue set (plan 01), dark values — identical in every palette (see sacred dark). */
   --hue-1: oklch(0.5 0.2 262);
   --hue-1-soft: oklch(0.3 0.055 262);
   --on-hue-1: #ffffff;
@@ -818,8 +756,7 @@
   --hue-2-legible: oklch(0.78 0.14 162);
   --hue-3-legible: oklch(0.78 0.21 300);
   --hue-4-legible: oklch(0.78 0.19 25);
-  /* Extended card hues (2026-10): gold, orange, teal, magenta — eight-color card cycle.
-     These run brighter in dark mode with a dark on-color; the legacy four stay deep. */
+
   --hue-5: oklch(0.66 0.15 85);
   --hue-5-soft: oklch(0.3 0.06 85);
   --on-hue-5: oklch(0.2 0.02 85);
@@ -840,8 +777,6 @@
   color-scheme: dark;
 }
 
-/* ── Elevation: the boards have no shadows at all (plan 01). The tokens stay so the
-     --shadow-sm/md utilities keep resolving, but elevation is borders + surface luminance. */
 :root,
 [data-mode="dark"] {
   --elev-sm: none;
@@ -853,12 +788,7 @@
   --elev-md: none;
 }
 
-/* ── Migration shim: legacy runtime token names resolve from the new contract. ───────────────
-   These keep every `var(--bg…)`, `var(--line…)`, `var(--fg…)`, shadcn alias and the --radius
-   anchor working until the sweep areas retire them. They must stay BELOW the palette blocks. */
 :root {
-  /* §12 spacing — 8px rhythm with a 4px micro-step (consumed via var(), Tailwind's spacing
-     multiplier already provides the equivalent utilities). */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -891,10 +821,6 @@
   --pop: var(--accent);
   --pop-soft: var(--accent-soft);
 
-  /* Hairline in the secondary hue — legacy alias. (Run 3: the ayah marker and the
-     revealed-ayah flash moved to the primary family, so nothing in the reader consumes
-     this anymore.) --accent-fg keeps the legacy interactive meaning: text on bg-accent
-     (= primary). */
   --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
   --accent-fg: var(--primary-foreground);
 
@@ -903,7 +829,6 @@
   --destructive: var(--danger);
   --destructive-foreground: var(--background);
 
-  /* shadcn runtime aliases */
   --card: var(--surface);
   --card-foreground: var(--foreground);
   --popover: var(--surface-raised);
@@ -932,9 +857,6 @@
   --sidebar-ring: var(--focus-ring);
 }
 
-/* Dark panels (dialogs, sheets) sit on near-black one step above the page instead of the
-   raised grey, which read washed out beside the reading column. Light mode keeps
-   --surface-raised (white) through the shim's --popover alias. */
 :root:not([data-mode="light"]) {
   --popover: var(--background-subtle);
   --brand-ink: color-mix(in oklab, var(--primary) 62%, white);
@@ -948,7 +870,7 @@
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 16px;
+    font-size: var(--text-base);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -961,15 +883,13 @@
     min-height: 100vh;
     overflow-x: hidden;
   }
-  /* One face: headings inherit --font-sans from html; the ramp's 500 weight (brand kit:
-     headings are 500) is the element default, text-h* role utilities override
-     size/tracking per use. */
+
   h1,
   h2,
   h3,
   h4 {
     margin: 0;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
     letter-spacing: -0.01em;
     line-height: 1.15;
     color: var(--foreground);
@@ -999,13 +919,16 @@
 
 @keyframes pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 60%, transparent);
+    outline: 2px solid color-mix(in oklab, var(--primary) 60%, transparent);
+    outline-offset: 0;
   }
   70% {
-    box-shadow: 0 0 0 8px transparent;
+    outline: 2px solid transparent;
+    outline-offset: 8px;
   }
   100% {
-    box-shadow: 0 0 0 0 transparent;
+    outline: 2px solid transparent;
+    outline-offset: 8px;
   }
 }
 @keyframes blink {
@@ -1027,11 +950,13 @@
   0%,
   45% {
     background-color: var(--primary-soft);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 38%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--primary) 38%, transparent);
+    outline-offset: -1px;
   }
   100% {
     background-color: transparent;
-    box-shadow: inset 0 0 0 1px transparent;
+    outline: 1px solid transparent;
+    outline-offset: -1px;
   }
 }
 
@@ -1039,12 +964,9 @@
   animation: revealed-ayah 2s var(--ease-out) both;
 }
 
-/* Small section label: sentence case in the muted ink (brand kit — no spaced-out uppercase
-   eyebrows, no mono for labels). 500 keeps it a label next to 400 body text. */
 @utility eyebrow {
-  /* §11 caption role. */
   font-size: var(--text-caption);
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: var(--text-caption--line-height);
   color: var(--muted-foreground);
 }
@@ -1058,8 +980,7 @@
   direction: rtl;
   text-align: right;
   line-height: 2.1;
-  /* 1em in font-size = the parent's computed size, so this is the board ratio
-     (≈1.4×) over the adjacent Latin text — never a fixed px (plan 02). */
+
   font-size: calc(var(--font-size-arabic-ratio) * 1em);
   font-feature-settings: "calt", "liga";
 }
@@ -1076,9 +997,7 @@
   padding: 0 0.32em;
   margin-inline-start: 0.4em;
   border-radius: 9999px;
-  /* Run 3: the marker rode --accent (gold → hue-2) and rendered green in every palette;
-     it now takes the palette accent pair (§35 primary fill + on-fill text), so sacred
-     reads cobalt. Solid fill, so the old --accent-line hairline is gone. */
+
   background: var(--primary);
   color: var(--primary-foreground);
   font-family: var(--font-arabic);
@@ -1094,8 +1013,7 @@
   white-space: nowrap;
   color: var(--primary);
   font-family:
-    "Ayah Ornament", "Scheherazade New", "Noto Naskh Arabic", "Amiri", "Traditional Arabic",
-    "Geeza Pro", serif;
+    "Ayah Ornament", "Scheherazade New", "Noto Naskh Arabic", "Amiri", "Traditional Arabic", "Geeza Pro", serif;
   font-feature-settings: "calt", "liga";
   font-size: 0.86em;
   line-height: 1;
@@ -1112,8 +1030,6 @@
   word-spacing: 0.14em;
 }
 
-/* The floating appearance trigger (Tweaks, z-1000) never sits above a modal's overlay. Unlayered
-   on purpose: a rule inside @layer base would lose to the trigger's own `flex` utility. */
 body:has([role="dialog"][aria-modal="true"]) [data-tweaks-root] {
   display: none;
 }
@@ -1129,6 +1045,7 @@ body:has([role="dialog"][aria-modal="true"]) [data-tweaks-root] {
   .revealed-ayah {
     animation: none;
     background-color: var(--primary-soft);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 38%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--primary) 38%, transparent);
+    outline-offset: -1px;
   }
 }

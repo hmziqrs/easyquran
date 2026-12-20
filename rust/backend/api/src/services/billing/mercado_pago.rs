@@ -102,7 +102,6 @@ impl MercadoPagoProvider {
     }
 }
 
-// Manual redacting Debug — do not replace with #[derive(Debug)] (would leak access_token and webhook_secret into logs).
 impl std::fmt::Debug for MercadoPagoProvider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MercadoPagoProvider")
@@ -129,7 +128,6 @@ impl BillingProvider for MercadoPagoProvider {
     ) -> Result<CheckoutSession, BillingError> {
         let client = self.http_client.clone();
 
-        // notification_url MUST NOT be derived from success_url — Mercado Pago POSTs webhooks to it, so a caller-controlled value enables provider-mediated SSRF; use only the operator-configured public base.
         let notification_url = std::env::var("MERCADO_PAGO_WEBHOOK_URL")
             .ok()
             .map(|u| u.trim().to_string())
@@ -327,7 +325,6 @@ impl MercadoPagoProvider {
         let data_id = extract_query_param(query, "data.id").ok_or_else(|| {
             BillingError::WebhookVerification("Mercado Pago webhook query missing data.id".into())
         })?;
-        // MP signs data.id lowercased ONLY when alphanumeric (non-alphanumeric values signed as-is); don't simplify to unconditional lowercase — it breaks signatures for non-alphanumeric data.id values.
         let data_id_signed = canonical_resource_id(&data_id);
         let x_request_id = super::webhook_util::header_str(&event.headers, "x-request-id")
             .ok_or_else(|| {
@@ -390,7 +387,6 @@ impl MercadoPagoProvider {
                 "Invalid Mercado Pago resource id".into(),
             ));
         }
-        // The signature covers the resource id, request id and timestamp, not the JSON body.
         let response = self
             .http_client
             .get(format!(
@@ -752,7 +748,7 @@ mod tests {
             .await
             .expect("seconds-shaped ts (doc value) must verify");
 
-        let stale_now = TS_SECS + 300 + 1; // one second past the tolerance
+        let stale_now = TS_SECS + 300 + 1;
         let evt = signed_mp(body, TS_SECS, "whsec", TEST_DATA_ID);
         let err = provider
             .verify_webhook_at(evt, stale_now)

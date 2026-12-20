@@ -10,8 +10,7 @@ import {
   varyWithAccept,
 } from "#lib/accept-parse.js";
 
-const CHROME_ACCEPT =
-  "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
+const CHROME_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
 
 describe("accept-parse preferredType", () => {
   it.each([
@@ -107,9 +106,7 @@ describe("accept-parse mdSiblingPathFor", () => {
 
   it.each(["", "/ar"])("maps localized reader path %s/al-fatihah", (prefix) => {
     expect(mdSiblingPathFor(`${prefix}/al-fatihah`)).toBe(`${prefix}/al-fatihah.md`);
-    expect(mdSiblingPathFor(`${prefix}/al-fatihah/t/en/sahih`)).toBe(
-      `${prefix}/al-fatihah/t/en/sahih.md`,
-    );
+    expect(mdSiblingPathFor(`${prefix}/al-fatihah/t/en/sahih`)).toBe(`${prefix}/al-fatihah/t/en/sahih.md`);
     expect(mdSiblingPathFor(`${prefix}/t/en/sahih/juz/1`)).toBe(`${prefix}/t/en/sahih/juz/1.md`);
   });
 
@@ -129,8 +126,6 @@ describe("accept-parse mdSiblingPathFor", () => {
     "/about/",
     "/about.md",
     "/llms.txt",
-    // Scheme A: bare letter-initial words at the root are potential surah
-    // slugs and DO claim a sibling; a dotted word can never be a slug.
     "/x.md",
   ])("rejects %s", (pathname) => {
     expect(mdSiblingPathFor(pathname)).toBeNull();

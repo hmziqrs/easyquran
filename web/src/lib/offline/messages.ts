@@ -38,7 +38,6 @@ export type UpdateMessage = SwToClientMessage | ClientToClientMessage;
 const DEFAULT_PURGE_TIMEOUT_MS = 5000;
 
 export function purgeUserCaches(timeoutMs: number = DEFAULT_PURGE_TIMEOUT_MS): Promise<void> {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- navigator is a browser-only global; this file is imported by both client and service-worker bundles, so importing $app/env (the usual SSR guard) would break SW bundling.
   if (typeof navigator === "undefined") return Promise.resolve();
   const ctrl = navigator.serviceWorker?.controller;
   if (!ctrl) return Promise.resolve();
@@ -72,7 +71,6 @@ const DEFAULT_STATS_TIMEOUT_MS = 5000;
 export function requestStorageStats(
   timeoutMs: number = DEFAULT_STATS_TIMEOUT_MS,
 ): Promise<{ pages: StorageLayerStats; data: StorageLayerStats } | null> {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- navigator is a browser-only global; this file is imported by both client and service-worker bundles, so importing $app/env would break SW bundling
   if (typeof navigator === "undefined") return Promise.resolve(null);
   const ctrl = navigator.serviceWorker?.controller;
   if (!ctrl) return Promise.resolve(null);
@@ -94,10 +92,7 @@ export function requestStorageStats(
     const timer = setTimeout(() => finish(null), timeoutMs);
     channel.port1.onmessage = (event: MessageEvent<unknown>): void => {
       const msg = event.data;
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- SW postMessage boundary; the runtime object check is the only discriminator before the type/field reads below
       if (!msg || typeof msg !== "object") return;
-      // SAFETY: msg is narrowed to a non-null object; the cast only exposes the ack fields for validation.
-      // eslint-disable-next-line anti-slop/no-unsafe-dictionary-type -- SW reply bag; each field is checked before use
       const m = msg as Record<string, unknown>;
       if (m.type !== STORAGE_STATS_ACK) return;
       const pages = decodeLayerStats(m.pages);
@@ -113,23 +108,14 @@ export function requestStorageStats(
   });
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- boundary decoder: raw is the untyped SW reply field; this function IS the parser that validates the layer stats shape
 function decodeLayerStats(raw: unknown): StorageLayerStats | null {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- SW postMessage boundary: typeof-object discriminates a non-null object before per-field validation
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  // SAFETY: raw is narrowed to a non-null object by the guard above; the cast only exposes fields for the checks below.
-  // eslint-disable-next-line anti-slop/no-unsafe-dictionary-type -- SW reply bag; each field is checked before use
   const obj = raw as Record<string, unknown>;
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- SW postMessage boundary field check: entries must be a number
   if (typeof obj.entries !== "number" || !Number.isFinite(obj.entries)) return null;
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- SW postMessage boundary field check: bytes must be a number
   if (typeof obj.bytes !== "number" || !Number.isFinite(obj.bytes)) return null;
   return { entries: obj.entries, bytes: obj.bytes };
 }
 
-// Pinned by the design spec: a page-side version query times out at 2000 ms
-// and falls back to the waiting-exists heuristic (timeout -> null ->
-// indeterminate -> banner eligibility decided by the caller).
 const DEFAULT_VERSION_TIMEOUT_MS = 2000;
 
 export function requestWorkerVersion(
@@ -155,13 +141,9 @@ export function requestWorkerVersion(
     const timer = setTimeout(() => finish(null), timeoutMs);
     channel.port1.onmessage = (event: MessageEvent<unknown>): void => {
       const msg = event.data;
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- SW postMessage boundary; the runtime object check is the only discriminator before the type/field reads below
       if (!msg || typeof msg !== "object") return;
-      // SAFETY: msg is narrowed to a non-null object; the cast only exposes the VERSION_RESULT fields for validation.
-      // eslint-disable-next-line anti-slop/no-unsafe-dictionary-type -- SW reply bag; each field is checked before use
       const m = msg as Record<string, unknown>;
       if (m.type !== VERSION_RESULT) return;
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- SW postMessage boundary field check: version must be a non-empty string
       if (typeof m.version !== "string" || m.version.length === 0) return;
       finish(m.version);
     };

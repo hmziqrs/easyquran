@@ -172,7 +172,6 @@ pub async fn seed_all_with_progress(
     for i in 0..50 {
         let user: FakeUser = Faker.fake_with_rng(&mut rng);
         let email = user.email.clone();
-        // A28: no password derived from the email, and no Admin role minted by seeding.
         let password = super::types::random_seed_password();
         let new_user = user::AdminCreateUser {
             name: user.name,

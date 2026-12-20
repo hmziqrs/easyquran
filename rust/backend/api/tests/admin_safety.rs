@@ -1,6 +1,3 @@
-//! Admin safety (A28): confirmations on destructive admin deletes, Admin-only media
-//! delete, route-blocker self-protection and persisted pause, the production seed
-//! gate, the app_constants secret denylist, and the unmetered-nest guard.
 mod reading_common;
 
 use std::fs;
@@ -22,9 +19,6 @@ use sea_orm::{
 };
 use serde_json::json;
 
-// ---------- helpers ----------
-
-/// Logs the harness user in as `role` (set through the ORM, keeping the session secret).
 async fn set_role(h: &Harness, role: UserRole) {
     let db: &DatabaseConnection = &h.state.sea_db;
     let current = user::Entity::find_by_id(h.uid_a)
@@ -63,8 +57,6 @@ async fn count_sql(db: &DatabaseConnection, sql: &str) -> i64 {
 fn src_path(rel: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel)
 }
-
-// ---------- user delete: typed confirmation ----------
 
 #[tokio::test]
 async fn user_delete_without_matching_email_is_refused_and_keeps_user() {
@@ -105,8 +97,6 @@ async fn user_delete_without_matching_email_is_refused_and_keeps_user() {
         "missing confirmation accepted: {body}"
     );
 }
-
-// ---------- category delete: typed confirmation + audit ----------
 
 #[tokio::test]
 async fn category_delete_requires_slug_confirmation_and_audits() {
@@ -170,8 +160,6 @@ async fn category_delete_requires_slug_confirmation_and_audits() {
     assert_eq!(logged[0].resource_id, cat.id.to_string());
 }
 
-// ---------- media delete: Admin only ----------
-
 #[tokio::test]
 async fn moderator_cannot_delete_media_but_admin_passes_the_guard() {
     let moderator = harness_as(media_v1::routes(), UserRole::Moderator).await;
@@ -202,8 +190,6 @@ async fn moderator_cannot_delete_media_but_admin_passes_the_guard() {
         "admin blocked by guard: {body}"
     );
 }
-
-// ---------- route blocker: own admin routes ----------
 
 #[tokio::test]
 async fn block_refuses_the_route_blockers_own_admin_routes() {
@@ -238,8 +224,6 @@ fn protected_route_predicate_covers_the_admin_nest_only() {
     assert!(!is_protected_route("/admin/routes-extra"));
 }
 
-// ---------- route blocker: persisted pause ----------
-
 #[tokio::test]
 async fn sync_pause_persists_in_app_constants_and_reads_back() {
     let h: Harness = harness(Router::<AppState>::new()).await;
@@ -264,9 +248,6 @@ async fn sync_pause_persists_in_app_constants_and_reads_back() {
     );
 }
 
-// ---------- unmetered-nest guard ----------
-
-/// Text from `start` up to the next nest, merge, or statement end.
 fn segment(src: &str, start: usize) -> &str {
     let rest = &src[start + 1..];
     let mut end = rest.len();
@@ -299,8 +280,6 @@ fn every_nest_in_router_is_metered() {
     );
     assert!(unmetered.is_empty(), "unmetered nests: {unmetered:?}");
 }
-
-// ---------- audit vocabulary ----------
 
 #[test]
 fn category_delete_action_has_its_own_resource_type() {

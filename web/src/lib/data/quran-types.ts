@@ -89,9 +89,7 @@ export interface CatalogEntry {
   num: number;
   slug: string;
   name: string;
-  /** Diacritized display name (Al Quran Cloud lineage, baked via web/scripts/gen-surah-names.ts). */
   arabic: string;
-  /** Plain Tanzil name — the matching form; tashkeel never reaches search. */
   arabicPlain: string;
   transliteration: string;
   meaning: string;
@@ -121,7 +119,6 @@ export type SurahRenderMetadata = Pick<
 >;
 
 export interface SurahLink extends Pick<CatalogEntry, "num" | "slug" | "name" | "arabic"> {
-  /** English meaning of the surah name — end-card subtitle. */
   meaning: string;
 }
 
@@ -188,7 +185,6 @@ export interface Ayah {
 
 export interface StackedTranslation {
   readonly sourceId: string;
-  /** Catalogue short name (Saheeh International, جالندہری) — the lane label. */
   readonly name?: string;
   readonly translator: string | null;
   readonly language: string;
@@ -234,7 +230,6 @@ export interface SurahLocalPageData {
   normalization: SurahNormalization;
 }
 
-/** Adjacent global mushaf page (degraded-read manual jump). */
 export interface MushafPageLink {
   globalPage: number;
 }
@@ -245,7 +240,6 @@ export interface SurahRouteData {
   nextPage: MushafPageLink | null;
   previousSurah: SurahLink | null;
   nextSurah: SurahLink | null;
-  /** Juz and hizb holding this surah's first page — SSR for the sticky position indicator. */
   juz?: number;
   hizb?: number;
 }
@@ -254,7 +248,6 @@ export type SurahRouteContext =
   | { readonly kind: "arabic" }
   | { readonly kind: "translation"; readonly lang: string; readonly translator: string };
 
-/** Addressable range families: global pages, juz, and the baked hizb-quarter series. */
 export type RangeRouteKind = "juz" | "page" | "hizb";
 
 export interface RangePageData {
@@ -265,7 +258,6 @@ export interface RangePageData {
   endGlobal: number;
   first: VerseKey;
   last: VerseKey;
-  /** Mushaf divisions of the range's first ayah — SSR for the sticky position indicator. */
   globalPage: number;
   juz: number;
   hizb: number;

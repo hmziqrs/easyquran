@@ -4,14 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Incident intake (A24). `reports` holds what readers send through /report.
-// Evidence table: no FK to users (the reporter id stays as a plain value and
-// survives an account delete), no IP or device column. `snapshot` holds the
-// reported item captured at intake for P0 classes (csam, threat). Retention:
-// 12 months, expires_at is epoch seconds for the sweeper (A32).
-//
-// Every statement is IF NOT EXISTS and the whole block is one transaction, so a
-// re-run is a no-op.
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS reports (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

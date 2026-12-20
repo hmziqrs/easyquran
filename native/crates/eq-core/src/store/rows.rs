@@ -1,14 +1,8 @@
-//! Generic row and key/value access over one connection, plus the JSON
-//! field helpers the domain decoders share. Every domain model maps to a
-//! [`RowRecord`] through [`RowModel`], and a write lands row and `dirty`
-//! flag in one statement.
-
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value};
 
 use super::StoreError;
 
-/// One stored row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowRecord {
     pub id: String,
@@ -18,7 +12,6 @@ pub struct RowRecord {
     pub rejected: bool,
 }
 
-/// A domain model stored as rows of one domain.
 pub(crate) trait RowModel: Clone + PartialEq {
     const DOMAIN: &'static str;
     fn id(&self) -> &str;
@@ -89,7 +82,6 @@ pub(crate) fn delete_domain(conn: &Connection, domain: &str) -> Result<(), Store
     Ok(())
 }
 
-/// Clean rows go; dirty rows wait for their account (180-day idle rule).
 pub(crate) fn delete_clean(conn: &Connection) -> Result<(), StoreError> {
     conn.execute("DELETE FROM rows WHERE dirty = 0", [])?;
     Ok(())
@@ -142,7 +134,6 @@ pub(crate) fn kv_remove(conn: &Connection, key: &str) -> Result<(), StoreError> 
     Ok(())
 }
 
-/// Every decodable row of a model's domain, in insertion order.
 pub(crate) fn load_all<T: RowModel>(conn: &Connection) -> Result<Vec<T>, StoreError> {
     Ok(list(conn, T::DOMAIN)?
         .iter()
@@ -154,7 +145,6 @@ pub(crate) fn save<T: RowModel>(conn: &Connection, row: &T) -> Result<(), StoreE
     put(conn, T::DOMAIN, &row.encode())
 }
 
-/// Writes what changed between `before` and `after` (ids missing from `after` are deleted).
 pub(crate) fn save_diff<T: RowModel>(
     conn: &Connection,
     before: &[T],
@@ -174,7 +164,6 @@ pub(crate) fn save_diff<T: RowModel>(
     Ok(())
 }
 
-/// Runs `f` in one transaction on `conn`.
 pub(crate) fn in_tx<T>(
     conn: &Connection,
     f: impl FnOnce(&Connection) -> Result<T, StoreError>,
@@ -185,24 +174,19 @@ pub(crate) fn in_tx<T>(
     Ok(out)
 }
 
-// --- JSON field helpers (the decoders' boundary parsers) ---
-
 pub(crate) fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
 }
 
-/// A non-empty string, else `None` (absent, null and empty all mean none).
 pub(crate) fn opt_str(v: &Value, key: &str) -> Option<String> {
     str_of(v, key).filter(|s| !s.is_empty()).map(str::to_owned)
 }
 
-/// A number within `[min, max]`.
 pub(crate) fn num_in(v: &Value, key: &str, min: f64, max: f64) -> Option<f64> {
     let n = v.get(key)?.as_f64()?;
     (n.is_finite() && n >= min && n <= max).then_some(n)
 }
 
-/// An integer within `[min, max]`.
 pub(crate) fn int_in(v: &Value, key: &str, min: i64, max: i64) -> Option<i64> {
     let n = num_in(v, key, min as f64, max as f64)?;
     (n.fract() == 0.0).then_some(n as i64)
@@ -212,7 +196,6 @@ pub(crate) fn bool_true(v: &Value, key: &str) -> bool {
     v.get(key).and_then(Value::as_bool) == Some(true)
 }
 
-/// The object's fields not in `known`.
 pub(crate) fn extras_of(v: &Value, known: &[&str]) -> Map<String, Value> {
     v.as_object()
         .map(|o| {

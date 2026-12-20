@@ -74,10 +74,7 @@ describe("classifyAuthError", () => {
   });
 
   it("401 -> uniform credential copy, no field leak", () => {
-    const c = classifyAuthError(401, env({ type: "AUTH_001", message: "user id 7 not found" }), [
-      "email",
-      "password",
-    ]);
+    const c = classifyAuthError(401, env({ type: "AUTH_001", message: "user id 7 not found" }), ["email", "password"]);
     expect(c.kind).toBe("credential");
     expect(c.message).toBe(credentialFailureMessage());
     expect(c.fieldErrors).toEqual({});
@@ -136,22 +133,14 @@ describe("banned classification (AUTH_006)", () => {
   });
 
   it("carries the reason code from context", () => {
-    const c = classifyAuthError(
-      403,
-      env({ type: "AUTH_006", context: { reasonCode: "content_spam" } }),
-      [],
-    );
+    const c = classifyAuthError(403, env({ type: "AUTH_006", context: { reasonCode: "content_spam" } }), []);
     expect(c.banNotice).toEqual({ reasonCode: "content_spam", appealPath: null });
   });
 
   it("accepts only same-origin appeal paths", () => {
-    expect(readBanNotice(env({ context: { appealPath: "/appeal/42" } })).appealPath).toBe(
-      "/appeal/42",
-    );
+    expect(readBanNotice(env({ context: { appealPath: "/appeal/42" } })).appealPath).toBe("/appeal/42");
     expect(readBanNotice(env({ context: { appealPath: "//evil.test/x" } })).appealPath).toBeNull();
-    expect(
-      readBanNotice(env({ context: { appealPath: "https://evil.test" } })).appealPath,
-    ).toBeNull();
+    expect(readBanNotice(env({ context: { appealPath: "https://evil.test" } })).appealPath).toBeNull();
   });
 
   it("rejects reason codes outside the code shape", () => {

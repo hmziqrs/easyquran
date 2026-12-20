@@ -1,11 +1,6 @@
 import * as v from "valibot";
 
-import {
-  authClient,
-  isWireObject,
-  type AuthClient,
-  type AuthErrorEnvelope,
-} from "#lib/auth/auth-client.js";
+import { authClient, isWireObject, type AuthClient, type AuthErrorEnvelope } from "#lib/auth/auth-client.js";
 import {
   auth_fresh_check_credentials,
   auth_fresh_confirm_failed,
@@ -40,12 +35,11 @@ export class FreshAuthClient {
   async confirm(password: string, code?: string): Promise<string | null> {
     const result = await this.client.unsafeRequest<{ ready: boolean }>("/auth/v1/reauth", {
       method: "POST",
-      body: { password, code: code || undefined },
+      body: { password, code: code?.length ? code : undefined },
     });
     if (result.ok && result.data?.ready === true) return null;
     if (result.status === 429) return auth_fresh_too_many();
-    if (result.status === 400 || result.status === 401)
-      return auth_fresh_check_credentials();
+    if (result.status === 400 || result.status === 401) return auth_fresh_check_credentials();
     return auth_fresh_confirm_failed();
   }
 }

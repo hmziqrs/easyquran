@@ -1,13 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createSyncEngine, syncRetryDelayMs, type SyncEngine } from "#lib/sync/engine.svelte.js";
-import type { SyncDrainMessage } from "#lib/sync/engine.svelte.js";
-import {
-  createOutbox,
-  memoryQueueStorage,
-  type Outbox,
-  type QueueStorage,
-} from "#lib/sync/outbox.js";
+import { createSyncEngine, syncRetryDelayMs, type SyncDrainMessage, type SyncEngine } from "#lib/sync/engine.svelte.js";
+import { createOutbox, memoryQueueStorage, type Outbox, type QueueStorage } from "#lib/sync/outbox.js";
 import {
   SyncPausedError,
   SyncRejectedError,
@@ -20,11 +14,8 @@ vi.mock("$app/env", () => ({ browser: true }));
 
 interface FakeDomain {
   readonly domain: SyncDomain<string, string>;
-  /** One entry per sync() call, in call order; each holds the batch in FIFO order. */
   readonly batches: SyncMutation[][];
-  /** One entry per applyServer() call: the drained-batch argument, in order. */
   readonly drainedBatches: Array<SyncMutation[] | undefined>;
-  /** States handed to applyServer, in order. */
   readonly states: string[];
   error: Error | null;
   applyError: Error | null;
@@ -42,10 +33,10 @@ function fakeDomain(name: string): FakeDomain {
     states,
     domain: {
       name,
-      async sync(mutations: SyncMutation<string>[]): Promise<SyncRoundResult<string>> {
+      sync(mutations: SyncMutation<string>[]): Promise<SyncRoundResult<string>> {
         batches.push(mutations);
-        if (handle.error) throw handle.error;
-        return { applied: mutations.length, state: `${name}#${mutations.length}` };
+        if (handle.error) return Promise.reject(handle.error);
+        return Promise.resolve({ applied: mutations.length, state: `${name}#${mutations.length}` });
       },
       applyServer(state: string, drained?: SyncMutation<string>[]): void {
         states.push(state);
@@ -123,7 +114,7 @@ describe("SyncEngine.flush", () => {
     rig.setOnline(true);
     await rig.engine.flush();
     expect(a.batches).toHaveLength(1);
-    expect(a.batches[0]!.map((m) => m.payload)).toEqual(["m1"]);
+    expect(a.batches[0]?.map((m) => m.payload)).toEqual(["m1"]);
     expect(rig.engine.pending).toBe(0);
   });
 
@@ -137,7 +128,7 @@ describe("SyncEngine.flush", () => {
     await rig.engine.flush();
 
     expect(a.batches).toHaveLength(1);
-    expect(a.batches[0]!.map((m) => m.payload)).toEqual(["m1", "m2", "m3"]);
+    expect(a.batches[0]?.map((m) => m.payload)).toEqual(["m1", "m2", "m3"]);
     expect(a.states).toEqual(["bookmarks#3"]);
     expect(rig.engine.phase).toBe("idle");
     expect(rig.engine.pending).toBe(0);
@@ -162,7 +153,6 @@ describe("SyncEngine.flush", () => {
   it("drains 250 queued mutations in order, every request within the wire cap (EC-24)", async () => {
     const a = fakeDomain("bookmarks");
     const rig = makeEngine({ domains: [a] });
-    // Seed the outbox directly (not engine.enqueue) so no debounce timer runs.
     for (let i = 0; i < 250; i += 1) await rig.outbox.enqueue("bookmarks", i);
     await rig.engine.hydrate();
     expect(rig.engine.pending).toBe(250);
@@ -234,20 +224,15 @@ describe("SyncEngine.flush", () => {
     await rig.outbox.enqueue("notes", "y");
     await rig.engine.hydrate();
 
-    // Offline filtered flush: only bookmarks' failure count grows — notes must
-    // not inherit one (phase/error still record the offline round).
     await rig.engine.flush("bookmarks");
     expect(rig.engine.phase).toBe("error");
     expect(rig.engine.lastError).toBe("offline");
 
-    rig.setOnline(true); // flag only: no transition listener ran, failures stay
-    await vi.advanceTimersByTimeAsync(2_000); // retry: bookmarks drains, notes fails
+    rig.setOnline(true);
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(bookmarks.batches).toHaveLength(1);
     expect(notes.batches).toHaveLength(1);
 
-    // notes started from zero failures (the filtered offline flush never
-    // touched it), so its own first retry lands at the 2s base cadence — not
-    // the 4s a borrowed failure count would impose.
     await vi.advanceTimersByTimeAsync(2_000);
     expect(notes.batches).toHaveLength(2);
   });
@@ -269,7 +254,6 @@ describe("SyncEngine.flush", () => {
     };
     const outbox = createOutbox(memoryQueueStorage());
     const engine = createSyncEngine({ outbox, domains: [gated], online: () => true });
-    // Seed via the outbox (not engine.enqueue) so no debounce timer is scheduled.
     await outbox.enqueue("gated", "x");
     await engine.hydrate();
 
@@ -280,8 +264,6 @@ describe("SyncEngine.flush", () => {
     await first;
     await second;
 
-    // Push round + the coalesced flush's pull-only round (new contract: an
-    // empty queue still syncs once per flush call).
     expect(calls).toBe(2);
     expect(engine.pending).toBe(0);
   });
@@ -306,7 +288,6 @@ describe("SyncEngine scheduling", () => {
     const a = fakeDomain("bookmarks");
     a.error = new Error("boom");
     const rig = makeEngine({ domains: [a] });
-    // Seed the outbox directly (not engine.enqueue) so no debounce timer interferes.
     await rig.outbox.enqueue("bookmarks", "x");
     await rig.engine.hydrate();
 
@@ -315,21 +296,21 @@ describe("SyncEngine scheduling", () => {
 
     await vi.advanceTimersByTimeAsync(1_999);
     expect(a.batches).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1); // 2s: retry #1 -> failure #2
+    await vi.advanceTimersByTimeAsync(1);
     expect(a.batches).toHaveLength(2);
 
     await vi.advanceTimersByTimeAsync(3_999);
     expect(a.batches).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(1); // 6s: retry #2 -> failure #3
+    await vi.advanceTimersByTimeAsync(1);
     expect(a.batches).toHaveLength(3);
 
-    await vi.advanceTimersByTimeAsync(8_000); // 14s: retry #3 -> failure #4
+    await vi.advanceTimersByTimeAsync(8_000);
     expect(a.batches).toHaveLength(4);
     expect(rig.engine.phase).toBe("error");
     expect(rig.engine.lastError).toBe("boom");
   });
 
-  it("consecutive offline failures grow the retry delay (no network calls made)", async () => {
+  it("consecutive offline failures grow the retry backoff (no network calls made)", async () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0);
     const a = fakeDomain("bookmarks");
@@ -337,19 +318,17 @@ describe("SyncEngine scheduling", () => {
     await rig.outbox.enqueue("bookmarks", "x");
     await rig.engine.hydrate();
 
-    // Two offline rounds: failure #1 schedules 2s, failure #2 reschedules at
-    // the grown 4s cadence (syncRetryDelayMs(2)).
     await rig.engine.flush();
     expect(a.batches).toHaveLength(0);
     await rig.engine.flush();
     expect(a.batches).toHaveLength(0);
 
-    rig.setOnline(true); // flag only: no transition listener ran, failures stay
+    rig.setOnline(true);
     await vi.advanceTimersByTimeAsync(3_999);
-    expect(a.batches).toHaveLength(0); // a flat 2s cadence would have fired by now
-    await vi.advanceTimersByTimeAsync(1); // 4s: the grown retry fires and drains
+    expect(a.batches).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1);
     expect(a.batches).toHaveLength(1);
-    expect(a.batches[0]!.map((m) => m.payload)).toEqual(["x"]);
+    expect(a.batches[0]?.map((m) => m.payload)).toEqual(["x"]);
     expect(rig.engine.pending).toBe(0);
   });
 
@@ -374,15 +353,11 @@ describe("SyncEngine scheduling", () => {
     await engine.hydrate();
     expect(engine.pending).toBe(1);
 
-    // The other tab clears the shared queue; this engine's local arithmetic
-    // still says 1.
     expect(await otherTab.clear("bookmarks")).toBe(1);
     expect(engine.pending).toBe(1);
 
     await engine.flush();
 
-    // Pull-only round (this tab's take saw an empty queue); pending now
-    // reflects the durable truth.
     expect(a.batches).toEqual([[]]);
     expect(engine.pending).toBe(0);
   });
@@ -399,7 +374,7 @@ describe("SyncEngine drain robustness", () => {
 
     expect(a.states).toEqual(["bookmarks#2"]);
     expect(a.drainedBatches).toHaveLength(1);
-    expect(a.drainedBatches[0]!.map((m) => m.payload)).toEqual(["m1", "m2"]);
+    expect(a.drainedBatches[0]?.map((m) => m.payload)).toEqual(["m1", "m2"]);
   });
 
   it("SyncPausedError skips the domain: no error phase, no retry growth, loop stops", async () => {
@@ -413,20 +388,16 @@ describe("SyncEngine drain robustness", () => {
 
     await rig.engine.flush();
 
-    // sync() was entered once and bailed before any transport work; the queue stays.
     expect(paused.batches).toHaveLength(1);
     expect(rig.engine.pending).toBe(1);
     expect(healthy.batches).toHaveLength(1);
     expect(rig.engine.phase).toBe("idle");
     expect(rig.engine.lastError).toBeNull();
 
-    // The enqueue debounce re-enters sync once more, which pauses again —
-    // still no error phase, and the queue is untouched.
     await vi.advanceTimersByTimeAsync(2_000);
     expect(paused.batches).toHaveLength(2);
     expect(rig.engine.phase).toBe("idle");
 
-    // No failure count was recorded, so no backoff retry hammers the paused domain.
     await vi.advanceTimersByTimeAsync(60_000);
     expect(paused.batches).toHaveLength(2);
   });
@@ -441,24 +412,23 @@ describe("SyncEngine drain robustness", () => {
     await rig.outbox.enqueue("bad", "x");
     await rig.engine.hydrate();
 
-    await rig.engine.flush(); // bad failure #1 -> retry in 2s; good pull-only round
-    await vi.advanceTimersByTimeAsync(2_000); // retry -> bad failure #2 (4s next); good pulls
-    await vi.advanceTimersByTimeAsync(4_000); // retry -> bad failure #3 (8s next); good pulls
+    await rig.engine.flush();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(4_000);
     expect(bad.batches).toHaveLength(3);
-    expect(good.batches).toEqual([[], [], []]); // healthy sibling pulls once per round
+    expect(good.batches).toEqual([[], [], []]);
 
-    // good's first failure must start at the 2s base cadence, not bad's 8s.
     bad.error = null;
     good.error = new Error("later");
     await rig.outbox.enqueue("good", "y");
     await rig.engine.hydrate();
-    await rig.engine.flush(); // bad pushes clean, good fails (#1 -> 2s retry)
+    await rig.engine.flush();
     expect(bad.batches).toHaveLength(4);
-    expect(good.batches).toHaveLength(4); // 3 pulls + 1 failed push
+    expect(good.batches).toHaveLength(4);
 
     await vi.advanceTimersByTimeAsync(1_999);
     expect(good.batches).toHaveLength(4);
-    await vi.advanceTimersByTimeAsync(1); // 2s: good's own base retry
+    await vi.advanceTimersByTimeAsync(1);
     expect(good.batches).toHaveLength(5);
   });
 
@@ -469,9 +439,9 @@ describe("SyncEngine drain robustness", () => {
     let takeAttempts = 0;
     const failing: QueueStorage = {
       ...memoryQueueStorage(),
-      async read() {
+      read() {
         takeAttempts += 1;
-        throw new Error("idb gone");
+        return Promise.reject(new Error("idb gone"));
       },
     };
     const outbox = createOutbox(failing);
@@ -486,7 +456,7 @@ describe("SyncEngine drain robustness", () => {
     expect(engine.lastError).toBe("idb gone");
     expect(engine.pending).toBe(1);
 
-    await vi.advanceTimersByTimeAsync(2_000); // retry re-attempts the take
+    await vi.advanceTimersByTimeAsync(2_000);
     expect(takeAttempts).toBeGreaterThanOrEqual(2);
   });
 
@@ -500,7 +470,6 @@ describe("SyncEngine drain robustness", () => {
 
     expect(rig.engine.phase).toBe("error");
     expect(rig.engine.lastError).toBe("view exploded");
-    // The server accepted the batch; the queue slot is gone and pending settled.
     expect(await rig.outbox.count("bookmarks")).toBe(0);
     expect(rig.engine.pending).toBe(0);
     expect(rig.engine.lastSyncAt).not.toBeNull();
@@ -518,7 +487,6 @@ describe("SyncEngine drain robustness", () => {
     a.error = new SyncPausedError("signed out");
     await rig.engine.flush();
 
-    // Nothing drained: the paused round must not clear the actionable error.
     expect(rig.engine.lastError).toBe("boom");
     expect(rig.engine.phase).toBe("error");
   });
@@ -535,13 +503,10 @@ describe("SyncEngine.reassignDomain", () => {
 
     const moved = await rig.engine.reassignDomain("bookmarks", "bookmarks.user:7");
 
-    expect(moved).toBe(2); // an empty source resolves 0 and writes nothing
+    expect(moved).toBe(2);
     expect(rig.engine.pendingFor("bookmarks")).toBe(0);
     expect(rig.engine.pendingFor("bookmarks.user:7")).toBe(2);
-    expect((await rig.outbox.take("bookmarks.user:7", 10)).map((m) => m.payload)).toEqual([
-      "a",
-      "b",
-    ]);
+    expect((await rig.outbox.take("bookmarks.user:7", 10)).map((m) => m.payload)).toEqual(["a", "b"]);
     expect(await rig.outbox.count("bookmarks")).toBe(0);
     expect(await rig.outbox.count("notes")).toBe(1);
   });
@@ -610,12 +575,12 @@ describe("SyncEngine pull-only rounds", () => {
     await rig.engine.hydrate();
 
     await rig.engine.flush();
-    expect(a.batches).toEqual([[]]); // the pull-only round failed
+    expect(a.batches).toEqual([[]]);
 
     await vi.advanceTimersByTimeAsync(1_999);
-    expect(a.batches).toHaveLength(1); // inside backoff: no retry yet
+    expect(a.batches).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
-    expect(a.batches).toHaveLength(2); // retry fired with zero pending work
+    expect(a.batches).toHaveLength(2);
   });
 });
 
@@ -646,8 +611,6 @@ describe("SyncEngine coalescing", () => {
     await outbox.enqueue("b", "b1");
     await engine.hydrate();
 
-    // flush("a") parks inside a's gated sync; flush("b") coalesces into it
-    // while naming a different domain filter.
     const firstFlush = engine.flush("a");
     await vi.waitFor(() => expect(pushedA).toHaveLength(1));
     const coalesced = engine.flush("b");
@@ -655,8 +618,6 @@ describe("SyncEngine coalescing", () => {
     release();
     await firstFlush;
 
-    // The coalesced pass widened to all domains: b drained in the same round,
-    // not left queued behind the stale "a" filter.
     expect(b.batches.map((batch) => batch.map((m) => String(m.payload)))).toContainEqual(["b1"]);
     expect(engine.pending).toBe(0);
     expect(await outbox.count("b")).toBe(0);
@@ -687,17 +648,13 @@ describe("SyncEngine coalescing", () => {
     await engine.hydrate();
 
     const first = engine.flush();
-    // Wait until the drain is inside sync([m1]) — past its take().
     await vi.waitFor(() => expect(batches.length).toBe(1));
-    // m2 lands after the take of the running pass; its flush coalesces.
     await engine.enqueue("gated", "m2");
     const second = engine.flush();
     expect(second).toBe(first);
     release();
     await first;
 
-    // The coalesced extra pass drains the late mutation in the same round; it
-    // then finishes with its own pull-only round (one pull per flush call).
     expect(batches.map((batch) => batch.map((m) => m.payload))).toEqual([["m1"], ["m2"], []]);
     expect(engine.pending).toBe(0);
   });
@@ -705,7 +662,7 @@ describe("SyncEngine coalescing", () => {
 
 describe("SyncEngine dead-lettering (EC-29)", () => {
   it("dead-letters the batch head after repeated server rejections; the rest keeps draining", async () => {
-    vi.useFakeTimers(); // freeze the enqueue debounce so only explicit flushes run
+    vi.useFakeTimers();
     const a = fakeDomain("bookmarks");
     a.error = new SyncRejectedError("invalid");
     const rig = makeEngine({ domains: [a] });
@@ -713,10 +670,10 @@ describe("SyncEngine dead-lettering (EC-29)", () => {
     await rig.engine.enqueue("bookmarks", "m2");
 
     for (let i = 0; i < 4; i += 1) await rig.engine.flush();
-    expect(await rig.outbox.count("bookmarks")).toBe(2); // below threshold: still queued
+    expect(await rig.outbox.count("bookmarks")).toBe(2);
     expect(rig.engine.deadLettered).toBe(0);
 
-    await rig.engine.flush(); // 5th consecutive rejection
+    await rig.engine.flush();
     expect(rig.engine.deadLettered).toBe(1);
     expect((await rig.outbox.take("bookmarks", 10)).map((m) => m.payload)).toEqual(["m2"]);
     expect(rig.engine.lastError).toContain("dead-lettered");
@@ -747,23 +704,21 @@ describe("SyncEngine dead-lettering (EC-29)", () => {
   });
 
   it("rejected pull-only rounds never pre-charge the dead-letter ledger (EC-29)", async () => {
-    vi.useFakeTimers(); // freeze the enqueue debounce so only explicit flushes run
+    vi.useFakeTimers();
     const a = fakeDomain("bookmarks");
     a.error = new SyncRejectedError("invalid");
     const rig = makeEngine({ domains: [a] });
 
-    // Six rejected pull-only rounds (empty queue): no mutation to blame, so
-    // none of them may count toward a later mutation's rejection ledger.
     for (let i = 0; i < 6; i += 1) await rig.engine.flush();
     expect(a.batches).toEqual([[], [], [], [], [], []]);
 
     await rig.engine.enqueue("bookmarks", "m1");
     await rig.engine.enqueue("bookmarks", "m2");
     for (let i = 0; i < 4; i += 1) await rig.engine.flush();
-    expect(rig.engine.deadLettered).toBe(0); // four own rejections: below threshold
+    expect(rig.engine.deadLettered).toBe(0);
     expect(await rig.outbox.count("bookmarks")).toBe(2);
 
-    await rig.engine.flush(); // fifth own rejection: the head dead-letters
+    await rig.engine.flush();
     expect(rig.engine.deadLettered).toBe(1);
     expect((await rig.outbox.take("bookmarks", 10)).map((m) => m.payload)).toEqual(["m2"]);
   });
@@ -871,8 +826,6 @@ describe("SyncEngine teardown on last unregister (EC-30)", () => {
     expect(rig.engine.phase).toBe("idle");
     expect(rig.engine.lastError).toBeNull();
 
-    // Far past every cadence (debounce 2s, online poll 5s, periodic 30s): with
-    // the wiring torn down nothing fires — no network calls while signed out.
     await vi.advanceTimersByTimeAsync(120_000);
     expect(a.batches).toHaveLength(0);
     expect(rig.engine.pending).toBe(1);
@@ -887,12 +840,12 @@ describe("SyncEngine teardown on last unregister (EC-30)", () => {
 
     rig.engine.unregister("bookmarks");
     await vi.advanceTimersByTimeAsync(90_000);
-    expect(a.batches).toHaveLength(0); // suspension confirmed before the re-arm
+    expect(a.batches).toHaveLength(0);
 
     rig.engine.register(a.domain);
     await vi.advanceTimersByTimeAsync(29_999);
     expect(a.batches).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(1); // 30s periodic pull fires again
+    await vi.advanceTimersByTimeAsync(1);
     expect(a.batches).toEqual([[]]);
   });
 
@@ -907,6 +860,6 @@ describe("SyncEngine teardown on last unregister (EC-30)", () => {
     rig.engine.register(a.domain);
 
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(a.batches).toHaveLength(0); // the host withdrew the wiring on purpose
+    expect(a.batches).toHaveLength(0);
   });
 });

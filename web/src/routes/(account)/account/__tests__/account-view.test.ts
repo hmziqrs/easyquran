@@ -111,8 +111,7 @@ describe("sessionDeviceLabel parses the UA into a browser · OS label", () => {
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
     expect(sessionDeviceLabel(macChrome)).toBe("Chrome · macOS");
 
-    const windowsFirefox =
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:127.0) Gecko/20100101 Firefox/127.0";
+    const windowsFirefox = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:127.0) Gecko/20100101 Firefox/127.0";
     expect(sessionDeviceLabel(windowsFirefox)).toBe("Firefox · Windows");
 
     const linuxChrome =

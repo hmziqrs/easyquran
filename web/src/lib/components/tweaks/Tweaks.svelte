@@ -11,7 +11,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { offline } from "#lib/offline/offline-store.svelte.js";
   import { cn } from "#lib/utils.js";
   import { uiDirection, type UiLocale } from "#lib/i18n/locales.js";
@@ -121,10 +121,10 @@
   }
 
   function resolveHex(varName: string): string {
-    if (!browser) return "#000000";
+    if (!browser) return "";
     const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
     if (/^#[0-9a-f]{6}$/i.test(raw)) return raw;
-    if (!raw) return "#000000";
+    if (!raw) return "";
 
     const probe = document.createElement("span");
     probe.style.cssText = `position:absolute;visibility:hidden;color:${raw}`;
@@ -133,7 +133,7 @@
     probe.remove();
 
     const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb);
-    if (!m) return "#000000";
+    if (!m) return "";
     return `#${m
       .slice(1, 4)
       .map((n) => Number(n).toString(16).padStart(2, "0"))
@@ -155,6 +155,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (event.isComposing) return;
     if (event.key === "Escape" && open) {
       open = false;
       triggerButton?.focus();
@@ -163,8 +164,6 @@
 
   function onPointerDown(event: PointerEvent) {
     if (!open) return;
-    // SAFETY: pointer events always dispatch with an EventTarget that is a DOM Node
-    // (element or text node); the null branch below still guards the typed null.
     const target = event.target as Node | null;
     if (!target) return;
     if (panelEl?.contains(target)) return;
@@ -210,7 +209,7 @@
       role="dialog"
       aria-modal="false"
       aria-label={copy.settings}
-      class="flex max-h-[min(80vh,640px)] w-[288px] flex-col overflow-hidden rounded-card border border-border-strong bg-popover/95 shadow-md backdrop-blur-md"
+      class="flex max-h-[min(80vh,640px)] w-[288px] flex-col overflow-hidden rounded-card border border-border-strong bg-popover/95 shadow-raised backdrop-blur-md"
     >
       <div class="overflow-y-auto overflow-x-hidden p-4">
       <div class="mb-3 flex items-center justify-between gap-2">
@@ -232,10 +231,10 @@
         </Tooltip>
       </div>
 
-      <div class="grid grid-cols-1 gap-3.5">
+      <div class="grid grid-cols-1 gap-4">
         <div>
-          <div class="mb-1.5 text-caption text-muted-foreground">{paletteCopy.appearanceLabel}</div>
-          <div class="flex gap-1.5">
+          <div class="mb-2 text-caption text-muted-foreground">{paletteCopy.appearanceLabel}</div>
+          <div class="flex gap-2">
             {#each APPEARANCE_MODES as m (m)}
               <button
                 type="button"
@@ -248,7 +247,7 @@
         </div>
 
         <div>
-          <div class="mb-1.5 text-caption text-muted-foreground">{paletteCopy.paletteLabel}</div>
+          <div class="mb-2 text-caption text-muted-foreground">{paletteCopy.paletteLabel}</div>
           <div class="flex flex-col gap-1">
             {#each PALETTES as p (p.id)}
               <button
@@ -257,14 +256,14 @@
                 aria-pressed={prefs.palette === p.id}
                 onclick={() => prefs.setPalette(p.id)}
                 class={cn(
-                  "flex items-center gap-2.5 rounded-control border px-2 py-1.5 text-start transition-colors",
+                  "flex items-center gap-3 rounded-control border px-2 py-2 text-start transition-colors",
                   prefs.palette === p.id
                     ? "border-primary bg-primary-soft"
                     : "border-border hover:border-border-strong",
                 )}
               >
                 <span
-                  class="size-5 flex-none rounded-control-inner border border-border-strong"
+                  class="size-5 flex-none rounded-none border border-border-strong"
                   style={`background:${accentSwatch(p.accentHex)}`}
                 ></span>
                 <span class="min-w-0">
@@ -279,7 +278,7 @@
         </div>
 
         <div>
-          <div class="mb-1.5 flex items-center justify-between">
+          <div class="mb-2 flex items-center justify-between">
             <span class="text-caption text-muted-foreground">{copy.customColours}</span>
             {#if prefs.hasCustom}
               <button
@@ -289,7 +288,7 @@
               >
             {/if}
           </div>
-          <div class="flex flex-col gap-1.5">
+          <div class="flex flex-col gap-2">
             {#each seeds as s (s.key)}
               <div class="flex items-center gap-2">
                 <input
@@ -297,7 +296,7 @@
                   aria-label={copy.colourInputLabel(copy.seedNames[s.key])}
                   value={seedValue(s.key, s.fallbackVar)}
                   oninput={(e) => prefs.setCustom(s.key, e.currentTarget.value)}
-                  class="size-7 flex-none cursor-pointer rounded-control border border-border-strong bg-transparent p-0.5"
+                  class="size-7 flex-none cursor-pointer rounded-control border border-border-strong bg-transparent p-1"
                 />
                 <span class="flex-1 text-caption text-foreground-secondary">{copy.seedNames[s.key]}</span>
                 <span class="font-mono text-micro text-muted-foreground">
@@ -323,12 +322,12 @@
               </div>
             {/each}
           </div>
-          <p class="mt-1.5 text-micro leading-snug text-muted-foreground">
+          <p class="mt-2 text-micro text-muted-foreground">
             {copy.derivedColours}
           </p>
         </div>
 
-        <div class="flex gap-1.5">
+        <div class="flex gap-2">
           <button type="button" class={cn(pill, off, "flex-1")} onclick={copyCss}>
             {copied ? copy.copied : copy.copyCss}
           </button>
@@ -363,7 +362,7 @@
           aria-label={triggerLabel}
           aria-expanded={open}
           aria-controls="tweaks-panel"
-          class="flex size-9 items-center justify-center rounded-control border border-border-strong bg-popover/95 text-foreground-secondary shadow-md backdrop-blur-md transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          class="flex size-9 items-center justify-center rounded-control border border-border-strong bg-popover/95 text-foreground-secondary shadow-raised backdrop-blur-md transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
         >
           {#if open}<span class="text-sm">✕</span>{:else}<span class="text-lg leading-none">◐</span>{/if}
         </button>

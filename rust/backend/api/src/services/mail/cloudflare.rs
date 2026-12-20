@@ -217,7 +217,6 @@ impl MailProvider for CloudflareMailProvider {
         }
         .to_string();
 
-        // Reject non-canonicalizable recipients; storing them breaks future suppression matches.
         let recipient = canonicalize_recipient(&env.recipient).map_err(|_| {
             MailError::WebhookVerification("invalid recipient in envelope".to_string())
         })?;

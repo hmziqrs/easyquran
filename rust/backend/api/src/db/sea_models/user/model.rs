@@ -29,15 +29,9 @@ pub struct Model {
     pub oauth_provider: Option<String>,
     #[serde(skip_serializing)]
     pub session_auth_secret: String,
-    /// Keyed HMAC of the canonical mailbox (A10). Set on every write that sets
-    /// `email`, by `before_save`. Never returned to clients.
     #[serde(skip_serializing)]
     pub verification_identity_hash: Option<String>,
-    /// Self-declared under 18 at sign-up (A34). Gates device, push, analytics and
-    /// comments. The date of birth itself is never stored.
     pub is_minor: bool,
-    /// When the account recorded its age (A34): at sign-up with a date of birth, or
-    /// from the account page. NULL = never declared. The date itself is never stored.
     pub age_declared_at: Option<DateTimeWithTimeZone>,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
@@ -150,7 +144,6 @@ impl Related<super::super::media::Entity> for Entity {
     }
 }
 
-// before_save encrypts two_fa_secret (random nonce) and google_id (deterministic, for encrypt-then-lookup) on every write; the envelope check avoids double-wrapping existing ciphertext. Write path is untested.
 #[async_trait::async_trait]
 impl ActiveModelBehavior for ActiveModel {
     async fn before_save<C>(mut self, _db: &C, _insert: bool) -> Result<Self, DbErr>

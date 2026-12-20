@@ -11,14 +11,6 @@ import { settingsRoutesSource } from "./sources/settings-routes";
 import { siteRoutesSource } from "./sources/site-routes";
 import { translationTextSource } from "./sources/translation-text";
 
-/**
- * Built-in sources, in the order they contribute entries — earlier sources win
- * ties during dedupe, so exact references outrank fuzzy and full-text hits.
- *
- * Adding a domain (hadith, tafsir, duas, lessons) means writing a
- * `PaletteSource` and adding it here — or calling `registerPaletteSource` from
- * anywhere that loads before the palette opens. Nothing else needs to change.
- */
 export const BUILTIN_PALETTE_SOURCES = [
   quranReferenceSource,
   quranSurahsSource,
@@ -35,7 +27,6 @@ export const BUILTIN_PALETTE_SOURCES = [
 
 let registered = false;
 
-/** Idempotent — safe to call from every surface that opens the palette. */
 export function registerBuiltinPaletteSources(): void {
   if (registered) return;
   registered = true;

@@ -16,14 +16,15 @@ describe("loadDailyAyah", () => {
   it("names the verse at the date's global index, with its surah and text", () => {
     const date = "2026-11-06";
     const key = QURAN_DATA.verseKeyAtGlobal(dailyGlobalIndex(date));
-    expect(key).toBeDefined();
+    if (key === undefined) throw new Error("missing verse key");
     const daily = loadDailyAyah(date);
-    expect(daily).not.toBeNull();
-    const [surah, ayah] = key!.split(":").map(Number);
+    if (daily === null) throw new Error("missing daily ayah");
+    const [surah, ayah] = key.split(":").map(Number);
+    if (surah === undefined || ayah === undefined) throw new Error("invalid verse key");
     expect(daily).toMatchObject({ date, surah, ayah });
-    expect(daily!.name).toBe(QURAN_DATA.surahByNum(surah!)?.name);
-    expect(daily!.slug).toBe(QURAN_DATA.surahByNum(surah!)?.slug);
-    expect(daily!.text.length).toBeGreaterThan(0);
+    expect(daily.name).toBe(QURAN_DATA.surahByNum(surah)?.name);
+    expect(daily.slug).toBe(QURAN_DATA.surahByNum(surah)?.slug);
+    expect(daily.text.length).toBeGreaterThan(0);
   });
 
   it("returns the same verse for every call on the same UTC date", () => {

@@ -5,11 +5,7 @@ import { isArabicSourceId } from "#lib/data/quran-types.js";
 import { requestStorageStats, type StorageLayerStats } from "#lib/offline/messages.js";
 import { offline } from "#lib/offline/offline-store.svelte.js";
 import type { StorageArtifactInfo } from "#lib/quran/protocol.js";
-import {
-  quranWorker,
-  StorageAdminError,
-  type StorageAdminFailure,
-} from "#lib/quran/worker-client.js";
+import { quranWorker, StorageAdminError, type StorageAdminFailure } from "#lib/quran/worker-client.js";
 
 export const TRANSLATION_CAP_BYTES = 256 * 1024 * 1024;
 
@@ -75,9 +71,7 @@ export function layoutUsageSegments(
   minUnits = 3,
 ): number[] {
   if (quotaBytes <= 0 || trackUnits <= 0) return segments.map(() => 0);
-  const raw = segments.map((s) =>
-    s.bytes > 0 ? Math.min(trackUnits, (s.bytes / quotaBytes) * trackUnits) : 0,
-  );
+  const raw = segments.map((s) => (s.bytes > 0 ? Math.min(trackUnits, (s.bytes / quotaBytes) * trackUnits) : 0));
   const floored = raw.map((w) => (w > 0 ? Math.max(w, minUnits) : 0));
   let total = 0;
   for (const w of floored) total += w;
@@ -196,9 +190,7 @@ class StorageReportStore {
 
   async clearAllTranslations(skip: readonly string[]): Promise<ClearAllResult> {
     const skipped = new Set(skip);
-    const targets = this.artifacts.filter(
-      (artifact) => !isArabicSourceId(artifact.id) && !skipped.has(artifact.id),
-    );
+    const targets = this.artifacts.filter((artifact) => !isArabicSourceId(artifact.id) && !skipped.has(artifact.id));
     const before = await quranWorker.listArtifacts().catch(() => null);
     let failures = 0;
     for (const artifact of targets) {
@@ -210,8 +202,7 @@ class StorageReportStore {
     }
     const after = await quranWorker.listArtifacts().catch(() => null);
     await this.refresh();
-    const freedBytes =
-      before !== null && after !== null ? deletedTranslationBytes(before, after, skipped) : 0;
+    const freedBytes = before !== null && after !== null ? deletedTranslationBytes(before, after, skipped) : 0;
     return { freedBytes, failures };
   }
 

@@ -10,8 +10,6 @@ pub const RESPONSE_CAP: u32 = 300;
 pub enum Script {
     Uthmani,
     SimpleClean,
-    // kebab-case would render "indo-pak"; the wire id is the flat "indopak"
-    // (matches QuranScript.IndoPak on the web side).
     #[serde(rename = "indopak")]
     IndoPak,
     #[serde(rename = "tajweed")]
@@ -38,9 +36,6 @@ impl Script {
         }
     }
 
-    /// Every resident Arabic script, in the order `/quran/scripts` advertises them.
-    /// Resident ≠ advertised: production advertises/serves only the Uthmani family
-    /// (see [`Script::available_in`]); `/quran/scripts` and `/quran/sources` filter.
     pub const ALL: [Script; 4] = [
         Script::Uthmani,
         Script::SimpleClean,
@@ -48,13 +43,6 @@ impl Script {
         Script::Tajweed,
     ];
 
-    /// Whether this script is served in the given environment class.
-    ///
-    /// Production serves the Uthmani family only (campaign decision): IndoPak and
-    /// Tajweed are withheld from reads and from `/quran/scripts` + `/quran/sources`
-    /// so the API never advertises what it will not serve. Non-production classes
-    /// keep all four for development. This gate is referenced deliberately by the
-    /// quran controller — flip it only when the policy clears, not by accident.
     pub fn available_in(self, class: EnvClass) -> bool {
         match class {
             EnvClass::Production => matches!(self, Self::Uthmani | Self::SimpleClean),
@@ -63,9 +51,6 @@ impl Script {
     }
 }
 
-/// A translation source id (e.g. "en.sahih"). Constructed ONLY via [`TranslationId::parse`],
-/// which whitelists against the boot-loaded catalogue — that membership check IS the
-/// path-traversal guard: a raw user string carrying '/' or '..' can never match a real id.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TranslationId(Box<str>);
 
@@ -83,7 +68,6 @@ impl TranslationId {
     }
 }
 
-/// Resolved source: an Arabic script (resident at boot) or a translation (on-demand pool).
 #[derive(Clone, Debug)]
 pub enum SourceId {
     Arabic(Script),
@@ -179,8 +163,6 @@ impl Corpus {
         out
     }
 
-    /// Resident byte cost: arena + offset table. Feeds the translation-pool resident-byte
-    /// accounting that the separate `enforce_byte_bound` prune loop trims against.
     pub fn bytes(&self) -> usize {
         self.arena.len() + self.offsets.len() * 4
     }
@@ -211,7 +193,6 @@ impl SuraMeta {
     }
 }
 
-/// Zero-sized phantom markers: make `Range<Juz>` vs `Range<Page>` distinct types so cross-family indexing is a compile error, not a silent bug.
 pub struct Juz;
 pub struct Page;
 pub struct Ruku;
@@ -369,8 +350,6 @@ impl QuranStore {
         }
     }
 
-    /// The published R2 filename for a script's artifact
-    /// (`tanzil/arabic/<filename>` — same keys `deploy/fetch-quran-db.sh` provisions).
     pub fn artifact_filename(script: Script) -> &'static str {
         match script {
             Script::Uthmani => "quran-uthmani.sqlite",
@@ -380,7 +359,6 @@ impl QuranStore {
         }
     }
 
-    /// Human display name for `/quran/sources` Arabic entries.
     pub fn script_display_name(script: Script) -> &'static str {
         match script {
             Script::Uthmani => "Uthmani",

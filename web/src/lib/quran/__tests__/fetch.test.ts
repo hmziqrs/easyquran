@@ -40,9 +40,7 @@ describe("fetchWithTimeout", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
       observed = init?.signal;
       return new Promise<Response>((_resolve, reject) => {
-        observed?.addEventListener("abort", () =>
-          reject(new DOMException("aborted", "AbortError")),
-        );
+        observed?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
       });
     });
     const p = fetchWithTimeout("https://x.test/");
@@ -66,9 +64,7 @@ describe("fetchWithTimeout", () => {
     const spy = mockAbortAwareFetch();
     const ac = new AbortController();
     ac.abort();
-    await expect(fetchWithTimeout("https://x.test/", { signal: ac.signal })).rejects.toThrow(
-      /aborted/i,
-    );
+    await expect(fetchWithTimeout("https://x.test/", { signal: ac.signal })).rejects.toThrow(/aborted/i);
     expect(spy).toHaveBeenCalledTimes(1);
     const inner = spy.mock.calls[0]?.[1];
     expect(inner?.signal?.aborted).toBe(true);

@@ -1,19 +1,3 @@
-//! Reader preferences (PARITY C4, C8): Arabic size, face, script, mode and
-//! the translation size and family. The web's `reader-core.svelte.ts` +
-//! `reader-settings.svelte.ts` + `reader-persistence.svelte.ts`: the same
-//! persisted blob (`easyquran.reader`, schema v6, device-local) with the
-//! same bounds and steps. Across devices the web syncs these values as the
-//! settings document's `reading` section (`settings.reading.*` registers,
-//! J9); the settings store reads [`ReaderStore::reading_doc`] and applies
-//! incoming values with [`ReaderStore::apply_reading_doc`].
-//!
-//! One owner: a surface-wide signal (`global`), loaded from storage on the
-//! first [`ReaderStore::get`], so the reader, its settings sheet and the
-//! settings page write the same value from bodies, listeners and tasks.
-//!
-//! The web has no line-height setting (the Arabic line is fixed at 2.15,
-//! `ReadingAyah.svelte`), so none is stored here.
-
 use eq_core::quran::{
     catalogue::DEFAULT_READER_SOURCE,
     read::{DataEnvironment, is_script_enabled},
@@ -25,9 +9,7 @@ use serde_json::{Value, json};
 
 use crate::ui::arabic::{ArabicFont, ArabicStyle, QuranScript};
 
-/// The key the web keeps the reader blob under (`STORAGE_KEY`).
 pub const STORAGE_KEY: &str = "easyquran.reader";
-/// `READER_SCHEMA_VERSION`.
 pub const SCHEMA_VERSION: u32 = 6;
 
 pub const ARABIC_FONT_MIN: f32 = 22.0;
@@ -36,12 +18,10 @@ pub const ARABIC_FONT_STEP: f32 = 3.0;
 pub const TRANSLATION_FONT_MIN: f32 = 13.0;
 pub const TRANSLATION_FONT_MAX: f32 = 28.0;
 pub const TRANSLATION_FONT_STEP: f32 = 1.0;
-/// The Arabic line height (`.arabic-text { line-height: 2.15 }`).
 pub const ARABIC_LINE_HEIGHT: f32 = 2.15;
 
 pub use eq_core::routes::ReaderMode;
 
-/// The translation typeface family (`TranslationFamily`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum TranslationFamily {
     #[default]
@@ -66,10 +46,8 @@ impl TranslationFamily {
     }
 }
 
-/// The persisted reader settings (`Persisted`, the fields v6 keeps).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReaderPrefs {
-    /// Last surah opened (`current`, 1..=114).
     pub current: u16,
     pub font_size: f32,
     pub arabic_font: ArabicFont,
@@ -99,8 +77,6 @@ fn num_in(v: &Value, min: f32, max: f32) -> Option<f32> {
     (n.is_finite() && n >= min && n <= max).then_some(n)
 }
 
-/// The data environment the script gate reads (`clientQuranEnvironment`):
-/// development builds and a local Quran directory are `Local`.
 pub fn data_environment() -> DataEnvironment {
     if cfg!(debug_assertions) || crate::services::files::dev_quran_dir().is_some() {
         DataEnvironment::Local
@@ -110,8 +86,6 @@ pub fn data_environment() -> DataEnvironment {
 }
 
 impl ReaderPrefs {
-    /// `decodeReader` over a parsed blob: each valid field wins, the rest
-    /// keep their defaults; a future schema reads as defaults.
     pub fn from_value(raw: &Value) -> Self {
         let mut out = Self::default();
         let Some(o) = raw.as_object() else {
@@ -130,8 +104,6 @@ impl ReaderPrefs {
         out
     }
 
-    /// Applies the `reading` fields of a settings document (or the blob,
-    /// which uses the same names); invalid values are ignored.
     fn apply_reading(&mut self, doc: &Value) {
         if let Some(n) = doc
             .get("fontSize")
@@ -176,7 +148,6 @@ impl ReaderPrefs {
         }
     }
 
-    /// The blob as the web writes it.
     pub fn to_value(&self) -> Value {
         json!({
             "v": SCHEMA_VERSION,
@@ -197,15 +168,12 @@ struct Held {
     prefs: ReaderPrefs,
 }
 
-/// The reader settings store: a `Copy` handle over the surface's signal.
-/// Reads are tracked; every write persists at once (`writeNow`).
 #[derive(Clone, Copy)]
 pub struct ReaderStore {
     held: Signal<Held>,
 }
 
 impl ReaderStore {
-    /// The surface's store; the first call loads the saved blob.
     pub fn get() -> ReaderStore {
         let held = global::<Held>();
         if !held.with_untracked(|h| h.loaded) {
@@ -222,7 +190,6 @@ impl ReaderStore {
         ReaderStore { held }
     }
 
-    /// Every setting. Tracked.
     pub fn prefs(self) -> ReaderPrefs {
         self.held.with(|h| h.prefs.clone())
     }
@@ -266,8 +233,6 @@ impl ReaderStore {
         self.read(|p| p.translation_family)
     }
 
-    /// How the Arabic is set for `script` (a row's own edition: a range
-    /// read keeps the script it was read in).
     pub fn style_for(self, script: QuranScript) -> ArabicStyle {
         self.read(|p| ArabicStyle {
             script,
@@ -277,11 +242,9 @@ impl ReaderStore {
         })
     }
 
-    /// A+ (`bigger`).
     pub fn bigger(self) {
         self.write(|p| p.font_size = (p.font_size + ARABIC_FONT_STEP).min(ARABIC_FONT_MAX));
     }
-    /// A− (`smaller`).
     pub fn smaller(self) {
         self.write(|p| p.font_size = (p.font_size - ARABIC_FONT_STEP).max(ARABIC_FONT_MIN));
     }
@@ -294,7 +257,6 @@ impl ReaderStore {
     pub fn set_arabic_font(self, font: ArabicFont) {
         self.write(|p| p.arabic_font = font);
     }
-    /// `setArabicScript`: a script the build gates off is refused.
     pub fn set_script(self, script: ArabicSource) {
         if !is_script_enabled(script, data_environment()) {
             return;
@@ -319,13 +281,10 @@ impl ReaderStore {
     pub fn set_translation_family(self, family: TranslationFamily) {
         self.write(|p| p.translation_family = family);
     }
-    /// `setCurrent`: the surah last opened.
     pub fn set_current(self, surah: u16) {
         self.write(|p| p.current = surah);
     }
 
-    /// The settings document's `reading` section (`toSettingsDoc`), the
-    /// values the `settings.reading.*` registers hold.
     pub fn reading_doc(self) -> Value {
         self.held.with_untracked(|h| {
             let p = &h.prefs;
@@ -340,15 +299,11 @@ impl ReaderStore {
         })
     }
 
-    /// Applies a synced `reading` section (`applySyncedSettings`).
     pub fn apply_reading_doc(self, doc: &Value) {
         self.write(|p| p.apply_reading(doc));
     }
 }
 
-/// Debug builds: `EQ_READER_SCRIPT` (a source id) and `EQ_READER_MODE`
-/// (`verse`/`reading`) override the loaded values for screenshots; never
-/// written back unless the user changes a setting.
 fn dev_overrides(prefs: &mut ReaderPrefs) {
     if !cfg!(debug_assertions) {
         return;

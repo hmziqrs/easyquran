@@ -5,8 +5,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 import { paraglideOptions } from "./paraglide.config.js";
-import { previewSecurityHeaders } from "./vite-plugin-preview-headers";
-import { quranArtifacts } from "./vite-plugin-quran";
+import { previewSecurityHeaders } from "./vite-plugin-preview-headers.ts";
+import { quranArtifacts } from "./vite-plugin-quran.ts";
 
 export default defineConfig({
   // why: adapter-bun externalizes `dependencies`, but the web image ships no node_modules.
@@ -26,8 +26,7 @@ export default defineConfig({
   build: {
     cssTarget: ["chrome120", "safari16.4", "firefox120"],
     // why: the CSP has no `font-src`, so a font inlined as a `data:` URL is blocked.
-    assetsInlineLimit: (filePath) =>
-      /\.(?:woff2?|ttf|otf|eot)$/iu.test(filePath) ? false : undefined,
+    assetsInlineLimit: (filePath) => (/\.(?:woff2?|ttf|otf|eot)$/iu.test(filePath) ? false : undefined),
   },
   optimizeDeps: {
     // why: Vite's dep scan never crawls `new Worker(new URL(...))`, and a mid-session re-optimize breaks the live page.
@@ -53,8 +52,7 @@ export default defineConfig({
         pollInterval: 0,
       },
       compilerOptions: {
-        runes: ({ filename }) =>
-          filename.split(/[/\\]/).includes("node_modules") ? undefined : true,
+        runes: ({ filename }) => (filename.split(/[/\\]/).includes("node_modules") ? undefined : true),
       },
       serviceWorker: {
         // why: kit 3 dropped the `files` filter, so precache exclusions live in service-worker.ts PRECACHE_FILES.

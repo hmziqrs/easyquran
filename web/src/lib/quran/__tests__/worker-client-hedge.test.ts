@@ -39,7 +39,6 @@ import { quranWorker } from "#lib/quran/worker-client.js";
 const TRANSLATION = "en.pickthall";
 const HEDGE = { hedgeAfterMs: LOCAL_HEDGE_BUDGET_MS };
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- mirrors the DOM Worker addEventListener callback contract; quranWorker registers its own opaque message listener, so the event shape stays unknown at this fake boundary
 type Listener = (e: unknown) => void;
 
 class FakeWorker {
@@ -69,16 +68,13 @@ class FakeWorker {
     this.terminated = true;
   }
   emit(type: "message", data: WorkerOutbound): void;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- implementation signature must accept the WorkerOutbound payload and the opaque DOM error payload alike
   emit(type: string, payload: unknown): void {
     const evt = type === "message" ? { data: payload } : payload;
     this.listeners.get(type)?.forEach((fn) => fn(evt));
   }
 }
 
-const ARTIFACTS: readonly ArtifactSpec[] = [
-  { id: "uthmani", sizeBytes: 1, downloadUrl: "https://x/uthmani" },
-];
+const ARTIFACTS: readonly ArtifactSpec[] = [{ id: "uthmani", sizeBytes: 1, downloadUrl: "https://x/uthmani" }];
 
 const DECODED_RANGE = {
   ayahs: [{ key: "1:1", surah: 1, ayah: 1, globalIndex: 1, text: "local" }],
@@ -92,10 +88,8 @@ const API_RANGE = {
 
 async function startReady(): Promise<FakeWorker> {
   const started = quranWorker.start(ARTIFACTS, QURAN_DATA.coordinates);
-  const fake = FakeWorker.last!;
-  const init = fake.posted.find(
-    (m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init",
-  )!;
+  const fake = must(FakeWorker.last);
+  const init = must(fake.posted.find((m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init"));
   fake.emit("message", { id: init.id, ok: true, result: null });
   await started;
   return fake;
@@ -106,12 +100,12 @@ function lastOfType(fake: FakeWorker, type: WorkerRequest["type"]): WorkerReques
 }
 
 function respondHasTranslation(fake: FakeWorker, value: boolean): void {
-  const req = lastOfType(fake, "hasTranslation")!;
+  const req = must(lastOfType(fake, "hasTranslation"));
   fake.emit("message", { id: req.id, ok: true, result: value });
 }
 
 function respondReadRange(fake: FakeWorker): void {
-  const req = lastOfType(fake, "readRange")!;
+  const req = must(lastOfType(fake, "readRange"));
   fake.emit("message", { id: req.id, ok: true, result: { rows: [] } });
 }
 
@@ -144,7 +138,6 @@ describe("hedged translation reads", () => {
     apiReads.readRange.mockResolvedValue(API_RANGE);
     const p = quranWorker.readRange(1, 1, undefined, TRANSLATION, undefined, HEDGE);
 
-    // Worker never answers hasTranslation: it is busy staging an artifact.
     await vi.advanceTimersByTimeAsync(0);
     expect(apiReads.readRange).not.toHaveBeenCalled();
 
@@ -231,9 +224,7 @@ describe("hedged translation reads", () => {
       await p;
     } catch (err) {
       expect(err).toBeInstanceOf(ReadChainError);
-      // SAFETY: the preceding toBeInstanceOf(ReadChainError) check pins err's constructor before the cast
       expect((err as ReadChainError).apiFailure).toEqual({ kind: "transport" });
-      // SAFETY: same ReadChainError instance confirmed two assertions above
       expect((err as ReadChainError).workerFailure).toEqual({ kind: "malformed" });
     }
   });
@@ -266,12 +257,10 @@ describe("hedged translation reads", () => {
 
   it("skips the API leg when the caller has already aborted", async () => {
     const fake = await startReady();
-    apiReads.readRange.mockImplementation(
-      (_id: string, _f: number, _t: number, signal?: AbortSignal) => {
-        if (signal?.aborted) return Promise.reject(new Error("aborted"));
-        return Promise.resolve(API_RANGE);
-      },
-    );
+    apiReads.readRange.mockImplementation((_id: string, _f: number, _t: number, signal?: AbortSignal) => {
+      if (signal?.aborted) return Promise.reject(new Error("aborted"));
+      return Promise.resolve(API_RANGE);
+    });
     wireMocks.decodeTranslationRange.mockReturnValue(DECODED_RANGE);
     const controller = new AbortController();
     controller.abort();
@@ -286,3 +275,8 @@ describe("hedged translation reads", () => {
     await expect(p).resolves.toBe(DECODED_RANGE);
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

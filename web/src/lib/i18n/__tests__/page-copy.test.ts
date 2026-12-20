@@ -29,13 +29,8 @@ describe("marketing page copy", () => {
     expect(resolvePrivacySummary("ar")).not.toBe(resolvePrivacySummary("en"));
 
     expect(about.ar.features.map((f) => f.id)).toEqual(about.en.features.map((f) => f.id));
-    // Catalogue totals reach the copy through the build-time counts, never a hard-coded number.
-    expect(about.en.features.find((f) => f.id === "translations")?.body).toContain(
-      "378 translations in 105 languages",
-    );
-    expect(faq.ar.entries.map((entry) => entry.id)).toEqual(
-      faq.en.entries.map((entry) => entry.id),
-    );
+    expect(about.en.features.find((f) => f.id === "translations")?.body).toContain("378 translations in 105 languages");
+    expect(faq.ar.entries.map((entry) => entry.id)).toEqual(faq.en.entries.map((entry) => entry.id));
     expect(privacy.ar.sections.map((s) => s.id)).toEqual(privacy.en.sections.map((s) => s.id));
     expect(terms.ar.sections.map((s) => s.id)).toEqual(terms.en.sections.map((s) => s.id));
   });
@@ -57,9 +52,7 @@ describe("marketing page copy", () => {
 
     for (const [file, allowed] of Object.entries(modules)) {
       const used = [...source(`../${file}`).matchAll(/#lib\/i18n\/m\/([\w-]+)/g)].map((m) => m[1]);
-      expect(new Set(used), `${file} may only import ${allowed.join(", ")}`).toEqual(
-        new Set(allowed),
-      );
+      expect(new Set(used), `${file} may only import ${allowed.join(", ")}`).toEqual(new Set(allowed));
     }
   });
 

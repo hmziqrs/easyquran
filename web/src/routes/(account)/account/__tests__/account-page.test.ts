@@ -226,7 +226,6 @@ describe("account page sessions list rendering", () => {
     expect(text).toContain("Last seen ");
     expect(text).not.toContain("919710");
     expect(text).not.toContain("T07:47");
-    // Missing UA degrades to the generic label; unparsable stamp hides the line.
     expect(text).toContain("Unknown device");
     expect(text.indexOf("Last seen ")).toBe(text.lastIndexOf("Last seen "));
   });
@@ -315,12 +314,9 @@ describe("account page devices (devices.md D4)", () => {
     expect(text).toContain("Chrome");
     expect(text).toContain("This device");
     expect(text.indexOf("This device")).toBe(text.lastIndexOf("This device"));
-    // The user's name is shown as text, never parsed as markup.
     expect(text).toContain("<img src=x>Pixel");
     expect(target.querySelector("img")).toBeNull();
     expect(text).toContain("Android phone");
-    // An unknown platform or browser falls back to the localized unknown label, and the
-    // unbound session shows the same label. The bound session is not repeated.
     expect(text.match(/Unknown device/gu)?.length).toBeGreaterThanOrEqual(2);
     expect(text).not.toContain("Chrome · macOS");
   });
@@ -352,9 +348,7 @@ describe("account page devices (devices.md D4)", () => {
     await settle();
 
     const row = deviceRow("Pixel");
-    const rename = [...(row?.querySelectorAll("button") ?? [])].find(
-      (b) => (b.textContent ?? "").trim() === "Rename",
-    );
+    const rename = [...(row?.querySelectorAll("button") ?? [])].find((b) => (b.textContent ?? "").trim() === "Rename");
     rename?.click();
     await settle();
 
@@ -368,10 +362,7 @@ describe("account page devices (devices.md D4)", () => {
     await settle();
 
     expect(target.textContent).toContain("Use 1 to 40 characters.");
-    expect(h.authClient.unsafeRequest).not.toHaveBeenCalledWith(
-      "/device/v1/rename",
-      expect.anything(),
-    );
+    expect(h.authClient.unsafeRequest).not.toHaveBeenCalledWith("/device/v1/rename", expect.anything());
   });
 });
 
@@ -383,7 +374,6 @@ describe("account page link-flow params", () => {
 
     expect(target.textContent).toContain(copy.connectedLinkedBanner("GitHub"));
     expect(h.goto).toHaveBeenCalledTimes(1);
-    // SAFETY: the page calls goto(url, opts); the first call is the param-clearing navigation.
     const [url, opts] = h.goto.mock.calls[0] as [URL, { replace?: boolean; reset?: boolean }];
     expect(url).toBeInstanceOf(URL);
     expect(url.searchParams.has("linked")).toBe(false);
@@ -399,7 +389,6 @@ describe("account page link-flow params", () => {
 
     expect(target.textContent).toContain(copy.connectedAlreadyLinkedError("Discord"));
     expect(h.goto).toHaveBeenCalledTimes(1);
-    // SAFETY: the page calls goto(url, opts); the first call is the param-clearing navigation.
     const [url] = h.goto.mock.calls[0] as [URL, { replace?: boolean }];
     expect(url.searchParams.has("link_error")).toBe(false);
   });

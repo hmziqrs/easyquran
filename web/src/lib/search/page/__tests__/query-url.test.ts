@@ -51,9 +51,7 @@ describe("parseSearchUrl", () => {
 
   it("accepts a URL instance and a {search} object identically", () => {
     const search = `?q=mercy&t=${LTR}`;
-    expect(parseSearchUrl(new URL(`https://easyquran.app/search${search}`))).toEqual(
-      parseSearchUrl({ search }),
-    );
+    expect(parseSearchUrl(new URL(`https://easyquran.app/search${search}`))).toEqual(parseSearchUrl({ search }));
   });
 });
 
@@ -65,9 +63,7 @@ describe("serializeSearchState", () => {
   });
 
   it("joins both parts and encodes the query", () => {
-    expect(serializeSearchState("the mercy", [LTR, LTR_2])).toBe(
-      `?q=the%20mercy&t=${LTR}%2C${LTR_2}`,
-    );
+    expect(serializeSearchState("the mercy", [LTR, LTR_2])).toBe(`?q=the%20mercy&t=${LTR}%2C${LTR_2}`);
   });
 
   it("round-trips through parseSearchUrl", () => {

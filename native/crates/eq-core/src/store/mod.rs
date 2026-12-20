@@ -1,21 +1,3 @@
-//! Local app database (PARITY F, G, J9, L2): one SQLite file for signed-out
-//! and device-wide data, one per account (contracts/sync.md "The row is the
-//! queue"). Blocking I/O: the app runs every call off the engine thread.
-//!
-//! File layout under the app's data directory (`sync/`):
-//!
-//! - `local.sqlite`: the signed-out owner's rows (bookmarks, folders,
-//!   threads, progress, reading bookmark, goals) plus device-wide documents
-//!   (home layout, home cards).
-//! - `account-{userId}.sqlite`: one account's rows with stamps and `dirty`,
-//!   its sync positions, clock and documents. It stays after sign-out (dirty
-//!   rows wait for that account), and goes on [`AppStore::purge_account`].
-//!
-//! Signing in folds the signed-out rows into the account silently, as the
-//! web does: bookmarks (device default folder onto the account default),
-//! threads and progress with stamps from their own time, the reading
-//! bookmark with its `setAt`. Goals stay per owner.
-
 pub mod bookmarks;
 pub mod export;
 pub mod goals;
@@ -47,32 +29,23 @@ use crate::{
     },
 };
 
-/// A clean row of an account nobody signed into for this long is dropped.
 pub const IDLE_ACCOUNT_MS: i64 = 180 * 24 * 60 * 60 * 1000;
 const LOCAL_FILE: &str = "local.sqlite";
 const CLOCK_KEY: &str = "sync.clock";
 const LAST_SEEN_KEY: &str = "account.lastSeenAt";
 
-/// Why a store call did not land.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum StoreError {
-    /// SQLite failed (disk full, I/O, corrupt file). The store reports
-    /// itself degraded until a write lands again.
     #[error("storage failed: {0}")]
     Sqlite(String),
-    /// The file was written by a newer build: left untouched, sync paused.
     #[error("local data is from a newer version of the app")]
     FutureSchema,
-    /// The call needs an account.
     #[error("signed out")]
     SignedOut,
-    /// The account changed between a round's request and its response.
     #[error("account changed")]
     AccountChanged,
-    /// A response that does not decode.
     #[error("unreadable: {0}")]
     Unreadable(String),
-    /// The store could not be reached (the app's worker failed).
     #[error("store unavailable: {0}")]
     Unavailable(String),
 }
@@ -83,13 +56,10 @@ impl From<rusqlite::Error> for StoreError {
     }
 }
 
-/// What signing in did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SignInReport {
-    /// Signed-out bookmarks that joined the account ("Added N bookmarks from this device").
     pub absorbed_bookmarks: usize,
     pub absorbed_threads: usize,
-    /// The account's file is from a newer build: sync stays paused.
     pub future_schema: bool,
 }
 
@@ -105,20 +75,14 @@ pub(crate) struct Account {
     pub(crate) future: bool,
 }
 
-/// Per-owner sync state that lives in memory only (web: fields of the stores).
 #[derive(Debug, Default)]
 pub(crate) struct SyncMemory {
-    /// Rows the server answered `capped`: they wait behind the others.
     pub(crate) capped: HashMap<SyncDomain, HashSet<String>>,
-    /// Past the tombstone floor: ids a full pull named so far.
     pub(crate) full_pull_seen: HashMap<SyncDomain, HashSet<String>>,
     pub(crate) update_required: bool,
-    /// The first full preference pull landed: the app should capture settings.
     pub(crate) settings_capture_due: bool,
 }
 
-/// The local app database. `Send`, so the app keeps it behind a mutex and
-/// runs calls on a blocking thread.
 pub struct AppStore {
     location: Location,
     memory_accounts: HashMap<i64, Connection>,
@@ -142,7 +106,6 @@ impl std::fmt::Debug for AppStore {
     }
 }
 
-/// The account file for `user_id` under `dir`.
 pub fn account_file(dir: &Path, user_id: i64) -> PathBuf {
     dir.join(format!("account-{user_id}.sqlite"))
 }
@@ -168,7 +131,6 @@ fn remove_file_set(path: &Path) {
 }
 
 impl AppStore {
-    /// Opens (and migrates) `dir/local.sqlite`. Creates `dir` if needed.
     pub fn open(
         dir: impl Into<PathBuf>,
         clock: Box<dyn Clock + Send>,
@@ -186,8 +148,6 @@ impl AppStore {
         ))
     }
 
-    /// An in-memory store (tests). Accounts keep their data across sign-outs
-    /// for the life of the store, as files would.
     pub fn open_in_memory(
         clock: Box<dyn Clock + Send>,
         random: Box<dyn Randomness + Send>,
@@ -226,19 +186,14 @@ impl AppStore {
         store
     }
 
-    // --- owner ---
-
-    /// The signed-in account, or `None` signed out.
     pub fn account_id(&self) -> Option<i64> {
         self.account.as_ref().map(|a| a.user_id)
     }
 
-    /// This install's device id for the signed-in account.
     pub fn device_id(&self) -> Option<&str> {
         self.account.as_ref().map(|a| a.clock.device_id())
     }
 
-    /// The account's file is from a newer build (sync paused, writes refused).
     pub fn future_schema(&self) -> bool {
         match &self.account {
             Some(account) => account.future,
@@ -246,14 +201,10 @@ impl AppStore {
         }
     }
 
-    /// A durable write failed: never report those rows as synced.
     pub fn degraded(&self) -> bool {
         self.degraded
     }
 
-    /// Sign-in or account switch. `device_id` is this install's id for the
-    /// account (the device module mints and keeps it). Folds signed-out rows
-    /// into the account when coming from signed out.
     pub fn sign_in(&mut self, user_id: i64, device_id: &str) -> Result<SignInReport, StoreError> {
         if self.account_id() == Some(user_id) {
             return Ok(SignInReport::default());
@@ -295,8 +246,6 @@ impl AppStore {
         Ok(report)
     }
 
-    /// Sign-out, expiry, revoke: the account's rows (dirty ones included) stay
-    /// in its file for its next sign-in.
     pub fn sign_out(&mut self) {
         if let Some(account) = self.account.take()
             && matches!(self.location, Location::Memory)
@@ -307,7 +256,6 @@ impl AppStore {
         self.tab = sessions::Tab::load(self);
     }
 
-    /// Account deleted or purged: its file goes, dirty rows included.
     pub fn purge_account(&mut self, user_id: i64) -> Result<(), StoreError> {
         if self.account_id() == Some(user_id) {
             self.account = None;
@@ -323,7 +271,6 @@ impl AppStore {
         Ok(())
     }
 
-    /// Everything this install holds: every account file and the local file's rows and documents.
     pub fn wipe_device(&mut self) -> Result<(), StoreError> {
         self.account = None;
         self.sync_memory = SyncMemory::default();
@@ -356,8 +303,6 @@ impl AppStore {
         }
     }
 
-    /// Other accounts' clean rows go after 180 days away; dirty rows wait for
-    /// sign-in. Their pull positions reset so the dropped rows come back.
     fn prune_idle_accounts(&mut self) -> Result<(), StoreError> {
         let now = self.local_now();
         let current = self.account_id();
@@ -400,9 +345,6 @@ impl AppStore {
         Ok(())
     }
 
-    // --- connections ---
-
-    /// The current owner's file: the account's, else the local one.
     pub(crate) fn owner_conn(&self) -> &Connection {
         match &self.account {
             Some(account) => &account.conn,
@@ -410,12 +352,10 @@ impl AppStore {
         }
     }
 
-    /// The device-wide file (home layout, cards, signed-out rows).
     pub(crate) fn local_conn(&self) -> &Connection {
         &self.local
     }
 
-    /// The owner's file for a write; refuses a newer-schema file.
     pub(crate) fn writable(&self) -> Result<&Connection, StoreError> {
         if self.future_schema() {
             return Err(StoreError::FutureSchema);
@@ -430,7 +370,6 @@ impl AppStore {
         Ok(&self.local)
     }
 
-    /// Records whether a write landed.
     pub(crate) fn track<T>(&mut self, result: Result<T, StoreError>) -> Result<T, StoreError> {
         match &result {
             Err(StoreError::Sqlite(_)) => self.degraded = true,
@@ -440,21 +379,15 @@ impl AppStore {
         result
     }
 
-    // --- time, ids, stamps ---
-
-    /// The raw device clock.
     pub fn local_now(&self) -> i64 {
         self.clock.unix_ms()
     }
 
-    /// Device time corrected by the server offset (contracts/sync.md):
-    /// staleness, labels and local days use this.
     pub fn now(&self) -> i64 {
         let local = self.local_now();
         self.account.as_ref().map_or(local, |a| a.clock.now(local))
     }
 
-    /// A new UUID v7 entity id.
     pub fn new_id(&mut self) -> String {
         let now = self.local_now();
         self.ids.next(now, self.random.as_mut())
@@ -464,7 +397,6 @@ impl AppStore {
         uuid_v4(self.random.as_mut())
     }
 
-    /// The next stamp, persisted before use. `None` signed out.
     pub(crate) fn stamp(&mut self) -> Result<Option<String>, StoreError> {
         let local = self.local_now();
         let Some(account) = self.account.as_mut() else {
@@ -475,7 +407,6 @@ impl AppStore {
         Ok(Some(stamp))
     }
 
-    /// A stamp at `ms` for a signed-out edit folding in.
     pub(crate) fn stamp_at(&mut self, ms: i64) -> Result<Option<String>, StoreError> {
         let Some(account) = self.account.as_mut() else {
             return Ok(None);
@@ -485,7 +416,6 @@ impl AppStore {
         Ok(Some(stamp))
     }
 
-    /// Advance past received stamps (persisted by the caller's round write).
     pub(crate) fn observe(&mut self, stamp: Option<&str>) {
         if let Some(account) = self.account.as_mut() {
             account.clock.observe(stamp);
@@ -508,7 +438,6 @@ impl AppStore {
         self.track(result)
     }
 
-    /// Seconds-free ISO now, for display `updatedAt` fields.
     pub(crate) fn now_iso(&self) -> String {
         crate::sync::clock::iso_from_ms(self.local_now())
     }
@@ -519,13 +448,10 @@ impl AppStore {
         self.track(result)
     }
 
-    /// The first full preference pull landed since the last call: the app
-    /// should run [`preferences::capture`] with its current settings.
     pub fn take_settings_capture_due(&mut self) -> bool {
         std::mem::take(&mut self.sync_memory.settings_capture_due)
     }
 
-    /// The server answered 426 for this account this session.
     pub fn update_required(&self) -> bool {
         self.sync_memory.update_required
     }
@@ -561,7 +487,6 @@ pub(crate) mod test_support {
     use super::AppStore;
     use crate::{clock::Clock, sync::ids::SeededRandom};
 
-    /// A clock tests share with the store they hand it to.
     #[derive(Debug, Clone)]
     pub struct TestClock(pub Arc<AtomicI64>);
 
@@ -669,7 +594,7 @@ mod tests {
     fn idle_accounts_lose_clean_rows_but_keep_dirty_ones() {
         let (mut store, clock) = memory_store(4);
         store.sign_in(1, "d1").unwrap();
-        bookmarks::toggle(&mut store, 1, 1, None).unwrap(); // dirty
+        bookmarks::toggle(&mut store, 1, 1, None).unwrap();
         store.sign_out();
         clock.advance(IDLE_ACCOUNT_MS + 1);
         store.sign_in(2, "d2").unwrap();

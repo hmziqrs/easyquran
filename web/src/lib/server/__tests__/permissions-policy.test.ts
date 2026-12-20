@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-/**
- * F15: the microphone is open to this origin only, so voice search works. Every
- * web-tier place that sets Permissions-Policy must agree, and camera and location
- * stay closed. The API tier (security_headers.rs) keeps `microphone=()`; its own
- * test in rust/backend/api/tests/security_tests.rs pins that.
- */
-// SAFETY: glob uses query "?raw" + import "default", so every matched module's default export is its own source text.
-const sources = import.meta.glob(
+const sources = import.meta.glob<string>(
   [
     "../../../hooks.server.ts",
     "../../../../server.ts",
@@ -15,7 +8,7 @@ const sources = import.meta.glob(
     "../../../../static/_headers",
   ],
   { query: "?raw", import: "default", eager: true },
-) as Record<string, string>;
+);
 
 describe("web-tier Permissions-Policy", () => {
   it("finds every web-tier header source", () => {

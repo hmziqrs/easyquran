@@ -9,5 +9,4 @@ export function entries() {
   return rangeEntries("juz");
 }
 
-export const load: PageServerLoad = ({ params }) =>
-  loadRangeData("juz", requireRangeIndex("juz", params.n));
+export const load: PageServerLoad = ({ params }) => loadRangeData("juz", requireRangeIndex("juz", params.n));

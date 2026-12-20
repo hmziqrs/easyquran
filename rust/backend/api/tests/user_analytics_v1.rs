@@ -1,7 +1,3 @@
-// Reading insights over HTTP: auth + account
-// check, idempotent ingest keyed by the client event id, both rollups, the
-// retention-proof summary (top surahs/ayahs read from rollups, not raw
-// events), per-account isolation, and validation.
 mod reading_common;
 
 use axum::http::StatusCode;
@@ -62,7 +58,6 @@ async fn ingest_is_idempotent_and_rolls_up() {
     let (status, body) = post(&h, &h.cookie_a, h.uid_a, batch.clone()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["accepted"], 3);
-    // Retried batch: accepted, never double-counted.
     post(&h, &h.cookie_a, h.uid_a, batch).await;
     let s = summary(&h, &h.cookie_a).await;
     assert_eq!(s["totals"]["ayahs"], 3);
@@ -97,7 +92,6 @@ async fn summary_survives_the_raw_event_purge() {
 async fn accounts_are_isolated() {
     let h = setup().await;
     post(&h, &h.cookie_a, h.uid_a, vec![read(1, 2, 255, 1_000)]).await;
-    // Same event id under B is B's own event.
     post(&h, &h.cookie_b, h.uid_b, vec![read(1, 1, 1, 1_000)]).await;
     let a = summary(&h, &h.cookie_a).await;
     let b = summary(&h, &h.cookie_b).await;
@@ -134,7 +128,6 @@ async fn days_returns_each_local_day_in_range_for_one_account() {
             { "localDay": "2026-10-15", "ayahsRead": 1, "ms": 1_000 },
         ])
     );
-    // B sees only B's read on that day.
     let (_, other) = days(&h, &h.cookie_b, "from=2026-10-14&to=2026-10-14").await;
     assert_eq!(
         other["days"],

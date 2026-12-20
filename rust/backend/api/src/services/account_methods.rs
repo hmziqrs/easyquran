@@ -1,9 +1,3 @@
-//! Shared "keep at least one sign-in method" guard for account-management
-//! flows (identity unlink, passkey removal). One definition so both call sites
-//! agree on what counts as a method.
-
-/// Every method that can sign the user in: each linked OAuth identity, a
-/// password, and (at most) one passkey credit however many credentials exist.
 pub fn total_sign_in_methods(
     identity_count: usize,
     has_password: bool,
@@ -12,7 +6,6 @@ pub fn total_sign_in_methods(
     identity_count + usize::from(has_password) + usize::from(passkey_count > 0)
 }
 
-/// A user must keep at least one sign-in method; removing the last one is refused.
 pub fn can_unlink(total_methods: usize) -> bool {
     total_methods.saturating_sub(1) >= 1
 }

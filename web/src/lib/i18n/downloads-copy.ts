@@ -57,13 +57,10 @@ export interface DownloadsCopy {
   readonly popupShow: string;
 }
 
-/** Downloads page copy. Loaded only by the downloads route: the `downloads` namespace is a lazy chunk. */
-// SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
-export function getDownloadsCopy(locale: UiLocale = getLocale() as UiLocale): DownloadsCopy {
+export function getDownloadsCopy(locale: UiLocale = getLocale()): DownloadsCopy {
   const options = { locale } as const;
-  const noArgs = (
-    message: (inputs?: undefined, options?: { locale?: UiLocale }) => string,
-  ): string => message(undefined, options);
+  const noArgs = (message: (inputs?: undefined, options?: { locale?: UiLocale }) => string): string =>
+    message(undefined, options);
   return {
     locale,
     direction: uiDirection(locale),

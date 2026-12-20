@@ -18,30 +18,17 @@ import type { PaletteEntry, PaletteSource } from "../types";
 const SOURCE_ID = "quran.text";
 const LIMIT = 8;
 
-/**
- * Full-text Quran search. Async because it goes to the OPFS worker or the API
- * (see `#lib/quran/search`), so the engine debounces and cancels it; the
- * catalogue-only sources keep answering on every keystroke meanwhile.
- */
 export const quranTextSource: PaletteSource = {
   id: SOURCE_ID,
   groups: [PaletteGroups.QuranText],
   limit: LIMIT,
 
-  /**
-   * Needs real free text, not a coordinate: `2:255`, `juz 5` and `112` are
-   * already answered exactly by the catalogue sources, and sending them to the
-   * worker only burns a round-trip per keystroke to match nothing.
-   */
   enabled: ({ parsed }) => residualText(parsed, QURAN_ALIASES).length >= MIN_QUERY_LEN,
 
   async search(query, signal) {
     const response = await quranSearch(query.parsed.text, { limit: query.limit });
     if (signal.aborted) return [];
 
-    // The `Names` provider is the degraded surah-name fallback used when no
-    // Quran text is available locally; `quran.surahs` already covers that
-    // ground from the catalogue, so echoing it here would only duplicate rows.
     if (response.source === SearchProvider.Names) return [];
 
     const entries: PaletteEntry[] = [];

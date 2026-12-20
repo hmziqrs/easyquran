@@ -1,25 +1,14 @@
 import { browser } from "$app/env";
 
 import { parseVerseKey } from "#lib/bookmarks/schema.js";
-import {
-  asArray,
-  asObject,
-  asString,
-  isFutureSchema,
-  onStorageKey,
-  readJSON,
-  writeJSON,
-} from "#lib/storage/index.js";
+import { asArray, asObject, asString, isFutureSchema, onStorageKey, readJSON, writeJSON } from "#lib/storage/index.js";
 
 const PINS_STORAGE_KEY = "easyquran.reader.pins";
 const PINS_SCHEMA_VERSION = 1;
-/** Most verses one device keeps pinned at once. */
 export const PINS_MAX = 20;
-/** Ayah text is short; a longer string is malformed storage, not a verse. */
 const PIN_TEXT_MAX = 8000;
 const PIN_LANES_MAX = 5;
 
-/** Compare-view selection id for the Arabic text. Translation ids never collide with it. */
 export const ARABIC_SELECTION = "arabic";
 
 export interface PinnedLane {
@@ -28,11 +17,6 @@ export interface PinnedLane {
   readonly text: string;
 }
 
-/**
- * One pinned verse, device-local (never synced). `text` is the main line the row showed
- * when pinned: the Arabic on the Arabic reader (`sourceId` null), or the route translation's
- * text on a translation route. `lanes` snapshots the stacked translations shown then.
- */
 export interface PinnedVerse {
   readonly key: string;
   readonly sourceId: string | null;
@@ -40,7 +24,6 @@ export interface PinnedVerse {
   readonly lanes: readonly PinnedLane[];
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON -> JSON.parse); asObject/asString validate
 function decodeLane(raw: unknown): PinnedLane | undefined {
   const stored = asObject(raw);
   if (!stored) return undefined;
@@ -51,7 +34,6 @@ function decodeLane(raw: unknown): PinnedLane | undefined {
   return { sourceId, name, text };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON -> JSON.parse); asObject/asString/asArray validate
 function decodePin(raw: unknown): PinnedVerse | undefined {
   const stored = asObject(raw);
   if (!stored) return undefined;
@@ -64,8 +46,6 @@ function decodePin(raw: unknown): PinnedVerse | undefined {
   return { key, sourceId: sourceId === "" ? null : sourceId, text, lanes };
 }
 
-/** Stored order IS pin order. Decode drops malformed rows and duplicate keys. */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON -> JSON.parse); isFutureSchema/asObject/asArray validate
 export function decodePins(raw: unknown): PinnedVerse[] {
   if (isFutureSchema(raw, PINS_SCHEMA_VERSION)) return [];
   const stored = asObject(raw);
@@ -83,10 +63,6 @@ export function decodePins(raw: unknown): PinnedVerse[] {
 
 export type PinToggleResult = "added" | "removed" | "full";
 
-/**
- * Pinned verses on this device, in pin order. Local-only: no sync, nothing sent. Cross-tab
- * through the storage event. Blocked or full storage keeps the in-memory list.
- */
 export class PinsStore {
   #pins = $state<PinnedVerse[]>([]);
   #teardown: (() => void) | null = null;
@@ -116,7 +92,6 @@ export class PinsStore {
     return this.#pins.some((pin) => pin.key === key);
   }
 
-  /** Pin the verse, or unpin it when already pinned. A full set refuses new pins. */
   toggle(verse: PinnedVerse): PinToggleResult {
     if (this.has(verse.key)) {
       this.remove(verse.key);
@@ -132,7 +107,6 @@ export class PinsStore {
     this.#commit(this.#pins.filter((pin) => pin.key !== key));
   }
 
-  /** Move one pin up (-1) or down (1). Edges are a no-op. */
   move(key: string, delta: -1 | 1): void {
     const i = this.#pins.findIndex((pin) => pin.key === key);
     const j = i + delta;
@@ -157,17 +131,12 @@ export class PinsStore {
   }
 }
 
-/** One compare cell: what a pin shows under the chosen selection. */
 export interface CompareCell {
   readonly key: string;
   readonly arabic: string | null;
   readonly translation: string | null;
 }
 
-/**
- * Selection ids the compare view offers: Arabic first, then each translation the pins carry
- * (route translation or stacked lane), in first-seen order.
- */
 export function compareSelections(pins: readonly PinnedVerse[]): string[] {
   const ids = new Set<string>();
   for (const pin of pins) {
@@ -177,7 +146,6 @@ export function compareSelections(pins: readonly PinnedVerse[]): string[] {
   return [ARABIC_SELECTION, ...ids];
 }
 
-/** Compose one pin's compare cell for the selection. Text is the pinned text, unchanged. */
 export function compareCell(pin: PinnedVerse, selection: string): CompareCell {
   const arabic = pin.sourceId === null ? pin.text : null;
   if (selection === ARABIC_SELECTION) return { key: pin.key, arabic, translation: null };

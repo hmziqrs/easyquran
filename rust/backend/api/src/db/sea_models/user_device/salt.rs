@@ -1,17 +1,10 @@
-//! Per-account salt for continuity hints (devices.md D3). One row per user, created
-//! on first use and never rotated, so the same machine hints differently under two
-//! accounts and identically under one account across installs.
-
 use chrono::Utc;
 use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
 
 use crate::error::{DbResult, DbResultExt};
 
-/// Account lifetime: the sweeper skips it and erasure deletes it with the user.
 const ACCOUNT_LIFETIME_EXPIRES_AT: i64 = 253_402_300_799;
 
-/// The account's salt, creating it from `fresh` on first use. Insert-if-absent, then
-/// read back, so two racing first calls agree on one value.
 pub async fn salt_for<C: ConnectionTrait>(conn: &C, user_id: i32, fresh: &str) -> DbResult<String> {
     conn.execute(Statement::from_sql_and_values(
         DatabaseBackend::Sqlite,

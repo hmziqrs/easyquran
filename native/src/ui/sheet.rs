@@ -1,28 +1,16 @@
-//! The sheet: supplementary work on an edge panel, over a backdrop; on
-//! phones the same structure is the bottom sheet.
-
 use nsh_base::{SheetEvent, sheet, theme};
 use nsh_core::prelude::*;
 
-/// A panel sliding from `side`, shown while `open`; its dismissal (a
-/// backdrop press, Escape, back, a swipe) writes `open` back.
 pub fn sheet_of(
     open: Signal<bool>,
     side: Placement,
     content: impl Fn() -> nsh_core::element::AnyElement + 'static,
 ) -> impl IntoElement {
-    // iPhone: a bottom sheet is UIKit's own sheet, with its grabber, its
-    // half and full heights and its swipe to close, not a panel drawn here.
     if side == Placement::Bottom && !is_desktop() && os() == nsh_core::platform::Os::Ios {
         return native_sheet(open, content).into_element();
     }
-    // Desktops: every sheet is the trailing inspector; a bottom sheet is a
-    // phone's (on a window it hung half off the bottom edge).
     let side = if is_desktop() { Placement::Right } else { side };
     let edge = side == Placement::Left || side == Placement::Right;
-    // A phone's bottom sheet (Android): Material's drag handle, and the
-    // swipe down it promises. The base slides every panel in from its edge
-    // as the backdrop fades, and back out; nothing to add for that.
     let bottom = side == Placement::Bottom;
     sheet()
         .open(move || Some(open.get()))
@@ -34,8 +22,6 @@ pub fn sheet_of(
         })
         .side(side)
         .popup_style(move |s| {
-            // A side panel is a column; a bottom or top sheet spans the
-            // screen and keeps to its content, up to most of the height.
             let mut s = if edge {
                 s.w(px(320.0)).max_w(px(320.0)).h_full()
             } else {
@@ -45,9 +31,6 @@ pub fn sheet_of(
                 .bg(move || theme().popover)
                 .text_color(move || theme().popover_foreground)
                 .shadow_lg();
-            // Desktops: an inspector floating inside the window, under the
-            // toolbar and clear of its edges, every corner rounded, a
-            // hairline edge; not a drawer over the title bar.
             if is_desktop() {
                 return s
                     .mt(px(crate::shell::chrome::TITLE_BAR + 8.0))
@@ -58,8 +41,6 @@ pub fn sheet_of(
                     .border_color(move || theme().border)
                     .overflow_hidden();
             }
-            // The corners open toward the screen edge the panel slides
-            // from; the radius is a constant of the sheet family.
             if side == Placement::Right {
                 s = s.rounded_l(crate::ui::tokens::radius_xl());
             }
@@ -91,8 +72,6 @@ pub fn sheet_of(
         .into_element()
 }
 
-/// The short bar atop a bottom sheet that reads as "drag me": the
-/// panel's own swipe moves it, the bar only shows where to hold.
 fn drag_handle() -> impl IntoElement {
     view()
         .self_center()
@@ -103,8 +82,6 @@ fn drag_handle() -> impl IntoElement {
         .bg(crate::ui::tokens::border_strong)
 }
 
-/// The iPhone's sheet: a page sheet resting at half height, dragged to
-/// full height by its grabber, closed by a swipe down.
 fn native_sheet(
     open: Signal<bool>,
     content: impl Fn() -> nsh_core::element::AnyElement + 'static,

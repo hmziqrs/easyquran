@@ -1,13 +1,3 @@
-//! The recitation player (PARITY D2, D4): web `lib/audio/engine.svelte.ts`.
-//! One app-wide instance, so playback and the queue survive navigation.
-//! Source-agnostic: every file comes from `eq_core::audio::url`, every
-//! limit from `eq_core::audio::policy`. Dark while the catalogue lists no
-//! recording ([`enabled`]), as on the web.
-//!
-//! State is three globals (main state, progress, offline busy) read through
-//! tracked getters on [`AudioStore`]; the running play (task, player) lives
-//! in a thread-local, cancelled as a whole by a generation bump.
-
 use std::{
     cell::{Cell, RefCell},
     sync::{Mutex, OnceLock, PoisonError},
@@ -37,12 +27,7 @@ use crate::{
     stores::locale::tr,
 };
 
-/// Debug builds only: a recording template to test the player with while
-/// no source is licensed (`{surah}`/`{ayah}`, 3-digit). An absolute path
-/// under `${dataDir}` plays a local file; an `https://` URL also needs its
-/// host in `nsh.json`. Never read in release builds.
 pub const DEV_TEMPLATE_ENV: &str = "EQ_AUDIO_DEV_TEMPLATE";
-/// Debug builds with [`DEV_TEMPLATE_ENV`]: `S:A` to play at launch.
 pub const DEV_AUTOPLAY_ENV: &str = "EQ_AUDIO_DEV_AUTOPLAY";
 
 fn dev_template() -> Option<String> {
@@ -79,7 +64,6 @@ fn dev_recording(template: String) -> AudioRecording {
     }
 }
 
-/// The catalogue: the baked one, plus the debug-only dev recording.
 pub fn catalogue() -> &'static AudioCatalogue {
     static CATALOGUE: OnceLock<AudioCatalogue> = OnceLock::new();
     CATALOGUE.get_or_init(|| {
@@ -95,12 +79,10 @@ pub fn catalogue() -> &'static AudioCatalogue {
     })
 }
 
-/// `AUDIO_ENABLED`: gate for every audio surface.
 pub fn enabled() -> bool {
     catalogue().enabled()
 }
 
-/// `isAllowedAudioUrl`, plus a dev recording's local file in debug builds.
 fn playable(url: &str) -> bool {
     if is_allowed_audio_url(url) {
         return true;
@@ -108,7 +90,6 @@ fn playable(url: &str) -> bool {
     dev_template().is_some() && std::path::Path::new(url).is_absolute()
 }
 
-/// `AudioStatus`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AudioStatus {
     #[default]
@@ -119,8 +100,6 @@ pub enum AudioStatus {
     Error,
 }
 
-/// A range the reader asked the repeat panel to load; `seq` changes on
-/// every request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RepeatRequest {
     pub surah: u16,
@@ -140,7 +119,6 @@ struct State {
     panel_open: bool,
     repeat_request: Option<RepeatRequest>,
     metadata: Option<Metadata>,
-    /// A repeat holds the screen on.
     awake: bool,
     interruption: Interruption,
 }
@@ -163,7 +141,6 @@ impl Default for State {
     }
 }
 
-/// Seconds into the current ayah and its length.
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Progress {
     position: f64,
@@ -190,9 +167,7 @@ struct Runtime {
     resume_loading: Option<oneshot::Sender<()>>,
     start_sec: f64,
     hydrated: bool,
-    /// The media controls are wired: they follow the player.
     wired: bool,
-    /// What they show, and since when.
     shown: Option<(NowPlaying, Instant)>,
     wake: Option<WakeLock>,
 }
@@ -220,7 +195,6 @@ impl AudioStatus {
     }
 }
 
-/// Where the system's commands go, from any thread: the dock's latest mount.
 static COMMANDS: Mutex<Option<mpsc::UnboundedSender<Command>>> = Mutex::new(None);
 
 fn send_command(command: Command) {
@@ -246,7 +220,6 @@ fn status_now() -> AudioStatus {
     state().with_untracked(|s| s.status)
 }
 
-/// The web's `#wireMediaSession`, at the first play.
 fn wire_media_session() {
     if RT.with(|rt| std::mem::replace(&mut rt.borrow_mut().wired, true)) {
         return;
@@ -261,7 +234,6 @@ fn wire_media_session() {
     media_session::install(Box::new(send_command), &labels);
 }
 
-/// The web's `#updateMediaSession`: what the queue's ayah is called.
 fn set_metadata(recording: &AudioRecording, item: AyahRef) {
     let artist = catalogue().reciter_by_id(&recording.reciter_id);
     let metadata = Metadata {
@@ -278,7 +250,6 @@ fn set_metadata(recording: &AudioRecording, item: AyahRef) {
     state().update(|s| s.metadata = Some(metadata));
 }
 
-/// What the system shows now, if anything (tracked).
 fn now_playing() -> Option<NowPlaying> {
     let p = progress().get();
     state().with(|s| {
@@ -304,10 +275,8 @@ fn now_playing() -> Option<NowPlaying> {
     })
 }
 
-/// How far the position may be from where the system has it by itself.
 const POSITION_DRIFT_SEC: f64 = 1.0;
 
-/// Whether the system, shown `last`, would by now show `now` by itself.
 fn still_shown(last: &NowPlaying, since: Instant, now: &NowPlaying) -> bool {
     let ran = if last.playing {
         since.elapsed().as_secs_f64() * f64::from(last.rate)
@@ -321,7 +290,6 @@ fn still_shown(last: &NowPlaying, since: Instant, now: &NowPlaying) -> bool {
     expected == *now && (last.position + ran - now.position).abs() < POSITION_DRIFT_SEC
 }
 
-/// Brings the system's media controls in line with the player.
 fn sync_media_session(now: Option<NowPlaying>) {
     let changed = RT.with(|rt| {
         let mut rt = rt.borrow_mut();
@@ -344,7 +312,6 @@ fn sync_media_session(now: Option<NowPlaying>) {
     }
 }
 
-/// Holds the screen on, or lets it go (the web's `holdScreenAwake`).
 fn sync_wake_lock(held: bool) {
     let released = RT.with(|rt| {
         let mut rt = rt.borrow_mut();
@@ -356,7 +323,6 @@ fn sync_wake_lock(held: bool) {
     drop(released);
 }
 
-/// Stops the active run (queue or repeat) and frees its player.
 fn cancel() {
     let (task, player) = RT.with(|rt| {
         let mut rt = rt.borrow_mut();
@@ -384,7 +350,6 @@ fn clear_interruption() -> bool {
     interrupted
 }
 
-/// The web's `#releaseWakeLock`.
 fn release_wake_lock() {
     sync_wake_lock(false);
     if state().with_untracked(|s| s.awake) {
@@ -392,8 +357,6 @@ fn release_wake_lock() {
     }
 }
 
-/// Starts `run` as the active task, under the dock's owner so it outlives
-/// the row or button that started it.
 fn start(run: impl FnOnce(u64) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>) {
     cancel();
     wire_media_session();
@@ -491,7 +454,6 @@ impl PlayObserver for Observer {
     }
 }
 
-/// Thrown by the web when an ayah still fails after every retry.
 struct LoadError;
 
 async fn wait_for_play(generation: u64) -> bool {
@@ -505,7 +467,6 @@ async fn wait_for_play(generation: u64) -> bool {
     live(generation)
 }
 
-/// `#playItem`: one ayah with retries.
 async fn play_item(
     generation: u64,
     recording: &AudioRecording,
@@ -592,7 +553,6 @@ fn current_recording() -> Option<AudioRecording> {
     catalogue().recording_by_id(&id).cloned()
 }
 
-/// `#drive`: plays the queue from its index to its end.
 async fn drive(generation: u64) {
     loop {
         if !live(generation) {
@@ -671,10 +631,8 @@ async fn drive_repeat(generation: u64, recording: AudioRecording, mut run: Repea
     }
 }
 
-/// The seconds of the web's `seekbackward` and `seekforward`.
 const SEEK_STEP_SEC: f64 = 10.0;
 
-/// The player store handle (app-wide; no context needed).
 #[derive(Clone, Copy)]
 pub struct AudioStore;
 
@@ -683,8 +641,6 @@ pub fn audio_store() -> AudioStore {
 }
 
 impl AudioStore {
-    /// Binds the player's tasks to the dock's owner (lives with the shell).
-    /// Once, from the dock's body.
     pub fn install(self) {
         let owner = Owner::current();
         let (commands, mut requests) = mpsc::unbounded();
@@ -724,8 +680,6 @@ impl AudioStore {
             }
         });
         effect(move || sync_media_session(now_playing()));
-        // The browser drops its lock while the page is hidden, and the web
-        // takes it again when it shows.
         effect(move || {
             sync_wake_lock(state().with(|s| s.awake) && lifecycle() != Lifecycle::Background);
         });
@@ -738,7 +692,6 @@ impl AudioStore {
         }
     }
 
-    /// A command of the system's media controls: the dock's own actions.
     fn run_command(self, command: Command) {
         match command {
             Command::Play => self.play(),
@@ -777,8 +730,6 @@ impl AudioStore {
         }
     }
 
-    /// Debug builds with the dev recording: `EQ_AUDIO_DEV_AUTOPLAY=S:A`
-    /// plays from that verse to the surah's end at launch (player smoke test).
     fn dev_autoplay(self) {
         let Some((surah, ayah)) = std::env::var(DEV_AUTOPLAY_ENV).ok().and_then(|v| {
             let (s, a) = v.split_once(':')?;
@@ -801,7 +752,6 @@ impl AudioStore {
         state().with(|s| s.status)
     }
 
-    /// Playing or loading (the dock's pause face).
     pub fn is_playing(self) -> bool {
         matches!(self.status(), AudioStatus::Playing | AudioStatus::Loading)
     }
@@ -815,13 +765,10 @@ impl AudioStore {
         state().with(|s| s.queue.clone())
     }
 
-    /// The ayah at the queue's index.
     pub fn item(self) -> Option<QueueItem> {
         state().with(|s| s.queue.as_ref().and_then(PlayQueue::current))
     }
 
-    /// The verse the player is on (`(surah, ayah)`) while it is not idle;
-    /// tracked, for a reader highlight.
     pub fn playing_verse(self) -> Option<(u16, u16)> {
         state().with(|s| {
             if s.status == AudioStatus::Idle {
@@ -869,7 +816,6 @@ impl AudioStore {
         state().with(|s| s.repeat_request)
     }
 
-    /// `hydrate`: restores the saved queue paused. Never autoplays. Once.
     pub fn hydrate(self) {
         let first = RT.with(|rt| !std::mem::replace(&mut rt.borrow_mut().hydrated, true));
         if !first {
@@ -893,7 +839,6 @@ impl AudioStore {
         });
     }
 
-    /// `playQueue`: replaces the queue and starts it from its first ayah.
     pub fn play_queue(self, recording_id: &str, segments: &[QueueSegment]) -> bool {
         if catalogue().recording_by_id(recording_id).is_none() {
             return false;
@@ -1013,7 +958,6 @@ impl AudioStore {
         self.move_to(self.with_queue(|q| q.at(index)));
     }
 
-    /// Seconds into the current ayah, clamped to its length.
     pub fn seek(self, sec: f64) {
         if !sec.is_finite() {
             return;
@@ -1051,7 +995,6 @@ impl AudioStore {
         state().update(|s| s.panel_open = open);
     }
 
-    /// Opens the full player with the repeat panel set to this range.
     pub fn request_repeat(self, surah: u16, from: u16, to: u16) {
         state().update(|s| {
             let seq = s.repeat_request.map_or(0, |r| r.seq) + 1;
@@ -1065,14 +1008,12 @@ impl AudioStore {
         });
     }
 
-    /// Retries the current ayah after a failure.
     pub fn retry(self) {
         if state().with_untracked(|s| s.queue.is_some()) {
             run_queue();
         }
     }
 
-    /// Stops playback and any repeat run; keeps the queue.
     pub fn stop(self) {
         cancel();
         progress().set(Progress::default());
@@ -1087,7 +1028,6 @@ impl AudioStore {
         });
     }
 
-    /// `startRepeat`: false when the plan is invalid.
     pub fn start_repeat(self, recording_id: &str, input: RepeatPlanInput, ayah_count: u16) -> bool {
         let Some(recording) = catalogue().recording_by_id(recording_id).cloned() else {
             return false;
@@ -1118,7 +1058,6 @@ impl AudioStore {
         self.stop();
     }
 
-    /// `cacheQueue`: saves every file of the queue for offline listening.
     pub async fn cache_queue(self) -> CacheResult {
         let recording = current_recording();
         let queue = state().with_untracked(|s| s.queue.clone());

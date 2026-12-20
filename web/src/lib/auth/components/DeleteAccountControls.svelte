@@ -1,9 +1,9 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { toast } from "svelte-sonner";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { accountClient } from "#lib/auth/account-client.js";
   import { purgeAccountLocalData } from "#lib/auth/account-purge.js";

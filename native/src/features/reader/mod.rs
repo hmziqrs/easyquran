@@ -1,24 +1,3 @@
-//! The reader (PARITY C2, C3, C4, C5, C8, C11, C12; G1 reader side): one
-//! screen for a surah and for page, juz and hizb ranges. Web spec:
-//! `_reader/SurahReader.svelte`, `RangeReader.svelte`, `ReaderShell.svelte`
-//! and the stores they use.
-//!
-//! Contract: `pub fn page(link: ReaderLink) -> impl IntoElement`
-//! (`link.target`, plus the URL's `?mode=` and `?more=`).
-//!
-//! Shape: the scope is read once (`QuranStore::read_scope`: local first,
-//! the read API when the script is not on the device), flattened into
-//! rows (`model`), and shown by one `virtual_list`. A row is a surah band,
-//! a verse (Ayah-by-Ayah) or a page paragraph (Reading). The topmost
-//! viewable verse drives the position indicator, the session cursor
-//! (throttled) and the read tracker. A mode, script or font change keeps
-//! that verse in view: the list is remade scrolled to it.
-//!
-//! Seams for the next reader slice (translations UI, verse tools, word
-//! view), each a new file here: `header::reader_tools(.., leading)` (the
-//! translation button), `rows::verse_row(.., actions, extra_lanes)`, and
-//! `model::route_translations` (the lanes this route stacks).
-
 pub mod header;
 pub mod lanes;
 pub mod model;
@@ -56,18 +35,13 @@ use crate::{
     ui::layout::{page_insets, skeleton_of},
 };
 
-/// What the content area shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shape {
     Loading,
     Failed(Failure),
-    /// The read's generation and the mode: a change remakes the list.
     Ready(u64, ReaderMode),
 }
 
-/// Replaces the reader's own route (the next surah, a page link, a
-/// resume elsewhere): the stack keeps its depth, the new page keeps the
-/// tab's thread.
 fn replace_reader(link: ReaderLink) {
     session::mark_from_reader();
     let route = Route::Reader(link);
@@ -77,8 +51,6 @@ fn replace_reader(link: ReaderLink) {
     });
 }
 
-/// Debug builds: `EQ_SHOT_DIR` starts the window capture hook
-/// (`ui::specimen::capture`) and `EQ_MODE=dark` shows the reader dark.
 fn dev_hooks() {
     if !cfg!(debug_assertions) {
         return;
@@ -95,7 +67,6 @@ fn dev_hooks() {
     }
 }
 
-/// The reader page.
 pub fn page(link: ReaderLink) -> impl IntoElement {
     log::debug!("reader: open {:?}", link.target);
     dev_hooks();
@@ -106,7 +77,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
     let resumed_elsewhere = session::take_resumed_elsewhere();
 
     let scope = link.target.scope;
-    // `?mode=` wins over the stored mode (the layout's param sync).
     if let Some(mode) = link.mode {
         prefs.set_mode(mode);
     }
@@ -116,7 +86,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
     let route_translation = link.target.translation.as_ref().map(|t| t.id());
     let route_ref = stored(link.target.translation.clone());
     let stack = StackStore::get();
-    // `?more=` seeds the stack (the layout's param sync): known ids only.
     let known_more: Vec<String> = link
         .more
         .iter()
@@ -159,8 +128,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
     };
     let source_id = Rc::new(source_id);
 
-    // Read the scope; again on a script change, Retry, or a stack change
-    // (lanes only: the list stays up and its rows update in place).
     let held_for_read = link.clone();
     effect(move || {
         let source: ArabicSource = prefs.script();
@@ -202,8 +169,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         state.set(Shape::Loading);
         spawn(async move {
             let read = quran.read_scope(scope, source, translations.clone()).await;
-            // Offline with a script not on the device: read the bundled
-            // one rather than leave the page empty, and say so.
             let bundled = ArabicSource::AnnotatedUthmani;
             let failed = !matches!(&read, Ok(r) if r.arabic.is_ok());
             let (read, fell_back) = if failed && source != bundled {
@@ -247,7 +212,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         });
     });
 
-    // Moves the list to a verse: now when it is up, else when it is made.
     let scroll_to = move |surah: u16, ayah: u16| {
         let index = items.with(|v| row_for(v, surah, ayah));
         match (built.get(), index) {
@@ -267,7 +231,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
 
     let tracking = Tracking::install(sync);
 
-    // The tab's reading thread for this route (`trackReaderThread`).
     {
         let first = model::first_verse(&scope).unwrap_or((1, 1));
         let (surah, ayah) = anchor_verse.unwrap_or(first);
@@ -281,7 +244,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         };
         let asked = stored(false);
         let link = link.clone();
-        // The app database opens in the background: enter once it is up.
         effect(move || {
             if !sync.ready() || asked.get() {
                 return;
@@ -316,7 +278,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         });
     }
 
-    // Cursor: the topmost verse, throttled; a surah reader adds the anchor.
     let throttle = CursorThrottle::new();
     {
         let source_id = source_id.clone();
@@ -333,7 +294,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         });
     }
 
-    // The resume pill hides itself (`AUTO_HIDE_MS`).
     effect(move || {
         if !offer.get() {
             return;
@@ -405,7 +365,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
                     move |at| {
                         view().w_full().child(dynamic(move || {
                             let item = items.with(|v| v.get(at.index()).cloned());
-                            // A face change can flip the weight: remake.
                             prefs.arabic_font();
                             let failed = loaded.with(|l| {
                                 l.as_ref()
@@ -451,8 +410,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         })
     });
 
-    // Phones: the navigation bar names the surah being read and, on iOS,
-    // carries translations and the reader settings as its own buttons.
     let translations_open = signal(false);
     if !is_desktop() {
         crate::shell::page::set_page_title(move || {
@@ -478,9 +435,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
             ]
         });
     }
-    // Desktops draw the reader's controls in the window's toolbar, beside
-    // the title, as a document app does; phones keep one navigation bar and
-    // a small position line under it.
     let desktop = is_desktop();
     let picker = {
         let link = link.clone();
@@ -516,17 +470,12 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         .child(when(offer, move || {
             status::resume_pill(
                 move || {
-                    // The pill hides once the store answers: hiding it
-                    // first unmounts this button's owner, and the answer
-                    // would be dropped with it.
                     session::start_over(sync, move |place| {
                         offer.set(false);
                         let first = model::first_verse(&scope);
                         let Some((s, a)) = place.or(first) else {
                             return;
                         };
-                        // A thread resumed in another surah starts over
-                        // where it began: reopen there.
                         if model::in_scope(&scope, s, a) {
                             scroll_to(s, a);
                             return;
@@ -546,8 +495,6 @@ pub fn page(link: ReaderLink) -> impl IntoElement {
         .child(header::settings_sheet(prefs, settings_open, change_mode))
 }
 
-/// The row to scroll to for a verse: its surah band when it opens the
-/// surah, so the title shows above it.
 fn row_for(items: &[Item], surah: u16, ayah: u16) -> Option<usize> {
     let i = index_of(items, surah, ayah)?;
     let opens_after_band = i > 0 && matches!(items.get(i - 1), Some(Item::Header { .. }));
@@ -559,7 +506,6 @@ fn row_for(items: &[Item], surah: u16, ayah: u16) -> Option<usize> {
     Some(i)
 }
 
-/// Rows that came into view and rows that left, between two reports.
 fn view_delta(
     before: Option<(usize, usize)>,
     now: Option<(usize, usize)>,
@@ -574,7 +520,6 @@ fn view_delta(
     (came, went)
 }
 
-/// The verses of a row with their Arabic letter counts.
 fn item_letters(item: &Item) -> Vec<(u16, u16, usize)> {
     match item {
         Item::Header { .. } => Vec::new(),
@@ -590,8 +535,6 @@ fn item_letters(item: &Item) -> Vec<(u16, u16, usize)> {
     }
 }
 
-/// What a verse row needs beyond its item: the route's translation (the
-/// tools' links and report), the lanes that failed, and the lane order.
 struct Row {
     route: Option<eq_core::routes::TranslationRef>,
     failed: Vec<String>,
@@ -614,7 +557,6 @@ fn render_item(item: Option<Item>, prefs: ReaderStore, row: Row) -> AnyElement {
     }
 }
 
-/// The loading state: quiet placeholder lines where the text will be.
 fn loading() -> impl IntoElement {
     view()
         .flex_1()

@@ -22,11 +22,9 @@ async function render(): Promise<void> {
   await tick();
 }
 
-const button = (selector: string): HTMLButtonElement | null =>
-  document.querySelector<HTMLButtonElement>(selector);
+const button = (selector: string): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>(selector);
 
-const laneRow = (id: string): HTMLElement | null =>
-  document.querySelector<HTMLElement>(`[data-lane-size="${id}"]`);
+const laneRow = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-lane-size="${id}"]`);
 
 beforeEach(() => {
   target = document.createElement("div");

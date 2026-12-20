@@ -2,18 +2,12 @@ import { mount } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { nav, readerStub, toolsCalls } = vi.hoisted(() => ({
-  // SAFETY: empty params literal widens to the page.params Record<string,string> contract; tests only ever assign string entries
-  nav: { url: { hash: "" }, params: {} as Record<string, string> },
+  nav: { url: { hash: "" }, params: {} },
   readerStub: {
     isVerseMode: true,
     isReadingMode: false,
-    // SAFETY: null seeds the nullable openNote union; no test assigns before the row reads it
     openNote: null as string | null,
   },
-  // The dynamically imported verse tools land here as a bare function component
-  // (Svelte 5 calls it with (anchor, props)), so the copy path is assertable.
-  // SAFETY: only the mocked VerseTools pushes here, always with the exact
-  // { text, vKey } props VerseRow passes; the empty literal just needs widening.
   toolsCalls: [] as { text: string; vKey: string }[],
 }));
 
@@ -30,10 +24,7 @@ import type { StackedTranslation } from "#lib/data/quran-types.js";
 
 import VerseRow from "../VerseRow.svelte";
 
-const stacked = (
-  sourceId: string,
-  overrides: Partial<StackedTranslation> = {},
-): StackedTranslation => ({
+const stacked = (sourceId: string, overrides: Partial<StackedTranslation> = {}): StackedTranslation => ({
   sourceId,
   translator: `T-${sourceId}`,
   language: "English",
@@ -74,7 +65,6 @@ describe("VerseRow stacked extras", () => {
     const rows = extras();
     expect(rows).toHaveLength(2);
     expect(rows[0]?.getAttribute("lang")).toBe("en");
-    // dir is the lane's declared direction (TRX-11), never a guess
     expect(rows[0]?.getAttribute("dir")).toBe("ltr");
     expect(rows[0]?.textContent).toContain("T-en.sahih");
     expect(rows[0]?.textContent).toContain("text-en.sahih");
@@ -113,9 +103,7 @@ describe("VerseRow stacked extras", () => {
         ],
       },
     });
-    const credits = [...target.querySelectorAll(".verse-extra-credit")].map((el) =>
-      el.textContent?.trim(),
-    );
+    const credits = [...target.querySelectorAll(".verse-extra-credit")].map((el) => el.textContent?.trim());
     expect(credits).toEqual(["— Dr. Israr Ahmad (Bayan-ul-Quran)", "— Saheeh International"]);
     expect(target.querySelector(".verse-extra-credit")?.getAttribute("dir")).toBe("rtl");
   });
@@ -217,7 +205,6 @@ describe("VerseRow stacked extras", () => {
         isTranslation: true,
       },
     });
-    // SAFETY: the translation line is the row's only verse-text--translation span
     const line = target.querySelector(".verse-text--translation") as HTMLElement;
     expect(line.textContent).not.toContain("<");
     expect(line.querySelector("u.translit-long")?.textContent).toBe("a");
@@ -261,10 +248,8 @@ describe("VerseRow translation reading flow (U10)", () => {
       target,
       props: { text: "In the name of God", n: 2, vKey: "1:2", isTranslation: true },
     });
-    // SAFETY: the row list always renders exactly one li, the verse row under test
     const row = target.querySelector("li") as HTMLElement;
     expect(row.className).toContain("verse-row--translation-flow");
-    // #ayah deep-link anchors survive the inline flow
     expect(row.id).toBe("ayah-1-2");
   });
 
@@ -273,7 +258,6 @@ describe("VerseRow translation reading flow (U10)", () => {
       target,
       props: { text: "In the name of God", n: 2, vKey: "1:2", isTranslation: true },
     });
-    // SAFETY: the row list always renders exactly one li, the verse row under test
     const row = target.querySelector("li") as HTMLElement;
     expect(row.className).not.toContain("verse-row--translation-flow");
   });
@@ -282,7 +266,6 @@ describe("VerseRow translation reading flow (U10)", () => {
     readerStub.isVerseMode = false;
     readerStub.isReadingMode = true;
     mount(VerseRow, { target, props: { text: "بسم الله", n: 1, vKey: "1:1" } });
-    // SAFETY: the row list always renders exactly one li, the verse row under test
     const row = target.querySelector("li") as HTMLElement;
     expect(row.className).not.toContain("verse-row--translation-flow");
   });

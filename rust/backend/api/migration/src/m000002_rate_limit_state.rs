@@ -16,8 +16,6 @@ impl MigrationTrait for Migration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let conn = manager.get_connection();
         if manager.has_table("rate_limit_state").await? {
-            // Legacy boot-owned (4-column) or prior-partial table: inspect and
-            // conditionally add block_scope without touching existing rows.
             let cols = conn
                 .query_all(sea_orm::Statement::from_sql_and_values(
                     sea_orm::DatabaseBackend::Sqlite,
@@ -98,7 +96,6 @@ mod tests {
             );
         }
 
-        // block_scope defaults to 'Temp' for new rows that omit it.
         db.execute_unprepared("INSERT INTO rate_limit_state (key) VALUES ('k')")
             .await
             .unwrap();
@@ -180,7 +177,6 @@ mod tests {
         let mgr = SchemaManager::new(&db);
         let m = Migration;
         m.up(&mgr).await.unwrap();
-        // Second run must not error and must not duplicate block_scope.
         m.up(&mgr).await.unwrap();
 
         let cols = column_names(&db).await;

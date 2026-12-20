@@ -1,9 +1,3 @@
-//! Delete account (`DeleteAccountControls.svelte`, `account-purge.ts`,
-//! PARITY I9). The server ends every session before it erases; on success
-//! this install drops the account's records (`AuthStore::account_deleted`:
-//! account-keyed values, device key, then the app root purges its sync
-//! file). Device-only reading data stays.
-
 use eq_core::i18n::keys;
 use nsh_core::{element::AnyElement, prelude::*};
 

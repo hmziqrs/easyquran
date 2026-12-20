@@ -33,25 +33,21 @@ describe("buildTranslationSearchCorpus", () => {
       "an entirely different verse.",
       "the mercy of the lord endures forever.",
     ]);
-    expect(units[1]!.starts.length).toBe(units[1]!.norm.length);
+    expect(must(units[1]).starts.length).toBe(must(units[1]).norm.length);
   });
 
   it("throws on a gap in globalIndex", () => {
-    expect(() =>
-      buildTranslationSearchCorpus([row(1, "a verse"), row(2, "another"), row(4, "gapped")]),
-    ).toThrow(/contiguous globalIndex 3/);
+    expect(() => buildTranslationSearchCorpus([row(1, "a verse"), row(2, "another"), row(4, "gapped")])).toThrow(
+      /contiguous globalIndex 3/,
+    );
   });
 
   it("throws when globalIndex does not start at 1", () => {
-    expect(() => buildTranslationSearchCorpus([row(2, "starts late")])).toThrow(
-      /contiguous globalIndex 1/,
-    );
+    expect(() => buildTranslationSearchCorpus([row(2, "starts late")])).toThrow(/contiguous globalIndex 1/);
   });
 
   it("throws on a duplicate globalIndex", () => {
-    expect(() => buildTranslationSearchCorpus([row(1, "first"), row(1, "dupe")])).toThrow(
-      /contiguous globalIndex 2/,
-    );
+    expect(() => buildTranslationSearchCorpus([row(1, "first"), row(1, "dupe")])).toThrow(/contiguous globalIndex 2/);
   });
 });
 
@@ -61,7 +57,6 @@ describe("searchTranslationCorpus", () => {
   it("matches case-folded substrings in relevance order", () => {
     const { total, results } = searchTranslationCorpus(units, "MERCY", optsFor(CORPUS_ROWS));
     expect(total).toBe(3);
-    // The verse mentioning mercy twice outranks the earlier single mentions.
     expect(results.map((hit) => hit.ayah.globalIndex)).toEqual([2, 1, 4]);
     expect(results.map((hit) => hit.ayah.key)).toEqual(["1:2", "1:1", "1:4"]);
   });
@@ -84,7 +79,7 @@ describe("searchTranslationCorpus", () => {
 
   it("emits one highlight span per occurrence", () => {
     const { results } = searchTranslationCorpus(units, "mercy", optsFor(CORPUS_ROWS));
-    const doubled = results.find((hit) => hit.ayah.globalIndex === 2)!;
+    const doubled = must(results.find((hit) => hit.ayah.globalIndex === 2));
     expect(doubled.highlights).toHaveLength(2);
     for (const span of doubled.highlights) {
       expect(doubled.ayah.text.slice(span.start, span.end)).toBe("mercy");
@@ -92,15 +87,11 @@ describe("searchTranslationCorpus", () => {
   });
 
   it("stamps provenance on every hit", () => {
-    const { results } = searchTranslationCorpus(
-      units,
-      "mercy",
-      optsFor(CORPUS_ROWS, "en.pickthall"),
-    );
+    const { results } = searchTranslationCorpus(units, "mercy", optsFor(CORPUS_ROWS, "en.pickthall"));
     for (const hit of results) {
       expect(hit.kind).toBe("ayah");
       expect(hit.sourceId).toBe("en.pickthall");
-      expect(hit.ayah.text).toBe(CORPUS_ROWS[hit.ayah.globalIndex - 1]!.text);
+      expect(hit.ayah.text).toBe(must(CORPUS_ROWS[hit.ayah.globalIndex - 1]).text);
     }
   });
 
@@ -141,9 +132,6 @@ describe("searchTranslationCorpus", () => {
 });
 
 describe("translation hit ranking (fixture)", () => {
-  // Relevance fixture: mushaf order would put the single partial-word hit in
-  // 1:1 first; ranking must promote the later verse whose phrase repeats as
-  // whole words. Proves ranked order beats mushaf order.
   const RANKED_ROWS: readonly CanonicalQuranRow[] = [
     row(1, "Blessed is the mercyless guide."),
     row(2, "A verse about patience and prayer."),
@@ -152,9 +140,7 @@ describe("translation hit ranking (fixture)", () => {
 
   it("ranks a later repeated whole-word phrase above an early partial-word hit", () => {
     const rankedUnits = buildTranslationSearchCorpus(RANKED_ROWS);
-    const mushaf = rankedUnits
-      .filter((unit) => unit.norm.includes("mercy"))
-      .map((unit) => unit.globalIndex);
+    const mushaf = rankedUnits.filter((unit) => unit.norm.includes("mercy")).map((unit) => unit.globalIndex);
     expect(mushaf).toEqual([1, 3]);
 
     const { results } = searchTranslationCorpus(rankedUnits, "mercy", optsFor(RANKED_ROWS));
@@ -162,19 +148,13 @@ describe("translation hit ranking (fixture)", () => {
   });
 
   it("lets the exact-phrase boost beat the early-verse bias at equal term frequency", () => {
-    // 1:1 is earlier but "mercy" only appears inside "mercyless"; 1:4 has the
-    // whole word. The early bias alone must not carry the partial hit.
     const exactRows: readonly CanonicalQuranRow[] = [
       row(1, "A mercyless storm passed by."),
       row(2, "Nothing relevant here."),
       row(3, "Still nothing relevant."),
       row(4, "One quiet mention of mercy."),
     ];
-    const { results } = searchTranslationCorpus(
-      buildTranslationSearchCorpus(exactRows),
-      "mercy",
-      optsFor(exactRows),
-    );
+    const { results } = searchTranslationCorpus(buildTranslationSearchCorpus(exactRows), "mercy", optsFor(exactRows));
     expect(results.map((hit) => hit.ayah.globalIndex)).toEqual([4, 1]);
   });
 
@@ -185,11 +165,7 @@ describe("translation hit ranking (fixture)", () => {
       row(3, "Another unrelated verse."),
       row(4, "A final verse with mercy."),
     ];
-    const { results } = searchTranslationCorpus(
-      buildTranslationSearchCorpus(tieRows),
-      "mercy",
-      optsFor(tieRows),
-    );
+    const { results } = searchTranslationCorpus(buildTranslationSearchCorpus(tieRows), "mercy", optsFor(tieRows));
     expect(results.map((hit) => hit.ayah.globalIndex)).toEqual([1, 4]);
   });
 });
@@ -215,8 +191,8 @@ describe("corpus memory budget (spec 4.4)", () => {
 
   it("stores packed uint16 offset maps", () => {
     const corpus = buildTranslationSearchCorpus(syntheticRows(24, "mercy and grace "));
-    expect(corpus[0]!.starts).toBeInstanceOf(Uint16Array);
-    expect(corpus[0]!.ends).toBeInstanceOf(Uint16Array);
+    expect(must(corpus[0]).starts).toBeInstanceOf(Uint16Array);
+    expect(must(corpus[0]).ends).toBeInstanceOf(Uint16Array);
     for (const unit of corpus) {
       expect(unit.starts.byteLength).toBe(unit.starts.length * 2);
       expect(unit.ends.byteLength).toBe(unit.ends.length * 2);
@@ -224,16 +200,17 @@ describe("corpus memory budget (spec 4.4)", () => {
   });
 
   it("keeps a median-size translation (1.25M chars) under 9 MB", () => {
-    const corpus = buildTranslationSearchCorpus(
-      syntheticRows(200, "misericordia et mercy ratione "),
-    );
+    const corpus = buildTranslationSearchCorpus(syntheticRows(200, "misericordia et mercy ratione "));
     expect(payloadBytes(corpus)).toBeLessThan(9 * MB);
   }, 60_000);
 
   it("keeps the max-size translation shape (6.2M Cyrillic chars) under 42 MB", () => {
-    const corpus = buildTranslationSearchCorpus(
-      syntheticRows(995, "милосердие и милость господа "),
-    );
+    const corpus = buildTranslationSearchCorpus(syntheticRows(995, "милосердие и милость господа "));
     expect(payloadBytes(corpus)).toBeLessThan(42 * MB);
   }, 120_000);
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

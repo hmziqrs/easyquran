@@ -34,8 +34,6 @@ const { siteConfig, apiReads, wireMocks } = vi.hoisted(() => ({
   wireMocks: { decodeArabicRange: vi.fn() },
 }));
 
-// Mount-test doubles. Kept separate from the coordinator doubles above so the
-// pure-logic describes stay self-contained.
 const { nav, loadQuranDataStub, gotoSpy, verseRowStub, tooltipStub } = vi.hoisted(() => ({
   nav: { params: { lang: "en", translator: "sahih" } },
   loadQuranDataStub: vi.fn(),
@@ -57,13 +55,7 @@ vi.mock("#lib/quran/wire.js", () => ({
   unwrapEnvelope: vi.fn(),
 }));
 
-// Mount-test wiring: RangeReader reaches $app/*, loadQuranData, track-view, and
-// the VerseRow/Tooltip children. Only the async boundaries are stubbed — the
-// real coordinator, real quranWorker (which falls through to the mocked
-// quranApi.readRange when the worker is not started), and real view helpers
-// (groupRangeAyahs/bodyText) run unmodified.
 vi.mock("$app/navigation", () => ({ goto: gotoSpy }));
-// kit 3: base is gone; resolve() prefixes the (always-empty) base with a slash.
 vi.mock("$app/paths", () => ({ resolve: (p: string) => `/${p}` }));
 vi.mock("$app/state", () => ({ page: nav }));
 vi.mock("#lib/data/quran-data-client.js", () => ({
@@ -71,19 +63,14 @@ vi.mock("#lib/data/quran-data-client.js", () => ({
   peekQuranData: () => undefined,
 }));
 vi.mock("#lib/quran/track-view.svelte.js", () => ({ trackReaderView: () => {} }));
-// The real module stays live (coordinator + read ladder run unmodified); only
-// whenReady is overridden because this harness never starts the worker, while
-// RangeReader's boot gate asks whenReady whenever the worker is not ready.
 vi.mock("#lib/quran/worker-client.js", async (importOriginal) => {
   const real = await importOriginal<typeof import("#lib/quran/worker-client.js")>();
-  // SAFETY: Object.create links the real singleton as prototype, so live getters (ready)
-  // and every method keep reading the real module state; only whenReady is shadowed.
   const workerProxy = Object.create(real.quranWorker) as typeof real.quranWorker;
   workerProxy.whenReady = () => Promise.resolve();
   return { ...real, quranWorker: workerProxy };
 });
 vi.mock("../VerseRow.svelte", () => ({ default: verseRowStub }));
-vi.mock("#lib/components/ui/tooltip/index.js", () => ({ TooltipProvider: tooltipStub }));
+vi.mock("@hmziqrs/brand-svelte/ui/tooltip", () => ({ TooltipProvider: tooltipStub }));
 
 function ayah(surahNum: number, n: number, globalIndex: number): Ayah {
   return {
@@ -113,11 +100,7 @@ function surah(num: number): SurahLink {
   return { num, slug: `s${num}`, name: `Surah ${num}`, arabic: "ع", meaning: `Meaning ${num}` };
 }
 
-function snapshot(
-  ayahs: Ayah[],
-  normalizations: SurahNormalization[],
-  surahs: SurahLink[],
-): RangeDisplaySnapshot {
+function snapshot(ayahs: Ayah[], normalizations: SurahNormalization[], surahs: SurahLink[]): RangeDisplaySnapshot {
   return { ayahs, normalizations, surahs };
 }
 
@@ -135,7 +118,7 @@ describe("range reader coordinator — post-paint swap decision logic", () => {
     expect(c.canRetry()).toBeNull();
   });
 
-  it("an empty translated SSR first paint recovers complete ayahs/normalizations/surah metadata", async () => {
+  it("an empty translated SSR first paint recovers complete ayahs/normalizations/surah metadata", () => {
     const c = createRangeReaderCoordinator();
     const key = rangeRouteKey("en.sahih", "page", 1);
     expect(c.installServer(key, DEGRADED).read).toBe(true);
@@ -285,24 +268,12 @@ describe("range reader readRange reaches the API when the worker is unavailable 
   });
 });
 
-// ---------------------------------------------------------------------------
-// Mount tests: verify the actual post-paint swap wiring inside RangeReader
-// ($effect.pre -> coordinator.installServer -> runClientRead -> displayed
-// reassignment) and the surah-metadata derivation, neither of which the
-// coordinator-only describes above can see. The real quranWorker falls through
-// to the mocked quranApi.readRange (worker not started), so the API stub is the
-// client-read boundary.
-// ---------------------------------------------------------------------------
-
 function flushMicrotasks(n = 12): Promise<void> {
   let p = Promise.resolve();
   for (let i = 0; i < n; i++) p = p.then(() => undefined);
   return p;
 }
 
-// Minimal RangePageData (the `data` prop). Defaults model a degraded
-// translation SSR paint: empty ayahs/normalizations/surahs -> the coordinator
-// returns read=true, so $effect.pre kicks runClientRead.
 function rangePage(opts: {
   kind?: "juz" | "page";
   index: number;
@@ -331,9 +302,6 @@ function rangePage(opts: {
   };
 }
 
-// Surah catalogue returned by loadQuranData(). runClientRead derives the
-// displayed surah metadata from this — names here are intentionally distinct
-// from any server paint so a rendered name proves the client derivation ran.
 function seedQuranData(): void {
   loadQuranDataStub.mockResolvedValue({
     surahs: [
@@ -388,21 +356,13 @@ describe("RangeReader mount — post-paint swap wiring + surah-metadata derivati
     mounted = mount(RangeReader, { target, props: { data: complete } });
     await flushMicrotasks(20);
 
-    expect(apiReads.readRange).toHaveBeenCalledWith(
-      "indopak",
-      1,
-      2,
-      undefined,
-      expect.any(Function),
-    );
+    expect(apiReads.readRange).toHaveBeenCalledWith("indopak", 1, 2, undefined, expect.any(Function));
     expect(target.textContent ?? "").toMatch(/Al-Fatihah/);
     expect(target.textContent ?? "").not.toMatch(/Surah 1/);
   });
 
   it("runs the client read after a degraded SSR paint and swaps in derived ayahs + surah metadata", async () => {
-    // Degraded translation SSR paint: no ayahs, no normalizations, no surahs.
     const degraded = rangePage({ index: 30, startGlobal: 5700, endGlobal: 5720 });
-    // Client read recovers surah 1 content.
     apiReads.readRange.mockResolvedValue({
       ayahs: [ayah(1, 1, 5700)],
       normalizations: [norm(1, "en.sahih")],
@@ -411,18 +371,12 @@ describe("RangeReader mount — post-paint swap wiring + surah-metadata derivati
     mounted = mount(RangeReader, { target, props: { data: degraded } });
     await flushMicrotasks(20);
 
-    // Wiring: $effect.pre -> coordinator.installServer (read=true) ->
-    // runClientRead reached the worker, which fell through to quranApi.readRange.
     expect(apiReads.readRange).toHaveBeenCalled();
-    // Surah metadata is derived in runClientRead from loadQuranData().surahs;
-    // the server paint carried none, so the name can only come from the client.
     expect(target.textContent ?? "").toMatch(/Al-Fatihah/);
-    // displayed reassignment: the degraded fallback is gone (displayed.ayahs > 0).
     expect(target.textContent ?? "").not.toMatch(/couldn't be loaded/i);
   });
 
   it("does not run a client read when the SSR first paint is already complete", async () => {
-    // Arabic-like complete paint: ayahs + a matching normalization present.
     const complete = rangePage({
       index: 30,
       startGlobal: 5700,
@@ -435,12 +389,7 @@ describe("RangeReader mount — post-paint swap wiring + surah-metadata derivati
     mounted = mount(RangeReader, { target, props: { data: complete } });
     await flushMicrotasks(20);
 
-    // installServer returned read=false (non-degraded first paint), so the
-    // post-paint swap chain never reaches the worker/API.
     expect(apiReads.readRange).not.toHaveBeenCalled();
-    // The complete server paint renders directly: the surah name comes from the
-    // server paint (surah(1) -> "Surah 1"), not the loadQuranData catalogue
-    // ("Al-Fatihah"), confirming runClientRead never derived client metadata.
     expect(target.textContent ?? "").toMatch(/Surah 1/);
     expect(target.textContent ?? "").not.toMatch(/Al-Fatihah/);
   });
@@ -499,14 +448,7 @@ describe("RangeReader mount — atomic snapshot guarded by route key on a living
     if (target.parentNode) target.parentNode.removeChild(target);
   });
 
-  // Svelte 5 removed imperative $set on mounted instances, so a host component
-  // (RangeReaderHost) drives the reactive `data` prop update on the LIVING
-  // RangeReader. The coordinator is created once at init and persists across
-  // the navigation, which is what makes the route-key guard meaningful here —
-  // a remount would spawn a fresh coordinator and could not test the discard.
   it("discards a delayed result from the previous route and keeps the current route's snapshot", async () => {
-    // Deferred API promises keyed by the range's start global (juz 30 vs juz 29
-    // have distinct ranges), so each client read blocks until we release it.
     const pending = new Map<number, (v: QuranRangeText) => void>();
     apiReads.readRange.mockImplementation((_sourceId: QuranReaderSource, from: number) => {
       return new Promise<QuranRangeText>((r) => {
@@ -523,23 +465,17 @@ describe("RangeReader mount — atomic snapshot guarded by route key on a living
       props: { initial: juz30, expose: (fn: (next: RangePageData) => void) => (navigate = fn) },
     });
     await flushMicrotasks(20);
-    // The juz 30 client read is in flight; its result has not been applied.
     expect(pending.has(5700)).toBe(true);
 
-    // Navigate to juz 29 on the living instance (same coordinator).
     navigate(juz29);
     await flushMicrotasks(20);
     expect(pending.has(5500)).toBe(true);
 
-    // Release the CURRENT route's read first: surah 2 content is applied.
-    pending.get(5500)!({ ayahs: [ayah(2, 1, 5500)], normalizations: [norm(2, "en.sahih")] });
+    pending.get(5500)?.({ ayahs: [ayah(2, 1, 5500)], normalizations: [norm(2, "en.sahih")] });
     await flushMicrotasks(20);
     expect(target.textContent ?? "").toMatch(/Al-Baqarah/);
 
-    // Now release the STALE juz 30 read (surah 1). The route-key guard must
-    // discard it: coord.applyClientResult returns applied=false, so displayed
-    // is not reassigned and the current route's snapshot is preserved.
-    pending.get(5700)!({ ayahs: [ayah(1, 1, 5700)], normalizations: [norm(1, "en.sahih")] });
+    pending.get(5700)?.({ ayahs: [ayah(1, 1, 5700)], normalizations: [norm(1, "en.sahih")] });
     await flushMicrotasks(20);
 
     expect(target.textContent ?? "").toMatch(/Al-Baqarah/);

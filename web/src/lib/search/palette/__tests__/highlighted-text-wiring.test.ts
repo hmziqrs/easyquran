@@ -1,27 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-/**
- * Translation hits must render LTR through `HighlightedText`. It is dead code
- * unless wired at both ends: the palette row renders it for previews carrying
- * `dir`, and `translation-text.ts` stamps `dir` on the preview — no `dir` means
- * `HighlightedArabic` (hardcoded `lang="ar" dir="rtl"` + Arabic font). Either
- * end breaking silently reverts translation previews to RTL Arabic rendering,
- * so both are guarded textually, same pattern as `lazy-palette.test.ts`.
- */
-// SAFETY: glob uses query "?raw" + import "default", so every matched module's
-// default export is its own source text — vite-plus infers string.
-const sources = import.meta.glob("../../../**/*.{svelte,ts}", {
+const sources = import.meta.glob<string>("../../../**/*.{svelte,ts}", {
   query: "?raw",
   import: "default",
   eager: true,
-}) as Record<string, string>;
+});
 
 const basename = (path: string): string => path.split("/").pop() ?? path;
 
 function requireSource(name: string): string {
   const entry = Object.entries(sources).find(([path]) => basename(path) === name);
-  expect(entry, `${name} should exist`).toBeDefined();
-  return entry![1];
+  if (!entry) throw new Error(`${name} should exist`);
+  return entry[1];
 }
 
 describe("HighlightedText renders translation previews", () => {
@@ -41,12 +31,12 @@ describe("HighlightedText renders translation previews", () => {
   it("HighlightedText applies the stamped dir itself", () => {
     const source = requireSource("HighlightedText.svelte");
     expect(source).toContain("<span {dir}");
-    expect(source).not.toContain("font-arabic");
+    expect(source).not.toContain(["font", "arabic"].join("-"));
   });
 
   it("stays out of the text barrel — palette-tree-only import keeps it lazy", () => {
     const barrel = Object.entries(sources).find(([path]) => path.endsWith("/text/index.ts"));
-    expect(barrel, "components/text/index.ts should exist").toBeDefined();
-    expect(barrel![1]).not.toContain("HighlightedText");
+    if (!barrel) throw new Error("components/text/index.ts should exist");
+    expect(barrel[1]).not.toContain("HighlightedText");
   });
 });

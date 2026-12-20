@@ -1,8 +1,3 @@
-//! Result rendering (`ResultSection.svelte`, `AyahResult.svelte`): a
-//! section per source with its count, rows of verbatim text with the
-//! matched spans lit, load more, retry, and the gated notes. The two
-//! highlighted-text builders are shared with the command palette.
-
 use eq_core::{
     i18n::keys,
     quran::{
@@ -32,9 +27,6 @@ use crate::{
     },
 };
 
-/// A verse's text with the matched spans lit, set as the Quran is
-/// (right to left, the reader's face). The bytes go out verbatim; the
-/// spans only cut them.
 pub(crate) fn highlighted_quran(text: String, highlights: &[Highlight], size: f32) -> Text {
     let style = ReaderStore::get().style_for(QuranScript::Uthmani);
     let mut paragraph = text_frame(writing(true))
@@ -49,7 +41,6 @@ pub(crate) fn highlighted_quran(text: String, highlights: &[Highlight], size: f3
     paragraph
 }
 
-/// A translation's text with the matched spans lit, in its direction.
 pub(crate) fn highlighted_text(text: String, highlights: &[Highlight], rtl: bool) -> Text {
     let mut paragraph = text_frame(writing(rtl))
         .text_sm()
@@ -88,12 +79,10 @@ fn span(piece: String, lit: bool) -> Text {
         .bg(tokens::gold_soft)
 }
 
-/// Whether translation `id` reads right to left.
 pub(crate) fn is_rtl(id: &str) -> bool {
     catalogue::translation(id).is_some_and(|t| t.direction == Direction::Rtl)
 }
 
-/// The reader at `surah:ayah`, in the section's source.
 pub(crate) fn verse_link(section: &str, surah: u16, ayah: u16) -> Option<ReaderLink> {
     meta().surah_local_page_for_ayah(surah, ayah)?;
     let translation = (section != super::engine::ARABIC).then(|| TranslationRef::from_id(section));
@@ -120,9 +109,6 @@ fn heading(section: &Section) -> SharedString {
     }
 }
 
-/// A result card's feedback: the hover and press colors ease in over
-/// [`motion::FAST`]; touch screens add the small press (desktops darken
-/// without moving, as their controls do).
 pub(super) fn card_feedback(card: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
     let touch = !is_desktop();
     motion::eased(card).active(move |s| {
@@ -175,33 +161,22 @@ fn count_line(total: usize) -> impl IntoElement {
     }))
 }
 
-/// One line of the results, flattened so the search page is one
-/// `virtual_list`: a prompt (why nothing shows yet), or per section its
-/// heading, then its state's lines (skeletons, the gated note, the hits,
-/// no results, the retry line, load more).
 #[derive(Clone, PartialEq)]
 pub(super) enum Line {
-    /// The picker's language heading (the picker's top is in the header).
     PickLang {
         language: String,
     },
-    /// One translation of the picker, ticked when selected.
     PickEntry {
         id: String,
         selected: bool,
     },
-    /// The picker's filter matched nothing.
     PickNone,
-    /// The picker's foot: Manage storage, and the frame's bottom edge.
     PickEnd,
-    /// Recents and the nav and surah suggestions (each its own block).
     Suggestions {
         recents: usize,
         nav: usize,
         surahs: usize,
     },
-    /// An English query with no translation to search: the offer of one,
-    /// `picked` the selection, `downloading` while one is being fetched.
     Offer {
         picked: Vec<String>,
         downloading: bool,
@@ -238,8 +213,6 @@ pub(super) enum Line {
 }
 
 impl Line {
-    /// The line's identity: hits by their place in their section (pages
-    /// only append), the rest by their section.
     pub(super) fn key(&self) -> String {
         match self {
             Self::PickLang { language } => format!("pl:{language}"),
@@ -264,7 +237,6 @@ impl Line {
     }
 }
 
-/// `section`'s lines, in the order its body shows them.
 fn section_lines(section: &Section, first: bool, out: &mut Vec<Line>) {
     let done = section.phase == Phase::Done || section.phase == Phase::More;
     out.push(Line::Head {
@@ -315,7 +287,6 @@ fn section_lines(section: &Section, first: bool, out: &mut Vec<Line>) {
     }
 }
 
-/// The lines of the sections `ids`, in that order.
 pub(super) fn lines(engine: Engine, ids: &[String]) -> Vec<Line> {
     let mut out = Vec::new();
     engine.sections.with(|list| {
@@ -328,8 +299,6 @@ pub(super) fn lines(engine: Engine, ids: &[String]) -> Vec<Line> {
     out
 }
 
-/// The idle and empty states, faded up as they come in. Remade only when
-/// the message changes, so typing does not replay it.
 fn prompt(message: eq_core::i18n::Key) -> AnyElement {
     let enter = motion::entering();
     view()
@@ -380,9 +349,6 @@ fn more_button(engine: Engine, id: String, loading: bool) -> AnyElement {
         .into_element()
 }
 
-/// What one line draws. Hits differ in their spans, so a cell is remade
-/// when its line changes (the list keeps cells by key, so a line that
-/// stays keeps its cell).
 fn line_view(
     engine: Engine,
     line: Line,
@@ -413,7 +379,6 @@ fn line_view(
             .items_center()
             .justify_between()
             .gap_3()
-            // 24pt above the first section, 32pt between sections.
             .style_when(first, |s| s.pt_6())
             .style_when(!first, |s| s.pt_8())
             .child(section_title(title))
@@ -441,7 +406,6 @@ fn line_view(
     }
 }
 
-/// The cell at one position of the results list.
 pub(super) fn line_cell(
     engine: Engine,
     lines: Memo<Vec<Line>>,

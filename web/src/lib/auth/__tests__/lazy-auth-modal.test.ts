@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-// SAFETY: glob with query "?raw" + import "default" + eager loads each module's raw source text, so every value is a string keyed by its path.
 const sources = import.meta.glob("../../../**/*.{svelte,ts}", {
   query: "?raw",
   import: "default",
   eager: true,
-}) as Record<string, string>;
+});
 
 const LAZY = "AuthModal.svelte";
 const basename = (path: string): string => path.split("/").pop() ?? path;
@@ -27,26 +26,22 @@ describe("auth modal stays out of the initial bundle", () => {
       expect(src, `${path} must use import(), not a static import`).toMatch(
         /import\(\s*["'][^"']*AuthModal\.svelte["']\s*\)/,
       );
-      expect(src, `${path} must not statically import AuthModal`).not.toMatch(
-        /^\s*import\s[^(]*AuthModal\.svelte/m,
-      );
+      expect(src, `${path} must not statically import AuthModal`).not.toMatch(/^\s*import\s[^(]*AuthModal\.svelte/m);
     }
   });
 
   it("the always-mounted shell stays free of heavy dependencies", () => {
-    const entry = Object.entries(sources).find(
-      ([path]) => basename(path) === "AuthModalShell.svelte",
-    );
+    const entry = Object.entries(sources).find(([path]) => basename(path) === "AuthModalShell.svelte");
     expect(entry, "AuthModalShell.svelte should exist").toBeDefined();
-    const imports = (entry![1].match(/^\s*import\s.*$/gm) ?? []).join("\n");
+    const imports = (entry?.[1].match(/^\s*import\s.*$/gm) ?? []).join("\n");
     for (const heavy of ["bits-ui", "/flows.svelte", "AuthModal.svelte", "#lib/auth/components"]) {
       expect(imports, `AuthModalShell.svelte must not import ${heavy}`).not.toContain(heavy);
     }
   });
 
-  it("auth field inputs render at h-11 to match the submit button", () => {
+  it("auth field inputs use h-11 matching the submit button", () => {
     const field = Object.entries(sources).find(([path]) => basename(path) === "AuthField.svelte");
     expect(field, "AuthField.svelte should exist").toBeDefined();
-    expect(field![1], "AuthField must pass h-11 to its Input").toContain("h-11");
+    expect(field?.[1], "AuthField must pass h-11 to its Input").toContain("h-11");
   });
 });

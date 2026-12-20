@@ -31,14 +31,11 @@ impl Entity {
             .map_err(Into::into)
     }
 
-    /// Server-side never-downgrade UPSERT: a read-then-write races under concurrent webhooks and could let a soft bounce downgrade a permanent complaint, re-enabling a suppressed recipient.
     #[instrument(skip(conn), fields(recipient))]
     pub async fn upsert(conn: &DbConn, recipient: &str, up: SuppressionUpsert) -> DbResult<Model> {
         let now = chrono::Utc::now().fixed_offset();
         let perm = up.permanent || up.reason != SuppressionReason::Bounce;
 
-        // blocks_transactional only ratchets up: a webhook repeat (false) never clears a
-        // row an admin or a send-time bounce already made blocking.
         const SQL: &str = r#"INSERT INTO email_suppression
             (recipient, reason, source, diagnostic, permanent, blocks_transactional, last_seen, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -96,7 +93,6 @@ impl Entity {
         .await
     }
 
-    /// Admin review of a webhook-sourced row (A29): the row starts blocking transactional mail.
     pub async fn review(conn: &DbConn, recipient: &str) -> DbResult<Option<Model>> {
         let Some(row) = Self::find_by_recipient(conn, recipient).await? else {
             return Ok(None);

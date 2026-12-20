@@ -1,11 +1,3 @@
-//! The feature screens, one module per area. Each area's page fns are the
-//! shell's mounting contract (`shell::routes::Route::page`): keep their
-//! names and signatures, replace their bodies. Every page fn returns
-//! `impl IntoElement` and is a plain fn (make a `#[component]` inside when
-//! the page needs an owner). Screens import controls from `crate::ui` only.
-//!
-//! Until an area lands, its pages render [`placeholder`].
-
 pub mod account;
 pub mod appeal;
 pub mod audio;
@@ -33,9 +25,6 @@ use crate::ui::{
     text::{muted, page_intro},
 };
 
-/// A stub page: its heading (where the platform shows one), "Not built
-/// yet", and `detail` (the route's arguments) under it. Removed once the
-/// last area lands.
 pub fn placeholder(
     title: impl IntoReactive<SharedString> + 'static,
     detail: Option<String>,

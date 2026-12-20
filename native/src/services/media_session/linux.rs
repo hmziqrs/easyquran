@@ -1,6 +1,3 @@
-//! MPRIS on the session bus, on a thread of its own: without a bus the
-//! thread ends and nothing is shown.
-
 use std::{
     collections::HashMap,
     sync::{
@@ -71,7 +68,6 @@ impl Root {
 struct Player {
     sink: Arc<Sink>,
     now: Option<NowPlaying>,
-    /// When `now` was shown: clients extrapolate from `Position`.
     since: Instant,
 }
 
@@ -278,8 +274,6 @@ pub fn install(sink: Sink, _: &Labels) {
     }
 }
 
-/// On the bus while something plays: a player that shows nothing is not
-/// listed.
 fn serve(sink: Arc<Sink>, updates: &Receiver<Option<NowPlaying>>) -> zbus::Result<()> {
     let connection = connection::Builder::session()?
         .serve_at(PATH, Root)?

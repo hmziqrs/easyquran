@@ -13,22 +13,18 @@ use crate::AppState;
 
 use super::dto::SubmitAppealPayload;
 
-/// Hex length of an appeal token: 32 random bytes, 256 bits (floor is 128).
 pub const TOKEN_HEX_LEN: usize = 64;
 
-/// A fresh appeal token. Only its keyed HMAC is stored (`token_hash`).
 pub fn new_token() -> String {
     let mut bytes = [0u8; 32];
     rand::rng().fill(&mut bytes[..]);
     hex::encode(bytes)
 }
 
-/// Keyed HMAC of an appeal token. Lookups go through this, never the raw token.
 pub fn token_hash(secret_key: &[u8], token: &str) -> String {
     hash_code(secret_key, token)
 }
 
-/// The link in the notice mail. It is the only place the raw token leaves the server.
 pub fn appeal_url(site_url: &str, token: &str) -> String {
     format!("{}/appeal/{token}", site_url.trim_end_matches('/'))
 }
@@ -37,9 +33,6 @@ fn looks_like_token(token: &str) -> bool {
     token.len() == TOKEN_HEX_LEN && token.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Public appeal intake. Known, unknown and malformed tokens get the same 202 body
-/// with the same headers, so the response is not a notice-existence oracle. An
-/// invalid statement is refused before any token is looked at.
 #[instrument(skip(state, payload))]
 pub async fn submit(
     State(state): State<AppState>,
@@ -64,9 +57,6 @@ pub async fn submit(
     Ok((StatusCode::ACCEPTED, Json(json!({ "received": true }))))
 }
 
-/// Decision-clock alert: open appeals past their due time. Logs a warning and
-/// returns the count. Called on each admin ban-list load, since there is no
-/// scheduler in this build.
 pub async fn check_appeal_clock(conn: &DatabaseConnection, now: i64) -> DbResult<u64> {
     let overdue = appeal::Entity::overdue_count(conn, now).await?;
     if overdue > 0 {

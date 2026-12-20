@@ -1,8 +1,3 @@
-//! View pieces shared by the downloads screen and the settings storage
-//! section: the grouped list card, a row, the progress bar, the usage bar
-//! (web `UsageBar.svelte`), a database row and the stored-translation row
-//! with its inline remove confirmation (web `StorageArtifactRow.svelte`).
-
 use eq_core::{i18n::keys, quran::catalogue};
 use nsh_base::theme;
 use nsh_core::{element::AnyElement, prelude::*};
@@ -22,9 +17,6 @@ use crate::{
     },
 };
 
-/// A grouped list: rows on the surface, hairlines between them. Phones
-/// draw it as an inset grouped list (iOS Settings): the raised fill with a
-/// soft hairline edge, the separators inset from the leading edge.
 pub fn list_card(rows: Vec<AnyElement>) -> View {
     if !is_desktop() {
         return grouped_card(rows);
@@ -46,7 +38,6 @@ pub fn list_card(rows: Vec<AnyElement>) -> View {
     card
 }
 
-/// [`list_card`] on phones.
 fn grouped_card(rows: Vec<AnyElement>) -> View {
     let mut card = view()
         .w_full()
@@ -65,8 +56,6 @@ fn grouped_card(rows: Vec<AnyElement>) -> View {
     card
 }
 
-/// One row's frame inside [`list_card`]; at least the 44-point touch row
-/// on phones.
 pub fn row_frame() -> View {
     view()
         .w_full()
@@ -79,7 +68,6 @@ pub fn row_frame() -> View {
         .when(is_desktop(), |v| v.py(px(14.0)))
 }
 
-/// A label and a value on one row.
 pub fn label_value(
     label: impl IntoReactive<SharedString>,
     value: impl IntoReactive<SharedString>,
@@ -95,8 +83,6 @@ pub fn label_value(
         .into_element()
 }
 
-/// The row's label (14.5, medium; regular on phones, as a settings list
-/// sets its labels).
 pub fn row_label(label: impl IntoReactive<SharedString>) -> Text {
     let weight = if is_desktop() {
         FontWeight::MEDIUM
@@ -106,19 +92,16 @@ pub fn row_label(label: impl IntoReactive<SharedString>) -> Text {
     role(label, TextRole::Body).font_weight(weight)
 }
 
-/// A muted caption.
 pub fn caption(label: impl IntoReactive<SharedString>) -> Text {
     role(label, TextRole::Caption).text_color(tokens::muted_text)
 }
 
-/// A section heading on a page (17, medium).
 pub fn heading(label: impl IntoReactive<SharedString>) -> Text {
     role(label, TextRole::H3)
         .text_size(px(17.0))
         .role(nsh_core::element::AccessibilityRole::Header)
 }
 
-/// A thin determinate bar, 0-100.
 pub fn progress_bar(pct: impl Fn() -> u32 + 'static) -> impl IntoElement {
     view()
         .w_full()
@@ -130,9 +113,6 @@ pub fn progress_bar(pct: impl Fn() -> u32 + 'static) -> impl IntoElement {
         .border_color(move || theme().border)
         .bg(tokens::background_subtle)
         .child(
-            // The fill spans the track and slides in from the leading edge,
-            // so each step eases instead of jumping (width does not
-            // transition; the transform does).
             view()
                 .w_full()
                 .h_full()
@@ -153,7 +133,6 @@ pub fn progress_bar(pct: impl Fn() -> u32 + 'static) -> impl IntoElement {
         )
 }
 
-/// One layer of the usage bar.
 #[derive(Clone, Copy, PartialEq)]
 enum Layer {
     Arabic,
@@ -196,7 +175,6 @@ fn layers() -> Vec<(Layer, u64)> {
     ]
 }
 
-/// "{used} used" over the stacked bar and its legend.
 pub fn usage_block() -> impl IntoElement {
     let quran = quran_store();
     let used = t_args(keys::SETTINGS_STORAGE_USED_OF, move || {
@@ -283,9 +261,6 @@ fn row_percent(state: RowState, size: u64) -> u32 {
     (((p.loaded as f64 / total as f64) * 100.0).round() as u32).min(100)
 }
 
-/// A row's main line: the title (two lines at most) over one muted meta
-/// line, and a trailing slot (a badge or an action) centered against both.
-/// Every downloads row uses it, so scripts and translations line up.
 fn row_main(
     title: impl IntoReactive<SharedString>,
     meta: impl IntoReactive<SharedString>,
@@ -308,9 +283,6 @@ fn row_main(
         .children(trailing.map(|el| view().flex_none().flex_row().items_center().child(el)))
 }
 
-/// One database: name over its size or progress, the state badge at the
-/// end, the bar while it downloads, Retry after a failure. Rebuilt when its
-/// state moves.
 pub fn database_row(id: String) -> AnyElement {
     let quran = quran_store();
     dynamic(move || {
@@ -371,8 +343,6 @@ pub fn database_row(id: String) -> AnyElement {
     .into_element()
 }
 
-/// Asks the system to confirm removing `id` (phones: an alert, not a
-/// drawn strip); runs `remove` on yes.
 fn confirm_remove(id: String, remove: impl Fn() + 'static) {
     spawn(async move {
         let title = eq_core::i18n::tr_args(
@@ -392,11 +362,6 @@ fn confirm_remove(id: String, remove: impl Fn() + 'static) {
     });
 }
 
-/// A stored translation: the name over "language · size · source", and
-/// Remove at the end with a confirmation (inline under the row on desktop,
-/// the system alert on phones). One that ships with the app shows
-/// "Included" in that slot and no Remove. `on_removed` gets the removed
-/// name.
 pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static) -> AnyElement {
     let quran = quran_store();
     let bundled = catalogue::is_bundled(&id);
@@ -439,8 +404,6 @@ pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static)
             confirm_remove(id.clone(), remove.clone());
         }
     };
-    // Every row here is on the device; only the one that ships with the
-    // app says so, and it has nothing to remove.
     let trailing = if bundled {
         badge(t(keys::NATIVE_DOWNLOADS_INCLUDED), BadgeTone::Neutral).into_element()
     } else {
@@ -460,7 +423,6 @@ pub fn translation_row(id: String, on_removed: impl Fn(String) + Copy + 'static)
         )
         .into_element()
     };
-    // Desktop only: the confirmation sits under the row, right-aligned.
     let confirm = (!bundled).then(|| {
         when(
             move || confirming.get(),

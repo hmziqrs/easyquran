@@ -9,5 +9,4 @@ export function entries() {
   return rangeEntries("hizb");
 }
 
-export const load: PageServerLoad = ({ params }) =>
-  loadRangeData("hizb", requireRangeIndex("hizb", params.n));
+export const load: PageServerLoad = ({ params }) => loadRangeData("hizb", requireRangeIndex("hizb", params.n));

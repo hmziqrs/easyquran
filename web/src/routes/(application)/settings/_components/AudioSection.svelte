@@ -3,7 +3,7 @@
   import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
   import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
   import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
-  import * as Select from "#lib/components/ui/select/index.js";
+  import * as Select from "@hmziqrs/brand-svelte/ui/select";
   import { AUDIO_CATALOGUE, reciterById } from "#lib/audio/catalogue.js";
   import { audio } from "#lib/audio/engine.svelte.js";
   import { PLAYBACK_RATES } from "#lib/audio/policy.js";

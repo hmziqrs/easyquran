@@ -3,10 +3,6 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-// Source-scan guard (F21): VerseRow must not pull the word engine in statically.
-// Only the dynamic import of VerseWords.svelte is allowed, and it is gated on
-// the registry being non-empty.
-
 function webRoot(): string {
   let dir = process.cwd();
   for (let i = 0; i < 12; i += 1) {
@@ -18,10 +14,7 @@ function webRoot(): string {
   throw new Error("word gate guard: could not locate web/ root from " + process.cwd());
 }
 
-const VERSE_ROW = readFileSync(
-  resolve(webRoot(), "src/routes/(application)/_reader/VerseRow.svelte"),
-  "utf8",
-);
+const VERSE_ROW = readFileSync(resolve(webRoot(), "src/routes/(application)/_reader/VerseRow.svelte"), "utf8");
 
 describe("VerseRow word gate (F21)", () => {
   it("imports no word engine or view statically", () => {

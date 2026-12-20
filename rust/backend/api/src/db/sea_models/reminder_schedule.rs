@@ -1,6 +1,3 @@
-//! Goal reminder schedules (F9). One row per account and kind. Times are minutes
-//! after local midnight in `time_zone`. Lives as long as the account.
-
 use crate::error::{DbResult, DbResultExt};
 use sea_orm::{
     entity::prelude::*,
@@ -8,7 +5,6 @@ use sea_orm::{
     Set,
 };
 
-/// The only reminder kind today. A closed set: the API refuses anything else.
 pub const KIND_GOAL: &str = "goal";
 pub const RETENTION_CLASS: &str = "account_lifetime";
 pub const NEVER_EXPIRES: i64 = 253_402_300_799;
@@ -25,7 +21,6 @@ pub struct Model {
     pub reminder_minute: i32,
     pub quiet_start_minute: Option<i32>,
     pub quiet_end_minute: Option<i32>,
-    /// Local day (`YYYY-MM-DD` in `time_zone`) the reminder last went out.
     pub last_fired_day: Option<String>,
     pub updated_at: DateTimeWithTimeZone,
     pub expires_at: i64,
@@ -37,7 +32,6 @@ pub enum Relation {}
 
 impl ActiveModelBehavior for ActiveModel {}
 
-/// What a settings write sets. `last_fired_day` is never written here.
 #[derive(Clone, Debug)]
 pub struct NewSchedule {
     pub user_id: i32,
@@ -57,7 +51,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Creates or replaces the schedule. `last_fired_day` survives a settings write.
     pub async fn upsert(conn: &DbConn, new: NewSchedule) -> DbResult<Model> {
         let now = chrono::Utc::now().fixed_offset();
         let am = ActiveModel {
@@ -91,7 +84,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Every enabled schedule. The scheduler decides per row whether it is due.
     pub async fn list_enabled(conn: &DbConn) -> DbResult<Vec<Model>> {
         Self::find()
             .filter(Column::Enabled.eq(true))
@@ -100,8 +92,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Marks `day` as fired. Returns the rows changed: 1 when this call won the
-    /// day, 0 when it already fired or the schedule was switched off meanwhile.
     pub async fn claim_day(conn: &DbConn, user_id: i32, kind: &str, day: &str) -> DbResult<u64> {
         let res = Self::update_many()
             .col_expr(Column::LastFiredDay, Expr::value(day.to_string()))
@@ -119,7 +109,6 @@ impl Entity {
         Ok(res.rows_affected)
     }
 
-    /// Undoes a claim after a failed send, so a later tick can retry the same day.
     pub async fn release_day(conn: &DbConn, user_id: i32, kind: &str, day: &str) -> DbResult<()> {
         Self::update_many()
             .col_expr(Column::LastFiredDay, Expr::value(Option::<String>::None))

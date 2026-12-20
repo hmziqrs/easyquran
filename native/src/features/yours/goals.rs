@@ -1,9 +1,3 @@
-//! Reading goals and streaks (PARITY G4; web
-//! `yours/_components/ReadingGoals.svelte`, `lib/goals/*`). Goals live in
-//! the local store (synced whole as `goals.reading` when signed in);
-//! progress is computed from day totals, never stored: the device's
-//! rollup signed out, the server's days signed in.
-
 use eq_core::{
     i18n::keys,
     store::goals::{
@@ -118,8 +112,6 @@ fn small(
     )
 }
 
-/// "Custom goal": a pill that shows and hides the custom form, chosen
-/// while it is open.
 fn choice_pill(open: Signal<bool>) -> impl IntoElement {
     crate::ui::button::choice_button(
         t(keys::READER_GOALS_CUSTOM_HEADING),
@@ -233,8 +225,6 @@ fn goal_row(
     let paused = goal.paused_from.is_some();
     let (id_pause, id_remove) = (goal.id.clone(), goal.id.clone());
     let day = today.clone();
-    // Pause / Resume and Remove behind one "more" button at the end of the
-    // title line (the system's menu on phones).
     let menu = action_icon_menu(
         crate::ui::icons::MORE,
         tr(keys::NATIVE_MENU_MORE),
@@ -274,8 +264,6 @@ fn goal_row(
             ]
         },
     );
-    // A goal is a section of the goals card, under a hairline: no card
-    // of its own inside the card.
     view()
         .w_full()
         .flex_col()
@@ -334,7 +322,6 @@ fn custom_form(
     let minutes = signal("15".to_owned());
     let start = signal(now.clone());
     let end = signal(goals::add_days(&now, 29));
-    // A write in flight: a second tap would add the goal twice.
     let saving = signal(false);
     let draft = move || {
         let kind = if kind.get().as_deref() == Some(GoalKind::FinishQuran.as_str()) {
@@ -364,7 +351,6 @@ fn custom_form(
                 .gap_3()
                 .child(view().w_full().child(field(
                     t(keys::READER_GOALS_KIND),
-                    // Two kinds: a segmented switch, not a menu.
                     crate::ui::native::segmented(
                         vec![
                             (
@@ -425,9 +411,6 @@ fn custom_form(
                         }
                         saving.set(true);
                         let d = untracked(draft);
-                        // Fold the form away only once the goal is stored
-                        // and valid: closing first unmounts this owner and
-                        // drops the write; a problem keeps the form open.
                         store().write(
                             Area::Goals,
                             move |s| goals::add(s, &d),
@@ -459,7 +442,6 @@ fn custom_form(
         )
 }
 
-/// The goals card.
 pub(crate) fn reading_goals() -> impl IntoElement {
     let auth = auth_store();
     let list = goal_list();
@@ -558,8 +540,6 @@ pub(crate) fn reading_goals() -> impl IntoElement {
                             })
                             .into_element()
                         }))
-                        // The custom form opens on demand: the presets
-                        // cover most goals.
                         .child(choice_pill(custom_open)),
                 )
                 .child(when(custom_open, move || {

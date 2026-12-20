@@ -5,7 +5,6 @@ use crate::middlewares::auth_guard;
 use crate::AppState;
 use axum::{middleware, routing::post, Router};
 
-// Seed routes mutate core tables — must stay feature-gated (`seed-system`, excluded from `full`) AND behind ROLE_SUPER_ADMIN; do not relax either gate.
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/seed_tags", post(controller::seed_tags))
@@ -48,7 +47,6 @@ pub fn routes() -> Router<AppState> {
         .route_layer(middleware::from_fn(
             auth_guard::verified_with_role::<{ auth_guard::ROLE_SUPER_ADMIN }>,
         ))
-        // A28: refuse in production on every seed route, before any handler runs.
         .route_layer(middleware::from_fn(refuse_in_production))
 }
 

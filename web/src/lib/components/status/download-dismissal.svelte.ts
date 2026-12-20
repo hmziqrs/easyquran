@@ -1,12 +1,6 @@
 import { offline } from "#lib/offline/offline-store.svelte.js";
 import { quran } from "#lib/stores/quran.svelte.js";
 
-/**
- * Which download run the progress popup was hidden for. Shared by the popup and
- * the /downloads screen. Kept in memory only: hiding lasts for the current run,
- * and a new run (the next Quran or pack download, or a reload) shows it again.
- * Hiding never stops a download.
- */
 class DownloadDismissal {
   #quranRun = $state<number | null>(null);
   #packRun = $state<number | null>(null);

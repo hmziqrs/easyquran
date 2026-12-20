@@ -30,8 +30,6 @@ impl Entity {
         }
     }
 
-    /// Revoke every ban of `user_id` whose expiry has passed and that is still
-    /// unrevoked. Runs before a new ban so the one-active-ban index is free.
     pub async fn revoke_expired_for_user<C: ConnectionTrait>(
         conn: &C,
         user_id: i32,
@@ -47,7 +45,6 @@ impl Entity {
         Ok(res.rows_affected)
     }
 
-    /// Extend an active ban's expiry. Caller checks bounds and writes the review row.
     pub async fn set_expiry<C: ConnectionTrait>(
         conn: &C,
         ban: Model,

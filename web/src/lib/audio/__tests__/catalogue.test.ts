@@ -45,11 +45,7 @@ describe("shipped audio catalogue", () => {
 
   it("allows every recording origin in each CSP media-src, with no wildcard", () => {
     const media = `media-src 'self' blob: ${recordingOrigins().join(" ")}`;
-    for (const path of [
-      "../../../../static/_headers",
-      "../../../hooks.server.ts",
-      "../../../../server.ts",
-    ]) {
+    for (const path of ["../../../../static/_headers", "../../../hooks.server.ts", "../../../../server.ts"]) {
       const text = source(path);
       expect(text).toContain(media);
       expect(/media-src[^;"]*\*/u.test(text)).toBe(false);

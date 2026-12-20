@@ -70,7 +70,6 @@ pub async fn apple_callback(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     info!("Processing Apple OAuth callback");
 
-    // Provider cancellation/error (?error=user_cancelled, …) — never attempt an exchange.
     if query.is_error() {
         tracing::Span::current().record("result", "cancelled");
         let url = oauth::redirect::build_failure_redirect(
@@ -109,7 +108,6 @@ pub async fn apple_callback(
     }
 }
 
-/// Inner callback body surfaced to the caller, which redirects failures to the opaque failure path.
 async fn run_apple_callback(
     state: &AppState,
     auth: &mut AuthSession,
@@ -190,7 +188,6 @@ pub async fn apple_token(
     let audiences = load_apple_token_audiences()?;
     let allowed_audiences: Vec<&str> = audiences.iter().map(String::as_str).collect();
 
-    // Verify signature and identity claims before atomically consuming signed one-time nonce.
     let claims = verify_apple_id_token(&payload.identity_token, &allowed_audiences, None)
         .await
         .map_err(|e| {
@@ -254,8 +251,6 @@ pub async fn apple_token(
     ))
 }
 
-/// `POST /auth/apple/v1/token/link`: links Apple to the signed-in native session
-/// after fresh-auth confirmation. CSRF-protected (not on the token sign-in exempt list).
 #[debug_handler]
 #[instrument(skip(state, auth, payload, headers), fields(result))]
 pub async fn apple_token_link(

@@ -1,21 +1,3 @@
-//! Notes (PARITY F2): device-owned verse annotations, never synced, never
-//! sent. Mirrors the web's `annotations.svelte.ts` + the notes half of
-//! `reader-persistence.svelte.ts` (EC-17):
-//!
-//! - One envelope per owner under `easyquran.notes.{owner}` (owner = the
-//!   signed-in user id, else `local`), shaped
-//!   `{ "v": 1, "notes": { "S:A": text }, "meta": { "S:A": { "updatedAt": ms, "sourceId": id|null } } }`,
-//!   so a data export and the web's storage read the same thing.
-//! - The owner is unknown until auth settles: notes written before then
-//!   are merged into the first owner's envelope; after that an owner
-//!   switch parks the outgoing notes and loads the incoming owner's (never
-//!   merged across owners).
-//! - Pages call [`NotesStore::sync_owner`] from an effect that reads the
-//!   auth phase (the web's `startNotesOwnerSync`); every write also syncs.
-//!
-//! Storage is [`NshKv`] (in memory after first load, written off the
-//! engine thread by the NSH backend), so reads and writes here are cheap.
-
 use std::collections::BTreeMap;
 
 use eq_core::{
@@ -29,53 +11,42 @@ use serde_json::{Map, Value, json};
 use crate::services::storage::NshKv;
 
 pub const NOTES_SCHEMA_VERSION: i64 = 1;
-/// The owner of notes written while signed out.
 pub const LOCAL_OWNER: &str = "local";
 
-/// The storage key of `owner`'s notes.
 pub fn notes_key_for(owner: &str) -> String {
     format!("easyquran.notes.{owner}")
 }
 
-/// `S:A` for a verse.
 pub fn verse_key(surah: i64, ayah: i64) -> String {
     format!("{surah}:{ayah}")
 }
 
-/// `S:A` -> coordinates inside the Quran's bounds (`parseVerseKey`).
 pub fn parse_verse_key(key: &str) -> Option<(i64, i64)> {
     eq_core::store::sessions::parse_verse_key(key)
 }
 
-/// Per-note context: when it was last written, in which translation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteMeta {
-    /// Epoch ms.
     pub updated_at: i64,
-    /// `None`: written in the Arabic reader.
     pub source_id: Option<String>,
 }
 
-/// One owner's notes, keyed by `S:A`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct NotesBook {
     pub notes: BTreeMap<String, String>,
     pub meta: BTreeMap<String, NoteMeta>,
 }
 
-/// One saved note with its coordinates (the library's row).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteEntry {
     pub key: String,
     pub surah: i64,
     pub ayah: i64,
     pub text: String,
-    /// `None` for notes written before timestamps existed.
     pub updated_at: Option<i64>,
     pub source_id: Option<String>,
 }
 
-/// What a removed note held, so Undo puts it back exactly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteSnapshot {
     pub text: String,
@@ -97,7 +68,6 @@ fn decode_meta(raw: &Value) -> Option<NoteMeta> {
     })
 }
 
-/// The envelope (`decodeNotes`); `None` for anything but a v1 object.
 pub fn decode_notes(raw: &str) -> Option<NotesBook> {
     let stored: Value = serde_json::from_str(raw).ok()?;
     let stored = stored.as_object()?;
@@ -125,7 +95,6 @@ pub fn decode_notes(raw: &str) -> Option<NotesBook> {
     Some(NotesBook { notes, meta })
 }
 
-/// The envelope as stored.
 pub fn encode_notes(book: &NotesBook) -> String {
     let notes: Map<String, Value> = book
         .notes
@@ -146,7 +115,6 @@ pub fn encode_notes(book: &NotesBook) -> String {
 }
 
 impl NotesBook {
-    /// Every note with text, in mushaf order.
     pub fn entries(&self) -> Vec<NoteEntry> {
         let mut out: Vec<NoteEntry> = self
             .notes
@@ -169,7 +137,6 @@ impl NotesBook {
         out
     }
 
-    /// Writes one note; empty text removes it entirely.
     fn commit(&mut self, key: &str, text: &str, meta: Option<NoteMeta>, now: i64) {
         if text.is_empty() {
             self.notes.remove(key);
@@ -186,7 +153,6 @@ impl NotesBook {
         );
     }
 
-    /// The export rows (`ExportNote`), mushaf order.
     pub fn export(&self) -> Vec<ExportNote> {
         self.entries()
             .into_iter()
@@ -205,8 +171,6 @@ fn now_ms() -> i64 {
     nsh_core::time::unix_ms() as i64
 }
 
-/// One owner's notes on a key-value store, for the data import
-/// (`eq_core::store::export::apply_import`): each `set_note` writes through.
 pub struct NotesFile<'a> {
     kv: &'a dyn KeyValue,
     owner: String,
@@ -247,19 +211,15 @@ impl NotesPort for NotesFile<'_> {
             source_id: source_id.map(str::to_owned),
         };
         self.book.commit(&key, text, Some(meta), now_ms());
-        // Full storage keeps the in-memory book, as the web does.
         let _ = self
             .kv
             .set(&notes_key_for(&self.owner), &encode_notes(&self.book));
-        // The live store re-reads on its next owner sync.
         notes_store().reload_if_owner(&self.owner);
     }
 }
 
-/// The live notes of this surface.
 #[derive(Default, Clone)]
 struct NotesState {
-    /// `None` until auth settles.
     owner: Option<String>,
     book: NotesBook,
 }
@@ -268,7 +228,6 @@ fn state() -> Signal<NotesState> {
     global::<NotesState>()
 }
 
-/// The owner a phase resolves to; `None` while auth is unresolved.
 pub fn owner_for(phase: &AuthPhase) -> Option<String> {
     match phase {
         AuthPhase::Unknown => None,
@@ -280,11 +239,9 @@ pub fn owner_for(phase: &AuthPhase) -> Option<String> {
     }
 }
 
-/// The notes store handle (a surface-wide global; no context needed).
 #[derive(Clone, Copy)]
 pub struct NotesStore;
 
-/// The notes store.
 pub fn notes_store() -> NotesStore {
     NotesStore
 }
@@ -303,9 +260,6 @@ impl NotesStore {
         }
     }
 
-    /// Re-resolves the owner from `phase` (call from an effect that reads
-    /// the auth phase). Pre-auth notes merge into the first owner; an owner
-    /// switch parks the outgoing notes and loads the incoming owner's.
     pub fn sync_owner(self, phase: &AuthPhase) {
         let Some(next) = owner_for(phase) else {
             return;
@@ -338,7 +292,6 @@ impl NotesStore {
         }
     }
 
-    /// The note on a verse, `""` when none (tracked).
     pub fn note(self, surah: i64, ayah: i64) -> String {
         state().with(|s| {
             s.book
@@ -349,33 +302,26 @@ impl NotesStore {
         })
     }
 
-    /// Whether the verse has a non-blank note (tracked).
     pub fn has_note(self, surah: i64, ayah: i64) -> bool {
         !self.note(surah, ayah).trim().is_empty()
     }
 
-    /// The note's context (tracked).
     pub fn meta(self, surah: i64, ayah: i64) -> Option<NoteMeta> {
         state().with(|s| s.book.meta.get(&verse_key(surah, ayah)).cloned())
     }
 
-    /// Every note with text, mushaf order (tracked).
     pub fn entries(self) -> Vec<NoteEntry> {
         state().with(|s| s.book.entries())
     }
 
-    /// How many notes there are (tracked).
     pub fn count(self) -> usize {
         state().with(|s| s.book.notes.values().filter(|t| !t.is_empty()).count())
     }
 
-    /// The export rows of the current owner (untracked).
     pub fn export(self) -> Vec<ExportNote> {
         state().with_untracked(|s| s.book.export())
     }
 
-    /// Saves the note text; `source_id` is the translation being read
-    /// (`None`: Arabic). Empty text removes the note.
     pub fn set_note(self, surah: i64, ayah: i64, text: &str, source_id: Option<String>) {
         let key = verse_key(surah, ayah);
         let meta = (!text.is_empty()).then(|| NoteMeta {
@@ -388,7 +334,6 @@ impl NotesStore {
         });
     }
 
-    /// Removes a note and returns what it held, for Undo.
     pub fn remove_note(self, surah: i64, ayah: i64) -> Option<NoteSnapshot> {
         let key = verse_key(surah, ayah);
         let snapshot = state().with_untracked(|s| {
@@ -404,7 +349,6 @@ impl NotesStore {
         Some(snapshot)
     }
 
-    /// Puts back a removed note with its original timestamp and source.
     pub fn restore_note(self, surah: i64, ayah: i64, snapshot: NoteSnapshot) {
         let key = verse_key(surah, ayah);
         state().update(|st| {

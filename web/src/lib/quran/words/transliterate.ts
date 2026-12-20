@@ -113,16 +113,7 @@ const LONG: ReadonlyMap<string, string> = new Map([
   ["u", "ū"],
 ]);
 
-const OTHER_BASES = new Set([
-  ALIF,
-  WASLA,
-  ALIF_MADDA,
-  TA_MARBUTA,
-  ALIF_MAQSURA,
-  TATWEEL,
-  SMALL_WAW,
-  SMALL_YA,
-]);
+const OTHER_BASES = new Set([ALIF, WASLA, ALIF_MADDA, TA_MARBUTA, ALIF_MAQSURA, TATWEEL, SMALL_WAW, SMALL_YA]);
 
 interface Unit {
   readonly base: string;
@@ -177,10 +168,7 @@ function isBare(unit: Unit): boolean {
 
 function isAllahFrom(units: readonly Unit[], at: number): boolean {
   return (
-    units.length === at + 3 &&
-    units[at]?.base === LAM &&
-    units[at + 1]?.base === LAM &&
-    units[at + 2]?.base === HA
+    units.length === at + 3 && units[at]?.base === LAM && units[at + 1]?.base === LAM && units[at + 2]?.base === HA
   );
 }
 
@@ -309,50 +297,67 @@ function emitLam(units: readonly Unit[], at: number, single: boolean, w: Writer)
   emitConsonant("l", unit, single, w);
 }
 
+function emitMarkUnit(base: string, unit: Unit, w: Writer): boolean {
+  if (base === ALIF || base === ALIF_MADDA) {
+    emitAlif(unit, w);
+    return true;
+  }
+  if (base === WASLA) {
+    if (w.out === "") w.push("i");
+    return true;
+  }
+  if (base === TATWEEL) {
+    if (unit.marks.includes(DAGGER_ALIF)) w.extend("a");
+    if (unit.marks.includes(SMALL_HIGH_YA)) w.extend("i");
+    return true;
+  }
+  if (base === SMALL_WAW) {
+    w.extend("u");
+    return true;
+  }
+  if (base === SMALL_YA) {
+    w.extend("i");
+    return true;
+  }
+  return false;
+}
+
+function emitLetterUnit(
+  base: string,
+  unit: Unit,
+  ctx: { units: readonly Unit[]; at: number; single: boolean; w: Writer },
+): boolean {
+  if (base === TA_MARBUTA) {
+    const vowel = vowelOf(unit);
+    ctx.w.push(vowel === "" ? "h" : `t${vowel}`);
+    return true;
+  }
+  if (base === ALIF_MAQSURA) {
+    emitMaqsura(unit, ctx.w);
+    return true;
+  }
+  if (base === WAW) {
+    emitGlide(unit, "u", "w", ctx.w);
+    return true;
+  }
+  if (base === YA || base === FARSI_YA) {
+    emitGlide(unit, "i", "y", ctx.w);
+    return true;
+  }
+  if (base === LAM) {
+    emitLam(ctx.units, ctx.at, ctx.single, ctx.w);
+    return true;
+  }
+  return false;
+}
+
 function emitUnit(units: readonly Unit[], at: number, single: boolean, w: Writer): void {
   const unit = units[at];
   if (unit === undefined) return;
   if (unit.marks.includes(ROUNDED_ZERO) || unit.marks.includes(RECTANGULAR_ZERO)) return;
   const base = hamzaBase(unit);
-  switch (base) {
-    case ALIF:
-    case ALIF_MADDA:
-      emitAlif(unit, w);
-      return;
-    case WASLA:
-      if (w.out === "") w.push("i");
-      return;
-    case TATWEEL:
-      if (unit.marks.includes(DAGGER_ALIF)) w.extend("a");
-      if (unit.marks.includes(SMALL_HIGH_YA)) w.extend("i");
-      return;
-    case SMALL_WAW:
-      w.extend("u");
-      return;
-    case SMALL_YA:
-      w.extend("i");
-      return;
-    case TA_MARBUTA: {
-      const vowel = vowelOf(unit);
-      w.push(vowel === "" ? "h" : `t${vowel}`);
-      return;
-    }
-    case ALIF_MAQSURA:
-      emitMaqsura(unit, w);
-      return;
-    case WAW:
-      emitGlide(unit, "u", "w", w);
-      return;
-    case YA:
-    case FARSI_YA:
-      emitGlide(unit, "i", "y", w);
-      return;
-    case LAM:
-      emitLam(units, at, single, w);
-      return;
-    default:
-      break;
-  }
+  if (emitMarkUnit(base, unit, w)) return;
+  if (emitLetterUnit(base, unit, { units, at, single, w })) return;
   if (HAMZA_DEFAULT_VOWEL.has(base)) {
     emitHamza(base, unit, w);
     return;

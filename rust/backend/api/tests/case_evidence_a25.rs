@@ -1,4 +1,3 @@
-//! Case evidence, legal holds and the comment removal guard (A25).
 mod reading_common;
 
 use axum::http::StatusCode;
@@ -51,7 +50,6 @@ async fn admin_harness() -> Harness {
     h
 }
 
-/// Comments here point at no post: this test is about the guard, not post integrity.
 async fn no_fk(db: &DatabaseConnection) {
     db.execute_unprepared("PRAGMA foreign_keys = OFF")
         .await
@@ -109,8 +107,6 @@ async fn audit_rows(db: &DatabaseConnection, action: AuditAction) -> Vec<audit_l
         .await
         .unwrap()
 }
-
-// ---------- removal guard ----------
 
 #[tokio::test]
 async fn author_removal_of_flagged_comment_needs_confirm_evidence() {
@@ -244,8 +240,6 @@ async fn flags_clear_keeps_flag_rows_so_removal_stays_guarded() {
     );
 }
 
-// ---------- incident capture ----------
-
 #[tokio::test]
 async fn incident_capture_copies_every_object_and_writes_one_audit_row() {
     let h = harness(post_comment_v1::routes()).await;
@@ -377,8 +371,6 @@ async fn incident_capture_copies_every_object_and_writes_one_audit_row() {
         "only comment reports are captured in A25"
     );
 }
-
-// ---------- legal holds ----------
 
 #[tokio::test]
 async fn legal_hold_classes_set_expiry_renewal_and_copied_subjects() {

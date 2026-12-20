@@ -7,11 +7,7 @@ vi.mock("$app/env", () => ({
   },
 }));
 
-import {
-  SEARCH_RECENTS_MAX,
-  type SearchRecentEntry,
-  SearchRecentsStore,
-} from "../search-recents.svelte";
+import { SEARCH_RECENTS_MAX, type SearchRecentEntry, SearchRecentsStore } from "../search-recents.svelte";
 
 const KEY = "easyquran.search.recent";
 
@@ -25,9 +21,12 @@ describe("SearchRecentsStore", () => {
   });
   afterEach(() => store.dispose());
 
-  // SAFETY: readJSON parses whatever is under the key; tests only ever write valid envelopes.
-  const read = (): { v: number; entries: SearchRecentEntry[]; paused: boolean } | null =>
-    JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+  const read = (): { v: number; entries: SearchRecentEntry[]; paused: boolean } | null => {
+    const parsed: { v: number; entries: SearchRecentEntry[]; paused: boolean } | null = JSON.parse(
+      window.localStorage.getItem(KEY) ?? "null",
+    );
+    return parsed;
+  };
   const seed = (entries: { q: string; at: number }[]): void => {
     window.localStorage.setItem(KEY, JSON.stringify({ v: 1, entries, paused: false }));
   };
@@ -107,13 +106,7 @@ describe("SearchRecentsStore", () => {
       KEY,
       JSON.stringify({
         v: 1,
-        entries: [
-          { q: "keep", at: 5 },
-          { q: "", at: 6 },
-          { q: "keep", at: 7 },
-          { junk: true },
-          "nope",
-        ],
+        entries: [{ q: "keep", at: 5 }, { q: "", at: 6 }, { q: "keep", at: 7 }, { junk: true }, "nope"],
         paused: true,
       }),
     );
@@ -129,7 +122,6 @@ describe("SearchRecentsStore", () => {
     seed([{ q: "light", at: 9 }]);
     window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
     expect(store.queries).toEqual(["light"]);
-    // Events for other keys change nothing.
     window.dispatchEvent(new StorageEvent("storage", { key: "easyquran.prefs" }));
     expect(store.queries).toEqual(["light"]);
   });

@@ -3,20 +3,9 @@ import { join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-/**
- * The fonts gate (documentation/history.md — design-system migration; phase specs in git history). Fonts are self-hosted only —
- * a CDN reference would break offline reading, which is a functional bug, not a style
- * one. This guard converts that risk into a build failure, and pins the Onest ramp
- * (one Latin face; hmziq brand kit weights: 400 text, 500 headings, nothing above 600)
- * so areas 3–6 can consume it as a contract.
- */
-// Read via process.cwd() (vitest runs from web/) — `new URL(literal, import.meta.url)` gets
-// rewritten by Vite's asset transform for .css targets and resolves to a non-file URL.
 const css = readFileSync(resolve(process.cwd(), "src/routes/layout.css"), "utf8");
 const pkg = readFileSync(resolve(process.cwd(), "package.json"), "utf8");
 
-/** Ramp: role → [size, line-height, weight]. Sizes/line-heights from the plan 02 boards,
- *  weights from the brand kit. Aliased roles assert their alias. */
 const RAMP = {
   "--text-display-xl": ["76px", "1.06", "500"],
   "--text-h1": ["40px", "1.1", "500"],
@@ -29,29 +18,21 @@ const RAMP = {
   "--text-micro": ["13px", "1.4", "500"],
 } as const;
 
-/** Brand kit ceiling: nothing heavier than 600 (the wordmark). */
 const MAX_WEIGHT = 600;
 
-// Retired roles (plan 02): kept as aliases of their nearest neighbour for one release.
 const ALIASES = {
   "--text-display-l": "--text-h1",
   "--text-body-s": "--text-body",
 } as const;
 
-// Built from pieces so this file never contains the contiguous literal — otherwise the
-// repo grep gate (`rg "fonts\.(googleapis|gstatic)" web/src web/static`) and this test's
-// own directory walk would both flag the guard itself.
 const CDN_PATTERN = new RegExp("fonts\\." + "(googleapis|gstatic)");
 
 function tokenValue(name: string, suffix: string): string | undefined {
-  // Line-anchored: a bare `--text-h1:` must not match the `--text-h1--line-height:` line,
-  // and values inside var() aliases (never at line start) are never picked up.
   const decl = suffix === "" ? `${name}\\s*:` : `${name}--${suffix}\\s*:`;
   const match = css.match(new RegExp(`^\\s*${decl}([^;]+);`, "mu"));
   return match?.[1]?.trim();
 }
 
-/** Textual files under `dir`, recursively — binaries are skipped by extension. */
 function textFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -73,9 +54,7 @@ describe("fonts gate (plan 02)", () => {
 
   it("no source or static file references the Google Fonts CDN", () => {
     const roots = ["src", "static"].map((r) => resolve(process.cwd(), r));
-    const offenders = roots.flatMap((root) =>
-      textFiles(root).filter((f) => CDN_PATTERN.test(readFileSync(f, "utf8"))),
-    );
+    const offenders = roots.flatMap((root) => textFiles(root).filter((f) => CDN_PATTERN.test(readFileSync(f, "utf8"))));
     expect(offenders).toEqual([]);
   });
 
@@ -118,12 +97,8 @@ describe("fonts gate (plan 02)", () => {
   it("retired roles alias their nearest neighbour (size, line-height, weight)", () => {
     for (const [alias, target] of Object.entries(ALIASES)) {
       expect(tokenValue(alias, ""), `${alias} size`).toBe(`var(${target})`);
-      expect(tokenValue(alias, "line-height"), `${alias} line-height`).toBe(
-        `var(${target}--line-height)`,
-      );
-      expect(tokenValue(alias, "font-weight"), `${alias} weight`).toBe(
-        `var(${target}--font-weight)`,
-      );
+      expect(tokenValue(alias, "line-height"), `${alias} line-height`).toBe(`var(${target}--line-height)`);
+      expect(tokenValue(alias, "font-weight"), `${alias} weight`).toBe(`var(${target}--font-weight)`);
     }
   });
 
@@ -132,15 +107,13 @@ describe("fonts gate (plan 02)", () => {
     expect(tokenValue("--text-h1", "letter-spacing")).toBe("-0.035em");
     expect(tokenValue("--text-h2", "letter-spacing")).toBe("-0.03em");
     expect(tokenValue("--text-h3", "letter-spacing")).toBe("-0.025em");
-    // No spaced-out labels (brand kit): micro tracks at 0 like every role below 20px.
     expect(tokenValue("--text-micro", "letter-spacing")).toBe("0");
   });
 
   it("no app source asks for a weight above 600 (bold/extrabold/black, 700–900)", () => {
-    // The design lab (/design) keeps its historical studies; everything else is the site.
     const heavy = /\bfont-(?:bold|extrabold|black)\b|font-weight:\s*[7-9]00\b/u;
     const offenders = textFiles(resolve(process.cwd(), "src"))
-      .filter((f) => !f.includes(join("routes", "design")) && !f.includes("__tests__"))
+      .filter((f) => !f.includes("__tests__"))
       .filter((f) => heavy.test(readFileSync(f, "utf8")));
     expect(offenders).toEqual([]);
   });

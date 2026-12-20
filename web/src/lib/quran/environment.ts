@@ -13,11 +13,9 @@ export function resolveQuranDataEnvironment(
   value: string | undefined,
   fallback: QuranDataEnvironment,
 ): QuranDataEnvironment {
-  const environment = value?.trim() || fallback;
-  if (
-    environment === QuranDataEnvironment.Local ||
-    environment === QuranDataEnvironment.Production
-  ) {
+  const trimmed = value?.trim();
+  const environment = trimmed !== undefined && trimmed !== "" ? trimmed : fallback;
+  if (environment === QuranDataEnvironment.Local || environment === QuranDataEnvironment.Production) {
     return environment;
   }
   throw new Error(
@@ -26,7 +24,5 @@ export function resolveQuranDataEnvironment(
 }
 
 export function resolveQuranArtifactBase(environment: QuranDataEnvironment): string {
-  return environment === QuranDataEnvironment.Local
-    ? LOCAL_QURAN_ARTIFACT_BASE
-    : QURAN_ARTIFACT_DELIVERY_BASE;
+  return environment === QuranDataEnvironment.Local ? LOCAL_QURAN_ARTIFACT_BASE : QURAN_ARTIFACT_DELIVERY_BASE;
 }

@@ -1,4 +1,3 @@
-# EasyQuran Rust workspace — ruxlog backend port (Axum + sea-orm): backend/api (ruxlog + rux-* crates), backend/api/migration, crates/ruxlog-types.
 [workspace]
 members = [
     "backend/api",
@@ -15,5 +14,3 @@ resolver = "2"
 
 [workspace.package]
 edition = "2021"
-
-# ruxlog's frontend profiles are dropped; this workspace is backend-only. Add release-tuning profiles as needed.

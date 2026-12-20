@@ -1,5 +1,3 @@
-// Preference sync over HTTP: one register per key, so settings changed apart both
-// survive; delta pulls; refused keys; owner mismatch; the daily ceiling.
 mod reading_common;
 
 use axum::http::StatusCode;

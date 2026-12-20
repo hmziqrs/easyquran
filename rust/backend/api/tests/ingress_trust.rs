@@ -1,7 +1,3 @@
-//! Ingress trust in production: a forged client address must never reach a
-//! rate-limit bucket or the escalation ledger. Own test binary because APP_ENV
-//! is process-wide (same pattern as `quran_prod_gate.rs`).
-
 use std::net::SocketAddr;
 use std::sync::Arc;
 

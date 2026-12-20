@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -7,11 +6,9 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 import type { AuthClient, AuthErrorEnvelope, AuthRequestResult } from "#lib/auth/auth-client.js";
-import { createForgotPasswordFlow } from "#lib/auth/flows.svelte.js";
-import type { FlowStateLike } from "#lib/auth/flows.svelte.js";
+import { createForgotPasswordFlow, type FlowStateLike } from "#lib/auth/flows.svelte.js";
 
 function mockClient(): AuthClient & { unsafeRequest: ReturnType<typeof vi.fn> } {
-  // SAFETY: test double — ForgotPasswordFlow calls only unsafeRequest; AuthClient's private CSRF machinery is never invoked here.
   return {
     unsafeRequest: vi.fn(),
     refreshCsrf: vi.fn(),
@@ -21,14 +18,13 @@ function mockClient(): AuthClient & { unsafeRequest: ReturnType<typeof vi.fn> } 
 }
 
 function mockState(): FlowStateLike {
-  // SAFETY: test double — every FlowStateLike member is a vi.fn() with a matching signature; flows only invoke them.
   return {
     transition: vi.fn().mockResolvedValue(undefined),
     setUser: vi.fn(),
     setTwoFaPending: vi.fn(),
     reset: vi.fn(),
     probe: vi.fn().mockResolvedValue({ kind: "anonymous" }),
-  } as FlowStateLike;
+  };
 }
 
 function ok<T>(data: T, rotated = false): AuthRequestResult<T> {
@@ -91,9 +87,7 @@ describe("ForgotPasswordFlow request (explicit account-existence contract)", () 
     const res = await flow.request();
     expect(res).toBe(false);
     expect(flow.step).toBe("request");
-    expect(flow.genericError).toBe(
-      "You're already signed in. Sign out first to reset your password.",
-    );
+    expect(flow.genericError).toBe("You're already signed in. Sign out first to reset your password.");
     expect(flow.successMessage).toBeNull();
   });
 
@@ -145,15 +139,12 @@ describe("ForgotPasswordFlow verify -> reset token in MEMORY only", () => {
     const res = await flow.reset();
     expect(res).toBe(true);
     expect(probe.readKeys).toEqual([]);
-    const resetCall = client.unsafeRequest.mock.calls.find(
-      (c) => c[0] === "/forgot_password/v1/reset",
-    );
+    const resetCall = client.unsafeRequest.mock.calls.find((c) => c[0] === "/forgot_password/v1/reset");
     expect(resetCall).toBeDefined();
-    // SAFETY: resetCall is defined (expect above fails otherwise); unsafeRequest's first argument is the path string.
-    const path = resetCall![0] as string;
+    if (!resetCall) return;
+    const path = resetCall[0] as string;
     expect(path).not.toContain("SECRET-TOK");
-    // SAFETY: unsafeRequest's second argument is the request init; reset() sends { body: { reset_token, password, ... } }.
-    const body = (resetCall![1] as { body: Record<string, string> }).body;
+    const body = (resetCall[1] as { body: Record<string, string> }).body;
     expect(body.reset_token).toBe("SECRET-TOK");
     expect(flow.resetTokenInMemory).toBe(false);
   });

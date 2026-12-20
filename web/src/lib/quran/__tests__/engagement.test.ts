@@ -25,9 +25,6 @@ vi.mock("#lib/quran/worker-client.js", () => ({
   },
 }));
 
-// writeJSON is wrapped so the failed-durable-write test can simulate a silent
-// no-op write (the real failure mode: safe-storage catches and returns). All
-// other tests use the real implementation.
 vi.mock("#lib/storage/index.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/storage/index.js")>();
   return { ...actual, writeJSON: vi.fn(actual.writeJSON) };
@@ -39,13 +36,12 @@ const SESSION_KEY = "eq:reader-session-views";
 const LEGACY_KEY = "eq:reader-views";
 const READER_KEY = "easyquran.reader";
 
-async function importEngagement() {
+function importEngagement() {
   return import("#lib/quran/engagement.js");
 }
 
 function stubIdle(): void {
   Reflect.deleteProperty(window, "requestIdleCallback");
-  // Sync setTimeout double: invokes the callback immediately and returns timer id 0. Only engagement's plain callback fns are ever scheduled through it.
   const syncSetTimeout = (fn: () => void): number => {
     fn();
     return 0;
@@ -58,9 +54,7 @@ async function flush(): Promise<void> {
 }
 
 function ymd(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate(),
-  ).padStart(2, "0")}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 function todayStr(): string {
   return ymd(new Date());
@@ -104,7 +98,6 @@ interface DurableBlob {
 
 function readDurable(): DurableBlob | undefined {
   const raw = window.localStorage.getItem(ENGAGEMENT_KEY);
-  // SAFETY: raw is the ENGAGEMENT_KEY blob written by seedDurable or engagement.ts, both of which serialize exactly these fields
   return raw ? (JSON.parse(raw) as DurableBlob) : undefined;
 }
 
@@ -263,9 +256,6 @@ describe("reader engagement", () => {
       sessionStorage.setItem(LEGACY_KEY, "2");
       const { writeJSON } = await import("#lib/storage/index.js");
       const mocked = vi.mocked(writeJSON);
-      // Simulate the real failure mode: safe-storage swallows the write error
-      // and returns, so nothing is persisted — the read-back then fails and the
-      // legacy key must survive for the next retry.
       mocked.mockImplementation(() => {});
       try {
         const { noteReaderView } = await importEngagement();
@@ -277,10 +267,6 @@ describe("reader engagement", () => {
     });
 
     it("repeat-load migration seeds durable history once while the new session counter continues", async () => {
-      // A repeat "load" = a fresh module instance against the same browser
-      // storage. The legacy counter must seed the durable total exactly once
-      // (the first confirmed load); every subsequent load must only add its own
-      // view, while the session counter keeps accumulating across all loads.
       sessionStorage.setItem(LEGACY_KEY, "2");
 
       const loads = 4;
@@ -293,17 +279,13 @@ describe("reader engagement", () => {
 
         const d = readDurable();
         expect(d?.legacySeeded).toBe(true);
-        // durable.totalViews = legacy seed (2) applied once + one view per load.
         expect(d?.totalViews).toBe(2 + (i + 1));
-        // The session counter never resets and increments by one each load.
         const s = Number(sessionStorage.getItem(SESSION_KEY) ?? 0);
         expect(s).toBe(2 + (i + 1));
         expect(s).toBeGreaterThan(lastSession);
         lastSession = s;
       }
 
-      // Legacy key removed after the first confirmed durable read-back and
-      // never reappears on later loads.
       expect(sessionStorage.getItem(LEGACY_KEY)).toBeNull();
     });
 
@@ -553,9 +535,7 @@ describe("downloadBytes", () => {
         start(controller) {
           const sig = observed;
           if (sig?.aborted) controller.error(new DOMException("aborted", "AbortError"));
-          sig?.addEventListener("abort", () =>
-            controller.error(new DOMException("aborted", "AbortError")),
-          );
+          sig?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
         },
         pull() {
           return new Promise<void>(() => {});
@@ -583,29 +563,24 @@ describe("downloadBytes", () => {
       return Promise.resolve(new Response(body, { status: 200 }));
     });
     const { downloadBytes } = await import("#lib/workers/download.js");
-    await expect(
-      downloadBytes({ url: "https://x.test/d", sizeBytes: 100, label: "d" }),
-    ).rejects.toThrow(/exceeded declared 100 bytes/);
+    await expect(downloadBytes({ url: "https://x.test/d", sizeBytes: 100, label: "d" })).rejects.toThrow(
+      /exceeded declared 100 bytes/,
+    );
     expect(enqueued).toBeLessThan(5);
   });
 
   it("enforces the byte ceiling on the arrayBuffer path before allocation", async () => {
-    // When res.body is absent, downloadBytes falls back to res.arrayBuffer(),
-    // which materializes the full body in one allocation. A Content-Length
-    // announcing an oversized body must be rejected BEFORE that allocation on
-    // this branch — the streaming path's pre-allocation guard does not run here.
     const noBodyResponse: Partial<Response> = {
       ok: true,
       status: 200,
       body: null,
       headers: new Headers({ "content-length": "200" }),
-      arrayBuffer: async () => new ArrayBuffer(200),
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(200)),
     };
-    // SAFETY: fetch double for the no-body arrayBuffer fallback; downloadBytes reads only ok/body/headers/arrayBuffer, so the Partial<Response> stands in for the full Response
     vi.spyOn(globalThis, "fetch").mockResolvedValue(noBodyResponse as Response);
     const { downloadBytes } = await import("#lib/workers/download.js");
-    await expect(
-      downloadBytes({ url: "https://x.test/d", sizeBytes: 100, label: "d" }),
-    ).rejects.toThrow(/Content-Length 200 exceeds declared 100 bytes/);
+    await expect(downloadBytes({ url: "https://x.test/d", sizeBytes: 100, label: "d" })).rejects.toThrow(
+      /Content-Length 200 exceeds declared 100 bytes/,
+    );
   });
 });

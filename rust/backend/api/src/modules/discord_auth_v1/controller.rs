@@ -142,7 +142,6 @@ pub async fn discord_callback(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     info!("Processing Discord OAuth callback");
 
-    // Provider cancellation/error (?error=access_denied, …) — never attempt an exchange.
     if query.is_error() {
         tracing::Span::current().record("result", "cancelled");
         if oauth::state::link_user_id_from_cancelled_state(auth.session(), query.state.as_deref())
@@ -214,7 +213,6 @@ pub async fn discord_callback(
     }
 }
 
-/// Inner callback body surfaced to the caller, which redirects failures to the opaque failure path.
 async fn run_discord_callback(
     state: &AppState,
     auth: &mut AuthSession,
@@ -271,8 +269,6 @@ async fn run_discord_callback(
         .map_err(fail)
 }
 
-/// Links Discord's identity to the same confirmed session account.
-/// Leaves login sessions and provider metadata intact.
 async fn link_discord_identity(
     db: &sea_orm::DatabaseConnection,
     session_user: Option<&crate::db::sea_models::user::Model>,
@@ -408,8 +404,6 @@ pub async fn discord_token(
     ))
 }
 
-/// `POST /auth/discord/v1/token/link`: links Discord to the signed-in native session
-/// (CSRF-protected, fresh auth required, browser `Origin` refused).
 #[debug_handler]
 #[instrument(skip(state, auth, payload, headers), fields(user_id, result))]
 pub async fn discord_token_link(
@@ -454,7 +448,6 @@ fn discord_api_http_client() -> Result<&'static reqwest::Client, ErrorResponse> 
 fn discord_api_request(builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
     builder
         .header(reqwest::header::ACCEPT, "application/json")
-        // Discord API expects a descriptive User-Agent.
         .header(reqwest::header::USER_AGENT, DISCORD_USER_AGENT)
 }
 
@@ -608,7 +601,6 @@ fn invalid_discord_token() -> ErrorResponse {
         .with_message("Discord access token is invalid or expired")
 }
 
-/// CDN URL for the profile avatar. Discord returns only the hash; the CDN path needs id+hash.
 fn discord_avatar_url(id: &str, avatar: Option<&str>) -> Option<String> {
     let id = id.trim();
     let avatar = avatar.map(str::trim).filter(|value| !value.is_empty())?;
@@ -672,9 +664,6 @@ mod tests {
     use wiremock::matchers::{header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    // Each #[tokio::test] owns a short-lived runtime. The shared static client would park
-    // idle connections whose dispatch tasks die with that runtime, so a later request that
-    // reuses one fails instantly (hyper DispatchGone). Build a fresh client per test.
     fn test_http_client() -> reqwest::Client {
         discord_api_http_client_builder().build().unwrap()
     }

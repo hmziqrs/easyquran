@@ -108,8 +108,8 @@
       />
 
       <header class="flex flex-col gap-3">
-        <h1 class="text-2xl font-medium tracking-tight text-foreground sm:text-3xl">{title}</h1>
-        <p class="text-base leading-relaxed text-muted-foreground">{description}</p>
+        <h1 class="text-headline font-medium text-foreground">{title}</h1>
+        <p class="text-base text-muted-foreground">{description}</p>
         <div class="pt-1">
           <Tag>{data.translationName}</Tag>
         </div>
@@ -123,7 +123,7 @@
         >
           <h2 id="snippet-ref-{group.surah}" class="text-sm font-medium text-foreground">
             {group.name}
-            <span lang="ar" dir="rtl" class="ms-2 font-arabic text-base text-muted-foreground">
+            <span lang="ar" dir="rtl" class="ms-2 text-base text-muted-foreground" style="font-family: var(--font-arabic)">
               {group.arabicName}
             </span>
           </h2>
@@ -145,10 +145,12 @@
               <p
                 dir="rtl"
                 lang="ar"
-                class="font-arabic text-2xl leading-[2.15] text-quran-foreground sm:text-3xl"
+                class="text-headline text-quran-foreground"
+                style="font-family: var(--font-arabic)"
               >
                 {row.arabic}<span
-                  class="ms-2 align-middle font-arabic text-lg text-brand-ink"
+                  class="ms-2 align-middle text-lg text-brand-ink"
+                  style="font-family: var(--font-arabic)"
                   >﴿{toArabicDigits(row.ayah)}﴾</span
                 >
               </p>
@@ -156,10 +158,8 @@
                 <p
                   dir={data.direction}
                   lang={data.languageCode}
-                  class={[
-                    "text-base leading-relaxed text-foreground-secondary",
-                    data.direction === "rtl" && "font-arabic-ui",
-                  ]}
+                  class="text-base text-foreground-secondary"
+                  style:font-family={data.direction === "rtl" ? "var(--font-arabic-ui)" : undefined}
                 >
                   {row.translation}
                 </p>

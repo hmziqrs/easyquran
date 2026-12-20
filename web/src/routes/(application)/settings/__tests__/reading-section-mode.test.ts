@@ -25,16 +25,13 @@ const h = vi.hoisted(() => {
       setMode: setModeSpy,
     },
     nav: {
-      // SAFETY: empty params literal widens to the page.params Record<string,string> contract; tests only ever assign string entries
-      params: {} as Record<string, string>,
+      params: {},
       state: {},
     },
     env: { publicEnv: "local" },
   };
 });
 
-// `dev` is read at module init by #lib/config/site.ts (via the prefs import in
-// ReadingSection); any boolean keeps that init happy under the mock.
 vi.mock("$app/env", () => ({ browser: true, dev: false }));
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: undefined,
@@ -103,13 +100,11 @@ function settle(): Promise<void> {
 
 function modePill(name: string): HTMLButtonElement {
   const pill = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(name));
-  // SAFETY: the query matches only button elements, so the found value is an HTMLButtonElement.
   return pill as HTMLButtonElement;
 }
 
 function pillWithText(name: string): HTMLButtonElement {
   const pill = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === name);
-  // SAFETY: the query matches only button elements, so the found value is an HTMLButtonElement.
   return pill as HTMLButtonElement;
 }
 

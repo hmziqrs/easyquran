@@ -98,7 +98,7 @@ function paletteBlock(palette: string, mode: string): string {
 
 function tokenValue(block: string, token: string): string | null {
   const m = new RegExp(`${token}:\\s*([^;]+);`).exec(block);
-  return m ? m[1]!.trim() : null;
+  return m?.[1] ? m[1].trim() : null;
 }
 
 describe("layout.css palette contract", () => {
@@ -124,37 +124,25 @@ describe("layout.css palette contract", () => {
     }
   });
 
+  function expectTokenSharedAcrossPalettes(mode: (typeof MODES)[number], token: string): void {
+    const sacredBlock = paletteBlock("sacred", mode);
+    const expected = tokenValue(sacredBlock, token);
+    expect(expected, `sacred ${mode} ${token} has no value`).not.toBeNull();
+    for (const palette of PALETTES) {
+      if (palette === "sacred") continue;
+      expect(tokenValue(paletteBlock(palette, mode), token), `${palette} ${mode} ${token}`).toBe(expected);
+    }
+  }
+
   it("shares one hue set across palettes within a mode (only the accent differs)", () => {
     for (const mode of MODES) {
-      const sacredBlock = paletteBlock("sacred", mode);
-      for (const token of HUE_TOKENS) {
-        const expected = tokenValue(sacredBlock, token);
-        expect(expected, `sacred ${mode} ${token} has no value`).not.toBeNull();
-        for (const palette of PALETTES) {
-          if (palette === "sacred") continue;
-          expect(
-            tokenValue(paletteBlock(palette, mode), token),
-            `${palette} ${mode} ${token}`,
-          ).toBe(expected);
-        }
-      }
+      for (const token of HUE_TOKENS) expectTokenSharedAcrossPalettes(mode, token);
     }
   });
 
   it("shares one neutral ground across palettes within a mode (plan 01)", () => {
     for (const mode of MODES) {
-      const sacredBlock = paletteBlock("sacred", mode);
-      for (const token of GROUND_TOKENS) {
-        const expected = tokenValue(sacredBlock, token);
-        expect(expected, `sacred ${mode} ${token} has no value`).not.toBeNull();
-        for (const palette of PALETTES) {
-          if (palette === "sacred") continue;
-          expect(
-            tokenValue(paletteBlock(palette, mode), token),
-            `${palette} ${mode} ${token}`,
-          ).toBe(expected);
-        }
-      }
+      for (const token of GROUND_TOKENS) expectTokenSharedAcrossPalettes(mode, token);
     }
   });
 
@@ -162,9 +150,9 @@ describe("layout.css palette contract", () => {
     for (const palette of PALETTES) {
       const raw = tokenValue(paletteBlock(palette, "light"), "--background");
       expect(raw, `${palette} light --background missing`).not.toBeNull();
-      const ok = parseOklch(raw!);
+      const ok = parseOklch(raw ?? "");
       expect(ok, `${palette} light --background is not an oklch() value`).not.toBeNull();
-      expect(ok!.c, `${palette} light --background chroma must be 0`).toBe(0);
+      expect(ok?.c, `${palette} light --background chroma must be 0`).toBe(0);
     }
   });
 
@@ -173,12 +161,8 @@ describe("layout.css palette contract", () => {
       for (const mode of MODES) {
         const block = paletteBlock(palette, mode);
         expect(block, `${palette} ${mode} --accent`).toContain("--accent: var(--hue-2);");
-        expect(block, `${palette} ${mode} --accent-strong`).toContain(
-          "--accent-strong: var(--hue-2);",
-        );
-        expect(block, `${palette} ${mode} --accent-soft`).toContain(
-          "--accent-soft: var(--hue-2-soft);",
-        );
+        expect(block, `${palette} ${mode} --accent-strong`).toContain("--accent-strong: var(--hue-2);");
+        expect(block, `${palette} ${mode} --accent-soft`).toContain("--accent-soft: var(--hue-2-soft);");
       }
     }
   });
@@ -187,7 +171,7 @@ describe("layout.css palette contract", () => {
     const decls = [...css.matchAll(/--elev-(?:sm|md):\s*([^;]+);/g)];
     expect(decls.length, "expected four --elev-sm/md declarations").toBe(4);
     for (const [, value] of decls) {
-      expect(value!.trim()).toBe("none");
+      expect((value ?? "").trim()).toBe("none");
     }
   });
 

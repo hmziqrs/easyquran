@@ -36,10 +36,7 @@ export interface AuthValidationCopy {
   backupCodeInvalid: string;
 }
 
-// SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
-export function getAuthValidationCopy(
-  locale: UiLocale = getLocale() as UiLocale,
-): AuthValidationCopy {
+export function getAuthValidationCopy(locale: UiLocale = getLocale()): AuthValidationCopy {
   return {
     nameRequired: auth_error_name_required(undefined, { locale }),
     nameMax: auth_error_name_max(undefined, { locale }),

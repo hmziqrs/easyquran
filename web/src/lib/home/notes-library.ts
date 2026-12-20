@@ -1,11 +1,9 @@
 import type { NoteEntry } from "#lib/stores/annotations.svelte.js";
 
-/** Library ordering. `verse` is mushaf order; the other two order by last edit. */
 export type NoteSort = "verse" | "newest" | "oldest";
 
 export const NOTE_SORTS: readonly NoteSort[] = ["verse", "newest", "oldest"];
 
-/** Case-insensitive match on note text, `surah:ayah`, or the surah name. */
 export function filterNotes(
   entries: readonly NoteEntry[],
   query: string,
@@ -24,10 +22,6 @@ function byVerse(a: NoteEntry, b: NoteEntry): number {
   return a.surah - b.surah || a.ayah - b.ayah;
 }
 
-/**
- * Orders notes for the library. Notes without a timestamp (written before timestamps
- * existed) count as oldest. Ties keep mushaf order because the sort is stable.
- */
 export function sortNotes(entries: readonly NoteEntry[], sort: NoteSort): readonly NoteEntry[] {
   const verseOrder = [...entries].sort(byVerse);
   if (sort === "verse") return verseOrder;

@@ -4,16 +4,9 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  QuranScript,
-  QuranSourceId,
-  type QuranSourceId as QuranSourceIdValue,
-} from "#lib/data/quran-types.js";
+import { QuranScript, QuranSourceId, type QuranSourceId as QuranSourceIdValue } from "#lib/data/quran-types.js";
 import { sourceProfile } from "#lib/quran/view/source-profiles.js";
 
-// The fail-soft reader seat (quran-sqlite.ts) resolves DB paths and quran-data.json
-// from process.cwd(), so each scenario stages a temp cwd holding only the artifacts
-// it needs — copies only; the provisioned db/ tree is never touched.
 const webCwd = process.cwd();
 const repoRoot = path.resolve(webCwd, "..");
 
@@ -40,18 +33,16 @@ async function stage(directory: string, sources: readonly QuranSourceIdValue[]):
   }
 }
 
-async function importSqliteModule(): Promise<typeof import("#lib/server/quran-sqlite.js")> {
+function importSqliteModule(): Promise<typeof import("#lib/server/quran-sqlite.js")> {
   vi.resetModules();
-  return await import("#lib/server/quran-sqlite.js");
+  return import("#lib/server/quran-sqlite.js");
 }
 
 afterEach(async () => {
   process.chdir(webCwd);
   vi.resetModules();
   await Promise.all(
-    stagingDirectories
-      .splice(0)
-      .map((directory) => fs.rm(directory, { recursive: true, force: true })),
+    stagingDirectories.splice(0).map((directory) => fs.rm(directory, { recursive: true, force: true })),
   );
 });
 
@@ -69,8 +60,6 @@ describe("quran-sqlite fail-soft reader seat", () => {
       expect(first.script).toBe(QuranScript.Uthmani);
       expect(first.verses).toHaveLength(7);
 
-      // A read naming the demoted id explicitly serves the fallback seat too,
-      // matching the worker's readerSeat mapping.
       const named = readSurahText(1, QuranSourceId.AnnotatedUthmani);
       expect(named.sourceId).toBe(QuranSourceId.TanzilUthmani);
 

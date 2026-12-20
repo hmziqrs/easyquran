@@ -3,13 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Offline-sync bookmarks + bookmark folders (bookmark_v1). Clients are
-// offline-first: they mint UUIDv4 ids locally, queue mutations, and push them
-// to POST /bookmark/v1/sync in FIFO rounds; the server resolves conflicts with
-// last-writer-wins on updated_at (canonical UTC RFC3339 TEXT, compared
-// lexicographically in the raw-SQL actions). folder_id is NULL = root; deleting
-// a folder detaches its bookmarks to root (explicitly in the delete action,
-// plus ON DELETE SET NULL as the schema-level backstop).
 const CREATE_BOOKMARK_FOLDERS: &str = "CREATE TABLE IF NOT EXISTS bookmark_folders (
     id TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL,
@@ -184,7 +177,6 @@ mod tests {
     async fn preexisting_tables_are_left_untouched() {
         let db = mem_db().await;
         seed_users(&db).await;
-        // Out-of-band provisioned DB already carries its own bookmark tables.
         db.execute_unprepared(
             "CREATE TABLE bookmark_folders (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, \
              name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",

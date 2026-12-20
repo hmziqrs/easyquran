@@ -1,18 +1,3 @@
-//! Deep links (docs/plans/native-shared.md N4, contracts/routes.md):
-//! `easyquran://…` links (every platform, through NSH core's URL schemes,
-//! `nsh.json` `"schemes"`) and `https://easyquran.fyi/…` Universal Links
-//! (iOS, macOS) and App Links (Android), delivered by `nsh-deep-links`.
-//!
-//! Every link is parsed by `eq_core::routes::parse_url` and opened through
-//! [`route_from_url`] (which maps `parse_url`'s link with
-//! `route_from_link`, plus the native-only paths). A link of the app whose
-//! path names no screen, or a reader / zikr target that does not exist,
-//! opens the not-found page (web `+error.svelte` 404).
-//! A desktop launch argument (`easyquran easyquran://surah/al-fatiha`) is
-//! read by `main` too, for `cargo run` and hosts that pass the URL on the
-//! command line. Launch and platform delivery share a duplicate window.
-//! On Apple, both the delegate inbox and NSH core can deliver one link.
-
 use std::{
     collections::HashMap,
     sync::OnceLock,
@@ -31,10 +16,8 @@ use crate::shell::{
     routes::{Route, route_from_url},
 };
 
-/// The scheme the app answers to.
 pub const SCHEME: &str = "easyquran://";
 
-/// A deep link from the desktop launch arguments, read once at startup.
 static PENDING: OnceLock<String> = OnceLock::new();
 
 const DUPLICATE_WINDOW: Duration = Duration::from_secs(1);
@@ -63,13 +46,10 @@ impl LinkDelivery {
     }
 }
 
-/// Stages `url` from the launch arguments (`main`, before the engine ran).
 pub fn from_launch(url: impl Into<String>) {
     let _ = PENDING.set(url.into());
 }
 
-/// Opens the launch argument, once, then listens for the platform's links
-/// for the rest of the run (called from the shell's install).
 pub fn open_pending() {
     let mut delivery = LinkDelivery::default();
     if let Some(url) = PENDING.get() {
@@ -81,9 +61,6 @@ pub fn open_pending() {
     }
 }
 
-/// The library's table: the app's prefixes (its scheme, and the hosts as
-/// the verified-link allowlist), with one catch-all screen, so every link
-/// of the app reaches [`LinkDelivery::open`], which routes by `eq_core`.
 #[cfg(not(target_arch = "wasm32"))]
 fn table() -> Option<RouteTable> {
     let mut prefixes: Vec<String> = HOSTS.iter().map(|h| format!("https://{h}")).collect();
@@ -101,8 +78,6 @@ fn table() -> Option<RouteTable> {
     }
 }
 
-/// Whether delivery ends after `kind` (a cancel or a platform failure),
-/// not just the one link.
 #[cfg(not(target_arch = "wasm32"))]
 fn ends_delivery(kind: ErrorKind) -> bool {
     !matches!(

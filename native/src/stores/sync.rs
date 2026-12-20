@@ -1,33 +1,3 @@
-//! The sync store (PARITY L1, L2): the local app database and the sync
-//! engine wired to signals. One `Copy` handle, made once at the root and
-//! handed down by context ([`provide`], [`sync_store`]).
-//!
-//! - Every store call runs through [`blocking`] (SQLite never touches the
-//!   engine thread); results come back on the engine thread to callbacks.
-//! - Writes bump the per-area change version screens subscribe to, then
-//!   schedule a flush of that area's domain (2 s; reading threads 4 s, so a
-//!   burst of cursor moves is one round, as on the web).
-//! - Polling follows [`eq_core::sync::engine::should_run`]: a backoff retry
-//!   when due, every 30 s while the app is active. Becoming active again
-//!   (resume, wake) flushes at once, which also refreshes the clock offset.
-//!   Nothing depends on background work.
-//!
-//! The HTTP side comes from the API client through [`SyncStore::set_transport`].
-//!
-//! # Ownership
-//!
-//! NSH's `spawn` and `set_timeout` belong to the owner current when they are
-//! called, and disposing that owner cancels them, even before their first
-//! poll. A press handler that unmounts its own view (a `when`, a nav pop, a
-//! toast that closes) and then writes would lose the write. So the store
-//! never runs its own work under the caller: every store job, the write
-//! bookkeeping (version bump, status, edit-flush timer) and every flush run
-//! under the owner current at [`SyncStore::new`] (the app root), which
-//! outlives every screen. Only the caller's `then` callback belongs to the
-//! caller: it runs under the caller's owner, and is skipped once that owner
-//! is gone. Account changes (sign-in, sign-out, purge) also run one at a
-//! time, in call order.
-
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -54,24 +24,17 @@ use eq_core::{
 use nsh_core::{platform::Lifecycle, prelude::*};
 use serde_json::Value;
 
-/// How often the poll cadence is checked.
 const POLL_TICK: Duration = Duration::from_secs(5);
-/// A local edit flushes its domain after this quiet time.
 const EDIT_FLUSH_DELAY: Duration = Duration::from_secs(2);
-/// Cursor moves coalesce longer: scrolling marks many verses in seconds.
 const SESSION_FLUSH_DELAY: Duration = Duration::from_secs(4);
-/// The database folder under the app's data directory.
 const DB_FOLDER: &str = "sync";
 
-/// What a screen subscribes to: one change version per area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Area {
     Bookmarks,
     Sessions,
-    /// Settings registers and the reading bookmark.
     Preferences,
     Goals,
-    /// Home layout and cards.
     Home,
 }
 
@@ -94,8 +57,6 @@ impl Area {
         }
     }
 
-    /// The domain whose round carries this area (cards never sync, but the
-    /// layout in the same area does).
     fn domain(self) -> SyncDomain {
         match self {
             Area::Bookmarks => SyncDomain::Bookmarks,
@@ -112,30 +73,18 @@ struct Shared {
     engine: Rc<RefCell<SyncEngine>>,
     post: Option<Rc<dyn SyncPost>>,
     online: bool,
-    /// One pending edit-flush per domain.
     scheduled: Vec<(SyncDomain, Spawned<()>)>,
     last_phase: Option<Lifecycle>,
-    /// Account changes waiting for the one in flight ([`SyncStore::account_job`]).
     account_queue: VecDeque<AccountJob>,
-    /// True while an account change runs.
     account_busy: bool,
 }
 
-/// A queued account change: starts its store job, and calls the given
-/// `done` once that job and its bookkeeping finished.
 type AccountJob = Box<dyn FnOnce(Box<dyn FnOnce()>)>;
 
-/// Whether a `then` recorded under `caller` may still run: an unowned caller
-/// always may; a view's owner only while it is live (never the disposed
-/// sentinel a handler sees after closing its own view).
 fn caller_live(caller: Owner) -> bool {
     caller == Owner::detached() || caller.is_live()
 }
 
-/// Set once the caller's owner runs again or goes (an effect re-ran, a
-/// view unmounted): that call's answer is stale and its `then` is dropped,
-/// so an older read can never land over a newer one. The job itself still
-/// runs. Under no owner the cleanup never runs and `then` always does.
 fn superseded() -> std::rc::Rc<std::cell::Cell<bool>> {
     let gone = std::rc::Rc::new(std::cell::Cell::new(false));
     let flag = gone.clone();
@@ -143,16 +92,12 @@ fn superseded() -> std::rc::Rc<std::cell::Cell<bool>> {
     gone
 }
 
-/// Hands `out` to the caller's `then`, under the caller's owner (so what it
-/// spawns belongs to the view), or drops it once that owner is gone or ran
-/// again since the call.
 fn deliver<T>(caller: Owner, gone: &std::cell::Cell<bool>, then: impl FnOnce(T), out: T) {
     if !gone.get() && caller_live(caller) {
         caller.run(|| then(out));
     }
 }
 
-/// Runs store jobs on the runtime's blocking threads.
 struct BlockingRunner(Db);
 
 fn lock_and_run<T>(db: &Db, job: StoreJob<T>) -> Result<T, StoreError> {
@@ -185,12 +130,10 @@ fn now_ms() -> i64 {
     nsh_core::time::unix_ms() as i64
 }
 
-/// 0..1 for retry jitter, from the clock's sub-second part.
 fn jitter() -> f64 {
     (nsh_core::time::unix_ms().fract() * 997.0).fract()
 }
 
-/// The sync store handle.
 #[derive(Clone, Copy)]
 pub struct SyncStore {
     status: Signal<RoundStatus>,
@@ -200,14 +143,10 @@ pub struct SyncStore {
     open_error: Signal<Option<String>>,
     ready: Signal<bool>,
     shared: Stored<Shared>,
-    /// The owner the store was made under (the app root): its jobs, timers
-    /// and flushes run under it, never under a caller's view.
     owner: Owner,
 }
 
 impl SyncStore {
-    /// Makes the store's signals under the current owner (the root), and
-    /// keeps that owner for every job, timer and flush it starts later.
     pub fn new(client: ClientInfo) -> Self {
         Self {
             owner: Owner::current(),
@@ -230,14 +169,10 @@ impl SyncStore {
         }
     }
 
-    /// Opens the database under `<data_dir>/sync` (in memory where the host
-    /// keeps no files), off the engine thread. `ready` turns true once open.
     pub fn open(self) {
         self.open_at(data_dir().map(|d| d.join(DB_FOLDER)));
     }
 
-    /// Opens the database in `dir` (in memory for `None`): the root's
-    /// injected data directory, a temp directory in tests.
     pub fn open_at(self, dir: Option<PathBuf>) {
         let this = self;
         self.spawn_owned(async move {
@@ -254,13 +189,10 @@ impl SyncStore {
         });
     }
 
-    /// The API client's sync transport. Until set, flushes do nothing.
     pub fn set_transport(self, post: Rc<dyn SyncPost>) {
         self.shared.with(|s| s.post = Some(post));
     }
 
-    /// Wires the poll timer and the resume trigger, under the store's owner
-    /// wherever it is called from.
     pub fn start(self) {
         self.owner.run(|| self.start_owned());
     }
@@ -270,7 +202,6 @@ impl SyncStore {
         effect(move || {
             let phase = lifecycle();
             let previous = self.shared.with(|s| s.last_phase.replace(phase));
-            // Resume or wake: pull now. The round refreshes the clock offset.
             let resumed =
                 phase == Lifecycle::Active && previous.is_some_and(|p| p != Lifecycle::Active);
             if resumed {
@@ -279,30 +210,22 @@ impl SyncStore {
         });
     }
 
-    // --- reads ---
-
-    /// The round status (tracked).
     pub fn status(self) -> RoundStatus {
         self.status.get()
     }
 
-    /// An area's change version (tracked): re-read that area's data when it moves.
     pub fn version(self, area: Area) -> u64 {
         self.versions[area.index()].get()
     }
 
-    /// True once the database is open (tracked).
     pub fn ready(self) -> bool {
         self.ready.get()
     }
 
-    /// Why the database could not open (tracked).
     pub fn open_error(self) -> Option<String> {
         self.open_error.get()
     }
 
-    /// `settings.*` values that arrived from another device (tracked). The
-    /// settings store applies them and calls [`SyncStore::take_settings`].
     pub fn settings_inbox(self) -> Vec<(String, Value)> {
         self.settings_inbox.get()
     }
@@ -315,30 +238,20 @@ impl SyncStore {
         taken
     }
 
-    /// Moves when the account's first full preference pull landed (tracked):
-    /// the settings store then captures its current values
-    /// (`eq_core::store::preferences::capture`).
     pub fn capture_due(self) -> u64 {
         self.capture_due.get()
     }
-
-    // --- store calls ---
 
     fn db(self) -> Option<Db> {
         self.shared.with(|s| s.db.clone())
     }
 
-    /// Spawns `future` under the store's owner (the root), so it outlives
-    /// the view that asked for it.
     fn spawn_owned(self, future: impl std::future::Future<Output = ()> + 'static) {
         self.owner.run(|| {
             spawn(future);
         });
     }
 
-    /// Runs `job` on a blocking thread under the store's owner, then `done`
-    /// with its result on the engine thread, still under the store's owner.
-    /// With no database open `done` gets the error at once.
     fn spawn_job<T: Send + 'static>(
         self,
         job: impl FnOnce(&mut AppStore) -> Result<T, StoreError> + Send + 'static,
@@ -354,14 +267,6 @@ impl SyncStore {
         });
     }
 
-    /// Runs `job` on a blocking thread, then `then` with its result on the
-    /// engine thread. Reads use this directly.
-    ///
-    /// The job runs under the store's owner, so it completes even when the
-    /// caller's view is disposed meanwhile, or already was (a handler that
-    /// closed its own view, an undo after its toast left). `then` runs under
-    /// the caller's owner only while that owner is live; otherwise it is
-    /// skipped.
     pub fn run<T: Send + 'static>(
         self,
         job: impl FnOnce(&mut AppStore) -> Result<T, StoreError> + Send + 'static,
@@ -372,12 +277,6 @@ impl SyncStore {
         self.spawn_job(job, move |out| deliver(caller, &gone, then, out));
     }
 
-    /// A write: runs `job`, then bumps `area`'s version and schedules its
-    /// domain's flush (the dirty rows are already on disk).
-    ///
-    /// The job and that bookkeeping always happen once called, whatever
-    /// becomes of the caller's view; only `then` follows the caller's owner,
-    /// as in [`SyncStore::run`].
     pub fn write<T: Send + 'static>(
         self,
         area: Area,
@@ -396,10 +295,6 @@ impl SyncStore {
         });
     }
 
-    /// Queues an account change: account changes run one at a time, in call
-    /// order (a sign-out followed by a sign-in must not race on the blocking
-    /// threads). `start` gets the `done` to call once its job and bookkeeping
-    /// finished; the next change starts then.
     fn account_job(self, start: impl FnOnce(Box<dyn FnOnce()>) + 'static) {
         let idle = self.shared.with(|s| {
             s.account_queue.push_back(Box::new(start));
@@ -410,7 +305,6 @@ impl SyncStore {
         }
     }
 
-    /// Starts the next queued account change, or marks the queue idle.
     fn next_account_job(self) {
         let next = self.shared.with(|s| {
             let next = s.account_queue.pop_front();
@@ -422,9 +316,6 @@ impl SyncStore {
         }
     }
 
-    /// Sign-in or account switch: folds signed-out rows in, then syncs. The
-    /// fold, the bump and the sync round happen whatever becomes of the
-    /// caller; `then` follows the caller's owner, as in [`SyncStore::run`].
     pub fn sign_in(
         self,
         user_id: i64,
@@ -447,7 +338,6 @@ impl SyncStore {
         });
     }
 
-    /// Sign-out, expiry, revoke: the account's dirty rows wait in its file.
     pub fn sign_out(self) {
         self.cancel_scheduled();
         self.account_job(move |done| {
@@ -468,7 +358,6 @@ impl SyncStore {
         });
     }
 
-    /// Account deleted: its file goes, dirty rows included.
     pub fn purge(self, user_id: i64) {
         self.cancel_scheduled();
         self.account_job(move |done| {
@@ -484,19 +373,14 @@ impl SyncStore {
         });
     }
 
-    // --- sync triggers ---
-
-    /// Flush every domain now.
     pub fn kick(self) {
         self.flush(None);
     }
 
-    /// Flush one domain now.
     pub fn kick_domain(self, domain: SyncDomain) {
         self.flush(Some(domain));
     }
 
-    /// Connectivity changed. Coming online resets backoff and flushes.
     pub fn set_online(self, online: bool) {
         let was = self
             .shared
@@ -507,8 +391,6 @@ impl SyncStore {
         }
     }
 
-    /// The session's account turned out not to be this one: the auth store
-    /// re-probes, then calls this.
     pub fn clear_session_lost(self) {
         self.shared
             .with(|s| s.engine.borrow_mut().clear_session_lost());
@@ -586,7 +468,6 @@ impl SyncStore {
             if report.capture_settings {
                 self.capture_due.update(|n| *n += 1);
             }
-            // A pull may have changed any area's rows.
             self.bump_all();
             self.refresh_status();
         });
@@ -633,12 +514,10 @@ fn open_now(dir: Option<PathBuf>) -> Result<AppStore, StoreError> {
     }
 }
 
-/// Makes the sync store available to every screen below the caller.
 pub fn provide(store: SyncStore) {
     provide_context(store);
 }
 
-/// The sync store [`provide`] made available.
 pub fn sync_store() -> Option<SyncStore> {
     use_context::<SyncStore>()
 }
@@ -649,9 +528,6 @@ mod tests {
     use nsh_engine::{EngineConfig, Root};
     use nsh_testing::Headless;
 
-    /// A button that closes its own view, then writes: the write must land
-    /// (the job and the version bump), while its `then` is skipped as the
-    /// view that asked for it is gone.
     #[component]
     fn ClosingWriter() -> impl IntoElement {
         let sync = SyncStore::new(ClientInfo::default());

@@ -22,8 +22,9 @@ interface FakeAuth {
 function fakeEngine() {
   const flushed: Array<string | undefined> = [];
   const engine: SessionsEngineLike = {
-    async flush(domain) {
+    flush(domain) {
       flushed.push(domain);
+      return Promise.resolve();
     },
     start: () => () => undefined,
   };
@@ -35,15 +36,15 @@ function makeStore(auth: FakeAuth, engine = fakeEngine()) {
   const store = new SessionsStore({
     engine: engine.engine,
     auth: {
-      unsafeRequest: async () => ({
-        ok: true,
-        status: 200,
-        data: null,
-        error: null,
-        rotated: false,
-      }),
-      // Archive pages are only fetched for accounts; these tests never page one.
-      get: async <T>(): Promise<{ ok: boolean; data?: T | null }> => ({ ok: false }),
+      unsafeRequest: () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          data: null,
+          error: null,
+          rotated: false,
+        }),
+      get: <T>(): Promise<{ ok: boolean; data?: T | null }> => Promise.resolve({ ok: false }),
     },
     state: auth,
     register: (domain) => registered.push(domain),
@@ -78,7 +79,6 @@ describe("thread lifecycle", () => {
     const { thread } = store.enter(surah(73));
     expect(store.current?.id).toBe(thread.id);
     expect(store.open).toEqual([]);
-    // The reader reporting its first verse is no evidence of reading.
     store.cursor(73, 1, null);
     expect(store.open).toEqual([]);
     store.cursor(73, 4, null);
@@ -239,9 +239,7 @@ describe("thread lifecycle", () => {
     tabB.enter(surah(67));
     tabB.cursor(67, 3, null);
     vi.advanceTimersByTime(500);
-    const stored = decodeEnvelope(
-      JSON.parse(window.localStorage.getItem("easyquran.sessions.local") ?? "null"),
-    );
+    const stored = decodeEnvelope(JSON.parse(window.localStorage.getItem("easyquran.sessions.local") ?? "null"));
     expect(stored?.threads.map((t) => t.surah).sort((a, b) => a - b)).toEqual([2, 67]);
   });
 
@@ -288,7 +286,6 @@ describe("thread lifecycle", () => {
       }),
     );
     const { store } = makeStore({ authenticated: true, user: { id: 7 } });
-    // The first call hydrates the account; this install's id exists only from then on.
     store.enter(surah(5));
     const here = store.deviceId;
     expect(here).not.toBeNull();

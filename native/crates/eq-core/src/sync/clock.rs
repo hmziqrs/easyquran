@@ -1,21 +1,10 @@
-//! Hybrid logical clock for one account on one install (contracts/sync.md
-//! "Clock", web `lib/sync/clock.ts`). Merging a received stamp advances the
-//! clock, so an edit made after seeing a row always beats that row whatever
-//! the device clock says. Device clocks only ever set a floor. The caller
-//! persists [`ClockState`] before it uses a stamp (the store does).
-//!
-//! Also the ISO-8601 helpers the stores use for display times (`updatedAt`),
-//! so eq-core needs no date crate.
-
 use serde::{Deserialize, Serialize};
 
 use crate::merge::{compare_stamps, format_stamp, parse_stamp};
 
-/// A clock once set ahead cannot poison later stamps past this.
 pub const MAX_AHEAD_MS: i64 = 60_000;
 const COUNTER_MAX: u32 = 0xffff;
 
-/// What persists per account: the server offset and the last stamp issued or seen.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClockState {
@@ -24,7 +13,6 @@ pub struct ClockState {
     pub last_counter: u32,
 }
 
-/// One account's clock on this install.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HybridClock {
     device_id: String,
@@ -47,8 +35,6 @@ impl HybridClock {
         self.state
     }
 
-    /// Next stamp: above every stamp this account issued or saw here.
-    /// `local_now` is the raw device clock.
     pub fn stamp(&mut self, local_now: i64) -> String {
         let floor = local_now + self.state.offset;
         let mut ms = floor.max(self.state.last_ms);
@@ -66,8 +52,6 @@ impl HybridClock {
         format_stamp(ms.max(0) as u64, counter, &self.device_id)
     }
 
-    /// A stamp for an edit made signed out, folding in at sign-in with its own
-    /// time: older than the clock's floor on purpose.
     pub fn stamp_at(&mut self, ms: i64) -> String {
         let ms = ms.max(0);
         let stamp = format_stamp(ms as u64, 0, &self.device_id);
@@ -83,7 +67,6 @@ impl HybridClock {
         stamp
     }
 
-    /// Advance past a stamp received from the server. Returns whether it moved.
     pub fn observe(&mut self, stamp: Option<&str>) -> bool {
         let Some(parsed) = stamp.and_then(parse_stamp) else {
             return false;
@@ -98,9 +81,6 @@ impl HybridClock {
         newer
     }
 
-    /// Learn the server's time from a sync response. A `last` more than 60 s
-    /// ahead of the server is pulled back to `server + 60 s`. Wake and resume
-    /// need nothing more: the next round refreshes the offset.
     pub fn on_server_time(&mut self, server_ms: i64, local_now: i64) {
         self.state.offset = server_ms - local_now;
         let ceiling = server_ms + MAX_AHEAD_MS;
@@ -110,8 +90,6 @@ impl HybridClock {
         }
     }
 
-    /// Local time corrected by the last known offset: for staleness, labels
-    /// and local days, in place of the raw device clock.
     pub fn now(&self, local_now: i64) -> i64 {
         local_now + self.state.offset
     }
@@ -119,7 +97,6 @@ impl HybridClock {
 
 const MS_PER_DAY: i64 = 86_400_000;
 
-/// Days since 1970-01-01 → (year, month, day). Howard Hinnant's civil_from_days.
 pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -133,7 +110,6 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// (year, month, day) → days since 1970-01-01.
 pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
@@ -145,7 +121,6 @@ pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// `2026-11-18T09:30:00.000Z`, as JavaScript's `toISOString`.
 pub fn iso_from_ms(ms: i64) -> String {
     let days = ms.div_euclid(MS_PER_DAY);
     let rem = ms.rem_euclid(MS_PER_DAY);
@@ -166,8 +141,6 @@ fn digits(s: &str) -> Option<i64> {
     s.parse().ok()
 }
 
-/// Epoch ms of an RFC 3339 time (`Z` or `±HH:MM`, optional fraction), as
-/// `Date.parse` reads the times the stores and the server write.
 pub fn ms_from_iso(iso: &str) -> Option<i64> {
     let (date, time) = iso.split_once('T')?;
     let mut parts = date.split('-');
@@ -278,7 +251,6 @@ mod tests {
     fn a_signed_out_edit_folds_in_with_its_own_time() {
         let mut clock = HybridClock::new("d", ClockState::default());
         assert_eq!(ms_of(&clock.stamp_at(SERVER - HOUR)), SERVER - HOUR);
-        // And a later live stamp still rises above it.
         assert!(clock.stamp(SERVER - 2 * HOUR) > format_stamp((SERVER - HOUR) as u64, 0, "d"));
     }
 

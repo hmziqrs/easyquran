@@ -11,8 +11,6 @@ use axum::{
 
 use crate::{middlewares::auth_guard, AppState};
 
-/// Account ban contract (A19). Mounted by router.rs only when
-/// `controller::writes_enabled()` is true; default off.
 pub fn routes() -> Router<AppState> {
     Router::<AppState>::new()
         .route("/", get(controller::list_bans).post(controller::create_ban))

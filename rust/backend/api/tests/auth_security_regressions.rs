@@ -5,7 +5,6 @@ use ruxlog::services::oauth::{find_or_create_user_for_oauth, OAuthProvider};
 use ruxlog::services::registration_admission::CreationSite;
 use sea_orm::{ActiveModelTrait, ConnectOptions, Database, DatabaseConnection, EntityTrait, Set};
 
-/// Creation caps for the OAuth door in these tests: one shared store, one IP.
 fn site() -> CreationSite<'static> {
     static STORE: std::sync::LazyLock<rux_request_gate::InMemoryStore> =
         std::sync::LazyLock::new(rux_request_gate::InMemoryStore::default);

@@ -36,8 +36,6 @@ jobs:
     name: prepare latest release
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions:
-      contents: write
     outputs:
       matrix: ${{ steps.set.outputs.matrix }}
     steps:
@@ -55,26 +53,12 @@ jobs:
           else
             echo "matrix=$MASTER_MATRIX" >> "$GITHUB_OUTPUT"
           fi
-      # why: recreate the rolling `latest` release cleanly with no version in title or assets, so each job uploads immediately as it finishes.
-      - name: Reset latest release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          gh release delete latest --repo "$REPO" --cleanup-tag --yes || true
-          gh release create latest --repo "$REPO" --target "$SHA" --latest \
-            --title "Latest build" \
-            --notes "Builds from master at $SHA, replaced on every push to master. Android APK is signed with the release key; macOS and Windows will warn before opening them; iOS runs only in the simulator."
 
   package:
     name: build (${{ matrix.name }})
     needs: plan
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
-    permissions:
-      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -157,19 +141,13 @@ jobs:
               ;;
           esac
           ls -lh dist
-      - name: Upload to latest release immediately
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          for attempt in 1 2 3; do
-            if gh release upload latest dist/* --repo "$REPO" --clobber; then
-              break
-            fi
-            [ "$attempt" -eq 3 ] && exit 1
-            sleep $((attempt * 5))
-          done
+        with:
+          name: native-latest-${{ matrix.name }}
+          path: native/dist/*
+          retention-days: 1
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: github.event_name == 'pull_request'
         with:
@@ -190,8 +168,6 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -268,22 +244,56 @@ jobs:
           mkdir -p dist
           cp "$RUNNER_TEMP/out"/*.apk dist/easyquran-android.apk
           ls -lh dist
-      - name: Upload Android APK to latest release immediately
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: github.ref == 'refs/heads/master'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          for attempt in 1 2 3; do
-            if gh release upload latest dist/* --repo "$REPO" --clobber; then
-              break
-            fi
-            [ "$attempt" -eq 3 ] && exit 1
-            sleep $((attempt * 5))
-          done
+        with:
+          name: native-latest-android
+          path: native/dist/*
+          retention-days: 1
+          if-no-files-found: error
       - name: Summary
         run: |
           {
             echo "### android"
             (cd dist && ls -lh)
           } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: publish latest release
+    needs: [package, android]
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master' && needs.package.result != 'cancelled' && needs.android.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: native-latest-*
+          path: release-dist
+          merge-multiple: true
+      # why: recreate the rolling `latest` release cleanly with no version in title or assets, only after artifacts are ready.
+      - name: Reset and upload latest release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          shopt -s nullglob
+          files=(release-dist/*)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "::error::No release artifacts downloaded"
+            exit 1
+          fi
+          gh release delete latest --repo "$REPO" --cleanup-tag --yes || true
+          gh release create latest --repo "$REPO" --target "$SHA" --latest \
+            --title "Latest build" \
+            --notes "Builds from master at $SHA, replaced on every push to master. Android APK is signed with the release key; macOS and Windows will warn before opening them; iOS runs only in the simulator."
+          for attempt in 1 2 3; do
+            if gh release upload latest "${files[@]}" --repo "$REPO" --clobber; then
+              break
+            fi
+            [ "$attempt" -eq 3 ] && exit 1
+            sleep $((attempt * 5))
+          done

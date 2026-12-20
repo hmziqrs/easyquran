@@ -69,18 +69,15 @@ describe("loadArabicFont", () => {
     await loadArabicFont("scheherazade-new");
     expect(fontFake.state.fileCalls).toBe(1);
     expect(constructed.length).toBe(1);
-    expect(constructed[0]!.family).toBe("Scheherazade New");
-    expect(constructed[0]!.source).toBe('url(/fonts/scheherazade-new.woff2) format("woff2")');
-    expect(constructed[0]!.weight).toBe("400");
+    expect(must(constructed[0]).family).toBe("Scheherazade New");
+    expect(must(constructed[0]).source).toBe('url(/fonts/scheherazade-new.woff2) format("woff2")');
+    expect(must(constructed[0]).weight).toBe("400");
     expect(registered.length).toBe(1);
   });
 
   it("dedupes concurrent and sequential calls to a single import + register", async () => {
     const { loadArabicFont } = await import("#lib/fonts/arabic-fonts.js");
-    const concurrent = await Promise.all([
-      loadArabicFont("scheherazade-new"),
-      loadArabicFont("scheherazade-new"),
-    ]);
+    const concurrent = await Promise.all([loadArabicFont("scheherazade-new"), loadArabicFont("scheherazade-new")]);
     expect(concurrent.length).toBe(2);
     await loadArabicFont("scheherazade-new");
     expect(fontFake.state.fileCalls).toBe(1);
@@ -109,3 +106,8 @@ describe("loadArabicFont", () => {
     expect(registered.length).toBe(0);
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

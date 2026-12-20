@@ -91,7 +91,8 @@
   <p
     lang="ar"
     dir="rtl"
-    class="mt-6 font-arabic text-[24px] leading-[1.9] text-foreground sm:text-[30px]"
+    class="mt-6 text-section text-foreground sm:text-headline"
+    style="font-family: var(--font-arabic)"
   >
     {landing.iqra}
   </p>
@@ -111,7 +112,7 @@
         data-session-origin="index"
         href={publicHref(readerHrefFor(locale, surahPathFor(arabicCtx, s)))}
         class="rounded-pill border border-border px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors duration-150 hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      >{#if locale === "ar"}<span lang="ar" dir="rtl" class="font-arabic">{s.arabic}</span>{:else}{s.name}{/if}</a
+      >{#if locale === "ar"}<span lang="ar" dir="rtl" style="font-family: var(--font-arabic)">{s.arabic}</span>{:else}{s.name}{/if}</a
       >
     {/each}
   </div>
@@ -136,7 +137,8 @@
                 <span
                   lang="ar"
                   dir="rtl"
-                  class="font-arabic text-[22px] leading-[1.8] text-muted-foreground transition-colors group-hover:text-foreground"
+                  class="text-xl text-muted-foreground transition-colors group-hover:text-foreground"
+                  style="font-family: var(--font-arabic)"
                   >{card.arabic}</span
                 >
               {:else}

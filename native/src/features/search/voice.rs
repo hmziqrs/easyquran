@@ -1,9 +1,3 @@
-//! Voice search (PARITY E5; `search/voice/recognition.ts`,
-//! `VoiceSearchButton.svelte`) on NSH's speech recognition
-//! (`nsh_extra::speech`; the `speech` capability). Shown only where the
-//! platform recognizes speech; the final transcript goes to the query as
-//! typed text would. Arabic UI listens as `ar-SA`, English as `en-US`.
-
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -24,7 +18,6 @@ use crate::{
 
 const MIC: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>"#;
 
-/// Where a listening session is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Status {
     Idle,
@@ -34,7 +27,6 @@ enum Status {
     Failed,
 }
 
-/// `voiceLang`.
 fn voice_lang(locale: Locale) -> &'static str {
     match locale {
         Locale::Ar => "ar-SA",
@@ -42,7 +34,6 @@ fn voice_lang(locale: Locale) -> &'static str {
     }
 }
 
-/// `failureFor`: `None` for a session the app or user stopped.
 fn failure_for(error: SpeechError) -> Status {
     match error {
         SpeechError::NotAllowed => Status::Denied,
@@ -63,12 +54,9 @@ fn status_key(status: Status) -> Option<eq_core::i18n::Key> {
 
 type Session = Rc<RefCell<Option<SpeechRecognition>>>;
 
-/// A pause this long after speech ends the session, as the browser's does.
 const SILENCE: Duration = Duration::from_millis(1500);
-/// Nothing heard this long: the session ends with no speech.
 const NO_SPEECH: Duration = Duration::from_secs(8);
 
-/// Stops session `mine` after `wait` unless something was heard meanwhile.
 fn stop_after(
     wait: Duration,
     session: Session,
@@ -95,7 +83,6 @@ fn start(
     generation: Signal<u64>,
     on: Rc<dyn Fn(String)>,
 ) {
-    // Events from a replaced session must not touch the current one.
     if let Some(old) = session.borrow_mut().take() {
         old.abort();
     }
@@ -103,8 +90,6 @@ fn start(
     let mine = generation.get_untracked();
     let mut request = SpeechRequest::default();
     request.lang = Some(voice_lang(locale()).to_owned());
-    // Interim results tell when the speaker paused: Apple's recognizer
-    // finishes only on a stop, where the browser's ends on silence.
     request.interim = true;
     *session.borrow_mut() = Some(speech::recognize(request));
     status.set(Status::Listening);
@@ -150,7 +135,6 @@ fn start(
     });
 }
 
-/// The microphone: ghost at rest, the primary fill while listening.
 fn mic_button(listening: bool, toggle: impl Fn() + 'static) -> AnyElement {
     let (variant, name) = if listening {
         (IconButtonVariant::Primary, keys::SEARCH_VOICE_STOP)
@@ -167,16 +151,11 @@ fn mic_button(listening: bool, toggle: impl Fn() + 'static) -> AnyElement {
     .into_element()
 }
 
-/// The microphone and its status line, placed apart by the page: the
-/// microphone ends the query row, the status sits under the row so it
-/// never squeezes the field.
 pub(super) struct Voice {
     pub mic: AnyElement,
     pub status: AnyElement,
 }
 
-/// The microphone button and its status line, both nothing where speech
-/// is not recognized. `on_transcript` gets the final transcript.
 pub(super) fn voice(on_transcript: impl Fn(String) + 'static) -> Voice {
     let available = signal(false);
     spawn(async move {
@@ -209,8 +188,6 @@ pub(super) fn voice(on_transcript: impl Fn(String) + 'static) -> Voice {
                 start(status, session.clone(), generation, on.clone());
             };
             let listening = computed(move || status.get() == Status::Listening);
-            // The microphone fills while it listens: the state shows on
-            // the control that stops it.
             dynamic(move || {
                 let on = listening.get();
                 let toggle = toggle.clone();
@@ -225,7 +202,6 @@ pub(super) fn voice(on_transcript: impl Fn(String) + 'static) -> Voice {
             return None;
         }
         status_key(status.get()).map(|key| {
-            // Each new status line fades in where the last one was.
             let enter = motion().entering(MotionPreset::FadeIn);
             view()
                 .bind_motion(&enter)

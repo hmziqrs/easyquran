@@ -2,9 +2,6 @@
   import { untrack } from "svelte";
   import TranslationModal from "../TranslationModal.svelte";
 
-  // Same-instance open/close driver for the reopen (openedTick) test: the
-  // modal component stays mounted while `open` toggles, exactly like the
-  // TranslationButton binding in the reader header.
   let {
     expose,
   }: {

@@ -7,11 +7,7 @@ vi.mock("$app/env", () => ({
   },
 }));
 
-import {
-  LANE_STEP_MAX,
-  LANE_STEP_MIN,
-  StackedTranslationsStore,
-} from "../stacked-translations.svelte";
+import { LANE_STEP_MAX, LANE_STEP_MIN, StackedTranslationsStore } from "../stacked-translations.svelte";
 
 const KEY = "easyquran.reader.stacked";
 
@@ -35,7 +31,6 @@ describe("StackedTranslationsStore layout and lane sizes", () => {
   afterEach(() => store.dispose());
 
   const read = (): Persisted | null => {
-    // SAFETY: the test reads back exactly what the store wrote under KEY; each assertion checks the fields it uses.
     const parsed = JSON.parse(window.localStorage.getItem(KEY) ?? "null") as Persisted | null;
     return parsed;
   };
@@ -143,7 +138,6 @@ describe("StackedTranslationsStore layout and lane sizes", () => {
         steps: { "en.sahih": 2 },
       }),
     );
-    // Simulate the storage event the other tab would fire.
     window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
     expect(store.layout).toBe("parallel");
     expect(store.laneStep("en.sahih")).toBe(2);

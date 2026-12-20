@@ -1,36 +1,20 @@
-//! Translation choices (PARITY C6, C7): the stacked extra translations
-//! (`stacked-translations.svelte.ts`, `easyquran.reader.stacked`) and the
-//! picker's most-recently-used list (`translation-recents.svelte.ts`,
-//! `easyquran.translations.recent`). Same persisted blobs, schema versions,
-//! caps and decode rules as the web; device-local.
-//!
-//! One owner each: a surface-wide signal loaded from storage on the first
-//! `get`, so the picker, the lanes and the reader write the same value.
-
 use std::collections::BTreeMap;
 
 use nsh_core::prelude::*;
 use nsh_core::storage::Storage;
 use serde_json::{Map, Value, json};
 
-/// `STACKED_STORAGE_KEY`.
 pub const STACKED_KEY: &str = "easyquran.reader.stacked";
 const STACKED_VERSION: u64 = 1;
-/// `STACKED_MAX_EXTRAS`: how many translations the stack holds.
 pub const STACKED_MAX_EXTRAS: usize = 15;
-/// Per-lane text size steps (`LANE_STEP_MIN` / `LANE_STEP_MAX`).
 pub const LANE_STEP_MIN: i8 = -2;
 pub const LANE_STEP_MAX: i8 = 2;
-/// Font scale per step, indexed by `step - LANE_STEP_MIN`.
 const LANE_SCALES: [f32; 5] = [0.75, 0.875, 1.0, 1.125, 1.25];
 
-/// `TRANSLATION_RECENTS_STORAGE_KEY`.
 pub const RECENTS_KEY: &str = "easyquran.translations.recent";
 const RECENTS_VERSION: u64 = 1;
-/// `TRANSLATION_RECENTS_MAX`.
 pub const RECENTS_MAX: usize = 20;
 
-/// How the extra translations sit under a verse (`LaneLayout`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum LaneLayout {
     #[default]
@@ -38,7 +22,6 @@ pub enum LaneLayout {
     Parallel,
 }
 
-/// `isFutureSchema`: a blob written by a newer schema reads as defaults.
 fn is_future(raw: &Value, version: u64) -> bool {
     raw.get("v")
         .and_then(Value::as_u64)
@@ -61,18 +44,15 @@ fn now_ms() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// The persisted stack (`PersistedStacked`).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Stacked {
     pub ids: Vec<String>,
     pub enabled: bool,
     pub layout: LaneLayout,
-    /// Non-zero steps of selected lanes only.
     pub steps: BTreeMap<String, i8>,
 }
 
 impl Stacked {
-    /// `decodeStacked`.
     pub fn from_value(raw: &Value) -> Self {
         let fallback = Stacked {
             enabled: true,
@@ -119,8 +99,6 @@ impl Stacked {
         }
     }
 
-    /// The record `#commit` writes: `layout` only when parallel, `steps`
-    /// only when some lane is stepped.
     pub fn to_value(&self) -> Value {
         let mut record = json!({ "v": STACKED_VERSION, "ids": self.ids, "enabled": self.enabled });
         if self.layout == LaneLayout::Parallel {
@@ -144,14 +122,12 @@ struct HeldStack {
     value: Stacked,
 }
 
-/// The stacked translations store (`StackedTranslationsStore`).
 #[derive(Clone, Copy)]
 pub struct StackStore {
     held: Signal<HeldStack>,
 }
 
 impl StackStore {
-    /// The surface's store; the first call loads the saved blob.
     pub fn get() -> StackStore {
         let held = global::<HeldStack>();
         if !held.with_untracked(|h| h.loaded) {
@@ -173,7 +149,6 @@ impl StackStore {
         self.held.with(|h| f(&h.value))
     }
 
-    /// `#commit`: drops steps of lanes no longer selected, persists.
     fn commit(self, f: impl FnOnce(&mut Stacked)) {
         let mut next = self.held.with_untracked(|h| h.value.clone());
         f(&mut next);
@@ -189,15 +164,12 @@ impl StackStore {
         });
     }
 
-    /// The selection, in order. Tracked.
     pub fn ids(self) -> Vec<String> {
         self.read(|s| s.ids.clone())
     }
-    /// Whether the reader flows the selection at all.
     pub fn enabled(self) -> bool {
         self.read(|s| s.enabled)
     }
-    /// What the reader renders: the selection when on, nothing when paused.
     pub fn active_ids(self) -> Vec<String> {
         self.read(|s| if s.enabled { s.ids.clone() } else { Vec::new() })
     }
@@ -207,7 +179,6 @@ impl StackStore {
     pub fn lane_step(self, id: &str) -> i8 {
         self.read(|s| s.steps.get(id).copied().unwrap_or(0))
     }
-    /// The font scale for one lane (1 at step 0).
     pub fn lane_scale(self, id: &str) -> f32 {
         let i = usize::try_from(self.lane_step(id) - LANE_STEP_MIN).unwrap_or(2);
         LANE_SCALES.get(i).copied().unwrap_or(1.0)
@@ -216,7 +187,6 @@ impl StackStore {
         self.read(|s| s.ids.len() >= STACKED_MAX_EXTRAS)
     }
 
-    /// `setIds`: deduped, capped.
     pub fn set_ids(self, ids: &[String]) {
         let mut next: Vec<String> = Vec::new();
         for id in ids {
@@ -233,7 +203,6 @@ impl StackStore {
     pub fn set_layout(self, layout: LaneLayout) {
         self.commit(|s| s.layout = layout);
     }
-    /// One selected lane a step larger (+1) or smaller (-1), clamped.
     pub fn step_lane(self, id: &str, delta: i8) {
         if !self
             .held
@@ -254,7 +223,6 @@ impl StackStore {
             s.steps.remove(&id);
         });
     }
-    /// Adds or removes `id`.
     pub fn toggle(self, id: &str) {
         let mut ids = self.held.with_untracked(|h| h.value.ids.clone());
         if ids.iter().any(|i| i == id) {
@@ -264,7 +232,6 @@ impl StackStore {
         }
         self.set_ids(&ids);
     }
-    /// Swaps `id` with its neighbour (`delta` -1 up, +1 down).
     pub fn reorder(self, id: &str, delta: isize) {
         let id = id.to_owned();
         self.commit(|s| {
@@ -286,7 +253,6 @@ impl StackStore {
     }
 }
 
-/// One recently used translation (`TranslationRecentEntry`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecentEntry {
     pub id: String,
@@ -294,17 +260,13 @@ pub struct RecentEntry {
     pub use_count: i64,
 }
 
-/// The decoded recents blob (`PersistedTranslationRecents`).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Recents {
     pub entries: Vec<RecentEntry>,
-    /// Author key -> last-used variant id (Feature 1.4).
     pub authors: BTreeMap<String, String>,
 }
 
 impl Recents {
-    /// `decodeTranslationRecents`: stored order is the MRU order;
-    /// duplicates and malformed entries drop, capped at [`RECENTS_MAX`].
     pub fn from_value(raw: &Value) -> Self {
         let mut out = Recents::default();
         if is_future(raw, RECENTS_VERSION) {
@@ -357,7 +319,6 @@ impl Recents {
         out
     }
 
-    /// The envelope: `authors` only once a variant memory exists.
     pub fn to_value(&self) -> Value {
         let entries: Vec<Value> = self
             .entries
@@ -378,8 +339,6 @@ struct HeldRecents {
     value: Recents,
 }
 
-/// Translations the reader explicitly chose, most recent first
-/// (`TranslationRecentsStore`).
 #[derive(Clone, Copy)]
 pub struct RecentsStore {
     held: Signal<HeldRecents>,
@@ -400,25 +359,20 @@ impl RecentsStore {
         RecentsStore { held }
     }
 
-    /// Ids, most recently used first. Tracked.
     pub fn ids(self) -> Vec<String> {
         self.held
             .with(|h| h.value.entries.iter().map(|e| e.id.clone()).collect())
     }
 
-    /// The MRU rank of `id` (0 = most recent), `None` when never used.
     pub fn rank_of(self, id: &str) -> Option<usize> {
         self.held
             .with(|h| h.value.entries.iter().position(|e| e.id == id))
     }
 
-    /// The author's last-used variant id (Feature 1.4).
     pub fn author_variant(self, author_key: &str) -> Option<String> {
         self.held.with(|h| h.value.authors.get(author_key).cloned())
     }
 
-    /// Records one explicit selection: `id` to the front, its use counted;
-    /// `author_key` also notes the author's last-used variant.
     pub fn record(self, id: &str, author_key: Option<&str>) {
         if id.is_empty() {
             return;

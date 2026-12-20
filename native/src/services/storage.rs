@@ -1,34 +1,3 @@
-//! `eq_core::kv::KeyValue` over `nsh_core::storage::Storage`, and the
-//! platform `eq_core::kv::SecretStore` for the session value and device key
-//! (PARITY I1, I8; contracts/devices.md D3).
-//!
-//! Secrets live in `nsh-secure-storage`, one item per key under the store
-//! name `fyi.easyquran.app.secrets`. What protects them, per the library's
-//! backends (`docs/platforms.md`, `src/options.rs`):
-//!
-//! | Platform | Store | `key_store` claimed |
-//! | --- | --- | --- |
-//! | iOS | Keychain, `firstUnlockThisDevice` | `os_keystore`: a Keychain item, not Secure Enclave wrapping (the library's `use_secure_enclave` is not built) |
-//! | Android | AES-256-GCM under an AndroidKeyStore key, ciphertext in `no_backup` | `os_keystore`: the library does not require or check StrongBox / TEE backing |
-//! | macOS | login Keychain (file keychain; the data protection keychain needs a signed bundle) | `os_keystore` |
-//! | Windows | Credential Manager | `os_keystore` |
-//! | Linux | Secret Service | `os_keystore` |
-//!
-//! When the library's store refuses at start (no Secret Service, locked
-//! keychain, ...), the secrets fall back to `secrets.json`, mode 0600, in
-//! the app data dir, claiming `file`; no data dir either: memory only,
-//! `none`. A later run with a working store moves the file into it.
-//!
-//! First run after the move to the library: the old blob (the `keyring`
-//! item `fyi.easyquran.app`/`secrets` on Apple and Windows, or
-//! `secrets.json`) is read once, each entry written to the new store, and
-//! the old copy deleted once every entry landed.
-//!
-//! All secrets are loaded once by [`PlatformSecrets::open`] (blocking: call
-//! it inside `blocking(..)`) and written in order by a worker thread, so no
-//! keychain or file call runs on the engine thread. Values never reach a
-//! log.
-
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -38,8 +7,6 @@ use std::{
 use eq_core::kv::{KeyStoreKind, KeyValue, KvError, SecretStore};
 use nsh_core::storage::Storage;
 
-/// [`KeyValue`] over the app's NSH storage (in memory after first load;
-/// the backend writes off the engine thread).
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NshKv;
 
@@ -61,17 +28,11 @@ impl KeyValue for NshKv {
     }
 }
 
-/// `secrets.json` in the app data dir, owner read/write only: the fallback
-/// store, and the old store migrated from.
 struct FileBackend {
     path: PathBuf,
 }
 
 impl FileBackend {
-    /// On Unix a file group or others can read is treated as exposed: its
-    /// contents are dropped (the device key counts as lost and the server's
-    /// rung 2 keeps the device row; the session signs in again) and the
-    /// file is rewritten 0600.
     #[cfg(unix)]
     fn exposed(&self) -> bool {
         use std::os::unix::fs::PermissionsExt;
@@ -83,7 +44,6 @@ impl FileBackend {
         false
     }
 
-    /// The blob, `None` when there is none.
     fn load(&self) -> Result<Option<String>, String> {
         if !self.path.exists() {
             return Ok(None);
@@ -97,7 +57,6 @@ impl FileBackend {
             .map_err(|e| e.to_string())
     }
 
-    /// Keeps `blob`; `None` removes it.
     fn save(&self, blob: Option<&str>) -> Result<(), String> {
         let Some(blob) = blob else {
             return match std::fs::remove_file(&self.path) {
@@ -114,7 +73,6 @@ impl FileBackend {
         std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
     }
 
-    /// The entries, empty when there is no readable blob.
     fn entries(&self) -> BTreeMap<String, String> {
         match self.load() {
             Ok(Some(blob)) => parse_blob(&blob),
@@ -158,24 +116,19 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::write(path, bytes)
 }
 
-/// The old one-blob format: a JSON object of key to value.
 fn parse_blob(blob: &str) -> BTreeMap<String, String> {
     serde_json::from_str(blob).unwrap_or_default()
 }
 
-/// Error text from a backend, cut so a value can never ride along.
 fn redact(error: &str) -> String {
     error.chars().take(120).collect()
 }
 
-/// A write for the worker.
 enum Command {
     Set(String, String),
     Remove(String),
 }
 
-/// The platform [`SecretStore`]: a cache in memory, persisted in order by
-/// a worker thread.
 pub struct PlatformSecrets {
     cache: Mutex<BTreeMap<String, String>>,
     writer: Option<mpsc::Sender<Command>>,
@@ -193,9 +146,6 @@ impl std::fmt::Debug for PlatformSecrets {
 }
 
 impl PlatformSecrets {
-    /// Opens this platform's store and loads every secret. Blocking (a
-    /// keychain or file read, waited for here): call inside `blocking(..)`.
-    /// `data_dir` is `nsh_core::element::data_dir()`.
     pub fn open(data_dir: Option<PathBuf>) -> Arc<Self> {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -223,7 +173,6 @@ impl PlatformSecrets {
         }
     }
 
-    /// A store that keeps nothing past this run and claims `none`.
     pub fn memory() -> Self {
         Self {
             cache: Mutex::new(BTreeMap::new()),
@@ -242,8 +191,6 @@ impl PlatformSecrets {
     }
 }
 
-/// The worker thread: owns the library's store (its handle is not `Send`)
-/// on a runtime of its own, whose blocking pool runs the platform calls.
 #[cfg(not(target_arch = "wasm32"))]
 mod worker {
     use std::{collections::BTreeMap, path::PathBuf, sync::mpsc};
@@ -253,10 +200,8 @@ mod worker {
 
     use super::{Command, FileBackend, redact};
 
-    /// The store name of every item.
     const STORE: &str = "fyi.easyquran.app.secrets";
 
-    /// What the open loaded: the entries, the kind, whether writes persist.
     pub(super) type Loaded = (BTreeMap<String, String>, KeyStoreKind, bool);
 
     enum Sink {
@@ -268,13 +213,9 @@ mod worker {
         let mut options = SecureStorageOptions::default();
         let platform = &mut options.platform;
         platform.ios.apple.account_name = STORE.to_owned();
-        // Background sync reads the session after the first unlock; never
-        // in a backup or on another device.
         platform.ios.apple.accessibility =
             nsh_secure_storage::KeychainAccessibility::FirstUnlockThisDevice;
         platform.macos.apple.account_name = STORE.to_owned();
-        // The data protection keychain needs a signed bundle with an
-        // access group; the login keychain works for every build.
         platform.macos.uses_data_protection_keychain = false;
         platform.windows.account_name = STORE.to_owned();
         platform.linux.account_name = STORE.to_owned();
@@ -310,15 +251,9 @@ mod worker {
         });
     }
 
-    /// Opens the library's store, migrating the old ones into it; the file
-    /// when the library refuses; `None` with neither.
     async fn start(
         file: Option<FileBackend>,
     ) -> Option<(Sink, BTreeMap<String, String>, KeyStoreKind)> {
-        // Debug builds on macOS are ad hoc signed, a new signature each
-        // build, and the login keychain asks again for every item after
-        // each one. They keep the 0600 file instead; release builds (signed
-        // with a stable identity) use the keychain.
         if cfg!(all(debug_assertions, target_os = "macos")) {
             let file = file?;
             let cache = file.entries();
@@ -370,8 +305,6 @@ mod worker {
         }
     }
 
-    /// Writes each `old` entry the store lacks into `store` and `cache`.
-    /// `true` when every one landed, so the old copy may go.
     pub(super) async fn migrate(
         store: SecureStorage,
         old: BTreeMap<String, String>,
@@ -395,7 +328,6 @@ mod worker {
         all
     }
 
-    /// The old stores: the `keyring` blob (Apple, Windows) and the file.
     async fn migrate_legacy(
         store: SecureStorage,
         file: Option<&FileBackend>,
@@ -416,9 +348,6 @@ mod worker {
         }
     }
 
-    /// The `keyring` item `fyi.easyquran.app` / `secrets` of earlier
-    /// builds. On Apple it is a generic password the library reads by the
-    /// same service and account; on Windows a `keyring` credential.
     mod legacy {
         use std::collections::BTreeMap;
 
@@ -509,8 +438,6 @@ impl SecretStore for PlatformSecrets {
     }
 }
 
-/// A shared [`PlatformSecrets`] as a [`SecretStore`] (the store is opened
-/// on a blocking thread, so it travels as an `Arc`).
 #[derive(Debug, Clone)]
 pub struct SharedSecrets(pub Arc<PlatformSecrets>);
 
@@ -560,8 +487,6 @@ mod tests {
         assert!(!format!("{store:?}").contains("SESSION-VALUE"));
     }
 
-    /// Migration copies the old blob's entries the new store lacks, never
-    /// overwrites a newer value, and reports success so the old copy goes.
     #[test]
     fn migration_moves_missing_entries_and_keeps_newer_ones() {
         let runtime = tokio::runtime::Builder::new_current_thread()

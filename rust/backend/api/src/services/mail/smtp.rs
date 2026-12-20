@@ -12,7 +12,6 @@ use super::provider::{MailError, MailProvider, OutboundEmail, SendReceipt, LIST_
 
 const TLS_MODE_IMPLICIT: &str = "tls";
 
-/// `List-Unsubscribe` (RFC 2369) with the angle-bracketed URL form.
 #[derive(Debug, Clone)]
 struct ListUnsubscribe(String);
 
@@ -30,7 +29,6 @@ impl Header for ListUnsubscribe {
     }
 }
 
-/// `List-Unsubscribe-Post` (RFC 8058) one-click marker.
 #[derive(Debug, Clone)]
 struct ListUnsubscribePost;
 

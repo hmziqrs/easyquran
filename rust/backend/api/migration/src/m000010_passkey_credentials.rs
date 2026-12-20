@@ -3,15 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// passkey_credentials was written by the WebAuthn/passkey code paths but no
-// migration owned the table — every real DB (fresh or provisioned) lacked it,
-// so any passkey write AND the identities listing (COUNT(*) for the
-// last-method guard) failed with "no such table". IF NOT EXISTS keeps any
-// out-of-band-provisioned DB that already carries it untouched.
-//
-// Column shapes mirror sea_models::passkey_credential::Model: public_key is
-// opaque BLOB key material (never serialized to clients), transports is JSON
-// text, timestamps are TEXT like every other table in this schema.
 const CREATE_PASSKEY_CREDENTIALS: &str = "CREATE TABLE IF NOT EXISTS passkey_credentials (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -26,8 +17,6 @@ const CREATE_PASSKEY_CREDENTIALS: &str = "CREATE TABLE IF NOT EXISTS passkey_cre
         ON UPDATE CASCADE ON DELETE CASCADE
 )";
 
-// WebAuthn credential ids are globally unique; the authenticator's counter
-// updates address rows by this id, so duplicates would be ambiguous.
 const CREATE_PASSKEY_CREDENTIALS_UNIQUE: &str =
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_passkey_credentials_credential_id \
      ON passkey_credentials (credential_id)";

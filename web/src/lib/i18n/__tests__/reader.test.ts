@@ -9,12 +9,7 @@ import {
   surahRouteContext,
 } from "#lib/data/quran.js";
 import type { UiLocale } from "#lib/i18n/locales.js";
-import {
-  bookmarksPageHref,
-  readerHrefFor,
-  type LocalizedReaderHref,
-  type QuranReaderHref,
-} from "#lib/i18n/reader.js";
+import { bookmarksPageHref, readerHrefFor, type LocalizedReaderHref, type QuranReaderHref } from "#lib/i18n/reader.js";
 
 const VALID_READER_HREFS = [
   "/surah",
@@ -45,17 +40,15 @@ describe("reader localized hrefs", () => {
 
   it("emits the canonical unlocalized /bookmarks nav href (settings/search precedent)", () => {
     const href = bookmarksPageHref();
-    // /ar/bookmarks is not a published route — hooks.server 404s a
-    // locale-prefixed variant on hard load, so nav/footer hrefs must stay bare.
     expect(href).toBe("/bookmarks");
     expect(href).not.toMatch(/^\/ar\//u);
     expectTypeOf(href).toEqualTypeOf<"/bookmarks">();
   });
 
   it("preserves translation segments, query, and fragment byte-for-byte", () => {
-    expect(
-      readerHrefFor("ar", "/al-baqarah/t/ms/basmeih?view=focus&source=en.sahih#ayah-2-255"),
-    ).toBe("/ar/al-baqarah/t/ms/basmeih?view=focus&source=en.sahih#ayah-2-255");
+    expect(readerHrefFor("ar", "/al-baqarah/t/ms/basmeih?view=focus&source=en.sahih#ayah-2-255")).toBe(
+      "/ar/al-baqarah/t/ms/basmeih?view=focus&source=en.sahih#ayah-2-255",
+    );
     expect(readerHrefFor("en", "/al-fatihah?x=%2Ft%2Fen%2Fsahih#ayah-1-7")).toBe(
       "/al-fatihah?x=%2Ft%2Fen%2Fsahih#ayah-1-7",
     );
@@ -87,7 +80,6 @@ describe("reader localized hrefs", () => {
   });
 
   it("rejects unsupported UI locales", () => {
-    // SAFETY: "de" is deliberately not a UiLocale — the casts feed the unsupported-locale throw path.
     expect(() => readerHrefFor("de" as UiLocale, "/al-fatihah")).toThrowError(
       new TypeError("Unsupported UI locale: de"),
     );
@@ -107,14 +99,11 @@ describe("reader href validation", () => {
     "/",
     "/about",
     "/api/quran",
-    // locale prefixes are never part of a canonical href (scheme A)
     "/en/al-fatihah",
     "/ar/al-fatihah",
-    // the deleted /app spellings are legacy, not canonical
     "/app/al-fatihah",
     "/en/app/al-fatihah",
   ])("rejects absolute, protocol-relative, localized, and non-reader input: %s", (href) => {
-    // SAFETY: each fixture is deliberately a non-canonical href; the cast only silences the compiler so the rejection path runs.
     expect(() => readerHrefFor("en", href as QuranReaderHref)).toThrow(TypeError);
   });
 
@@ -139,7 +128,6 @@ describe("reader href validation", () => {
     "/al--fatihah",
     "/_reader/al-fatihah",
   ])("rejects ambiguous or non-canonical pathname: %s", (href) => {
-    // SAFETY: each fixture is deliberately a non-canonical pathname; the cast only silences the compiler so the rejection path runs.
     expect(() => readerHrefFor("en", href as QuranReaderHref)).toThrow(TypeError);
   });
 
@@ -155,7 +143,6 @@ describe("reader href validation", () => {
     "/t/en/sahih/page/2/extra",
     "/al-fatihah/t/en/sahih/page/2/extra",
   ])("rejects shapes outside reader grammar: %s", (href) => {
-    // SAFETY: each fixture is deliberately outside the reader grammar; the cast only silences the compiler so the rejection path runs.
     expect(() => readerHrefFor("ar", href as QuranReaderHref)).toThrow(TypeError);
   });
 
@@ -172,7 +159,6 @@ describe("reader href validation", () => {
     "/al-fatihah/t/en/sahih/page/00",
     "/t/en/sahih/juz/+1",
   ])("rejects non-canonical numeric segments: %s", (href) => {
-    // SAFETY: each fixture is deliberately a non-canonical numeric segment; the cast only silences the compiler so the rejection path runs.
     expect(() => readerHrefFor("en", href as QuranReaderHref)).toThrow(TypeError);
   });
 
@@ -187,7 +173,6 @@ describe("reader href validation", () => {
     "/al-fatihah/t/en%2Dus/sahih",
     "/al-fatihah/t/en/sahih%2Eint",
   ])("rejects malformed or encoded source segments: %s", (href) => {
-    // SAFETY: each fixture is deliberately a malformed/encoded source segment; the cast only silences the compiler so the rejection path runs.
     expect(() => readerHrefFor("en", href as QuranReaderHref)).toThrow(TypeError);
   });
 
@@ -210,7 +195,6 @@ describe("reader href validation", () => {
     "/al-fatihah?#",
     "/al-fatihah?x=1#",
   ])("rejects malformed query or fragment: %s", (href) => {
-    // SAFETY: each fixture is deliberately a malformed query/fragment; the cast only silences the compiler so the rejection path runs.
     expect(() => readerHrefFor("en", href as QuranReaderHref)).toThrow(TypeError);
   });
 
@@ -220,11 +204,8 @@ describe("reader href validation", () => {
   });
 
   it("rejects non-string href values at runtime", () => {
-    // SAFETY: null is deliberately not a href — exercises the runtime typeof rejection in isCanonicalReaderHref.
     expect(() => readerHrefFor("en", null as never)).toThrow(TypeError);
-    // SAFETY: 42 is deliberately not a href — exercises the runtime typeof rejection in isCanonicalReaderHref.
     expect(() => readerHrefFor("en", 42 as never)).toThrow(TypeError);
-    // SAFETY: a String object is deliberately not a primitive href — exercises the runtime typeof rejection in isCanonicalReaderHref.
     expect(() => readerHrefFor("en", new String("/al-fatihah") as never)).toThrow(TypeError);
   });
 });

@@ -1,8 +1,3 @@
-//! The folders panel (web `FoldersPanel.svelte`): add a folder, then the
-//! list, default first (never deletable), then manual order. Each row's
-//! commands sit in one menu: rename, move up/down, delete. Deleting asks
-//! once, with the count, and the page offers Undo right after.
-
 use eq_core::{
     i18n::keys,
     store::bookmarks::{self, BookmarkFolder, FOLDER_NAME_MAX},
@@ -28,16 +23,12 @@ use crate::{
     },
 };
 
-/// `maxlength` of a folder name field.
 const NAME_MAX: u32 = FOLDER_NAME_MAX as u32;
 
-/// Creates a folder.
 pub(crate) fn create_folder(name: String) {
     write(move |s| bookmarks::create_folder(s, &name), |_| ());
 }
 
-/// `reorderFolder`: the non-default folders in their shown order, one
-/// moved by `direction`, then a position write per changed slot.
 fn reorder(shelf: Signal<Shelf>, id: String, direction: i64) {
     let mut movable: Vec<BookmarkFolder> = shelf.with_untracked(|s| {
         s.folders
@@ -72,7 +63,6 @@ fn reorder(shelf: Signal<Shelf>, id: String, direction: i64) {
     );
 }
 
-/// `deleteFolderConfirm`: the count picks the sentence.
 fn delete_title(name: &str, count: usize) -> String {
     match count {
         0 => fmt(
@@ -90,11 +80,7 @@ fn delete_title(name: &str, count: usize) -> String {
     }
 }
 
-/// Renames on phones: the system's alert with the name in its field, as
-/// Notes and Files rename a folder.
 fn rename_in_alert(id: String, name: String) {
-    // Detached: the alert outlives the menu (or a row a sync round
-    // rebuilds) it was opened from; its answer only writes the store.
     Owner::detached().run(|| {
         spawn(async move {
             let answer = nsh_base::alert_dialog()
@@ -124,8 +110,6 @@ fn rename_in_alert(id: String, name: String) {
     });
 }
 
-/// The folder's row commands: a drawn menu on the desktops, the system's
-/// action sheet on phones.
 fn folder_menu(
     shelf: Signal<Shelf>,
     folder: ReadSignal<BookmarkFolder>,
@@ -183,8 +167,6 @@ fn folder_menu(
     })
 }
 
-/// One folder row: its name, the default badge, its count, its menu; or,
-/// while renaming, the rename form.
 fn folder_row(
     shelf: Signal<Shelf>,
     folder: ReadSignal<BookmarkFolder>,
@@ -200,8 +182,6 @@ fn folder_row(
             return;
         }
         let id = folder.with_untracked(|f| f.id.clone());
-        // Closing the form unmounts the Save this was pressed on; the
-        // write is detached, so it still lands.
         renaming.set(None);
         lasting_write(move |s| bookmarks::rename_folder(s, &id, &name), |_| ());
     };
@@ -213,7 +193,6 @@ fn folder_row(
             .items_center()
             .gap_3()
             .pl_4()
-            // Phones: the trailing menu's own 44pt target is the inset.
             .pr(move || px(if is_desktop() { 12.0 } else { 4.0 }))
             .py_1()
             .hover(|s| s.bg(tokens::background_subtle)),
@@ -271,8 +250,6 @@ fn folder_row(
                 when(
                     move || folder.with(|f| f.is_default),
                     || {
-                        // Its own box, centred on the row: the badge keeps
-                        // to the start of its parent's cross axis.
                         view().child(badge_of(
                             t(keys::READER_BOOKMARKS_DEFAULT_BADGE),
                             BadgeVariant::Secondary,
@@ -293,10 +270,8 @@ fn folder_row(
     divided(move || index.get() == 0).child(row)
 }
 
-/// Deletes the folder, then offers Undo; `on_deleted` gets the id.
 fn delete_now(id: String, on_deleted: impl Fn(&str)) {
     on_deleted(&id);
-    // Detached: the dialog's Delete (or the alert's task) is gone by now.
     lasting_write(
         move |s| bookmarks::delete_folder(s, &id),
         |deleted| {
@@ -315,8 +290,6 @@ fn delete_now(id: String, on_deleted: impl Fn(&str)) {
     );
 }
 
-/// The delete confirmation: title with the count, body, Cancel / Delete
-/// (the system's alert on phones). Confirming deletes, then offers Undo.
 fn delete_dialog(
     shelf: Signal<Shelf>,
     deleting: Signal<Option<BookmarkFolder>>,
@@ -330,9 +303,6 @@ fn delete_dialog(
             untracked(|| deleting.set(None));
             let count = untracked(|| shelf.with(|s| s.count_in(&folder.id)));
             let title = delete_title(&folder.name, count);
-            // Detached: writing `deleting` re-runs this effect, whose
-            // cleanup would cancel a task spawned under it before the
-            // alert ever shows.
             Owner::detached().run(|| {
                 spawn(async move {
                     let answer = nsh_base::alert_dialog()
@@ -348,8 +318,6 @@ fn delete_dialog(
                 })
             });
         });
-        // Nothing drawn: an empty region, not a view the panel's gap
-        // would space out under the folder list.
         return dynamic(|| None::<AnyElement>);
     }
     dynamic(move || {
@@ -393,8 +361,6 @@ fn delete_dialog(
                         false,
                         None,
                         move || {
-                            // Closes this dialog (and this button's owner);
-                            // `delete_now` writes detached, so it lands.
                             deleting.set(None);
                             delete_now(id.clone(), on_deleted);
                         },
@@ -406,8 +372,6 @@ fn delete_dialog(
     .into_element()
 }
 
-/// The panel. `on_deleted` runs when a folder goes (the page resets its
-/// filter when it pointed there).
 pub(crate) fn folders_panel(
     shelf: Signal<Shelf>,
     on_deleted: impl Fn(&str) + Copy + 'static,
@@ -445,8 +409,6 @@ pub(crate) fn folders_panel(
                 create,
             ))
     };
-    // iOS: a new folder is the navigation bar's button, named in the
-    // system's alert, as Notes and Files ask for a folder name.
     let ios = crate::ui::native_kit::on_ios() && !is_desktop();
     if ios {
         crate::shell::page::set_header_items(move || {
@@ -487,8 +449,6 @@ pub(crate) fn folders_panel(
             ]
         });
     }
-    // Desktops: the new-folder field trails the heading, a compact form
-    // on the section's own line; phones: a full-width row under it.
     let desktop = is_desktop();
     view()
         .w_full()
@@ -508,7 +468,6 @@ pub(crate) fn folders_panel(
                 .child(desktop.then(|| form().w(px(320.0)))),
         )
         .child((!desktop && !ios).then(form))
-        // No folders yet: no empty bordered box under the heading.
         .child(when(
             move || shelf.with(|s| !s.folders.is_empty()),
             move || {

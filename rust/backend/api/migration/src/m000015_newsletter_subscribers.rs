@@ -3,12 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Restores `newsletter_subscribers`, which the entity (`newsletter_subscriber`),
-// the newsletter controller, and the seeder all use, but which was dropped from
-// the chain when m20250811_000011 was squashed into m000001_init (4876e8e1).
-// Same columns and indexes as the pre-squash table. IF NOT EXISTS keeps any DB
-// that already carries it untouched. Status values: pending | confirmed |
-// unsubscribed (see ruxlog-types SubscriberStatus).
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS newsletter_subscribers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

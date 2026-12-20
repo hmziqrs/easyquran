@@ -1,24 +1,13 @@
-//! Storage seams (lead-owned). [`KeyValue`] is plain app storage, which the
-//! app crate implements over `nsh_core::storage::Storage`
-//! (`src/services/storage.rs`). [`SecretStore`] holds secrets (session
-//! value, device key) in the platform keystore; its [`KeyStoreKind`] is the
-//! `key_store` field of device registration (`contracts/devices.md`).
-//! [`MemoryKv`] is the in-memory impl for tests.
-
 use std::{cell::RefCell, collections::BTreeMap};
 
-/// A write that did not land.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum KvError {
-    /// The backend refused or failed the write.
     #[error("storage write failed: {0}")]
     Write(String),
-    /// No backend on this platform.
     #[error("storage unavailable")]
     Unavailable,
 }
 
-/// String key/value storage. Single-threaded, as the NSH engine is.
 pub trait KeyValue {
     fn get(&self, key: &str) -> Option<String>;
     fn set(&self, key: &str, value: &str) -> Result<(), KvError>;
@@ -26,21 +15,15 @@ pub trait KeyValue {
     fn keys(&self) -> Vec<String>;
 }
 
-/// Where a [`SecretStore`] keeps its secrets, by the backend's wire names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyStoreKind {
-    /// Secure Enclave / StrongBox-backed Keystore (iOS, Android).
     SecureHardware,
-    /// OS keychain / credential store (desktop).
     OsKeystore,
-    /// A file in the app's data directory (desktop fallback).
     File,
-    /// No usable store: the device registers keyless.
     None,
 }
 
 impl KeyStoreKind {
-    /// The `key_store` value the backend accepts.
     pub fn as_str(self) -> &'static str {
         match self {
             KeyStoreKind::SecureHardware => "secure_hardware",
@@ -51,7 +34,6 @@ impl KeyStoreKind {
     }
 }
 
-/// Secret storage. Values never reach logs, traces or analytics.
 pub trait SecretStore {
     fn get(&self, key: &str) -> Option<String>;
     fn set(&self, key: &str, value: &str) -> Result<(), KvError>;
@@ -59,7 +41,6 @@ pub trait SecretStore {
     fn kind(&self) -> KeyStoreKind;
 }
 
-/// In-memory [`KeyValue`] for tests.
 #[derive(Debug, Default)]
 pub struct MemoryKv {
     map: RefCell<BTreeMap<String, String>>,

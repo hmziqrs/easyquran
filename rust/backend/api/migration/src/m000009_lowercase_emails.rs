@@ -3,30 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Account emails become case-insensitive identities: register, login, email
-// change and OAuth linking all normalize (trim + lowercase) before comparing
-// or storing. Existing rows written with mixed case must be normalized too, or
-// a user who registered as "Foo@X.com" could never be found by the normalized
-// lookup.
-//
-// Two passes, in order:
-//   1. SQL pass (LOWERCASE_EMAILS): SQLite LOWER()/TRIM() are ASCII-only, the
-//      fast common case. For each distinct LOWER(TRIM(email)) value the LOWEST
-//      id is normalized, but only when no row already holds that normalized
-//      value — so a pair like 'FOO@X.com' + 'Foo@x.com' can never both UPDATE
-//      into the same value (which would violate UNIQUE and panic the migrator).
-//   2. Rust pass (normalize_unicode_emails): the app normalizes with Rust
-//      Unicode trim() + to_lowercase(), which SQLite cannot express, so
-//      non-ASCII mailboxes ('Ä@X.com') only become reachable here. Rows are
-//      processed by ascending id; a candidate takes its normalized value only
-//      when no row holds it and no earlier candidate claimed it (lowest id
-//      wins), so this pass can never hit UNIQUE either.
-//
-// Contract after both passes: exactly ONE reachable normalized row per mailbox.
-// Any other case-variant row stays behind — possibly with its ASCII
-// lowercaseable characters already lowered by pass 1 — unreachable by
-// normalized lookups: a known limitation awaiting a human decision, never a
-// crash.
 const LOWERCASE_EMAILS: &str = "UPDATE users SET email = LOWER(TRIM(email)) \
      WHERE id IN ( \
          SELECT MIN(u.id) FROM users AS u \
@@ -37,16 +13,11 @@ const LOWERCASE_EMAILS: &str = "UPDATE users SET email = LOWER(TRIM(email)) \
      ) \
      AND email <> LOWER(TRIM(email))";
 
-// The migration crate does not depend on ruxlog, so this is a local copy of
-// `utils::email::normalize_email`; keep the two in sync.
 fn normalize(email: &str) -> String {
     email.trim().to_lowercase()
 }
 
-/// Unicode-aware normalization pass. `held` starts as every row's current email
-/// and gains each value this pass claims, so a candidate can only take a value
-/// no other row holds and no earlier candidate claimed — an UPDATE can never
-/// violate the UNIQUE index. Returns whether any row was updated.
+// why: SQLite LOWER()/TRIM() are ASCII-only, so Unicode emails need a Rust pass.
 async fn normalize_unicode_emails(conn: &impl sea_orm::ConnectionTrait) -> Result<bool, DbErr> {
     let raw = conn
         .query_all(sea_orm::Statement::from_string(
@@ -65,8 +36,6 @@ async fn normalize_unicode_emails(conn: &impl sea_orm::ConnectionTrait) -> Resul
     for (id, email) in rows {
         let normalized = normalize(&email);
         if normalized == email || held.contains(&normalized) {
-            // Already normalized, or another row already holds this mailbox
-            // (already normalized, or normalized earlier in this pass).
             continue;
         }
         conn.execute(sea_orm::Statement::from_sql_and_values(
@@ -82,28 +51,12 @@ async fn normalize_unicode_emails(conn: &impl sea_orm::ConnectionTrait) -> Resul
     Ok(changed)
 }
 
-// Safety valve only; unreachable in practice. The loop settles in at most
-// three iterations. No normalize-image ever leaves the held set: the Rust
-// pass only removes values it is about to update, an updated value is not a
-// fixed point of normalize, and every image is one. So after iteration 1's
-// Rust pass every row's image is held and the Rust pass is a no-op from
-// iteration 2 on. After any SQL pass, every still-not-SQL-stable row's
-// SQL-image is held (the MIN-id row took it, or a pre-existing holder has it
-// and is SQL-stable, hence never released), so iteration 3's SQL pass has no
-// candidates; both passes no-op and the loop breaks. Should the cap ever be
-// hit anyway, each pass remains individually collision-safe and the
-// one-reachable-normalized-row invariant holds mid-loop — but the run would
-// stop short of the byte-fixpoint and a later run would keep converging.
 const MAX_NORMALIZATION_PASSES: usize = 10;
 
 #[async_trait::async_trait]
 impl MigrationTrait for Migration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let conn = manager.get_connection();
-        // Loop both passes to a fixpoint in ONE run: pass 1 lowers the ASCII
-        // part of a leftover that pass 2's first sweep left alone (its mailbox
-        // was already claimed), so a single pair of passes is not idempotent
-        // (e.g. 'Ⱥ@q.com' + 'Ⱥ@Q.COM'). Repeat until neither pass changes a row.
         for _ in 0..MAX_NORMALIZATION_PASSES {
             let sql_changed = conn
                 .execute_unprepared(LOWERCASE_EMAILS)
@@ -119,7 +72,6 @@ impl MigrationTrait for Migration {
     }
 
     async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
-        // Original casing is unrecoverable; nothing to revert.
         Ok(())
     }
 }
@@ -149,7 +101,6 @@ mod tests {
         .unwrap()
     }
 
-    /// Every row as (id, email), ordered by id — byte-level comparison basis.
     async fn snapshot(db: &sea_orm::DatabaseConnection) -> Vec<(i32, String)> {
         let rows = db
             .query_all(Statement::from_string(
@@ -201,8 +152,6 @@ mod tests {
         )
         .await
         .unwrap();
-        // Neither row is normalized; the old statement updated both and crashed
-        // on the UNIQUE index. Exactly the lowest id must be normalized.
         db.execute_unprepared(
             "INSERT INTO users (id, name, email) VALUES \
              (2, 'b', 'FOO@X.com'), \
@@ -350,9 +299,6 @@ mod tests {
         )
         .await
         .unwrap();
-        // Both rows normalize to 'ä@x.com'. The SQL pass leaves them at
-        // 'ä@x.com' / 'Ä@x.com' (distinct), then the Rust pass must give the
-        // value to the lowest id only — never UNIQUE-crash.
         db.execute_unprepared(
             "INSERT INTO users (id, name, email) VALUES \
              (2, 'b', 'ä@X.com'), \
@@ -371,7 +317,6 @@ mod tests {
             "non-lowest case-variant stays untouched (unreachable, known limitation)"
         );
 
-        // Rerun with the leftover variant present: must stay a no-op, no UNIQUE.
         Migration.up(&mgr).await.unwrap();
         assert_eq!(email_of(&db, 2).await, "ä@x.com");
         assert_eq!(email_of(&db, 3).await, "Ä@x.com");
@@ -386,7 +331,6 @@ mod tests {
         )
         .await
         .unwrap();
-        // The normalized form is already held by id 3, so id 2 may not take it.
         db.execute_unprepared(
             "INSERT INTO users (id, name, email) VALUES \
              (2, 'b', 'Ä@X.com'), \
@@ -477,9 +421,6 @@ mod tests {
         )
         .await
         .unwrap();
-        // Round-3 repro: run #1 pass 2 normalizes id 1 and leaves id 2 alone
-        // (its mailbox is claimed), then a second run's pass 1 used to lower
-        // id 2's ASCII part. One up() must already reach that fixpoint.
         db.execute_unprepared(
             "INSERT INTO users (id, name, email) VALUES \
              (1, 'a', 'Ⱥ@q.com'), \
@@ -516,9 +457,6 @@ mod tests {
         )
         .await
         .unwrap();
-        // Nasty mix: Unicode pair, the repro pair, ASCII pair, whitespace, and
-        // an already-normalized row. One up() must settle all of it without
-        // hitting the iteration cap (observable: a second up() is a no-op).
         db.execute_unprepared(
             "INSERT INTO users (id, name, email) VALUES \
              (1, 'a', 'Ä@X.com'), \

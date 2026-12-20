@@ -41,13 +41,9 @@ describe("countSignInMethods / canUnlinkIdentity", () => {
     expect(countSignInMethods(summary({}))).toBe(0);
     expect(countSignInMethods(summary({ hasPassword: true }))).toBe(1);
     expect(countSignInMethods(summary({ passkeyCount: 3 }))).toBe(1);
-    expect(countSignInMethods(summary({ identities: [identity("github")], passkeyCount: 2 }))).toBe(
-      2,
-    );
+    expect(countSignInMethods(summary({ identities: [identity("github")], passkeyCount: 2 }))).toBe(2);
     expect(
-      countSignInMethods(
-        summary({ identities: [identity("github"), identity("google")], hasPassword: true }),
-      ),
+      countSignInMethods(summary({ identities: [identity("github"), identity("google")], hasPassword: true })),
     ).toBe(3);
   });
 
@@ -56,18 +52,12 @@ describe("countSignInMethods / canUnlinkIdentity", () => {
   });
 
   it("allows unlink when a password or another identity exists", () => {
-    expect(
-      canUnlinkIdentity(summary({ identities: [identity("github")], hasPassword: true })),
-    ).toBe(true);
-    expect(
-      canUnlinkIdentity(summary({ identities: [identity("github"), identity("google")] })),
-    ).toBe(true);
+    expect(canUnlinkIdentity(summary({ identities: [identity("github")], hasPassword: true }))).toBe(true);
+    expect(canUnlinkIdentity(summary({ identities: [identity("github"), identity("google")] }))).toBe(true);
   });
 
   it("allows unlink when a passkey backs the account", () => {
-    expect(canUnlinkIdentity(summary({ identities: [identity("github")], passkeyCount: 1 }))).toBe(
-      true,
-    );
+    expect(canUnlinkIdentity(summary({ identities: [identity("github")], passkeyCount: 1 }))).toBe(true);
   });
 
   it("reports no unlinkable identity when only a password exists", () => {

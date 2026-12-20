@@ -120,8 +120,6 @@ mod tests {
 
     #[test]
     fn highlight_covers_kept_ornament() {
-        // Kept ornaments (here U+06DE rub-el-hizb) must ride through vmap 1:1 so a query
-        // containing the ornament highlights the ornament span in the source.
         let src = "قول۞";
         let (nq, _) = normalize_arabic(src);
         assert!(nq.contains('۞'), "ornament retained in normalized form");

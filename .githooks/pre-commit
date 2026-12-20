@@ -1,6 +1,5 @@
 #!/bin/sh
-# documentation/ is human-owned: refuse staged changes there unless the
-# owner explicitly commits with DOCS_OVERRIDE=1 (see AGENTS.md Hard rules).
+# why: documentation/ is human-owned; refuse staged changes unless the owner passes DOCS_OVERRIDE=1.
 if [ -z "$DOCS_OVERRIDE" ]; then
   staged=$(git diff --cached --name-only -- documentation/ 2>/dev/null)
   if [ -n "$staged" ]; then
@@ -14,8 +13,10 @@ fi
 
 staged_web=$(git diff --cached --name-only -- web/ 2>/dev/null)
 if [ -n "$staged_web" ]; then
+  (cd web && bun run fmt:check) || exit 1
   (cd web && bun run lint) || exit 1
-  (cd web && bun run brand:check) || exit 1
+  (cd web && bun run check) || exit 1
+  (cd web && bun run brand:check:source) || exit 1
 fi
 
 staged_icons=$(git diff --cached --name-only -- native/icon-generator.json native/nsh.json native/assets/icons/ web/src/lib/assets/open-pages.svg 2>/dev/null)

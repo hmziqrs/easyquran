@@ -4,8 +4,6 @@ import path from "node:path";
 import { version as appBuildId } from "$app/env";
 import { sumBy } from "es-toolkit";
 
-// "azkar" keys the translated snippet detail (`/t/{lang}/{translator}/azkar/{slug}`,
-// §11.6): SSR output cached like every other /t/** route, addressed by slug.
 const KINDS = ["surah", "page", "juz", "hizb", "azkar"] as const;
 export type DiskCacheKind = (typeof KINDS)[number];
 
@@ -41,8 +39,7 @@ function envInt(name: string, fallback: number): number {
 
 const TTL_MS = envInt("QURAN_SSR_CACHE_TTL_MS", DEFAULT_TTL_MS);
 const BUDGET_BYTES = envInt("QURAN_SSR_CACHE_BUDGET_BYTES", DEFAULT_BUDGET_BYTES);
-const CACHE_DIR =
-  process.env.QURAN_SSR_CACHE_DIR ?? path.resolve(process.cwd(), ".cache/quran-ssr");
+const CACHE_DIR = process.env.QURAN_SSR_CACHE_DIR ?? path.resolve(process.cwd(), ".cache/quran-ssr");
 
 function sanitizeComponent(value: string): string {
   const cleaned = value.replace(/[^a-z0-9.-]+/gi, "_");
@@ -50,15 +47,7 @@ function sanitizeComponent(value: string): string {
   return cleaned;
 }
 
-/** `a` is a route index, or the snippet slug for `kind === "azkar"`. */
-export function diskCacheKey(
-  sourceId: string,
-  kind: DiskCacheKind,
-  a: number | string,
-  b?: number,
-): string {
-  // This namespaces disposable HTML by the web build so cached markup never points at assets
-  // removed by a later deploy. Quran source identity remains `sourceId`; this is not data versioning.
+export function diskCacheKey(sourceId: string, kind: DiskCacheKind, a: number | string, b?: number): string {
   const parts = [`build-${appBuildId}`, sourceId, kind, String(a)];
   if (b !== undefined) parts.push(String(b));
   return parts.map((part) => sanitizeComponent(part)).join("__");
@@ -226,6 +215,5 @@ const defaultCache = new QuranDiskCache({
 });
 
 export const getCachedHtml = (key: string): Promise<string | null> => defaultCache.get(key);
-export const setCachedHtml = (key: string, html: string): Promise<void> =>
-  defaultCache.set(key, html);
+export const setCachedHtml = (key: string, html: string): Promise<void> => defaultCache.set(key, html);
 export const getQuranDiskCacheStats = (): Promise<QuranDiskCacheStats> => defaultCache.stats();

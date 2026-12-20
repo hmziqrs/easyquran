@@ -1,11 +1,3 @@
-//! The presses of the notifications NSH did not show, on macOS.
-//!
-//! Since 0.7 NSH, which owns the notification center's delegate, hands them
-//! to the process's foreign handler, never to the app's press listeners. The
-//! scheduled reminder is one. Without a handler it still shows and brings the
-//! app forward, but the press goes nowhere. There is one handler and a second
-//! replaces the first: on iOS nsh-extra's `push` has it.
-
 use std::sync::{Mutex, Once, PoisonError};
 
 use super::apple;
@@ -15,8 +7,6 @@ use nsh_platform_apple::notifications::{
     ForeignNotification, ForeignNotificationHandler, set_foreign_handler,
 };
 
-/// The presses the handler heard (on the main thread), for
-/// [`next_press`] (on the engine's).
 struct Presses {
     waiting: Option<oneshot::Sender<()>>,
     queued: usize,
@@ -42,8 +32,6 @@ impl ForeignNotificationHandler for Handler {
     }
 }
 
-/// Sets the process's foreign notification handler, once, on the main
-/// thread. The press that started the app waits in NSH until then.
 pub(super) fn install() {
     static INSTALLED: Once = Once::new();
     if apple::center().is_none() {
@@ -54,8 +42,6 @@ pub(super) fn install() {
     });
 }
 
-/// The next press of a notification NSH did not show; `false` when another
-/// wait replaced this one.
 pub(super) async fn next_press() -> bool {
     let receiver = {
         let mut presses = PRESSES.lock().unwrap_or_else(PoisonError::into_inner);

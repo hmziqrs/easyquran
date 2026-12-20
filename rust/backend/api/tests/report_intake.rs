@@ -1,5 +1,3 @@
-//! Incident intake (A24): one report row and one audit row per submit, closed
-//! reason set, per-IP rate limit, P0 snapshot at intake, no IP or device column.
 mod reading_common;
 
 use axum::body::{to_bytes, Body};
@@ -18,8 +16,6 @@ use sea_orm::{ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, Qu
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
-/// Report routes behind the same client-IP resolution the production stack uses,
-/// read from `cf-connecting-ip` so each test picks its own source address.
 fn routes() -> Router<AppState> {
     report_v1::routes()
         .layer(middleware::from_fn(resolve_client_ip))
@@ -154,7 +150,6 @@ async fn anonymous_submit_writes_one_report_and_one_audit_row() {
     assert_eq!(audit[0].resource_type, "report");
     assert_eq!(audit[0].resource_id, row.id.to_string());
     assert_eq!(audit[0].retention_class, "audit_12m");
-    // Metadata carries only the closed fields, never details or the contact address.
     let meta = audit[0].metadata.clone().expect("metadata");
     assert_eq!(meta["reason"], "spam");
     assert_eq!(meta["target_kind"], "post");
@@ -206,8 +201,6 @@ async fn invalid_payloads_are_refused_and_write_nothing() {
     );
 }
 
-// The HTTP wrapper skips the limiter outside production, so this drives the
-// same config through the gate directly: 5 an hour, then blocked, per IP.
 #[tokio::test]
 async fn rate_limit_refuses_the_sixth_report_from_one_ip_only() {
     let h = harness(routes()).await;

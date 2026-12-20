@@ -54,11 +54,6 @@ function ayahEntry(query: PaletteQuery, num: number, ayah: number): PaletteEntry
   };
 }
 
-/**
- * An ayah range (`2:255-286`, `2:255-3:5`) lands on its first verse, the same
- * target the nav matcher uses. Both ends must sit inside their surahs and the
- * end may not come before the start; a bad range drops, never truncates.
- */
 function rangeEntry(query: PaletteQuery, range: AyahRange): PaletteEntry | null {
   const { quranData } = query;
   const start = quranData.surahByNum(range.startSurah);
@@ -69,10 +64,7 @@ function rangeEntry(query: PaletteQuery, range: AyahRange): PaletteEntry | null 
   if (from === undefined || to === undefined || to < from) return null;
   const href = ayahHref(query.routeContext, quranData, range.startSurah, range.startAyah);
   if (!href) return null;
-  const tail =
-    range.startSurah === range.endSurah
-      ? `${range.endAyah}`
-      : `${range.endSurah}:${range.endAyah}`;
+  const tail = range.startSurah === range.endSurah ? `${range.endAyah}` : `${range.endSurah}:${range.endAyah}`;
   return {
     id: `quran.reference:range:${range.startSurah}:${range.startAyah}-${tail}`,
     sourceId: quranReferenceSource.id,
@@ -112,11 +104,32 @@ const pageEntry = (query: PaletteQuery, n: number, score: number): PaletteEntry 
   dedupeKey: `page:${n}`,
 });
 
-/**
- * The shorthand people actually type: `2:255`, `2 255`, `surah 18`, `juz 5`,
- * `p 100`, or a bare number — which stays ambiguous on purpose and offers the
- * surah, the juz and the page at once.
- */
+function referenceEntries(query: PaletteQuery, ref: { primary: number; secondary?: number }): (PaletteEntry | null)[] {
+  const { parsed } = query;
+  if (hasKeyword(parsed, SURAH_ALIASES)) {
+    if (!inRange(ref.primary, SURAH_COUNT)) return [];
+    return [
+      ref.secondary === undefined ? surahEntry(query, ref.primary, 1) : ayahEntry(query, ref.primary, ref.secondary),
+    ];
+  }
+  if (hasKeyword(parsed, JUZ_ALIASES)) {
+    return inRange(ref.primary, JUZ_COUNT) ? [juzEntry(query, ref.primary, 1)] : [];
+  }
+  if (hasKeyword(parsed, PAGE_ALIASES)) {
+    return inRange(ref.primary, MUSHAF_PAGE_COUNT) ? [pageEntry(query, ref.primary, 1)] : [];
+  }
+  if (parsed.keyword !== null) return [];
+  if (ref.secondary !== undefined) {
+    return inRange(ref.primary, SURAH_COUNT) ? [ayahEntry(query, ref.primary, ref.secondary)] : [];
+  }
+  if (!isBareNumber(parsed)) return [];
+  const entries: (PaletteEntry | null)[] = [];
+  if (inRange(ref.primary, SURAH_COUNT)) entries.push(surahEntry(query, ref.primary, 1));
+  if (inRange(ref.primary, JUZ_COUNT)) entries.push(juzEntry(query, ref.primary, 0.9));
+  if (inRange(ref.primary, MUSHAF_PAGE_COUNT)) entries.push(pageEntry(query, ref.primary, 0.8));
+  return entries;
+}
+
 export const quranReferenceSource: PaletteSource = {
   id: "quran.reference",
   groups: [PaletteGroups.JumpTo],
@@ -133,31 +146,6 @@ export const quranReferenceSource: PaletteSource = {
       const entry = rangeEntry(query, range);
       return entry ? [entry] : [];
     }
-    const entries: (PaletteEntry | null)[] = [];
-
-    if (hasKeyword(parsed, SURAH_ALIASES)) {
-      if (!inRange(ref.primary, SURAH_COUNT)) return [];
-      entries.push(
-        ref.secondary === undefined
-          ? surahEntry(query, ref.primary, 1)
-          : ayahEntry(query, ref.primary, ref.secondary),
-      );
-    } else if (hasKeyword(parsed, JUZ_ALIASES)) {
-      if (inRange(ref.primary, JUZ_COUNT)) entries.push(juzEntry(query, ref.primary, 1));
-    } else if (hasKeyword(parsed, PAGE_ALIASES)) {
-      if (inRange(ref.primary, MUSHAF_PAGE_COUNT)) entries.push(pageEntry(query, ref.primary, 1));
-    } else if (parsed.keyword === null) {
-      if (ref.secondary !== undefined) {
-        if (inRange(ref.primary, SURAH_COUNT))
-          entries.push(ayahEntry(query, ref.primary, ref.secondary));
-      } else if (isBareNumber(parsed)) {
-        if (inRange(ref.primary, SURAH_COUNT)) entries.push(surahEntry(query, ref.primary, 1));
-        if (inRange(ref.primary, JUZ_COUNT)) entries.push(juzEntry(query, ref.primary, 0.9));
-        if (inRange(ref.primary, MUSHAF_PAGE_COUNT))
-          entries.push(pageEntry(query, ref.primary, 0.8));
-      }
-    }
-
-    return entries.filter((entry): entry is PaletteEntry => entry !== null);
+    return referenceEntries(query, ref).filter((entry): entry is PaletteEntry => entry !== null);
   },
 };

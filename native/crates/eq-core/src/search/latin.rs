@@ -1,8 +1,3 @@
-//! Latin-script normalisation for translation search
-//! (`quran/search/normalize-latin.ts`): lower case, NFD with marks
-//! stripped, typographic quotes and dashes folded to ASCII, final sigma
-//! folded, whitespace collapsed. Index copies and queries only.
-
 use unicode_normalization::char::{decompose_canonical, is_combining_mark};
 
 use super::normalize::{
@@ -19,7 +14,6 @@ fn ascii_fold(c: char) -> char {
     }
 }
 
-/// `normalizeLatinWithMap`; spans are byte offsets of the verbatim input.
 pub fn normalize_latin_with_map(input: &str) -> NormalizedMap {
     let mut values: Vec<(char, u32, u32)> = Vec::with_capacity(input.len());
     for (at, c) in input.char_indices() {
@@ -42,18 +36,15 @@ pub fn normalize_latin_with_map(input: &str) -> NormalizedMap {
     finish(values)
 }
 
-/// `normalizeLatin`.
 pub fn normalize_latin(input: &str) -> String {
     normalize_latin_with_map(input).normalized
 }
 
-/// `isEligibleLatinQuery`: 3..=64 scalars.
 pub fn is_eligible_latin_query(norm: &str) -> bool {
     let len = scalar_len(norm);
     (MIN_QUERY_LEN..=MAX_QUERY_LEN).contains(&len)
 }
 
-/// `containsArabicScript`: any char of the Arabic blocks.
 pub fn contains_arabic_script(text: &str) -> bool {
     text.chars().any(|c| {
         matches!(

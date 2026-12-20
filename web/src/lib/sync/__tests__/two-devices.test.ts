@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { UnsafeRequestInit } from "#lib/auth/auth-client.js";
-import { asString, type JsonRecord } from "#lib/storage/decoders.js";
 import { noteLeaving } from "#lib/sessions/entry.js";
 import { SessionsStore } from "#lib/sessions/store.svelte.js";
+import { asString, type JsonRecord } from "#lib/storage/decoders.js";
 import type { RegisteredSyncDomain } from "#lib/sync/index.js";
 
 import { mergeThread, type JsonObject } from "../merge";
@@ -18,7 +18,6 @@ vi.mock("$app/env/public", () => ({
 
 type Row = JsonRecord;
 
-/** One server holding rows as registers, merged by the same core the clients use. */
 class FakeServer {
   rev = 0;
   rows = new Map<string, { registers: JsonObject; updatedAt: string; rev: number }>();
@@ -27,10 +26,8 @@ class FakeServer {
     const mutations: Row[] = JSON.parse(JSON.stringify(body.mutations ?? []));
     const results = mutations.map((m) => this.#apply(m));
     const since = Number(body.since ?? 0);
-    const rows = [...this.rows.entries()]
-      .filter(([, row]) => row.rev > since)
-      .map(([id, row]) => wireOf(id, row));
-    return JSON.parse(
+    const rows = [...this.rows.entries()].filter(([, row]) => row.rev > since).map(([id, row]) => wireOf(id, row));
+    const payload: Row = JSON.parse(
       JSON.stringify({
         serverTime: Date.now(),
         syncEpoch: "1",
@@ -43,45 +40,45 @@ class FakeServer {
         tombstoneFloor: 0,
       }),
     );
+    return payload;
+  }
+
+  #pick(m: Row, keys: readonly string[]): JsonObject {
+    const out: Record<string, JsonObject[string]> = {};
+    for (const key of keys) out[key] = m[key] ?? null;
+    return out;
+  }
+
+  #incomingOf(id: string, m: Row): JsonObject {
+    return {
+      id,
+      identity: {
+        stamp: m.identityStamp ?? null,
+        value: this.#pick(m, ["origin", "originRef", "scope", "boundEnd", "startedAt"]),
+      },
+      cursor: {
+        stamp: m.cursorStamp ?? null,
+        value: this.#pick(m, ["surah", "ayah", "localPage", "ratio", "sourceId", "device", "deviceId"]),
+      },
+      lifecycle: {
+        stamp: m.lifecycleStamp ?? null,
+        value: this.#pick(m, ["state", "endedAt", "endReason"]),
+      },
+    };
   }
 
   #apply(m: Row) {
     if (m.kind !== "session.upsert") return { id: `progress:${JSON.stringify(m.surah)}`, status: "applied" };
     const id = asString(m.id) ?? "";
-    const incoming: JsonObject = {
-      id,
-      identity: {
-        stamp: m.identityStamp ?? null,
-        value: {
-          origin: m.origin ?? null,
-          originRef: m.originRef ?? null,
-          scope: m.scope ?? null,
-          boundEnd: m.boundEnd ?? null,
-          startedAt: m.startedAt ?? null,
-        },
-      },
-      cursor: {
-        stamp: m.cursorStamp ?? null,
-        value: {
-          surah: m.surah ?? null,
-          ayah: m.ayah ?? null,
-          localPage: m.localPage ?? null,
-          ratio: m.ratio ?? null,
-          sourceId: m.sourceId ?? null,
-          device: m.device ?? null,
-          deviceId: m.deviceId ?? null,
-        },
-      },
-      lifecycle: {
-        stamp: m.lifecycleStamp ?? null,
-        value: { state: m.state ?? null, endedAt: m.endedAt ?? null, endReason: m.endReason ?? null },
-      },
-    };
+    const incoming = this.#incomingOf(id, m);
     const current = this.rows.get(id);
     const registers = current === undefined ? incoming : mergeThread(current.registers, incoming);
     this.rev += 1;
     this.rows.set(id, { registers, updatedAt: asString(m.updatedAt) ?? "", rev: this.rev });
-    const stampOf = (name: string) => JSON.parse(JSON.stringify(registers[name])).stamp;
+    const stampOf = (name: string): unknown => {
+      const part: { stamp?: unknown } = JSON.parse(JSON.stringify(registers[name]));
+      return part.stamp;
+    };
     return {
       id,
       status: "applied",
@@ -95,7 +92,11 @@ class FakeServer {
 }
 
 function wireOf(id: string, row: { registers: JsonObject; updatedAt: string; rev: number }) {
-  const parts = JSON.parse(JSON.stringify(row.registers));
+  const parts: {
+    identity: { stamp: unknown; value: Record<string, unknown> };
+    cursor: { stamp: unknown; value: Record<string, unknown> };
+    lifecycle: { stamp: unknown; value: Record<string, unknown> };
+  } = JSON.parse(JSON.stringify(row.registers));
   return {
     id,
     rev: row.rev,
@@ -109,7 +110,6 @@ function wireOf(id: string, row: { registers: JsonObject; updatedAt: string; rev
   };
 }
 
-/** A device: its own browser storage, and a real store on top of it. */
 function device(server: FakeServer) {
   const local = new Map<string, string>();
   const session = new Map<string, string>();
@@ -131,16 +131,14 @@ function device(server: FakeServer) {
   const registered: RegisteredSyncDomain[] = [];
   const store = inside(() => {
     const created = new SessionsStore({
-      engine: { flush: async () => undefined, start: () => () => undefined },
+      engine: { flush: () => Promise.resolve(undefined), start: () => () => undefined },
       auth: {
-        unsafeRequest: async <T>(_path: string, init: UnsafeRequestInit) => {
-          // SAFETY: test double — the domain always sends an object body.
+        unsafeRequest: <T>(_path: string, init: UnsafeRequestInit) => {
           const data = server.handle(init.body as Row);
-          // SAFETY: test double — the domain decodes this body as unknown.
           const res = { ok: true, status: 200, data: data as T, error: null, rotated: false };
-          return res;
+          return Promise.resolve(res);
         },
-        get: async <T>(): Promise<{ ok: boolean; data?: T | null }> => ({ ok: false }),
+        get: <T>(): Promise<{ ok: boolean; data?: T | null }> => Promise.resolve({ ok: false }),
       },
       state: { authenticated: true, user: { id: 7 } },
       register: (domain) => registered.push(domain),

@@ -1,15 +1,3 @@
-//! The translations picker (PARITY C6, C7): web `TranslationButton.svelte`,
-//! `TranslationModal.svelte`, `translation-search.ts`,
-//! `translation-region.ts` (+ its two data tables, read from the web
-//! source), `translation-nav.ts`.
-//!
-//! One virtualized list grouped by language (the selected texts and the
-//! recent ones first): a row toggles the translation in the stack
-//! (`?more=`, the stacked store); its trailing chevron opens that
-//! translation's own reader route at the same position (`hrefFor`). Adding a translation that is not on the
-//! device starts its download; lanes read online meanwhile (the read
-//! store's fallback).
-
 use std::rc::Rc;
 
 use eq_core::{
@@ -52,15 +40,8 @@ const ARROW_UP: &str = lucide!(r#"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"
 const ARROW_DOWN: &str = lucide!(r#"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#);
 const CLOSE: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
 
-/// The pinned Recent group's size (`RECENT_GROUP_MAX`).
 const RECENT_GROUP_MAX: usize = 5;
 
-// ---------------------------------------------------------------------
-// Search (`translation-search.ts`)
-// ---------------------------------------------------------------------
-
-/// Combining marks NFD would split off precomposed letters, plus the
-/// Arabic-script and Hebrew marks (`\p{Mark}` over the catalogue's text).
 fn is_mark(c: char) -> bool {
     matches!(u32::from(c),
         0x0300..=0x036F
@@ -79,8 +60,6 @@ fn is_mark(c: char) -> bool {
         | 0xFE20..=0xFE2F)
 }
 
-/// Lower-case precomposed Latin letters and the base letter NFD leaves
-/// once the mark is stripped ("García" -> "garcia").
 const FOLDS: &[(&str, char)] = &[
     ("àáâãäåāăąǎ", 'a'),
     ("çćĉċč", 'c'),
@@ -110,7 +89,6 @@ fn fold(c: char) -> char {
         .map_or(c, |(_, base)| *base)
 }
 
-/// lowercase + marks stripped (`normalize`).
 pub fn normalize(value: &str) -> String {
     value
         .to_lowercase()
@@ -128,7 +106,6 @@ fn words(value: &str) -> Vec<String> {
         .collect()
 }
 
-/// Spelling aliases (TRX-04).
 const SPELLING_ALIASES: [(&str, &str); 2] = [("sahih", "saheeh"), ("pickthall", "pickthal")];
 
 fn is_alias_of(token: &str, word: &str) -> bool {
@@ -137,7 +114,6 @@ fn is_alias_of(token: &str, word: &str) -> bool {
         .any(|(a, b)| (token == *a && word == *b) || (token == *b && word == *a))
 }
 
-/// Two-row Levenshtein, 2 when the lengths differ by more than one.
 fn edit_distance(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
@@ -167,7 +143,6 @@ fn token_hits_word(token: &str, word: &str) -> bool {
     edit_distance(token, word) <= 1
 }
 
-/// The fields a row matches against (`TranslationSearchFields`).
 fn field_words(t: &TranslationEntry) -> Vec<Vec<String>> {
     let country = flag_for(&t.language_code).country;
     vec![
@@ -182,7 +157,6 @@ fn field_words(t: &TranslationEntry) -> Vec<Vec<String>> {
     ]
 }
 
-/// Every query token hits some field of the row (`translationMatchesQuery`).
 pub fn matches_query(query: &str, t: &TranslationEntry) -> bool {
     let tokens: Vec<String> = normalize(query)
         .split_whitespace()
@@ -199,16 +173,11 @@ pub fn matches_query(query: &str, t: &TranslationEntry) -> bool {
     })
 }
 
-// ---------------------------------------------------------------------
-// Region ranking (`translation-region.ts`)
-// ---------------------------------------------------------------------
-
 const REGION_LANGUAGES_TS: &str =
     include_str!("../../../../web/src/lib/components/translation/region-languages.ts");
 const REGION_TIMEZONES_TS: &str =
     include_str!("../../../../web/src/lib/components/translation/region-timezones.ts");
 
-/// `  XX: <rest>,` lines of a TS object literal: (country, rest).
 fn ts_entries(ts: &str) -> impl Iterator<Item = (&str, &str)> {
     ts.lines().filter_map(|line| {
         let (key, rest) = line.trim().split_once(':')?;
@@ -225,7 +194,6 @@ fn quoted(rest: &str) -> Vec<&str> {
         .collect()
 }
 
-/// `REGION_LANGUAGES[country]`.
 fn region_languages(country: &str) -> Vec<String> {
     ts_entries(REGION_LANGUAGES_TS)
         .find(|(k, _)| *k == country)
@@ -233,7 +201,6 @@ fn region_languages(country: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// `countryFromTimeZone`.
 fn country_from_time_zone(zone: &str) -> Option<String> {
     if zone.is_empty() {
         return None;
@@ -253,7 +220,6 @@ fn push_unique(out: &mut Vec<String>, value: String) {
     }
 }
 
-/// The two-letter region of a BCP 47 tag (`ur-PK` -> `PK`).
 fn region_of(tag: &str) -> Option<String> {
     tag.split(['-', '_'])
         .skip(1)
@@ -261,8 +227,6 @@ fn region_of(tag: &str) -> Option<String> {
         .map(str::to_ascii_uppercase)
 }
 
-/// `languagePriority`: first system language, English, the other system
-/// languages, the languages of the probable countries, Arabic.
 fn language_priority(tags: &[String], countries: &[String]) -> Vec<String> {
     let mut browser = Vec::new();
     for tag in tags {
@@ -292,8 +256,6 @@ fn language_priority(tags: &[String], countries: &[String]) -> Vec<String> {
     out
 }
 
-/// The reader's rail priority from the system's languages and time zone
-/// (`detectCountries` + `languagePriority`): nothing leaves the device.
 fn detect_priority() -> Vec<String> {
     let tags = crate::platform::locale::system_languages();
     let zone = locale_settings().time_zone.as_str().to_owned();
@@ -309,11 +271,6 @@ fn detect_priority() -> Vec<String> {
     language_priority(&tags, &countries)
 }
 
-// ---------------------------------------------------------------------
-// Grouping
-// ---------------------------------------------------------------------
-
-/// One rail tab (`LanguageGroup`), by language code.
 #[derive(Clone)]
 struct LanguageGroup {
     language: String,
@@ -327,7 +284,6 @@ fn collate(a: &str, b: &str) -> std::cmp::Ordering {
     normalize(a).cmp(&normalize(b))
 }
 
-/// `buildGroups`: one tab per code, rows by name, tabs by language.
 fn build_groups(rows: &[&'static TranslationEntry]) -> Vec<LanguageGroup> {
     let mut groups: Vec<LanguageGroup> = Vec::new();
     for t in rows {
@@ -349,7 +305,6 @@ fn build_groups(rows: &[&'static TranslationEntry]) -> Vec<LanguageGroup> {
     groups
 }
 
-/// One author's row (`AuthorGroup`): the representative variant and the rest.
 struct Author {
     key: String,
     representative: &'static TranslationEntry,
@@ -360,8 +315,6 @@ fn recency(recents: RecentsStore, id: &str) -> usize {
     recents.rank_of(id).unwrap_or(usize::MAX)
 }
 
-/// `compareRepresentatives`: selected, then recent, then the author's
-/// remembered variant, then the original publisher.
 fn better(
     key: &str,
     a: &TranslationEntry,
@@ -427,7 +380,6 @@ fn source_short(id: &str) -> &'static str {
     }
 }
 
-/// `formatSize`.
 fn format_size(bytes: u64) -> String {
     #[allow(clippy::cast_precision_loss)]
     let b = bytes as f64;
@@ -447,12 +399,6 @@ fn results_label(count: usize) -> SharedString {
     })()
 }
 
-// ---------------------------------------------------------------------
-// Navigation (`translation-nav.ts` `hrefFor`)
-// ---------------------------------------------------------------------
-
-/// The same reader position in translation `id`: a surah reader carries
-/// the topmost verse (the `?v=` mirror); the stack drives `?more=`.
 pub fn link_for(link: &ReaderLink, id: &str, top: Option<(u16, u16)>) -> ReaderLink {
     let mut next = link.clone();
     next.target.translation = Some(TranslationRef::from_id(id));
@@ -465,11 +411,6 @@ pub fn link_for(link: &ReaderLink, id: &str, top: Option<(u16, u16)>) -> ReaderL
     next
 }
 
-// ---------------------------------------------------------------------
-// The picker
-// ---------------------------------------------------------------------
-
-/// What every row needs.
 #[derive(Clone)]
 struct Picker {
     stack: StackStore,
@@ -481,14 +422,11 @@ struct Picker {
 }
 
 impl Picker {
-    /// `recordUse`.
     fn record(&self, id: &str) {
         let key = catalogue::translation(id).map(translation_author_key);
         self.recents.record(id, key.as_deref());
     }
 
-    /// `toggle`: an add resumes a paused stack, counts as a use, and
-    /// fetches the source when it is not on the device.
     fn toggle(&self, id: &str) {
         let was = self.stack.ids().iter().any(|i| i == id);
         self.stack.toggle(id);
@@ -504,46 +442,36 @@ impl Picker {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RowKind {
-    /// A language group or recent row: the translator under the name.
     Main,
-    /// Search: the language under the name.
     Search,
-    /// An author's other source: its size.
     Variant,
 }
 
-/// One line of the picker's list. Lines are data: the list's cells draw
-/// them, so every row is virtualized and recycled.
 #[derive(Clone, PartialEq)]
 enum Line {
-    /// A section's title; the Selected one carries the count and Clear.
-    Heading { label: SharedString, selected: bool },
-    /// A language's title: its flag, name, own name and how many texts.
+    Heading {
+        label: SharedString,
+        selected: bool,
+    },
     Language {
         flag: String,
         language: String,
         autonym: Option<&'static str>,
         count: usize,
     },
-    /// The Show switch atop the selected texts (phones).
     Show,
-    /// A selected text with its move and remove buttons (phones).
     Selected {
         id: &'static str,
         first: bool,
         last: bool,
     },
-    /// How the lanes show (phones), one size row per selected text.
     Display(Vec<&'static str>),
-    /// A translation to toggle; `sources` is a multi-source author's
-    /// disclosure (its key, how many other sources), `open` when shown.
     Row {
         id: &'static str,
         kind: RowKind,
         sources: Option<(String, usize)>,
         open: bool,
     },
-    /// The search matched nothing.
     Empty,
 }
 
@@ -561,8 +489,6 @@ impl Line {
     }
 }
 
-/// The lines' identities, unique: a text can show twice (Recent and its
-/// language), so a repeat takes its occurrence number.
 fn line_keys(lines: &[Line]) -> Vec<String> {
     let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     lines
@@ -579,7 +505,6 @@ fn line_keys(lines: &[Line]) -> Vec<String> {
         .collect()
 }
 
-/// The list's side inset: the sheet's own content edge.
 fn inset() -> f32 {
     if is_desktop() {
         return 12.0;
@@ -587,7 +512,6 @@ fn inset() -> f32 {
     16.0
 }
 
-/// The selection mark's side: 16 on the desktops, 22 on touch.
 fn indicator_size() -> f32 {
     if is_desktop() {
         return 16.0;
@@ -595,8 +519,6 @@ fn indicator_size() -> f32 {
     22.0
 }
 
-/// The gap between a row's trailing buttons: on touch their press areas
-/// reach 4 points past each side, so 8 keeps neighbours from overlapping.
 fn trailing_gap() -> f32 {
     if is_desktop() {
         return 2.0;
@@ -604,9 +526,6 @@ fn trailing_gap() -> f32 {
     8.0
 }
 
-/// The selection mark: a round check on phones (as a system multi-select
-/// list draws it), a small checkbox on the desktops. It fills and empties
-/// over a beat rather than snapping.
 fn indicator(stack: StackStore, id: &'static str) -> impl IntoElement {
     let on = move || stack.ids().iter().any(|i| i == id);
     let desktop = is_desktop();
@@ -640,20 +559,14 @@ fn indicator(stack: StackStore, id: &'static str) -> impl IntoElement {
         }))
 }
 
-/// `check`: the selection mark.
 const CHECK_MARK: &str = crate::ui::icons::lucide!(r#"<path d="M20 6 9 17l-5-5"/>"#);
 
-/// Where the text is: on the device, downloading, or (`size`) what adding
-/// it would download. Empty for an author's other source, whose line
-/// already gives its size.
 fn availability(
     quran: QuranStore,
     id: &'static str,
     size: Option<String>,
 ) -> impl Fn() -> Option<SharedString> + 'static {
     move || {
-        // Shipped with the app: "Included", as the Downloads screen says,
-        // whether or not the installed list has caught up yet.
         if catalogue::is_bundled(id) {
             return Some(tr(keys::NATIVE_DOWNLOADS_INCLUDED).into());
         }
@@ -670,8 +583,6 @@ fn availability(
     }
 }
 
-/// The quiet list-row feedback the picker's rows share: an ink tint
-/// under the pointer and while pressed, eased; rows never move.
 fn row_surface(row: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
     crate::ui::motion::eased(row)
         .border(px(0.0))
@@ -681,9 +592,6 @@ fn row_surface(row: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
         .rounded(tokens::radius_md)
 }
 
-/// One translation row (`translationRow`): the mark, the name over its
-/// translator, source and availability; a multi-source author's quiet
-/// "N sources" disclosure and the go-to chevron trail it.
 fn translation_row(
     picker: &Picker,
     t: &'static TranslationEntry,
@@ -755,11 +663,9 @@ fn translation_row(
         );
     let disclosure =
         sources.map(|(key, others)| sources_disclosure(picker.expanded, key, others + 1, open));
-    // Commentary has no route of its own (TRX-01): no go-to chevron.
     let go_to = (!t.is_tafsir()).then(|| {
         let go = picker.go.clone();
         let open = picker.open;
-        // Forward follows the reading direction.
         let chevron = if crate::stores::locale::is_rtl() {
             CHEVRON_LEFT
         } else {
@@ -782,8 +688,6 @@ fn translation_row(
         .items_center()
         .gap(px(trailing_gap()))
         .px(px(inset() - 8.0))
-        // An author's other sources sit under it, one step in: their mark
-        // lines up with the author's name.
         .when(kind == RowKind::Variant, |v| {
             v.ps(px(inset() + indicator_size() + 4.0))
         })
@@ -793,7 +697,6 @@ fn translation_row(
         .into_element()
 }
 
-/// The disclosure's chevron: up when the sources show, down to reveal them.
 fn disclosure_glyph(open: bool) -> &'static str {
     if open {
         return CHEVRON_UP;
@@ -801,9 +704,6 @@ fn disclosure_glyph(open: bool) -> &'static str {
     CHEVRON_DOWN
 }
 
-/// A multi-source author's disclosure: a quiet "2 sources" caption with a
-/// small chevron, secondary ink; a tap shows or hides the other sources
-/// under the row. Its press area reaches the 44-point floor on touch.
 fn sources_disclosure(
     expanded: Signal<Vec<String>>,
     key: String,
@@ -856,8 +756,6 @@ fn sources_disclosure(
         .into_element()
 }
 
-/// A section's title in the list: small, muted, a header for screen
-/// readers. The Selected one trails the count and Clear.
 fn section_heading(label: SharedString, stack: Option<StackStore>) -> AnyElement {
     let trailing = stack.map(|stack| {
         let max = i64::try_from(STACKED_MAX_EXTRAS).unwrap_or(15);
@@ -906,7 +804,6 @@ fn section_heading(label: SharedString, stack: Option<StackStore>) -> AnyElement
         .into_element()
 }
 
-/// A language's title: flag, name and its own name, the count trailing.
 fn language_heading(
     flag: String,
     language: String,
@@ -949,8 +846,6 @@ fn language_heading(
         .into_element()
 }
 
-/// A selected text: its name over language and source, then move up,
-/// move down and remove.
 fn selected_row(stack: StackStore, id: &'static str, first: bool, last: bool) -> AnyElement {
     let Some(entry) = catalogue::translation(id) else {
         return view().into_element();
@@ -971,7 +866,6 @@ fn selected_row(stack: StackStore, id: &'static str, first: bool, last: bool) ->
         .items_center()
         .gap(px(trailing_gap()))
         .px(px(inset()))
-        // The catalogue's row height and type, so both lists read alike.
         .min_h(px(if desktop { 40.0 } else { 56.0 }))
         .child(
             view()
@@ -1017,7 +911,6 @@ fn selected_row(stack: StackStore, id: &'static str, first: bool, last: bool) ->
         .into_element()
 }
 
-/// "Show translations" with its switch: the stack paused keeps its texts.
 fn show_row(stack: StackStore) -> AnyElement {
     view()
         .w_full()
@@ -1049,8 +942,6 @@ fn show_row(stack: StackStore) -> AnyElement {
         .into_element()
 }
 
-/// The lane display settings, inset to the list's edge.
-/// Its title is a section heading like the list's others.
 fn display_block(stack: StackStore, prefs: ReaderStore) -> AnyElement {
     view()
         .w_full()
@@ -1067,7 +958,6 @@ fn display_block(stack: StackStore, prefs: ReaderStore) -> AnyElement {
         .into_element()
 }
 
-/// The picker's state for one open.
 #[derive(Clone)]
 struct Body {
     picker: Picker,
@@ -1081,7 +971,6 @@ impl Body {
         !self.query.get().trim().is_empty()
     }
 
-    /// Search never offers tafsir (TRX-01).
     fn matches(&self) -> Vec<&'static TranslationEntry> {
         let q = self.query.get();
         let q = q.trim();
@@ -1091,7 +980,6 @@ impl Body {
             .collect()
     }
 
-    /// The languages, the system's own first (`languagePriority`).
     fn languages(&self) -> Vec<LanguageGroup> {
         let mut groups = build_groups(&self.matches());
         let rank = |g: &LanguageGroup| {
@@ -1108,8 +996,6 @@ impl Body {
         groups
     }
 
-    /// Author rows, a multi-source author's other sources under it when
-    /// open.
     fn push_authors(&self, out: &mut Vec<Line>, authors: Vec<Author>, kind: RowKind) {
         let expanded = self.picker.expanded.get();
         for a in authors {
@@ -1134,9 +1020,6 @@ impl Body {
         }
     }
 
-    /// Everything the list shows, in order. `inline_selection`: the
-    /// selected texts and their display settings lead the list (phones;
-    /// the desktops show them in their own column).
     fn lines(&self, inline_selection: bool) -> Vec<Line> {
         let mut out = Vec::new();
         let picker = &self.picker;
@@ -1146,8 +1029,6 @@ impl Body {
             rows.sort_by(|a, b| {
                 collate(&a.language, &b.language).then_with(|| collate(&a.name, &b.name))
             });
-            // One row per author (other sources fold under it): the count
-            // is the rows shown, not every source.
             let authors = authors_of(&rows, &selected, picker.recents);
             out.push(Line::Heading {
                 label: results_label(authors.len()),
@@ -1196,7 +1077,6 @@ impl Body {
                 .filter(|t| t.is_tafsir() && t.language == group.language)
                 .collect();
             let authors = authors_of(&entries, &selected, recents);
-            // The rows shown: one per author, plus the commentary.
             out.push(Line::Language {
                 flag: group.flag.clone(),
                 language: group.language.clone(),
@@ -1222,7 +1102,6 @@ impl Body {
         out
     }
 
-    /// The Recent group (global MRU, one row per author, no tafsir).
     fn push_recent(&self, out: &mut Vec<Line>) {
         let mut seen: Vec<String> = Vec::new();
         let mut rows = Vec::new();
@@ -1288,8 +1167,6 @@ impl Body {
         }
     }
 
-    /// The catalogue as one virtualized list: a tap on its background or a
-    /// drag puts the keyboard away.
     fn list(&self, inline_selection: bool) -> AnyElement {
         let body = self.clone();
         let lines = computed(move || body.lines(inline_selection));
@@ -1310,7 +1187,6 @@ impl Body {
         )
         .keys(move || lines.with(|l| line_keys(l)))
         .label(tr(keys::READER_STACKED_TITLE))
-        // A translation row: the name over one line of detail.
         .estimated_item_size(px(if is_desktop() { 40.0 } else { 56.0 }))
         .content_padding_bottom(px(if is_desktop() { 12.0 } else { 24.0 }))
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
@@ -1319,8 +1195,6 @@ impl Body {
         .into_element()
     }
 
-    /// The desktops' selection column: the selected texts, the Show switch
-    /// and the lane display settings, beside the catalogue.
     fn selection_column(&self) -> AnyElement {
         let stack = self.picker.stack;
         let prefs = self.prefs;
@@ -1359,8 +1233,6 @@ impl Body {
     }
 }
 
-/// The search field: the system's search field on Apple platforms, the
-/// app's field elsewhere; Return puts the keyboard away.
 fn search_field(query: Signal<String>) -> AnyElement {
     let placeholder = tr(keys::READER_STACKED_SEARCH_PLACEHOLDER);
     if crate::ui::native_kit::on_ios() || crate::ui::native_kit::on_macos() {
@@ -1368,16 +1240,11 @@ fn search_field(query: Signal<String>) -> AnyElement {
     }
     text_field(query, placeholder)
         .return_key_type(ReturnKeyType::Search)
-        // Android's search key does not close the keyboard by itself.
         .on_submit(|_: &str| dismiss_keyboard())
         .w_full()
         .into_element()
 }
 
-/// The picker's content for one open. Phones: a page sheet, the title
-/// and Done over the search field, then one list (the selection leads
-/// it). Desktops: a panel with title, search and Done on one bar, the
-/// selection in a column beside the catalogue.
 fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
     let body = Body {
         picker: picker.clone(),
@@ -1441,8 +1308,6 @@ fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
         .flex_1()
         .label(tr(keys::READER_STACKED_TITLE))
         .child(
-            // The sheet's top: a tap here outside the field also puts the
-            // keyboard away (the field takes its own presses first).
             view()
                 .w_full()
                 .px_4()
@@ -1466,26 +1331,19 @@ fn picker_body(picker: Picker, prefs: ReaderStore) -> AnyElement {
         .into_element()
 }
 
-/// How the picker's trigger shows.
 #[derive(Debug, Clone, Copy)]
 pub enum Trigger {
-    /// A framed "Translations" button with the count (the desktop toolbar).
     Label,
-    /// An icon button (a phone's bar, where the system header has no slot).
     Icon,
-    /// No trigger of its own: the iPhone navigation bar's button sets
-    /// `open`.
     External(Signal<bool>),
 }
 
-/// The SF Symbol of the iPhone navigation bar's translations button.
 pub const SYMBOL: &str = "character.book.closed";
 
 const LANGUAGES: &str = lucide!(
     r#"<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>"#
 );
 
-/// The count of stacked texts not already on screen, as a small badge.
 fn hidden_badge(hidden: impl Fn() -> usize + 'static) -> AnyElement {
     dynamic(move || {
         let n = hidden();
@@ -1511,10 +1369,7 @@ fn hidden_badge(hidden: impl Fn() -> usize + 'static) -> AnyElement {
     .into_element()
 }
 
-/// The framed trigger: the label and the count.
 fn label_trigger(open: Signal<bool>, hidden: impl Fn() -> usize + 'static) -> AnyElement {
-    // Its resting fill is the card's own hover tint, so it takes the
-    // rows' stronger hover and press to answer the pointer.
     super::rows::row_feedback(pressable_card(
         tr(keys::READER_TRANSLATIONS_OPEN),
         move || open.set(true),
@@ -1524,8 +1379,6 @@ fn label_trigger(open: Signal<bool>, hidden: impl Fn() -> usize + 'static) -> An
     .gap_2()
     .px_3()
     .py(move || px(if is_desktop() { 2.0 } else { 6.0 }))
-    // A toolbar button's frame on the desktops (rows there are
-    // frameless); the touch card's height elsewhere.
     .min_h(move || px(if is_desktop() { 28.0 } else { 36.0 }))
     .border_1()
     .border_color(move || nsh_base::theme().border)
@@ -1541,7 +1394,6 @@ fn label_trigger(open: Signal<bool>, hidden: impl Fn() -> usize + 'static) -> An
     .into_element()
 }
 
-/// The icon's trailing corner, which side follows the layout direction.
 fn badge_corner(v: nsh_core::element::View) -> nsh_core::element::View {
     if crate::stores::locale::is_rtl() {
         return v.left(px(2.0));
@@ -1549,7 +1401,6 @@ fn badge_corner(v: nsh_core::element::View) -> nsh_core::element::View {
     v.right(px(2.0))
 }
 
-/// The icon trigger, the count over its corner.
 fn icon_trigger(open: Signal<bool>, hidden: impl Fn() -> usize + 'static) -> AnyElement {
     view()
         .child(icon_svg_button(
@@ -1565,9 +1416,6 @@ fn icon_trigger(open: Signal<bool>, hidden: impl Fn() -> usize + 'static) -> Any
         .into_element()
 }
 
-/// The translations control (`TranslationButton`): its trigger (see
-/// [`Trigger`]) and the picker it opens. `go` opens a reader link (the
-/// row's go-to arrow).
 pub fn translation_button(
     link: ReaderLink,
     top: Signal<Option<(u16, u16)>>,
@@ -1580,11 +1428,9 @@ pub fn translation_button(
         Trigger::External(open) => open,
         Trigger::Label | Trigger::Icon => signal(false),
     };
-    // Debug builds: `EQ_OPEN_TRANSLATIONS` opens the picker (screenshots).
     if cfg!(debug_assertions) && std::env::var_os("EQ_OPEN_TRANSLATIONS").is_some() {
         open.set(true);
     }
-    // The keyboard never outlives the picker.
     let was_open = stored(false);
     effect(move || {
         let now = open.get();

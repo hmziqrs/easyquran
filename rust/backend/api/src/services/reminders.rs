@@ -1,10 +1,3 @@
-//! Goal reminder decisions and the due-run loop (F9).
-//!
-//! A reminder fires once per local day, at the first scheduler tick at or after
-//! its time in the user's zone, never inside quiet hours. It goes to the account's
-//! most recently seen device with a push token only, so the user is told once.
-//! Push text is generic: it names no account, goal or verse.
-
 use std::future::Future;
 
 use chrono::{DateTime, Timelike, Utc};
@@ -17,7 +10,6 @@ use crate::error::{DbResult, DbResultExt};
 
 pub const MINUTES_PER_DAY: i32 = 24 * 60;
 
-/// Why a push did not reach a device. `Unregistered` prunes the device row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendError {
     Unregistered,
@@ -36,17 +28,13 @@ pub struct RunStats {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
-    /// Due now. Carries the local day (`YYYY-MM-DD`) it belongs to.
     Fire(String),
     NotYet,
     Quiet,
     FiredToday,
-    /// The stored zone no longer parses. Never fires.
     BadZone,
 }
 
-/// Quiet hours cover `[start, end)`. A window whose start is after its end wraps
-/// midnight. Equal bounds mean no quiet hours.
 pub fn in_quiet_hours(minute: i32, start: Option<i32>, end: Option<i32>) -> bool {
     let (Some(start), Some(end)) = (start, end) else {
         return false;
@@ -60,15 +48,12 @@ pub fn in_quiet_hours(minute: i32, start: Option<i32>, end: Option<i32>) -> bool
     minute >= start || minute < end
 }
 
-/// Local `(day, minute of day)` for an instant in `zone`.
 pub fn local_clock(now: DateTime<Utc>, zone: Tz) -> (String, i32) {
     let local = now.with_timezone(&zone);
     let minute = (local.hour() * 60 + local.minute()) as i32;
     (local.format("%Y-%m-%d").to_string(), minute)
 }
 
-/// Checks a settings write before it is stored. Returns the first problem as a
-/// short message, or `None` when the schedule is valid.
 pub fn schedule_problem(
     time_zone: &str,
     reminder_minute: i32,
@@ -99,7 +84,6 @@ pub fn schedule_problem(
     }
 }
 
-/// Whether the schedule is due at `now`. Pure: the caller supplies the clock.
 pub fn decide(schedule: &Model, now: DateTime<Utc>) -> Decision {
     let Ok(zone) = schedule.time_zone.parse::<Tz>() else {
         return Decision::BadZone;
@@ -121,8 +105,6 @@ pub fn decide(schedule: &Model, now: DateTime<Utc>) -> Decision {
     Decision::Fire(day)
 }
 
-/// Runs every enabled schedule that is due at `now`. `send` pushes to one device
-/// token. Each row is decided alone, so one bad row never stops the others.
 pub async fn run_due<F, Fut>(
     db: &DatabaseConnection,
     now: DateTime<Utc>,
@@ -204,7 +186,6 @@ mod tests {
 
     #[test]
     fn quiet_window_wraps_midnight() {
-        // 22:00 to 07:00
         assert!(in_quiet_hours(23 * 60, Some(22 * 60), Some(7 * 60)));
         assert!(in_quiet_hours(60, Some(22 * 60), Some(7 * 60)));
         assert!(!in_quiet_hours(8 * 60, Some(22 * 60), Some(7 * 60)));
@@ -226,7 +207,6 @@ mod tests {
 
     #[test]
     fn fires_at_local_time_not_utc() {
-        // 20:00 in Karachi (UTC+5) is 15:00 UTC.
         let s = schedule("Asia/Karachi", 20 * 60, None);
         assert_eq!(decide(&s, at(2026, 11, 6, 14, 59)), Decision::NotYet);
         assert_eq!(
@@ -237,7 +217,6 @@ mod tests {
 
     #[test]
     fn local_day_rolls_over_in_the_users_zone() {
-        // 23:30 UTC on the 6th is already the 7th in Karachi.
         let (day, minute) = local_clock(at(2026, 11, 6, 23, 30), "Asia/Karachi".parse().unwrap());
         assert_eq!(day, "2026-11-07");
         assert_eq!(minute, 4 * 60 + 30);
@@ -245,8 +224,6 @@ mod tests {
 
     #[test]
     fn follows_daylight_saving_time() {
-        // New York springs forward on 2026-03-08 (EST UTC-5 to EDT UTC-4). 07:00
-        // local is 12:00 UTC on the 7th and 11:00 UTC on the 8th.
         let s = schedule("America/New_York", 7 * 60, None);
         assert_eq!(decide(&s, at(2026, 3, 7, 11, 59)), Decision::NotYet);
         assert_eq!(
@@ -262,7 +239,6 @@ mod tests {
 
     #[test]
     fn quiet_hours_hold_the_reminder() {
-        // Reminder 08:00, quiet 07:30 to 09:00: at 08:00 it waits.
         let s = schedule("UTC", 8 * 60, Some((7 * 60 + 30, 9 * 60)));
         assert_eq!(decide(&s, at(2026, 1, 1, 8, 0)), Decision::Quiet);
     }

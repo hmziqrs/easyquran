@@ -1,7 +1,3 @@
-//! Multi-device simulator. Seeded random runs drive the real HTTP route with
-//! simulated clients built on the merge core: clock skew, offline stretches, lost
-//! and duplicated responses, kills, a cloned device, a second account, an old
-//! client. A failure names its seed and prints the trace. `just sync-soak` runs more.
 mod reading_common;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -212,9 +208,7 @@ fn registers_from_wire(row: &Value) -> Value {
 
 #[derive(Default)]
 struct Oracle {
-    /// Thread id → stamps the server acknowledged, per register.
     acked: BTreeMap<(String, String), String>,
-    /// Thread ids that ever had a lifecycle write other than the opening one.
     lifecycle_writes: BTreeMap<String, BTreeSet<String>>,
     progress: BTreeMap<i64, i64>,
     trace: Vec<String>,
@@ -261,7 +255,6 @@ fn apply(dev: &mut Device, res: &Value, sent: &[Value], oracle: &mut Oracle) {
             if sent_stamp.is_some() && stamp > entry.as_str() {
                 *entry = stamp.to_string();
             }
-            // A stamp the server rewrote is below ours: adopt it.
             if let Some(row) = dev.rows.get_mut(&id) {
                 let current = row[name]["stamp"].as_str().map(str::to_string);
                 if current.as_deref() == sent_stamp && sent_stamp.is_some_and(|s| stamp < s) {
@@ -320,7 +313,6 @@ async fn round(h: &Harness, dev: &mut Device, oracle: &mut Oracle, lose: bool, r
     });
     let res = post(h, body.clone()).await;
     if repeat {
-        // A retry the client did not know it needed: duplicate bytes, no effect.
         let again = post(h, body).await;
         assert_eq!(again["applied"], 0, "replay applied rows");
     }
@@ -351,8 +343,6 @@ fn state_of(row: &Value) -> &str {
         .unwrap_or("open")
 }
 
-/// Open threads. A full pull sends only these (history comes from `/archive`), so a
-/// device that joined late holds no ended rows, and that is correct.
 fn visible(dev: &Device) -> String {
     let rows: Vec<Value> = dev
         .rows
@@ -376,7 +366,6 @@ async fn run_seed(seed: u64) {
     let mut oracle = Oracle::default();
     let mut ids: Vec<String> = Vec::new();
 
-    // A second account shares nothing with the first, whatever it writes.
     let other = json!({
         "expectedUserId": h.uid_b, "mutations": [{
             "kind": "session.upsert", "id": "ffffffff-0000-7000-8000-000000000001",
@@ -460,8 +449,6 @@ async fn run_seed(seed: u64) {
             let repeat = r.chance(10);
             round(&h, &mut devices[d], &mut oracle, lose, repeat).await;
         }
-        // A kill: everything dirty was already persisted with the row, so a restart
-        // holds the same rows. The clock resumes from its persisted `last`.
         if r.chance(5) {
             oracle
                 .trace
@@ -475,7 +462,6 @@ async fn run_seed(seed: u64) {
         format!("seed {seed}: {what}\n{}", oracle.trace.join("\n"))
     };
 
-    // 1. All devices hold identical rows after a final sync.
     let first = visible(&devices[0]);
     for dev in &devices[1..] {
         assert_eq!(visible(dev), first, "{}", fail("devices differ", &oracle));
@@ -487,7 +473,6 @@ async fn run_seed(seed: u64) {
     );
 
     for dev in &devices {
-        // 3. Progress never regressed.
         for (surah, best) in &oracle.progress {
             assert_eq!(
                 dev.progress.get(surah),
@@ -497,9 +482,7 @@ async fn run_seed(seed: u64) {
             );
         }
         for (id, row) in &dev.rows {
-            // 2. No acknowledged write vanished: stored stamps never fall below an ack.
             for name in ["identity", "cursor", "lifecycle"] {
-                // A tombstone carries no cursor value, so a deleted row may hold an older one.
                 let skip_cursor = name == "cursor" && state_of(row) == "deleted";
                 if name == "identity" || skip_cursor || row[name].is_null() {
                     continue;
@@ -515,7 +498,6 @@ async fn run_seed(seed: u64) {
                     );
                 }
             }
-            // 4. No cursor write reopened or revived a thread.
             let writes = oracle.lifecycle_writes.get(id);
             let state = state_of(row);
             match writes {
@@ -552,7 +534,6 @@ async fn a_cloned_device_sharing_an_id_still_converges() {
     a.create("c1c1c1c1-c1c1-7c1c-8c1c-000000000001", 2);
     round(&h, &mut a, &mut oracle, false, false).await;
     round(&h, &mut b, &mut oracle, false, false).await;
-    // Racing writes on one id at one instant: bytes break the tie, the same everywhere.
     a.move_cursor("c1c1c1c1-c1c1-7c1c-8c1c-000000000001", 5);
     b.move_cursor("c1c1c1c1-c1c1-7c1c-8c1c-000000000001", 9);
     let id = "c1c1c1c1-c1c1-7c1c-8c1c-000000000001";

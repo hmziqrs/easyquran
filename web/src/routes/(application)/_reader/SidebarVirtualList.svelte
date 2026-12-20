@@ -14,7 +14,6 @@
     count: number;
     estimateSize?: number;
     overscan?: number;
-    /** Row to reveal (centered) when the list mounts or the row changes. */
     activeIndex?: number;
     item: Snippet<[index: number]>;
   } = $props();
@@ -34,8 +33,6 @@
 
   const measure = (el: HTMLElement) => $virtualizer.measureElement(el);
 
-  // Rows are measured lazily, so a single scrollToIndex lands short once real
-  // heights replace the estimate. Repeat over a few frames to settle.
   let revealed = -1;
   function reveal(index: number, attempt = 0): void {
     requestAnimationFrame(() => {
@@ -59,8 +56,6 @@
 </script>
 
 <div class="relative w-full" style="height:{$virtualizer.getTotalSize()}px">
-  <!-- A real list: rows are <li> inside <ul>, so setsize/posinset have a listitem to sit
-       on and no row inherits the browser's default disc marker. -->
   <ul
     class="absolute inset-x-0 top-0 list-none"
     style="transform:translateY({$virtualizer.getVirtualItems()[0]?.start ?? 0}px)"

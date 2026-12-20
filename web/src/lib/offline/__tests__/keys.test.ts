@@ -4,24 +4,20 @@ import { normalizeDataKey } from "#lib/offline/keys.js";
 
 describe("normalizeDataKey", () => {
   it("strips only the x-sveltekit-* reserved params", () => {
-    expect(normalizeDataKey("https://h/al-kahf/__data.json?x-sveltekit-invalidated=01")).toBe(
-      "/al-kahf/__data.json",
-    );
+    expect(normalizeDataKey("https://h/al-kahf/__data.json?x-sveltekit-invalidated=01")).toBe("/al-kahf/__data.json");
   });
 
   it("preserves application query params (e.g. ?verse= deep links)", () => {
-    expect(
-      normalizeDataKey("https://h/al-kahf/__data.json?verse=50&x-sveltekit-invalidated=01"),
-    ).toBe("/al-kahf/__data.json?verse=50");
+    expect(normalizeDataKey("https://h/al-kahf/__data.json?verse=50&x-sveltekit-invalidated=01")).toBe(
+      "/al-kahf/__data.json?verse=50",
+    );
   });
 
   it("strips the reader-only `mode` presentation param (identical HTML per mode)", () => {
     expect(normalizeDataKey("https://h/al-kahf/__data.json?mode=reading&verse=50")).toBe(
       "/al-kahf/__data.json?verse=50",
     );
-    expect(normalizeDataKey("https://h/al-kahf/__data.json?mode=verse")).toBe(
-      "/al-kahf/__data.json",
-    );
+    expect(normalizeDataKey("https://h/al-kahf/__data.json?mode=verse")).toBe("/al-kahf/__data.json");
   });
 
   it("strips the reader-only `more` stacked-translations param (extras are client-only)", () => {
@@ -40,9 +36,7 @@ describe("normalizeDataKey", () => {
   });
 
   it("returns the bare pathname when every param is reserved", () => {
-    expect(normalizeDataKey("https://h/p?x-sveltekit-invalidated=0_1&x-sveltekit-trailing=1")).toBe(
-      "/p",
-    );
+    expect(normalizeDataKey("https://h/p?x-sveltekit-invalidated=0_1&x-sveltekit-trailing=1")).toBe("/p");
   });
 
   it("accepts a URL object", () => {

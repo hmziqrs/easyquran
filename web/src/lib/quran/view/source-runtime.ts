@@ -17,24 +17,16 @@ export function loadQuranSource(
 ): LoadedQuranSource {
   const rowCount = runOne(runner, profile.database.queries.count);
   if (rowCount !== profile.canonicalRowCount) {
-    throw new Error(
-      `[quran-source:${profile.id}] row count ${rowCount} != ${profile.canonicalRowCount}`,
-    );
+    throw new Error(`[quran-source:${profile.id}] row count ${rowCount} != ${profile.canonicalRowCount}`);
   }
   if (profile.canonicalRowCount !== coordinates.rowCount) {
     throw new Error(
       `[quran-source:${profile.id}] profile row count ${profile.canonicalRowCount} != canonical ${coordinates.rowCount}`,
     );
   }
-  validateCanonicalCoordinates(
-    profile.id,
-    runQuery(runner, profile.database.queries.coordinates),
-    coordinates,
-  );
+  validateCanonicalCoordinates(profile.id, runQuery(runner, profile.database.queries.coordinates), coordinates);
   const firstAyahs = runQuery(runner, profile.database.queries.firstAyahs);
-  const openerRows = profile.database.queries.openers
-    ? runQuery(runner, profile.database.queries.openers)
-    : [];
+  const openerRows = profile.database.queries.openers ? runQuery(runner, profile.database.queries.openers) : [];
   const openerTexts = new Map<number, string>();
   for (const row of openerRows) {
     if (openerTexts.has(row.surah)) {
@@ -48,11 +40,7 @@ export function loadQuranSource(
   });
 }
 
-export function readSourceSurah(
-  runner: QuranQueryRunner,
-  source: LoadedQuranSource,
-  surah: number,
-): string[] {
+export function readSourceSurah(runner: QuranQueryRunner, source: LoadedQuranSource, surah: number): string[] {
   return runQuery(runner, source.profile.database.queries.surah, [surah]);
 }
 
@@ -65,9 +53,6 @@ export function readSourceRange(
   return runQuery(runner, source.profile.database.queries.range, [from, to]);
 }
 
-export function readAllSourceRows(
-  runner: QuranQueryRunner,
-  source: LoadedQuranSource,
-): CanonicalQuranRow[] {
+export function readAllSourceRows(runner: QuranQueryRunner, source: LoadedQuranSource): CanonicalQuranRow[] {
   return runQuery(runner, source.profile.database.queries.all);
 }

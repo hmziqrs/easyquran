@@ -30,17 +30,8 @@ import {
 } from "#lib/quran/sql.js";
 import { createWasmQueryRunner } from "#lib/quran/wasm-query-runner.js";
 
-import type {
-  StorageArtifactInfo,
-  WorkerOutbound,
-  WorkerRequest,
-  WorkerStatus,
-} from "../quran/protocol";
-import {
-  buildCanonicalSearchCorpus,
-  searchCanonicalCorpus,
-  type CanonicalSearchUnit,
-} from "../quran/search/corpus";
+import type { StorageArtifactInfo, WorkerOutbound, WorkerRequest, WorkerStatus } from "../quran/protocol";
+import { buildCanonicalSearchCorpus, searchCanonicalCorpus, type CanonicalSearchUnit } from "../quran/search/corpus";
 import {
   buildTranslationSearchCorpus,
   searchTranslationCorpus,
@@ -77,10 +68,7 @@ interface WorkerCtx {
   postMessage(msg: WorkerOutbound): void;
   onmessage: ((event: MessageEvent<WorkerRequest>) => void) | null;
 }
-// SAFETY: this module is only loaded as a dedicated-worker entry, where `self` is
-// the worker global scope; the DOM lib types it as Window, so hop through unknown.
 const workerSelf = self as unknown;
-// SAFETY: the worker scope's postMessage/onmessage match WorkerCtx at runtime.
 const ctx = workerSelf as WorkerCtx;
 
 let sqlite3: Sqlite3Static | null = null;
@@ -97,9 +85,6 @@ let corpus: CanonicalSearchUnit[] | null = null;
 let ready = false;
 let storedCatalogue: readonly TranslationCatalogueEntry[] = [];
 let storedCatalogueById: ReadonlyMap<string, TranslationCatalogueEntry> = new Map();
-// On-demand Arabic sources (indopak/tajweed): boot pins only the plan sources;
-// a reader script switch stages the variant artifact through the same OPFS
-// download path as translations. Specs + coordinates come from the init message.
 let storedArtifacts: readonly ArtifactSpec[] = [];
 let storedCoordinates: CanonicalQuranCoordinates | null = null;
 const pendingArabicSources = new Map<QuranSourceId, Promise<void>>();
@@ -141,14 +126,7 @@ function openReadOnly(bytes: Uint8Array): Database {
   const database = new s.oo1.DB();
   const flags = s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_READONLY;
   const pointer = s.wasm.allocFromTypedArray(bytes);
-  const result = s.capi.sqlite3_deserialize(
-    database,
-    "main",
-    pointer,
-    bytes.byteLength,
-    bytes.byteLength,
-    flags,
-  );
+  const result = s.capi.sqlite3_deserialize(database, "main", pointer, bytes.byteLength, bytes.byteLength, flags);
   if (result !== s.capi.SQLITE_OK) {
     s.wasm.dealloc(pointer);
     throw new Error(`sqlite3_deserialize failed: rc=${result}`);
@@ -156,25 +134,18 @@ function openReadOnly(bytes: Uint8Array): Database {
   return database;
 }
 
-export function assertStagedQuranContent(
-  count: number,
-  rows: readonly QuranCoordinateRow[],
-  sourceId: string,
-): void {
+export function assertStagedQuranContent(count: number, rows: readonly QuranCoordinateRow[], sourceId: string): void {
   if (count !== QURAN_ROW_COUNT) {
     throw new Error(`[quran-stage:${sourceId}] row count ${count} != ${QURAN_ROW_COUNT}`);
   }
   if (rows.length !== QURAN_ROW_COUNT) {
-    throw new Error(
-      `[quran-stage:${sourceId}] coordinate count ${rows.length} != ${QURAN_ROW_COUNT}`,
-    );
+    throw new Error(`[quran-stage:${sourceId}] coordinate count ${rows.length} != ${QURAN_ROW_COUNT}`);
   }
   for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]!;
+    const row = rows[i];
+    if (!row) continue;
     if (row.surah < 1 || row.surah > 114 || row.ayah < 1) {
-      throw new Error(
-        `[quran-stage:${sourceId}] bad coordinate ${row.globalIndex}/${row.surah}:${row.ayah}`,
-      );
+      throw new Error(`[quran-stage:${sourceId}] bad coordinate ${row.globalIndex}/${row.surah}:${row.ayah}`);
     }
     if (row.globalIndex !== i + 1) {
       throw new Error(
@@ -211,16 +182,11 @@ function stagedQuranValidator(): StagedValidator {
 }
 
 export async function __initValidatorRuntime(): Promise<void> {
-  if (!sqlite3) sqlite3 = await init();
+  sqlite3 ??= await init();
 }
 
-// Reader default for requests that name no source. Normally the plan's reader source,
-// but bootArabic may swap in the fallback when the preferred artifact cannot be
-// downloaded (see bootArabic).
 let readerDefault: QuranSourceId = DEFAULT_QURAN_SOURCE_PLAN.reader;
 
-// Script gating environment, set from the init message. Production is the safe default:
-// a stale client that omits it can never stage a production-disabled source.
 let environment: QuranDataEnvironment = QuranDataEnvironment.Production;
 
 function assertSourceEnabled(sourceId: QuranSourceId): void {
@@ -261,11 +227,6 @@ async function bootArabic(
   status("init");
   sqlite3 = await init();
 
-  // Fail-soft reader boot: while the preferred reader artifact cannot be downloaded
-  // (e.g. the annotated R2 object is not uploaded yet), boot falls back to the
-  // remaining pinned source instead of rejecting worker init — search and
-  // translation boot never depend on the preferred reader corpus. If every pinned
-  // source fails, init still rejects.
   const preferred = DEFAULT_QURAN_SOURCE_PLAN.reader;
   const fallback = plannedSourceIds(DEFAULT_QURAN_SOURCE_PLAN).find((id) => id !== preferred);
   const persistentSources = new Set([preferred, DEFAULT_QURAN_SOURCE_PLAN.search.display]);
@@ -275,31 +236,14 @@ async function bootArabic(
     await stageQuranSource(preferred, artifacts, coordinates, true);
   } catch (error) {
     if (!fallback) throw error;
-    const detail = error instanceof Error ? error.message : String(error);
-    console.warn(
-      `[quran-worker] reader source ${preferred} unavailable (${detail}); falling back to ${fallback}`,
-    );
     readerDefault = fallback;
     readerDown = true;
   }
   for (const sourceId of plannedSourceIds(DEFAULT_QURAN_SOURCE_PLAN)) {
     if (sourceId === preferred) continue;
-    // The fallback inherits the reader seat, so its runner must stay resident.
-    await stageQuranSource(
-      sourceId,
-      artifacts,
-      coordinates,
-      persistentSources.has(sourceId) || readerDown,
-    );
+    await stageQuranSource(sourceId, artifacts, coordinates, persistentSources.has(sourceId) || readerDown);
   }
 
-  // One inventory drives temp cleanup, cached IDs, and initial pruning. Sweep
-  // orphan .sqlite.tmp files BEFORE flipping ready: while ready is false
-  // no readTranslation can have started an ensureArtifact stage, so no temp here
-  // is in flight (the worker processes messages concurrently via void
-  // handleMessage, so this must hold before any staging can start). The prune
-  // path no longer deletes temps (it raced in-flight staging), so this boot
-  // sweep is the sole temp-cleanup owner.
   const inspection = await inspectCachedArtifacts();
   await sweepAbandonedTemps(inspection.abandonedTemps);
   cachedTranslationIds.clear();
@@ -324,7 +268,7 @@ async function initialize(
   storedCoordinates = coordinates;
   if (ready) return bootInventory;
   if (bootPromise !== null) {
-    return await bootPromise;
+    return bootPromise;
   }
   bootPromise = bootArabic(artifacts, coordinates);
   try {
@@ -371,17 +315,8 @@ async function ensureArabicSource(sourceId: QuranSourceId): Promise<void> {
   }
 }
 
-// Boot may have demoted the preferred reader artifact to the fallback after a failed
-// download. Reads that still name the demoted id then serve the fallback seat instead
-// of erroring into the API ladder, which cannot serve that script either until the
-// rust Script::parse learns it (documentation/quran-system.md Part 5). If a later on-demand
-// stage re-registers the preferred source, the seat mapping stops applying.
 function readerSeat(sourceId: QuranSourceId): QuranSourceId {
-  if (
-    sourceId === DEFAULT_QURAN_SOURCE_PLAN.reader &&
-    readerDefault !== sourceId &&
-    !sources.has(sourceId)
-  ) {
+  if (sourceId === DEFAULT_QURAN_SOURCE_PLAN.reader && readerDefault !== sourceId && !sources.has(sourceId)) {
     return readerDefault;
   }
   return sourceId;
@@ -554,15 +489,10 @@ async function readTranslationSurah(sourceId: string, num: number): Promise<Qura
   };
 }
 
-async function readTranslationRange(
-  sourceId: string,
-  from: number,
-  to: number,
-): Promise<QuranRangeText> {
+async function readTranslationRange(sourceId: string, from: number, to: number): Promise<QuranRangeText> {
   const runner = await translationRunner(sourceId);
-  return rowsToRangeText(
-    runQuery(runner, TANZIL_QURAN_DATABASE.queries.range, [from, to]),
-    (surah) => translationNormalization(sourceId, surah),
+  return rowsToRangeText(runQuery(runner, TANZIL_QURAN_DATABASE.queries.range, [from, to]), (surah) =>
+    translationNormalization(sourceId, surah),
   );
 }
 
@@ -605,8 +535,7 @@ export async function searchTranslation(
   const units = await ensureTranslationSearchCorpus(sourceId);
   const runner = await translationRunner(sourceId);
   const textFor = (globalIndex: number): string =>
-    runQuery(runner, TANZIL_QURAN_DATABASE.queries.range, [globalIndex, globalIndex])[0]?.text ??
-    "";
+    runQuery(runner, TANZIL_QURAN_DATABASE.queries.range, [globalIndex, globalIndex])[0]?.text ?? "";
   return {
     query,
     sourceId,
@@ -631,7 +560,7 @@ function toStorageArtifactInfo(
     store: artifact.store,
     tag: artifact.tag,
     sizeBytes: artifact.sizeBytes,
-    lastUsed: used !== undefined ? used : null,
+    lastUsed: used ?? null,
   };
 }
 
@@ -644,10 +573,6 @@ export async function deleteStorageArtifact(sourceId: string): Promise<null> {
   if (isArabicSourceId(sourceId)) throw new Error("arabic");
   if (pendingTranslationRunners.has(sourceId)) throw new Error("busy");
   forgetTranslations([sourceId]);
-  // SAFETY: handlers run concurrently (void handleMessage), so a same-id
-  // ensureTranslation/read can register a download inside the awaits below and
-  // resurrect the artifact. Holding the pending slot for the whole delete makes
-  // any in-window runner observe this gate and reject busy instead.
   const deletionGate = Promise.reject<QuranQueryRunner>(new Error("busy"));
   void deletionGate.catch(() => {});
   pendingTranslationRunners.set(sourceId, deletionGate);
@@ -675,8 +600,6 @@ export const __artifactAdminTestHooks = {
     return pendingTranslationRunners.get(id) ?? null;
   },
   injectOpenDb(id: string, close: () => void): void {
-    // SAFETY: the fake only carries the close() method deleteStorageArtifact calls via
-    // forgetTranslations; no sqlite-wasm query path ever touches a test-injected handle.
     translationDbs.set(id, { close } as Database);
   },
   hasOpenDb(id: string): boolean {
@@ -729,9 +652,10 @@ function ensureSearchCorpus(): void {
 
 function search(query: string, opts: SearchOpts = {}): SearchResponse {
   ensureSearchCorpus();
+  if (!corpus) throw new Error("[quran-worker] search corpus unavailable");
   return {
     query,
-    ...searchCanonicalCorpus(corpus!, query, opts),
+    ...searchCanonicalCorpus(corpus, query, opts),
     source: SearchProvider.Worker,
   };
 }
@@ -828,12 +752,7 @@ async function handleMessage(event: MessageEvent<WorkerRequest>): Promise<void> 
       emit({ id, ok: false, error: "engine not ready" });
       return;
     }
-    // SAFETY: message.type is the WorkerRequest discriminator and every handlers
-    // entry is registered for exactly its own variant, so this union indexes the one
-    // exact handler for message.
-    const handler = handlers[message.type] as (
-      m: WorkerRequest,
-    ) => HandlerResult | Promise<HandlerResult>;
+    const handler = handlers[message.type] as (m: WorkerRequest) => HandlerResult | Promise<HandlerResult>;
     emit({ id, ok: true, result: await handler(message) });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -845,7 +764,6 @@ async function handleMessage(event: MessageEvent<WorkerRequest>): Promise<void> 
   }
 }
 
-// onmessage must return void; the handler owns its own error reporting.
 ctx.onmessage = (event: MessageEvent<WorkerRequest>): void => {
   void handleMessage(event);
 };

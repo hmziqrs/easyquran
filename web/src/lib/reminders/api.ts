@@ -2,15 +2,7 @@ import { authClient } from "#lib/auth/auth-client.js";
 
 import { decodeReminder, REMINDER_KIND, reminderSetBody, type ReminderSchedule } from "./schedule";
 
-/**
- * Reminder routes (F9). Both are signed-in only. `null` means no schedule is stored.
- * A failure is reported as `ok: false` and never throws, so the settings row can
- * keep its last known state.
- */
-
-export type ReminderLoad =
-  | { readonly ok: true; readonly schedule: ReminderSchedule | null }
-  | { readonly ok: false };
+export type ReminderLoad = { readonly ok: true; readonly schedule: ReminderSchedule | null } | { readonly ok: false };
 
 export type ReminderSave =
   | { readonly ok: true; readonly schedule: ReminderSchedule }

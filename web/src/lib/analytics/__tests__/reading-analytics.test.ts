@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/env/public", () => ({ PUBLIC_API_BASE_URL: "/api", PUBLIC_FCM_VAPID_KEY: "" }));
 
-// Named contract for the authState mock: the real authState is a class with
-// private fields, so the mock stands in structurally with just these members.
 type MockAuthState = { status: string; user: { id: number } | null };
 
 const auth = vi.hoisted((): MockAuthState => {
@@ -38,8 +36,10 @@ const ROLLUP_KEY = "easyquran.analytics.local";
 const LOCAL_QUEUE = "easyquran.analytics.queue.local";
 const ACCOUNT_QUEUE = "easyquran.analytics.queue.7";
 
-// SAFETY: readKey parses whatever is under the key; tests only ever write valid envelopes.
-const readKey = (key: string) => JSON.parse(window.localStorage.getItem(key) ?? "null");
+const readKey = (key: string): { events: { ms: number; id: string }[] } | null =>
+  JSON.parse(window.localStorage.getItem(key) ?? "null") as {
+    events: { ms: number; id: string }[];
+  } | null;
 
 const read = (surah: number, ayah: number, ms = 1000) => ({
   sessionId: "c1c1c1c1-c1c1-4c1c-8c1c-c1c1c1c1c1c1",
@@ -71,7 +71,7 @@ describe("reading insights are always on", () => {
     readingAnalytics.emit(read(2, 255, 4000));
     readingAnalytics.emit(read(2, 255, 2000));
     readingAnalytics.emit(read(1, 1, 500));
-    expect(readKey(LOCAL_QUEUE).events).toHaveLength(3);
+    expect(readKey(LOCAL_QUEUE)?.events).toHaveLength(3);
     const summary = summarizeRollup(decodeLocalRollup(readKey(ROLLUP_KEY)));
     expect(summary.totals).toEqual({ ayahs: 3, ms: 6500, days: 1 });
     expect(summary.topAyahs[0]).toEqual({ surah: 2, ayah: 255, reads: 2, ms: 6000 });
@@ -82,10 +82,10 @@ describe("reading insights are always on", () => {
     readingAnalytics.emit(read(115, 1));
     readingAnalytics.emit(read(1, 0));
     readingAnalytics.emit(read(1, 1, 99_999_999));
-    const events = readKey(LOCAL_QUEUE).events;
+    const events = readKey(LOCAL_QUEUE)?.events;
     expect(events).toHaveLength(1);
-    expect(events[0].ms).toBe(3_600_000);
-    expect(events[0].id).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(events?.[0]?.ms).toBe(3_600_000);
+    expect(events?.[0]?.id).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
   it("signed in: the device queue joins the account and uploads in one idempotent batch", async () => {
@@ -109,7 +109,7 @@ describe("reading insights are always on", () => {
     readingAnalytics.emit(read(2, 1));
     transport.unsafeRequest.mockRejectedValueOnce(new Error("offline"));
     await readingAnalytics.flushNow();
-    expect(readKey(ACCOUNT_QUEUE).events).toHaveLength(1);
+    expect(readKey(ACCOUNT_QUEUE)?.events).toHaveLength(1);
     transport.unsafeRequest.mockResolvedValueOnce({ ok: false, status: 400 });
     await readingAnalytics.flushNow();
     expect(readKey(ACCOUNT_QUEUE)).toBeNull();

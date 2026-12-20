@@ -20,7 +20,6 @@ describe("language autonym map", () => {
         `missing autonym entry for ${code} (add the native name or an explicit null fallback)`,
       ).toBeDefined();
     }
-    // every non-null autonym is a usable, non-empty string
     for (const [code, autonym] of Object.entries(LANGUAGE_AUTONYMS)) {
       if (autonym === null) continue;
       expect(autonym.trim().length, `empty autonym for ${code}`).toBeGreaterThan(0);
@@ -28,10 +27,6 @@ describe("language autonym map", () => {
   });
 
   it("non-null autonyms differ from the catalogue's English language name", () => {
-    // guards against lazy copies of the English name posing as autonyms.
-    // First-seen name per code: some codes carry two English variants across
-    // sources (mdh = "Maguindanaon"/"Magindanawn") and the autonym
-    // legitimately matches one of them.
     const englishNameByCode = new Map<string, string>();
     for (const t of TRANSLATION_CATALOGUE) {
       if (!englishNameByCode.has(t.languageCode)) {
@@ -42,10 +37,9 @@ describe("language autonym map", () => {
       if (autonym === null) continue;
       const english = englishNameByCode.get(code);
       if (english === undefined) continue;
-      expect(
-        autonym.trim().toLowerCase(),
-        `autonym for ${code} duplicates the English name`,
-      ).not.toBe(english.trim().toLowerCase());
+      expect(autonym.trim().toLowerCase(), `autonym for ${code} duplicates the English name`).not.toBe(
+        english.trim().toLowerCase(),
+      );
     }
   });
 
@@ -65,7 +59,6 @@ describe("language autonym map", () => {
   });
 
   it("falls back to null (render the English name) where no distinct autonym exists", () => {
-    // English/Hausa/Tagalog: the native name IS the English name
     expect(nativeNameFor("en")).toBeNull();
     expect(nativeNameFor("ha")).toBeNull();
     expect(nativeNameFor("tl")).toBeNull();

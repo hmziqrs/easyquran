@@ -19,29 +19,20 @@ import { sourceProfile } from "./view/source-profiles";
 
 export type AyahCoordinateValidator = (globalIndex: number, surah: number, ayah: number) => boolean;
 
-// eslint-disable-next-line anti-slop/no-unsafe-dictionary-type -- decoded JSON object bag: every field read below is followed by a per-field decode check
 type WireRecord = Record<string, unknown>;
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- wire-boundary parser: raw is arbitrary fetch/Worker JSON; this fn establishes the record contract
 function asRecord(raw: unknown): WireRecord | null {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- boundary discrimination of JSON objects from primitives; arrays pass through and fail later field checks
   if (!raw || typeof raw !== "object") return null;
-  // SAFETY: truthy + typeof "object" excludes null, undefined, and primitives; JSON never yields functions, so raw is a string-keyed record.
   return raw as WireRecord;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- wire-boundary unwrap: raw is arbitrary fetch/Worker JSON
 export function unwrapEnvelope(raw: unknown) {
   const rec = asRecord(raw);
   if (!rec) return raw;
   return rec.data ?? raw;
 }
 
-export function decodeSearchHit(
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified search API JSON; this fn is the parser
-  raw: unknown,
-  validateCoordinate?: AyahCoordinateValidator,
-): SearchHit | null {
+export function decodeSearchHit(raw: unknown, validateCoordinate?: AyahCoordinateValidator): SearchHit | null {
   const rec = asRecord(raw);
   if (!rec) return null;
   if (rec.kind === SearchHitKind.Opener) {
@@ -72,19 +63,14 @@ export function decodeSearchHit(
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- field decoder: value is an unvalidated JSON field; the number check below is the parse
 function positiveInteger(value: unknown, max = Number.MAX_SAFE_INTEGER): number | null {
-  return isNumber(value) && Number.isSafeInteger(value) && value >= 1 && value <= max
-    ? value
-    : null;
+  return isNumber(value) && Number.isSafeInteger(value) && value >= 1 && value <= max ? value : null;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- field decoder: value is an unvalidated JSON field; the number check below is the parse
 function nonNegativeInteger(value: unknown): number | null {
   return isNumber(value) && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
 function decodeAyah(raw: unknown, validateCoordinate?: AyahCoordinateValidator): Ayah | null {
   const rec = asRecord(raw);
   if (!rec) return null;
@@ -106,10 +92,8 @@ function decodeAyah(raw: unknown, validateCoordinate?: AyahCoordinateValidator):
 }
 
 function decodeRangeText(
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
   raw: unknown,
   validateCoordinate: AyahCoordinateValidator | undefined,
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- decodeNorm consumes an unvalidated normalizations[] JSON element
   decodeNorm: (raw: unknown) => SurahNormalization | null,
 ): QuranRangeText | null {
   const rec = asRecord(raw);
@@ -139,18 +123,13 @@ function decodeRangeText(
 }
 
 export function decodeQuranRangeText(
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
   raw: unknown,
   validateCoordinate?: AyahCoordinateValidator,
 ): QuranRangeText | null {
   return decodeRangeText(raw, validateCoordinate, decodeSurahNormalization);
 }
 
-function decodeHighlights(
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- field decoder: raw is the unvalidated highlights JSON array
-  raw: unknown,
-  textLength: number,
-): { start: number; end: number }[] | null {
+function decodeHighlights(raw: unknown, textLength: number): { start: number; end: number }[] | null {
   if (!Array.isArray(raw)) return null;
   const out: { start: number; end: number }[] = [];
   for (const item of raw) {
@@ -164,65 +143,64 @@ function decodeHighlights(
   return out;
 }
 
-/**
- * `null` = legitimately absent, `undefined` = malformed for this opener kind, which makes the
- * whole record invalid. An opener-less Surah must carry an explicitly null openerText.
- */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- field decoder: value is the unvalidated openerText JSON field
 function decodeOpenerText(openerKind: OpenerKind, value: unknown): string | null | undefined {
   if (openerKind === OpenerKind.None) return value === null ? null : undefined;
   return isString(value) ? value : undefined;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
-function decodeSurahNormalization(raw: unknown): SurahNormalization | null {
-  const rec = asRecord(raw);
+function decodeNormalizationHeader(rec: Record<string, unknown>): {
+  sourceId: ReturnType<typeof sourceProfile>["sourceId"];
+  script: ReturnType<typeof sourceProfile>["script"];
+  sourceProfile: string;
+  packaging: OpenerPackaging;
+  openerKind: OpenerKind;
+} | null {
   if (
-    !rec ||
     !isString(rec.sourceId) ||
     !isQuranSourceId(rec.sourceId) ||
     !isString(rec.script) ||
-    !isQuranScript(rec.script)
-  ) {
-    return null;
-  }
-  if (
+    !isQuranScript(rec.script) ||
     !isString(rec.sourceProfile) ||
     !isString(rec.packaging) ||
-    !isOpenerPackaging(rec.packaging)
+    !isOpenerPackaging(rec.packaging) ||
+    !isString(rec.openerKind) ||
+    !isOpenerKind(rec.openerKind)
   ) {
     return null;
   }
   const profile = sourceProfile(rec.sourceId);
   if (profile.id !== rec.sourceProfile || profile.script !== rec.script) return null;
-  if (!isString(rec.openerKind) || !isOpenerKind(rec.openerKind)) return null;
-  const openerEndScalar = nonNegativeInteger(rec.openerEndScalar);
-  const bodyStartScalar = nonNegativeInteger(rec.bodyStartScalar);
-  const surah = positiveInteger(rec.surah, 114);
-  if (
-    surah === null ||
-    openerEndScalar === null ||
-    bodyStartScalar === null ||
-    openerEndScalar > bodyStartScalar
-  ) {
-    return null;
-  }
-  const openerText = decodeOpenerText(rec.openerKind, rec.openerText);
-  if (openerText === undefined) return null;
   return {
-    surah,
     sourceId: rec.sourceId,
     script: rec.script,
     sourceProfile: rec.sourceProfile,
     packaging: rec.packaging,
     openerKind: rec.openerKind,
+  };
+}
+
+function decodeSurahNormalization(raw: unknown): SurahNormalization | null {
+  const rec = asRecord(raw);
+  if (!rec) return null;
+  const header = decodeNormalizationHeader(rec);
+  if (!header) return null;
+  const openerEndScalar = nonNegativeInteger(rec.openerEndScalar);
+  const bodyStartScalar = nonNegativeInteger(rec.bodyStartScalar);
+  const surah = positiveInteger(rec.surah, 114);
+  if (surah === null || openerEndScalar === null || bodyStartScalar === null || openerEndScalar > bodyStartScalar) {
+    return null;
+  }
+  const openerText = decodeOpenerText(header.openerKind, rec.openerText);
+  if (openerText === undefined) return null;
+  return {
+    surah,
+    ...header,
     openerText,
     openerEndScalar,
     bodyStartScalar,
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
 export function decodeQuranSurahText(raw: unknown): QuranSurahText | null {
   const rec = asRecord(raw);
   if (
@@ -234,18 +212,11 @@ export function decodeQuranSurahText(raw: unknown): QuranSurahText | null {
   ) {
     return null;
   }
-  if (
-    !Array.isArray(rec.verses) ||
-    !rec.verses.every((verse): verse is string => isString(verse))
-  ) {
+  if (!Array.isArray(rec.verses) || !rec.verses.every((verse): verse is string => isString(verse))) {
     return null;
   }
   const normalization = decodeSurahNormalization(rec.normalization);
-  if (
-    !normalization ||
-    normalization.sourceId !== rec.sourceId ||
-    normalization.script !== rec.script
-  ) {
+  if (!normalization || normalization.sourceId !== rec.sourceId || normalization.script !== rec.script) {
     return null;
   }
   return {
@@ -265,7 +236,6 @@ export interface DecodedSearchPayload {
 }
 
 export function decodeSearchResponse(
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified search API JSON; this fn is the parser
   raw: unknown,
   validateCoordinate?: AyahCoordinateValidator,
 ): DecodedSearchPayload | null {
@@ -287,11 +257,7 @@ export function decodeSearchResponse(
   };
 }
 
-function decodeOrderedHighlights(
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- field decoder: raw is the unvalidated highlights JSON array
-  raw: unknown,
-  textLength: number,
-): { start: number; end: number }[] | null {
+function decodeOrderedHighlights(raw: unknown, textLength: number): { start: number; end: number }[] | null {
   if (!Array.isArray(raw)) return null;
   const out: { start: number; end: number }[] = [];
   let previousEnd = 0;
@@ -309,7 +275,6 @@ function decodeOrderedHighlights(
 }
 
 function decodeTranslationSearchHit(
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
   raw: unknown,
   sourceId: string,
   validateCoordinate?: AyahCoordinateValidator,
@@ -335,7 +300,6 @@ export interface DecodedTranslationSearchPayload {
 }
 
 export function decodeTranslationSearchResponse(
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
   raw: unknown,
   validateCoordinate?: AyahCoordinateValidator,
 ): DecodedTranslationSearchPayload | null {
@@ -363,7 +327,6 @@ export function decodeTranslationSearchResponse(
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
 function decodeTranslationNormalization(raw: unknown): SurahNormalization | null {
   const rec = asRecord(raw);
   if (!rec || rec.script !== QuranScript.Translation) return null;
@@ -389,16 +352,12 @@ function decodeTranslationNormalization(raw: unknown): SurahNormalization | null
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
 export function decodeTranslationSurahText(raw: unknown): QuranSurahText | null {
   const rec = asRecord(raw);
   if (!rec) return null;
   const sourceId = isString(rec.sourceId) && rec.sourceId.length > 0 ? rec.sourceId : null;
   if (!sourceId || rec.script !== QuranScript.Translation) return null;
-  if (
-    !Array.isArray(rec.verses) ||
-    !rec.verses.every((verse): verse is string => isString(verse))
-  ) {
+  if (!Array.isArray(rec.verses) || !rec.verses.every((verse): verse is string => isString(verse))) {
     return null;
   }
   const normalization = decodeTranslationNormalization(rec.normalization);
@@ -412,7 +371,6 @@ export function decodeTranslationSurahText(raw: unknown): QuranSurahText | null 
 }
 
 export function decodeTranslationRangeText(
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- wire decoder boundary: raw is unverified Worker JSON; this fn is the parser
   raw: unknown,
   validateCoordinate?: AyahCoordinateValidator,
 ): QuranRangeText | null {

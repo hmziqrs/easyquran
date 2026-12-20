@@ -24,21 +24,8 @@ import {
 import { asArray, asNumber, asObject, asString } from "#lib/storage/decoders.js";
 import { reader } from "#lib/stores/reader.svelte.js";
 
-/**
- * Personal data export and import (F6). One versioned JSON file in Settings.
- *
- * Export leaves out device ids, sync stamps and `dirty`/`rejected` flags: those
- * belong to this install, not to the person's data. Import never overwrites a row
- * by id. It adds only ids this device lacks, through the stores, so the added rows
- * get stamps and `dirty` like any other write (contracts/sync.md). Settings are the
- * one exception: they are a document, applied whole, and `applySettingsDoc` keeps
- * advertising off.
- */
-
 export const EXPORT_FORMAT = "easyquran.export";
-/** Highest export version this build reads. A newer file is refused, never guessed at. */
 export const EXPORT_VERSION = 1;
-/** Import guard against oversized note values. Not a product limit shown to people. */
 const NOTE_TEXT_MAX = 20_000;
 
 export interface ExportNote {
@@ -49,17 +36,9 @@ export interface ExportNote {
   readonly updatedAt: number | null;
 }
 
-/** A thread as exported: content and lifecycle only, no device id or stamps. */
 export type ExportThread = Omit<
   ReadingThread,
-  | "identityStamp"
-  | "cursorStamp"
-  | "lifecycleStamp"
-  | "deviceId"
-  | "deviceName"
-  | "dirty"
-  | "rejected"
-  | "extras"
+  "identityStamp" | "cursorStamp" | "lifecycleStamp" | "deviceId" | "deviceName" | "dirty" | "rejected" | "extras"
 >;
 export type ExportFolder = Omit<
   BookmarkFolder,
@@ -79,7 +58,6 @@ export interface ExportBundle {
   readonly cards: readonly HomeCard[];
 }
 
-/** What this device holds, read by the caller. Export takes it as data, so it stays testable. */
 export interface ExportSources {
   readonly settings: SettingsDoc;
   readonly folders: readonly BookmarkFolder[];
@@ -152,7 +130,6 @@ export interface ParsedImport {
   readonly threads: readonly ReadingThread[];
   readonly notes: readonly ExportNote[];
   readonly cards: readonly HomeCard[];
-  /** Rows that failed their decoder and were dropped. The rest of the file still imports. */
   readonly invalid: number;
 }
 
@@ -160,7 +137,6 @@ export type ParseOutcome =
   | { readonly ok: true; readonly value: ParsedImport }
   | { readonly ok: false; readonly reason: ParseFailure };
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed note from the import file; this decoder is its boundary parser.
 function decodeNote(raw: unknown): ExportNote | undefined {
   const obj = asObject(raw);
   const surah = asNumber(obj?.surah, 1, 114);
@@ -178,21 +154,16 @@ function decodeNote(raw: unknown): ExportNote | undefined {
   };
 }
 
-/** Length of a value that may not be an array; 0 for anything else. */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed collection from the import file; this helper is its boundary check.
 function lengthOf(raw: unknown): number {
   return Array.isArray(raw) ? raw.length : 0;
 }
 
-/** Structure first (format, version, arrays), then each row. Bad rows drop; a bad file is refused. */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the parsed import file (untyped JSON); this function is the boundary parser.
 export function parseExportBundle(raw: unknown): ParseOutcome {
   const obj = asObject(raw);
   if (obj === undefined) return { ok: false, reason: "malformed" };
   if (obj.format !== EXPORT_FORMAT) return { ok: false, reason: "not-export" };
   const version = asNumber(obj.version, 1, Number.MAX_SAFE_INTEGER);
-  if (version === undefined || !Number.isInteger(version))
-    return { ok: false, reason: "malformed" };
+  if (version === undefined || !Number.isInteger(version)) return { ok: false, reason: "malformed" };
   if (version > EXPORT_VERSION) return { ok: false, reason: "future-version" };
   const settings = decodeSettingsDoc(obj.settings);
   const lists = [obj.folders, obj.bookmarks, obj.threads, obj.notes, obj.cards];
@@ -220,13 +191,9 @@ export function parseExportBundle(raw: unknown): ParseOutcome {
   };
 }
 
-/** The stores an import writes through. Injected so the rules can be tested without the app singletons. */
 export interface ImportPorts {
   readonly bookmarks: {
-    importRows(
-      folders: readonly BookmarkFolder[],
-      items: readonly Bookmark[],
-    ): BookmarkImportCounts;
+    importRows(folders: readonly BookmarkFolder[], items: readonly Bookmark[]): BookmarkImportCounts;
   };
   readonly sessions: { importThreads(threads: readonly ReadingThread[]): number };
   readonly cards: {
@@ -246,7 +213,6 @@ export interface ImportSummary {
   readonly invalid: number;
 }
 
-/** Add what this device lacks. Returns totals for the toast; existing rows are never touched. */
 export function applyImport(parsed: ParsedImport, ports: ImportPorts): ImportSummary {
   ports.applySettings(parsed.settings);
   const fromBookmarks = ports.bookmarks.importRows(parsed.folders, parsed.bookmarks);
@@ -267,16 +233,11 @@ export function applyImport(parsed: ParsedImport, ports: ImportPorts): ImportSum
     cards += 1;
   }
   const offered =
-    parsed.folders.length +
-    parsed.bookmarks.length +
-    parsed.threads.length +
-    parsed.notes.length +
-    parsed.cards.length;
+    parsed.folders.length + parsed.bookmarks.length + parsed.threads.length + parsed.notes.length + parsed.cards.length;
   const added = fromBookmarks.folders + fromBookmarks.bookmarks + threads + notes + cards;
   return { added, skipped: offered - added, invalid: parsed.invalid };
 }
 
-/** The live stores, wired for the Settings page. */
 export function livePorts(): ImportPorts {
   return {
     bookmarks,
@@ -287,7 +248,6 @@ export function livePorts(): ImportPorts {
   };
 }
 
-/** Read everything this device holds for export. Call from the Settings page, never a derived. */
 export function collectExportSources(): ExportSources {
   sessions.syncOwner();
   reader.syncNotes();
@@ -307,7 +267,6 @@ export function collectExportSources(): ExportSources {
   };
 }
 
-/** Save this device's export as one dated JSON file. Settings and the account delete flow both use it. */
 export function downloadExportFile(now: Date = new Date()): void {
   const bundle = buildExportBundle(collectExportSources(), now);
   const blob = new Blob([JSON.stringify(bundle)], { type: "application/json" });
@@ -318,6 +277,5 @@ export function downloadExportFile(now: Date = new Date()): void {
   document.body.append(link);
   link.click();
   link.remove();
-  // Revoke after the browser has started the download; revoking inside the click can cancel it.
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }

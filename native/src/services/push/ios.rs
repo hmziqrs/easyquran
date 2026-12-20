@@ -1,16 +1,3 @@
-//! FirebaseMessaging on iOS, through the Objective-C runtime: nothing links
-//! against the SDK, so this compiles without it and finds its classes only
-//! when the owner's build carries them (linked whole, as nothing names them
-//! at link time).
-//!
-//! Firebase is configured on first use, from build-time values
-//! (`EQ_FIREBASE_*`: NSH puts no files at the bundle's root, where
-//! `GoogleService-Info.plist` would be read), so an app that is signed out or
-//! was refused notifications starts no Firebase code. Its app delegate proxy
-//! and auto-init are off (`Cargo.toml`, `[package.metadata.nsh]`): the APNs
-//! token comes from `nsh-extra` and is set here, and the SDK makes an FCM
-//! token only when asked.
-
 use std::{
     ffi::{CStr, c_void},
     future::{Future, poll_fn},
@@ -37,26 +24,16 @@ use objc2_foundation::{NSError, NSString};
 
 use super::{DeleteGuard, Event, Permit};
 
-/// `FIRMessagingAPNSTokenTypeUnknown`: the SDK reads the environment from
-/// the provisioning profile.
 const APNS_TOKEN_TYPE_UNKNOWN: isize = 0;
 
-/// `FIRMessagingRegistrationTokenRefreshedNotification`.
 const TOKEN_REFRESHED: &str = "com.firebase.messaging.notif.fcm-token-refreshed";
 
-/// Firebase is configured ([`messaging`]).
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-/// The Firebase iOS app's values (`GoogleService-Info.plist` of the Firebase
-/// console), at build time.
 struct Config {
-    /// `GOOGLE_APP_ID`.
     app_id: &'static str,
-    /// `GCM_SENDER_ID`.
     sender_id: &'static str,
-    /// `API_KEY`.
     api_key: &'static str,
-    /// `PROJECT_ID`.
     project_id: &'static str,
 }
 
@@ -74,7 +51,6 @@ fn class(name: &CStr) -> Option<&'static AnyClass> {
     AnyClass::get(name)
 }
 
-/// The SDK is in the app, and the build has its values.
 pub(super) fn configured() -> bool {
     config().is_some()
         && [c"FIRApp", c"FIROptions", c"FIRMessaging"]
@@ -82,14 +58,12 @@ pub(super) fn configured() -> bool {
             .all(|name| class(name).is_some())
 }
 
-/// `[FIRMessaging messaging]`, Firebase configured first. On the main thread.
 fn messaging() -> Option<Retained<AnyObject>> {
     start()?;
     // SAFETY: the SDK's documented class method, with the app configured.
     unsafe { msg_send![class(c"FIRMessaging")?, messaging] }
 }
 
-/// Configures Firebase, once. On the main thread.
 fn start() -> Option<()> {
     if STARTED.load(Ordering::Acquire) {
         return Some(());
@@ -120,7 +94,6 @@ fn start() -> Option<()> {
     Some(())
 }
 
-/// Reports the tokens the SDK changes on its own.
 fn hear_refreshes() {
     let Some(center) = class(c"NSNotificationCenter") else {
         return;
@@ -140,7 +113,6 @@ fn hear_refreshes() {
     }
 }
 
-/// Gives the SDK the APNs token. On the main thread.
 fn set_apns_token(messaging: &AnyObject, token: &DeviceToken) {
     let Some(data) = class(c"NSData") else {
         return;

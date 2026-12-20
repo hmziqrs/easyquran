@@ -39,7 +39,7 @@
       <h1 class="text-xl font-medium text-foreground sm:text-section">
         <span class="sr-only">{initial.surah.num}. </span>{initial.surah.name}
       </h1>
-      <span dir="rtl" lang="ar" class="font-arabic text-2xl leading-snug text-foreground-secondary sm:text-3xl">
+      <span dir="rtl" lang="ar" class="text-section text-foreground-secondary sm:text-headline" style="font-family: var(--font-arabic)">
         {initial.surah.arabic}
       </span>
     </div>

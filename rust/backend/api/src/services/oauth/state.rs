@@ -14,12 +14,8 @@ use crate::error::{ErrorCode, ErrorResponse};
 use crate::services::session_challenges::{self, Quota};
 
 pub const NATIVE_TOKEN_NONCE_TTL_SECS: u64 = 600;
-/// Process-wide cap on native sign-in nonces. Native nonces carry no session, so they
-/// stay in memory. At the cap a new challenge is refused, never evicted.
 const MAX_NATIVE_NONCES: usize = 10_000;
 
-/// Browser OAuth states live in the caller's session payload (A13). Ten-minute life,
-/// eight pending flows per session; a full session refuses the ninth.
 const OAUTH_SESSION_KEY: &str = "rux_oauth_states";
 const OAUTH_QUOTA: Quota = Quota {
     per_session: 8,
@@ -145,13 +141,9 @@ struct StoredState {
 pub struct ConsumedOauthState {
     pub pkce_verifier: Option<PkceCodeVerifier>,
     pub nonce: Option<String>,
-    /// Account this flow intends to link the provider identity onto (link intent); `None` for
-    /// login flows. `serde(default)` keeps payloads stored before the field existed readable.
     pub link_user_id: Option<i32>,
 }
 
-/// Single-use CSRF guard: the slot is removed on read (`session_challenges::take`) before the
-/// payload is parsed, so a replayed `state` observes `None`.
 pub async fn consume_oauth_state(
     session: &Session,
     state_secret: &str,
@@ -179,8 +171,6 @@ pub async fn consume_oauth_state(
     })
 }
 
-/// Cancelled/error callback detection for link flows: the provider echoes `state` back, so consume
-/// it (single-use — the flow is abandoned either way) and report the link target it carried.
 pub async fn link_user_id_from_cancelled_state(
     session: &Session,
     state_secret: Option<&str>,
@@ -241,7 +231,6 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(refused.code, ErrorCode::RateLimited));
-        // Refusal evicts nothing: the first pending flow still completes.
         consume_oauth_state(&session, "quota-state-0")
             .await
             .expect("refused insert must not evict an existing flow");
@@ -294,7 +283,6 @@ mod tests {
 
     #[tokio::test]
     async fn state_parses_payload_stored_before_link_intent_existed() {
-        // Payload body written before the `lu` field was added; serde(default) keeps it readable.
         let session = fresh_session();
         session_challenges::insert(
             &session,

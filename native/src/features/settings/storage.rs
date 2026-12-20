@@ -1,11 +1,3 @@
-//! Storage (PARITY J4, K1; web `StorageSection.svelte`): the link to the
-//! downloads screen, usage, the Arabic text the reader needs, the stored
-//! translations with Remove / Remove all, and the offline pack.
-//!
-//! Browser-only rows have no native counterpart and are left out:
-//! the quota, persistent storage, the IndexedDB note and "Clear cached
-//! pages" (native caches no pages).
-
 use eq_core::{
     i18n::keys,
     quran::{catalogue, types::ArabicSource},
@@ -40,9 +32,6 @@ fn fmt(key: eq_core::i18n::Key, args: &[(&str, eq_core::i18n::Arg<'_>)]) -> Stri
     eq_core::i18n::tr_args(locale(), key, args)
 }
 
-/// The Arabic scripts on the device that this build can read (a gated
-/// script's copy is not listed), each with its size; one that ships with
-/// the app says "Included", as Downloads does.
 fn required_rows() -> Vec<AnyElement> {
     let quran = quran_store();
     let usage = quran.usage();
@@ -67,8 +56,6 @@ fn required_rows() -> Vec<AnyElement> {
         .collect()
 }
 
-/// Remove all, behind a confirmation: the system's alert on phones, an
-/// inline confirm row on the desktops. Says what it freed in a toast.
 fn remove_all(ids: Vec<String>, total: u64) {
     let quran = quran_store();
     for id in &ids {
@@ -196,8 +183,6 @@ pub fn section() -> AnyElement {
     let quran = quran_store();
     quran.refresh();
     let confirming_all = signal(false);
-    // Desktops: a quiet link above the usage; phones: a disclosure row of
-    // its own, as a settings list has.
     let link = if is_desktop() {
         view()
             .flex_row()

@@ -75,7 +75,6 @@ pub fn verify_standard_webhooks(
     let key = standard_webhooks_key(secret);
     let mut mac = match HmacSha256::new_from_slice(&key) {
         Ok(m) => m,
-        // Fail closed here: an empty configured secret must reject, not panic (DoS).
         Err(_) => return false,
     };
     mac.update(webhook_id.as_bytes());
@@ -159,7 +158,7 @@ mod tests {
     fn ct_eq_equal_and_unequal() {
         assert!(ct_eq(b"abcdef", b"abcdef"));
         assert!(!ct_eq(b"abcdef", b"abcdeg"));
-        assert!(!ct_eq(b"abc", b"abcdef")); // length mismatch → false
+        assert!(!ct_eq(b"abc", b"abcdef"));
     }
 
     #[test]
@@ -272,7 +271,7 @@ mod tests {
     fn ed25519_accepts_valid_signature() {
         use ed25519_dalek::{Signer, SigningKey};
 
-        let seed = [7u8; 32]; // deterministic test key
+        let seed = [7u8; 32];
         let sk = SigningKey::from_bytes(&seed);
         let vk = sk.verifying_key();
         let msg = b"1700000000{ \"data\": { \"id\": \"txn_1\" } }";

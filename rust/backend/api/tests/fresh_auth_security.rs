@@ -457,8 +457,6 @@ async fn http_email_change_requires_fresh_proof_but_name_edit_keeps_existing_ses
         .await
         .unwrap()
         .unwrap();
-    // A12: the change parks until the code on the new mailbox is proven. The
-    // address and the session secret stay put until then.
     assert_eq!(updated.email, "owner@example.com");
     assert_eq!(updated.session_auth_secret, owner.session_auth_secret);
     let parked = ruxlog::db::sea_models::email_change_pending::Entity::find_by_id(owner.id)

@@ -1,12 +1,3 @@
-//! Playback over NSH audio (PARITY D2, D4): one ayah file through an
-//! `AudioPlayer`, and offline files under `${dataDir}/audio` (web
-//! `offline.ts`: download, budget, local lookup, clear). The queue and repeat
-//! drive live in `stores::audio`.
-//!
-//! What NSH 0.7.1 has no API for is the app's own: the lock screen and media
-//! keys, background playback (`services::media_session`) and the screen kept
-//! on during a repeat (`services::wake_lock`).
-
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
@@ -31,30 +22,23 @@ use nsh_core::{
 
 use crate::services::{files, storage::NshKv, transport::NshTransport};
 
-/// How one ayah play ended (the web engine's `Outcome`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Ended,
     Error,
-    /// The platform refused to play (`NotAllowedError`).
     Blocked,
-    /// The player closed under it (the run was cancelled).
     Aborted,
 }
 
-/// What a play reports while it runs.
 pub trait PlayObserver {
     fn playing(&self);
     fn paused(&self);
     fn buffering(&self, waiting: bool);
-    /// Seconds into the ayah, and its length when known.
     fn progress(&self, position: f64, duration: Option<f64>);
 }
 
-/// A shared player: the drive task polls it, handlers pause and resume it.
 pub type SharedPlayer = Rc<RefCell<AudioPlayer>>;
 
-/// Opens a player for `src` at `rate` (nothing loads until played).
 pub fn open_player(src: &str, rate: f32) -> SharedPlayer {
     let mut settings = PlayerSettings::default();
     settings.rate = rate;
@@ -62,12 +46,9 @@ pub fn open_player(src: &str, rate: f32) -> SharedPlayer {
 }
 
 async fn next_event(player: &SharedPlayer) -> Option<AudioEvent> {
-    // Borrowed only while polled, so handlers can pause between polls.
     std::future::poll_fn(|cx| player.borrow_mut().poll_next(cx)).await
 }
 
-/// Plays `player` from `start_sec` to `end_sec` (or its end), reporting to
-/// `observer`, until it ends, fails or closes.
 pub async fn play_span(
     player: &SharedPlayer,
     start_sec: f64,
@@ -125,8 +106,6 @@ fn audio_dir() -> Option<PathBuf> {
     files::app_data_dir().map(|dir| dir.join(OFFLINE_AUDIO_DIR))
 }
 
-/// `cachedAudioObjectUrl`: the local file for `url` when it was saved and
-/// is still on disk.
 pub async fn local_file(url: &str) -> Option<String> {
     if !read_index(&NshKv).contains_key(url) {
         return None;
@@ -146,8 +125,6 @@ fn write_file(dir: &Path, name: &str, body: &[u8]) -> std::io::Result<()> {
     std::fs::rename(tmp, dir.join(name))
 }
 
-/// `cacheAudioFile`: downloads one file into the offline folder, within the
-/// budget.
 pub async fn cache_file(url: &str) -> CacheResult {
     if !is_allowed_audio_url(url) {
         return CacheResult::Failed;
@@ -180,7 +157,6 @@ pub async fn cache_file(url: &str) -> CacheResult {
     if !matches!(written, Ok(Ok(()))) {
         return CacheResult::Failed;
     }
-    // Re-read: another save may have landed while this one downloaded.
     let mut index = read_index(&NshKv);
     index.insert(url.to_owned(), size);
     if write_index(&NshKv, &index) {
@@ -189,8 +165,6 @@ pub async fn cache_file(url: &str) -> CacheResult {
     CacheResult::Failed
 }
 
-/// `removeCachedAudioFiles`: the folder goes, and the index is cleared
-/// whatever the disk says.
 pub async fn clear_files() {
     if let Some(dir) = audio_dir() {
         let _ = blocking(move || std::fs::remove_dir_all(dir)).await;

@@ -1,10 +1,3 @@
-/**
- * Branded share card (F13). Layout is pure and takes a `measure` function so it
- * can be tested without a canvas; `renderVerseCard` draws the laid-out lines on
- * a 2D canvas. Arabic is drawn with the reader's own faces (Amiri, Onest) and the
- * browser shapes it: text is passed verbatim, never re-encoded or split per glyph.
- */
-
 export const CARD_WIDTH = 1080;
 const PADDING = 96;
 const ARABIC_SIZE = 58;
@@ -36,7 +29,6 @@ export interface CardVerse {
 export interface CardInput {
   readonly verses: readonly CardVerse[];
   readonly reference: boolean;
-  /** Canonical link to print on the card, or null when the dialog left it off. */
   readonly link: string | null;
   readonly brand: string;
   readonly footer: string;
@@ -56,17 +48,11 @@ export interface CardLayout {
   readonly lines: readonly CardLine[];
 }
 
-/** Arabic-script detection: decides font and direction per line. */
 export function isArabicScript(text: string): boolean {
   return /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/u.test(text);
 }
 
-/** Greedy word wrap. A single word wider than the line keeps its own line. */
-export function wrapWords(
-  words: readonly string[],
-  maxWidth: number,
-  measure: (line: string) => number,
-): string[] {
+export function wrapWords(words: readonly string[], maxWidth: number, measure: (line: string) => number): string[] {
   const lines: string[] = [];
   let current = "";
   for (const word of words) {
@@ -98,14 +84,7 @@ function bodyFont(text: string): BodyFont {
   return { font: `${LATIN_SIZE}px "${LATIN_FAMILY}"`, leading: LATIN_SIZE * LATIN_LEADING };
 }
 
-/**
- * Lays out the card top to bottom. `measure(font, text)` returns the advance
- * width of `text` in `font`; the canvas supplies it at render time.
- */
-export function layoutCard(
-  input: CardInput,
-  measure: (font: string, text: string) => number,
-): CardLayout {
+export function layoutCard(input: CardInput, measure: (font: string, text: string) => number): CardLayout {
   const maxWidth = CARD_WIDTH - PADDING * 2;
   const lines: CardLine[] = [];
   let y = PADDING;
@@ -170,7 +149,6 @@ export function layoutCard(
   return { width: CARD_WIDTH, height: Math.ceil(y), lines };
 }
 
-/** Draws a laid-out card. Fonts must already be loaded (see renderVerseCard). */
 function drawLayout(canvas: HTMLCanvasElement, layout: CardLayout): void {
   canvas.width = layout.width;
   canvas.height = layout.height;
@@ -193,7 +171,6 @@ function drawLayout(canvas: HTMLCanvasElement, layout: CardLayout): void {
   }
 }
 
-/** Renders the card to a PNG. Throws if the canvas cannot encode it. */
 export async function renderVerseCard(input: CardInput): Promise<Blob> {
   const sample = input.verses.map((v) => v.text).join(" ");
   await Promise.all([

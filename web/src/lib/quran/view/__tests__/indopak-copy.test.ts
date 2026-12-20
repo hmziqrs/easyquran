@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 function select(range: Range): Selection {
-  const selection = document.getSelection()!;
+  const selection = must(document.getSelection());
   selection.removeAllRanges();
   selection.addRange(range);
   return selection;
@@ -47,11 +47,11 @@ describe("IndoPak selection copy", () => {
 
   it("keeps a partial selection's exact source code points", () => {
     const element = verse("اَ\uE021ۙ بَ\uE022");
-    const text = element.firstChild!.firstChild!;
+    const text = must(must(element.firstChild).firstChild);
     const range = document.createRange();
     range.setStart(text, 2);
     range.setEnd(text, 6);
-    expect(indopakSelectionText(select(range))).toBe(text.textContent!.slice(2, 6));
+    expect(indopakSelectionText(select(range))).toBe(must(text.textContent).slice(2, 6));
   });
 
   it("separates selected verses without copying toolbars between them", () => {
@@ -61,8 +61,8 @@ describe("IndoPak selection copy", () => {
     document.body.append(tools);
     const last = verse("بَ\uE022");
     const range = document.createRange();
-    range.setStart(first.firstChild!.firstChild!, 0);
-    range.setEnd(last.firstChild!.firstChild!, 3);
+    range.setStart(must(must(first.firstChild).firstChild), 0);
+    range.setEnd(must(must(last.firstChild).firstChild), 3);
     expect(indopakSelectionText(select(range))).toBe("اَ\uE021\nبَ\uE022");
   });
 
@@ -78,3 +78,8 @@ describe("IndoPak selection copy", () => {
     expect(indopakSelectionText(select(range))).toBeNull();
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

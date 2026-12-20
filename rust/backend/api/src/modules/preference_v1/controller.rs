@@ -1,7 +1,3 @@
-//! Preferences: one row per key, one register per row (contracts/sync.md). One POST
-//! /sync pushes rows and pulls a delta inside a single transaction. There are no
-//! tombstones: clearing a key writes a null value with a newer stamp.
-
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use axum_macros::debug_handler;
 use chrono::Utc;
@@ -41,7 +37,6 @@ fn rejected(key: &str, reason: &str) -> Value {
     json!({ "id": key, "status": "rejected", "reason": reason })
 }
 
-/// Why a row cannot land, checked before it takes a slot of the daily ceiling.
 fn precheck(raw: &Value, server_ms: i64) -> Result<(String, String, Value), Value> {
     let key = raw.get("key").and_then(Value::as_str).unwrap_or_default();
     let shown: String = key.chars().take(64).collect();
@@ -176,7 +171,6 @@ pub async fn sync(
     let now = Utc::now();
     let server_ms = now.timestamp_millis();
 
-    // Each row that can land takes one slot of the daily ceiling; a pull takes none.
     let mut ledger = CeilingLedger::default();
     let mut verdicts: Vec<Result<(String, String, Value), Value>> = Vec::new();
     let mut refused_after = None;

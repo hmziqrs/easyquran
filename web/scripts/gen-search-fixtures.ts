@@ -4,10 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 import type { QuranSourceId } from "../src/lib/data/quran-types.ts";
-import {
-  buildCanonicalSearchCorpus,
-  searchCanonicalCorpus,
-} from "../src/lib/quran/search/corpus.ts";
+import { buildCanonicalSearchCorpus, searchCanonicalCorpus } from "../src/lib/quran/search/corpus.ts";
 import { DEFAULT_LIMIT, normalizeArabic, scalarLength } from "../src/lib/quran/search/normalize.ts";
 import { SearchHitKind } from "../src/lib/quran/search/types.ts";
 import { DEFAULT_QURAN_SOURCE_PLAN } from "../src/lib/quran/source-plan.ts";
@@ -33,11 +30,12 @@ function load(sourceId: QuranSourceId) {
   return { profile, rows, view: source.view };
 }
 
-const loadedSources = new Map(
-  registeredSourceProfiles().map((profile) => [profile.sourceId, load(profile.sourceId)]),
-);
-const match = loadedSources.get(DEFAULT_QURAN_SOURCE_PLAN.search.match)!;
-const display = loadedSources.get(DEFAULT_QURAN_SOURCE_PLAN.search.display)!;
+const loadedSources = new Map(registeredSourceProfiles().map((profile) => [profile.sourceId, load(profile.sourceId)]));
+const match = loadedSources.get(DEFAULT_QURAN_SOURCE_PLAN.search.match);
+const display = loadedSources.get(DEFAULT_QURAN_SOURCE_PLAN.search.display);
+if (!match || !display) {
+  throw new Error("[search-fixtures] required match/display source missing");
+}
 const corpus = buildCanonicalSearchCorpus({
   matchRows: match.rows,
   displayRows: display.rows,
@@ -45,7 +43,10 @@ const corpus = buildCanonicalSearchCorpus({
   displayView: display.view,
 });
 
-const fullDisplayBasmala = display.view.opener(1).text!;
+const fullDisplayBasmala = display.view.opener(1).text;
+if (fullDisplayBasmala === undefined) {
+  throw new Error("[search-fixtures] display basmala opener missing");
+}
 const QUERIES = ["بسم الله", "الحمد لله", "إن الله", "جنة", "الناس", fullDisplayBasmala];
 
 const fixtures = QUERIES.map((query) => {
@@ -76,14 +77,15 @@ const fixtures = QUERIES.map((query) => {
 });
 
 const sourceViews = [...loadedSources.values()].map((source) => {
-  const firstBySurah = new Map(
-    source.rows.filter((row) => row.ayah === 1).map((row) => [row.surah, row.text]),
-  );
+  const firstBySurah = new Map(source.rows.filter((row) => row.ayah === 1).map((row) => [row.surah, row.text]));
   return {
     sourceId: source.profile.sourceId,
     sourceProfile: source.profile.id,
     surahs: source.view.normalizations().map((normalization) => {
-      const raw = firstBySurah.get(normalization.surah)!;
+      const raw = firstBySurah.get(normalization.surah);
+      if (raw === undefined) {
+        throw new Error(`[search-fixtures] missing first ayah for surah ${normalization.surah}`);
+      }
       const body = source.view.body(normalization.surah, 1, raw);
       return {
         surah: normalization.surah,

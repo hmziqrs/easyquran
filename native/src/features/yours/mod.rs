@@ -1,13 +1,3 @@
-//! "Yours" hub and card detail (PARITY G3, G2, F2, F3). Contract:
-//! `pub fn page() -> impl IntoElement`,
-//! `pub fn card_page(id: String) -> impl IntoElement`.
-//!
-//! Mirrors `web/src/routes/(application)/yours/+page.svelte`: the title,
-//! the index links and Edit / Done, Overview / Notes tabs, the first-run
-//! reading choice, the hidden widgets while editing. Overview: the
-//! reading place, then the widget column in the stored layout's order
-//! (`widgets`). Notes: the full library.
-
 pub(crate) mod cards;
 pub(crate) mod continue_threads;
 pub(crate) mod goals;
@@ -41,9 +31,6 @@ use crate::{
     },
 };
 
-/// Every Yours section's heading line: the title with its count beside it
-/// (when it has one), and the section's actions at the end. One height,
-/// so sections line up whether or not they carry actions.
 pub(crate) fn section_head(
     title: impl IntoReactive<SharedString>,
     count: Option<Box<dyn Fn() -> usize>>,
@@ -80,7 +67,6 @@ pub(crate) fn section_head(
         }))
 }
 
-/// The quiet "View all" link of a section's heading line.
 pub(crate) fn view_all(label: eq_core::i18n::Key, on_press: impl Fn() + 'static) -> AnyElement {
     button_with(
         t(label),
@@ -93,9 +79,6 @@ pub(crate) fn view_all(label: eq_core::i18n::Key, on_press: impl Fn() + 'static)
     .into_element()
 }
 
-/// One of a short list, its choice in `value`: the app's select on the
-/// desktops, the system's menu on phones (a drawn popover lands as a strip
-/// under the tab bar there).
 pub(crate) fn picker(
     name: &'static str,
     items: Vec<nsh_base::SelectItem>,
@@ -136,14 +119,11 @@ pub(crate) fn picker(
 }
 
 fn remove_now(id: String) {
-    // The overview removes without Undo, as the web's preview does.
     write(move |s| eq_core::store::bookmarks::remove(s, &id), |_| ());
 }
 
 fn move_none(_: String, _: String) {}
 
-/// The Bookmarks preview: the count, "View all" (and the widget's edit
-/// controls), the empty state, the first five rows (folder pill, no move).
 pub(crate) fn bookmarks_preview(
     shelf: Signal<Shelf>,
     controls: Option<AnyElement>,
@@ -214,9 +194,6 @@ pub(crate) fn bookmarks_preview(
         }))
 }
 
-/// Overview / Notes: on phones a full-width segmented control with equal
-/// segments (the system's on an iPhone); the system's compact one in a Mac
-/// window; the app's tabs on other desktops.
 fn view_tabs(notes_view: Signal<bool>) -> AnyElement {
     if !is_desktop() {
         return dynamic(move || {
@@ -308,10 +285,7 @@ pub fn page() -> impl IntoElement {
     let data = home_data();
     let editing = signal(false);
     let notes_view = signal(false);
-    // A Mac window: the view switch and Customize live in the toolbar.
     let in_toolbar = crate::shell::page::system_window();
-    // iOS: Customize is the navigation bar's button (Edit / Done, as
-    // UIKit's lists name it); the tab bar already reaches the indexes.
     let ios = crate::ui::native_kit::on_ios() && !is_desktop();
     if ios {
         crate::shell::page::set_header_items(move || {
@@ -327,8 +301,6 @@ pub fn page() -> impl IntoElement {
             ]
         });
     }
-    // Android: Edit / Done in the header too, beside the settings gear
-    // (the frame's own action), so the switch below spans the page.
     let android = os() == nsh_core::platform::Os::Android && !is_desktop();
     if android {
         crate::shell::page::set_android_header_actions(move || {
@@ -359,9 +331,6 @@ pub fn page() -> impl IntoElement {
                 .into_element()
         });
     }
-    // One virtualized list owns the page's scroll: the Notes tab's notes
-    // are its rows; the title, tabs and the Overview (a few widgets) or
-    // the Notes tab's search sit in its header.
     let library = notes::NotesLibrary::new();
     let rows = move || {
         if notes_view.get() {
@@ -375,13 +344,8 @@ pub fn page() -> impl IntoElement {
         .gap_6()
         .text_color(move || theme().foreground)
         .on_press(dismiss_keyboard)
-        // The Notes tab's 12pt gap before its first note.
         .style_when(move || rows() > 0, |s| s.pb_3())
         .child(sync_notices())
-        // A Mac window: the toolbar holds the switch and Customize. iOS
-        // and Android: the system bar holds Customize, the switch spans
-        // the page. Elsewhere one row: the switch, then Customize at the
-        // end (the tab bar and the sidebar already reach the indexes).
         .child((!in_toolbar && !ios).then(|| page_heading(t(keys::READER_INDEX_YOURS_TITLE))))
         .child((!in_toolbar).then(|| {
             view()
@@ -417,14 +381,11 @@ pub fn page() -> impl IntoElement {
         })
         .header(header)
         .footer(footer)
-        // A note: its verse, source line and up to three lines of text.
         .estimated_item_size(px(96.0))
         .content_padding_x(px(PAGE_LIST_PAD))
         .content_padding_top(px(PAGE_LIST_PAD))
         .content_padding_bottom(page_list_end)
         .content_inset(page_insets(0.0))
-        // The Notes tab's search and note editor: a drag or a tap outside
-        // a control puts the keyboard away.
         .keyboard_dismiss_mode(KeyboardDismissMode::Interactive)
         .on_press(dismiss_keyboard)
         .flex_1()

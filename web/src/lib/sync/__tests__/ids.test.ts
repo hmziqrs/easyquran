@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import vectors from "../../../../../contracts/uuid-v7.json";
-import {
-  createUuidV7Generator,
-  encodeUuidV7,
-  isUuidV7,
-  newEntityId,
-  uuidV7FromLegacy,
-} from "../ids";
+import { createUuidV7Generator, encodeUuidV7, isUuidV7, newEntityId, uuidV7FromLegacy } from "../ids";
 
 function fixedSource(times: readonly number[]) {
   let tick = 0;
@@ -18,9 +12,7 @@ function fixedSource(times: readonly number[]) {
 }
 
 function hexBytes(hex: string): Uint8Array {
-  return Uint8Array.from({ length: hex.length / 2 }, (_, i) =>
-    Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16),
-  );
+  return Uint8Array.from({ length: hex.length / 2 }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16));
 }
 
 describe("UUID v7", () => {

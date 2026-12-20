@@ -139,8 +139,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // Log the selected external identity source + both isolated policies. The
-    // internal token is never logged — only whether it is set.
     tracing::info!(
         ip_source = ?settings.http.ip_source,
         internal_requests_per_minute = settings.rate_limit.internal_requests_per_minute,
@@ -149,10 +147,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "Ingress contract configured"
     );
 
-    // Built once at boot from ALLOWED_ORIGINS (+ dev defaults in non-production);
-    // shared immutable between CorsLayer and origin_guard. No env read happens per
-    // request. Production fails closed without an HTTPS list containing the
-    // EasyQuran origin; misconfiguration exits 1 like any other config error.
     let allowed_origins = match allowed_origins_from_env() {
         Ok(o) => o,
         Err(e) => {
@@ -162,14 +156,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     tracing::info!(origins = ?allowed_origins.origins(), "Allowed origins resolved");
 
-    // Required boot side-effect: installs the field-encryption key into the process-wide OnceLock the SeaORM model layer reads — deleting it breaks field encryption.
     ruxlog::state::load_field_enc_key();
 
     let sea_db = db::sea_connect::get_sea_connection().await;
 
-    // A10: fill the verification identity for accounts written before m000022.
-    // A failure stops boot, since a partly filled column undercounts the
-    // registration caps.
     if let Err(err) =
         ruxlog::db::sea_models::user::Entity::backfill_verification_identity(&sea_db).await
     {
@@ -177,8 +167,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(1);
     }
 
-    // A33: re-delete rows a restore brought back for erased subjects, before serving.
-    // Fail closed: an erased row that survives boot stops the process.
     if let Err(err) = ruxlog::services::retention::replay_erasures(
         &sea_db,
         ruxlog::services::job_log::epoch_now(),
@@ -191,8 +179,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let gate_store = std::sync::Arc::new(rux_request_gate::InMemoryStore::default());
 
-    // rate_limit_state schema owned by migration m000002 (runs inside
-    // get_sea_connection before this point); restore() reads what it created.
     gate_store.restore(ruxlog::services::rate_limit_store::load(&sea_db).await);
 
     let session_store = Arc::new(SqliteSessionStore::new(sea_db.clone()).await);
@@ -200,14 +186,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let revoked_sessions: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>> =
         std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
 
-    // W8e: reconcile the durable session-binding table (m000004) at boot. Revokes
-    // live user_session audit rows that have no durable binding (pre-binding or
-    // orphaned) so the process restart is one clean re-authentication boundary.
-    // Gated on WEB_AUTH_ENABLED: until web auth is turned on, existing
-    // mobile/backend sessions have no durable binding (the new record path is not
-    // wired yet) and must NOT be mass-revoked. Runs only at the web-auth cutover.
-    // Non-fatal: a failure logs loudly but does not block boot; the next boot
-    // retries. Migrations have already run inside get_sea_connection().
     if ruxlog::config::settings::web_auth().enabled {
         let boot_backend = ruxlog::services::auth::AuthBackend::new(
             &sea_db,
@@ -311,7 +289,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             providers.insert(k, v);
         }
 
-        // Key must stay "lemon_squeezy" — must match provider_name() and the /webhook/lemon_squeezy route; "lemonsqueezy" 404'd every webhook.
         if let Some((k, v)) = try_init("lemon_squeezy", || {
             let api_key = env::var("LEMONSQUEEZY_API_KEY").ok()?;
             let wh = env::var("LEMONSQUEEZY_WEBHOOK_SECRET").ok()?;
@@ -486,8 +463,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Some(std::sync::Arc::new(svc))
             }
             Err(e) => {
-                // W8f: when web auth is enabled in production, a broken/localhost
-                // WebAuthn config fails boot instead of silently disabling passkeys.
                 if ruxlog::config::settings::web_auth().enabled
                     && matches!(
                         ruxlog::config::settings::env_class(),
@@ -615,19 +590,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
-    // Periodic durability runs as ONE spawned task on the shared SeaORM
-    // connection: the rate-limit snapshot every 10s, plus — when demand
-    // collection is on — the translation-popularity flush riding the same task
-    // every 6th tick (~60s). Folding the popularity flush in here eliminates
-    // the second spawned writer the W1 D1 draft left behind (one connection, no
-    // extra write amplification). restore() stays above so rate-limit state is
-    // live before any request; nothing between the original spawn site and here
-    // serves requests, so the relocation is ordering-safe.
     let popularity_flush = if demand_collect {
-        // Boot prewarm is backgrounded: translations are NOT fail-fast (Arabic
-        // is). A bogus or absent candidate id warns and is skipped. load_ranked
-        // decays in Rust; the pool filters by current catalogue membership
-        // before truncating to N.
         let db_for_prewarm = sea_db.clone();
         let pool_for_prewarm = translation_pool.clone();
         tokio::spawn(async move {
@@ -635,11 +598,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ruxlog::services::translation_popularity_store::load_ranked(&db_for_prewarm).await;
             pool_for_prewarm.prewarm(ranked).await;
         });
-        // Slow-companion callback for rate_limit_store::spawn_flush_task. Each
-        // invocation clones the captured Arcs so the Fn (not FnOnce) can fire
-        // every 6th tick for the life of the task. epoch_now is private to the
-        // popularity module, so the same SystemTime->secs expression is inlined
-        // here rather than widening that module's surface.
         let pop_db = sea_db.clone();
         let pop_pool = translation_pool.clone();
         Some(move || {
@@ -667,9 +625,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 match result {
                     Ok(ranked) => {
                         pool.set_top_demand(ranked);
-                        // fetch_sub AFTER commit, exactly the snapshotted amount:
-                        // counts accrued during the transaction stay in the
-                        // atomic (snapshot is stale by that much).
                         pool.demand_subtract(&snapshot);
                     }
                     Err(e) => {
@@ -750,7 +705,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             tracing::info!("Initial route blocker cache sync completed successfully");
         }
 
-        // Rehydrate an admin pause persisted before the last redeploy (A28).
         match RouteBlockerService::load_sync_paused(&state.sea_db).await {
             Ok(Some(true)) => {
                 route_blocker_config::pause_sync();
@@ -864,7 +818,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
-    // HKDF-SHA256 is load-bearing — do NOT swap for a raw hash; a fast hash turns a weak COOKIE_KEY into a brute-forceable signing key.
     let cookie_key = Key::derive_from(settings.cookie_key.as_bytes());
 
     let cookie_secure = settings.http.cookie_secure;
@@ -874,10 +827,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_same_site(SameSite::Lax)
         .with_secure(cookie_secure)
         .with_http_only(true)
-        // Production serves the API under the edge `/api` strip; the path keeps the
-        // session cookie off the web origin (see config::settings::session_cookie_path).
         .with_path(settings.http.session_cookie_path.clone())
-        // Cookie name must stay hardcoded — the CSRF guard and frontend depend on it; a configurable name widens the cookie-fixing surface.
         .with_name("ruxlog.sid")
         .with_private(cookie_key);
 
@@ -895,21 +845,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             axum::http::header::ACCESS_CONTROL_ALLOW_CREDENTIALS,
             axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN,
             axum::http::header::SET_COOKIE,
-            // W8b: client reads this to refresh its in-memory CSRF after a cycle_id().
             axum::http::HeaderName::from_static("x-eq-session-rotated"),
         ])
         .allow_origin(AllowOrigin::list(allowed_origins.header_values().to_vec()))
         .allow_credentials(true)
-        // 7200 = Chrome's preflight-cache cap (Firefox caps at 86400); higher gains nothing.
         .max_age(Duration::from_secs(7200));
 
     let ip_source = settings.http.ip_source.clone();
     let trusted_proxy_cidrs = middlewares::client_ip::TrustedProxyCidrs(std::sync::Arc::new(
         settings.http.trusted_proxy_cidrs.clone(),
     ));
-    // Server-only token shared with trusted Docker-internal SSR. Layered as an
-    // extension (never a public env var, response, or log) for the identity
-    // middleware to compare constant-time.
     let internal_token: std::sync::Arc<str> =
         std::sync::Arc::<str>::from(settings.rate_limit.internal_token.as_str());
 
@@ -929,42 +874,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )))
         .layer(compression.clone())
         .layer(middleware::from_fn(middlewares::cors::origin_guard))
-        // Layers added later run first. Keep AppState outer to origin_guard so
-        // the guard can read its immutable boot-time allowlist from extensions.
         .layer(axum::Extension(state.clone()))
-        // session_layer must stay outer to csrf_guard — the Session must exist when csrf_guard recomputes the per-session HMAC.
         .layer(middleware::from_fn(middlewares::static_csrf::csrf_guard))
-        // Inside the session layer: extends a native session's idle lifetime (D6).
         .layer(middleware::from_fn(
             middlewares::native_session::keep_native_alive,
         ))
         .layer(session_layer)
-        // Outside the session layer: the native x-eq-session transport (D6). Never
-        // add x-eq-session to the CORS allow list.
         .layer(middleware::from_fn(middlewares::native_session::transport))
         .layer(cors)
         .layer(middlewares::route_blocker::RouteBlockerLayer::new(
             state.clone(),
         ))
-        // Outermost: every private API response (including origin/route-block
-        // rejections) is uncacheable. Does not infer auth from `ruxlog.sid`, which
-        // CSRF generation mints for anonymous sessions too. The public Quran router
-        // never enters this middleware.
         .layer(middleware::from_fn(middlewares::cors::private_no_store))
-        // Outermost-er: security headers must also cover responses short-circuited
-        // by the outer stack (CSRF 401, origin 403, route-block 503); the inner
-        // application in with_observability only sees requests that pass them.
         .layer(middleware::from_fn(
             middlewares::security_headers::security_headers,
         ));
 
-    // W3a escalation: attached ONLY to the outer quran-v1 content limiter, and
-    // only when QURAN_BAN_ESCALATION_ENABLED=true (default-off). Every other
-    // limiter (internal SSR, health, search, auth, ...) holds None and keeps the
-    // exact pre-W3a path. The engine talks to the in-memory gate store only.
-    // Parsed independently here (not as a RateLimitSettings field) so existing
-    // struct literals in other modules compile unchanged. enabled + a
-    // missing/invalid allowlist is a boot error (fail closed).
     let escalation: Option<std::sync::Arc<dyn rux_request_gate::Escalation>> = {
         let cfg = match ruxlog::config::settings::EscalationConfig::from_env(
             settings.rate_limit.active_ban_max,
@@ -1005,9 +930,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ));
     let public = router::with_observability(quran)
         .layer(compression)
-        // Three isolated limiters: health (TCP-peer keyed) + internal SSR
-        // (service label) + external content (verified IP). Each self-skips via
-        // `applies`; only external IPs enter the content/escalation bucket.
         .layer(middlewares::rate_limit::quran_health_layer(&state))
         .layer(middlewares::rate_limit::quran_internal_md_layer(&state))
         .layer(middlewares::rate_limit::quran_internal_range_layer(&state))
@@ -1024,8 +946,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )))
         .layer(axum::Extension(state.clone()))
         .layer(ruxlog::modules::quran_v1::cors::public_cors_layer())
-        // Outermost: 429/400/503 responses from the limiter + identity stack
-        // must carry nosniff etc. just like handler responses do.
         .layer(middleware::from_fn(
             middlewares::security_headers::security_headers,
         ));

@@ -68,10 +68,9 @@ fails on pull.
 
 ## Files
 
-- `Dockerfile.web` / `Dockerfile.api` — the two images, plus a
-  `Dockerfile.<name>.dockerignore` each. BuildKit prefers the per-Dockerfile ignore over the
-  root `.dockerignore`, which is what lets these builds see `web/build` and `rust/target/…`
-  (both blanket-excluded at the root) while shipping nothing else.
+- `Dockerfile.web` / `Dockerfile.api` — the two images, each paired with its own
+  `Dockerfile.<name>.dockerignore` so BuildKit ships only `web/build` / `rust/target/…`
+  and runtime assets.
 - `Dockerfile.web` runs the adapter-bun server **on the bun runtime**
   (`oven/bun:1.4.4-slim`). The SvelteKit build also runs under bun — on the host/CI now:
   adapter-bun calls `Bun.build` during `adapt()`, and bun 1.4+ implements `node:sqlite`,
@@ -80,10 +79,8 @@ fails on pull.
   the kit server + the build-time asset table) — see "Web delivery contract" below for
   why the stock `bun ./build` entry is not used. Its persistent `web_quran_cache` volume
   stores only translated-page HTML (7-day TTL, 256 MiB LRU budget).
-- `../docker-compose.yml` (repo root) — web + api + Traefik labels, on the
-  external proxy network. The canonical compose; used by the Dokploy flow. It
-  lives at the root because Dokploy writes/sources the `.env` relative to the
-  compose file.
+- `docker-compose.yml` — web + api + Traefik labels, on the external proxy network.
+  Uses `env_file: [../.env]` so Dokploy's root `.env` resolves from `deploy/`.
 - `fetch-quran-db.sh` (`just quran-fetch [arabic|catalogue|all]`) — the dev/CI provisioner:
   fills gitignored `db/` from the public R2 base with read-only HTTPS GETs, no credentials,
   keys taken from the baked maps. `arabic` is what the web build's prerender needs; `all`
@@ -99,8 +96,6 @@ fails on pull.
   the runtime catalogue. All four Arabic source databases are provisioned. Idempotent per file
   (present + non-empty is skipped), so every redeploy re-runs it in seconds and picks up
   newly published translations only.
-- `dokploy-auto-update.sh` — legacy server-local fallback. Do not schedule it
-  when using CI-triggered deploys.
 - `../web/scripts/assert-headers.sh` — asserts the HTTP delivery contract
   against a running origin; run it before shipping (see checklist).
 - `.env.example` — config (copy to `.env`).
@@ -159,10 +154,8 @@ that path — a relative or name-like value is read as a volume name, not a path
 
 1. Dokploy → project → new **Docker Compose** app pointing at this repo,
    branch `master` (private repo: connect Dokploy's GitHub provider first).
-2. Compose path: the **root `docker-compose.yml`** (not `deploy/…`). Dokploy
-   writes the `.env` (from your Environment tab) and sources it relative to the
-   compose file, so it must be at the repo root or the deploy fails with
-   `…/code/deploy/.env: No such file or directory`.
+2. Compose path: `deploy/docker-compose.yml` (uses `env_file: [../.env]` to
+   source Dokploy's root `.env`).
 3. Environment tab: the 5 required vars from `.env.example` (`DOMAIN`,
    `COOKIE_KEY`, `FIELD_ENC_KEY`, `INTERNAL_QURAN_API_TOKEN`, `INGRESS_EDGE_MARKER`,
    `ALLOWED_ORIGINS` — literal CSV, no `${DOMAIN}` expansion).
@@ -243,9 +236,8 @@ them, then triggers Dokploy. Tag pushes ship `v*` tags but do not redeploy the
 `:latest` stack. Pin `VERSION=v1.0.0` in the env tab to freeze on a release.
 
 **Trust model.** A merged master push is a deploy: after CI publishes both
-`latest` images it tells Dokploy to redeploy. The root `docker-compose.yml` and
-everything under `deploy/` are production configuration — review changes with
-prod eyes. The write side is deliberately narrow: CI's registry writes
+`latest` images it tells Dokploy to redeploy. Everything under `deploy/` is
+production configuration — review changes with prod eyes. The write side is deliberately narrow: CI's registry writes
 happen only in a `publish` job that never runs for `pull_request` events, so a
 PR can build and validate but can never move `latest` (a same-repo collaborator
 PR included — it executes its own copy of the workflow); fork PRs don't build
@@ -309,8 +301,7 @@ git tag v1.0.0 && git push origin v1.0.0
 ```
 
 then redeploy in Dokploy (or `docker compose pull && docker compose up -d` on the box). Set
-`VERSION=v1.0.0` in the environment to pin a release — and note the auto-update job
-deliberately ignores pinned tags, so a pin freezes the stack until you move it.
+`VERSION=v1.0.0` in the environment to pin a release.
 
 ### Header checklist (before each release)
 

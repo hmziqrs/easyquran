@@ -1,11 +1,12 @@
 import type { FirstAyahRow } from "#lib/quran/sql.js";
 
-import type { PrefixCut, SurahNormalization } from "../../data/quran-types.ts";
 import {
   OpenerKind,
   OpenerPackaging,
   type OpenerKind as OpenerKindValue,
   type OpenerPackaging as OpenerPackagingValue,
+  type PrefixCut,
+  type SurahNormalization,
 } from "../../data/quran-types.ts";
 import { canonicalOpenerKind } from "./canonical.ts";
 import type { QuranSourceProfile } from "./source-profiles.ts";
@@ -50,17 +51,17 @@ export function detectEmbeddedPrefix(raw: string, referenceOpener: string): Pref
   let scalarIndex = 0;
 
   while (scalarIndex < scalars.length && targetIndex < target.length) {
-    const scalar = scalars[scalarIndex]!;
+    const scalar = scalars[scalarIndex];
     scalarIndex += 1;
-    if (isSkeletonMark(scalar)) continue;
+    if (scalar === undefined || isSkeletonMark(scalar)) continue;
     if (scalar !== target[targetIndex]) return null;
     targetIndex += 1;
   }
   if (targetIndex !== target.length) return null;
 
-  while (scalarIndex < scalars.length && isSkeletonMark(scalars[scalarIndex]!)) scalarIndex += 1;
+  while (scalarIndex < scalars.length && isSkeletonMark(scalars[scalarIndex] ?? "")) scalarIndex += 1;
   const openerEndScalar = scalarIndex;
-  while (scalarIndex < scalars.length && /\s/u.test(scalars[scalarIndex]!)) scalarIndex += 1;
+  while (scalarIndex < scalars.length && /\s/u.test(scalars[scalarIndex] ?? "")) scalarIndex += 1;
   const bodyStartScalar = scalarIndex;
 
   if (bodyStartScalar === openerEndScalar || bodyStartScalar >= scalars.length) return null;
@@ -82,13 +83,70 @@ export interface QuranSourceView {
   normalizations(): SurahNormalization[];
 }
 
-function invariant(
-  profile: QuranSourceProfile,
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- assertion-signature param must accept any check expression so `asserts condition` narrows truthiness at each call site
-  condition: unknown,
-  message: string,
-): asserts condition {
+function invariant(profile: QuranSourceProfile, condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(`[quran-view:${profile.id}] ${message}`);
+}
+
+function buildSurahDescriptor(
+  profile: QuranSourceProfile,
+  surah: number,
+  raw: string,
+  reference: string,
+  openerTexts: ReadonlyMap<number, string> | undefined,
+): SurahNormalization {
+  const packaging = profile.packagingBySurah[surah];
+  invariant(profile, packaging, `missing packaging for surah ${surah}`);
+  const openerKind = canonicalOpenerKind(surah);
+  let cut = ZERO_CUT;
+  let openerText: string | null = null;
+
+  if (packaging === OpenerPackaging.EmbeddedPrefix) {
+    invariant(profile, openerKind === OpenerKind.Header, `embedded prefix at non-header surah ${surah}`);
+    const detected = detectEmbeddedPrefix(raw, reference);
+    invariant(profile, detected, `expected embedded opener prefix at ${surah}:1`);
+    cut = detected;
+    openerText = scalarSlice(raw, 0, cut.openerEndScalar);
+    const separator = scalarSlice(raw, cut.openerEndScalar, cut.bodyStartScalar);
+    const body = scalarSlice(raw, cut.bodyStartScalar);
+    invariant(profile, openerText + separator + body === raw, `lossy partition at ${surah}:1`);
+  } else if (packaging === OpenerPackaging.NumberedAyah) {
+    invariant(profile, openerKind === OpenerKind.Verse, `numbered opener at non-verse surah ${surah}`);
+    openerText = raw;
+  } else if (packaging === OpenerPackaging.ChapterFlag || packaging === OpenerPackaging.SeparateRow) {
+    invariant(profile, openerKind === OpenerKind.Header, `${packaging} at non-header surah ${surah}`);
+    openerText = openerTexts?.get(surah) ?? null;
+    invariant(profile, openerText, `missing trusted opener text for ${packaging} surah ${surah}`);
+  } else {
+    invariant(profile, packaging === OpenerPackaging.Absent, `unsupported packaging ${packaging}`);
+    invariant(profile, openerKind === OpenerKind.None, `absent opener at canonical ${openerKind} surah ${surah}`);
+  }
+
+  const body = cut.bodyStartScalar > 0 ? scalarSlice(raw, cut.bodyStartScalar) : raw;
+  invariant(profile, body.length > 0, `empty body at ${surah}:1`);
+  invariant(profile, body.trim() === body, `untrimmed body at ${surah}:1`);
+  invariant(
+    profile,
+    cut.bodyStartScalar > 0 === (packaging === OpenerPackaging.EmbeddedPrefix),
+    `cut/package mismatch at ${surah}:1`,
+  );
+  invariant(profile, cut.openerEndScalar <= cut.bodyStartScalar, `reversed scalar cut at ${surah}:1`);
+  invariant(
+    profile,
+    openerKind === OpenerKind.None ? openerText === null : Boolean(openerText),
+    `missing opener at ${surah}`,
+  );
+
+  return Object.freeze({
+    surah,
+    sourceId: profile.sourceId,
+    script: profile.script,
+    sourceProfile: profile.id,
+    packaging,
+    openerKind,
+    openerText,
+    openerEndScalar: cut.openerEndScalar,
+    bodyStartScalar: cut.bodyStartScalar,
+  });
 }
 
 export function createQuranSourceView(input: SourceViewInput): QuranSourceView {
@@ -106,88 +164,7 @@ export function createQuranSourceView(input: SourceViewInput): QuranSourceView {
   for (let surah = 1; surah <= 114; surah++) {
     const raw = firstBySurah.get(surah);
     invariant(profile, raw !== undefined, `missing ${surah}:1`);
-    const packaging = profile.packagingBySurah[surah];
-    invariant(profile, packaging, `missing packaging for surah ${surah}`);
-    const openerKind = canonicalOpenerKind(surah);
-    let cut = ZERO_CUT;
-    let openerText: string | null = null;
-
-    if (packaging === OpenerPackaging.EmbeddedPrefix) {
-      invariant(
-        profile,
-        openerKind === OpenerKind.Header,
-        `embedded prefix at non-header surah ${surah}`,
-      );
-      const detected = detectEmbeddedPrefix(raw, reference);
-      invariant(profile, detected, `expected embedded opener prefix at ${surah}:1`);
-      cut = detected;
-      openerText = scalarSlice(raw, 0, cut.openerEndScalar);
-      const separator = scalarSlice(raw, cut.openerEndScalar, cut.bodyStartScalar);
-      const body = scalarSlice(raw, cut.bodyStartScalar);
-      invariant(profile, openerText + separator + body === raw, `lossy partition at ${surah}:1`);
-    } else if (packaging === OpenerPackaging.NumberedAyah) {
-      invariant(
-        profile,
-        openerKind === OpenerKind.Verse,
-        `numbered opener at non-verse surah ${surah}`,
-      );
-      openerText = raw;
-    } else if (
-      packaging === OpenerPackaging.ChapterFlag ||
-      packaging === OpenerPackaging.SeparateRow
-    ) {
-      invariant(
-        profile,
-        openerKind === OpenerKind.Header,
-        `${packaging} at non-header surah ${surah}`,
-      );
-      openerText = input.openerTexts?.get(surah) ?? null;
-      invariant(profile, openerText, `missing trusted opener text for ${packaging} surah ${surah}`);
-    } else {
-      invariant(
-        profile,
-        packaging === OpenerPackaging.Absent,
-        `unsupported packaging ${packaging}`,
-      );
-      invariant(
-        profile,
-        openerKind === OpenerKind.None,
-        `absent opener at canonical ${openerKind} surah ${surah}`,
-      );
-    }
-
-    const body = cut.bodyStartScalar > 0 ? scalarSlice(raw, cut.bodyStartScalar) : raw;
-    invariant(profile, body.length > 0, `empty body at ${surah}:1`);
-    invariant(profile, body.trim() === body, `untrimmed body at ${surah}:1`);
-    invariant(
-      profile,
-      cut.bodyStartScalar > 0 === (packaging === OpenerPackaging.EmbeddedPrefix),
-      `cut/package mismatch at ${surah}:1`,
-    );
-    invariant(
-      profile,
-      cut.openerEndScalar <= cut.bodyStartScalar,
-      `reversed scalar cut at ${surah}:1`,
-    );
-    invariant(
-      profile,
-      openerKind === OpenerKind.None ? openerText === null : !!openerText,
-      `missing opener at ${surah}`,
-    );
-
-    descriptors.push(
-      Object.freeze({
-        surah,
-        sourceId: profile.sourceId,
-        script: profile.script,
-        sourceProfile: profile.id,
-        packaging,
-        openerKind,
-        openerText,
-        openerEndScalar: cut.openerEndScalar,
-        bodyStartScalar: cut.bodyStartScalar,
-      }),
-    );
+    descriptors.push(buildSurahDescriptor(profile, surah, raw, reference, input.openerTexts));
   }
 
   const bySurah = new Map(descriptors.map((descriptor, index) => [index + 1, descriptor]));

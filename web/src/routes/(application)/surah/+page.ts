@@ -23,7 +23,8 @@ export const load: PageLoad = async ({ fetch, data }) => {
   if (!response.ok) {
     throw new Error(`[surah index] quran-data fetch failed: ${response.status}`);
   }
-  const quran = createQuranData(await response.json());
+  const json = (await response.json()) as Parameters<typeof createQuranData>[0];
+  const quran = createQuranData(json);
   const surahs: SurahIndexRow[] = quran.surahs.map((surah) => ({
     num: surah.num,
     slug: surah.slug,
@@ -34,9 +35,5 @@ export const load: PageLoad = async ({ fetch, data }) => {
     place: surah.place,
     ayahCount: surah.ayahCount,
   }));
-  // Scheme A: /surah also carries the server discovery load (+page.server.ts
-  // → readerPrerenderHrefs). A universal load REPLACES the page data unless
-  // it spreads the server result through, so the ReaderPrerenderLinks anchors
-  // must ride along here.
   return { ...data, surahs };
 };

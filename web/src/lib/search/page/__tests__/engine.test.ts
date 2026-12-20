@@ -115,12 +115,7 @@ function fakeQuranData() {
   };
 }
 
-function arabicResponse(
-  query: string,
-  total: number,
-  offset: number,
-  limit: number,
-): SearchResponse {
+function arabicResponse(query: string, total: number, offset: number, limit: number): SearchResponse {
   const results: SearchResponse["results"] = [];
   const end = Math.min(offset + limit, total);
   for (let i = offset; i < end; i++) {
@@ -184,9 +179,8 @@ beforeEach(() => {
   h.quranSearch.mockReset();
   h.searchTranslation.mockReset();
   h.loadQuranData.mockReset().mockResolvedValue(fakeQuranData());
-  h.quranSearch.mockImplementation(
-    (query: string, opts: { offset?: number; limit?: number } | undefined) =>
-      arabicResponse(query, 0, opts?.offset ?? 0, opts?.limit ?? 20),
+  h.quranSearch.mockImplementation((query: string, opts: { offset?: number; limit?: number } | undefined) =>
+    arabicResponse(query, 0, opts?.offset ?? 0, opts?.limit ?? 20),
   );
   engine = createSearchEngine();
 });
@@ -306,9 +300,8 @@ describe("createSearchEngine", () => {
   });
 
   it("pages loadMore forward, hides at total, and stops at MAX_OFFSET", async () => {
-    h.quranSearch.mockImplementation(
-      (query: string, opts: { offset?: number; limit?: number } | undefined) =>
-        arabicResponse(query, 25, opts?.offset ?? 0, opts?.limit ?? 20),
+    h.quranSearch.mockImplementation((query: string, opts: { offset?: number; limit?: number } | undefined) =>
+      arabicResponse(query, 25, opts?.offset ?? 0, opts?.limit ?? 20),
     );
 
     engine.run("mercy");
@@ -331,9 +324,8 @@ describe("createSearchEngine", () => {
   });
 
   it("clamps loadMore pagination at MAX_OFFSET (500)", async () => {
-    h.quranSearch.mockImplementation(
-      (query: string, opts: { offset?: number; limit?: number } | undefined) =>
-        arabicResponse(query, 10_000, opts?.offset ?? 0, opts?.limit ?? 20),
+    h.quranSearch.mockImplementation((query: string, opts: { offset?: number; limit?: number } | undefined) =>
+      arabicResponse(query, 10_000, opts?.offset ?? 0, opts?.limit ?? 20),
     );
 
     engine.run("mercy");
@@ -357,9 +349,7 @@ describe("createSearchEngine", () => {
   it("never searches an RTL-selected translation id", async () => {
     seedCached([RTL, LTR]);
     h.state.selectionIds = [RTL, LTR];
-    h.searchTranslation.mockImplementation((id: string) =>
-      translationResponse(id, "mercy", 1, 0, 20),
-    );
+    h.searchTranslation.mockImplementation((id: string) => translationResponse(id, "mercy", 1, 0, 20));
 
     engine.run("mercy");
     await commit();
@@ -380,9 +370,7 @@ describe("createSearchEngine", () => {
   it("auto-runs a newly cached section once without rebuilding the others", async () => {
     seedCached([LTR]);
     h.state.selectionIds = [LTR, LTR_2];
-    h.searchTranslation.mockImplementation((id: string) =>
-      translationResponse(id, "mercy", 2, 0, 20),
-    );
+    h.searchTranslation.mockImplementation((id: string) => translationResponse(id, "mercy", 2, 0, 20));
 
     engine.run("mercy");
     await commit();

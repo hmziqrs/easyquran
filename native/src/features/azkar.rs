@@ -1,15 +1,3 @@
-//! Azkar list and zikr detail (PARITY H1; web `(application)/azkar/**`,
-//! `t/[lang]/[translator]/azkar/[slug]`, `RecitePanel.svelte`,
-//! `AddCardInline.svelte`, `lib/home/next-zikr.ts`). Contract:
-//! `pub fn page() -> impl IntoElement`,
-//! `pub fn zikr_page(slug: String, translation: Option<TranslationRef>) -> impl IntoElement`.
-//!
-//! The zikr page is a zikr session surface: it enters a bounded reading
-//! thread (`snippet:<slug>`), and on the Arabic route a matching snippet
-//! card turns it into a live counter (the recite panel) with the next card
-//! to recite; with no card yet the inline form adds one. Snippet data is
-//! references only; the verse text comes verbatim from the Quran source.
-
 use eq_core::{
     home::{
         next_zikr::{bound_card_for, is_target_done, next_zikr_card},
@@ -64,8 +52,6 @@ fn localized(text: &SnippetText) -> String {
     text.en.clone()
 }
 
-/// `SNIPPET_KIND_LABELS`, `SNIPPET_INDEX_TITLE`, `SNIPPET_INDEX_DESCRIPTION`
-/// (bilingual in the web's data, not message keys).
 fn kind_label(kind: SnippetKind) -> SnippetText {
     let (en, ar) = match kind {
         SnippetKind::Essential => ("Essential verses", "آيات أساسية"),
@@ -148,9 +134,6 @@ pub fn page() -> impl IntoElement {
     )
 }
 
-// --- zikr page ----------------------------------------------------------------
-
-/// One ref resolved: its verses (Arabic, optional translation).
 #[derive(Debug, Clone, PartialEq)]
 struct Group {
     surah: u16,
@@ -293,7 +276,6 @@ fn group_view(g: Group, ctx: Option<TranslationRef>) -> AnyElement {
         .into_element()
 }
 
-/// The recite panel: the bound card's live tally, target, recite, next.
 fn recite_panel(card: Value, arrival: i64, slug: String) -> AnyElement {
     let data = home_data();
     let id = card_id(&card).to_owned();
@@ -377,8 +359,6 @@ fn recite_panel(card: Value, arrival: i64, slug: String) -> AnyElement {
         .into_element()
 }
 
-/// No card for this set yet: the "Add card" disclosure with an optional
-/// target stepper.
 fn add_card_inline(slug: String, created: Signal<Option<String>>) -> impl IntoElement {
     let open = signal(false);
     let full = signal(false);
@@ -391,9 +371,6 @@ fn add_card_inline(slug: String, created: Signal<Option<String>>) -> impl IntoEl
         }
         home::add_card(card, move |added| match added {
             Some(id) => {
-                // Local state first: `created` re-runs the panel, which
-                // disposes this subtree and its signals. `try_set` covers a
-                // home reload that already swapped the panel.
                 let _ = open.try_set(false);
                 let _ = target.try_set(None);
                 crate::ui::toast::notify(tr(keys::READER_CARDS_ADDED));
@@ -424,8 +401,6 @@ fn add_card_inline(slug: String, created: Signal<Option<String>>) -> impl IntoEl
             move || open.get(),
             move || {
                 let add = add.clone();
-                // The target stepper on one line, then the decision: the
-                // controls never wrap into a jumble on a phone.
                 view()
                     .w_full()
                     .flex_col()
@@ -525,7 +500,6 @@ fn add_card_inline(slug: String, created: Signal<Option<String>>) -> impl IntoEl
         ))
 }
 
-/// Enters the snippet's bounded thread (a card entry binds to its card).
 fn enter_thread(
     sn: &'static Snippet,
     source_id: Option<String>,
@@ -681,7 +655,6 @@ pub fn zikr_page(slug: String, translation: Option<TranslationRef>) -> impl Into
             .child(page_body().child(muted(t(keys::READER_CARDS_NOT_FOUND))))
             .into_element();
     };
-    // The navigation bar names the zikr (phones draw no page heading).
     crate::shell::page::set_page_title(move || SharedString::from(localized(&sn.title)));
     let translation_id = translation.as_ref().map(TranslationRef::id);
     let translation_name = translation_id
@@ -702,7 +675,6 @@ pub fn zikr_page(slug: String, translation: Option<TranslationRef>) -> impl Into
     let thread = signal::<Option<ReadingThread>>(None);
     enter_thread(sn, translation_id.clone(), thread);
 
-    // The recite panel lives on the Arabic route only, as on the web.
     let data = home_data();
     let created = signal::<Option<String>>(None);
     let arrival = signal::<Option<(String, i64)>>(None);
@@ -737,7 +709,6 @@ pub fn zikr_page(slug: String, translation: Option<TranslationRef>) -> impl Into
             Some(card) => {
                 let id = card_id(&card).to_owned();
                 let count = card.get("count").and_then(Value::as_i64).unwrap_or(0);
-                // The arrival count is per bound card (a re-bind starts over).
                 let base = untracked(|| arrival.get())
                     .filter(|(a, _)| *a == id)
                     .map(|(_, c)| c);
@@ -790,8 +761,6 @@ pub fn zikr_page(slug: String, translation: Option<TranslationRef>) -> impl Into
                         .child(skeleton_of(56.0))
                         .child(skeleton_of(56.0))
                         .into_element(),
-                    // The web page is prerendered; the app says the text is
-                    // offline and offers another try.
                     Load::Failed => view()
                         .flex_col()
                         .items_start()

@@ -1,17 +1,9 @@
 import type { Ayah, QuranRangeText, SurahNormalization } from "#lib/data/quran-types.js";
 
-import {
-  type JsonDocument,
-  MalformedDataError,
-  RESPONSE_CAP,
-  RANGE_CHUNK_TIMEOUT_MS,
-} from "./fetch";
+import { type JsonDocument, MalformedDataError, RESPONSE_CAP, RANGE_CHUNK_TIMEOUT_MS } from "./fetch";
 import { unwrapEnvelope } from "./wire";
 
-export type RangeJsonFetcher = (
-  url: string,
-  init?: RequestInit & { timeout?: number },
-) => Promise<JsonDocument>;
+export type RangeJsonFetcher = (url: string, init?: RequestInit & { timeout?: number }) => Promise<JsonDocument>;
 
 export interface RangeFetchOptions {
   base: string;
@@ -41,37 +33,56 @@ function sameNormalization(a: SurahNormalization, b: SurahNormalization): boolea
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function stitchRangeChunks(
-  chunks: QuranRangeText[],
-  bounds: Array<[number, number]>,
-): QuranRangeText | null {
-  if (bounds.length === 0) return null;
+function mergeNormalizations(
+  target: Map<number, SurahNormalization>,
+  incoming: readonly SurahNormalization[],
+): boolean {
+  for (const norm of incoming) {
+    const existing = target.get(norm.surah);
+    if (existing) {
+      if (!sameNormalization(existing, norm)) return false;
+    } else {
+      target.set(norm.surah, norm);
+    }
+  }
+  return true;
+}
+
+function appendChunk(
+  chunk: QuranRangeText,
+  bound: [number, number],
+  expected: number,
+  ayahs: Ayah[],
+  normBySurah: Map<number, SurahNormalization>,
+): number | null {
+  const [from, to] = bound;
+  if (chunk.ayahs.length !== to - from + 1) return null;
+  const first = chunk.ayahs[0];
+  const last = chunk.ayahs.at(-1);
+  if (!first || !last || first.globalIndex !== from || last.globalIndex !== to) return null;
+  let nextExpected = expected;
+  for (const ayah of chunk.ayahs) {
+    if (ayah.globalIndex !== nextExpected) return null;
+    ayahs.push(ayah);
+    nextExpected++;
+  }
+  if (!mergeNormalizations(normBySurah, chunk.normalizations)) return null;
+  return nextExpected;
+}
+
+export function stitchRangeChunks(chunks: QuranRangeText[], bounds: Array<[number, number]>): QuranRangeText | null {
+  const firstBound = bounds[0];
+  if (!firstBound) return null;
   const ayahs: Ayah[] = [];
   const normBySurah = new Map<number, SurahNormalization>();
-  let expected = bounds[0]![0];
+  let expected = firstBound[0];
   for (let i = 0; i < chunks.length; i++) {
-    const chunk = chunks[i]!;
-    const [from, to] = bounds[i]!;
-    const want = to - from + 1;
-    if (chunk.ayahs.length !== want) return null;
-    const first = chunk.ayahs[0];
-    const last = chunk.ayahs.at(-1);
-    if (!first || !last) return null;
-    if (first.globalIndex !== from) return null;
-    if (last.globalIndex !== to) return null;
-    for (const ayah of chunk.ayahs) {
-      if (ayah.globalIndex !== expected) return null;
-      ayahs.push(ayah);
-      expected++;
-    }
-    for (const norm of chunk.normalizations) {
-      const existing = normBySurah.get(norm.surah);
-      if (existing) {
-        if (!sameNormalization(existing, norm)) return null;
-      } else {
-        normBySurah.set(norm.surah, norm);
-      }
-    }
+    const chunk = chunks[i];
+    const bound = bounds[i];
+    if (!chunk || !bound) return null;
+    const nextExpected = appendChunk(chunk, bound, expected, ayahs, normBySurah);
+    if (nextExpected === null) return null;
+    expected = nextExpected;
   }
   const represented = new Set(ayahs.map((a) => a.surah));
   if (represented.size !== normBySurah.size) return null;
@@ -89,8 +100,6 @@ export async function fetchRangeChunks(opts: RangeFetchOptions): Promise<QuranRa
       signal: opts.signal,
       timeout: RANGE_CHUNK_TIMEOUT_MS,
     });
-    // SAFETY: body is parsed JSON from fetchImpl (JsonDocument); unwrapEnvelope only peels
-    // the envelope wrapper, so the payload it returns is still that same parsed JSON.
     const decoded = opts.decode(unwrapEnvelope(body) as JsonDocument);
     if (!decoded) throw new MalformedDataError("malformed range chunk");
     chunks.push(decoded);

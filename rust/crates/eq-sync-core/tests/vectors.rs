@@ -1,5 +1,3 @@
-//! Shared vectors plus seeded property tests. A failing seed reproduces exactly.
-
 use eq_sync_core::{
     canonical_json, compare_stamps, converge_bookmarks, format_stamp, is_valid_stamp,
     merge_bookmark, merge_event, merge_folder, merge_layout, merge_progress, merge_rows,
@@ -31,7 +29,6 @@ fn shared_vectors_pass() {
             "bookmark" => assert_same(name, &merge_bookmark(a, b), &v["expected"]),
             "folder" => assert_same(name, &merge_folder(a, b), &v["expected"]),
             "settings" => assert_same(name, &merge_settings(a, b), &v["expected"]),
-            // Reading goals are one whole document: the same rule as the home layout.
             "layout" | "goals" => assert_same(name, &merge_layout(a, b), &v["expected"]),
             "event" => assert_same(name, &merge_event(a, b), &v["expected"]),
             "threadSet" => assert_same(
@@ -98,7 +95,6 @@ impl Rng {
         if self.next(8) == 0 {
             return Value::Null;
         }
-        // A small range forces plenty of identical stamps.
         Value::String(format_stamp(self.next(4), self.next(2) as u32, "dev"))
     }
     fn register(&mut self, range: u64) -> Value {
@@ -211,7 +207,6 @@ fn bookmark_sets_converge_in_any_order_after_exchange() {
         let step = |left: &[Value], right: &[Value]| {
             converge_bookmarks(&merge_rows(Domain::Bookmark, left, right), &folders, "dflt")
         };
-        // Two replicas see the writes in opposite orders, then exchange state.
         let mut x: Vec<Value> = Vec::new();
         let mut y: Vec<Value> = Vec::new();
         for v in &versions {
@@ -227,7 +222,6 @@ fn bookmark_sets_converge_in_any_order_after_exchange() {
             canonical_json(&Value::Array(merged_y)),
             "seed {seed}"
         );
-        // Settled: one more exchange changes nothing, and no key holds two live rows.
         let again = step(&merged_x, &merged_x);
         assert_eq!(
             canonical_json(&Value::Array(again)),

@@ -1,12 +1,3 @@
-//! Bookmarks with folders (PARITY F1; web `lib/bookmarks/{schema,store.svelte}.ts`).
-//!
-//! Signed out, the device owner's folders and bookmarks live in the local
-//! file and every edit writes through. Signed in, the row is the queue: each
-//! edit stamps its register and persists `dirty` with the row; a round sends
-//! the dirty rows and merges what it pulls. Only a tombstone deletes.
-//! Every owner has a default folder whose id is a UUID v5 the server derives
-//! the same way.
-
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, HashMap, HashSet},
@@ -31,22 +22,17 @@ use crate::{
 };
 
 pub const SURAH_MAX: i64 = 114;
-/// Longest surah (Al-Baqarah).
 pub const AYAH_MAX: i64 = 286;
 pub const FOLDER_NAME_MAX: usize = 100;
-/// Seed name of every default folder (the user may rename it). // i18n: bookmarks default folder
 pub const DEFAULT_FOLDER_NAME: &str = "Bookmarks";
-/// Byte-for-byte the server's `DEFAULT_FOLDER_NAMESPACE`.
 const DEFAULT_FOLDER_NAMESPACE: &str = "6f0e4c1a-2b7d-4e59-9a83-5c1d2e3f4a5b";
 const SYNC_PAGE: usize = 200;
-/// A device may hold this many clean tombstones.
 const TOMBSTONE_CAP: usize = 500;
 const EPOCH_ISO: &str = "1970-01-01T00:00:00.000Z";
 const LAST_FOLDER_KEY: &str = "bookmarks.lastFolder";
 pub const SYNC_PATH: &str = "/bookmark/v1/sync";
 pub const MISMATCH_MESSAGE: &str = "Bookmark sync account changed";
 
-/// Default folder id: `user:{id}` for an account, `local` for the device owner.
 pub fn default_folder_id_for(owner: Option<i64>) -> String {
     match owner {
         Some(id) => uuid_v5(DEFAULT_FOLDER_NAMESPACE, &format!("user:{id}")),
@@ -59,7 +45,6 @@ pub struct BookmarkFolder {
     pub id: String,
     pub name: String,
     pub is_default: bool,
-    /// Manual order; `None` sorts after positioned folders.
     pub position: Option<i64>,
     pub created_at: String,
     pub updated_at: String,
@@ -69,7 +54,6 @@ pub struct BookmarkFolder {
     pub deleted: bool,
     pub dirty: bool,
     pub rejected: bool,
-    /// Fields this build does not know, kept for whoever does.
     pub extra: Map<String, Value>,
 }
 
@@ -79,10 +63,8 @@ pub struct Bookmark {
     pub folder_id: String,
     pub surah: i64,
     pub ayah: i64,
-    /// Range end; `None` for a single verse.
     pub end_surah: Option<i64>,
     pub end_ayah: Option<i64>,
-    /// Saved translation; `None` falls back to Arabic.
     pub source_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -127,7 +109,6 @@ const BOOKMARK_FIELDS: &[&str] = &[
     "kind",
 ];
 
-/// A folder row (wire or storage); `None` for anything malformed.
 pub fn decode_folder(v: &Value) -> Option<BookmarkFolder> {
     let id = str_of(v, "id").filter(|id| id.len() == 36)?;
     let name =
@@ -150,7 +131,6 @@ pub fn decode_folder(v: &Value) -> Option<BookmarkFolder> {
     })
 }
 
-/// A bookmark row (wire or storage). A tombstone carries its key and stamp only.
 pub fn decode_bookmark(v: &Value) -> Option<Bookmark> {
     let id = str_of(v, "id").filter(|id| id.len() == 36)?;
     let folder_id = str_of(v, "folderId").filter(|id| id.len() == 36)?;
@@ -274,7 +254,6 @@ fn folder_stamps(f: &BookmarkFolder) -> Vec<Option<String>> {
     ]
 }
 
-/// `S:A-S:A`: start verse plus range end.
 pub fn range_key(b: &Bookmark) -> String {
     format!(
         "{}:{}-{}:{}",
@@ -285,17 +264,14 @@ pub fn range_key(b: &Bookmark) -> String {
     )
 }
 
-/// Server-identical live key: folder + range.
 pub fn live_key(b: &Bookmark) -> String {
     format!("{}/{}", b.folder_id, range_key(b))
 }
 
-/// True when the row covers exactly one ayah.
 pub fn is_single_verse(b: &Bookmark) -> bool {
     b.end_surah.unwrap_or(b.surah) == b.surah && b.end_ayah.unwrap_or(b.ayah) == b.ayah
 }
 
-/// Default first, then manual position (unpositioned last), then name.
 pub fn compare_folders(a: &BookmarkFolder, b: &BookmarkFolder) -> Ordering {
     b.is_default
         .cmp(&a.is_default)
@@ -331,7 +307,6 @@ fn valid_folder_name(name: &str) -> Option<String> {
     (!trimmed.is_empty() && trimmed.chars().count() <= FOLDER_NAME_MAX).then(|| trimmed.to_owned())
 }
 
-/// A stamp the server rewrote is below ours: adopt it. One it beat arrives with the row.
 fn lower_of(result: Option<&str>, local: &Option<String>) -> Option<String> {
     match (result, local) {
         (Some(r), Some(l)) if r < l.as_str() => Some(r.to_owned()),
@@ -354,7 +329,6 @@ fn bookmark_registers(b: &Bookmark) -> Value {
     })
 }
 
-/// Whole-row register: the winning side's row, with flags merged.
 pub(crate) fn merge_bookmark_row(a: &Bookmark, b: &Bookmark) -> Bookmark {
     let (ra, rb) = (bookmark_registers(a), bookmark_registers(b));
     let merged = merge_bookmark(&ra, &rb);
@@ -381,7 +355,6 @@ fn folder_registers(f: &BookmarkFolder) -> Value {
     })
 }
 
-/// Name, position and deleted each merge alone.
 pub(crate) fn merge_folder_row(a: &BookmarkFolder, b: &BookmarkFolder) -> BookmarkFolder {
     let merged = merge_folder(&folder_registers(a), &folder_registers(b));
     let stamp = |k: &str| opt_str(&merged[k], "stamp");
@@ -419,8 +392,6 @@ pub(crate) fn merge_folder_row(a: &BookmarkFolder, b: &BookmarkFolder) -> Bookma
     }
 }
 
-// --- reads ---
-
 fn all_folders(store: &AppStore) -> Result<Vec<BookmarkFolder>, StoreError> {
     load_all(store.owner_conn())
 }
@@ -433,7 +404,6 @@ pub fn default_folder_id(store: &AppStore) -> String {
     default_folder_id_for(store.account_id())
 }
 
-/// Live folders, default first then manual order. Always holds the default folder.
 pub fn folders(store: &AppStore) -> Result<Vec<BookmarkFolder>, StoreError> {
     let default_id = default_folder_id(store);
     let mut live: Vec<BookmarkFolder> = all_folders(store)?
@@ -454,9 +424,6 @@ fn outranks(a: &Bookmark, b: &Bookmark) -> bool {
     }
 }
 
-/// Live bookmarks, newest first, with the set rules applied to the view: an
-/// older bookmark dies with a deleted folder and a newer one shows in the
-/// default folder; one key shows one row, the highest stamp.
 pub fn bookmarks(store: &AppStore) -> Result<Vec<Bookmark>, StoreError> {
     let default_id = default_folder_id(store);
     let deleted_folders: HashMap<String, Option<String>> = all_folders(store)?
@@ -496,7 +463,6 @@ pub fn folder_by_id(store: &AppStore, id: &str) -> Result<Option<BookmarkFolder>
     Ok(folders(store)?.into_iter().find(|f| f.id == id))
 }
 
-/// Where a new tap saves: the last folder used, else the default.
 pub fn target_folder(store: &AppStore) -> Result<BookmarkFolder, StoreError> {
     let list = folders(store)?;
     let last = kv_get(store.owner_conn(), LAST_FOLDER_KEY)?;
@@ -518,7 +484,6 @@ pub fn count_in(store: &AppStore, folder_id: &str) -> Result<usize, StoreError> 
     Ok(bookmarks_in(store, folder_id)?.len())
 }
 
-/// Single-verse rows for this verse, across every folder.
 pub fn rows_for(store: &AppStore, surah: i64, ayah: i64) -> Result<Vec<Bookmark>, StoreError> {
     Ok(bookmarks(store)?
         .into_iter()
@@ -530,7 +495,6 @@ pub fn is_bookmarked(store: &AppStore, surah: i64, ayah: i64) -> Result<bool, St
     Ok(!rows_for(store, surah, ayah)?.is_empty())
 }
 
-/// Folder ids holding this verse.
 pub fn folders_of(store: &AppStore, surah: i64, ayah: i64) -> Result<HashSet<String>, StoreError> {
     Ok(rows_for(store, surah, ayah)?
         .into_iter()
@@ -557,7 +521,6 @@ pub fn is_range_marked(
         .any(|b| same_range(b, surah, ayah, end_surah, end_ayah)))
 }
 
-/// Rows waiting to reach the server (0 signed out).
 pub fn pending(store: &AppStore) -> Result<usize, StoreError> {
     if store.account_id().is_none() {
         return Ok(0);
@@ -566,13 +529,11 @@ pub fn pending(store: &AppStore) -> Result<usize, StoreError> {
     Ok(count_dirty(conn, BookmarkFolder::DOMAIN)? + count_dirty(conn, Bookmark::DOMAIN)?)
 }
 
-/// Rows the server refused, kept here and not resent until edited.
 pub fn rejected_count(store: &AppStore) -> Result<usize, StoreError> {
     let conn = store.owner_conn();
     Ok(count_rejected(conn, BookmarkFolder::DOMAIN)? + count_rejected(conn, Bookmark::DOMAIN)?)
 }
 
-/// Rows waiting for room under the account's quota.
 pub fn capped_count(store: &AppStore) -> usize {
     store
         .sync_memory
@@ -581,11 +542,7 @@ pub fn capped_count(store: &AppStore) -> usize {
         .map_or(0, HashSet::len)
 }
 
-// --- writes ---
-
-/// What a verse toggle did: the UI shows "Saved to …" or an Undo for the removal.
 #[derive(Debug, Clone, PartialEq)]
-// One per tap and consumed at once: boxing `Added` buys nothing.
 #[allow(clippy::large_enum_variant)]
 pub enum ToggleResult {
     Added {
@@ -597,14 +554,12 @@ pub enum ToggleResult {
     },
 }
 
-/// Everything a folder delete took with it, for Undo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeletedFolder {
     pub folder: BookmarkFolder,
     pub bookmarks: Vec<Bookmark>,
 }
 
-/// What an import added.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ImportCounts {
     pub folders: usize,
@@ -665,7 +620,6 @@ fn delete_bookmark(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Only a register whose value changed gets a new stamp.
 fn put_folder(store: &mut AppStore, folder: BookmarkFolder) -> Result<BookmarkFolder, StoreError> {
     store.writable()?;
     if store.account_id().is_none() {
@@ -734,7 +688,6 @@ fn valid_verse(surah: i64, ayah: i64) -> bool {
     (1..=SURAH_MAX).contains(&surah) && (1..=AYAH_MAX).contains(&ayah)
 }
 
-/// Verse tap: unsaved → save to the target folder; saved anywhere → remove from every folder.
 pub fn toggle(
     store: &mut AppStore,
     surah: i64,
@@ -761,7 +714,6 @@ pub fn toggle(
     Ok(ToggleResult::Added { folder, bookmark })
 }
 
-/// "Save to…" checkbox: put this verse in (or take it out of) one folder.
 pub fn set_in_folder(
     store: &mut AppStore,
     surah: i64,
@@ -786,7 +738,6 @@ pub fn set_in_folder(
     }
 }
 
-/// Range bookmark (snippets): toggles in the default folder.
 pub fn toggle_range(
     store: &mut AppStore,
     surah: i64,
@@ -822,7 +773,6 @@ pub fn remove(store: &mut AppStore, bookmark_id: &str) -> Result<Option<Bookmark
     Ok(row)
 }
 
-/// Bulk remove. Returns the rows as they were, for [`restore`] on Undo.
 pub fn remove_many(store: &mut AppStore, ids: &[String]) -> Result<Vec<Bookmark>, StoreError> {
     let mut removed = Vec::new();
     let mut seen = HashSet::new();
@@ -836,7 +786,6 @@ pub fn remove_many(store: &mut AppStore, ids: &[String]) -> Result<Vec<Bookmark>
     Ok(removed)
 }
 
-/// Bulk move. Rows already in the target are skipped. Returns rows as they were.
 pub fn move_many(
     store: &mut AppStore,
     ids: &[String],
@@ -863,7 +812,6 @@ pub fn move_many(
     Ok(before)
 }
 
-/// Undo for removals and moves: same ids, fresh times, newer stamps than the tombstones.
 pub fn restore(store: &mut AppStore, rows: &[Bookmark]) -> Result<(), StoreError> {
     for row in rows {
         let updated_at = store.now_iso();
@@ -974,7 +922,6 @@ pub fn set_folder_position(
     Ok(())
 }
 
-/// Delete a folder and every bookmark in it (never the default). Returns what went, for Undo.
 pub fn delete_folder(store: &mut AppStore, id: &str) -> Result<Option<DeletedFolder>, StoreError> {
     store.writable()?;
     let Some(folder) = folder_by_id(store, id)? else {
@@ -996,7 +943,6 @@ pub fn delete_folder(store: &mut AppStore, id: &str) -> Result<Option<DeletedFol
         });
         store.track(result)?;
     } else {
-        // Rows in it follow the folder's stamp, here and on the server.
         let updated_at = store.now_iso();
         put_folder(
             store,
@@ -1029,10 +975,6 @@ pub fn restore_folder(store: &mut AppStore, deleted: &DeletedFolder) -> Result<(
     restore(store, &deleted.bookmarks)
 }
 
-/// Import (F6). Only ids this store lacks are added, each through the normal
-/// write path (fresh stamps and `dirty`). A folder id this store lacks (or
-/// has deleted) files into the default folder; a verse already live in that
-/// folder is skipped.
 pub fn import_rows(
     store: &mut AppStore,
     incoming_folders: &[BookmarkFolder],
@@ -1101,8 +1043,6 @@ pub fn import_rows(
     Ok(counts)
 }
 
-// --- sync ---
-
 fn capped_ids(store: &AppStore) -> HashSet<String> {
     store
         .sync_memory
@@ -1112,8 +1052,6 @@ fn capped_ids(store: &AppStore) -> HashSet<String> {
         .unwrap_or_default()
 }
 
-/// Rows the next round sends: folders first, so a new bookmark finds its folder.
-/// A capped row waits behind the others.
 pub fn dirty_rows(store: &AppStore) -> Result<Vec<Value>, StoreError> {
     let capped = capped_ids(store);
     let order = |ids: Vec<(String, Value)>| -> Vec<Value> {
@@ -1151,7 +1089,6 @@ pub fn dirty_rows(store: &AppStore) -> Result<Vec<Value>, StoreError> {
     Ok(out)
 }
 
-/// A folder tombstone from a pull: stamps and identity only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct FolderTombstone {
     id: String,
@@ -1239,7 +1176,6 @@ fn apply_result(
     }
 }
 
-/// Clean tombstones beyond the cap go, oldest first. Live and dirty rows never do.
 fn trim_tombstones<T: Clone>(
     rows: Vec<T>,
     spare: impl Fn(&T) -> bool,
@@ -1266,9 +1202,6 @@ fn trim_tombstones<T: Clone>(
         .collect()
 }
 
-/// Apply one round durably. `dirty` clears only for a row whose current
-/// stamps are the ones sent. A row missing from a response means nothing:
-/// only a tombstone deletes.
 pub(crate) fn apply_round(
     store: &mut AppStore,
     round: &Value,
@@ -1370,7 +1303,6 @@ pub(crate) fn apply_round(
         seen = Some(HashSet::new());
     }
     if verdict.restored {
-        // Rows and `rev` went backwards: push everything again, which heals what the restore lost.
         folders.values_mut().for_each(|f| f.dirty = true);
         marks.values_mut().for_each(|b| b.dirty = true);
     }
@@ -1378,7 +1310,6 @@ pub(crate) fn apply_round(
         && !meta.more
         && let Some(seen) = seen.take()
     {
-        // Past the floor the server no longer holds tombstones for what is gone.
         for f in folders
             .values_mut()
             .filter(|f| !f.dirty && !seen.contains(&f.id))
@@ -1413,7 +1344,6 @@ pub(crate) fn apply_round(
     let result = in_tx(store.owner_conn(), |tx| {
         save_diff(tx, &before_folders, &after_folders)?;
         save_diff(tx, &before_marks, &after_marks)?;
-        // `since` is saved with the rows it covers, so an interrupted pull resumes.
         next.save(tx, SyncDomain::Bookmarks)
     });
     store.track(result)?;
@@ -1433,9 +1363,6 @@ pub(crate) fn apply_round(
     })
 }
 
-/// Sign-in: device rows join the account; the device default maps onto the
-/// account default; each row stamps from its own time so a newer edit
-/// elsewhere wins. Returns how many bookmarks joined.
 pub(crate) fn absorb_local(store: &mut AppStore) -> Result<usize, StoreError> {
     let local_folders: Vec<BookmarkFolder> = load_all(store.local_conn())?;
     let local_marks: Vec<Bookmark> = load_all(store.local_conn())?;
@@ -1449,7 +1376,6 @@ pub(crate) fn absorb_local(store: &mut AppStore) -> Result<usize, StoreError> {
     for folder in &local_folders {
         if folder.is_default {
             if folder.name != DEFAULT_FOLDER_NAME {
-                // A renamed device default carries its name to the account default.
                 let stamp = store.stamp_at(at(&folder.updated_at))?;
                 incoming_folders.push(BookmarkFolder {
                     name: folder.name.clone(),
@@ -1527,7 +1453,6 @@ pub(crate) fn absorb_local(store: &mut AppStore) -> Result<usize, StoreError> {
     Ok(local_marks.len())
 }
 
-/// The wire form of a stored folder, for export (no stamps or flags).
 pub(crate) fn folder_export(f: &BookmarkFolder) -> Value {
     json!({
         "id": f.id, "name": f.name, "isDefault": f.is_default, "position": opt_json(f.position),
@@ -1535,7 +1460,6 @@ pub(crate) fn folder_export(f: &BookmarkFolder) -> Value {
     })
 }
 
-/// The wire form of a stored bookmark, for export (no stamp or flags).
 pub(crate) fn bookmark_export(b: &Bookmark) -> Value {
     json!({
         "id": b.id, "folderId": b.folder_id, "surah": b.surah, "ayah": b.ayah,
@@ -1573,7 +1497,6 @@ mod tests {
         assert_eq!(work.name, "Work");
         set_in_folder(&mut store, 2, 255, &work.id, true, None).unwrap();
         assert_eq!(folders_of(&store, 2, 255).unwrap().len(), 2);
-        // Taps go to the last folder used.
         assert_eq!(target_folder(&store).unwrap().id, work.id);
         let ToggleResult::Removed { bookmarks: gone } = toggle(&mut store, 2, 255, None).unwrap()
         else {
@@ -1583,14 +1506,12 @@ mod tests {
         assert!(!is_bookmarked(&store, 2, 255).unwrap());
         restore(&mut store, &gone).unwrap();
         assert_eq!(folders_of(&store, 2, 255).unwrap().len(), 2);
-        // Deleting a folder takes its bookmarks; never the default.
         let deleted = delete_folder(&mut store, &work.id).unwrap().unwrap();
         assert_eq!(deleted.bookmarks.len(), 1);
         let default_id = default_folder_id(&store);
         assert!(delete_folder(&mut store, &default_id).unwrap().is_none());
         restore_folder(&mut store, &deleted).unwrap();
         assert_eq!(count_in(&store, &work.id).unwrap(), 1);
-        // Moving onto a folder that already holds the verse collapses into one row.
         let default_row = rows_for(&store, 2, 255)
             .unwrap()
             .into_iter()

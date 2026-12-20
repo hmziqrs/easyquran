@@ -4,17 +4,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Abuse measurement (A5). Two append-only ops tables, app SQLite only.
-//
-// `rate_limit_events` is the durable block ledger. `rate_limit_state` deletes a
-// row once its window and block both expire, so this table is the only durable
-// record of a block. One row per TRANSITION, never per request: `block_created`
-// when a block appears (block_until_at 0 -> >0), `block_expired` once when it
-// lapses. Written inside the 10 s flush transaction. Retention 180 days.
-//
-// `job_runs` records one row per run of each periodic job with a real cadence.
-// Retention 90 days. Both carry `expires_at` and `retention_class` per the
-// migration rules; the sweeper that deletes expired rows ships with A32.
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS rate_limit_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

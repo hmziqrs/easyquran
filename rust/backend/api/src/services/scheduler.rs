@@ -37,8 +37,6 @@ pub fn start_scheduler(state: AppState) {
     info!("Scheduled post publisher started (interval: {TICK_INTERVAL_SECS}s)");
 }
 
-/// Sends goal reminders that are due. Each run writes one `job_runs` row with
-/// counts only.
 async fn run_reminders(state: AppState, fcm: Arc<rux_fcm::FcmClient>) {
     let mut interval = tokio::time::interval(Duration::from_secs(REMINDER_INTERVAL_SECS));
     loop {
@@ -75,7 +73,6 @@ async fn run_reminders(state: AppState, fcm: Arc<rux_fcm::FcmClient>) {
     }
 }
 
-/// One generic push. The text names no account, goal or verse.
 async fn send_goal_reminder(fcm: &rux_fcm::FcmClient, token: &str) -> Result<(), SendError> {
     let msg = rux_fcm::FcmMessage {
         token: token.to_string(),
@@ -161,9 +158,6 @@ async fn run(state: AppState) {
     }
 }
 
-/// Publishes due drafts. Returns `(due, published)`: due rows found this tick
-/// and rows that actually flipped to published (skipped authors and failed
-/// updates are the difference).
 #[instrument(skip_all)]
 async fn publish_due_posts(state: &AppState) -> Result<(usize, usize), sea_orm::DbErr> {
     let now = chrono::Utc::now().fixed_offset();
@@ -185,7 +179,6 @@ async fn publish_due_posts(state: &AppState) -> Result<(usize, usize), sea_orm::
         let post_id = post.id;
         let author_id = post.author_id;
 
-        // Fire-time re-authorization: the request-time check is a TOCTOU window — re-assert the Author role before publishing so a demoted/removed author isn't published by a background tick.
         let author_ok = match crate::db::sea_models::user::Entity::find_by_id(author_id)
             .one(&state.sea_db)
             .await

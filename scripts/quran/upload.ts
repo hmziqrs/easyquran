@@ -1,10 +1,3 @@
-/**
- * Single publisher for every production Quran artifact.
- *
- * Local Quran data stays under ignored db/. Tracked baked maps own artifact identity:
- * id/path + byte size, never a digest. This script reads files without changing them.
- */
-
 import type { FileHandle } from "node:fs/promises";
 import { open } from "node:fs/promises";
 import path from "node:path";

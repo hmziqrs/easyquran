@@ -106,7 +106,6 @@ impl IntoResponse for ErrorResponse {
         body.status = status_u16;
 
         let mut response = (status, Json(body)).into_response();
-        // Error bodies vary by request and must never be pinned by a shared cache.
         response.headers_mut().insert(
             axum::http::header::CACHE_CONTROL,
             axum::http::HeaderValue::from_static("no-store"),

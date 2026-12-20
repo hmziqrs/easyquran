@@ -244,7 +244,6 @@ pub async fn create(
             ErrorResponse::new(ErrorCode::InvalidFileType).with_message(&msg)
         })?;
 
-    // A31: magic bytes decide the format. The declared type must agree with what the bytes are.
     let sniffed_format = sniff_image_format(&file_bytes).map_err(|msg| {
         warn!(error = %msg, "Rejected upload: bytes are not an allowlisted image");
         ErrorResponse::new(ErrorCode::InvalidFileType).with_message(&msg)
@@ -262,8 +261,6 @@ pub async fn create(
     debug!(content_hash = %content_hash, "File hash calculated");
     tracing::Span::current().record("content_hash", &content_hash);
 
-    // A31: a polyglot (image header plus markup payload) is refused and audited before
-    // screening or dedup can see it.
     if has_markup_signature(&file_bytes) {
         warn!("Rejected upload: markup payload inside image bytes");
         tracing::Span::current().record("result", "refused_polyglot");
@@ -272,8 +269,6 @@ pub async fn create(
             .with_message("Uploaded file contains disallowed content"));
     }
 
-    // A37: screen before dedup. A refused image never reaches the dedup lookup, so it
-    // cannot return an existing row, and nothing is stored for it.
     if let Err(rejection) = screen_upload(
         state.storage.image_moderator.as_deref(),
         state.storage.known_hash_matcher.as_deref(),
@@ -291,7 +286,6 @@ pub async fn create(
     }
 
     if let Some(existing) = Media::find_by_hash(&state.sea_db, &content_hash).await? {
-        // Cross-user duplicate not returned; fall through creates a fresh record so no key/URL leak.
         if can_view_media(&uploader, existing.uploader_id) {
             info!(
                 media_id = existing.id,
@@ -311,8 +305,6 @@ pub async fn create(
 
     tracing::Span::current().record("is_duplicate", false);
 
-    // A31: per-uploader quota. Runs after dedup, so a duplicate that returns an existing row
-    // costs nothing.
     let live_total = Media::count_by_uploader(&state.sea_db, uploader.id, None).await?;
     let since = Utc::now().fixed_offset() - chrono::Duration::hours(24);
     let uploads_last_day =
@@ -326,7 +318,6 @@ pub async fn create(
         return Err(ErrorResponse::new(ErrorCode::RateLimited).with_message(msg));
     }
 
-    // A31: sanitize before anything is stored. Everything below works on the clean bytes.
     let file_bytes = sanitize_upload(
         &state,
         uploader.id,
@@ -411,7 +402,6 @@ pub async fn create(
         };
 
         if let image_optimizer::OptimizationOutcome::Optimized(result) = optimization_outcome {
-            // Re-check optimizer output type: a disguised upload (SVG as PNG) can decode to a non-allowlisted type.
             if !is_allowed_mime(&result.original.mime_type) {
                 warn!(
                     optimizer_mime = %result.original.mime_type,
@@ -466,8 +456,6 @@ pub async fn create(
                 .with_details(err.to_string())
         })?;
 
-    // A variant that fails to store fails the whole upload (A30 item 2). Keys written so far
-    // are removed before the error, so a failed upload leaves no original behind.
     let mut uploaded_keys: Vec<String> = vec![object_key.clone()];
     for variant in variants_to_upload {
         let suffix = match variant.label {
@@ -591,7 +579,6 @@ pub fn can_view_media(viewer: &user::Model, uploader_id: Option<i32>) -> bool {
     uploader_id == Some(viewer.id) || viewer.is_moderator()
 }
 
-/// Delete is Admin-only (A28). Owner or Admin may delete; a Moderator may not.
 pub fn can_delete_media(actor: &user::Model, uploader_id: Option<i32>) -> bool {
     match uploader_id {
         Some(owner_id) => owner_id == actor.id || actor.is_admin(),
@@ -785,7 +772,6 @@ pub async fn list_usage_details(
 
         let entry = usage_map.entry(media_id).or_default();
 
-        // Not dead: media_records is authz-filtered above, so dropped media_ids are absent here.
         if !media_records.contains_key(&media_id) {
             continue;
         }
@@ -812,7 +798,6 @@ pub async fn list_usage_details(
             media_usage::EntityType::User => {
                 let summary = user_map
                     .get(&entity_id)
-                    // A28: only Admin sees a user's email in usage details.
                     .map(|model| UserSummary::from_model(model, caller.is_admin()));
                 entry.users.push(UserUsage {
                     usage_id,
@@ -882,8 +867,6 @@ pub async fn delete(
         );
     }
 
-    // Takedown (A30): storage objects first, CDN purge, then rows + tombstone + audit in one
-    // transaction. Any storage step failing leaves the rows, so the request can be retried.
     let bucket = media
         .bucket
         .clone()
@@ -911,9 +894,6 @@ pub async fn delete(
     ))
 }
 
-/// Decode-side hardening for one upload (A31). Holds a decode slot for the blocking decode,
-/// then returns the re-encoded bytes. An over-budget header and an undecodable body are refused
-/// before any pixel is allocated or stored.
 async fn sanitize_upload(
     state: &AppState,
     uploader_id: i32,
@@ -951,8 +931,6 @@ async fn sanitize_upload(
     }
 }
 
-/// Audit row for an upload refused by the A31 hardening checks. Metadata carries the stage and
-/// the reason only: no device identity, no image bytes.
 async fn refuse_upload_hardening(
     db: &sea_orm::DatabaseConnection,
     user_id: i32,
@@ -972,9 +950,6 @@ async fn refuse_upload_hardening(
     .map_err(ErrorResponse::from)
 }
 
-/// Audit row for an upload refused by screening (A37). A provider fault is not an
-/// enforcement action, so `Unavailable` is logged by the screener and not audited.
-/// Metadata carries no device identity and no image bytes.
 async fn refuse_upload(
     db: &sea_orm::DatabaseConnection,
     user_id: i32,
@@ -999,8 +974,6 @@ async fn refuse_upload(
     .map_err(ErrorResponse::from)
 }
 
-/// Client-facing refusal. Unsafe and known-hash share one message so a probe cannot
-/// tell which check fired.
 fn refusal_error(rejection: ScreenRejection) -> ErrorResponse {
     match rejection {
         ScreenRejection::Unsafe | ScreenRejection::KnownHash => {
@@ -1136,7 +1109,6 @@ mod tests {
     fn admin_can_delete_null_owner_media() {
         let moderator = make_user(100, UserRole::Moderator);
         let admin = make_user(101, UserRole::Admin);
-        // A28: delete is Admin-only; a Moderator keeps read but cannot remove media.
         assert!(!can_delete_media(&moderator, None));
         assert!(can_delete_media(&admin, None));
     }

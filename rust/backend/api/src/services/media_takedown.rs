@@ -1,12 +1,3 @@
-//! Media takedown (A30). Removing a media item deletes the original and every derived
-//! object from storage, purges CDN copies, then deletes the media and variant rows and
-//! writes one `media_deletions` tombstone plus one audit row in a single transaction.
-//! A failed storage step leaves the rows in place, so a takedown can be retried.
-//!
-//! `sweep` (`just media-sweep`) lists `media/` objects that no row references. Objects
-//! younger than 24 h are kept, because an upload writes its object before its row. Sweep
-//! is a dry run unless `apply` is set.
-
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -29,14 +20,11 @@ pub const TOMBSTONE_RETENTION_CLASS: &str = "media_tombstone_12m";
 const TOMBSTONE_RETENTION_SECS: i64 = 365 * 24 * 60 * 60;
 pub const SWEEP_GRACE_SECS: i64 = 24 * 60 * 60;
 pub const MEDIA_KEY_PREFIX: &str = "media/";
-/// Keys are UUID v4 per upload and never reused, so a cached copy can be immutable.
 pub const CACHE_CONTROL_IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const DELETE_ATTEMPTS: u32 = 3;
 const PURGE_BATCH: usize = 30;
 const CLOUDFLARE_API: &str = "https://api.cloudflare.com/client/v4";
 
-/// Base key shared by an original and its derived objects, e.g.
-/// `media/2026/11/<uuid>` for `media/2026/11/<uuid>@480w.webp`.
 pub fn base_key(object_key: &str) -> &str {
     let file_start = object_key.rfind('/').map_or(0, |idx| idx + 1);
     let cut = object_key[file_start..]
@@ -45,14 +33,11 @@ pub fn base_key(object_key: &str) -> &str {
     &object_key[..cut]
 }
 
-/// True when `key` is the original (`base`) or one of its derived objects. A different
-/// upload whose UUID merely starts with the same characters does not match.
 pub fn belongs_to_base(base: &str, key: &str) -> bool {
     key.strip_prefix(base)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '@']))
 }
 
-/// Object keys of every variant row for one media item.
 pub async fn variant_keys(db: &DatabaseConnection, media_id: i32) -> DbResult<Vec<String>> {
     let rows = media_variant::Entity::find()
         .filter(media_variant::Column::MediaId.eq(media_id))
@@ -62,8 +47,6 @@ pub async fn variant_keys(db: &DatabaseConnection, media_id: i32) -> DbResult<Ve
     Ok(rows.into_iter().map(|row| row.object_key).collect())
 }
 
-/// Every object a takedown removes: the original, each variant row, and any derived
-/// object found by listing under the base key (covers keys with no row left behind).
 pub async fn takedown_keys(
     client: &S3Client,
     bucket: &str,
@@ -81,8 +64,6 @@ pub async fn takedown_keys(
     Ok(keys)
 }
 
-/// Delete each object, retrying transient failures. Stops at the first key that still
-/// fails after the last attempt; deletes are idempotent, so a retry is safe.
 pub async fn delete_objects(
     client: &S3Client,
     bucket: &str,
@@ -113,9 +94,6 @@ async fn delete_object(client: &S3Client, bucket: &str, key: &str) -> Result<(),
     }
 }
 
-/// Purge CDN copies of the removed keys. Needs `CDN_PURGE_ZONE_ID` and
-/// `CDN_PURGE_API_TOKEN` (owner config). Without them the purge is skipped and logged,
-/// so edge copies may outlive the takedown until the owner configures it.
 pub async fn purge_cdn(
     http: &reqwest::Client,
     public_url: &str,
@@ -160,8 +138,6 @@ fn env_value(name: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// Delete the media and variant rows, insert the tombstone and the audit row, in one
-/// transaction. Any failure rolls all of it back.
 pub async fn remove_rows(
     db: &DatabaseConnection,
     media: &media::Model,
@@ -233,16 +209,12 @@ pub async fn remove_rows(
     Ok(())
 }
 
-/// Result of a sweep: stored objects no row references (past the grace window), and
-/// row keys with no stored object. `missing` is reported only; it is never auto-fixed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct SweepPlan {
     pub orphans: Vec<String>,
     pub missing: Vec<String>,
 }
 
-/// Pure sweep rule. `listed` is `(key, last_modified_epoch_secs)`. An object with no
-/// timestamp is kept (`i64::MAX` never passes the grace check).
 pub fn plan_sweep(listed: &[(String, i64)], referenced: &BTreeSet<String>, now: i64) -> SweepPlan {
     let stored: BTreeSet<&str> = listed.iter().map(|(key, _)| key.as_str()).collect();
     let cutoff = now - SWEEP_GRACE_SECS;
@@ -259,8 +231,6 @@ pub fn plan_sweep(listed: &[(String, i64)], referenced: &BTreeSet<String>, now: 
     SweepPlan { orphans, missing }
 }
 
-/// Run the sweep over the `media/` prefix. Deletes orphans only when `apply` is set, and
-/// writes one `media.sweep` audit row per applied run.
 pub async fn sweep(
     db: &DatabaseConnection,
     client: &S3Client,
@@ -371,14 +341,11 @@ mod tests {
 
     #[test]
     fn takedown_plan_covers_every_derived_key_and_skips_other_uploads() {
-        // Every derived label the optimizer writes (@480w, @768w, @1024w, @1600w,
-        // @2048w, @lqip), and the original, must belong to the base.
         let labels = ["@480w", "@768w", "@1024w", "@1600w", "@2048w", "@lqip"];
         for label in labels {
             assert!(belongs_to_base(BASE, &derived(&format!("{label}.webp"))));
         }
         assert!(belongs_to_base(BASE, ORIGINAL));
-        // Another upload whose key starts with the same characters is not this base.
         assert!(!belongs_to_base(
             BASE,
             "media/2026/11/0b1f0c3e-5a6d-4e7f-8a9b-0c1d2e3f4a5b9.png"
@@ -413,8 +380,6 @@ mod tests {
             .into_iter()
             .map(|key| (key, old))
             .collect();
-        // After the row delete nothing references the removed keys, so they are the
-        // only orphans left. A full cycle sweeps them; a second cycle finds none.
         let plan = plan_sweep(&removed, &BTreeSet::new(), now);
         assert_eq!(plan.orphans.len(), 2);
         let after = plan_sweep(&[], &BTreeSet::new(), now);

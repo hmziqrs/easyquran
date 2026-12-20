@@ -1,26 +1,16 @@
-//! Derive-only text-kind rules (mirror of `web/src/lib/quran/text-marks.ts`):
-//! which catalogue ids are tafsir, and the transliteration marks
-//! (`<u>` long vowel, `<b>` silent letter) parsed in the view layer.
-
-/// Tafsir works filed among the translations (TRX-01).
 pub const TAFSIR_TRANSLATION_IDS: [&str; 3] = ["ar.jalalayn", "ar.muyassar", "id.jalalayn"];
 
-/// Commentary, not a reading translation.
 pub fn is_tafsir_translation(id: &str) -> bool {
     TAFSIR_TRANSLATION_IDS.contains(&id)
 }
 
-/// One run of a transliteration verse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransliterationSegment {
     pub text: String,
-    /// `<u>`: a long vowel to stretch.
     pub underline: bool,
-    /// `<b>`: a silent or assimilated letter.
     pub strong: bool,
 }
 
-/// A `<u>`, `</U>`, `<b>`, `</B>` tag at `at`: (closing, is_u, length).
 fn tag_at(text: &[u8], at: usize) -> Option<(bool, bool, usize)> {
     if text.get(at) != Some(&b'<') {
         return None;
@@ -37,8 +27,6 @@ fn tag_at(text: &[u8], at: usize) -> Option<(bool, bool, usize)> {
     (text.get(letter_at + 1) == Some(&b'>')).then_some((closing, is_u, letter_at + 2 - at))
 }
 
-/// Parses the marks (`parseTransliterationSegments`); any other character,
-/// a stray `<` included, passes through verbatim.
 pub fn parse_transliteration_segments(text: &str) -> Vec<TransliterationSegment> {
     if !text.contains('<') {
         return vec![TransliterationSegment {
@@ -82,7 +70,6 @@ pub fn parse_transliteration_segments(text: &str) -> Vec<TransliterationSegment>
     segments
 }
 
-/// Copy/share text with the marks removed (`stripTransliterationMarkup`).
 pub fn strip_transliteration_markup(text: &str) -> String {
     parse_transliteration_segments(text)
         .into_iter()

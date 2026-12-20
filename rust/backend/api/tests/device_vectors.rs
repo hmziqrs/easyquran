@@ -1,6 +1,3 @@
-//! Shared device vectors (`contracts/device-vectors.json`, devices.md D3). The same
-//! file drives `web/src/lib/device/__tests__/keys.test.ts`. A native client is ready
-//! when it passes this file too.
 use aws_lc_rs::hmac;
 use base64::prelude::*;
 use ruxlog::modules::device_v1::keys::{
@@ -74,7 +71,6 @@ fn hex(text: &str) -> Vec<u8> {
         .collect()
 }
 
-/// Continuity hint normalisation: trim ASCII whitespace, then ASCII lower-case.
 fn normalise_os_id(raw: &str) -> String {
     raw.trim_matches([' ', '\t', '\r', '\n'])
         .to_ascii_lowercase()

@@ -9,24 +9,26 @@ class FakeFileHandle {
     public name: string,
   ) {}
   get bytes(): Uint8Array {
-    return this.parent.files.get(this.name)!;
+    return must(this.parent.files.get(this.name));
   }
-  async getFile() {
-    return {
+  getFile() {
+    return Promise.resolve({
       size: this.bytes.byteLength,
-      arrayBuffer: async () => this.bytes.buffer.slice(0),
-    };
+      arrayBuffer: () => Promise.resolve(this.bytes.buffer.slice(0)),
+    });
   }
-  async createWritable() {
+  createWritable() {
     let buf = new Uint8Array(0);
-    return {
-      write: async (chunk: Uint8Array) => {
+    return Promise.resolve({
+      write: (chunk: Uint8Array) => {
         buf = chunk.slice(0);
+        return Promise.resolve();
       },
-      close: async () => {
+      close: () => {
         this.parent.files.set(this.name, buf);
+        return Promise.resolve();
       },
-    };
+    });
   }
 }
 
@@ -34,31 +36,32 @@ class FakeDirHandle {
   dirs = new Map<string, FakeDirHandle>();
   files = new Map<string, Uint8Array>();
   constructor(public name = "") {}
-  async getDirectoryHandle(name: string, opts: { create?: boolean } = {}): Promise<FakeDirHandle> {
+  getDirectoryHandle(name: string, opts: { create?: boolean } = {}): Promise<FakeDirHandle> {
     const existing = this.dirs.get(name);
-    if (existing) return existing;
-    if (!opts.create) throw new DOMException(name, "NotFoundError");
+    if (existing) return Promise.resolve(existing);
+    if (!opts.create) return Promise.reject(new DOMException(name, "NotFoundError"));
     const d = new FakeDirHandle(name);
     this.dirs.set(name, d);
-    return d;
+    return Promise.resolve(d);
   }
-  async getFileHandle(name: string, opts: { create?: boolean } = {}): Promise<FakeFileHandle> {
-    if (this.files.has(name)) return new FakeFileHandle(this, name);
-    if (!opts.create) throw new DOMException(name, "NotFoundError");
+  getFileHandle(name: string, opts: { create?: boolean } = {}): Promise<FakeFileHandle> {
+    if (this.files.has(name)) return Promise.resolve(new FakeFileHandle(this, name));
+    if (!opts.create) return Promise.reject(new DOMException(name, "NotFoundError"));
     this.files.set(name, new Uint8Array(0));
-    return new FakeFileHandle(this, name);
+    return Promise.resolve(new FakeFileHandle(this, name));
   }
   async *keys(): AsyncIterable<string> {
     for (const n of [...this.dirs.keys(), ...this.files.keys()]) yield n;
   }
-  async removeEntry(name: string): Promise<void> {
+  removeEntry(name: string): Promise<void> {
     if (this.dirs.has(name)) {
       this.dirs.delete(name);
-      return;
+      return Promise.resolve();
     }
-    if (!this.files.has(name)) throw new DOMException(name, "NotFoundError");
+    if (!this.files.has(name)) return Promise.reject(new DOMException(name, "NotFoundError"));
     opLog.push(`opfs:remove:${this.name}/${name}`);
     this.files.delete(name);
+    return Promise.resolve();
   }
 }
 
@@ -70,7 +73,6 @@ interface FakeReq {
   onupgradeneeded: ((req: FakeReq) => void) | null;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes an IDB request; result is the opaque value the fake resolves and the real callers live in production idb.ts
 function makeReq(result: unknown): FakeReq {
   const req: FakeReq = {
     result,
@@ -85,11 +87,8 @@ function makeReq(result: unknown): FakeReq {
 
 interface FakeTx {
   objectStore(store: string): {
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes IDBObjectStore.get; key is an opaque IDB valid key and the real caller is production idb.ts
     get(key: unknown): FakeReq;
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes IDBObjectStore.put; value/key are opaque structured-clone data and the real caller is production idb.ts
     put(value: unknown, key?: unknown): FakeReq;
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes IDBObjectStore.delete; key is an opaque IDB valid key and the real caller is production idb.ts
     delete(key: unknown): FakeReq;
     openCursor(): FakeReq;
     openKeyCursor(): FakeReq;
@@ -115,19 +114,15 @@ function makeDB(name: string): FakeDB {
     stores,
     objectStoreNames: { contains: (n) => stores.has(n) },
     transaction(store) {
-      const data = stores.get(store)!;
+      const data = must(stores.get(store));
       const handle = {
-        // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes IDBObjectStore.get; key is an opaque IDB valid key and the real caller is production idb.ts
         get: (key: unknown) => makeReq(data.has(key) ? data.get(key) : undefined),
-        // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes IDBObjectStore.put; value/key are opaque structured-clone data and the real caller is production idb.ts
         put: (value: unknown, key?: unknown) => {
           const k = key === undefined ? `auto:${data.size}` : key;
           data.set(k, value);
           return makeReq(undefined);
         },
-        // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes IDBObjectStore.delete; key is an opaque IDB valid key and the real caller is production idb.ts
         delete: (key: unknown) => {
-          // eslint-disable-next-line anti-slop/no-runtime-typeof -- IDB keys are polymorphic (IDBValidKey); the op log records string keys only, matching what production stores
           if (typeof key === "string") opLog.push(`idb:del:${db.name}/${store}:${key}`);
           data.delete(key);
           return makeReq(undefined);
@@ -144,8 +139,7 @@ function makeDB(name: string): FakeDB {
           };
           const advance = (): void => {
             if (index < entries.length) {
-              // eslint-disable-next-line anti-slop/no-unknown-parameters -- cursor payload mirrors the opaque IDBCursor key/value pair the production cursor contract exposes
-              const [key, value] = entries[index]!;
+              const [key, value] = must(entries[index]);
               req.result = {
                 key,
                 value,
@@ -174,8 +168,7 @@ function makeDB(name: string): FakeDB {
           };
           const advance = (): void => {
             if (index < keys.length) {
-              // eslint-disable-next-line anti-slop/no-unknown-parameters -- cursor payload mirrors the opaque IDBCursor key the production key-cursor contract exposes
-              const key = keys[index]!;
+              const key = must(keys[index]);
               req.result = {
                 key,
                 value: undefined,
@@ -220,12 +213,11 @@ function installFakes(): void {
   }
   const root = fakeRoot;
   const dbByName = fakeDbs;
-  // SAFETY: globalThis.indexedDB is a real runtime global in the test env; cast exposes the slot to install the fake IDB factory.
   (globalThis as { indexedDB: unknown }).indexedDB = {
     open: (name: string): FakeReq => {
       const isNew = !dbByName.has(name);
       if (isNew) dbByName.set(name, makeDB(name));
-      const db = dbByName.get(name)!;
+      const db = must(dbByName.get(name));
       const req: FakeReq = {
         result: db,
         error: null,
@@ -246,7 +238,7 @@ function installFakes(): void {
     },
   };
   Object.defineProperty(globalThis.navigator, "storage", {
-    value: { getDirectory: async () => root },
+    value: { getDirectory: () => Promise.resolve(root) },
     configurable: true,
     writable: true,
   });
@@ -262,7 +254,7 @@ function resetFakes(): void {
 }
 
 async function seedOpfsArtifact(id: string, sizeBytes: number): Promise<void> {
-  const root = fakeRoot!;
+  const root = must(fakeRoot);
   const top = await root.getDirectoryHandle("easyquran", { create: true });
   const dir = await top.getDirectoryHandle(id, { create: true });
   const fh = await dir.getFileHandle(`${id}.sqlite`, { create: true });
@@ -271,18 +263,12 @@ async function seedOpfsArtifact(id: string, sizeBytes: number): Promise<void> {
   await w.close();
 }
 
-function seedIdbRecord(
-  dbName: string,
-  store: string,
-  key: string,
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- test seeding helper; value is the opaque structured-clone record the fake IDB stores verbatim
-  value: unknown,
-): void {
-  const dbs = fakeDbs!;
+function seedIdbRecord(dbName: string, store: string, key: string, value: unknown): void {
+  const dbs = must(fakeDbs);
   if (!dbs.has(dbName)) dbs.set(dbName, makeDB(dbName));
-  const db = dbs.get(dbName)!;
+  const db = must(dbs.get(dbName));
   if (!db.stores.has(store)) db.stores.set(store, new Map());
-  db.stores.get(store)!.set(key, value);
+  must(db.stores.get(store)).set(key, value);
 }
 
 async function flush(): Promise<void> {
@@ -299,10 +285,8 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  // SAFETY: navigator.storage is optional at runtime; cast exposes it for conditional teardown.
   const nav = globalThis.navigator as { storage?: unknown } | undefined;
   if (nav) delete nav.storage;
-  // SAFETY: globalThis.indexedDB is set by installFakes; cast exposes it for teardown.
   delete (globalThis as { indexedDB?: unknown }).indexedDB;
 });
 
@@ -428,3 +412,8 @@ describe("worker deleteStorageArtifact ordering mirrors runPrune", () => {
     expect(opLog).toEqual([]);
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

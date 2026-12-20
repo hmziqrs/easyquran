@@ -455,12 +455,10 @@ jobs:
           else
             echo "sign=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Install NSH
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c
         if: steps.check.outputs.sign == 'true'
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        with:
+          version: ${{ env.NSH_VERSION }}
       - name: Write and sign latest.json
         if: steps.check.outputs.sign == 'true'
         env:

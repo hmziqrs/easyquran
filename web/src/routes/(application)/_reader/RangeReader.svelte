@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, onDestroy } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import {
@@ -35,7 +35,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   // why: the brand barrel pulls Brand -> config/site -> $app/env/public, which breaks this module graph.
   import Bismillah from "#lib/components/brand/Bismillah.svelte";
   import type { Ayah, RangePageData, SurahNormalization } from "#lib/data/quran-types.js";
@@ -141,12 +141,13 @@
     markVisibleRead();
   }
   let readStatus = $state<"ready" | "loading" | "offline" | "error">("loading");
-  // svelte-ignore state_referenced_locally
-  let displayed = $state.raw<RangeDisplaySnapshot>({
-    ayahs: data.ayahs,
-    normalizations: data.normalizations,
-    surahs: data.surahs,
-  });
+  let displayed = $state.raw<RangeDisplaySnapshot>(
+    untrack(() => ({
+      ayahs: data.ayahs,
+      normalizations: data.normalizations,
+      surahs: data.surahs,
+    })),
+  );
 
   interface RenderedGroup {
     surah: SurahLink;
@@ -225,6 +226,38 @@
   const prevHref = $derived(data.index > 1 ? rangeHref(data.kind, data.index - 1) : null);
   const nextHref = $derived(data.index < MAX ? rangeHref(data.kind, data.index + 1) : null);
 
+  function uniqueSurahsForAyahs(
+    ayahs: readonly Ayah[],
+    allSurahs: readonly SurahLink[],
+  ): SurahLink[] {
+    const byNum = new Map<number, SurahLink>();
+    for (const s of allSurahs) byNum.set(s.num, s);
+    const surahs: SurahLink[] = [];
+    const seen = new Set<number>();
+    for (const a of ayahs) {
+      if (seen.has(a.surah)) continue;
+      seen.add(a.surah);
+      const entry = byNum.get(a.surah);
+      if (entry) {
+        surahs.push({
+          num: entry.num,
+          slug: entry.slug,
+          name: entry.name,
+          arabic: entry.arabic,
+          meaning: entry.meaning,
+        });
+      }
+    }
+    return surahs;
+  }
+
+  function statusForFailure(failure: { kind?: string } | undefined): "offline" | "error" {
+    if (failure?.kind === "transport" || failure?.kind === "timeout" || failure?.kind === "worker") {
+      return "offline";
+    }
+    return "error";
+  }
+
   async function runClientRead(
     key: RangeRouteKey,
     serverData: RangePageData,
@@ -240,28 +273,10 @@
         ayahIndexValidator(quranData),
         sourceId ?? undefined,
       );
-      const byNum = new Map<number, SurahLink>();
-      for (const s of quranData.surahs) byNum.set(s.num, s);
-      const surahs: SurahLink[] = [];
-      const seen = new Set<number>();
-      for (const a of range.ayahs) {
-        if (seen.has(a.surah)) continue;
-        seen.add(a.surah);
-        const entry = byNum.get(a.surah);
-        if (entry) {
-        surahs.push({
-          num: entry.num,
-          slug: entry.slug,
-          name: entry.name,
-          arabic: entry.arabic,
-          meaning: entry.meaning,
-        });
-      }
-      }
       const snapshot: RangeDisplaySnapshot = {
         ayahs: range.ayahs,
         normalizations: range.normalizations,
-        surahs,
+        surahs: uniqueSurahsForAyahs(range.ayahs, quranData.surahs),
       };
       if (coord.applyClientResult(key, snapshot).applied) {
         displayed = coord.currentSnapshot();
@@ -269,12 +284,10 @@
       }
     } catch (err) {
       const failure =
-        err instanceof ReadChainError ? err.workerFailure ?? err.apiFailure : undefined;
+        err instanceof ReadChainError ? (err.workerFailure ?? err.apiFailure) : undefined;
       coord.markFailed(key, failure);
       displayed = coord.currentSnapshot();
-      readStatus = failure?.kind === "transport" || failure?.kind === "timeout" || failure?.kind === "worker"
-        ? "offline"
-        : "error";
+      readStatus = statusForFailure(failure);
     }
   }
 
@@ -330,7 +343,7 @@
                   aria-label={copy.range.fullSurah}
                   class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-control px-3 text-xs font-medium text-brand-ink transition-colors hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
                 >
-                  <span dir="rtl" lang="ar" class="font-arabic text-base">{g.surah.arabic}</span>
+                  <span dir="rtl" lang="ar" class="text-base" style="font-family: var(--font-arabic)">{g.surah.arabic}</span>
                   <span>{copy.range.fullSurah}</span>
                 </button>
               {/snippet}

@@ -1,7 +1,3 @@
-//! The app's central error surface: one error type and one view any page
-//! can raise into. The root mounts [`error_surface`]; anything calls
-//! [`report_error`].
-
 use nsh_base::theme;
 use nsh_core::element::{AccessibilityRole, SharedString, Signal};
 use nsh_core::prelude::*;
@@ -9,29 +5,18 @@ use nsh_core::prelude::*;
 use crate::state::event_bus;
 use crate::ui::button::{ButtonSize, ButtonVariant, button_with};
 
-/// The most queued errors; older ones drop as new ones arrive.
 pub const ERROR_QUEUE_MAX: usize = 5;
 
-/// The app's error: a stable `code` callers branch on, a `message` the
-/// surface shows, and an optional `detail` with what only diagnostics
-/// needs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AppError {
-    /// Stable machine name: `"network"`, `"storage"`, `"invalid"`,
-    /// `"unavailable"`, `"internal"`, or a feature's `"feed.offline"`.
     pub code: SharedString,
-    /// One sentence on what happened and, when useful, how to recover.
     pub message: SharedString,
-    /// The technical part, for logs and diagnostics.
     pub detail: Option<SharedString>,
-    /// When it was raised (`foundation::time::now_ms`).
     pub at_ms: f64,
-    /// Ids it within the queue ([`dismiss_error`]).
     pub id: u64,
 }
 
 impl AppError {
-    /// An error of `code` and `message`, raised now.
     pub fn new(code: impl Into<SharedString>, message: impl Into<SharedString>) -> Self {
         Self {
             code: code.into(),
@@ -42,7 +27,6 @@ impl AppError {
         }
     }
 
-    /// Attaches the technical `detail`.
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
         self
@@ -69,14 +53,10 @@ impl From<nsh_core::storage::StorageFull> for AppError {
     }
 }
 
-/// The queued errors, oldest first. One per surface: `global` keeps one
-/// value per type.
 fn queue() -> Signal<Vec<AppError>> {
     global::<Vec<AppError>>()
 }
 
-/// Raises `error` into the central surface (the root's [`error_surface`]
-/// shows it), into the monitoring sink, and onto the bus (`app.error`).
 pub fn report_error(error: impl Into<AppError>) {
     let error = error.into();
     crate::foundation::logging::log_error(&format!("{error}"));
@@ -93,26 +73,18 @@ pub fn report_error(error: impl Into<AppError>) {
     });
 }
 
-/// Removes the queued error with this id (the surface's Dismiss).
 pub fn dismiss_error(id: u64) {
     queue().update(|queue| queue.retain(|error| error.id != id));
 }
 
-/// Removes every queued error.
 pub fn clear_errors() {
     queue().update(|queue| queue.clear());
 }
 
-/// The queued errors, oldest first (tests and diagnostics read this).
 pub fn errors() -> Signal<Vec<AppError>> {
     queue()
 }
 
-/// The central error surface: a bottom overlay showing the newest queued
-/// error, with any older ones counted behind it. The root mounts it once,
-/// above the rest of the app; a page never draws its own error banner.
-/// Every part of the banner reads the queue, so a newer error replaces it
-/// without the region being rebuilt.
 pub fn error_surface() -> impl IntoElement {
     let errors = queue();
     view().absolute().bottom_0().left_0().right_0().child(when(
@@ -164,8 +136,6 @@ pub fn error_surface() -> impl IntoElement {
                             ),
                     )
                     .child(
-                        // Top-aligned in the row: the banner's text can wrap
-                        // under it.
                         button_with(
                             "Dismiss",
                             ButtonVariant::Secondary,

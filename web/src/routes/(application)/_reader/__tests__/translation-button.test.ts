@@ -1,39 +1,57 @@
 import { mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The badge tests mount the real TranslationButton, whose graph reaches the
-// shared TranslationModal (now #lib/components/translation) — the same mock
-// wall TranslationModal.test.ts builds keeps this hermetic: catalogue, region
-// detection, hotkeys, kit state and the storage-report env stubs.
 const h = vi.hoisted(() => {
-  const entry = (
-    id: string,
-    language: string,
-    languageCode: string,
-    direction: "ltr" | "rtl",
-    name: string,
-    translator: string | null,
-  ) => ({
-    id,
-    language,
-    languageCode,
-    direction,
-    name,
-    translator,
+  const entry = (spec: {
+    id: string;
+    language: string;
+    languageCode: string;
+    direction: "ltr" | "rtl";
+    name: string;
+    translator: string | null;
+  }) => ({
+    ...spec,
     sizeBytes: 2048,
     downloadUrl: "",
   });
   return {
     catalogue: [
-      entry("ar.muyassar", "Arabic", "ar", "rtl", "Al-Muyassar", "Al-Muyassar"),
-      entry("en.sahih", "English", "en", "ltr", "Saheeh International", "Saheeh International"),
-      entry("ur.jalandhry", "Urdu", "ur", "rtl", "Jalandhry", "Maulana Jalal ad-Din"),
-      entry("ms.basmeih", "Malay", "ms", "ltr", "Basmeih", "Abdullah Muhammad Basmeih"),
+      entry({
+        id: "ar.muyassar",
+        language: "Arabic",
+        languageCode: "ar",
+        direction: "rtl",
+        name: "Al-Muyassar",
+        translator: "Al-Muyassar",
+      }),
+      entry({
+        id: "en.sahih",
+        language: "English",
+        languageCode: "en",
+        direction: "ltr",
+        name: "Saheeh International",
+        translator: "Saheeh International",
+      }),
+      entry({
+        id: "ur.jalandhry",
+        language: "Urdu",
+        languageCode: "ur",
+        direction: "rtl",
+        name: "Jalandhry",
+        translator: "Maulana Jalal ad-Din",
+      }),
+      entry({
+        id: "ms.basmeih",
+        language: "Malay",
+        languageCode: "ms",
+        direction: "ltr",
+        name: "Basmeih",
+        translator: "Abdullah Muhammad Basmeih",
+      }),
     ],
     nav: {
       url: new URL("https://example.test/al-fatihah"),
-      // SAFETY: empty params literal widens to the page.params Record<string,string> contract; tests only ever assign string entries
-      params: {} as Record<string, string>,
+      params: {},
       state: {},
     },
     goto: vi.fn().mockResolvedValue(undefined),
@@ -59,8 +77,7 @@ vi.mock("#lib/hotkeys.svelte.js", () => ({
   registerHotkey: () => ({ unregister: () => {} }),
 }));
 vi.mock("#lib/components/translation/translation-region.js", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("#lib/components/translation/translation-region.js")>();
+  const actual = await importOriginal<typeof import("#lib/components/translation/translation-region.js")>();
   return { ...actual, detectCountries: () => [] };
 });
 vi.mock("#lib/quran/catalogue.js", () => {
@@ -100,15 +117,11 @@ afterEach(() => {
   if (instance) void unmount(instance);
   instance = null;
   target.remove();
-  // bits-ui portals can leave dialog shells behind across mounts; clear them so
-  // document-level queries only ever see the current modal under test.
   for (const el of document.querySelectorAll("[data-dialog-content], [data-dialog-overlay]")) {
     el.remove();
   }
 });
 
-// bits-ui portals dialog content in after mount (presence transition) — let a
-// macrotask tick land before querying the portaled DOM.
 function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 40));
 }
@@ -132,13 +145,10 @@ describe("TranslationButton badge", () => {
 
   it("opens the modal on click", async () => {
     instance = mount(TranslationButton, { target, props: { routeTranslationId: "en.sahih" } });
-    // SAFETY: selector matches only the trigger button element
     const button = target.querySelector("button[aria-haspopup='dialog']") as HTMLButtonElement;
     expect(document.querySelector("input[type='search']")).toBeNull();
     button.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
     await settle();
-    // the open state drives the portaled modal (its open rendering is covered by
-    // TranslationModal.test.ts); here we pin the trigger contract.
     expect(button.getAttribute("aria-expanded")).toBe("true");
   });
 });

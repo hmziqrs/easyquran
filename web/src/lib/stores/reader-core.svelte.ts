@@ -33,25 +33,13 @@ export interface Persisted {
   current: number;
   fontSize: number;
   arabicFont: ArabicFontId;
-  /** Mushaf script variant for Arabic reading (source id of the Arabic corpus). */
   arabicScript: QuranSourceId;
   translationSize: number;
-  /** Translation typeface family (TRX-10). v5 persists it; earlier blobs default to "sans". */
   translationFamily: TranslationFamily;
   mode: ReaderMode;
-  /**
-   * Legacy v≤4 field — migration input only. v5 stopped writing it: notes live under
-   * the per-owner key `easyquran.notes.{owner}` (EC-17), never inside the blob.
-   */
   notes: Record<VerseKey, string>;
 }
 
-/**
- * Per-note context kept beside the note text (same per-owner key, EC-17). `updatedAt`
- * is epoch ms from this device's clock: it orders the library and is never used for
- * security. `sourceId` is the translation the note was written in (null = Arabic).
- * Notes from before this field existed have no meta and show no date.
- */
 export interface NoteMeta {
   readonly updatedAt: number;
   readonly sourceId: string | null;
@@ -60,24 +48,16 @@ export interface NoteMeta {
 export interface ReaderState extends Persisted {
   browse: BrowseMode;
   openNote: VerseKey | null;
-  /** Note context by verse key; a key is present only while its note has text. */
   noteMeta: Record<VerseKey, NoteMeta>;
   pendingAnchor: LastReadAnchor | null;
-  /** Live mushaf position for the sticky indicator. Transient — never persisted. */
   position: ReaderPositionState | null;
 }
 
-// v4 adds `arabicScript` (Uthmani/Simple-clean/IndoPak/Tajweed mushaf variant).
-// v5 adds `translationFamily` and moves notes out to `easyquran.notes.{owner}`.
-// v6 drops position + bookmark fields: reading threads (#lib/sessions) and
-// bookmarks (#lib/bookmarks) own them now. Decode reads supported fields only.
 export const READER_SCHEMA_VERSION = 6;
 
 export const ARABIC_SCRIPT_VALUES: readonly QuranSourceId[] = QURAN_SOURCE_IDS;
 
-export const TRANSLATION_FAMILY_VALUES: readonly TranslationFamily[] = TRANSLATION_FAMILIES.map(
-  (f) => f.id,
-);
+export const TRANSLATION_FAMILY_VALUES: readonly TranslationFamily[] = TRANSLATION_FAMILIES.map((f) => f.id);
 
 export const ARABIC_FONT_MIN = 22;
 export const ARABIC_FONT_MAX = 56;
@@ -96,8 +76,6 @@ export const READER_DEFAULTS: ReaderState = {
   current: 1,
   fontSize: 33,
   arabicFont: DEFAULT_ARABIC_FONT,
-  // Default mushaf = fully annotated Uthmani (quran.com word lineage): small-meem
-  // pausals + waqf stop marks the plain Tanzil edition omits. Tanzil stays selectable.
   arabicScript: QuranSourceId.AnnotatedUthmani,
   translationSize: 17,
   translationFamily: "sans",

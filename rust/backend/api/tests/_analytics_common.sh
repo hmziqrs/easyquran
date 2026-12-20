@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# Shared analytics-request helper sourced by analytics_*.sh; logs in to establish a session, bootstraps a per-session CSRF token (Phase 5, HMAC-bound to the session id), and curl_json replays both via a cookie jar — replaces the old hardcoded cookie + static shared CSRF secret.
 set -euo pipefail
 
-# Base URL (override with BASE env)
 BASE="${BASE:-http://localhost:8888}"
 EMAIL="${EMAIL:-laurie40@yahoo.com}"
 PASSWORD="${PASSWORD:-laurie40@yahoo.com}"
-# Separate jar from the main smoke suite so each analytics run owns its session.
 COOKIES_FILE="${COOKIES_FILE:-$(dirname "$0")/analytics_cookies.txt}"
 
 require_cmd() {
@@ -15,7 +12,6 @@ require_cmd() {
 require_cmd curl
 require_cmd jq
 
-# bootstrap_csrf(): fetches a per-session CSRF token from /csrf/v1/generate (session cookie stored in the jar, token bound to it); re-call after any session-id rotation (e.g. login).
 bootstrap_csrf() {
   local out
   out="$(curl -sS -X POST \
@@ -29,7 +25,6 @@ bootstrap_csrf() {
   fi
 }
 
-# _ruxlog_analytics_init: one-time setup — log in to establish a session, then bind a CSRF token to the post-login session id (login rotates it); runs once per sourced file.
 _ruxlog_analytics_init() {
   touch "$COOKIES_FILE"
   bootstrap_csrf # token for the login request itself
@@ -51,7 +46,6 @@ _ruxlog_analytics_init() {
 }
 _ruxlog_analytics_init
 
-# curl_json(): send a JSON POST to an analytics endpoint, carrying the session cookie and matching CSRF token.
 curl_json() {
   local path="$1"; shift
   local data="$1"; shift

@@ -1,9 +1,3 @@
-//! Offline abuse report (A5). `abuse_report <db-file>` prints the summary JSON for
-//! one SQLite file. Pass a WAL-safe copy made with `sqlite3 .backup`, never the
-//! live file: `just abuse-report` does this for you. The file is opened read-only.
-//! Process-local figures (429s by route, ingress rejections, disk cache) print as
-//! "not measurable" because no api process runs here.
-
 use std::path::PathBuf;
 
 use ruxlog::services::abuse_report;

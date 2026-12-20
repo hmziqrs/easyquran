@@ -3,14 +3,14 @@
   import { mergeProps } from "bits-ui";
   import SlidersHorizontalIcon from "@lucide/svelte/icons/sliders-horizontal";
   import { page } from "$app/state";
-  import { SidebarProvider, SidebarInset, SidebarTrigger } from "#lib/components/ui/sidebar/index.js";
-  import { Popover, PopoverContent, PopoverTrigger } from "#lib/components/ui/popover/index.js";
+  import { SidebarProvider, SidebarInset, SidebarTrigger } from "@hmziqrs/brand-svelte/ui/sidebar";
+  import { Popover, PopoverContent, PopoverTrigger } from "@hmziqrs/brand-svelte/ui/popover";
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { Container } from "#lib/components/index.js";
   import { Icon } from "#lib/components/icon/index.js";
   import { appLocale } from "#lib/i18n/app-locale.js";

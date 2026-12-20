@@ -1,17 +1,12 @@
-//! The tree: items that hold items, its rows drawn here.
-
 use nsh_base::{TreeEntry, TreeItem, theme, tree};
 use nsh_core::prelude::*;
 
-/// A row of the tree: its id, label and children.
 pub fn tree_row(id: &'static str, label: &'static str, children: Vec<TreeItem>) -> TreeItem {
     let mut item = TreeItem::new(id, label);
     item.children = children;
     item
 }
 
-/// A tree over `items`; which rows are open is the app's (`expanded`),
-/// the chosen row's id is reported.
 pub fn tree_of(
     items: Vec<TreeItem>,
     expanded: Signal<Vec<SharedString>>,

@@ -1,6 +1,3 @@
-//! Toasts: short messages over the app, with a swipe to dismiss. One
-//! host per surface ([`ToastHost`]); anything calls [`notify`].
-
 use std::time::Duration;
 
 use nsh_base::{
@@ -8,22 +5,17 @@ use nsh_base::{
 };
 use nsh_core::{prelude::*, time::now};
 
-/// The queued messages, drained by the host; a global so a listener or a
-/// task anywhere can notify without context.
 fn queue() -> Signal<Vec<SharedString>> {
     global::<Vec<SharedString>>()
 }
 
-/// A message for a while over the app: "Copied", "Could not send".
 pub fn notify(message: impl Into<SharedString>) {
     queue().update(|q| q.push(message.into()));
 }
 
-/// The host that draws the queue as toasts: mounted once, app level.
 #[derive(Clone, PartialEq, Props)]
 pub struct ToastHostProps {}
 
-/// The toast stack and its lifecycle, driven on the engine clock.
 #[component]
 pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
     let manager = stored(ToastManager::<u64, SharedString>::new(ToastMotion::sonner()));
@@ -37,7 +29,6 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
                 .collect::<Vec<_>>()
         }))
     };
-    // The lifecycle advances on the engine clock, paused while expanded.
     set_interval(Duration::from_millis(50), move || {
         let drained = queue().with(Vec::clone);
         if !drained.is_empty() {
@@ -85,12 +76,8 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
                     .border_color(move || theme().border)
                     .shadow_lg()
                     .transition_all()
-                    // A surface entering: the vocabulary's slow beat.
                     .duration(crate::ui::motion::SLOW)
-                    // While swiped, no transition: the toast tracks the
-                    // pointer, not an eased value behind it.
                     .swiping_class("transition-none")
-                    // Reduced motion: a fade only, no rise or shrink.
                     .starting_class(if reduce {
                         "opacity-0"
                     } else {
@@ -101,9 +88,6 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
                     } else {
                         "opacity-0 scale-95"
                     })
-                    // The message alone (up to three lines): a second line
-                    // spelling out the swipe was noise on every toast (and
-                    // wrong under a pointer).
                     .child(
                         text(move || item.get().1.clone())
                             .flex_1()
@@ -117,8 +101,6 @@ pub fn ToastHost(_props: ToastHostProps) -> impl IntoElement {
     if is_desktop() {
         return stack.w(px(340.0)).into_element();
     }
-    // Phones: floating over the pages, above the audio dock or the tab bar
-    // and clear of the home indicator, never taking room from the stack.
     view()
         .absolute()
         .left_0()

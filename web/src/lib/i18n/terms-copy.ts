@@ -25,7 +25,6 @@ import {
 } from "#lib/i18n/m/terms.js";
 import type { MarketingLocale } from "#lib/i18n/marketing-copy.js";
 
-/** Terms of service copy. Imported only by the terms route. */
 export function resolveTermsCopy(locale: MarketingLocale): LegalPageCopy {
   return {
     ...resolveLegalChrome(locale),

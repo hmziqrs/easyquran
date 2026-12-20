@@ -31,7 +31,6 @@ impl Model {
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {
-    // No FK in the schema (m000032): ban rows outlive the account (A19b).
     #[sea_orm(
         belongs_to = "super::super::user::Entity",
         from = "Column::UserId",

@@ -1,14 +1,8 @@
-//! The system tab bar (`nsh/mobile`): iOS's UITabBar and Android's
-//! navigation bar, in the system look. It takes no room on desktops and
-//! the web, where the shell shows its tabs with `nsh/base`.
-
 use nsh_core::mobile::{TabBarItem, tab_bar};
 use nsh_core::prelude::*;
 
 use crate::ui::motion;
 
-/// One tab of the mobile bar: a title and, per platform, an icon name (an
-/// SF Symbol on iOS, a drawable on Android).
 pub fn tab_item(title: &'static str, icon: Option<&'static str>) -> TabBarItem {
     let item = TabBarItem::new(title);
     match icon {
@@ -17,8 +11,6 @@ pub fn tab_item(title: &'static str, icon: Option<&'static str>) -> TabBarItem {
     }
 }
 
-/// The mobile tab bar over `items`, the chosen one in `selected`; the
-/// user's choice is reported and the caller shows that tab's page.
 pub fn mobile_tab_bar(items: Vec<TabBarItem>, selected: Signal<u32>) -> impl IntoElement {
     tab_bar()
         .items(items)
@@ -26,21 +18,12 @@ pub fn mobile_tab_bar(items: Vec<TabBarItem>, selected: Signal<u32>) -> impl Int
         .on_change(move |index: &u32| selected.set(*index))
 }
 
-/// One tab of [`themed_tab_bar`]: its label, its icon's SVG document (drawn
-/// in `currentColor`) and the test id its pressable view carries.
 pub struct ThemedTab {
     pub label: &'static str,
     pub svg: &'static str,
     pub test_id: &'static str,
 }
 
-/// A Material 3 navigation bar drawn in the theme's colors, for Android:
-/// the system bar paints its own surface color and takes no app colors, so
-/// it stood out from every page as a hard band. This one is the page's own
-/// background, opaque (Android has no backdrop blur, and a translucent bar
-/// let list text show through behind its labels), with a hairline above;
-/// it reaches under the gesture bar and marks the selected tab with the
-/// primary color and a soft pill.
 pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoElement {
     use nsh_base::theme;
     use nsh_core::element::ImageSrc;
@@ -72,12 +55,9 @@ pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoE
                 .min_h(px(crate::ui::button::TOUCH_TARGET))
                 .items_center()
                 .gap_1()
-                // A group: the pill answers the press of the whole tab.
                 .group()
                 .on_press(move || selected.set(index))
                 .child(
-                    // Material's active indicator: the pill fades in behind
-                    // the chosen icon; a pressed tab's pill tints and gives.
                     view()
                         .w(px(56.0))
                         .h(px(32.0))
@@ -94,8 +74,6 @@ pub fn themed_tab_bar(tabs: Vec<ThemedTab>, selected: Signal<u32>) -> impl IntoE
                         .transition()
                         .duration(motion::BASE)
                         .ease_out()
-                        // `group-hover` outranks the base fill: the chosen
-                        // pill keeps (a touch more of) its accent.
                         .group_hover(move |s| {
                             s.bg(move || {
                                 if on() {

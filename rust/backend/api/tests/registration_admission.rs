@@ -1,6 +1,3 @@
-//! Registration admission (A9): creation caps shared by the password door and
-//! the OAuth doors, and the first-24-hours limits for new accounts.
-
 use chrono::{Duration as ChronoDuration, Utc};
 use migration::{Migrator, MigratorTrait};
 use rux_request_gate::{InMemoryStore, RateLimitStore};
@@ -22,7 +19,6 @@ async fn database() -> DatabaseConnection {
     options.max_connections(1);
     let db = Database::connect(options).await.unwrap();
     Migrator::up(&db, None).await.unwrap();
-    // Comment fixtures do not need a full post graph: FK checks are off for this test connection only.
     db.execute_unprepared("PRAGMA foreign_keys = OFF")
         .await
         .unwrap();
@@ -97,11 +93,9 @@ async fn oauth_creations_and_password_registrations_share_one_daily_ip_cap() {
     assert_eq!(created, cap, "OAuth creations must stop at the per-IP cap");
     assert_eq!(refused_code, Some(ErrorCode::RateLimited));
 
-    // The password door draws on the same counter for the same address.
     let password = admit_creation(&store, IP, CreationCaps::configured(), Utc::now()).await;
     assert_eq!(password.unwrap_err().code, ErrorCode::RateLimited);
 
-    // A different address is not affected.
     admit_creation(
         &store,
         "198.51.100.7",
@@ -145,7 +139,6 @@ async fn existing_identity_login_is_never_charged() {
         .unwrap();
         assert_eq!(again.id, first.id);
     }
-    // One creation so far. Probe the counter: the next increment reads 2.
     let window = std::time::Duration::from_secs(3600);
     let (count, _) = store
         .incr_expire(&creation_ip_key(IP), window)
@@ -185,7 +178,6 @@ async fn fresh_account_gets_one_comment_and_no_links() {
     let now = Utc::now();
     let fresh = account(&db, now - ChronoDuration::hours(2)).await;
 
-    // Links are refused on create and on update while the account is fresh.
     let link = check_fresh_comment(&db, &fresh, "see https://example.com", now, true)
         .await
         .unwrap_err();
@@ -195,7 +187,6 @@ async fn fresh_account_gets_one_comment_and_no_links() {
         .unwrap_err();
     assert_eq!(link_update.code, ErrorCode::OperationNotAllowed);
 
-    // The first plain comment is allowed; a second is not.
     check_fresh_comment(&db, &fresh, "a plain thought", now, true)
         .await
         .unwrap();
@@ -237,8 +228,6 @@ async fn account_turns_established_exactly_at_24_hours() {
         .unwrap();
 }
 
-// --- Verification identity caps (A10) ---------------------------------------
-
 async fn register(db: &DatabaseConnection, email: &str) -> Result<user::Model, ErrorCode> {
     user::Entity::create(
         db,
@@ -267,21 +256,17 @@ async fn gmail_dot_and_plus_variants_share_the_identity_caps() {
         ids.push(register(&db, email).await.unwrap().id);
     }
 
-    // Three pending accounts on one mailbox: the fourth alias is refused.
     let err = register(&db, "a.b+2@gmail.com").await.unwrap_err();
     assert_eq!(err, ErrorCode::RateLimited);
 
-    // A different mailbox is not affected.
     register(&db, "other@gmail.com").await.unwrap();
 
-    // Verifying clears the pending count but not the lifetime count.
     for id in &ids {
         user::Entity::verify(&db, *id).await.unwrap();
     }
     register(&db, "ab+3@gmail.com").await.unwrap();
     register(&db, "a.b+4@gmail.com").await.unwrap();
 
-    // Five accounts over the lifetime: the sixth is refused though none is pending.
     let err = register(&db, "ab+5@gmail.com").await.unwrap_err();
     assert_eq!(err, ErrorCode::RateLimited);
 }
@@ -310,7 +295,6 @@ async fn email_change_into_a_full_identity_is_refused() {
     .unwrap_err();
     assert_eq!(err.code, ErrorCode::RateLimited);
 
-    // The refused account keeps its old address.
     let still = user::Entity::find_by_id_with_404(&db, mover.id)
         .await
         .unwrap();

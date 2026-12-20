@@ -59,6 +59,6 @@ export function externalLinkAttrs(href?: string, opts: { me?: boolean } = {}): E
 }
 
 export type WithElementRef<T, U = HTMLElement> = T & { ref?: U | null; elementref?: U | null };
-export type WithoutChild<T> = T extends { child?: any } ? Omit<T, "child"> : T;
-export type WithoutChildren<T> = T extends { children?: any } ? Omit<T, "children"> : T;
+export type WithoutChild<T> = T extends { child?: unknown } ? Omit<T, "child"> : T;
+export type WithoutChildren<T> = T extends { children?: unknown } ? Omit<T, "children"> : T;
 export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>;

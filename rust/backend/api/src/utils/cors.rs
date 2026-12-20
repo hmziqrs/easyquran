@@ -2,13 +2,8 @@ use std::sync::Arc;
 
 use axum::http::HeaderValue;
 
-/// The primary consumer origin; required to be present in any production list.
 pub const EASYQURAN_ORIGIN: &str = "https://easyquran.fyi";
 
-// One validated, immutable origin set built once at boot and shared between
-// `CorsLayer` (HeaderValue list) and `origin_guard` (membership check). It holds
-// its data behind an `Arc`, so `clone()` is cheap and the same parsed set is
-// reused per request — no env read or parsing happens outside boot.
 #[derive(Clone, Debug)]
 pub struct AllowedOrigins {
     inner: Arc<AllowedOriginsInner>,
@@ -60,11 +55,6 @@ impl AllowedOrigins {
     }
 }
 
-/// Validate ONE origin element. Pure: no env, no I/O. Accepts `http(s)://host[:port]`
-/// with no path other than an optional root `/`, rejecting empty/non-ASCII entries,
-/// `${...}` placeholders, credentials (`@`), query (`?`), fragment (`#`), any scheme
-/// other than http/https, and a missing host. Returns the canonical origin (a lone
-/// trailing `/` is stripped).
 pub fn parse_origin(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -111,7 +101,6 @@ pub fn parse_origin(raw: &str) -> Result<String, String> {
 }
 
 fn validate_authority(authority: &str) -> Result<(), String> {
-    // Bracketed IPv6 literal: [host] or [host]:port
     if let Some(after_open) = authority.strip_prefix('[') {
         let close = after_open
             .find(']')
@@ -126,7 +115,6 @@ fn validate_authority(authority: &str) -> Result<(), String> {
         }
         return Ok(());
     }
-    // host or host:port — a trailing port, if present, must be numeric.
     if let Some((host, port)) = authority.rsplit_once(':') {
         if host.is_empty() {
             return Err(format!("origin authority '{authority}' is missing a host"));
@@ -149,13 +137,10 @@ fn validate_port(port: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Parse a comma-separated origin list. Pure. Whitespace-only elements are rejected.
 pub fn parse_origins(raw: &str) -> Result<Vec<String>, String> {
     raw.split(',').map(parse_origin).collect()
 }
 
-/// Localhost/LAN origins permitted in explicit non-production only. Never returned
-/// for production — production takes its complete consumer list from ALLOWED_ORIGINS.
 pub fn dev_default_origins(admin_port: Option<&str>, consumer_port: Option<&str>) -> Vec<String> {
     let mut v: Vec<String> = [
         "http://localhost:8081",
@@ -185,8 +170,6 @@ pub fn dev_default_origins(admin_port: Option<&str>, consumer_port: Option<&str>
     .map(String::from)
     .collect();
     for port in admin_port.into_iter().chain(consumer_port) {
-        // Skip non-numeric ports rather than poisoning the dev list; boot validation
-        // still rejects a numeric-but-bogus value via parse_origin.
         if port.parse::<u16>().is_ok() {
             v.push(format!("http://localhost:{port}"));
             v.push(format!("http://127.0.0.1:{port}"));
@@ -195,10 +178,6 @@ pub fn dev_default_origins(admin_port: Option<&str>, consumer_port: Option<&str>
     v
 }
 
-/// Resolve the boot-time `AllowedOrigins` from its inputs (pure given its arguments,
-/// so a serialized env matrix stays testable). `is_prod` enforces HTTPS-only +
-/// EasyQuran-origin + no localhost/LAN. `env_raw` is the raw ALLOWED_ORIGINS value
-/// (None or trim-empty ⇒ unset).
 pub fn build_allowed_origins(
     is_prod: bool,
     env_raw: Option<&str>,
@@ -243,10 +222,6 @@ pub fn build_allowed_origins(
     }
 }
 
-/// Boot-time entry point: reads ALLOWED_ORIGINS / ADMIN_PORT / CONSUMER_PORT and the
-/// environment class, then delegates to `build_allowed_origins`. The whole parse +
-/// policy decision completes once at boot; the result is shared via AppState, never
-/// re-read per request.
 pub fn allowed_origins_from_env() -> Result<AllowedOrigins, String> {
     let is_prod = crate::config::settings::is_production()?;
     let env_raw = std::env::var("ALLOWED_ORIGINS").ok();
@@ -260,8 +235,6 @@ pub fn allowed_origins_from_env() -> Result<AllowedOrigins, String> {
     )
 }
 
-/// Extract the host portion (no port, no brackets) from the text that follows
-/// `scheme://` in a canonical origin.
 fn host_of(authority_after_scheme: &str) -> &str {
     if let Some(after_open) = authority_after_scheme.strip_prefix('[') {
         return after_open.split(']').next().unwrap_or("");
@@ -272,8 +245,6 @@ fn host_of(authority_after_scheme: &str) -> &str {
     }
 }
 
-/// True for localhost, loopback, private, link-local, and unspecified IP hosts.
-/// Production rejects these; non-production permits them via the dev defaults.
 fn host_is_local(host: &str) -> bool {
     let h = host.trim();
     if h.eq_ignore_ascii_case("localhost") {
@@ -377,7 +348,6 @@ mod tests {
     #[test]
     fn parse_origin_rejects_bad_port() {
         assert!(parse_origin("https://example.com:notaport").is_err());
-        // 65536 is one past u16::MAX.
         assert!(parse_origin("https://example.com:65536").is_err());
     }
 
@@ -387,8 +357,6 @@ mod tests {
         assert!(parse_origins(",https://a.com").is_err());
         assert!(parse_origins("https://a.com,,https://b.com").is_err());
     }
-
-    // --- build_allowed_origins: production happy path -------------------------
 
     #[test]
     fn build_production_accepts_valid_list() {
@@ -401,14 +369,11 @@ mod tests {
         .expect("valid production list builds");
         assert!(v.origins().contains(&"https://easyquran.fyi".to_string()));
         assert!(v.origins().contains(&"https://hmziq.rs".to_string()));
-        // HeaderValue membership matches an incoming Origin byte-for-byte.
         let incoming: HeaderValue = "https://easyquran.fyi".parse().unwrap();
         assert!(v.contains_header(&incoming));
         let evil: HeaderValue = "https://evil.example".parse().unwrap();
         assert!(!v.contains_header(&evil));
     }
-
-    // --- build_allowed_origins: production boot failures -----------------------
 
     #[test]
     fn build_production_rejects_unset() {
@@ -514,8 +479,6 @@ mod tests {
         assert!(err.contains("query") || err.contains("fragment"), "{err}");
     }
 
-    // --- build_allowed_origins: non-production keeps LAN gated to dev ---------
-
     #[test]
     fn build_non_production_includes_dev_defaults_and_lan() {
         let v = build_allowed_origins(false, None, None, None).expect("dev defaults build");
@@ -532,7 +495,6 @@ mod tests {
             names.contains(&"http://192.168.0.101:3333"),
             "LAN origins stay permitted in non-production"
         );
-        // An off-origin HeaderValue is still rejected.
         let evil: HeaderValue = "https://evil.example".parse().unwrap();
         assert!(!v.contains_header(&evil));
     }
@@ -541,7 +503,6 @@ mod tests {
     fn build_non_production_merges_env_origins() {
         let v = build_allowed_origins(false, Some("https://hmziq.rs"), None, None).unwrap();
         assert!(v.origins().contains(&"https://hmziq.rs".to_string()));
-        // Dev defaults are still present alongside env.
         assert!(v
             .origins()
             .iter()
@@ -557,7 +518,6 @@ mod tests {
 
     #[test]
     fn build_non_production_skips_non_numeric_port() {
-        // A bogus port does not poison the list; boot does not fail in dev.
         let v = build_allowed_origins(false, None, Some("not-a-port"), None).unwrap();
         assert!(!v.origins().iter().any(|o| o.contains("not-a-port")));
     }

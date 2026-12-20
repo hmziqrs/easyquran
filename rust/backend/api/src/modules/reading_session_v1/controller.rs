@@ -1,8 +1,3 @@
-//! Reading threads: one POST /sync pushes rows and pulls a delta inside a single
-//! transaction. Rows merge register by register through `eq-sync-core`
-//! (contracts/sync.md); each row gets its own result, and a pull delivers changes
-//! by `rev`, tombstones included. GET /archive pages through ended + stale threads.
-
 use std::collections::HashMap;
 
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
@@ -35,19 +30,15 @@ use super::validator::{
     parse_verse_key, MutationKind, SyncMutation, V1ArchiveQuery, V1ReadingSessionSyncPayload,
 };
 
-/// How far a stamp may run ahead of the server. Past this it is rewritten, keeping
-/// its device id, and the client adopts it from the returned row.
 const CLOCK_SKEW_ALLOWANCE_MS: i64 = 60_000;
 const ARCHIVE_DEFAULT_LIMIT: u64 = 20;
 const PULL_PAGE: u64 = 200;
-/// Below this a client gets 426 and no row is applied.
 pub const MIN_PROTOCOL: u32 = 1;
 
 fn invalid(msg: &'static str) -> ErrorResponse {
     ErrorResponse::new(ErrorCode::InvalidInput).with_message(msg)
 }
 
-/// A stamp too far ahead is rewritten to server + 60 s. It can never dominate.
 fn bounded_stamp(stamp: &str, server_ms: i64) -> Option<String> {
     let parsed = parse_stamp(stamp)?;
     let ceiling = server_ms + CLOCK_SKEW_ALLOWANCE_MS;
@@ -57,7 +48,6 @@ fn bounded_stamp(stamp: &str, server_ms: i64) -> Option<String> {
     Some(stamp.to_string())
 }
 
-/// Each field group is whole or absent.
 fn ensure_groups(m: &SyncMutation) -> Result<(), &'static str> {
     if m.identity_stamp.is_some()
         && (m.origin.is_none() || m.scope.is_none() || m.started_at.is_none())
@@ -82,8 +72,6 @@ fn ensure_groups(m: &SyncMutation) -> Result<(), &'static str> {
     }
 }
 
-/// Verses are validated against the Quran meta's per-surah ayah counts — the
-/// flat 1..=286 bound alone lets 1:8 through. Reads only; the DBs stay immutable.
 fn ensure_real_verse(quran: &QuranStore, surah: i32, ayah: i32) -> Result<(), &'static str> {
     let real = quran
         .meta()
@@ -130,8 +118,6 @@ fn ensure_real_verses(quran: &QuranStore, m: &SyncMutation) -> Result<(), &'stat
     Ok(())
 }
 
-/// Only the groups this write carries become registers. Times stay as the client
-/// sent them so every replica compares the same bytes.
 fn registers_of(m: &SyncMutation, raw: &Value, server_ms: i64) -> Value {
     let id = m.id.clone().unwrap_or_default();
     let mut row = json!({ "id": id });
@@ -183,8 +169,6 @@ fn rejected(id: String, reason: &str) -> Value {
     json!({ "id": id, "status": "rejected", "reason": reason })
 }
 
-/// Parse, validate and check the verses of one row without touching the DB. A
-/// refused row comes back as its `rejected` verdict and never reaches the ceiling.
 fn precheck(quran: &QuranStore, raw: &Value) -> Result<SyncMutation, Value> {
     let row_id = row_id_of(raw);
     let Ok(m) = serde_json::from_value::<SyncMutation>(raw.clone()) else {
@@ -199,7 +183,6 @@ fn precheck(quran: &QuranStore, raw: &Value) -> Result<SyncMutation, Value> {
     Ok(m)
 }
 
-/// Apply one row that passed `precheck` and holds a ceiling slot.
 async fn apply_valid(
     tx: &DatabaseTransaction,
     user_id: i32,
@@ -250,7 +233,6 @@ async fn apply_valid(
     Ok(verdict)
 }
 
-/// One pull page by `rev`, threads and progress merged, plus the page's high mark.
 struct PullPage {
     sessions: Vec<SessionListItem>,
     progress: Vec<ProgressListItem>,
@@ -288,8 +270,6 @@ async fn pull_page(
     })
 }
 
-/// Names for the devices a pull's threads point at (devices.md D5). Read inside the
-/// round's transaction, so a name and its thread come from the same snapshot.
 async fn page_device_names(
     tx: &DatabaseTransaction,
     user_id: i32,
@@ -303,9 +283,6 @@ async fn page_device_names(
     user_device::Entity::names_for(tx, user_id, &ids).await
 }
 
-/// Adds `deviceName` to a pulled thread row: the name its device resolves to, or null
-/// for an unknown, revoked or unnamed device. A tombstone has no device, so it is left
-/// as it is.
 fn with_device_name(mut row: Value, names: &HashMap<String, String>) -> Value {
     if row.get("state").and_then(Value::as_str) == Some("deleted") {
         return row;
@@ -321,7 +298,6 @@ fn with_device_name(mut row: Value, names: &HashMap<String, String>) -> Value {
     row
 }
 
-/// What one round decided inside its transaction.
 enum Round {
     Done(Settled),
     Refused { retry_after: u64 },
@@ -359,8 +335,6 @@ pub async fn sync(
     let server_ms = Utc::now().timestamp_millis();
     let now = Utc::now();
 
-    // Each valid row takes one slot of the daily ceiling (A7). A pull-only round
-    // takes none, so pulls keep working after the day's writes are spent.
     let mut ledger = CeilingLedger::default();
     let tx = state.sea_db.begin().await.map_err_to_response()?;
     let round = async {
@@ -376,8 +350,6 @@ pub async fn sync(
             };
             let charge = ledger.charge(&state.gate_store, user.id, now).await?;
             if !charge.accepted {
-                // Nothing fit this round: hold the pushes (429). Once a row got
-                // a slot, the rest wait as `capped` and stay dirty.
                 if !granted {
                     return DbResult::Ok(Round::Refused {
                         retry_after: charge.retry_after,
@@ -410,7 +382,6 @@ pub async fn sync(
         }))
     }
     .await;
-    // A refused round rolls back, so nothing is half-applied behind the 429.
     let settled = match round {
         Ok(Round::Done(settled)) => match tx.commit().await.map_err_to_response() {
             Ok(()) => Ok(settled),
@@ -425,7 +396,6 @@ pub async fn sync(
             Err(err)
         }
     };
-    // The ledger row is written only now, after the transaction has ended.
     ledger.settle(&state.sea_db, user.id, now).await;
     let Settled {
         results,
@@ -484,7 +454,6 @@ pub async fn archive(
         ),
         None => None,
     };
-    // One extra row tells us whether another page exists.
     let mut sessions =
         reading_session::Entity::list_archive(&state.sea_db, user.id, before, limit + 1).await?;
     let next = if sessions.len() as u64 > limit {

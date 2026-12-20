@@ -30,13 +30,9 @@ const ABUSE_LIMITER_CONFIG: abuse_limiter::AbuseLimiterConfig = abuse_limiter::A
     block_duration: 86400,
 };
 
-/// The one answer to every well-formed request (A12). Known and unknown
-/// addresses both get it, so the response is not an account-existence signal.
 pub const REQUEST_ACCEPTED: &str =
     "If an account exists for that email, a reset code has been sent.";
 
-/// Reset grants live in the caller's session payload, so they survive a
-/// process restart and are bound to that session's cookie (A12).
 pub mod reset_grant {
     use chrono::Utc;
     use rand::Rng;
@@ -51,7 +47,6 @@ pub mod reset_grant {
     };
 
     const SESSION_KEY: &str = "rux_forgot_password_grant";
-    /// Reset window in seconds. Same ten minutes as the former in-memory TTL.
     pub const TOKEN_TTL_SECS: i64 = 600;
 
     #[derive(Clone, Serialize, Deserialize)]
@@ -68,8 +63,6 @@ pub mod reset_grant {
             .with_message("Unable to start password reset")
     }
 
-    /// Stores a fresh grant in this session and returns the token the client
-    /// presents on reset. Replaces any grant the session already held.
     pub async fn issue(auth: &AuthSession, account: &user::Model) -> Result<String, ErrorResponse> {
         let mut bytes = zeroize::Zeroizing::new([0u8; 32]);
         rand::rng().fill(bytes.as_mut());
@@ -88,8 +81,6 @@ pub mod reset_grant {
         Ok(token)
     }
 
-    /// Removes the session's grant (single use) and returns it only while the
-    /// window is open.
     pub async fn take(auth: &AuthSession) -> Result<Option<ResetGrant>, ErrorResponse> {
         let grant: Option<ResetGrant> = auth
             .session()
@@ -99,7 +90,6 @@ pub mod reset_grant {
         Ok(grant.filter(|grant| Utc::now().timestamp() - grant.issued_at < TOKEN_TTL_SECS))
     }
 
-    /// Puts a grant back after a busy rejection, so the client can retry once.
     pub async fn restore(auth: &AuthSession, grant: ResetGrant) -> Result<(), ErrorResponse> {
         auth.session()
             .insert(SESSION_KEY, &grant)
@@ -112,8 +102,6 @@ pub mod reset_grant {
     }
 }
 
-/// Request-side work shared by every address. Unknown addresses do the same
-/// hashing as known ones, write no row and send no mail.
 pub async fn request_code(
     db: &DatabaseConnection,
     mailer: Arc<MailRouter>,
@@ -152,7 +140,6 @@ async fn issue_for_account(
     let user_id = account.id;
     match forgot_password::Entity::find_query(db, Some(user_id), None, None).await {
         Ok(verification) if verification.is_in_delay() => {
-            // Delay still applies: no new code and no mail.
             warn!(user_id, "Forgot password in delay period");
             return Ok(());
         }
@@ -164,22 +151,9 @@ async fn issue_for_account(
         }
     }
 
-    // Store only the keyed hash; the plaintext is emailed but never persisted.
     forgot_password::Entity::regenerate_for_email(db, user_id, email, code_hash).await?;
 
-    // ── DELIVERY: reset-code hand-off ─────────────────────────────────────────
-    // This is the single place the plaintext reset code leaves the request. To
-    // change how a code reaches the user (SMTP, log file, test-fixture echo…),
-    // edit ONLY this block — generation, hashing, and storage above stay as-is.
-    //
-    // Non-production: there is usually no SMTP server in dev, so the code is
-    // written to the API log (`just dev` console). Production: the send runs
-    // detached so the answer does not wait on SMTP and cannot differ by
-    // account; a transport error is logged, never returned. NEVER log the code
-    // on the production branch.
     if matches!(crate::config::settings::is_production(), Ok(false)) {
-        // No email field: PII guard in tests/security_tests.rs forbids logging
-        // the recovery address here. user_id identifies the row for lookup.
         info!(
             user_id,
             reset_code = %code,
@@ -209,8 +183,6 @@ pub async fn generate(
     ClientIp(secure_ip): ClientIp,
     payload: ValidatedJson<V1GeneratePayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    // Requests are not counted (A12): failures are counted on verify only, and
-    // the per-route layer in router.rs bounds request volume per IP.
     request_code(
         &state.sea_db,
         state.mailer.clone(),
@@ -285,7 +257,6 @@ pub async fn reset(
     ClientIp(secure_ip): ClientIp,
     payload: ValidatedJson<V1ResetPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    // Intentionally shares the verify bucket — do not rename to a reset-specific key.
     let key_prefix = format!("forgot_password_verify:{}", secure_ip);
     abuse_limiter::gate(
         &state.gate_store,
@@ -355,7 +326,6 @@ mod tests {
     async fn recovery_verification_budget_follows_account_across_clients() {
         use rux_request_gate::{FailureMode, GateDecision, RateLimitStore};
         let store = rux_request_gate::InMemoryStore::default();
-        // Failures only: three wrong codes for one account, however it is cased.
         for email in [
             "Owner@Example.com",
             "owner@example.com",

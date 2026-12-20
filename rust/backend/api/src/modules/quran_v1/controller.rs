@@ -26,8 +26,6 @@ fn range_too_large(requested: u32) -> QuranApiError {
     QuranApiError::range_too_large(requested)
 }
 
-/// Script ids the current environment class serves, in advertisement order.
-/// Production lists only the Uthmani family (see [`Script::available_in`]).
 fn available_script_ids() -> String {
     let class = settings::env_class();
     Script::ALL
@@ -39,17 +37,10 @@ fn available_script_ids() -> String {
         .join(", ")
 }
 
-/// How many Arabic scripts the environment advertises/serves.
 fn advertised_script_count(class: EnvClass) -> usize {
     Script::ALL.iter().filter(|s| s.available_in(class)).count()
 }
 
-/// Refuse a script the current environment class does not serve.
-///
-/// Production serves the Uthmani family only (campaign decision): IndoPak and
-/// Tajweed are deliberately withheld here and in `resolve_scripts` /
-/// `resolve_sources` — this reference IS the gate, on purpose, not an accident.
-/// Non-production classes serve all four.
 fn ensure_script_available(script: Script, what: &str) -> Result<(), QuranApiError> {
     if script.available_in(settings::env_class()) {
         return Ok(());
@@ -314,7 +305,6 @@ fn serve_range_ayahs(
         next_cursor: win.next_cursor,
     };
     let body = AyahRange { range, ayahs };
-    // Global ranges key on fromGlobal/toGlobal so overlapping ranges sharing a cursor don't collide on one ETag.
     let lo = unit_start + from.map(|n| (n as u32).saturating_sub(1)).unwrap_or(0);
     let mut parts: Vec<(&str, String)> = vec![
         ("cursor", cursor.unwrap_or(lo).to_string()),
@@ -817,7 +807,6 @@ pub async fn scripts(
                     .trim_end_matches('/')
                     .to_string();
                 let resolved = resolve_scripts(&state, &public_url, class).await;
-                // Only cache once fully verified: a transient HEAD failure must self-heal, not be pinned incomplete for life.
                 if resolved.len() == advertised {
                     *guard = Some(resolved.clone());
                 }
@@ -825,7 +814,6 @@ pub async fn scripts(
             }
         }
     };
-    // Partial responses use no-store and a distinct ETag, or a CDN pins the empty body as complete.
     let verified = scripts.len();
     let canonical = format!("scripts?verified={verified}");
     let cache_control = if verified == advertised {
@@ -847,8 +835,6 @@ async fn resolve_scripts(state: &AppState, public_url: &str, class: EnvClass) ->
     let store = &state.quran;
     let mut out = Vec::with_capacity(advertised_script_count(class));
     for script in Script::ALL {
-        // Production withholds IndoPak + Tajweed (see Script::available_in): the
-        // advertised list must match what the read endpoints will actually serve.
         if !script.available_in(class) {
             continue;
         }
@@ -879,9 +865,6 @@ async fn resolve_scripts(state: &AppState, public_url: &str, class: EnvClass) ->
     out
 }
 
-/// Per-artifact HEAD verdicts live on `AppState` for the process lifetime. Quran
-/// artifacts are immutable, so a verified artifact never needs another HEAD, and a partly
-/// verified list re-checks only its unverified entries per request.
 fn artifact_verified(state: &AppState, url: &str, size: u64) -> bool {
     state
         .verified_artifacts
@@ -934,8 +917,6 @@ pub async fn sources(
                     .trim_end_matches('/')
                     .to_string();
                 let resolved = resolve_sources(&state, &public_url, class).await;
-                // Memoize only when fully verified — a transient HEAD failure self-heals rather
-                // than pinning a truncated list.
                 if resolved.len() == total {
                     *guard = Some(resolved.clone());
                 }
@@ -961,11 +942,6 @@ pub async fn sources(
     ))
 }
 
-/// Every readable source — the environment's Arabic scripts (production: Uthmani
-/// family only; see [`Script::available_in`]) + every catalogue translation — each HEAD-verified.
-/// A `JoinSet` fans the cold HEADs out concurrently so the checks do not serialize past the
-/// request budget. An unverified entry is omitted; the handler then stamps `no-store` so a CDN
-/// cannot pin a truncated half-list (same discipline as `/scripts`).
 async fn resolve_sources(state: &AppState, public_url: &str, class: EnvClass) -> Vec<SourceDto> {
     let store = &state.quran;
     let mut candidates: Vec<(SourceDto, u64)> = Vec::with_capacity(
@@ -973,8 +949,6 @@ async fn resolve_sources(state: &AppState, public_url: &str, class: EnvClass) ->
     );
 
     for script in Script::ALL {
-        // Production withholds IndoPak + Tajweed (see Script::available_in): the
-        // advertised list must match what the read endpoints will actually serve.
         if !script.available_in(class) {
             continue;
         }
@@ -1017,8 +991,6 @@ async fn resolve_sources(state: &AppState, public_url: &str, class: EnvClass) ->
     }
 
     let client = state.http_client.clone();
-    // Bound concurrent HEADs so a cold /sources resolve cannot consume the shared http_client's
-    // whole connection pool (also used by mail/billing/FCM). 32 keeps 117 HEADs snappy on R2.
     let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(32));
     let mut ok: Vec<bool> = candidates
         .iter()
@@ -1072,7 +1044,6 @@ pub async fn health_ready(
     State(state): State<AppState>,
     QQuery(_unused): QQuery<NoQuery>,
 ) -> Result<Response<Body>, QuranApiError> {
-    // Uptime monitoring must see a dead database, not a hard-coded `true`.
     let db_ok = crate::services::readiness::database_ok(&state).await;
     let body = HealthReady {
         ready: db_ok,
@@ -1111,7 +1082,6 @@ pub async fn random(
 ) -> Result<Response<Body>, QuranApiError> {
     let store = &state.quran;
     let script = parse_script(&q.script)?;
-    // Read the clock once: deriving date and TTL from two reads can straddle 00:00 UTC and serve yesterday's ayah for a full day.
     let now = Utc::now();
     let date = match q.date.as_deref() {
         None => now.date_naive(),
@@ -1231,7 +1201,6 @@ pub async fn search(
         })
         .collect();
     let body = SearchResponse {
-        // Echo the normalized query: the ETag keys on it, so echoing raw makes two same-normalizing queries share an ETag with differing bodies.
         query: norm_q.clone(),
         total,
         limit: limit as u16,
@@ -1316,8 +1285,6 @@ pub async fn source_range(
         return Err(range_too_large(count));
     }
 
-    // Resolve the verse-text source once: Arabic reads the resident store; a translation
-    // cold-loads its corpus through the pool (single-flight). Both stay immutable reads.
     let script = match &source_id {
         quran::SourceId::Arabic(s) => Some(*s),
         quran::SourceId::Translation(_) => None,
@@ -1392,15 +1359,11 @@ pub async fn source_range(
     ))
 }
 
-/// `s:a` as numbers, for ordering a `keys` list.
 fn verse_order(key: &str) -> Option<(u32, u32)> {
     let (surah, ayah) = key.split_once(':')?;
     Some((surah.parse().ok()?, ayah.parse().ok()?))
 }
 
-/// The one spelling of a query that means the same thing: `from` before `to`,
-/// `fromGlobal` before `toGlobal`, `keys` in verse order. None when it already is, or
-/// when a value is malformed, which the handler then refuses as usual.
 fn canonical_query_string(query: &str) -> Option<String> {
     let mut pairs: Vec<String> = query.split('&').map(str::to_string).collect();
     let name_of = |pair: &str| pair.split('=').next().unwrap_or_default().to_string();
@@ -1438,7 +1401,6 @@ fn canonical_query_string(query: &str) -> Option<String> {
     changed.then(|| pairs.join("&"))
 }
 
-/// One URL per answer, so caches hold one copy: other spellings get a 308.
 pub async fn canonical_query(
     req: axum::extract::Request,
     next: axum::middleware::Next,
@@ -1447,7 +1409,6 @@ pub async fn canonical_query(
     let Some(query) = canonical else {
         return next.run(req).await;
     };
-    // Relative, so it holds behind the prefixes the proxy and router strip.
     let mut response = permanent_redirect(&format!("?{query}"));
     response.headers_mut().insert(
         header::CACHE_CONTROL,

@@ -6,14 +6,12 @@ import { getAccountCopy, type AccountCopy } from "#lib/i18n/account-copy.js";
 
 const ARABIC_LETTERS = /\p{Script=Arabic}/u;
 
-// Non-text fields: locale metadata and the one parameterized formatter.
 const NON_TEXT_KEYS = new Set(["locale", "direction", "sessionLastSeen", "deviceSignedOut"]);
 
 function textFields(copy: AccountCopy): Map<string, string> {
   const fields = new Map<string, string>();
   for (const [key, value] of Object.entries(copy)) {
     if (NON_TEXT_KEYS.has(key)) continue;
-    // SAFETY: getAccountCopy returns only string fields outside NON_TEXT_KEYS, so this value is a string.
     fields.set(key, value as string);
   }
   return fields;
@@ -55,12 +53,7 @@ describe("account copy", () => {
 
   it("keeps catalogs key-identical across en and ar", () => {
     const keys = (path: string): string[] =>
-      Object.keys(
-        // SAFETY: the catalogs are repo-owned flat JSON objects of string values.
-        JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")) as Record<string, string>,
-      ).sort();
-    expect(keys("../../../../messages/account/ar.json")).toEqual(
-      keys("../../../../messages/account/en.json"),
-    );
+      Object.keys(JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")) as Record<string, string>).sort();
+    expect(keys("../../../../messages/account/ar.json")).toEqual(keys("../../../../messages/account/en.json"));
   });
 });

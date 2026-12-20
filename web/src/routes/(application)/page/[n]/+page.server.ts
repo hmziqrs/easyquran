@@ -9,5 +9,4 @@ export function entries() {
   return rangeEntries("page");
 }
 
-export const load: PageServerLoad = ({ params }) =>
-  loadRangeData("page", requireRangeIndex("page", params.n));
+export const load: PageServerLoad = ({ params }) => loadRangeData("page", requireRangeIndex("page", params.n));

@@ -1,7 +1,3 @@
-//! What the bookmark and Yours screens share: the bookmark shelf read from
-//! the sync store, verse routes, copy helpers, and the feedback bar that
-//! stands in for the web's action toasts (Undo, Change).
-
 use std::{rc::Rc, time::Duration};
 
 use eq_core::{
@@ -25,8 +21,6 @@ use crate::{
     },
 };
 
-/// The sync store, also from listeners and tasks that run without the
-/// tree's context: the handle is kept surface-wide the first time it is found.
 pub(crate) fn store() -> crate::stores::sync::SyncStore {
     let cache = global::<Option<crate::stores::sync::SyncStore>>();
     if let Some(found) = crate::stores::sync::sync_store() {
@@ -38,17 +32,14 @@ pub(crate) fn store() -> crate::stores::sync::SyncStore {
     cache.get_untracked().unwrap_or_else(sync_store)
 }
 
-/// `tr_args` in the current locale, now.
 pub(crate) fn fmt(key: Key, args: &[(&str, Arg<'_>)]) -> String {
     i18n::tr_args(locale(), key, args)
 }
 
-/// Epoch ms now.
 pub(crate) fn now_ms() -> i64 {
     nsh_core::time::unix_ms() as i64
 }
 
-/// The surah's display name (`quranData.surahByNum(n).name`, else `Surah n`).
 pub(crate) fn surah_name(num: i64) -> String {
     u16::try_from(num)
         .ok()
@@ -56,7 +47,6 @@ pub(crate) fn surah_name(num: i64) -> String {
         .map_or_else(|| format!("Surah {num}"), |s| s.name.clone())
 }
 
-/// The surah's verse count, 0 when unknown.
 pub(crate) fn ayah_count(num: i64) -> i64 {
     u16::try_from(num)
         .ok()
@@ -64,15 +54,12 @@ pub(crate) fn ayah_count(num: i64) -> i64 {
         .map_or(0, |s| i64::from(s.ayah_count))
 }
 
-/// `ctxForSavedSource`: a saved translation still in the catalogue reopens
-/// in that translation, anything else in the Arabic reader.
 pub(crate) fn saved_ctx(source_id: Option<&str>) -> Option<TranslationRef> {
     let id = source_id?;
     eq_core::quran::catalogue::translation(id)?;
     eq_core::routes::route_context(id)
 }
 
-/// The reader at a verse of a surah, in `ctx`.
 pub(crate) fn verse_route(surah: i64, ayah: i64, ctx: Option<TranslationRef>) -> Option<Route> {
     let surah = u16::try_from(surah).ok()?;
     let ayah = u16::try_from(ayah).ok()?;
@@ -83,15 +70,12 @@ pub(crate) fn verse_route(surah: i64, ayah: i64, ctx: Option<TranslationRef>) ->
     })))
 }
 
-/// Opens the reader at a verse in its saved translation (else Arabic).
 pub(crate) fn open_verse(surah: i64, ayah: i64, source_id: Option<&str>) {
     if let Some(route) = verse_route(surah, ayah, saved_ctx(source_id)) {
         nav::push(route);
     }
 }
 
-/// Opens the reader at a verse in its saved translation, else in the
-/// translation chosen under "Read in", else Arabic.
 pub(crate) fn open_verse_chosen(surah: i64, ayah: i64, source_id: Option<&str>) {
     let ctx = saved_ctx(source_id).or_else(|| {
         crate::stores::home::choice_context(crate::stores::home::reading_choice().as_ref())
@@ -101,7 +85,6 @@ pub(crate) fn open_verse_chosen(surah: i64, ayah: i64, source_id: Option<&str>) 
     }
 }
 
-/// "Saved 3 days ago" from an ISO stamp; `None` for an empty or bad stamp.
 pub(crate) fn saved_label(iso: &str) -> Option<String> {
     let at = ms_from_iso(iso)?;
     let days = ((now_ms() - at).max(0)) / 86_400_000;
@@ -109,7 +92,6 @@ pub(crate) fn saved_label(iso: &str) -> Option<String> {
     Some(fmt(keys::READER_BOOKMARKS_SAVED, &[("when", when.into())]))
 }
 
-/// `Intl.DateTimeFormat(locale, { dateStyle: "medium" })` for epoch ms.
 pub(crate) fn medium_date(ms: i64) -> String {
     const EN: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -136,7 +118,6 @@ pub(crate) fn medium_date(ms: i64) -> String {
     }
 }
 
-/// Days since the epoch -> (year, month 1..=12, day 1..=31), proleptic Gregorian.
 fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let z = z + 719_468;
     let era = z.div_euclid(146_097);
@@ -150,7 +131,6 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
     (y, m, d)
 }
 
-/// The translation's catalogue name, else "Arabic" (`sourceLabel`).
 pub(crate) fn source_label(source_id: Option<&str>) -> String {
     source_id
         .and_then(eq_core::quran::catalogue::translation)
@@ -160,9 +140,6 @@ pub(crate) fn source_label(source_id: Option<&str>) -> String {
         )
 }
 
-// --- the shelf -------------------------------------------------------------
-
-/// The bookmark domain as the screens show it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Shelf {
     pub folders: Vec<BookmarkFolder>,
@@ -186,8 +163,6 @@ impl Shelf {
     }
 }
 
-/// A shelf that re-reads whenever the bookmark area changes. Call while
-/// building a page (its effect lives with the page).
 pub(crate) fn shelf() -> Signal<Shelf> {
     let shelf = signal(Shelf::default());
     let sync = store();
@@ -214,7 +189,6 @@ pub(crate) fn shelf() -> Signal<Shelf> {
                     })
                 },
                 move |out| {
-                    // A newer read is on its way: this one is stale.
                     if seq.try_with(|n| *n != ticket).unwrap_or(true) {
                         return;
                     }
@@ -231,8 +205,6 @@ pub(crate) fn shelf() -> Signal<Shelf> {
     shelf
 }
 
-/// A bookmark write; the area's version moves after it, so every shelf
-/// re-reads. `then` gets the job's value when it succeeded.
 pub(crate) fn write<T: Send + 'static>(
     job: impl FnOnce(&mut eq_core::store::AppStore) -> Result<T, eq_core::store::StoreError>
     + Send
@@ -248,9 +220,6 @@ pub(crate) fn write<T: Send + 'static>(
     });
 }
 
-// --- feedback --------------------------------------------------------------
-
-/// One message with one action (Undo, Change): the web's action toast.
 #[derive(Clone)]
 pub(crate) struct Offer {
     id: u64,
@@ -269,11 +238,8 @@ fn slot() -> Signal<OfferSlot> {
     global::<OfferSlot>()
 }
 
-/// How long an offer stays.
 const OFFER_FOR: Duration = Duration::from_secs(6);
 
-/// Shows `message` with one action in the feedback bar; a new offer
-/// replaces the last one (one toast slot, as on the web).
 pub(crate) fn offer(
     message: impl Into<SharedString>,
     action_label: impl Into<SharedString>,
@@ -290,9 +256,6 @@ pub(crate) fn offer(
             action: Rc::new(action),
         });
     });
-    // Detached: offers are made from write callbacks whose owner is gone by
-    // the time the timer would fire, and a timer under it never fired (the
-    // offer stayed up until the next one).
     Owner::detached().run(|| {
         set_timeout(OFFER_FOR, move || {
             if slot().with_untracked(|s| s.current.as_ref().is_some_and(|o| o.id == id)) {
@@ -312,9 +275,6 @@ fn take_offer() -> Option<Offer> {
     current
 }
 
-/// The bar fades as it goes: the next commit's removed views leave with a
-/// short fade instead of vanishing (nothing else in it animates). Skipped
-/// when the system asks for less motion.
 fn fade_out_next() {
     if reduce_motion() {
         return;
@@ -328,15 +288,10 @@ fn fade_out_next() {
     });
 }
 
-/// The current offer's id (tracked): a new offer is a new bar, so each
-/// one enters on its own.
 fn offer_id() -> Option<u64> {
     slot().with(|s| s.current.as_ref().map(|o| o.id))
 }
 
-/// One offer's frame: the message and its action. It enters with a short
-/// fade up; `floating` gives it the raised surface and shadow of a toast
-/// over the page, else it sits in the page's flow.
 fn offer_card(floating: bool) -> AnyElement {
     let message = move || {
         slot().with(|s| {
@@ -362,8 +317,6 @@ fn offer_card(floating: bool) -> AnyElement {
         false,
         None,
         move || {
-            // Taking the offer unmounts this bar, so the action (a store
-            // write) runs detached or its task is cancelled unpolled.
             if let Some(offer) = take_offer() {
                 Owner::detached().run(|| (offer.action)());
             }
@@ -403,17 +356,11 @@ fn offer_card(floating: bool) -> AnyElement {
     card.bg(tokens::background_subtle).into_element()
 }
 
-/// The bar that shows the current offer (message + action) at its place in
-/// the page. Mount once per surface that makes offers: the bookmarks page
-/// and Yours do; the reader mounts it next to its verse actions.
 pub fn feedback_bar() -> impl IntoElement {
     let id = computed(offer_id);
     dynamic(move || id.get().map(|_| offer_card(false)))
 }
 
-/// The app-level offer: a toast floating over the bottom of the window
-/// (the download popup's place and frame), for pages that do not show the
-/// bar in their own flow (Bookmarks and Yours do).
 pub fn feedback_toast() -> impl IntoElement {
     use crate::shell::{nav, routes::Route};
     let inline = computed(move || matches!(nav::current(), Route::Bookmarks | Route::Yours));

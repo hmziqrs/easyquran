@@ -7,10 +7,9 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import type { UiLocale } from "#lib/i18n/locales.js";
 
-  // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
   const locale = getLocale() as UiLocale;
   const options = { locale } as const;
 
@@ -37,16 +36,16 @@
     aria-live="polite"
     class="fixed left-1/2 top-4 z-[1002] flex w-[min(92vw,380px)] -translate-x-1/2 items-start gap-3 rounded-card border border-border bg-popover/95 p-4 backdrop-blur-md"
   >
-    <div class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary-soft text-primary">
+    <div class="flex size-8 shrink-0 items-center justify-center rounded-control bg-primary-soft text-primary">
       <span class="text-base leading-none" aria-hidden="true">↑</span>
     </div>
     <div class="min-w-0 flex-1">
       <p class="text-body-s font-medium text-foreground">{copy.heading}</p>
-      <p class="mt-0.5 text-caption leading-relaxed text-foreground-secondary">{copy.note}</p>
+      <p class="mt-1 text-caption text-foreground-secondary">{copy.note}</p>
       <button
         type="button"
         onclick={reload}
-        class="mt-1.5 inline-flex items-center rounded-control bg-primary px-2.5 py-1 text-caption font-medium text-primary-foreground transition-[filter] duration-150 hover:brightness-[0.96]"
+        class="mt-2 inline-flex items-center rounded-control bg-primary px-3 py-1 text-caption font-medium text-primary-foreground transition-[filter] duration-150 hover:brightness-[0.96]"
       >
         {copy.reload}
       </button>

@@ -33,10 +33,14 @@ interface FakeResponse {
 
 const STATUS: SyncStatus = { phase: "idle", pending: 0, lastSyncAt: null, lastError: null };
 
-/** Plain JSON: undefined fields gone, shape left to the row decoders. */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- test helper over arbitrary fixtures; JSON round-trip is the point.
+function must<T>(value: T | null | undefined, label = "expected value"): T {
+  if (value === null || value === undefined) throw new Error(label);
+  return value;
+}
+
 function plain<T>(value: unknown): T {
-  return JSON.parse(JSON.stringify(value));
+  const parsed: T = JSON.parse(JSON.stringify(value));
+  return parsed;
 }
 
 function roundBody(over: Row = {}) {
@@ -77,26 +81,23 @@ function setup(auth: FakeAuth = { authenticated: false, user: null, notifySessio
     return {
       ok: status < 400,
       status,
-      // SAFETY: test double — the domain decodes this body as unknown.
       data: (status < 400 ? (next?.body ?? roundBody({ results })) : null) as never,
       error: next?.message === undefined ? null : { message: next.message },
       rotated: false,
     };
   };
   const engine: SyncEngineLike = {
-    flush: async () => undefined,
+    flush: () => Promise.resolve(undefined),
     start: () => () => undefined,
     status: STATUS,
   };
   const store = new BookmarksStore({
     engine,
     auth: {
-      unsafeRequest: async <T>(_path: string, init: UnsafeRequestInit) => {
-        // SAFETY: test double — the domain always sends an object body.
+      unsafeRequest: <T>(_path: string, init: UnsafeRequestInit) => {
         const body = init.body as Row;
         bodies.push(body);
-        // SAFETY: test double — `never` data is assignable to whatever the domain asks for.
-        return respond(body) as AuthRequestResult<T>;
+        return Promise.resolve<AuthRequestResult<T>>(respond(body));
       },
     },
     state: auth,
@@ -104,9 +105,9 @@ function setup(auth: FakeAuth = { authenticated: false, user: null, notifySessio
     unregister: () => undefined,
   });
   store.hydrate();
-  const round = async () => {
+  const round = () => {
     const domain = registered.at(-1);
-    if (domain?.round === undefined) throw new Error("no row domain");
+    if (domain?.round === undefined) return Promise.reject(new Error("no row domain"));
     return domain.round();
   };
   return { store, registered, auth, bodies, answers, round };
@@ -125,16 +126,15 @@ describe("signed out: device folders", () => {
     expect(result).toMatchObject({ kind: "added", folder: { isDefault: true } });
     expect(store.isBookmarked(2, 255)).toBe(true);
     expect(store.bookmarks[0]).toMatchObject({ sourceId: "en.sahih" });
-    // Persisted: a fresh store reads it back.
     expect(setup().store.isBookmarked(2, 255)).toBe(true);
   });
 
   it("a verse can sit in several folders; a second tap removes it everywhere and Undo restores", () => {
     const { store } = setup();
-    const hifz = store.createFolder("  Hifz ");
-    expect(hifz?.name).toBe("Hifz");
+    const hifz = must(store.createFolder("  Hifz "));
+    expect(hifz.name).toBe("Hifz");
     store.toggle(36, 1);
-    store.setInFolder(36, 1, hifz!.id, true);
+    store.setInFolder(36, 1, hifz.id, true);
     expect(store.foldersOf(36, 1).size).toBe(2);
     const removed = store.toggle(36, 1);
     expect(removed.kind).toBe("removed");
@@ -145,7 +145,7 @@ describe("signed out: device folders", () => {
 
   it("taps go to the last folder used", () => {
     const { store } = setup();
-    const hifz = store.createFolder("Hifz")!;
+    const hifz = must(store.createFolder("Hifz"));
     store.toggle(1, 1);
     store.setInFolder(1, 1, hifz.id, true);
     expect(store.targetFolder.id).toBe(hifz.id);
@@ -154,25 +154,25 @@ describe("signed out: device folders", () => {
 
   it("deleting a folder takes its bookmarks; the default folder never goes; Undo restores both", () => {
     const { store } = setup();
-    const hifz = store.createFolder("Hifz")!;
+    const hifz = must(store.createFolder("Hifz"));
     store.toggle(2, 1);
     store.setInFolder(2, 2, hifz.id, true);
     expect(store.deleteFolder(store.defaultFolderId)).toBeNull();
-    const deleted = store.deleteFolder(hifz.id);
-    expect(deleted?.bookmarks).toHaveLength(1);
+    const deleted = must(store.deleteFolder(hifz.id));
+    expect(deleted.bookmarks).toHaveLength(1);
     expect(store.folders).toHaveLength(1);
     expect(store.isBookmarked(2, 2)).toBe(false);
-    store.restoreFolder(deleted!);
+    store.restoreFolder(deleted);
     expect(store.folders).toHaveLength(2);
     expect(store.isBookmarked(2, 2)).toBe(true);
   });
 
   it("moving onto a folder that already holds the verse collapses into one row", () => {
     const { store } = setup();
-    const hifz = store.createFolder("Hifz")!;
+    const hifz = must(store.createFolder("Hifz"));
     store.toggle(3, 3);
     store.setInFolder(3, 3, hifz.id, true);
-    const inDefault = store.rowsFor(3, 3).find((b) => b.folderId === store.defaultFolderId)!;
+    const inDefault = must(store.rowsFor(3, 3).find((b) => b.folderId === store.defaultFolderId));
     store.moveToFolder(inDefault.id, hifz.id);
     expect(store.rowsFor(3, 3).map((b) => b.folderId)).toEqual([hifz.id]);
   });
@@ -196,8 +196,7 @@ describe("signed in: synced folders", () => {
   const FOLDER = "a1a1a1a1-a1a1-7a1a-8a1a-a1a1a1a1a1a1";
   const MARK = "b1b1b1b1-b1b1-7b1b-8b1b-b1b1b1b1b1b1";
   const MARK2 = "b2b2b2b2-b2b2-7b2b-8b2b-b2b2b2b2b2b2";
-  const stamp = (ms: number, device = "other"): string =>
-    `${String(ms).padStart(13, "0")}-0000-${device}`;
+  const stamp = (ms: number, device = "other"): string => `${String(ms).padStart(13, "0")}-0000-${device}`;
   const NOW = Date.now();
 
   const serverMark = (over: Row = {}) => ({
@@ -479,7 +478,7 @@ describe("bulk actions (F14)", () => {
 
   it("signed out: bulk move then Undo restores every row to its old folder", () => {
     const { store } = setup();
-    const hifz = store.createFolder("Hifz")!;
+    const hifz = must(store.createFolder("Hifz"));
     store.toggle(2, 1);
     store.toggle(2, 2);
     const ids = store.bookmarks.map((b) => b.id);
@@ -496,7 +495,7 @@ describe("bulk actions (F14)", () => {
     store.toggle(2, 1);
     store.toggle(2, 2);
     store.toggle(2, 3);
-    const removed = store.removeMany([store.bookmarks[0]!.id, store.bookmarks[1]!.id]);
+    const removed = store.removeMany([must(store.bookmarks[0]).id, must(store.bookmarks[1]).id]);
     expect(removed).toHaveLength(2);
     expect(store.bookmarks).toHaveLength(1);
     store.restore(removed);
@@ -505,9 +504,9 @@ describe("bulk actions (F14)", () => {
 
   it("bulk move skips rows already in the target and unknown ids", () => {
     const { store } = setup();
-    const hifz = store.createFolder("Hifz")!;
+    const hifz = must(store.createFolder("Hifz"));
     store.toggle(5, 1);
-    const id = store.bookmarks[0]!.id;
+    const id = must(store.bookmarks[0]).id;
     expect(store.moveMany([id, "missing-id"], store.defaultFolderId)).toEqual([]);
     expect(store.moveMany([id, "missing-id"], "no-such-folder")).toEqual([]);
     expect(store.moveMany([id], hifz.id)).toHaveLength(1);
@@ -525,15 +524,14 @@ describe("bulk actions (F14)", () => {
     expect(store.bookmarks).toHaveLength(2);
     expect(store.bookmarks.every((b) => b.dirty)).toBe(true);
     for (const [index, row] of store.bookmarks.entries()) {
-      const prior = before[index];
-      expect(prior).not.toBeNull();
-      expect(row.stamp! > prior!).toBe(true);
+      const prior = must(before[index]);
+      expect(must(row.stamp) > prior).toBe(true);
     }
   });
 
   it("signed in: bulk move writes dirty rows in the new folder; Undo returns them", () => {
     const { store } = setup(account());
-    const hifz = store.createFolder("Hifz")!;
+    const hifz = must(store.createFolder("Hifz"));
     store.toggle(3, 1);
     store.toggle(3, 2);
     const moved = store.moveMany(

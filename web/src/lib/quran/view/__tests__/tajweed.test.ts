@@ -13,25 +13,15 @@ import {
   tajweedRuleColor,
 } from "#lib/quran/view/tajweed.js";
 
-// Real bytes from db/quran/arabic/quran-tajweed.sqlite (1:1, 2:255 excerpt,
-// 4:158, 77:20, 32:3). Byte-verified against read-only sqlite3 SELECTs; do not
-// hand-edit — regenerate from the DB if the edition ever changes.
-// 4:158/77:20: rule letter `b` = idgham mutaqaribayn (lam assimilating into
-// ra, qaf into kaf). \u200c is the ZWNJ Tanzil puts before the small-waqf
-// sign, kept verbatim.
 const FATIHAH_1 = "بِسْمِ [h:1[ٱ]للَّهِ [h:2[ٱ][l[ل]رَّحْمَ[n[ـٰ]نِ [h:3[ٱ][l[ل]رَّح[p[ِي]مِ";
-const AYAT_AL_KURSI_EXCERPT = "ٱللَّهُ ل[o[َآ] إِلَ[n[ـٰ]هَ إِلَّا هُوَ [h:1468[ٱ]لْحَىُّ"; // exact byte-prefix of the 2:255 row
+const AYAT_AL_KURSI_EXCERPT = "ٱللَّهُ ل[o[َآ] إِلَ[n[ـٰ]هَ إِلَّا هُوَ [h:1468[ٱ]لْحَىُّ";
 const NISA_4_158 = "بَ[b:3279[ل] رَّفَعَهُ [h:3280[ٱ]للَّهُ إِلَيْهِ\u200cۚ وَكَانَ [h:2653[ٱ]للَّهُ عَزِيزًا حَكِيمًا";
 const MURSALAT_77_20 = "أَلَمْ نَخْلُ[b:14217[ق]كّ[w:14218[ُم م]ّ[a:840[ِن م]ّ[o[َا]ٓ[a:10629[ءٍ م]َّه[p[ِي]نٍ";
-// 32:3 carries the corpus's only letterless bracket group, [ٮٰ].
 const AS_SAJDAH_32_3 =
   "أَمْ يَقُولُونَ [h:6061[ٱ]فْتَرَ[ٮٰ]هُ\u200cۚ بَلْ هُوَ [h:8923[ٱ]لْحَقُّ م[u:770[ِن ر]َّبِّكَ لِتُ[f:4582[نذ]ِرَ قَوْ[a:10181[مًا م]ّ[o[َآ] أَتَ[n[ـٰ]ه[w:10182[ُم م]ّ[a:10183[ِن ن]َّذِي[a:10184[رٍ م]ِّ[f:18[ن ق]َ[q:19[بْ]لِكَ لَعَلَّهُمْ يَهْتَد[p[ُو]نَ";
 const AS_SAJDAH_32_3_PLAIN =
   "أَمْ يَقُولُونَ ٱفْتَرَٮٰهُ\u200cۚ بَلْ هُوَ ٱلْحَقُّ مِن رَّبِّكَ لِتُنذِرَ قَوْمًا مَّآ أَتَـٰهُم مِّن نَّذِيرٍ مِّن قَبْلِكَ لَعَلَّهُمْ يَهْتَدُونَ";
 
-// Nested-group bytes from three real rows (2:190 inner-in-middle, 2:278
-// inner-at-start, 47:31 inner-at-end). The corpus nests exactly once and in
-// exactly 33 verses; the corpus describe below enforces that over all rows.
 const BAQARAH_2_190_TAIL = "وَلَا تَعْتَد[o[ُوٓ[s[اْ]\u200cۚ]";
 const BAQARAH_2_190_TAIL_PLAIN = "وَلَا تَعْتَدُوٓاْ\u200cۚ";
 const BAQARAH_2_278_NESTED = "[o[[s[و]ٲٓاْ]";
@@ -56,9 +46,6 @@ describe("parseTajweedSegments", () => {
   it("parses a full fatihah 1:1 sample without losing or inventing text", () => {
     const segments = parseTajweedSegments(FATIHAH_1);
     expect(segments.filter((s) => s.rule !== null).length).toBeGreaterThan(0);
-    // Real byte comparison (stripTajweedMarkup shares this code path, so
-    // comparing against it would be vacuous): the concatenation must equal
-    // the row's Quranic text exactly.
     expect(segments.reduce((acc, s) => acc + s.text, "")).toBe("بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ");
   });
 
@@ -76,9 +63,6 @@ describe("parseTajweedSegments", () => {
   });
 
   it("gives an inner group its own color inside an outer run (2:190)", () => {
-    // Real bytes: outer madda `o` wrapping a silent `s` group, with body text
-    // on both sides of it. Inner colors win inside outer runs; the outer body
-    // text keeps the outer rule.
     expect(parseTajweedSegments(BAQARAH_2_190_TAIL)).toEqual([
       { text: "وَلَا تَعْتَد", rule: null },
       { text: "ُوٓ", rule: "o" },
@@ -110,21 +94,14 @@ describe("parseTajweedSegments", () => {
   });
 
   it("rejects id forms without digits or opening bracket", () => {
-    // The malformed `[h:x[` opener stays literal; the inner `[ٱ]` is a bare
-    // Arabic group, so only its brackets drop and the content survives.
     expect(parseTajweedSegments("[h:x[ٱ] [n[")).toEqual([{ text: "[h:xٱ [n[", rule: null }]);
   });
 
   it("renders the corpus's only letterless bracket group (32:3) without dropping content", () => {
     const segments = parseTajweedSegments(AS_SAJDAH_32_3);
-    // Every bracket in the row is markup or the bare group: none may survive.
     for (const segment of segments) expect(segment.text).not.toMatch(/[[\]]/u);
-    // The bare group's content (\u066E\u0670) renders inside a PLAIN run — the
-    // parser coalesces it with the adjacent plain text, so locate it there.
     const bare = segments.find((segment) => segment.text.includes("\u066E\u0670"));
     expect(bare?.rule).toBeNull();
-    // Real byte comparison against the row's known plain text (not against
-    // stripTajweedMarkup, which would be vacuous).
     expect(segments.reduce((acc, s) => acc + s.text, "")).toBe(AS_SAJDAH_32_3_PLAIN);
   });
 
@@ -170,7 +147,6 @@ describe("stripTajweedMarkup", () => {
   it("drops the 32:3 letterless group's brackets and keeps its content", () => {
     const stripped = stripTajweedMarkup(AS_SAJDAH_32_3);
     expect(stripped).toBe(AS_SAJDAH_32_3_PLAIN);
-    // \u066E\u0670 is the bare group's content: it must survive, brackets must not.
     expect(stripped).toContain("\u066E\u0670");
     expect(stripped).not.toMatch(/[[\]]/u);
   });
@@ -178,25 +154,7 @@ describe("stripTajweedMarkup", () => {
 
 describe("tajweedRuleColor + isTajweedScript", () => {
   it("maps every known rule letter to a color", () => {
-    const letters = [
-      "h",
-      "s",
-      "l",
-      "n",
-      "p",
-      "m",
-      "q",
-      "o",
-      "c",
-      "f",
-      "w",
-      "i",
-      "a",
-      "u",
-      "d",
-      "b",
-      "g",
-    ] as const;
+    const letters = ["h", "s", "l", "n", "p", "m", "q", "o", "c", "f", "w", "i", "a", "u", "d", "b", "g"] as const;
     for (const letter of letters) expect(tajweedRuleColor(letter)).toMatch(/^#[0-9a-f]{6}$/u);
   });
 
@@ -209,14 +167,9 @@ describe("tajweedRuleColor + isTajweedScript", () => {
   });
 });
 
-// Corpus-wide invariants over every row of db/quran/arabic/quran-tajweed.sqlite
-// (read-only open; db/ is gitignored and provisioned out of band, same
-// requirement source-view.test.ts already places on the test suite).
 const tajweedProfile = sourceProfile(QuranSourceId.Tajweed);
 
 function resolveTajweedDbPath(): string {
-  // vp test runs with cwd = web/ (the anchor source-view.test.ts relies on);
-  // also accept the repo root so diagnostics from there keep working.
   const anchored = path.resolve(process.cwd(), "..", tajweedProfile.artifact.repositoryPath);
   if (existsSync(anchored)) return anchored;
   return path.resolve(process.cwd(), tajweedProfile.artifact.repositoryPath);
@@ -231,9 +184,7 @@ interface TajweedRow {
 function readTajweedRows(): readonly TajweedRow[] {
   const database = new DatabaseSync(resolveTajweedDbPath(), { readOnly: true });
   try {
-    const rows = database
-      .prepare("SELECT sura AS surah, aya AS ayah, text FROM quran_text ORDER BY sura, aya")
-      .all();
+    const rows = database.prepare("SELECT sura AS surah, aya AS ayah, text FROM quran_text ORDER BY sura, aya").all();
     return rows.map((row) => ({
       surah: Number(row.surah),
       ayah: Number(row.ayah),
@@ -244,10 +195,6 @@ function readTajweedRows(): readonly TajweedRow[] {
   }
 }
 
-// One nesting level is the corpus's entire nested depth: an outer group whose
-// body carries a complete inner group (pre/post body text may be empty). Flat
-// adjacent groups like `[g[مّ][i:0[َا]` never match — the inner group must sit
-// strictly inside the outer body.
 const NESTED_GROUP = /\[([a-z])(?::\d+)?\[([^[\]]*)\[([a-z])(?::\d+)?\[([^[\]]*)\]([^[\]]*)\]/u;
 
 describe("tajweed corpus invariants (all 6236 rows, read-only)", () => {
@@ -262,16 +209,12 @@ describe("tajweed corpus invariants (all 6236 rows, read-only)", () => {
     for (const row of rows) {
       if (parseTajweedSegments(row.text).some((segment) => /[[\]]/u.test(segment.text)))
         violators.push(`${row.surah}:${row.ayah} parse`);
-      if (/[[\]]/u.test(stripTajweedMarkup(row.text)))
-        violators.push(`${row.surah}:${row.ayah} strip`);
+      if (/[[\]]/u.test(stripTajweedMarkup(row.text))) violators.push(`${row.surah}:${row.ayah} strip`);
     }
     expect(violators.join(", ")).toBe("");
   });
 
   it("preserves every non-markup byte of every row through strip", () => {
-    // Independent oracle (not the parser's own output): the corpus's ASCII is
-    // exactly markup — brackets, rule letters, `:` and id digits — plus spaces.
-    // Deleting it must equal the strip result byte-for-byte, per row.
     const mismatches = rows
       .filter((row) => stripTajweedMarkup(row.text) !== row.text.replace(/[[\]:a-z0-9]/gu, ""))
       .map((row) => `${row.surah}:${row.ayah}`);
@@ -284,7 +227,6 @@ describe("tajweed corpus invariants (all 6236 rows, read-only)", () => {
       const match = row.text.match(NESTED_GROUP);
       if (match) nestedRows.push({ key: `${row.surah}:${row.ayah}`, match });
     }
-    // Byte-verified against the immutable DB: exactly 33 verses nest, each once.
     expect(nestedRows).toHaveLength(33);
     for (const { key, match } of nestedRows) {
       const outerRule = match[1];

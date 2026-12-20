@@ -6,6 +6,8 @@ node_modules
 .wrangler
 .svelte-kit
 build
+out/
+data/
 web/src/lib/paraglide/
 
 .DS_Store
@@ -20,7 +22,6 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
 .playwright-mcp/
-.claude/worktrees/
 
 rust/target/
 rust/**/target/
@@ -36,30 +37,30 @@ rust/**/target/
 *.sqlite3
 *.sqlite3-*
 
-# Quran databases live in R2, never in git. Provisioned into db/ out of band.
 /db/
 
 DEPLOYMENT.md
 
 .commandcode
 .cache
-.claude/skills
-.agents/skills
+.agents
+.claude/*
+!.claude/settings.json
+.opencode
+.gemini
+.codex
+skills-lock.json
 rust/data/
 
 .z-workflow/
 .z-flashflow/
-
 .z-proflow/
-
-# ZCode session state (plans) — never repo material.
-.zcode/
+.zcode
+web/.zcode
 .vitest/
-
-# zflow chain evidence + reports (session material, never repo material).
 .zflow/
-
-# Local tool state (ZCode plugin roots, Claude desktop launch config) — machine-local.
-.claude/launch.json
 .v2c/
 .video_agent/
+
+__pycache__/
+*.py[cod]

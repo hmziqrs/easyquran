@@ -17,12 +17,10 @@ import {
 import type { MarketingLocale, MarketingSeoCopy } from "#lib/i18n/marketing-copy.js";
 
 export interface AboutFeature {
-  /** Stable across locales so the DOM key never depends on translated text. */
   id: "scripts" | "translations" | "tools";
   body: string;
 }
 
-/** Catalogue totals, counted at build time so the page never states a stale number. */
 export interface AboutCounts {
   translations: number;
   languages: number;
@@ -42,7 +40,6 @@ export interface AboutResolvedCopy {
   cta: string;
 }
 
-/** About page copy. Imported only by the about route, so it chunks with that route. */
 export function resolveAboutCopy(locale: MarketingLocale, counts: AboutCounts): AboutResolvedCopy {
   const options = { locale } as const;
   return {

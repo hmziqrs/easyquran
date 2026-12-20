@@ -1,10 +1,5 @@
-//! CLDR cardinal plural rules for the app's locales: what the web's
-//! `Intl.PluralRules(locale).select(Number(x))` answers (paraglide's
-//! `registry.plural`).
-
 use super::Locale;
 
-/// A CLDR plural category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PluralCategory {
     Zero,
@@ -16,7 +11,6 @@ pub enum PluralCategory {
 }
 
 impl PluralCategory {
-    /// The CLDR name, as the catalogues' match keys write it.
     pub fn as_str(self) -> &'static str {
         match self {
             PluralCategory::Zero => "zero",
@@ -29,13 +23,6 @@ impl PluralCategory {
     }
 }
 
-/// The plural category of `n` in `locale`. NaN and infinities are `Other`,
-/// as `Intl.PluralRules` answers.
-///
-/// - en: `one` for exactly 1, else `other` (a JS number cannot tell `1.0`
-///   from `1`, so neither does this).
-/// - ar: `zero` 0, `one` 1, `two` 2, `few` when `n % 100` is 3..=10, `many`
-///   when it is 11..=99 (integers only), else `other`.
 pub fn plural_category(locale: Locale, n: f64) -> PluralCategory {
     if !n.is_finite() {
         return PluralCategory::Other;

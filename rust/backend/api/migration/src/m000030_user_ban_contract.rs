@@ -4,13 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Ban contract core (A19). One active ban per account, enforced by a partial
-// unique index. Dedupe keeps the newest active row and revokes the older ones
-// at their own created_at, so no ban row is deleted (evidence stays).
-//
-// enforcement_notices is the case record for each ban decision: it has no FK
-// to users, so it outlives the account. expires_at is the ban expiry (CHECK >=
-// decided_at); retention_class drives the sweeper (A32).
 const DEDUPE_ACTIVE_BANS: &str = "UPDATE user_bans SET revoked_at = created_at \
      WHERE revoked_at IS NULL AND id NOT IN ( \
          SELECT MAX(id) FROM user_bans WHERE revoked_at IS NULL GROUP BY user_id \
@@ -53,8 +46,6 @@ impl MigrationTrait for Migration {
         txn.commit().await
     }
 
-    // Drops the active-ban index only. The notices table and every row in it,
-    // and every ban row, are kept on rollback.
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let txn = manager.get_connection().begin().await?;
         txn.execute_unprepared("DROP INDEX IF EXISTS idx_user_bans_one_active")

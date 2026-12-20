@@ -1,10 +1,3 @@
-//! Read-only SQLite access to the immutable Quran artifacts (PARITY B1, B2;
-//! mirror of `web/src/lib/quran/sql.ts`, `view/source-runtime.ts` and the
-//! worker's staging check). Every file is opened `SQLITE_OPEN_READ_ONLY`
-//! with `immutable=1` and `PRAGMA query_only`; the queries are the web
-//! adapters' own SQL; text comes back exactly as stored (no trim, no
-//! normalisation). Blocking: callers run these off the UI thread.
-
 use std::{collections::HashMap, path::Path};
 
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
@@ -16,7 +9,6 @@ use super::{
     view::SourceView,
 };
 
-/// The web adapters' SQL (`TANZIL_QURAN_DATABASE`, `VARIANT_QURAN_DATABASE`).
 pub mod sql {
     pub const COUNT: &str = "SELECT count(*) AS count FROM quran_text";
     pub const COORDINATES: &str = r#"SELECT "index" AS globalIndex, sura AS surah, aya AS ayah FROM quran_text ORDER BY "index""#;
@@ -30,7 +22,6 @@ pub mod sql {
        FROM quran_text WHERE aya = 1 AND sura > 1 AND sura <> 9 ORDER BY sura";
 }
 
-/// A database could not be opened or read, or failed a canonical check.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum DbError {
     #[error("sqlite: {0}")]
@@ -47,10 +38,8 @@ impl From<rusqlite::Error> for DbError {
     }
 }
 
-/// `file:` URI of a path, percent-encoding what a URI would misread.
 fn file_uri(path: &Path) -> String {
     let mut out = String::from("file:");
-    // Windows: `C:\x` becomes `/C:/x`, the form SQLite's URI parser takes.
     let mut p = path.to_string_lossy().replace('\\', "/");
     if !p.starts_with('/') {
         p.insert(0, '/');
@@ -78,7 +67,6 @@ fn narrow<T: TryFrom<i64>>(v: i64, label: &str) -> Result<T, DbError> {
     T::try_from(v).map_err(|_| DbError::Decode(format!("{label} out of range")))
 }
 
-/// The cell as stored text, verbatim (`decodeTextField`).
 fn text(v: ValueRef<'_>) -> Result<String, DbError> {
     match v {
         ValueRef::Text(bytes) => std::str::from_utf8(bytes)
@@ -88,7 +76,6 @@ fn text(v: ValueRef<'_>) -> Result<String, DbError> {
     }
 }
 
-/// One open, read-only `quran_text` database.
 pub struct QuranDb {
     conn: Connection,
 }
@@ -100,7 +87,6 @@ impl std::fmt::Debug for QuranDb {
 }
 
 impl QuranDb {
-    /// Opens `path` read-only and immutable; never creates or writes.
     pub fn open(path: &Path) -> Result<Self, DbError> {
         if !path.is_file() {
             return Err(DbError::Sqlite(format!("no file at {}", path.display())));
@@ -113,13 +99,11 @@ impl QuranDb {
         Ok(Self { conn })
     }
 
-    /// `count`.
     pub fn count(&self) -> Result<u32, DbError> {
         let n: i64 = self.conn.query_row(sql::COUNT, [], |r| r.get(0))?;
         narrow(n, "count")
     }
 
-    /// `coordinates`: `(globalIndex, surah, ayah)` in index order.
     pub fn coordinates(&self) -> Result<Vec<(u32, u16, u16)>, DbError> {
         let mut stmt = self.conn.prepare_cached(sql::COORDINATES)?;
         let mut rows = stmt.query([])?;
@@ -147,17 +131,14 @@ impl QuranDb {
         Ok(out)
     }
 
-    /// `firstAyahs`: `(surah, 1:1 text)`.
     pub fn first_ayahs(&self) -> Result<Vec<(u16, String)>, DbError> {
         self.surah_text_rows(sql::FIRST_AYAHS)
     }
 
-    /// The variant adapter's `openers`.
     pub fn variant_openers(&self) -> Result<Vec<(u16, String)>, DbError> {
         self.surah_text_rows(sql::VARIANT_OPENERS)
     }
 
-    /// `surah`: every verse text of one surah, in order.
     pub fn surah(&self, surah: u16) -> Result<Vec<String>, DbError> {
         let mut stmt = self.conn.prepare_cached(sql::SURAH)?;
         let mut rows = stmt.query([surah])?;
@@ -186,12 +167,10 @@ impl QuranDb {
         Ok(out)
     }
 
-    /// `range`: global indexes `from..=to`.
     pub fn range(&self, from: u32, to: u32) -> Result<Vec<Ayah>, DbError> {
         self.ayahs(sql::RANGE, &[from, to])
     }
 
-    /// `all`.
     pub fn all(&self) -> Result<Vec<Ayah>, DbError> {
         self.ayahs(sql::ALL, &[])
     }
@@ -204,9 +183,6 @@ fn invalid(source_id: &str, message: String) -> DbError {
     }
 }
 
-/// The worker's staging check (`assertStagedQuranBytes`): 6236 rows,
-/// contiguous global indexes from 1, coordinates in bounds, readable text.
-/// A downloaded file that fails it is discarded, never opened for reading.
 pub fn validate_artifact(path: &Path, source_id: &str) -> Result<(), DbError> {
     let db = QuranDb::open(path)?;
     let count = db.count()?;
@@ -241,7 +217,6 @@ pub fn validate_artifact(path: &Path, source_id: &str) -> Result<(), DbError> {
     Ok(())
 }
 
-/// Uniq surahs of `ayahs`, in first-seen order.
 fn surahs_of(ayahs: &[Ayah]) -> Vec<u16> {
     let mut out: Vec<u16> = Vec::new();
     for a in ayahs {
@@ -252,8 +227,6 @@ fn surahs_of(ayahs: &[Ayah]) -> Vec<u16> {
     out
 }
 
-/// An Arabic source, opened and checked against the canonical coordinates
-/// (`loadQuranSource`).
 #[derive(Debug)]
 pub struct ArabicDb {
     pub profile: &'static ArabicProfile,
@@ -262,7 +235,6 @@ pub struct ArabicDb {
 }
 
 impl ArabicDb {
-    /// Opens and validates the artifact at `path` for `source`.
     pub fn open(source: ArabicSource, path: &Path, meta: &QuranMeta) -> Result<Self, DbError> {
         let profile = arabic_profile(source);
         let id = source.id();
@@ -308,17 +280,14 @@ impl ArabicDb {
         Ok(Self { profile, db, view })
     }
 
-    /// The opener partition.
     pub fn view(&self) -> &SourceView {
         &self.view
     }
 
-    /// The raw database (for search corpora and conformance tests).
     pub fn raw(&self) -> &QuranDb {
         &self.db
     }
 
-    /// One surah (`readSurah`).
     pub fn read_surah(&self, surah: u16) -> Result<SurahText, DbError> {
         let normalization = self
             .view
@@ -333,7 +302,6 @@ impl ArabicDb {
         })
     }
 
-    /// Global range `from..=to` (`readRange`).
     pub fn read_range(&self, from: u32, to: u32) -> Result<RangeText, DbError> {
         let ayahs = self.db.range(from, to)?;
         let normalizations = surahs_of(&ayahs)
@@ -347,7 +315,6 @@ impl ArabicDb {
     }
 }
 
-/// A translation source, opened read-only.
 #[derive(Debug)]
 pub struct TranslationDb {
     pub id: String,
@@ -355,7 +322,6 @@ pub struct TranslationDb {
 }
 
 impl TranslationDb {
-    /// Opens the translation artifact at `path`.
     pub fn open(id: &str, path: &Path) -> Result<Self, DbError> {
         Ok(Self {
             id: id.to_owned(),
@@ -363,12 +329,10 @@ impl TranslationDb {
         })
     }
 
-    /// The raw database.
     pub fn raw(&self) -> &QuranDb {
         &self.db
     }
 
-    /// One surah (`readTranslationSurah`).
     pub fn read_surah(&self, surah: u16) -> Result<SurahText, DbError> {
         Ok(SurahText {
             source_id: self.id.clone(),
@@ -378,7 +342,6 @@ impl TranslationDb {
         })
     }
 
-    /// Global range `from..=to` (`readTranslationRange`).
     pub fn read_range(&self, from: u32, to: u32) -> Result<RangeText, DbError> {
         let ayahs = self.db.range(from, to)?;
         let normalizations = surahs_of(&ayahs)

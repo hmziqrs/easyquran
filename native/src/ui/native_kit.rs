@@ -1,22 +1,9 @@
-//! More of the platform's own controls, beside `ui::native`'s button,
-//! switch and segmented control: slider, checkbox, radio group, pop-up
-//! button, stepper, progress, spinner, date picker, color well, text and
-//! search fields, and tabs. AppKit draws them on macOS, UIKit on iOS where
-//! it has the control; everywhere else (and for the iOS gaps: checkbox,
-//! radio group, tabs) each function falls back to the app's own control,
-//! bound to the same signal, so a screen can swap one for the other.
-//!
-//! Alerts and action sheets need no component: `nsh_base::alert_dialog`
-//! already shows an `NSAlert` sheet on macOS and a `UIAlertController` on
-//! iOS (see [`native_alert`]).
-
 use nsh_base::{Date, theme};
 use nsh_core::{JsonValue, color::Rgba, element::NativeEvent, prelude::*};
 
 use crate::ui::button::{ButtonSize, ButtonVariant, button_with};
 use crate::ui::{controls, field, pickers, select, tabs, text};
 
-/// The components' names among the native components.
 pub const SLIDER: &str = "eq.kit-slider";
 pub const CHECKBOX: &str = "eq.kit-checkbox";
 pub const RADIO: &str = "eq.kit-radio";
@@ -32,19 +19,15 @@ pub const TABS: &str = "eq.kit-tabs";
 pub const GLASS_BUTTON: &str = "eq.kit-glass-button";
 pub const GLASS_BAR: &str = "eq.kit-glass-bar";
 pub const MATERIAL: &str = "eq.kit-material";
-/// A button opening the system's pull-down menu (iOS: `UIMenu`).
 pub const MENU: &str = "eq.kit-menu";
 
-/// An icon-only toolbar button's square, in points (AppKit's large control).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const ICON_BUTTON: f64 = 32.0;
 
-/// AppKit draws these controls here.
 pub fn on_macos() -> bool {
     cfg!(target_os = "macos") && os() == nsh_core::platform::Os::MacOs
 }
 
-/// UIKit draws these controls here.
 pub fn on_ios() -> bool {
     cfg!(target_os = "ios") && os() == nsh_core::platform::Os::Ios
 }
@@ -54,7 +37,6 @@ fn rgb_of(color: Hsla) -> JsonValue {
     JsonValue::from(vec![f64::from(c.r), f64::from(c.g), f64::from(c.b)])
 }
 
-/// `c` in the current appearance, as a native control's tint.
 pub fn tint_of(c: AdaptiveColor) -> JsonValue {
     rgb_of(if dark() { c.dark } else { c.light })
 }
@@ -68,8 +50,6 @@ fn number(value: f64) -> JsonValue {
     serde_json::Number::from_f64(value).map_or(JsonValue::Null, JsonValue::Number)
 }
 
-/// A date at noon UTC, as seconds since 1970: noon keeps the same day in
-/// every time zone the native picker might show it in.
 fn epoch_of(date: Option<Date>) -> JsonValue {
     date.and_then(|d| d.start())
         .and_then(|d| d.and_hms_opt(12, 0, 0))
@@ -80,7 +60,6 @@ fn date_of(epoch: f64) -> Option<Date> {
     chrono::DateTime::from_timestamp(epoch as i64, 0).map(|d| Date::from(d.date_naive()))
 }
 
-/// A system slider from `min` to `max`, writing `value`.
 pub fn native_slider(value: Signal<f64>, min: f64, max: f64) -> AnyElement {
     if !(on_macos() || on_ios()) {
         return view()
@@ -102,7 +81,6 @@ pub fn native_slider(value: Signal<f64>, min: f64, max: f64) -> AnyElement {
         .into_element()
 }
 
-/// A labelled checkbox (AppKit's; iOS has none, so the app's draws there).
 pub fn native_checkbox(label: &'static str, on: Signal<bool>) -> AnyElement {
     if !on_macos() {
         return controls::checkbox_row(label, on).into_element();
@@ -119,8 +97,6 @@ pub fn native_checkbox(label: &'static str, on: Signal<bool>) -> AnyElement {
         .into_element()
 }
 
-/// A radio group over `options` writing the chosen label (AppKit's radio
-/// buttons; iOS has none).
 pub fn native_radio_group(
     options: &'static [&'static str],
     value: Signal<SharedString>,
@@ -151,8 +127,6 @@ pub fn native_radio_group(
         .into_element()
 }
 
-/// A pop-up button over `options`: `NSPopUpButton` on macOS, a `UIButton`
-/// whose menu changes its selection on iOS.
 pub fn native_popup(
     name: &'static str,
     options: &'static [&'static str],
@@ -186,7 +160,6 @@ pub fn native_popup(
         .into_element()
 }
 
-/// A stepper nudging `value` by `step` within `min..=max`.
 pub fn native_stepper(value: Signal<f64>, min: f64, max: f64, step: f64) -> AnyElement {
     if !(on_macos() || on_ios()) {
         let nudge = move |by: f64| value.set((value.get() + by).clamp(min, max));
@@ -226,10 +199,8 @@ pub fn native_stepper(value: Signal<f64>, min: f64, max: f64, step: f64) -> AnyE
         .into_element()
 }
 
-/// A determinate progress bar at `value` (0 to 1).
 pub fn native_progress(value: impl Fn() -> f64 + Copy + 'static) -> AnyElement {
     if !(on_macos() || on_ios()) {
-        // The app's bar runs from 0 to 100.
         return controls::progress(move || (value() * 100.0) as f32).into_element();
     }
     nsh_core::element::native(PROGRESS)
@@ -239,7 +210,6 @@ pub fn native_progress(value: impl Fn() -> f64 + Copy + 'static) -> AnyElement {
         .into_element()
 }
 
-/// The system's activity indicator.
 pub fn native_spinner() -> AnyElement {
     if !(on_macos() || on_ios()) {
         return controls::progress_indeterminate().into_element();
@@ -249,8 +219,6 @@ pub fn native_spinner() -> AnyElement {
         .into_element()
 }
 
-/// A system date picker writing `value`: compact (a field with a stepper
-/// on macOS, a button opening a calendar on iOS), or the full `calendar`.
 pub fn native_date(value: Signal<Option<Date>>, calendar: bool) -> AnyElement {
     if !(on_macos() || on_ios()) {
         return if calendar {
@@ -275,8 +243,6 @@ pub fn native_date(value: Signal<Option<Date>>, calendar: bool) -> AnyElement {
         .into_element()
 }
 
-/// The system color well: `NSColorWell`, `UIColorWell`. Opens the
-/// system's color panel or sheet.
 pub fn native_color_well(value: Signal<Hsla>) -> AnyElement {
     if !(on_macos() || on_ios()) {
         return crate::ui::color::color_picker_of(value, |_| {}).into_element();
@@ -298,8 +264,6 @@ pub fn native_color_well(value: Signal<Hsla>) -> AnyElement {
         .into_element()
 }
 
-/// A system text field (`search`: the search field, with its glass and
-/// clear button) writing `value` as the user types.
 pub fn native_text_field(
     value: Signal<String>,
     placeholder: &'static str,
@@ -308,9 +272,6 @@ pub fn native_text_field(
     if !(on_macos() || on_ios()) {
         return field::text_field(value, placeholder).into_element();
     }
-    // The field owns its text while the user types: only a change made
-    // elsewhere (a clear, a voice query, a recent) is pushed back to it. An
-    // echo of every keystroke raced the next one and dropped characters.
     let typed = std::rc::Rc::new(std::cell::RefCell::new(value.get_untracked()));
     let shown = signal(value.get_untracked());
     {
@@ -338,9 +299,6 @@ pub fn native_text_field(
         .into_element()
 }
 
-/// A pop-up choice among `items` (label, enabled), for settings with
-/// several values: `NSPopUpButton` on macOS, a pull-down `UIButton` menu
-/// on iOS; elsewhere `fallback`, the app's own control. `selected` is read tracked.
 pub fn popup_choice(
     items: Vec<(SharedString, bool)>,
     selected: impl Fn() -> usize + 'static,
@@ -371,9 +329,6 @@ pub fn popup_choice(
         .into_element()
 }
 
-/// Tabs over `labels`, each showing its line of `bodies`: on macOS a box
-/// headed by a segmented control, as `NSTabView` draws them; iOS has no tab control inside a page, so its segmented control
-/// heads the body there; elsewhere the app's tab row.
 pub fn native_tabs(
     labels: &'static [&'static str],
     bodies: &'static [&'static str],
@@ -420,9 +375,6 @@ pub fn native_tabs(
         .into_element()
 }
 
-/// A Liquid Glass button: `NSBezelStyleGlass` on macOS 26 and later, the
-/// glass button configuration on iOS 26 and later (`prominent`: tinted
-/// with the accent). Older systems draw their plain bezel.
 pub fn native_glass_button(
     title: &'static str,
     symbol: Option<&'static str>,
@@ -455,10 +407,6 @@ pub fn native_glass_button(
         .into_element()
 }
 
-/// A toolbar icon button: an image-only system button drawing SF Symbol
-/// `symbol` (Liquid Glass on macOS 26 and iOS 26, borderless before),
-/// named `label` for VoiceOver and its tooltip. Elsewhere the app's icon
-/// button drawing `svg`.
 pub fn native_icon_button(
     symbol: &'static str,
     svg: &'static str,
@@ -481,10 +429,6 @@ pub fn native_icon_button(
         .into_element()
 }
 
-/// The system's window material behind a bar (`material`: "titlebar",
-/// "header", "sidebar" or "window"), blending with what is behind the
-/// window as AppKit's own bars do; an absolutely placed layer filling its
-/// parent. `None` where AppKit does not draw it: the bar keeps its fill.
 pub fn native_material(material: &'static str) -> Option<AnyElement> {
     if !on_macos() {
         return None;
@@ -501,9 +445,6 @@ pub fn native_material(material: &'static str) -> Option<AnyElement> {
     )
 }
 
-/// A floating toolbar of SF Symbol buttons on one Liquid Glass pill:
-/// `NSGlassEffectView`, `UIGlassEffect` (`clear`: the clear glass, for
-/// busy backgrounds). Elsewhere the app's ghost buttons, named `labels`.
 pub fn native_glass_bar(
     symbols: &'static [&'static str],
     labels: &'static [&'static str],
@@ -518,8 +459,6 @@ pub fn native_glass_bar(
             .gap_1()
             .p_1()
             .rounded_full()
-            // No system glass control here: NSH's glass (its blur where
-            // the platform has no Liquid Glass) under a translucent fill.
             .glass_effect(nsh_core::GlassEffect::Clear)
             .backdrop_blur(px(30.0))
             .bg(move || theme().card.opacity(0.45))
@@ -554,9 +493,6 @@ pub fn native_glass_bar(
         .into_element()
 }
 
-/// The system's alert (`sheet`: its action sheet on iOS; macOS shows both
-/// as a sheet on the window). `on_choice` gets the chosen action's label,
-/// `None` on cancel.
 pub fn native_alert(
     title: &'static str,
     message: &'static str,
@@ -591,7 +527,6 @@ pub fn native_alert(
     });
 }
 
-/// The props a component keeps, to rebuild itself as they change.
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 #[derive(Default)]
 struct Props {
@@ -610,16 +545,10 @@ struct Props {
     symbol: String,
     tint: Option<[f64; 3]>,
     color: Option<[f64; 3]>,
-    /// A date value was given (`value` holds its epoch seconds).
     has_date: bool,
-    /// Indexes of the pop-up's items shown but not selectable.
     disabled: Vec<usize>,
-    /// Indexes of a menu's destructive items.
     destructive: Vec<usize>,
-    /// Indexes of a menu's checked items.
     checked: Vec<usize>,
-    /// A menu's submenus, by item: their labels and checked indexes
-    /// (no labels: a plain item).
     children: Vec<(Vec<String>, Vec<usize>)>,
 }
 
@@ -669,7 +598,6 @@ impl Props {
         }
     }
 
-    /// Takes prop `name`; false for a prop it does not know.
     fn take(&mut self, name: &str, value: Option<&JsonValue>) -> bool {
         let text = || {
             value
@@ -716,7 +644,6 @@ impl Props {
     }
 }
 
-/// Which control a component is.
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Kind {
@@ -764,7 +691,6 @@ pub use macos::register as register_macos;
 #[cfg(target_os = "ios")]
 pub use ios::register as register_ios;
 
-/// AppKit's controls.
 #[cfg(target_os = "macos")]
 mod macos {
     use std::{
@@ -787,7 +713,6 @@ mod macos {
 
     use super::{KINDS, Kind, Props};
 
-    /// What the target reports for: its control's kind, and the component.
     struct Ivars {
         kind: Kind,
         context: ComponentContext,
@@ -890,8 +815,6 @@ mod macos {
         unsafe { msg_send![class(c"NSString"), stringWithUTF8String: text.as_ptr()] }
     }
 
-    /// An NSControl's `stringValue` as Rust text.
-    ///
     /// # Safety
     /// `control` answers `stringValue`.
     unsafe fn string_value(control: &AnyObject) -> String {
@@ -923,7 +846,6 @@ mod macos {
         }
     }
 
-    /// Liquid Glass exists here (macOS 26 and later).
     fn glass() -> bool {
         AnyClass::get(c"NSGlassEffectView").is_some()
     }
@@ -938,20 +860,14 @@ mod macos {
         target: Retained<Target>,
         context: ComponentContext,
         props: Props,
-        /// The items the control was last built from (radio, pop-up, tabs).
         built: Vec<String>,
-        /// Tabs: the segmented control heading the box, and the box's line.
         tabs: Option<(Retained<AnyObject>, Retained<AnyObject>)>,
     }
 
     impl Control {
-        /// Rebuilds the radio buttons, pop-up items or tabs when the item
-        /// list changed.
-        ///
         /// # Safety
         /// The view is the control `kind` made.
         unsafe fn rebuild_items(&mut self) {
-            // Tabs read their bodies too, which may arrive after the items.
             let wanted: Vec<String> = self
                 .props
                 .items
@@ -973,8 +889,6 @@ mod macos {
                         let count: usize = msg_send![&*old, count];
                         for at in 0..count {
                             let radio: Retained<AnyObject> = msg_send![&*old, objectAtIndex: at];
-                            // A stack view drops an arranged view that
-                            // leaves it.
                             let _: () = msg_send![&*radio, removeFromSuperview];
                         }
                         for (at, item) in self.props.items.iter().enumerate() {
@@ -1026,8 +940,6 @@ mod macos {
                         for item in &self.props.items {
                             let _: () = msg_send![view, addItemWithTitle: &*ns_string(item)];
                         }
-                        // Items the app greys out stay greyed: AppKit would
-                        // enable every item again on its own.
                         let _: () = msg_send![view, setAutoenablesItems: false];
                         for at in &self.props.disabled {
                             let item: Option<Retained<AnyObject>> =
@@ -1056,7 +968,6 @@ mod macos {
             }
         }
 
-        /// Applies every prop, then reports the natural size.
         fn apply(&mut self) {
             // SAFETY: the view is the control `kind` made.
             unsafe { self.rebuild_items() };
@@ -1104,7 +1015,6 @@ mod macos {
                     Kind::GlassButton => {
                         let _: () = msg_send![view, setTitle: &*ns_string(&props.title)];
                         if glass() {
-                            // NSBezelStyleGlass (macOS 26).
                             let _: () = msg_send![view, setBezelStyle: 16_usize];
                         }
                         let none: Option<&AnyObject> = None;
@@ -1121,16 +1031,11 @@ mod macos {
                                 accessibilityDescription: none
                             ];
                             let _: () = msg_send![view, setImage: image.as_deref()];
-                            // NSImageOnly for an icon button, else
-                            // NSImageLeading.
                             let position: usize = if props.title.is_empty() { 1 } else { 7 };
                             let _: () = msg_send![view, setImagePosition: position];
                         }
                         if props.title.is_empty() {
-                            // Before glass, a toolbar icon has no bezel.
                             let _: () = msg_send![view, setBordered: glass()];
-                            // NSControlSizeLarge, and (macOS 26)
-                            // NSControlBorderShapeCircle.
                             let _: () = msg_send![view, setControlSize: 3_usize];
                             if glass() {
                                 let _: () = msg_send![view, setBorderShape: 3_isize];
@@ -1144,34 +1049,25 @@ mod macos {
                     }
                     Kind::Menu => {}
                     Kind::Material => {
-                        // NSVisualEffectMaterial: Titlebar, HeaderView,
-                        // Sidebar, WindowBackground.
                         let material: isize = match props.style.as_str() {
                             "header" => 10,
                             "sidebar" => 7,
                             "window" => 12,
-                            // UnderWindowBackground: the clearest behind-
-                            // window material, the glass sidebar's.
                             "clear" => 21,
                             _ => 3,
                         };
                         let _: () = msg_send![view, setMaterial: material];
-                        // Behind the window. The sidebar stays translucent
-                        // when the window is in the background too
-                        // (NSVisualEffectStateActive); bars follow the window.
                         let _: () = msg_send![view, setBlendingMode: 0_isize];
                         let state: isize = isize::from(props.style == "sidebar");
                         let _: () = msg_send![view, setState: state];
                     }
                     Kind::GlassBar => {
                         if glass() {
-                            // NSGlassEffectViewStyleRegular, Clear.
                             let style: isize = isize::from(props.style == "clear");
                             let _: () = msg_send![view, setStyle: style];
                         }
                     }
                     Kind::Date => {
-                        // NSDatePickerStyleTextFieldAndStepper, ClockAndCalendar.
                         let style: usize = if props.style == "calendar" { 1 } else { 0 };
                         let _: () = msg_send![view, setDatePickerStyle: style];
                         if props.has_date {
@@ -1209,8 +1105,6 @@ mod macos {
                                 .cloned()
                                 .unwrap_or_default();
                             let _: () = msg_send![&**line, setStringValue: &*ns_string(&body)];
-                            // Centered over the box's top edge, as AppKit's
-                            // tab view draws its tabs.
                             let bounds: NSRect = msg_send![view, bounds];
                             let frame: NSRect = msg_send![&**segmented, frame];
                             let x = ((bounds.size.width - frame.size.width) / 2.0).max(0.0);
@@ -1224,14 +1118,9 @@ mod macos {
                 }
                 let size: NSSize = msg_send![view, fittingSize];
                 let (w, h) = match self.kind {
-                    // The width comes from the layout; AppKit's bar and
-                    // field heights.
                     Kind::Progress => (0.0, size.height.max(20.0)),
                     Kind::Spinner => (32.0, 32.0),
-                    // Each symbol button gets a 36 pt square on the pill.
                     Kind::GlassBar => (self.props.items.len() as f64 * 36.0 + 16.0, 44.0),
-                    // AppKit's fitting height for an image-only button is the
-                    // symbol's, which squashed the bezel to a sliver.
                     Kind::GlassButton if self.props.title.is_empty() => {
                         (super::ICON_BUTTON, super::ICON_BUTTON)
                     }
@@ -1272,10 +1161,8 @@ mod macos {
                 Kind::Color => c"NSColorWell",
                 Kind::Text => c"NSTextField",
                 Kind::Search => c"NSSearchField",
-                // A menu is iOS's; macOS keeps the drawn menu.
                 Kind::Tabs | Kind::Menu => c"NSView",
                 Kind::GlassButton => c"NSButton",
-                // An older macOS gets the vibrant material in its place.
                 Kind::GlassBar if glass() => c"NSGlassEffectView",
                 Kind::GlassBar | Kind::Material => c"NSVisualEffectView",
             };
@@ -1284,19 +1171,16 @@ mod macos {
             let v: &AnyObject = &view;
             match kind {
                 Kind::Radio => {
-                    // NSUserInterfaceLayoutOrientationVertical, leading.
                     let _: () = msg_send![v, setOrientation: 1_isize];
                     let _: () = msg_send![v, setAlignment: 5_isize];
                     let _: () = msg_send![v, setSpacing: 6.0_f64];
                 }
-                // A backdrop: no target, no action.
                 Kind::Tabs | Kind::Material | Kind::Menu => {}
                 Kind::GlassBar => {
                     let stack: Retained<NSView> = msg_send![
                         msg_send![class(c"NSStackView"), alloc],
                         initWithFrame: rect(160.0, 44.0)
                     ];
-                    // Horizontal, buttons spread evenly over the pill.
                     let _: () = msg_send![&*stack, setOrientation: 0_isize];
                     let _: () = msg_send![&*stack, setDistribution: 1_isize];
                     let _: () = msg_send![&*stack, setSpacing: 0.0_f64];
@@ -1315,13 +1199,11 @@ mod macos {
                     let _: () = msg_send![v, setDelegate: &*target];
                     if kind == Kind::Text {
                         let _: () = msg_send![v, setBezeled: true];
-                        // NSTextFieldRoundedBezel.
                         let _: () = msg_send![v, setBezelStyle: 1_usize];
                     }
                 }
                 Kind::Progress | Kind::Spinner => {
                     let spinning = kind == Kind::Spinner;
-                    // NSProgressIndicatorStyleBar, Spinning.
                     let _: () = msg_send![v, setStyle: usize::from(spinning)];
                     let _: () = msg_send![v, setIndeterminate: spinning];
                     let _: () = msg_send![v, setMinValue: 0.0_f64];
@@ -1337,7 +1219,6 @@ mod macos {
                 }
             }
             match kind {
-                // NSButtonTypeSwitch.
                 Kind::Checkbox => {
                     let _: () = msg_send![v, setButtonType: 3_usize];
                 }
@@ -1348,12 +1229,9 @@ mod macos {
                     let _: () = msg_send![v, setValueWraps: false];
                 }
                 Kind::Date => {
-                    // NSDatePickerElementFlagYearMonthDay.
                     let _: () = msg_send![v, setDatePickerElements: 0x00e0_usize];
                     let _: () = msg_send![v, setBezeled: true];
                 }
-                // NSColorWellStyleExpanded (macOS 13): the swatch with the
-                // panel's button beside it.
                 Kind::Color if v.class().responds_to(sel!(setColorWellStyle:)) => {
                     let _: () = msg_send![v, setColorWellStyle: 2_isize];
                 }
@@ -1377,10 +1255,6 @@ mod macos {
         Box::new(control)
     }
 
-    /// A tab view as AppKit draws one: a box with a segmented control over
-    /// its top edge. `NSTabView` itself draws its tab strip blank inside the
-    /// nsh host (both appearances), so its parts are composed here.
-    ///
     /// # Safety
     /// `container` is a plain NSView.
     unsafe fn tab_parts(
@@ -1394,7 +1268,6 @@ mod macos {
             let _: () = msg_send![container, setFrame: rect(w, h)];
             let boxed: Retained<NSView> =
                 msg_send![msg_send![class(c"NSBox"), alloc], initWithFrame: rect(w, h - 11.0)];
-            // NSNoTitle; width and height follow the container.
             let _: () = msg_send![&*boxed, setTitlePosition: 0_usize];
             let _: () = msg_send![&*boxed, setAutoresizingMask: 2_usize | 16_usize];
             let _: () = msg_send![container, addSubview: &*boxed];
@@ -1411,28 +1284,23 @@ mod macos {
                     NSSize::new(inner.size.width - 24.0, 36.0)
                 )
             ];
-            // Width sizable, pinned to the top.
             let _: () = msg_send![&*line, setAutoresizingMask: 2_usize | 8_usize];
             let _: () = msg_send![&*content, addSubview: &*line];
             let segmented: Retained<AnyObject> = msg_send![
                 msg_send![class(c"NSSegmentedControl"), alloc],
                 initWithFrame: rect(240.0, 24.0)
             ];
-            // NSSegmentSwitchTrackingSelectOne.
             let _: () = msg_send![&*segmented, setTrackingMode: 0_usize];
             let _: () = msg_send![&*segmented, setTarget: target];
             let _: () = msg_send![&*segmented, setAction: sel!(act:)];
-            // Centered, at the top, as the container resizes.
             let _: () = msg_send![&*segmented, setAutoresizingMask: 1_usize | 4_usize | 8_usize];
             let _: () = msg_send![container, addSubview: &*segmented];
             (segmented, line)
         }
     }
 
-    /// Registers the controls.
     pub fn register(components: &Components) {
         for (name, kind) in KINDS {
-            // macOS keeps the app's drawn menu.
             if kind == Kind::Menu {
                 continue;
             }
@@ -1444,8 +1312,6 @@ mod macos {
     }
 }
 
-/// UIKit's controls. Checkbox, radio group and tabs have no UIKit control;
-/// the Rust side never asks for them on iOS.
 #[cfg(target_os = "ios")]
 mod ios {
     use std::{
@@ -1466,13 +1332,9 @@ mod ios {
 
     use super::{KINDS, Kind, Props};
 
-    /// `UIControlEventValueChanged`, `UIControlEventEditingChanged`.
     const VALUE_CHANGED: usize = 1 << 12;
     const EDITING_CHANGED: usize = 1 << 17;
-    /// UIControlEventEditingDidEndOnExit: Return ends editing (a target
-    /// for it is what lets the keyboard close on Return).
     const EDITING_END_ON_EXIT: usize = 1 << 19;
-    /// `UIControlEventPrimaryActionTriggered`.
     const PRIMARY_ACTION: usize = 1 << 13;
 
     struct Ivars {
@@ -1578,9 +1440,6 @@ mod ios {
         unsafe { msg_send![class(c"UIColor"), colorWithRed: r, green: g, blue: b, alpha: 1.0_f64] }
     }
 
-    /// Item `at`'s nested menu titled `title`: one action per label, the
-    /// checked ones on; a choice emits `{index: at, child}`.
-    ///
     /// # Safety
     /// UIKit's main thread.
     unsafe fn submenu(
@@ -1607,7 +1466,6 @@ mod ios {
                     identifier: none,
                     handler: &*handler
                 ];
-                // UIMenuElementStateOn.
                 if checked.contains(&child) {
                     let _: () = msg_send![&*action, setState: 1_isize];
                 }
@@ -1632,11 +1490,9 @@ mod ios {
         built: Vec<String>,
         built_selected: isize,
         built_disabled: Vec<usize>,
-        /// The menu's destructive and checked items, and its title, as built.
         built_marks: Marks,
     }
 
-    /// A menu's destructive and checked items, title and submenus.
     type Marks = (
         Vec<usize>,
         Vec<usize>,
@@ -1645,9 +1501,6 @@ mod ios {
     );
 
     impl Control {
-        /// A menu button's pull-down menu: one action per item, destructive
-        /// ones red, checked ones with the check; choosing one emits its index.
-        ///
         /// # Safety
         /// The view is a UIButton.
         unsafe fn rebuild_action_menu(&mut self) {
@@ -1688,11 +1541,9 @@ mod ios {
                         identifier: none,
                         handler: &*handler
                     ];
-                    // UIMenuElementStateOn.
                     if self.props.checked.contains(&at) {
                         let _: () = msg_send![&*action, setState: 1_isize];
                     }
-                    // UIMenuElementAttributesDestructive.
                     if self.props.destructive.contains(&at) {
                         let _: () = msg_send![&*action, setAttributes: 2_usize];
                     }
@@ -1714,8 +1565,6 @@ mod ios {
             }
         }
 
-        /// The pop-up's menu: one action per item, the selected one on.
-        ///
         /// # Safety
         /// The view is a UIButton.
         unsafe fn rebuild_menu(&mut self) {
@@ -1725,9 +1574,7 @@ mod ios {
             {
                 return;
             }
-            // A selecting menu must hold an enabled element to select:
-            // UIKit throws on one without (an empty list before the props
-            // land, a selection on a disabled item).
+            // why: UIKit throws if a selecting menu has no enabled item to select.
             let enabled = |at: usize| !self.props.disabled.contains(&at);
             let count = self.props.items.len();
             let wanted = usize::try_from(self.props.selected.max(0)).unwrap_or(0);
@@ -1757,11 +1604,9 @@ mod ios {
                         identifier: none,
                         handler: &*handler
                     ];
-                    // UIMenuElementStateOn.
                     if at == chosen {
                         let _: () = msg_send![&*action, setState: 1_isize];
                     }
-                    // UIMenuElementAttributesDisabled.
                     if self.props.disabled.contains(&at) {
                         let _: () = msg_send![&*action, setAttributes: 1_usize];
                     }
@@ -1780,8 +1625,6 @@ mod ios {
             }
         }
 
-        /// The glass bar's buttons, one per SF Symbol in `items`.
-        ///
         /// # Safety
         /// The view is the bar's UIVisualEffectView, holding its stack.
         unsafe fn rebuild_bar(&mut self) {
@@ -1806,7 +1649,6 @@ mod ios {
                         msg_send![class(c"UIButton"), buttonWithType: 1_isize];
                     let image: Option<Retained<AnyObject>> =
                         msg_send![class(c"UIImage"), systemImageNamed: &*ns_string(symbol)];
-                    // UIControlStateNormal.
                     let _: () = msg_send![&*b, setImage: image.as_deref(), forState: 0_usize];
                     if let Some(name) = self.props.bodies.get(at) {
                         let _: () = msg_send![&*b, setAccessibilityLabel: &*ns_string(name)];
@@ -1865,7 +1707,6 @@ mod ios {
                         }
                     }
                     Kind::Date => {
-                        // UIDatePickerStyleCompact, Inline.
                         let style: isize = if props.style == "calendar" { 3 } else { 2 };
                         let _: () = msg_send![view, setPreferredDatePickerStyle: style];
                         if props.has_date {
@@ -1914,7 +1755,6 @@ mod ios {
                             let _: () = msg_send![&*config, setImage: image.as_deref()];
                             let _: () = msg_send![&*config, setImagePadding: 4.0_f64];
                             if !props.title.is_empty() {
-                                // NSDirectionalRectEdgeTrailing: a chevron after the title.
                                 let _: () = msg_send![&*config, setImagePlacement: 8_usize];
                             }
                         }
@@ -1932,7 +1772,6 @@ mod ios {
                     Kind::GlassButton => {
                         let configs = class(c"UIButtonConfiguration");
                         let prominent = props.style == "prominent";
-                        // The glass configurations are iOS 26's.
                         let config: Retained<AnyObject> = if prominent
                             && configs.responds_to(sel!(prominentGlassButtonConfiguration))
                         {
@@ -1960,7 +1799,6 @@ mod ios {
                     }
                     Kind::GlassBar => {
                         if let Some(glass) = AnyClass::get(c"UIGlassEffect") {
-                            // UIGlassEffectStyleRegular, Clear.
                             let style = isize::from(props.style == "clear");
                             let effect: Retained<AnyObject> =
                                 msg_send![glass, effectWithStyle: style];
@@ -1980,7 +1818,6 @@ mod ios {
                     Kind::Text | Kind::Search => (0.0, size.height.max(36.0)),
                     Kind::Color => (36.0, 36.0),
                     Kind::GlassBar => (props.items.len() as f64 * 44.0 + 16.0, 48.0),
-                    // A touch target at least 44 pt square.
                     Kind::Menu => (size.width.max(44.0), size.height.max(44.0)),
                     _ => (size.width.max(0.0), size.height.max(0.0)),
                 };
@@ -2009,7 +1846,6 @@ mod ios {
         let view: Retained<UIView> = unsafe {
             let view: Retained<UIView> = match kind {
                 Kind::Popup => {
-                    // UIButtonTypeSystem.
                     let b: Retained<UIView> =
                         msg_send![class(c"UIButton"), buttonWithType: 1_isize];
                     let _: () = msg_send![&*b, setShowsMenuAsPrimaryAction: true];
@@ -2017,20 +1853,16 @@ mod ios {
                     b
                 }
                 Kind::Menu => {
-                    // UIButtonTypeSystem; a tap opens the menu.
                     let b: Retained<UIView> =
                         msg_send![class(c"UIButton"), buttonWithType: 1_isize];
                     let _: () = msg_send![&*b, setShowsMenuAsPrimaryAction: true];
                     b
                 }
                 Kind::Progress => {
-                    // UIProgressViewStyleDefault.
                     msg_send![msg_send![class(c"UIProgressView"), alloc], initWithProgressViewStyle: 0_isize]
                 }
                 Kind::GlassButton => msg_send![class(c"UIButton"), buttonWithType: 1_isize],
                 Kind::GlassBar => {
-                    // UIGlassEffectStyleRegular; iOS before 26 gets the
-                    // system material.
                     let effect: Retained<AnyObject> = match AnyClass::get(c"UIGlassEffect") {
                         Some(glass) => msg_send![glass, effectWithStyle: 0_isize],
                         None => msg_send![class(c"UIBlurEffect"), effectWithStyle: 8_isize],
@@ -2044,8 +1876,6 @@ mod ios {
                     let _: () = msg_send![&*bar, setClipsToBounds: true];
                     let stack: Retained<AnyObject> =
                         msg_send![msg_send![class(c"UIStackView"), alloc], init];
-                    // UIStackViewDistributionFillEqually; flexible width
-                    // and height.
                     let _: () = msg_send![&*stack, setDistribution: 1_isize];
                     let _: () = msg_send![&*stack, setAutoresizingMask: 2_usize | 16_usize];
                     let content: Retained<AnyObject> = msg_send![&*bar, contentView];
@@ -2053,7 +1883,6 @@ mod ios {
                     bar
                 }
                 Kind::Spinner => {
-                    // UIActivityIndicatorViewStyleMedium.
                     let s: Retained<UIView> = msg_send![
                         msg_send![class(c"UIActivityIndicatorView"), alloc],
                         initWithActivityIndicatorStyle: 100_isize
@@ -2069,7 +1898,6 @@ mod ios {
                         Kind::Color => c"UIColorWell",
                         Kind::Text => c"UITextField",
                         Kind::Search => c"UISearchTextField",
-                        // Checkbox, radio and tabs: never asked for here.
                         _ => c"UIView",
                     };
                     msg_send![msg_send![class(name), alloc], init]
@@ -2077,15 +1905,12 @@ mod ios {
             };
             let v: &AnyObject = &view;
             if kind == Kind::Date {
-                // UIDatePickerModeDate.
                 let _: () = msg_send![v, setDatePickerMode: 1_isize];
             }
             if kind == Kind::Text {
-                // UITextBorderStyleRoundedRect.
                 let _: () = msg_send![v, setBorderStyle: 3_isize];
             }
             if kind == Kind::Search {
-                // UIReturnKeySearch.
                 let _: () = msg_send![v, setReturnKeyType: 6_isize];
             }
             let events = match kind {
@@ -2119,7 +1944,6 @@ mod ios {
         Box::new(control)
     }
 
-    /// Registers the controls UIKit has.
     pub fn register(components: &Components) {
         for (name, kind) in KINDS {
             if matches!(

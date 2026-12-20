@@ -4,8 +4,6 @@ import { QuranScript } from "#lib/data/quran-types.js";
 import { sliceWords } from "#lib/quran/words/tokens.js";
 import { wordKey } from "#lib/quran/words/types.js";
 
-// Reader text samples, one per script in use. Only the bytes matter here:
-// slicing must never rewrite them, whatever the script's markup.
 const SAMPLES: ReadonlyArray<readonly [string, string]> = [
   [QuranScript.Uthmani, "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"],
   [QuranScript.SimpleClean, "بسم الله الرحمن الرحيم"],
@@ -38,7 +36,6 @@ describe("sliceWords word coordinates", () => {
   it("keeps Arabic marks and joiners inside their word", () => {
     const words = sliceWords("بِسْمِ ٱللَّهِ ‌ٱلرَّحِيمِ").filter((slice) => slice.word !== null);
     expect(words).toHaveLength(3);
-    // ZWNJ (U+200C) stays in the word: text is verbatim from the source.
     expect(words[2]?.text).toBe("\u200cٱلرَّحِيمِ");
   });
 

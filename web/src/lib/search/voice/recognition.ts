@@ -1,15 +1,3 @@
-/**
- * Voice search input (F15). A thin wrapper over the browser's own speech
- * recognition (`SpeechRecognition`, or `webkitSpeechRecognition` on WebKit and
- * older Blink). EasyQuran never captures, records or uploads audio itself: the
- * browser owns the microphone and its speech service. The final transcript is
- * handed back verbatim; Arabic normalization happens in the existing search
- * pipeline, the same as for typed input.
- *
- * Browsers without the API (Firefox, for one) get `null` from
- * `browserSpeechConstructor()`, and the control stays hidden there.
- */
-
 export interface SpeechAlternativeLike {
   readonly transcript: string;
 }
@@ -48,7 +36,6 @@ export interface SpeechRecognitionLike {
 
 export type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
-/** Why a listening session ended without a transcript. `aborted` is not a failure. */
 export type VoiceFailure = "denied" | "no-speech" | "failed";
 
 export interface VoiceHandlers {
@@ -63,8 +50,6 @@ export interface VoiceRecognizer {
   abort(): void;
 }
 
-// The DOM lib has no typings for the speech constructors; declare the runtime
-// shape the browser exposes (unprefixed, or WebKit/old Blink prefixed).
 declare global {
   interface Window {
     SpeechRecognition?: SpeechRecognitionCtor;
@@ -74,23 +59,19 @@ declare global {
 
 type SpeechGlobals = Pick<Window, "SpeechRecognition" | "webkitSpeechRecognition">;
 
-/** The constructor a scope exposes, unprefixed first. Null when the scope has neither. */
 export function resolveSpeechConstructor(scope: SpeechGlobals): SpeechRecognitionCtor | null {
   return scope.SpeechRecognition ?? scope.webkitSpeechRecognition ?? null;
 }
 
-/** Null on the server and in browsers without speech recognition. */
 export function browserSpeechConstructor(): SpeechRecognitionCtor | null {
   if (globalThis.window === undefined) return null;
   return resolveSpeechConstructor(window);
 }
 
-/** Speech language for the UI locale. Arabic UI listens as Saudi Arabic, English as US English. */
 export function voiceLang(locale: string): string {
   return locale === "ar" ? "ar-SA" : "en-US";
 }
 
-/** Maps a `SpeechRecognitionError.error` code. `aborted` returns null: the page or user stopped it. */
 export function failureFor(code: string): VoiceFailure | null {
   if (code === "aborted") return null;
   if (code === "not-allowed" || code === "service-not-allowed") return "denied";
@@ -98,7 +79,6 @@ export function failureFor(code: string): VoiceFailure | null {
   return "failed";
 }
 
-/** Final transcript pieces from one result event, joined in order. Interim text is ignored. */
 export function finalTranscript(event: SpeechResultEventLike): string {
   const parts: string[] = [];
   for (let i = event.resultIndex; i < event.results.length; i += 1) {
@@ -134,7 +114,6 @@ export function createVoiceRecognizer(
       try {
         recognition.start();
       } catch {
-        // start() throws when a session is already running; report it as a failed attempt.
         handlers.onFailure("failed");
       }
     },

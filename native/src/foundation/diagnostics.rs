@@ -1,7 +1,3 @@
-//! The diagnostics page: the app's config, its capability registry, the
-//! background task list, the event bus's recent traffic and the log tail,
-//! with the actions that prove each wiring works.
-
 use std::time::Duration;
 
 use nsh_base::{nav_page, theme};
@@ -17,12 +13,8 @@ use crate::state::event_bus::{self, BusEvent};
 use crate::state::tasks::{self, TaskInfo};
 use crate::ui::button::{ButtonSize, ButtonVariant, button_with};
 
-/// How many log lines the page shows.
 const TAIL_LINES: usize = 6;
 
-/// The diagnostics page, ready for the shell to route to: system header
-/// title on iOS and Android, the app's header on desktops and the web.
-/// The `Screen` return is what lets the shell attach `.on_dismiss`.
 pub fn diagnostics_page() -> NavPage {
     nav_page()
         .title("Diagnostics")
@@ -30,8 +22,6 @@ pub fn diagnostics_page() -> NavPage {
         .child(diagnostics_content())
 }
 
-/// The page's body without its `nav_page`, for a stack that frames its
-/// pages itself (the shell): a page nested in a page draws nothing.
 pub fn diagnostics_content() -> impl IntoElement {
     scroll()
         .flex_1()
@@ -42,7 +32,6 @@ pub fn diagnostics_content() -> impl IntoElement {
                     "Diagnostics",
                     "Config, capabilities, tasks, events and the log.",
                 ))
-                // The Arabic text specimen (ui slice): scripts, ornaments, tajweed.
                 .child(crate::ui::specimen::arabic_specimen())
                 .child(app_card())
                 .child(config_card())
@@ -53,7 +42,6 @@ pub fn diagnostics_content() -> impl IntoElement {
         )
 }
 
-/// One titled section of the page.
 fn section(title: &'static str) -> impl IntoElement {
     text(title)
         .role(AccessibilityRole::Header)
@@ -63,12 +51,10 @@ fn section(title: &'static str) -> impl IntoElement {
         .text_color(move || theme().muted_foreground)
 }
 
-/// The card a section's rows sit in (`ui`'s surface).
 fn card(children: impl IntoIterator<Item = impl IntoElement>) -> impl IntoElement {
     crate::ui::layout::card().children(children)
 }
 
-/// A label-on-the-left, value-on-the-right row.
 fn row(
     label: impl Into<SharedString>,
     value: impl Fn() -> SharedString + 'static,
@@ -94,7 +80,6 @@ fn row(
         )
 }
 
-/// The app card: identity a person can quote in a bug report.
 fn app_card() -> impl IntoElement {
     let (name, id, version) = super::manifest_info();
     card([
@@ -105,7 +90,6 @@ fn app_card() -> impl IntoElement {
     ])
 }
 
-/// The config card: what the typed config holds as the page opened.
 fn config_card() -> impl IntoElement {
     let app_config = config::load();
     let schema = app_config.schema_version;
@@ -135,7 +119,6 @@ fn config_card() -> impl IntoElement {
     ])
 }
 
-/// The capabilities card: what `nsh.json` declares.
 fn capabilities_card() -> impl IntoElement {
     let caps = capabilities::registry();
     card(
@@ -157,8 +140,6 @@ fn capabilities_card() -> impl IntoElement {
                     .child(
                         text(if declared { "Declared" } else { "Not declared" })
                             .text_xs()
-                            // Undeclared is the safe default, not a fault:
-                            // only a declared one draws the eye.
                             .text_color(move || {
                                 if declared {
                                     crate::ui::tokens::success()
@@ -173,7 +154,6 @@ fn capabilities_card() -> impl IntoElement {
     )
 }
 
-/// The tasks card: the live list and the actions that exercise it.
 fn tasks_card() -> impl IntoElement {
     let tasks = tasks::tasks();
     card([
@@ -228,7 +208,6 @@ fn tasks_card() -> impl IntoElement {
     ])
 }
 
-/// The line under an empty task list, so the section never reads as broken.
 fn empty_tasks_note() -> impl IntoElement {
     let tasks = tasks::tasks();
     when(
@@ -241,8 +220,6 @@ fn empty_tasks_note() -> impl IntoElement {
     )
 }
 
-/// The sample task the card starts: five ticks a second apart, so a test
-/// can cancel it mid-run and a person can watch it finish.
 fn start_sample_task() {
     tasks::spawn_task("sample", async {
         for _ in 0..5 {
@@ -252,7 +229,6 @@ fn start_sample_task() {
     });
 }
 
-/// The events card: the bus's recent traffic, oldest first.
 fn events_card() -> impl IntoElement {
     let events = event_bus::events();
     card([
@@ -297,15 +273,12 @@ fn events_card() -> impl IntoElement {
     ])
 }
 
-/// Three events in one batch, so the ordering on screen is checkable.
 fn publish_test_events() {
     for word in ["first", "second", "third"] {
         event_bus::publish("diagnostic.batch", word);
     }
 }
 
-/// Raises a real error through the central surface, so the wiring from
-/// this page to whatever the root mounted is provable in the field.
 fn send_test_error() {
     error::report_error(
         error::AppError::new(
@@ -316,7 +289,6 @@ fn send_test_error() {
     );
 }
 
-/// The note under an empty event list.
 fn empty_events_note() -> impl IntoElement {
     let events = event_bus::events();
     when(
@@ -329,10 +301,7 @@ fn empty_events_note() -> impl IntoElement {
     )
 }
 
-/// The log card: the tail, and clearing it.
 fn log_card() -> impl IntoElement {
-    // The tail is a snapshot the card refreshes when it builds and when
-    // its own action runs; live-tailing the file is the log's own job.
     let tail = signal(Vec::<SharedString>::new());
     let refresh = move || {
         tail.set(
@@ -383,8 +352,6 @@ fn log_card() -> impl IntoElement {
     ])
 }
 
-/// The page's quiet action button (`ui`'s outline, small): `name` pins the
-/// accessible name so tests can tell "Cancel" from "Cancel all".
 fn action(label: &'static str, on_press: impl Fn() + 'static) -> ButtonElement {
     button_with(
         label,

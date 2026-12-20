@@ -31,7 +31,7 @@ fn ensure_data_dir(db_url: &str) {
 
 fn connect_options(db_url: &str) -> ConnectOptions {
     let mut opt = ConnectOptions::new(db_url.to_string());
-    // SQLite is single-writer; a larger pool only adds SQLITE_BUSY contention.
+    // why: SQLite is single-writer; a larger pool only adds SQLITE_BUSY contention.
     opt.max_connections(1)
         .min_connections(1)
         .connect_timeout(Duration::from_secs(8))
@@ -40,8 +40,6 @@ fn connect_options(db_url: &str) -> ConnectOptions {
         .max_lifetime(Duration::from_secs(8))
         .sqlx_logging(false)
         .sqlx_logging_level(log::LevelFilter::Info);
-    // A33: zero freed pages on delete. sqlx runs pragmas on every pooled connection it
-    // opens, so a recycled connection (max_lifetime above) keeps it.
     opt.map_sqlx_sqlite_opts(|o| o.pragma("secure_delete", "ON"));
     opt
 }

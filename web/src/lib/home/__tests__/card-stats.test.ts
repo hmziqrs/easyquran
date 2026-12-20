@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import { cardStats, dayKeyOf } from "../card-stats.js";
 
-/** Local wall-clock ms — TZ-independent by construction (no UTC subtraction). */
 function at(year: number, month: number, day: number, hours = 12, minutes = 0): number {
   return new Date(year, month - 1, day, hours, minutes, 0, 0).getTime();
 }
 
-/** Fixed "now": local 2026-10-13 18:00. */
 const NOW = at(2026, 10, 13, 18, 0);
 
 describe("dayKeyOf — device-local calendar day", () => {
@@ -17,8 +15,6 @@ describe("dayKeyOf — device-local calendar day", () => {
   });
 
   it("follows the local day boundary, not UTC", () => {
-    // 23:30 local vs 00:30 local — same UTC instant pair would straddle in some
-    // zones; both must land on their own local day key.
     expect(dayKeyOf(at(2026, 10, 13, 23, 30))).toBe("2026-10-13");
     expect(dayKeyOf(at(2026, 10, 14, 0, 30))).toBe("2026-10-14");
   });
@@ -47,7 +43,6 @@ describe("cardStats — empty and legacy cards", () => {
 
   it("spans the strip 30 local days ending today, oldest first", () => {
     const stats = cardStats({ count: 0, events: undefined }, NOW);
-    // Sept has 30 days: 2026-09-14 + 29 steps lands on 2026-10-13.
     expect(stats.activity30[0]?.day).toBe("2026-09-14");
     expect(stats.activity30[29]?.day).toBe("2026-10-13");
   });
@@ -56,11 +51,11 @@ describe("cardStats — empty and legacy cards", () => {
 describe("cardStats — calendar-day windows", () => {
   it("counts events inside the local-day windows ending today", () => {
     const events = [
-      at(2026, 10, 13, 9, 0), // today
-      at(2026, 10, 12, 22, 0), // yesterday
-      at(2026, 10, 6, 8, 0), // 7 days back — inside last30, outside last7
-      at(2026, 9, 13, 10, 0), // 30 days back — outside last30 (window starts Sep 14)
-      at(2026, 9, 12, 10, 0), // 31 days back
+      at(2026, 10, 13, 9, 0),
+      at(2026, 10, 12, 22, 0),
+      at(2026, 10, 6, 8, 0),
+      at(2026, 9, 13, 10, 0),
+      at(2026, 9, 12, 10, 0),
     ];
     const stats = cardStats({ count: events.length, events }, NOW);
     expect(stats.today).toBe(1);
@@ -77,8 +72,6 @@ describe("cardStats — calendar-day windows", () => {
   });
 
   it("splits events 23h apart across midnight into two days", () => {
-    // Calendar-day keys (never 24h gaps): 23:30 and next-day 00:30 are two days
-    // — the same mechanism that keeps DST-short/long days honest.
     const events = [at(2026, 10, 12, 23, 30), at(2026, 10, 13, 0, 30)];
     const stats = cardStats({ count: 2, events }, NOW);
     expect(stats.today).toBe(1);
@@ -88,22 +81,14 @@ describe("cardStats — calendar-day windows", () => {
 
 describe("cardStats — streaks", () => {
   it("counts the current streak only over consecutive days up to today", () => {
-    const events = [
-      at(2026, 10, 8), // run of three
-      at(2026, 10, 9),
-      at(2026, 10, 10),
-      at(2026, 10, 13), // gap on the 11th/12th — today stands alone
-    ];
+    const events = [at(2026, 10, 8), at(2026, 10, 9), at(2026, 10, 10), at(2026, 10, 13)];
     const stats = cardStats({ count: events.length, events }, NOW);
     expect(stats.currentStreak).toBe(1);
     expect(stats.bestStreak).toBe(3);
   });
 
   it("grants the grace day: yesterday keeps a streak alive, two days ago does not", () => {
-    const alive = cardStats(
-      { count: 3, events: [at(2026, 10, 10), at(2026, 10, 11), at(2026, 10, 12)] },
-      NOW,
-    );
+    const alive = cardStats({ count: 3, events: [at(2026, 10, 10), at(2026, 10, 11), at(2026, 10, 12)] }, NOW);
     expect(alive.currentStreak).toBe(3);
     const dead = cardStats({ count: 1, events: [at(2026, 10, 11)] }, NOW);
     expect(dead.currentStreak).toBe(0);
@@ -134,7 +119,7 @@ describe("cardStats — streaks", () => {
 });
 
 describe("cardStats — last recited", () => {
-  it("reports the newest event even from an unsorted ring", () => {
+  it("reports the newest event for an unsorted ring", () => {
     const first = at(2026, 10, 13, 8, 0);
     const second = at(2026, 10, 13, 17, 30);
     const stats = cardStats({ count: 2, events: [second, first] }, NOW);

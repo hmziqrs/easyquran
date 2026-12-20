@@ -1,9 +1,3 @@
-//! The translation picker (`TranslationPicker.svelte`, `TranslationRow.svelte`):
-//! the catalogue filtered by language, translator, id or name and grouped
-//! by language; each row toggles the search selection, shows whether its
-//! database is on the device and downloads it. Right-to-left translations
-//! cannot be searched yet and say so.
-
 use eq_core::{
     i18n::keys,
     quran::catalogue::{self, Direction, TranslationEntry},
@@ -120,8 +114,6 @@ fn row(entry: &TranslationEntry, selected: bool) -> AnyElement {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(move || theme().foreground),
             )
-            // The catalogue name under the translator's (never the
-            // technical id); nothing when the two are the same.
             .child((entry.name != name).then(|| {
                 text(entry.name.clone())
                     .text_xs()
@@ -137,9 +129,6 @@ fn row(entry: &TranslationEntry, selected: bool) -> AnyElement {
     card.into_element()
 }
 
-/// The picker's frame around one of its lines: the panel's sides and
-/// fill, with its 16pt inset. The top (title, filter) is in the page's
-/// header, the bottom edge on [`end_line`].
 fn frame() -> View {
     view()
         .w_full()
@@ -150,11 +139,7 @@ fn frame() -> View {
         .bg(tokens::surface)
 }
 
-/// The picker's top, in the search page's header: title and filter, the
-/// panel's top edge. Its rows are lines of the page's list
-/// ([`picker_lines`]).
 pub(super) fn picker_top(filter: Signal<String>) -> AnyElement {
-    // The panel opens under the controls with a short fade up.
     let enter = motion::entering();
     view()
         .bind_motion(&enter)
@@ -177,8 +162,6 @@ pub(super) fn picker_top(filter: Signal<String>) -> AnyElement {
         .into_element()
 }
 
-/// The picker's lines: the catalogue filtered by `filter` and grouped by
-/// language, each entry ticked when selected, then the foot.
 pub(super) fn picker_lines(filter: &str, selection: &[String], out: &mut Vec<Line>) {
     let q = filter.trim().to_lowercase();
     let mut groups: Vec<(String, Vec<&'static TranslationEntry>)> = Vec::new();
@@ -201,7 +184,6 @@ pub(super) fn picker_lines(filter: &str, selection: &[String], out: &mut Vec<Lin
     out.push(Line::PickEnd);
 }
 
-/// A language's heading: 12pt below the group above, 6pt above its rows.
 pub(super) fn lang_line(language: String) -> AnyElement {
     frame()
         .pt_3()
@@ -214,8 +196,6 @@ pub(super) fn lang_line(language: String) -> AnyElement {
         .into_element()
 }
 
-/// One translation, 6pt below the line above. Its download state follows
-/// the store.
 pub(super) fn entry_line(id: &str, selected: bool) -> AnyElement {
     let Some(entry) = catalogue::translation(id) else {
         return frame().into_element();
@@ -223,7 +203,6 @@ pub(super) fn entry_line(id: &str, selected: bool) -> AnyElement {
     frame().pt_1p5().child(row(entry, selected)).into_element()
 }
 
-/// The filter matched nothing.
 pub(super) fn none_line() -> AnyElement {
     frame()
         .pt_3()
@@ -231,7 +210,6 @@ pub(super) fn none_line() -> AnyElement {
         .into_element()
 }
 
-/// The picker's foot: Manage storage, and the panel's bottom edge.
 pub(super) fn end_line() -> AnyElement {
     frame()
         .pt_3()
@@ -252,10 +230,6 @@ pub(super) fn end_line() -> AnyElement {
         .into_element()
 }
 
-/// The offer an English query gets when no translation is there to
-/// search: what it is for, the English translations as one-tap chips (the
-/// one the app ships first), and the full picker. `picked` is the
-/// selection; `downloading` while a picked one is on its way.
 pub(super) fn offer(picked: &[String], downloading: bool, picker_open: Signal<bool>) -> AnyElement {
     let chips = super::offer_candidates().into_iter().filter_map(|id| {
         let entry = catalogue::translation(id)?;

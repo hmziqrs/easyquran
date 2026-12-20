@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   url: new URL("https://easyquran.app/search"),
   goto: vi.fn().mockResolvedValue(undefined),
-  search: vi.fn(async () => ({ results: [], total: 0 })),
+  search: vi.fn(() => Promise.resolve({ results: [], total: 0 })),
 }));
 
 vi.mock("$app/env/public", () => ({

@@ -19,12 +19,11 @@ type Variant = {
 type Catalog = Record<string, string | Variant[]>;
 
 function readJson(path: string): Catalog {
-  // SAFETY: messages/*.json values are translation strings or paraglide plural variant blocks; the parity tests below cover both shapes.
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8")) as Catalog;
 }
 
 function parameters(value: string): string[] {
-  return [...value.matchAll(/\{([a-z]+)\}/gi)].map((match) => match[1]!).sort();
+  return [...value.matchAll(/\{([a-z]+)\}/gi)].map((match) => match[1] ?? "").sort();
 }
 
 function arms(value: string | Variant[]): string[] {
@@ -45,8 +44,9 @@ describe("marketing message catalogs", () => {
     expect(Object.keys(arabic).sort()).toEqual(Object.keys(english).sort());
 
     for (const key of Object.keys(english)) {
-      const en = english[key]!;
-      const ar = arabic[key]!;
+      const en = english[key];
+      const ar = arabic[key];
+      if (en === undefined || ar === undefined) throw new Error(`missing key ${key}`);
       expect(Array.isArray(ar), key).toBe(Array.isArray(en));
       if (Array.isArray(en) && Array.isArray(ar)) {
         expect(
@@ -104,8 +104,6 @@ describe("marketing copy resolvers", () => {
     const chrome = resolveChromeCopy("en");
 
     expect(chrome.appearanceTrigger).toBe("Customize appearance");
-    // Exact key set, so a namespace merged back into chrome fails here rather than silently
-    // reappearing in every page's bundle.
     expect(Object.keys(chrome).sort()).toEqual([
       "appearanceTrigger",
       "brand",
@@ -119,12 +117,8 @@ describe("marketing copy resolvers", () => {
   });
 
   it("footer bookmarks link stays the canonical unlocalized /bookmarks in every locale", () => {
-    // /ar/bookmarks is not a published route (404 on hard load); the
-    // marketing footer must emit the same bare path the app footer does.
     for (const locale of ["en", "ar"] as const) {
-      const bookmarks = marketingFooterLinks(locale).product.find(
-        (link) => link.id === "bookmarks",
-      );
+      const bookmarks = marketingFooterLinks(locale).product.find((link) => link.id === "bookmarks");
       expect(bookmarks?.href).toBe("/bookmarks");
     }
   });
@@ -159,15 +153,10 @@ describe("marketing locale links", () => {
 
     expect(links.company).toEqual([]);
     expect(links.legal).toEqual([]);
-    // The bookmarks link is the one app-surface path in the product column:
-    // /bookmarks has no localized published route, so it stays bare for
-    // every locale (see bookmarksPageHref).
     expect(links.product.find((link) => link.id === "bookmarks")?.href).toBe("/bookmarks");
-    expect(
-      links.product
-        .filter((link) => link.id !== "bookmarks")
-        .every((link) => link.href.startsWith("/ar/")),
-    ).toBe(true);
+    expect(links.product.filter((link) => link.id !== "bookmarks").every((link) => link.href.startsWith("/ar/"))).toBe(
+      true,
+    );
   });
 
   it("marks one locale switch link current", () => {

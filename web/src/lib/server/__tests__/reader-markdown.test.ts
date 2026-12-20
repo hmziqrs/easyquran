@@ -192,10 +192,7 @@ describe("renderRangePageMarkdown", () => {
   });
 
   it("titles a mushaf page by its index", () => {
-    const md = renderRangePageMarkdown(
-      { ...JUZ_RANGE, kind: "page", index: 42, label: "Page 42" },
-      "/page/42",
-    );
+    const md = renderRangePageMarkdown({ ...JUZ_RANGE, kind: "page", index: 42, label: "Page 42" }, "/page/42");
     expect(md.split("\n")[0]).toBe("# Page 42");
     expect(md).toContain("Page 42 · verses 1:1 – 2:6 · source: uthmani");
   });

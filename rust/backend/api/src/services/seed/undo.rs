@@ -42,7 +42,6 @@ pub async fn undo_seed_run(db: &DatabaseConnection, run_id: i32) -> SeedResult<U
         };
     }
 
-    // Delete children before parents: non-cascading FKs abort the whole run if reversed.
     del_range!(
         "comment_flags",
         comment_flag::Entity,
@@ -100,8 +99,6 @@ pub async fn undo_seed_run(db: &DatabaseConnection, run_id: i32) -> SeedResult<U
         route_status::Entity,
         route_status::Column::Id
     );
-    // A28: users are never removed by undo. Accounts carry bans, reports and audit
-    // evidence, so a range delete here destroys records the admin path must keep.
 
     Ok(UndoOutcome { deleted })
 }

@@ -1,32 +1,3 @@
-/**
- * Build db/quran/arabic/quran-uthmani-annotated.sqlite — the fully annotated
- * Uthmani mushaf text (small-meem pausals U+06E2/U+06ED, stop marks over the
- * waqf medallions, sajdah signs) that quran.com's reader pages render.
- *
- * Source: quran.com public API v4 word-level `text_uthmani` (Quran Foundation /
- * QUL mushaf word lineage). The API's VERSE-level `text_uthmani` is a stripped
- * lineage identical to our Tanzil DB — the annotations live only on the words,
- * so the verse text is rebuilt by joining word tokens (char_type_name "word",
- * single space; "end" tokens are ayah-number glyphs and are dropped).
- *
- * One-shot, deterministic, network fetch at build time. Identity = the plain id
- * string below + byte size — repo hard rule: never a SHA-256 over Quran data.
- * Every other DB under db/ is immutable: this tool writes ONLY the new artifact
- * (and reads the Tanzil DB read-only for the F4 adjudication report).
- *
- * Usage: bunx tsx scripts/quran/build-uthmani-annotated.ts [--out PATH] [--force]
- *
- * Guards (all exit 1 before any write or network fetch): --out rejects
- * option-shaped values in both the separated and `--out=` forms, refuses paths
- * under db/ other than the canonical artifact slot — lexically and after
- * realpath resolution, so a symlinked path segment cannot dodge the prefix
- * check (lexical check stands when resolution fails) — refuses a directory
- * target, and never overwrites an existing file without --force.
- */
-
-// Repo-root `vp check` type-checks with tsgolint, which does not auto-include
-// node_modules/@types the way `tsc -p scripts/quran/tsconfig.json` does; this
-// reference pulls the Node typings in under both checkers. No runtime effect.
 /// <reference types="node" />
 
 import { existsSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
@@ -43,7 +14,6 @@ const HEADERS = Object.freeze({
   Accept: "application/json",
 });
 
-/** Artifact identity — plain id string, never a hash. */
 const ARTIFACT_ID = "uthmani-annotated-qcom-words-v1";
 const TOTAL_ROWS = 6236;
 const SQLITE_PAGE_SIZE = 4096;
@@ -62,7 +32,6 @@ function log(message: string): void {
   process.stdout.write(`${message}\n`);
 }
 
-/** Clear one-line error and a non-zero exit; every guard below runs pre-write. */
 function fail(message: string): never {
   process.stderr.write(`build-uthmani-annotated: ${message}\n`);
   process.exit(1);
@@ -109,11 +78,6 @@ function parseArgs(): CliOptions {
   return { outPath, force };
 }
 
-/**
- * Realpath of `target`, falling back to its deepest existing ancestor joined
- * with the not-yet-existing tail — a fresh build names a file that does not
- * exist yet. Returns undefined only if not even the filesystem root resolves.
- */
 function realpathish(target: string): string | undefined {
   try {
     return realpathSync(target);
@@ -125,22 +89,14 @@ function realpathish(target: string): string | undefined {
   }
 }
 
-/** True when the path sits inside db/ lexically or after realpath resolution. */
 function inDbTree(resolved: string, realResolved: string | undefined): boolean {
   const dbRoot = path.join(REPO_ROOT, "db");
   if (resolved === dbRoot || resolved.startsWith(`${dbRoot}${path.sep}`)) return true;
-  // A symlinked segment can dodge the lexical prefix (e.g. /tmp/link ->
-  // <repo>/db). If either side fails to resolve, the lexical result stands.
   const realDbRoot = realpathish(dbRoot);
   if (realDbRoot === undefined || realResolved === undefined) return false;
   return realResolved === realDbRoot || realResolved.startsWith(`${realDbRoot}${path.sep}`);
 }
 
-/**
- * Default run rebuilds the canonical artifact in place. An explicit --out may
- * name that same slot but nothing else under db/: the tree is immutable and
- * gitignored, so ad-hoc artifacts there would vanish on a fresh clone.
- */
 function resolveOutPath(explicitOut: string | undefined): string {
   if (explicitOut === undefined) return DEFAULT_OUT;
   const resolved = path.resolve(explicitOut);
@@ -228,7 +184,6 @@ async function fetchAllVerses(): Promise<readonly Row[]> {
 
 function writeDatabase(outPath: string, rows: readonly Row[]): void {
   mkdirSync(path.dirname(outPath), { recursive: true });
-  // Reaching here means the target is fresh or --force was given.
   rmSync(outPath, { force: true });
   rmSync(`${outPath}-wal`, { force: true });
   rmSync(`${outPath}-shm`, { force: true });
@@ -285,7 +240,6 @@ function verifyDatabase(outPath: string): void {
   }
 }
 
-/** F4 adjudication: earlier capture claimed 80:3 lost the maddah; codepoint compare said 0 diffs. */
 function adjudicate803(outPath: string): void {
   if (!existsSync(TANZIL_DB)) {
     log(`adjudication 80:3 skipped — Tanzil DB absent at ${path.relative(REPO_ROOT, TANZIL_DB)}`);
@@ -335,7 +289,6 @@ async function main(): Promise<void> {
   const rows = await fetchAllVerses();
   writeDatabase(outPath, rows);
   verifyDatabase(outPath);
-  // Post-write diagnostics must never fail an already-verified build.
   try {
     adjudicate803(outPath);
   } catch (error) {

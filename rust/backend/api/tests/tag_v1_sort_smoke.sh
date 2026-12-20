@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# Smoke tests for Tag listing sorts via /tag/v1/list/query (single and multi-field cases); uses a unique token to isolate fixtures via search. Usage: bash tests/tag_v1_sort_smoke.sh
 set -euo pipefail
 
-# --- Config ---
 BASE_URL="${BASE_URL:-http://localhost:8888}"
 EMAIL="${EMAIL:-laurie40@yahoo.com}"
 PASSWORD="${PASSWORD:-laurie40@yahoo.com}"
-# Per-session CSRF token (plan Phase 5): HMAC-bound to the live session, bootstrapped from /csrf/v1/generate — see bootstrap_csrf() below.
 CSRF_TOKEN=""
 COOKIES_FILE="${COOKIES_FILE:-$(dirname "$0")/cookies.txt}"
 TMP_DIR="$(mktemp -d)"
@@ -16,12 +13,10 @@ SERVER_WAIT_TIMEOUT_SECS="${SERVER_WAIT_TIMEOUT_SECS:-180}"
 
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# --- Helpers ---
 require_cmd() {
   command -v "$1" >/dev/null 2>&1 || { echo "Missing required command: $1"; exit 1; }
 }
 
-# Obtain a per-session CSRF token from /csrf/v1/generate (also materializes the session via Set-Cookie into $COOKIES_FILE); MUST re-call after login since login rotates the session id, invalidating the prior token.
 bootstrap_csrf() {
   local out curl_status
   set +e
@@ -68,7 +63,6 @@ wait_for_server() {
 }
 
 post_json() {
-  # post_json <path> <json_data> <expected_http_code> [--quiet]
   local path="$1"; shift
   local data="$1"; shift
   local expect="${1:-200}"; shift || true
@@ -105,11 +99,9 @@ post_json() {
   echo "$out_file"
 }
 
-# --- Preconditions ---
 require_cmd curl
 require_cmd jq
 require_cmd base64
-# optional: gdate on macOS coreutils; we don't rely on it
 
 touch "$COOKIES_FILE"
 
@@ -121,10 +113,8 @@ echo "==> Wait for server"
 wait_for_server
 echo
 
-# Bootstrap a per-session CSRF token so the login POST (CSRF-protected) passes.
 bootstrap_csrf
 
-# --- Log in (admin) ---
 echo "==> Log in"
 login_payload="$(jq -nc --arg e "$EMAIL" --arg p "$PASSWORD" '{email:$e, password:$p}')"
 login_out="$TMP_DIR/login.json"
@@ -154,11 +144,9 @@ if [[ "$login_code" != "200" ]]; then
   echo "ERROR: login failed"
   exit 1
 fi
-# login rotated the session id (session-fixation defense); re-bootstrap a token bound to the new session.
 bootstrap_csrf
 echo
 
-# --- Create isolated test data (unique token in description isolates fixtures via search) ---
 TOKEN="sortsuite-$(date +%s)"
 echo "==> Create test tags (token=$TOKEN)"
 
@@ -185,7 +173,6 @@ update_tag() {
   post_json "/tag/v1/update/$id" "$payload" 200 >/dev/null
 }
 
-# Define names to exercise lexicographic ordering; ensure unique slugs by appending TOKEN
 create_tag "Alpha"   "alpha-$TOKEN"   true  "$TOKEN alpha"
 sleep 1
 create_tag "Beta"    "beta-$TOKEN"    false "$TOKEN beta"
@@ -196,7 +183,6 @@ create_tag "Beta-2"  "beta2-$TOKEN"   true  "$TOKEN beta2"
 sleep 1
 create_tag "Zeta"    "zeta-$TOKEN"    false "$TOKEN zeta"
 
-# Helper: fetch filtered list for our token with sorts
 fetch_tags() {
   local sorts_json="$1"; shift
   local payload
@@ -204,7 +190,6 @@ fetch_tags() {
   post_json "/tag/v1/list/query" "$payload" 200
 }
 
-# Helper: fetch list with arbitrary extra filters merged
 fetch_tags_with_filters() {
   local sorts_json="$1"; shift
   local filters_json="$1"; shift
@@ -217,7 +202,6 @@ fetch_tags_with_filters() {
   post_json "/tag/v1/list/query" "$payload" 200
 }
 
-# Assert helpers
 assert_true() {
   local cond="$1"; shift
   local msg="$1"; shift
@@ -227,7 +211,6 @@ assert_true() {
   fi
 }
 
-# Single-field sort check (string/boolean/timestamp treated as strings)
 check_single_sort() {
   local field="$1"; shift
   local order="$1"; shift
@@ -236,7 +219,6 @@ check_single_sort() {
   sorts=$(jq -nc --arg f "$field" --arg o "$order" '[{field:$f, order:$o}]')
   local out
   out=$(fetch_tags "$sorts")
-  # Compare with jq-sorted projection
   local ok
   if [[ "$order" == "asc" ]]; then
     ok=$(jq -r --arg field "$field" '
@@ -250,7 +232,6 @@ check_single_sort() {
   assert_true "$ok" "single-field sort failed for $field $order"
 }
 
-# Multi-field sort check: verify primary ordering and secondary within groups
 check_multi_sort_primary_then_secondary() {
   local primary="$1"; shift
   local porder="$1"; shift
@@ -262,7 +243,6 @@ check_multi_sort_primary_then_secondary() {
   local out
   out=$(fetch_tags "$sorts")
 
-  # Primary order across full list
   local ok_primary
   if [[ "$porder" == "asc" ]]; then
     ok_primary=$(jq -r --arg f "$primary" '
@@ -277,7 +257,6 @@ check_multi_sort_primary_then_secondary() {
   fi
   assert_true "$ok_primary" "primary sort failed for $primary $porder"
 
-  # Secondary within groups of equal primary
   local ok_secondary
   if [[ "$sorder" == "asc" ]]; then
     ok_secondary=$(jq -r --arg f "$primary" --arg s "$secondary" '
@@ -295,7 +274,6 @@ check_multi_sort_primary_then_secondary() {
   assert_true "$ok_secondary" "secondary sort within groups failed for $secondary $sorder (primary $primary)"
 }
 
-# --- Execute cases ---
 echo "==> Single-field sort cases"
 check_single_sort "name" "asc"
 check_single_sort "name" "desc"
@@ -309,19 +287,16 @@ check_multi_sort_primary_then_secondary "is_active" "desc" "name" "asc"
 check_multi_sort_primary_then_secondary "name" "asc" "created_at" "desc"
 
 echo "==> Date-based filter cases"
-# Prepare full lists sorted by created_at asc/desc
 sort_created_asc=$(jq -nc '[{field:"created_at", order:"asc"}]')
 out_created_asc=$(fetch_tags "$sort_created_asc")
 sort_created_desc=$(jq -nc '[{field:"created_at", order:"desc"}]')
 out_created_desc=$(fetch_tags "$sort_created_desc")
 
-# created_at_gt: use earliest timestamp; expect remaining 4
 created_earliest=$(jq -r '.data[0].created_at' "$out_created_asc")
 out_gt=$(fetch_tags_with_filters "$sort_created_asc" "$(jq -nc --arg t "$created_earliest" '{created_at_gt:$t}')")
 len_gt=$(jq -r '.data | length' "$out_gt")
 assert_true "$(test "$len_gt" -eq 4 && echo true || echo false)" "created_at_gt filter expected 4 results, got $len_gt"
 
-# Save actual and expected ID sets for created_at_gt and compare
 CREATED_GT_IDS_ACTUAL="$TMP_DIR/actual_created_gt_ids.json"
 CREATED_GT_IDS_EXPECTED="$TMP_DIR/expected_created_gt_ids.json"
 jq '.data | map(.id)' "$out_gt" > "$CREATED_GT_IDS_ACTUAL"
@@ -329,13 +304,11 @@ jq '.data | .[1:] | map(.id)' "$out_created_asc" > "$CREATED_GT_IDS_EXPECTED"
 ok_ids=$(jq -e -S 'input == .' "$CREATED_GT_IDS_EXPECTED" "$CREATED_GT_IDS_ACTUAL" >/dev/null 2>&1 && echo true || echo false)
 assert_true "$ok_ids" "created_at_gt IDs do not match expected. See $CREATED_GT_IDS_EXPECTED vs $CREATED_GT_IDS_ACTUAL"
 
-# created_at_lt: use latest timestamp; expect remaining 4
 created_latest=$(jq -r '.data[0].created_at' "$out_created_desc")
 out_lt=$(fetch_tags_with_filters "$sort_created_desc" "$(jq -nc --arg t "$created_latest" '{created_at_lt:$t}')")
 len_lt=$(jq -r '.data | length' "$out_lt")
 assert_true "$(test "$len_lt" -eq 4 && echo true || echo false)" "created_at_lt filter expected 4 results, got $len_lt"
 
-# Save actual and expected ID sets for created_at_lt and compare
 CREATED_LT_IDS_ACTUAL="$TMP_DIR/actual_created_lt_ids.json"
 CREATED_LT_IDS_EXPECTED="$TMP_DIR/expected_created_lt_ids.json"
 jq '.data | map(.id)' "$out_lt" > "$CREATED_LT_IDS_ACTUAL"
@@ -343,24 +316,20 @@ jq '.data | .[1:] | map(.id)' "$out_created_desc" > "$CREATED_LT_IDS_EXPECTED"
 ok_ids=$(jq -e -S 'input == .' "$CREATED_LT_IDS_EXPECTED" "$CREATED_LT_IDS_ACTUAL" >/dev/null 2>&1 && echo true || echo false)
 assert_true "$ok_ids" "created_at_lt IDs do not match expected. See $CREATED_LT_IDS_EXPECTED vs $CREATED_LT_IDS_ACTUAL"
 
-# updated_at_gt: capture current max updated_at, update one tag, expect exactly 1 newer
 sort_updated_desc=$(jq -nc '[{field:"updated_at", order:"desc"}]')
 out_updated_desc=$(fetch_tags "$sort_updated_desc")
 prev_max_updated=$(jq -r '.data[0].updated_at' "$out_updated_desc")
-# choose a tag id to update (prefer name=="Gamma", else first)
 id_to_update=$(jq -r '.data[] | select(.name=="Gamma") | .id' "$out_updated_desc")
 if [[ -z "$id_to_update" || "$id_to_update" == "null" ]]; then
   id_to_update=$(jq -r '.data[0].id' "$out_updated_desc")
 fi
 update_tag "$id_to_update" "$TOKEN updated"
 
-# fetch after update with filter
 out_upd_gt=$(fetch_tags_with_filters "$sort_updated_desc" "$(jq -nc --arg t "$prev_max_updated" '{updated_at_gt:$t}')")
 len_upd_gt=$(jq -r '.data | length' "$out_upd_gt")
 first_id_after=$(jq -r '.data[0].id' "$out_upd_gt")
 assert_true "$(test "$len_upd_gt" -eq 1 && test "$first_id_after" -eq "$id_to_update" && echo true || echo false)" "updated_at_gt expected exactly the updated tag ($id_to_update); got len=$len_upd_gt first_id=$first_id_after"
 
-# Save actual and expected ID sets for updated_at_gt and compare
 UPDATED_GT_IDS_ACTUAL="$TMP_DIR/actual_updated_gt_ids.json"
 UPDATED_GT_IDS_EXPECTED="$TMP_DIR/expected_updated_gt_ids.json"
 jq '.data | map(.id)' "$out_upd_gt" > "$UPDATED_GT_IDS_ACTUAL"

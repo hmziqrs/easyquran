@@ -26,7 +26,6 @@ import {
 } from "#lib/i18n/m/privacy.js";
 import type { MarketingLocale } from "#lib/i18n/marketing-copy.js";
 
-/** Privacy policy copy. Imported only by the privacy route, so the terms body never reaches it. */
 export function resolvePrivacyCopy(locale: MarketingLocale): LegalPageCopy {
   return {
     ...resolveLegalChrome(locale),
@@ -83,7 +82,6 @@ export function resolvePrivacyCopy(locale: MarketingLocale): LegalPageCopy {
   };
 }
 
-/** The privacy summary panel, which only the privacy page renders. */
 export function resolvePrivacySummary(locale: MarketingLocale): string {
   return legal_privacy_summary(undefined, { locale });
 }

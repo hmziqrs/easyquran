@@ -26,9 +26,7 @@ beforeEach(() => {
   vi.stubGlobal("innerHeight", 800);
   vi.stubGlobal("innerWidth", 1200);
   vi.stubGlobal("scrollY", 0);
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
-    this: HTMLElement,
-  ) {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
     return Number.parseFloat(this.style.height) || 0;
   });
 });
@@ -93,13 +91,11 @@ describe("reader virtualization", () => {
 
   it("materializes distant target before anchor lookup", async () => {
     vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(24000);
-    vi.spyOn(window, "scrollTo").mockImplementation(
-      (options: ScrollToOptions | number, y?: number) => {
-        const offset = options instanceof Object ? (options.top ?? 0) : (y ?? 0);
-        vi.stubGlobal("scrollY", offset);
-        window.dispatchEvent(new Event("scroll"));
-      },
-    );
+    vi.spyOn(window, "scrollTo").mockImplementation((options: ScrollToOptions | number, y?: number) => {
+      const offset = options instanceof Object ? (options.top ?? 0) : (y ?? 0);
+      vi.stubGlobal("scrollY", offset);
+      window.dispatchEvent(new Event("scroll"));
+    });
     view = mount(ReaderVirtualListHost, { target, props: { items } });
     await tick();
     expect(target.querySelector('[data-verse-key="2:251"]')).toBeNull();

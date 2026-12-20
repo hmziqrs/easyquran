@@ -97,8 +97,6 @@ pub async fn load_quran_store(settings: &QuranSettings) -> Result<QuranStore, Qu
     let doc = roxmltree::Document::parse(xml_str)?;
     let meta = build_meta(&doc, &uthmani_rows, &uthmani)?;
 
-    // The variant corpora share the canonical tiling: every row's (sura, aya) must
-    // agree with the metadata-derived location of its global index.
     validate_alignment(&meta, "indopak", &indopak_rows)?;
     validate_alignment(&meta, "tajweed", &tajweed_rows)?;
 
@@ -134,9 +132,6 @@ pub async fn load_quran_store(settings: &QuranSettings) -> Result<QuranStore, Qu
     })
 }
 
-/// Boot-load the translation catalogue (the §2-widened `index.min.json`). Fail-fast on a
-/// missing or malformed file per Part 1: a bad catalogue aborts boot rather than serving a
-/// half-state. No sqlite I/O here — files stay on-demand; this reads only the small JSON.
 pub async fn load_catalogue(path: &str) -> Result<Box<[CatalogueEntry]>, QuranLoadError> {
     let bytes = read_file(path, "translations-catalogue")?;
     let raw: Vec<RawCatalogueEntry> = serde_json::from_slice(&bytes)
@@ -261,8 +256,6 @@ fn validate_rows(what: &'static str, rows: &[CorpusRow]) -> Result<(), QuranLoad
     Ok(())
 }
 
-/// Every variant row's (sura, aya) must match the metadata-derived location of its
-/// global index — the same §3.1 invariant `build_meta` enforces on the uthmani rows.
 fn validate_alignment(
     meta: &QuranMeta,
     what: &'static str,
@@ -712,14 +705,12 @@ mod tests {
         assert!(u.contains('ٱ') || u.contains('ا'));
         assert!(!sc.is_empty());
 
-        // Variant corpora: resident, verbatim, every verse present.
         for script in [Script::IndoPak, Script::Tajweed] {
             assert!(!store.verse(script, 1).unwrap().is_empty());
             for g in 1..=VERSE_COUNT {
                 assert!(store.verse(script, g).is_some(), "{script:?} g={g}");
             }
         }
-        // Tajweed text carries its inline markup segments ([x[...] / [x:id[...]) verbatim.
         assert!(
             store.verse(Script::Tajweed, 1).unwrap().contains("[h:"),
             "tajweed 1:1 must carry tajweed markup"

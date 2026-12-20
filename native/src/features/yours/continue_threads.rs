@@ -1,9 +1,3 @@
-//! Continue (web `ContinueThreads.svelte`, PARITY G3, G2): every open
-//! reading thread, newest first. The first leads as the big card (verse of
-//! total, progress, Continue), the rest are one-tap rows. A thread last
-//! moved on another device says so ("on your phone · 5 min ago", or the
-//! device's own name: contracts/devices.md D5).
-
 use eq_core::{
     i18n::keys,
     store::sessions::{self, DeviceKind, HandoffPlace, HereDevice, ReadingThread},
@@ -31,10 +25,8 @@ use crate::{
 
 const BOOK_ICON: &str =
     lucide!(r#"<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>"#);
-/// Continue shows this many threads.
 const LIMIT: usize = 5;
 
-/// Open threads, this device, and the sessions domain's sync counts.
 #[derive(Clone, PartialEq, Default)]
 pub(crate) struct Threads {
     pub open: Vec<ReadingThread>,
@@ -43,7 +35,6 @@ pub(crate) struct Threads {
     pub capped: usize,
 }
 
-/// Re-reads whenever the sessions area changes.
 pub(crate) fn threads() -> Signal<Threads> {
     let out = signal(Threads::default());
     let sync = crate::features::bookmarks::store();
@@ -82,7 +73,6 @@ fn device_label(kind: DeviceKind) -> &'static str {
     }
 }
 
-/// "5 min. ago", or "on your phone · 5 min. ago" / "on Pixel · …".
 pub(crate) fn where_label(thread: &ReadingThread, here: Option<&HereDevice>) -> String {
     let ago = time_ago(&thread.updated_at, now_ms());
     let Some(here) = here else {
@@ -98,8 +88,6 @@ pub(crate) fn where_label(thread: &ReadingThread, here: Option<&HereDevice>) -> 
     }
 }
 
-/// Opens the reader where the thread stands, in its translation (else the
-/// "Read in" choice, else Arabic).
 pub(crate) fn resume(thread: &ReadingThread) {
     crate::features::bookmarks::open_verse_chosen(
         thread.surah,
@@ -266,7 +254,6 @@ fn rest_row(
         }))
 }
 
-/// The Continue section's body.
 pub(crate) fn continue_threads() -> impl IntoElement {
     let data = threads();
     let lead = move || data.with(|d| d.open.first().cloned());

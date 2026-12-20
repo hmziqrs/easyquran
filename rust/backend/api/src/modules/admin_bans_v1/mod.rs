@@ -9,15 +9,6 @@ use axum::{
 
 use crate::{middlewares::auth_guard, AppState};
 
-// Routes use absolute paths (merged, not nested) so the spec's exact operator
-// URLs are honored verbatim: axum 0.8 `nest("/admin/bans", inner)` with an inner
-// `/` route would realize the collection at `/admin/bans/` (trailing slash),
-// which a machine/proxy client or the spec's URL surface would not match.
-//
-// Two distinct auth layers:
-//   - list + delete: session admin ACL (ROLE_ADMIN). DELETE is therefore also
-//     CSRF-gated; the export token is NEVER accepted here.
-//   - export: session admin ACL OR read-only BAN_EXPORT_TOKEN (constant-time).
 pub fn routes() -> Router<AppState> {
     let session_admin = Router::<AppState>::new()
         .route(

@@ -12,7 +12,7 @@ import {
   pairBySlug,
   QURANCOM_PAIRS,
   type ParityBucket,
-} from "../../web/src/routes/design/qurancom/compare.ts";
+} from "./qurancom-compare.ts";
 
 function classify(slug: string, mirrorRaw: string, oursRaw: string): ParityBucket {
   const pair = pairBySlug(slug);
@@ -106,7 +106,7 @@ test("classifyMismatch sees tajweed markup differences as markup, not text", () 
     classify("uthmani_tajweed", "<tajweed class=ham_wasl>ٱ</tajweed>للَّهِ", "[h:1[ٱ]للَّهِ"),
     "tajweed-markup",
   );
-  // Upstream 32:3 carries a malformed tag (`>ٮٰ</tajweed>`); the stray `>` is markup residue.
+  // why: upstream 32:3 carries a malformed tag (>ٮٰ</tajweed>); the stray > is markup residue.
   assert.equal(classify("uthmani_tajweed", "فْتَرَ>ٮٰ</tajweed>هُ", "فْتَرَ[ٮٰ]هُ"), "tajweed-markup");
 });
 

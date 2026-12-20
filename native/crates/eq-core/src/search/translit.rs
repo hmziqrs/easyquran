@@ -1,28 +1,21 @@
-//! Transliteration folding for surah names (`quran/search/translit.ts`):
-//! `Al-Baqarah`, `baqara`, `bakara` all fold to one key, and a bounded
-//! optimal-string-alignment distance forgives a typo or two.
-
 use std::sync::OnceLock;
 
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::quran::meta::QuranMeta;
 
-/// Why a key is in a surah's table: a catalogue field or a curated alias.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyKind {
     Field,
     Alias,
 }
 
-/// One folded key of a surah.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TranslitKey {
     pub key: String,
     pub kind: KeyKind,
 }
 
-/// Leading article tokens dropped before joining (`ARTICLE_TOKENS`).
 pub const ARTICLE_TOKENS: [&str; 12] = [
     "al", "aal", "el", "an", "ar", "as", "at", "az", "ad", "adh", "ash", "ath",
 ];
@@ -68,9 +61,6 @@ fn collapse_vowels(joined: String) -> String {
     folded
 }
 
-/// `translitKey`: lower case, accents off, separators split, a leading
-/// article dropped, joined, a bare `al`/`aal` prefix dropped, long vowels
-/// collapsed, `q` -> `k`, a final `ah` -> `a`, letters only.
 pub fn translit_key(raw: &str) -> String {
     let lowered: String = raw
         .to_lowercase()
@@ -95,8 +85,6 @@ pub fn translit_key(raw: &str) -> String {
     key.chars().filter(char::is_ascii_lowercase).collect()
 }
 
-/// `osaDistance`: optimal string alignment distance of `a` and `b`, or
-/// `max + 1` once it exceeds `max`.
 pub fn osa_distance(a: &str, b: &str, max: usize) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
@@ -142,7 +130,6 @@ pub fn osa_distance(a: &str, b: &str, max: usize) -> usize {
 const MAX_FOLD_EDITS: usize = 2;
 const MAX_TWO_EDIT_LENGTH_DELTA: usize = 1;
 
-/// `maxEditsFor`: edits forgiven for a key of `len`.
 pub fn max_edits_for(len: usize) -> usize {
     match len {
         0..=2 => 0,
@@ -183,15 +170,12 @@ fn needle_score(needle: &str, entry: &TranslitKey) -> f64 {
     }
 }
 
-/// A query's fold needles (`makeTranslitScorer`): the whole query's key
-/// plus each word's.
 #[derive(Debug, Clone)]
 pub struct TranslitScorer {
     needles: Vec<String>,
 }
 
 impl TranslitScorer {
-    /// `None` when the query folds to fewer than 3 letters.
     pub fn new(raw: &str) -> Option<Self> {
         let key = translit_key(raw);
         if key.chars().count() < MIN_KEY_LENGTH {
@@ -207,7 +191,6 @@ impl TranslitScorer {
         Some(Self { needles })
     }
 
-    /// The best score of any needle against any key.
     pub fn score(&self, keys: &[TranslitKey]) -> f64 {
         let mut best = 0.0;
         for entry in keys {
@@ -222,11 +205,8 @@ impl TranslitScorer {
     }
 }
 
-/// Curated surah nicknames folding cannot derive (`SURAH_KEYWORDS`).
 pub const SURAH_KEYWORDS: [(&str, u16); 3] = [("tabarak", 67), ("tbarak", 67), ("yaroiatak", 75)];
 
-/// Each surah's keys (name, transliteration, slug, deduplicated) plus its
-/// alias keys, indexed by `num - 1` (`surahTranslitKeys` + `surahAliasKeys`).
 pub fn surah_keys(meta: &QuranMeta) -> &'static [Vec<TranslitKey>] {
     static TABLE: OnceLock<Vec<Vec<TranslitKey>>> = OnceLock::new();
     TABLE.get_or_init(|| {

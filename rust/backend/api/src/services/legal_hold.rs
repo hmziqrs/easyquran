@@ -1,7 +1,3 @@
-//! Legal holds (A25). Placing or renewing a hold writes one audit row in the same
-//! transaction. The A32 sweeper reads `legal_holds` and `legal_hold_subjects` and
-//! skips any row a live hold covers.
-
 use chrono::Utc;
 use sea_orm::{DatabaseConnection, EntityTrait, QueryOrder, QuerySelect, TransactionTrait};
 use serde_json::json;
@@ -47,13 +43,11 @@ pub async fn renew(db: &DatabaseConnection, actor: Option<i32>, hold_id: i64) ->
     Ok(hold)
 }
 
-/// A hold with its subjects, for the operator list and the CLI.
 pub struct HoldView {
     pub hold: Model,
     pub subjects: Vec<subject::Model>,
 }
 
-/// Newest holds first, at most `limit`. Read only: no audit row.
 pub async fn list(db: &DatabaseConnection, limit: u64) -> DbResult<Vec<HoldView>> {
     let holds = legal_hold::model::Entity::find()
         .order_by_desc(legal_hold::model::Column::Id)

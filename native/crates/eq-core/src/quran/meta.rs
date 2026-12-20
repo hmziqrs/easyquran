@@ -1,11 +1,3 @@
-//! Quran metadata (PARITY B3): surah catalogue, canonical coordinates,
-//! mushaf divisions (page, juz, ruku, hizb-quarter, manzil, derived hizb),
-//! sajdas, surah-local pages and browse orders. Baked from the web's own
-//! `static/quran-meta/quran-data.json` and `lib/data/surah-names.json`
-//! (mirror of `quran-data.ts`, `mushaf-divisions.ts`, `quran-browse.ts`).
-//! No Quran DB access and no hashing: the snapshot's first field is a
-//! provenance record the web keeps and this module never reads.
-
 use std::{collections::HashMap, sync::OnceLock};
 
 use serde::{Deserialize, Serialize};
@@ -23,7 +15,6 @@ pub const HIZB_COUNT: u8 = 60;
 pub const HIZB_QUARTER_COUNT: u16 = 240;
 const QUARTERS_PER_HIZB: u16 = 4;
 
-/// Revelation place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
@@ -31,7 +22,6 @@ pub enum Place {
     Medinan,
 }
 
-/// How the bismillah sits in a surah (`Bismillah`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Bismillah {
@@ -40,19 +30,14 @@ pub enum Bismillah {
     EmbeddedPrefix,
 }
 
-/// One surah (`CatalogEntry`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Surah {
     pub num: u16,
     pub slug: String,
-    /// English display name (`Al-Fatihah`).
     pub name: String,
-    /// Diacritized Arabic display name.
     pub arabic: String,
-    /// Plain Tanzil Arabic name (matching form).
     pub arabic_plain: String,
     pub transliteration: String,
-    /// English meaning.
     pub meaning: String,
     pub place: Place,
     pub ayah_count: u16,
@@ -64,13 +49,11 @@ pub struct Surah {
 }
 
 impl Surah {
-    /// Last global index of the surah.
     pub fn end_global(&self) -> u32 {
         self.start_global + u32::from(self.ayah_count) - 1
     }
 }
 
-/// A division family (`RangeKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RangeKind {
     Page,
@@ -99,7 +82,6 @@ impl RangeKind {
         }
     }
 
-    /// Ranges in the family (`RANGE_COUNTS`).
     pub fn count(self) -> usize {
         match self {
             RangeKind::Page => 604,
@@ -111,7 +93,6 @@ impl RangeKind {
     }
 }
 
-/// One division range (`RangeEntry`), keys as `(surah, ayah)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RangeEntry {
     pub index: u16,
@@ -121,7 +102,6 @@ pub struct RangeEntry {
     pub last: (u16, u16),
 }
 
-/// Sajda kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SajdaKind {
@@ -129,7 +109,6 @@ pub enum SajdaKind {
     Obligatory,
 }
 
-/// One sajda marker (`SajdaEntry`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Sajda {
     pub index: u16,
@@ -139,7 +118,6 @@ pub struct Sajda {
     pub kind: SajdaKind,
 }
 
-/// One surah's slice of a global mushaf page (`SurahLocalPage`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SurahLocalPage {
     pub surah: u16,
@@ -151,7 +129,6 @@ pub struct SurahLocalPage {
     pub end_ayah: u16,
 }
 
-/// Where a verse sits in the mushaf divisions (`ReaderPositionState`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DivisionPosition {
     pub global_page: u16,
@@ -159,7 +136,6 @@ pub struct DivisionPosition {
     pub hizb: u8,
 }
 
-/// Surah list order (`SurahSort`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum SurahSort {
     #[default]
@@ -167,7 +143,6 @@ pub enum SurahSort {
     Revelation,
 }
 
-/// The decoded metadata snapshot (`QuranData`).
 #[derive(Debug)]
 pub struct QuranMeta {
     surahs: Vec<Surah>,
@@ -176,7 +151,6 @@ pub struct QuranMeta {
     sajdas: Vec<Sajda>,
 }
 
-/// The baked metadata, decoded once.
 pub fn meta() -> &'static QuranMeta {
     static META: OnceLock<QuranMeta> = OnceLock::new();
     META.get_or_init(|| {
@@ -337,12 +311,10 @@ impl QuranMeta {
         Ok(meta)
     }
 
-    /// The 114 surahs, mushaf order.
     pub fn surahs(&self) -> &[Surah] {
         &self.surahs
     }
 
-    /// Surah `num` (1..=114).
     pub fn surah(&self, num: u16) -> Option<&Surah> {
         if num == 0 {
             return None;
@@ -350,12 +322,10 @@ impl QuranMeta {
         self.surahs.get(usize::from(num) - 1)
     }
 
-    /// The surah a slug names.
     pub fn surah_by_slug(&self, slug: &str) -> Option<&Surah> {
         self.by_slug.get(slug).and_then(|&n| self.surah(n))
     }
 
-    /// Global index (1..=6236) of `surah:ayah`.
     pub fn global_index_of(&self, surah: u16, ayah: u16) -> Option<u32> {
         let s = self.surah(surah)?;
         if ayah < 1 || ayah > s.ayah_count {
@@ -364,7 +334,6 @@ impl QuranMeta {
         Some(s.start_global + u32::from(ayah) - 1)
     }
 
-    /// `(surah, ayah)` at a global index (`verseKeyAtGlobal`).
     pub fn verse_at_global(&self, global: u32) -> Option<(u16, u16)> {
         if !(1..=AYAH_COUNT).contains(&global) {
             return None;
@@ -378,12 +347,10 @@ impl QuranMeta {
         Some((s.num, ayah))
     }
 
-    /// Ranges in a family.
     pub fn range_count(&self, kind: RangeKind) -> usize {
         self.starts.get(&kind).map_or(0, Vec::len)
     }
 
-    /// Range `index` (1-based) of a family.
     pub fn range(&self, kind: RangeKind, index: u16) -> Option<RangeEntry> {
         let family = self.starts.get(&kind)?;
         let i = usize::from(index);
@@ -401,7 +368,6 @@ impl QuranMeta {
         })
     }
 
-    /// Every range of a family.
     pub fn ranges(&self, kind: RangeKind) -> Vec<RangeEntry> {
         (1..=self.range_count(kind))
             .filter_map(|i| self.range(kind, u16::try_from(i).ok()?))
@@ -416,32 +382,26 @@ impl QuranMeta {
         u16::try_from(family.partition_point(|&s| s <= global)).ok()
     }
 
-    /// Global page (1..=604) holding a global index; 1 when out of range
-    /// (`pageOfGlobal`).
     pub fn page_of_global(&self, global: u32) -> u16 {
         self.range_index_containing(RangeKind::Page, global)
             .unwrap_or(1)
     }
 
-    /// Juz (1..=30) holding a global index (`juzOfPage`).
     pub fn juz_of_global(&self, global: u32) -> u8 {
         self.range_index_containing(RangeKind::Juz, global)
             .and_then(|j| u8::try_from(j).ok())
             .unwrap_or(1)
     }
 
-    /// Hizb quarter (1..=240) holding a global index (`quarterOfPage`).
     pub fn quarter_of_global(&self, global: u32) -> u16 {
         self.range_index_containing(RangeKind::HizbQuarter, global)
             .unwrap_or(1)
     }
 
-    /// Hizb (1..=60): ceil(quarter / 4) (`hizbOfPage`).
     pub fn hizb_of_global(&self, global: u32) -> u8 {
         u8::try_from(self.quarter_of_global(global).div_ceil(QUARTERS_PER_HIZB)).unwrap_or(1)
     }
 
-    /// Division position of a global index (`positionForGlobal`).
     pub fn position_for_global(&self, global: u32) -> DivisionPosition {
         DivisionPosition {
             global_page: self.page_of_global(global),
@@ -450,7 +410,6 @@ impl QuranMeta {
         }
     }
 
-    /// Hizb `hizb` (1..=60) as one range: quarters 4h-3..4h (`hizbRange`).
     pub fn hizb_range(&self, hizb: u8) -> Option<RangeEntry> {
         if !(1..=HIZB_COUNT).contains(&hizb) {
             return None;
@@ -467,20 +426,16 @@ impl QuranMeta {
         })
     }
 
-    /// The 15 sajdas.
     pub fn sajdas(&self) -> &[Sajda] {
         &self.sajdas
     }
 
-    /// The sajda at a verse.
     pub fn sajda_at(&self, surah: u16, ayah: u16) -> Option<&Sajda> {
         self.sajdas
             .iter()
             .find(|s| s.surah == surah && s.ayah == ayah)
     }
 
-    /// The surah's slices of the global pages it touches
-    /// (`surahLocalPages`).
     pub fn surah_local_pages(&self, surah: u16) -> Vec<SurahLocalPage> {
         let Some(entry) = self.surah(surah) else {
             return Vec::new();
@@ -507,7 +462,6 @@ impl QuranMeta {
             .collect()
     }
 
-    /// The surah-local page holding a verse (`surahLocalPageForAyah`).
     pub fn surah_local_page_for_ayah(&self, surah: u16, ayah: u16) -> Option<SurahLocalPage> {
         let global = self.global_index_of(surah, ayah)?;
         self.surah_local_pages(surah)
@@ -515,8 +469,6 @@ impl QuranMeta {
             .find(|p| global >= p.start_global && global <= p.end_global)
     }
 
-    /// Surahs in a browse order (`surahsInSortOrder`): revelation order
-    /// ties keep mushaf order.
     pub fn surahs_in_order(&self, sort: SurahSort) -> Vec<&Surah> {
         let mut out: Vec<&Surah> = self.surahs.iter().collect();
         if sort == SurahSort::Revelation {

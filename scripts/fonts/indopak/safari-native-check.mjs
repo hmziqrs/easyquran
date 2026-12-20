@@ -229,7 +229,6 @@ export class Session {
   }
 }
 
-// Browser side.
 function selectedValue(label, value) {
   const element = [...document.querySelectorAll("label")].find((candidate) =>
     candidate.textContent.trim().startsWith(label),
@@ -237,9 +236,7 @@ function selectedValue(label, value) {
   return element?.querySelector("select")?.value === value;
 }
 
-// Browser side. Forces style/layout and waits for two frames. WebKit throttles
-// requestAnimationFrame for occluded windows, so a timer bounds the wait; geometry reads
-// are synchronous and element screenshots paint on demand, so neither needs a frame.
+// why: WebKit throttles requestAnimationFrame for occluded windows, so a timer bounds the wait.
 async function framesPainted() {
   await document.fonts.ready;
   document.body.getBoundingClientRect();
@@ -255,7 +252,6 @@ async function framesPainted() {
   return true;
 }
 
-// Browser side. True once the requested size/width are applied and fonts loaded.
 async function settled(size, width) {
   const page = document.querySelector(".specimen-page");
   const sample = document.querySelector("[data-specimen]");
@@ -267,7 +263,6 @@ async function settled(size, width) {
   return document.fonts.status === "loaded";
 }
 
-// Browser side.
 function layoutMetrics() {
   const sample = document.querySelector("[data-specimen]");
   return {
@@ -283,7 +278,6 @@ function layoutMetrics() {
   };
 }
 
-// Browser side. Fetches the served font bytes and reports face status/glyph coverage.
 async function fontEvidence(url) {
   await document.fonts.ready;
   const response = await fetch(url, { cache: "force-cache" });
@@ -313,12 +307,10 @@ async function fontEvidence(url) {
   };
 }
 
-// Browser side.
 function setTheme(mode) {
   document.documentElement.dataset.mode = mode;
 }
 
-// Browser side. Test-only width override on one specimen; null restores the bound style.
 function setSpecimenWidth(key, width) {
   const article = document.querySelector(`[data-specimen="${key}"]`);
   if (!article.dataset.auditWidth) article.dataset.auditWidth = article.style.maxWidth;
@@ -326,8 +318,6 @@ function setSpecimenWidth(key, width) {
   if (width === null) delete article.dataset.auditWidth;
 }
 
-// Browser side. Narrows one specimen step by step and records which line the final word
-// and ornament occupy, so wrapping is observed at its real boundary.
 function sweepWrap(key, from, to, step) {
   const article = document.querySelector(`[data-specimen="${key}"]`);
   const saved = article.style.maxWidth;

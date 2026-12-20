@@ -29,7 +29,7 @@ pub struct MediaDeletion {
 pub struct MediaQuery {
     pub page: Option<u64>,
     pub search: Option<String>,
-    pub sorts: Option<Vec<SortParam>>, // [{ field, order }]
+    pub sorts: Option<Vec<SortParam>>,
     pub reference_type: Option<MediaReference>,
     pub uploader_id: Option<i32>,
     pub mime_type: Option<String>,

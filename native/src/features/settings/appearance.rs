@@ -1,7 +1,3 @@
-//! Appearance (PARITY J2; web `AppearanceSection.svelte`): interface
-//! language, appearance mode, palette, the three custom seed colours,
-//! Copy CSS and Reset. UI over `AppearanceStore` and the locale store.
-
 use eq_core::i18n::{Key, Locale, keys};
 use nsh_base::theme;
 use nsh_core::{
@@ -71,7 +67,6 @@ fn seed_key(key: SeedKey) -> Key {
     }
 }
 
-/// The color a seed falls back to (the palette's own token).
 fn seed_fallback(key: SeedKey) -> Hsla {
     let color = match key {
         SeedKey::Bg => theme().background,
@@ -105,14 +100,10 @@ fn row(label: Key, control: impl IntoElement) -> AnyElement {
         .into_element()
 }
 
-/// The Mac's two- and three-value switches are segmented controls.
 fn mac() -> bool {
     crate::ui::native_kit::on_macos() && is_desktop()
 }
 
-/// The two- and three-value switches are segmented controls on a Mac
-/// desktop and on phones (UIKit's on iOS, Material's on Android); the other
-/// desktops keep the web's pills.
 fn segmented_rows() -> bool {
     mac() || !is_desktop()
 }
@@ -192,8 +183,6 @@ fn mode_row(store: AppearanceStore) -> AnyElement {
     row(keys::SETTINGS_SECTION_APPEARANCE, pills)
 }
 
-/// macOS: dark mode on black (the default, the palette's) or on the
-/// system's gray window ground.
 fn ground_row(store: AppearanceStore) -> AnyElement {
     let control = dynamic(move || {
         let _ = locale::locale();
@@ -212,7 +201,6 @@ fn ground_row(store: AppearanceStore) -> AnyElement {
     control_row(t(keys::SETTINGS_DARK_GROUND), None, control)
 }
 
-/// A palette's swatch: its ground, framed.
 fn swatch(p: Palette) -> View {
     view()
         .size(px(24.0))
@@ -223,8 +211,6 @@ fn swatch(p: Palette) -> View {
         .bg(move || p.swatch())
 }
 
-/// Phones: the palettes as a checked list (swatch, name, note), one row
-/// each, as a settings list offers a short choice.
 fn palette_rows(store: AppearanceStore) -> Vec<AnyElement> {
     Palette::ALL
         .into_iter()
@@ -255,7 +241,6 @@ fn palette_row(store: AppearanceStore) -> AnyElement {
             .py(px(10.0))
             .min_w(px(200.0))
             .flex_1()
-            // A selectable tile (the desktops; phones list the palettes).
             .rounded(tokens::radius_md)
             .border_1()
             .border_color(tokens::border_strong)
@@ -292,8 +277,6 @@ fn seed_row(store: AppearanceStore, key: SeedKey) -> AnyElement {
         Some(rgb) => AdaptiveColor::from(rgb.to_hsla()),
         None => AdaptiveColor::from(seed_fallback(key)),
     };
-    // A 28-point well on phones that takes presses out to 44; the
-    // desktops' 24-point well.
     let side = if is_desktop() { 24.0 } else { 28.0 };
     let reach = px(if is_desktop() { 0.0 } else { 8.0 });
     let trigger = nsh_base::button()
@@ -354,8 +337,6 @@ fn seed_row(store: AppearanceStore, key: SeedKey) -> AnyElement {
         .into_element()
 }
 
-/// The custom colours: a seed per row, then Clear (greyed while nothing
-/// is custom), the derived-theme note under the group.
 fn custom_group(store: AppearanceStore) -> AnyElement {
     let mut rows: Vec<AnyElement> = SeedKey::ALL
         .into_iter()
@@ -416,8 +397,6 @@ pub fn section() -> AnyElement {
             None,
         )
     };
-    // Phones: the two page commands as whole rows of their own group;
-    // desktops: push buttons at the page's trailing edge.
     let commands = if is_desktop() {
         view()
             .flex_row()

@@ -20,9 +20,9 @@
   } from "#lib/i18n/m/reader.js";
   import { MAX_SCHEDULE_SLOTS, newCardId } from "#lib/home/cards.svelte.js";
   import { SCHEDULE_PRESETS, type ScheduleSlot } from "#lib/home/schedule.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { IconButton } from "#lib/components/ui/icon-button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { IconButton } from "@hmziqrs/brand-svelte/ui/icon-button";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
   import { Icon } from "#lib/components/index.js";
   import TimeSelect from "./TimeSelect.svelte";
 
@@ -60,17 +60,17 @@
   <span class="eyebrow">{reader_cards_schedule(undefined, msgOptions)}</span>
 
   {#if slots.length === 0}
-    <p class="text-[13px] text-muted-foreground">{reader_cards_schedule_empty(undefined, msgOptions)}</p>
+    <p class="text-sm text-muted-foreground">{reader_cards_schedule_empty(undefined, msgOptions)}</p>
   {/if}
 
   {#if slots.length < MAX_SCHEDULE_SLOTS}
-    <div class="flex flex-wrap gap-1.5">
+    <div class="flex flex-wrap gap-2">
       {#each SCHEDULE_PRESETS as preset (preset.label)}
         <Button
           type="button"
           variant="secondary"
           size="sm"
-          class="h-8 px-3 text-[12.5px]"
+          class="h-8 px-3 text-xs"
           onclick={() => addSlot(preset.label, preset.time)}
         >
           {presetLabel(preset.label)}
@@ -82,14 +82,14 @@
         type="button"
         variant="secondary"
         size="sm"
-        class="h-8 px-3 text-[12.5px]"
+        class="h-8 px-3 text-xs"
         onclick={() => addSlot("", "")}
       >
         {reader_cards_schedule_add(undefined, msgOptions)}
       </Button>
     </div>
   {:else}
-    <p class="text-[13px] text-muted-foreground">{reader_cards_schedule_full(undefined, msgOptions)}</p>
+    <p class="text-sm text-muted-foreground">{reader_cards_schedule_full(undefined, msgOptions)}</p>
   {/if}
 
   {#each slots as slot (slot.id)}
@@ -111,7 +111,7 @@
       <IconButton
         label={reader_cards_schedule_remove(undefined, msgOptions)}
         variant="secondary"
-        size="sm"
+        size="icon-sm"
         onclick={() => removeSlot(slot.id)}
       >
         <Icon name="x" size={16} />

@@ -63,7 +63,6 @@ fn invalid(message: &str) -> ErrorResponse {
     ErrorResponse::new(ErrorCode::InvalidInput).with_message(message)
 }
 
-/// Requested page size: default 50, never below 1 or above 200.
 pub fn page_limit(requested: Option<u64>) -> u64 {
     requested.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT)
 }
@@ -95,7 +94,6 @@ fn appeal_json(row: &AppealModel) -> Value {
     })
 }
 
-/// `GET /admin/reports/v1?status=&priority=&limit=`. Newest first.
 #[instrument(skip(state, auth))]
 pub async fn list_reports(
     State(state): State<AppState>,
@@ -126,7 +124,6 @@ pub async fn list_reports(
     Ok((StatusCode::OK, Json(json!(body))))
 }
 
-/// `POST /admin/reports/v1/{id}/status`. Audited as `report.status_set` in the same transaction.
 #[instrument(skip(state, auth, payload))]
 pub async fn set_report_status(
     State(state): State<AppState>,
@@ -164,7 +161,6 @@ pub async fn set_report_status(
     ))
 }
 
-/// `GET /admin/appeals/v1?status=&limit=`. Defaults to open appeals, oldest deadline first.
 #[instrument(skip(state, auth))]
 pub async fn list_appeals(
     State(state): State<AppState>,
@@ -189,8 +185,6 @@ pub async fn list_appeals(
     Ok((StatusCode::OK, Json(json!(body))))
 }
 
-/// `POST /admin/appeals/v1/{id}/decision`. Records `upheld` or `overturned` on an open appeal.
-/// The row leaves `open`, so the decision clock (A35) stops. Audited as `appeal.decision`.
 #[instrument(skip(state, auth, payload))]
 pub async fn decide_appeal(
     State(state): State<AppState>,

@@ -1,5 +1,4 @@
 <!doctype html>
-<!-- why: Chromium and Google Translate machine-translate the mushaf unless translate="no" and the notranslate meta are set. -->
 <html lang="%lang%" dir="%dir%" translate="no" class="dark" data-palette="sacred" data-mode="dark">
   <head>
     <meta charset="utf-8" />
@@ -24,8 +23,10 @@
           };
           var palette = p.palette || S2P[p.surface] || "sacred";
           var mode = p.mode || p.theme;
-          if (mode !== "light" && mode !== "dark") {
+          if (mode === "system") {
             mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          } else if (mode !== "light" && mode !== "dark") {
+            mode = "dark";
           }
           d.dataset.palette = palette;
           d.dataset.mode = mode;
@@ -39,21 +40,12 @@
           if (c.accent) d.style.setProperty("--primary", c.accent);
           if (c.pop) d.style.setProperty("--accent", c.pop);
           var qm = new URLSearchParams(location.search).get("mode");
-          var rm =
-            qm === "verse" || qm === "reading"
-              ? qm
-              : r.mode === "verse" || r.mode === "reading"
-                ? r.mode
-                : null;
+          var rm = qm === "verse" || qm === "reading" ? qm : r.mode === "verse" || r.mode === "reading" ? r.mode : null;
           if (rm) d.dataset.readerMode = rm;
           if (typeof r.fontSize === "number" && r.fontSize >= 22 && r.fontSize <= 56) {
             d.style.setProperty("--reader-arabic-size", r.fontSize + "px");
           }
-          if (
-            typeof r.translationSize === "number" &&
-            r.translationSize >= 13 &&
-            r.translationSize <= 28
-          ) {
+          if (typeof r.translationSize === "number" && r.translationSize >= 13 && r.translationSize <= 28) {
             d.style.setProperty("--reader-translation-size", r.translationSize + "px");
           }
         } catch (e) {}

@@ -61,8 +61,6 @@ describe("translationTokenMatches", () => {
   });
 
   it("strips Arabic harakat from autonym tokens before comparing", () => {
-    // normalize() is NFD + combining-mark strip: harakat are Mn, so a
-    // vocalized query matches the bare autonym.
     const ar = { ...fields, language: "Arabic", languageCode: "ar", autonym: "العربية" };
     expect(translationTokenMatches("العَرَبِيَّة", ar)).toBe(true);
   });
@@ -73,7 +71,6 @@ describe("translationTokenMatches", () => {
     expect(translationMatchesQuery("sahih international", saheeh)).toBe(true);
     const pickthall = { ...fields, name: "Pickthall", translator: "Marmaduke Pickthall" };
     expect(translationTokenMatches("pickthal", pickthall)).toBe(true);
-    // the catalogue's spelling also matches the query's alias spelling
     const sahihNamed = { ...fields, name: "Sahih International", translator: null };
     expect(translationTokenMatches("saheeh", sahihNamed)).toBe(true);
   });
@@ -86,8 +83,6 @@ describe("translationMatchesQuery", () => {
   });
 
   it("keeps every-token AND semantics working across scripts (stress S2)", () => {
-    // With the autonym in the haystack both tokens hit the SAME Urdu rows,
-    // so the mixed-script query narrows correctly instead of returning zero.
     expect(translationMatchesQuery("urdu اردو", fields)).toBe(true);
     expect(translationMatchesQuery("اردو french", fields)).toBe(false);
   });

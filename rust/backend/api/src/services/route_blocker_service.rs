@@ -12,10 +12,6 @@ use std::sync::{OnceLock, RwLock, RwLockReadGuard};
 use std::time::{Duration, Instant};
 use tracing::{debug, error, info, warn};
 
-// In-memory route-status snapshot. The middleware ran TWO SQLite queries per
-// request (ensure_exists + find_by_pattern); with fail-closed semantics, DB
-// contention turned directly into whole-API 503s. The snapshot answers both
-// from memory and refreshes from the DB at most once per TTL window.
 const SNAPSHOT_TTL: Duration = Duration::from_secs(5);
 
 struct RouteStatusSnapshot {
@@ -70,8 +66,6 @@ fn seed_snapshot_for_tests(blocked: HashMap<String, bool>, refreshed_at: Option<
 
 const ADMIN_ROUTE_PREFIX: &str = "/admin/route/v1";
 
-/// The route-blocker admin nest, including its own unblock route. Blocking it
-/// would leave no admin path to unblock it, so block requests for it are refused.
 pub fn is_protected_route(pattern: &str) -> bool {
     let p = pattern.trim().trim_end_matches('/');
     p == ADMIN_ROUTE_PREFIX || p.starts_with(&format!("{ADMIN_ROUTE_PREFIX}/"))
@@ -122,15 +116,11 @@ impl RouteBlockerService {
             if !have_snapshot {
                 return Err(err);
             }
-            // Stale-but-present: keep serving the last known state (TTL-bounded
-            // retry) instead of amplifying DB contention into whole-API 503s.
             warn!(error = %err, "route blocker snapshot refresh failed; serving stale snapshot");
         }
         Ok(snapshot_read()?.blocked.get(path).copied().unwrap_or(false))
     }
 
-    // Mutations refresh the in-memory snapshot too so an admin block/unblock
-    // takes effect immediately, not on the next TTL boundary.
     async fn refresh_snapshot_best_effort(state: &AppState) {
         if let Err(err) = refresh_snapshot(&state.sea_db).await {
             error!(error = %err, "route blocker snapshot refresh after mutation failed (TTL will retry)");
@@ -241,8 +231,6 @@ impl RouteBlockerService {
             })
     }
 
-    /// Persist the sync-loop pause in `app_constants` so a redeploy keeps it (A28).
-    /// The in-memory flag stays the runtime source; this row is read once at boot.
     pub async fn persist_sync_paused(
         db: &DatabaseConnection,
         paused: bool,
@@ -262,7 +250,6 @@ impl RouteBlockerService {
         Ok(())
     }
 
-    /// The persisted pause, `None` when no admin has ever set it.
     pub async fn load_sync_paused(db: &DatabaseConnection) -> Result<Option<bool>, sea_orm::DbErr> {
         Ok(AppConstant::find_by_key(db, Self::SYNC_PAUSED_KEY)
             .await?
@@ -307,17 +294,12 @@ impl RouteBlockerService {
 mod tests {
     use super::*;
 
-    // These tests mutate the SNAPSHOT static and must serialize; the guard is held
-    // across `.await`s, so it is an async mutex (a std MutexGuard across an await is
-    // both a clippy error and a deadlock hazard on a multi-thread runtime).
     static SNAPSHOT_TEST_MUTEX: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     async fn env_lock() -> tokio::sync::MutexGuard<'static, ()> {
         SNAPSHOT_TEST_MUTEX.lock().await
     }
 
-    // sqlite::memory: with no route_status table → every DB read fails, so any
-    // answer that comes back was served from the snapshot, not the DB.
     async fn broken_db() -> DatabaseConnection {
         sea_orm::Database::connect("sqlite::memory:")
             .await
@@ -391,9 +373,6 @@ mod tests {
         RouteBlockerService::record_route_pattern(&db, "/known/route")
             .await
             .expect("known pattern must not hit the DB");
-        // Unknown pattern with a broken DB: best-effort write fails but the
-        // snapshot itself must record the attempt path taken (error surfaces to
-        // the middleware's existing error log).
         assert!(
             RouteBlockerService::record_route_pattern(&db, "/unknown/route")
                 .await

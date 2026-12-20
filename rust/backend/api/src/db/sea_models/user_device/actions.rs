@@ -10,8 +10,6 @@ use super::{
     DEVICE_RETENTION_DAYS,
 };
 
-/// How many `merged_into` hops a name may follow. A reinstall is one hop. Anything
-/// longer is a chain nobody should see, so its name is withheld.
 const MERGE_HOPS: usize = 4;
 
 fn utc_now() -> DateTimeWithTimeZone {
@@ -30,8 +28,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Rows that are neither retired nor revoked, oldest `last_seen_at` first.
-    /// That order is the eviction order. Merged rows are always retired.
     pub async fn live_for_user<C: ConnectionTrait>(conn: &C, user_id: i32) -> DbResult<Vec<Model>> {
         Self::find()
             .filter(Column::UserId.eq(user_id))
@@ -43,10 +39,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Insert a new row, or refresh an existing one. A register revives a retired
-    /// row (same device, still in use). `created_at` and the name are kept. Key
-    /// fields change only when the register carried a verified key; a register
-    /// without one keeps the stored key and only updates `key_store`.
     pub async fn register<C: ConnectionTrait>(
         conn: &C,
         new: NewUserDevice,
@@ -131,8 +123,6 @@ impl Entity {
         am.update(conn).await.map_err_to_response()
     }
 
-    /// Rung 3: this row is the old id of a device that re-registered as `into`.
-    /// Retired, so it leaves the list, and it keeps its key for shared-hint recovery.
     pub async fn mark_merged<C: ConnectionTrait>(
         conn: &C,
         row: Model,
@@ -144,7 +134,6 @@ impl Entity {
         am.update(conn).await.map_err_to_response()
     }
 
-    /// Shared-hint recovery: the merged row comes back as its own device.
     pub async fn restore_merged<C: ConnectionTrait>(
         conn: &C,
         row: Model,
@@ -181,9 +170,6 @@ impl Entity {
         am.update(conn).await.map_err_to_response()
     }
 
-    /// Names for the device ids a pull is about to return (devices.md D5). Only this
-    /// account's rows are read. Unknown, revoked or unnamed ids resolve to nothing, and
-    /// the client falls back to the device kind.
     pub async fn names_for<C: ConnectionTrait>(
         conn: &C,
         user_id: i32,
@@ -205,8 +191,6 @@ impl Entity {
     }
 }
 
-/// The name a device id resolves to: follow `merged_into` to the row that holds it now.
-/// Revoked rows, unnamed rows, unknown ids and over-long chains resolve to nothing.
 fn resolved_name(rows: &HashMap<&str, &Model>, id: &str) -> Option<String> {
     let mut current: &Model = rows.get(id)?;
     for _ in 0..MERGE_HOPS {
@@ -221,8 +205,6 @@ fn resolved_name(rows: &HashMap<&str, &Model>, id: &str) -> Option<String> {
     current.display_name.clone().filter(|name| !name.is_empty())
 }
 
-/// Ids to retire so the live count fits `cap`. `live` is oldest-idle first. The
-/// caller is never chosen, even when it is the oldest row.
 pub fn cap_victims(live: &[Model], caller_id: &str, cap: usize) -> Vec<String> {
     let excess = live.len().saturating_sub(cap);
     live.iter()

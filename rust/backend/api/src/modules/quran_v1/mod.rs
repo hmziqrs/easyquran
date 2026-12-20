@@ -53,7 +53,6 @@ pub fn routes() -> Router<AppState> {
     r.layer(middleware::from_fn(controller::canonical_query))
 }
 
-/// Kept separate so search gets a tighter rate limit than `routes()`; inlining lets the CPU-heavy substring scan inherit the coarse limit.
 pub fn search_route() -> Router<AppState> {
     Router::<AppState>::new().route("/search", get(controller::search))
 }

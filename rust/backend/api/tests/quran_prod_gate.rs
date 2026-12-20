@@ -1,12 +1,3 @@
-//! Production script-availability gate (campaign decision: production serves the
-//! Uthmani family only; IndoPak + Tajweed are refused and never advertised).
-//!
-//! Lives in its own test binary because APP_ENV is process-wide: this file pins
-//! production for every test, while `quran_v1.rs` keeps exercising the all-four
-//! non-production behavior. Separate binaries keep the two env classes from
-//! racing across parallel test threads (the in-crate `TEST_ENV_MUTEX` is
-//! cfg(test)-only and cannot be reached from an integration test).
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -26,8 +17,6 @@ use ruxlog::services::mail::{router::MailRouterLimits, MailRouter};
 use ruxlog::services::session_store::SqliteSessionStore;
 use ruxlog::state::{build_http_client, AppState, QuranRuntimeMetrics, StorageState};
 
-// Same pattern as quran_v1.rs::ensure_dev_env, pinned to production: set once
-// per process so every test thread observes the same APP_ENV.
 static PROD_ENV: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 fn ensure_prod_env() {
     PROD_ENV.get_or_init(|| std::env::set_var("APP_ENV", "production"));
@@ -169,9 +158,6 @@ async fn state_with_public_url(public_url: &str) -> AppState {
     }
 }
 
-/// Slimmer than quran_v1.rs's `app_over`: no client-IP/rate-limit layers, whose
-/// production branch requires a CF-Connecting-IP identity this harness does not
-/// carry. The quran handlers themselves are what these tests exercise.
 fn app_over(state: AppState) -> axum::Router {
     let quran = quran_v1::routes().merge(quran_v1::search_route());
     axum::Router::new().nest("/quran", quran).with_state(state)
@@ -203,8 +189,6 @@ async fn prod_refuses_gated_scripts_and_serves_uthmani_family() {
     let state = state_with_public_url("http://localhost.invalid").await;
     let app = app_over(state);
 
-    // Source routes: indopak/tajweed must be refused with the explicit
-    // production-disabled message, not silently resolved or 404'd.
     for uri in [
         "/quran/sources/indopak/surah/2",
         "/quran/sources/tajweed/surah/2",
@@ -221,7 +205,6 @@ async fn prod_refuses_gated_scripts_and_serves_uthmani_family() {
         );
     }
 
-    // Script query routes (range + single ayah + families + search).
     for uri in [
         "/quran/surahs/2/ayahs?script=indopak",
         "/quran/surahs/2/ayahs?script=tajweed",
@@ -240,7 +223,6 @@ async fn prod_refuses_gated_scripts_and_serves_uthmani_family() {
         );
     }
 
-    // Production must not advertise the gated ids even in validation messages.
     for uri in [
         "/quran/ayahs/1/1?script=bogus",
         "/quran/sources/bogus/surah/2",
@@ -258,7 +240,6 @@ async fn prod_refuses_gated_scripts_and_serves_uthmani_family() {
         );
     }
 
-    // The Uthmani family stays served exactly as before.
     let (status, body, _) = send(&app, "/quran/sources/uthmani/surah/2").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["data"]["sourceId"], "uthmani");
@@ -280,8 +261,6 @@ async fn prod_scripts_list_excludes_gated_scripts_even_when_artifacts_verify() {
 
     let server = MockServer::start().await;
     let state = state_with_public_url(&server.uri()).await;
-    // Green HEADs for ALL four artifacts: the availability gate, not a HEAD
-    // failure, must be what removes indopak + tajweed from the advertised list.
     for script in Script::ALL {
         let filename = QuranStore::artifact_filename(script);
         let cl = state.quran.artifact(script).size_bytes.to_string();
@@ -325,7 +304,6 @@ async fn prod_sources_list_excludes_gated_scripts_even_when_artifacts_verify() {
     let server = MockServer::start().await;
     let state = state_with_public_url(&server.uri()).await;
     let catalogue_len = state.translation_pool.catalogue().len();
-    // Green HEADs for every script (gated ones included) + every translation.
     for script in Script::ALL {
         let file = state.quran.artifact(script);
         let filename = QuranStore::artifact_filename(script);

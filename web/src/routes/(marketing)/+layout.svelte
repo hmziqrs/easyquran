@@ -2,13 +2,13 @@
   import { focusRing } from "@hmziqrs/brand-core/recipes";
   import { page } from "$app/state";
   import { Nav } from "#lib/components/nav/index.js";
-  import { resolveChromeCopy } from "#lib/i18n/chrome-copy.js";
+  import { Footer } from "#lib/components/footer/index.js";
+  import { marketingFooterLinks, resolveChromeCopy } from "#lib/i18n/chrome-copy.js";
   import { marketingHomeHref, marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import { readerHrefFor, yoursPageHref } from "#lib/i18n/reader.js";
   import { cn } from "#lib/utils.js";
-  import MarketingFooter from "./_components/MarketingFooter.svelte";
-  import MarketingTweaks from "./_components/MarketingTweaks.svelte";
+  import { Tweaks } from "#lib/components/tweaks/index.js";
 
   let { data, children } = $props();
 
@@ -20,6 +20,11 @@
     { label: chrome.index.pages, href: publicHref(readerHrefFor(locale, "/pages")) },
     { label: chrome.index.yours, href: publicHref(yoursPageHref()) },
   ]);
+  const footerLinks = $derived(marketingFooterLinks(locale));
+  const loadAppearanceCopy = async () => {
+    const { resolveAppearanceCopy } = await import("#lib/i18n/appearance-copy.js");
+    return resolveAppearanceCopy(locale);
+  };
 </script>
 
 <div
@@ -44,8 +49,8 @@
     direction={chrome.direction}
   />
   <main id="main" tabindex="-1" class="flex flex-1 flex-col outline-none">{@render children()}</main>
-  <MarketingFooter {locale} {chrome} year={data.year} />
-  <MarketingTweaks {locale} triggerLabel={chrome.appearanceTrigger} />
+  <Footer year={data.year} copy={chrome.footer} links={footerLinks} homeHref={marketingHomeHref(locale)} />
+  <Tweaks {locale} triggerLabel={chrome.appearanceTrigger} loadCopy={loadAppearanceCopy} showReaderTools={false} />
 </div>
 
 <style>

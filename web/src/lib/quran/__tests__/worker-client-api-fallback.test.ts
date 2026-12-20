@@ -30,9 +30,6 @@ const SURAH1 = {
   },
 };
 
-// The plan default serves `uthmani-annotated`, so the no-source API fallback hits the
-// annotated URL — the canned body must describe that source, not the plain Tanzil one.
-// Bytes are the real annotated 1:1/1:2 (surah 1 is NumberedAyah: the opener IS verse 1).
 const ANNOTATED_SURAH1 = {
   data: {
     sourceId: "uthmani-annotated",
@@ -59,7 +56,6 @@ function okJson(body: typeof SURAH1 | typeof ANNOTATED_SURAH1): Response {
   });
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- mirrors the DOM Worker addEventListener callback contract; quranWorker registers its own opaque message listener, so the event shape stays unknown at this fake boundary
 type Listener = (e: unknown) => void;
 
 class FakeWorker {
@@ -89,18 +85,14 @@ class FakeWorker {
     this.terminated = true;
   }
   emit(type: "message", data: WorkerOutbound): void;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- error/messageerror payloads follow the DOM Worker event contract (opaque event data); no test emits them
   emit(type: "error" | "messageerror", payload: unknown): void;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- implementation signature must accept both the WorkerOutbound message payload and the opaque error payload above
   emit(type: string, payload: unknown): void {
     const evt = type === "message" ? { data: payload } : payload;
     this.listeners.get(type)?.forEach((fn) => fn(evt));
   }
 }
 
-const ARTIFACTS: readonly ArtifactSpec[] = [
-  { id: "uthmani", sizeBytes: 1, downloadUrl: "https://x/uthmani" },
-];
+const ARTIFACTS: readonly ArtifactSpec[] = [{ id: "uthmani", sizeBytes: 1, downloadUrl: "https://x/uthmani" }];
 
 function mockFetchSurah(): ReturnType<typeof vi.spyOn> {
   return vi.spyOn(globalThis, "fetch").mockResolvedValue(okJson(SURAH1));
@@ -108,10 +100,8 @@ function mockFetchSurah(): ReturnType<typeof vi.spyOn> {
 
 async function startReady(): Promise<FakeWorker> {
   const started = quranWorker.start(ARTIFACTS, QURAN_DATA.coordinates);
-  const fake = FakeWorker.last!;
-  const init = fake.posted.find(
-    (m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init",
-  )!;
+  const fake = must(FakeWorker.last);
+  const init = must(fake.posted.find((m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init"));
   fake.emit("message", { id: init.id, ok: true, result: null });
   await started;
   return fake;
@@ -138,8 +128,6 @@ afterEach(() => {
 
 describe("quranWorker.readSurah API fallback", () => {
   it("serves from the live API when the wasm worker is not started (no-download mode)", async () => {
-    // The plan default is annotated, which the API cannot serve yet: the API tier asks for
-    // the plain Uthmani seat instead of 400ing on `uthmani-annotated`.
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(okJson(SURAH1));
     const surah = await quranWorker.readSurah(1);
     expect(fetchMock).toHaveBeenCalledWith(
@@ -157,7 +145,7 @@ describe("arabic fallback chain (worker + boot budget)", () => {
     const onStatus = vi.fn();
     const p = quranWorker.readSurah(1, "uthmani", onStatus);
     await vi.advanceTimersByTimeAsync(0);
-    const readReq = fake.posted.at(-1)!;
+    const readReq = must(fake.posted.at(-1));
     expect(readReq.type).toBe("readSurah");
     fake.emit("message", { id: readReq.id, ok: true, result: SURAH1.data });
     const surah = await p;
@@ -178,17 +166,15 @@ describe("arabic fallback chain (worker + boot budget)", () => {
   it("does not call the API when the worker becomes ready inside the boot budget", async () => {
     const fetchMock = mockFetchSurah();
     const started = quranWorker.start(ARTIFACTS, QURAN_DATA.coordinates);
-    const fake = FakeWorker.last!;
+    const fake = must(FakeWorker.last);
     const p = quranWorker.readSurah(1, "uthmani");
     await vi.advanceTimersByTimeAsync(50);
     expect(fetchMock).not.toHaveBeenCalled();
-    const init = fake.posted.find(
-      (m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init",
-    )!;
+    const init = must(fake.posted.find((m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init"));
     fake.emit("message", { id: init.id, ok: true, result: null });
     await started;
     await vi.advanceTimersByTimeAsync(0);
-    const readReq = fake.posted.at(-1)!;
+    const readReq = must(fake.posted.at(-1));
     expect(readReq.type).toBe("readSurah");
     fake.emit("message", { id: readReq.id, ok: true, result: SURAH1.data });
     const surah = await p;
@@ -206,3 +192,8 @@ describe("arabic fallback chain (worker + boot budget)", () => {
     expect(surah.sourceId).toBe("uthmani");
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

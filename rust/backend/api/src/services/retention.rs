@@ -1,41 +1,3 @@
-//! Retention sweeper (A32). Deletes rows past their retention on the swept tables.
-//!
-//! Dark by default: `RETENTION_SWEEP_MODE` unset or unknown means off, and the task
-//! never starts. `dry_run` counts eligible rows and deletes nothing. `enforce`
-//! deletes, but only after a `dry_run` run has been recorded in `job_runs`.
-//!
-//! Two kinds of rule per table:
-//! - `ExpiresAt`: the row's own `expires_at` epoch column (new tables and the
-//!   tables that already carried it).
-//! - `AgeDays`: age of the row's own timestamp column. Existing tables get no new
-//!   column; the rule reads what is already there.
-//!
-//! Every delete keeps rows under a live legal hold (A25) on the row's subject,
-//! and rows whose owning user has a live ban (`user_bans.revoked_at IS NULL`).
-//! Rows with `retention_class = 'account_lifetime'` are never swept. Batches are at
-//! most 500 rows, at most 20 per table per run, with a 50 ms pause between
-//! batches. A failing table is logged, reported and skipped.
-//!
-//! Sync tombstones (`tombstone_domain`): before a table's rows are deleted, the
-//! domain's `floor_rev` rises to the highest deleted `rev` and, for bookmarks, the
-//! `floor_ms` rises to the 180-day cutoff. Both happen in one transaction that
-//! commits before the first delete. A client below the floor does a full pull, and
-//! a stale write cannot recreate a deleted row.
-//!
-//! A canary row is inserted at boot with an expiry in the past. An enforced run
-//! must delete it, or the run raises an alert. A run that deletes nothing while
-//! eligible rows exist also raises an alert. Alerts go to the operator through
-//! `operator_alert::send_retention_alert`.
-//!
-//! Counts only reach logs, `job_runs.detail`, alerts and audit metadata. Row
-//! contents never do.
-//!
-//! A33 (same file): subject erasure writes an `erasure_receipts` row and deletes the
-//! subject's user-keyed rows that no live hold covers. Boot replay re-deletes rows a
-//! restore brought back. Scheduled `wal_checkpoint(TRUNCATE)` and a nightly
-//! `VACUUM INTO` copy with a 30-day prune. Off-host copies and the physical swap are
-//! not built here.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -58,11 +20,9 @@ pub const INTERVAL_SECS: u64 = 6 * 3_600;
 pub const JITTER_MAX_SECS: u64 = 300;
 pub const BATCH_SIZE: i64 = 500;
 pub const MAX_BATCHES_PER_TABLE: usize = 20;
-/// Sync tombstone retention (contracts/sync.md: clean rows and tombstones, 180 days).
 pub const TOMBSTONE_DAYS: i64 = 180;
 const BATCH_PAUSE: Duration = Duration::from_millis(50);
 const ACCOUNT_LIFETIME: &str = "account_lifetime";
-/// Legal-hold subject kind for an account (`legal_hold_subjects.subject_kind`).
 pub const SUBJECT_KIND_USER: &str = "user";
 const BOOKMARKS_DOMAIN: &str = "bookmarks";
 
@@ -74,7 +34,6 @@ pub enum Mode {
 }
 
 impl Mode {
-    /// Anything other than `dry_run` or `enforce` is off. Fail dark.
     pub fn parse(raw: &str) -> Self {
         match raw.trim().to_ascii_lowercase().as_str() {
             "dry_run" => Self::DryRun,
@@ -98,23 +57,15 @@ impl Mode {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Expiry {
-    /// `expires_at` epoch column, with the account-lifetime skip.
     ExpiresAt,
-    /// Age in days of a julian-day expression over the row's own timestamp.
-    /// `expr` is a fixed SQL expression over alias `t`, never input.
     AgeDays { expr: &'static str, days: i64 },
 }
 
-/// A legal-hold subject kind and the SQL condition that ties a row to a subject.
-/// The condition sees `s` (`legal_hold_subjects`) and `t` (the swept row). An empty
-/// `kind` matches any subject kind, and the condition must then name it.
 pub struct Hold {
     pub kind: &'static str,
     pub match_sql: &'static str,
 }
 
-/// One swept table. `user_col` names the owning user: the live-ban guard and a
-/// `user` legal-hold guard both key on it.
 pub struct Table {
     pub name: &'static str,
     pub expiry: Expiry,
@@ -129,10 +80,7 @@ const TOMBSTONE_AGE: Expiry = Expiry::AgeDays {
     days: TOMBSTONE_DAYS,
 };
 
-/// Swept tables. `t` aliases the row. Expiry and class columns are named by the
-/// migration that creates each table; see the source-scan test.
 pub const TABLES: &[Table] = &[
-    // Operational tables with no subject.
     Table {
         name: "rate_limit_events",
         expiry: Expiry::ExpiresAt,
@@ -179,7 +127,6 @@ pub const TABLES: &[Table] = &[
         }),
         tombstone_domain: None,
     },
-    // Erasure receipts (A33), 24 months. No subject FK: the replay list outlives the rows.
     Table {
         name: "erasure_receipts",
         expiry: Expiry::ExpiresAt,
@@ -188,7 +135,6 @@ pub const TABLES: &[Table] = &[
         hold: None,
         tombstone_domain: None,
     },
-    // Data requests (A38), 24 months. Like the receipts, no subject FK.
     Table {
         name: "data_requests",
         expiry: Expiry::ExpiresAt,
@@ -197,7 +143,6 @@ pub const TABLES: &[Table] = &[
         hold: None,
         tombstone_domain: None,
     },
-    // Account data, 90 days.
     Table {
         name: "user_sessions",
         expiry: Expiry::AgeDays {
@@ -242,7 +187,6 @@ pub const TABLES: &[Table] = &[
         hold: None,
         tombstone_domain: None,
     },
-    // Sync tombstones, 180 days. Floor advances first (see `advance_floors`).
     Table {
         name: "reading_sessions",
         expiry: TOMBSTONE_AGE,
@@ -267,7 +211,6 @@ pub const TABLES: &[Table] = &[
         hold: None,
         tombstone_domain: Some(BOOKMARKS_DOMAIN),
     },
-    // Moderation and evidence, 12 months.
     Table {
         name: "user_bans",
         expiry: Expiry::AgeDays {
@@ -359,7 +302,6 @@ pub const TABLES: &[Table] = &[
     },
 ];
 
-/// Legal-hold guard. `kind` empty means no kind filter.
 fn hold_clause(kind: &str, match_sql: &str, now: i64) -> String {
     let kind_sql = if kind.is_empty() {
         String::new()
@@ -374,7 +316,6 @@ fn hold_clause(kind: &str, match_sql: &str, now: i64) -> String {
     )
 }
 
-/// The WHERE clause for one table: due, not account-lifetime, and every guard.
 fn where_clause(table: &Table, now: i64) -> String {
     let mut clause = match table.expiry {
         Expiry::ExpiresAt => {
@@ -427,7 +368,6 @@ impl Report {
         self.tables.iter().any(|t| t.failed)
     }
 
-    /// `name:eligible` pairs, counts only.
     pub fn eligible_summary(&self) -> String {
         self.tables
             .iter()
@@ -437,7 +377,6 @@ impl Report {
     }
 }
 
-/// Alert when an enforced table had eligible rows and deleted none.
 pub fn zero_delete_alert(name: &str, eligible: i64, deleted: i64) -> Option<String> {
     if eligible > 0 && deleted == 0 {
         return Some(format!("zero_delete table={name} eligible={eligible}"));
@@ -458,8 +397,6 @@ async fn count(db: &DatabaseConnection, sql: &str) -> Result<i64, DbErr> {
     row.try_get_by_index::<i64>(0)
 }
 
-/// Raise the domain floors over the rows about to be deleted. Runs in its own
-/// transaction and commits before any delete. Floors only rise.
 async fn advance_floors(
     db: &DatabaseConnection,
     table: &Table,
@@ -537,7 +474,6 @@ async fn sweep_table(
     })
 }
 
-/// One pass over every table. `delete` false is a dry run: counts only.
 pub async fn run_once(db: &DatabaseConnection, delete: bool, now: i64) -> Report {
     let mut report = Report::default();
     for table in TABLES {
@@ -567,8 +503,6 @@ pub async fn run_once(db: &DatabaseConnection, delete: bool, now: i64) -> Report
     report
 }
 
-/// Insert the boot canary. Its expiry is already past, so the first enforced run
-/// must delete it.
 pub async fn insert_canary(db: &DatabaseConnection, now: i64) -> Result<(), DbErr> {
     db.execute(Statement::from_sql_and_values(
         DatabaseBackend::Sqlite,
@@ -602,7 +536,6 @@ async fn canary_survived(db: &DatabaseConnection) -> Result<bool, DbErr> {
     Ok(n > 0)
 }
 
-/// One recorded run: gate check, sweep, canary check, audit row, `job_runs` row.
 pub async fn run_recorded(db: &DatabaseConnection, requested: Mode, now: i64) -> Report {
     let started = job_log::epoch_now();
     let mut effective = requested;
@@ -663,12 +596,8 @@ pub async fn run_recorded(db: &DatabaseConnection, requested: Mode, now: i64) ->
     report
 }
 
-// ---- A33: erasure receipts, boot replay, WAL checkpoint, nightly backup ----
-
 pub const ERASURE_RETENTION_DAYS: i64 = 730;
 pub const ERASURE_RETENTION_CLASS: &str = "erasure_24m";
-/// Receipt scope: user-keyed rows, the subject's uploaded media and avatar (takedown path),
-/// and authored posts (author reference anonymised, post kept).
 pub const ERASURE_SCOPE_USER: &str = "user_data_media_posts";
 pub const WAL_CHECKPOINT_JOB: &str = "wal_checkpoint";
 pub const WAL_CHECKPOINT_INTERVAL_SECS: u64 = 6 * 3_600;
@@ -679,14 +608,12 @@ pub const BACKUP_DIR_ENV: &str = "BACKUP_DIR";
 const DEFAULT_BACKUP_DIR: &str = "./data/backups";
 const BACKUP_PREFIX: &str = "easyquran-";
 const BACKUP_STAMP_FORMAT: &str = "%Y%m%d-%H%M%S";
-/// Evidence tables a subject erasure leaves alone (12-month classes).
 const ERASE_EVIDENCE: &[&str] = &[
     "audit_logs",
     "user_bans",
     "enforcement_notices",
     "media_deletions",
 ];
-/// Stand-in expiry for a hold that never auto-releases (same value as account_lifetime).
 const NEVER_EXPIRES: i64 = 253_402_300_799;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -707,9 +634,6 @@ const fn account_table(name: &'static str) -> Table {
     }
 }
 
-/// Account-lifetime rows outside `TABLES` (never swept there): sign-in identities,
-/// credentials, pending mail codes, preferences, reminders, sync counters, device salts
-/// and Quran-state rows. Erasure clears them under the same user hold as every other table.
 const ERASE_EXTRA_TABLES: &[Table] = &[
     account_table("user_oauth_identities"),
     account_table("passkey_credentials"),
@@ -727,8 +651,6 @@ const ERASE_EXTRA_TABLES: &[Table] = &[
     account_table("sync_counters"),
 ];
 
-/// User-keyed tables an erasure clears: every table with an owner column, minus evidence,
-/// plus the account-lifetime extras.
 fn erase_tables() -> impl Iterator<Item = &'static Table> {
     TABLES
         .iter()
@@ -743,9 +665,6 @@ async fn scalar<C: ConnectionTrait>(conn: &C, stmt: Statement) -> Result<i64, Db
     row.try_get_by_index::<i64>(0)
 }
 
-/// Delete the subject's rows in one table, keeping rows a live hold covers: the user
-/// hold on the subject, and the table's own hold when it has one. `subject` is the
-/// user id as text.
 async fn delete_subject_rows<C: ConnectionTrait>(
     conn: &C,
     table: &Table,
@@ -797,8 +716,6 @@ async fn count_subject_rows<C: ConnectionTrait>(
     .await
 }
 
-/// Latest expiry among the live legal holds on one subject of `kind` (`user`, `media`, ...).
-/// `NEVER_EXPIRES` for a hold that never auto-releases, 0 when none.
 pub(crate) async fn subject_hold_expiry<C: ConnectionTrait>(
     conn: &C,
     kind: &str,
@@ -822,7 +739,6 @@ pub(crate) async fn subject_hold_expiry<C: ConnectionTrait>(
     .await
 }
 
-/// Latest expiry among the subject's live user holds (0 when none).
 pub(crate) async fn user_hold_expiry<C: ConnectionTrait>(
     conn: &C,
     subject: &str,
@@ -831,7 +747,6 @@ pub(crate) async fn user_hold_expiry<C: ConnectionTrait>(
     subject_hold_expiry(conn, SUBJECT_KIND_USER, subject, now).await
 }
 
-/// Erase one account's user-keyed data (A33). Own transaction. See `erase_subject_in`.
 pub async fn erase_subject(
     db: &DatabaseConnection,
     actor: Option<i32>,
@@ -844,13 +759,6 @@ pub async fn erase_subject(
     Ok(report)
 }
 
-/// Erase one account's user-keyed data inside the caller's transaction (A33, A38). Deletes
-/// the subject's rows across the erase tables that no live hold covers, writes the receipt
-/// (subject ref, scope, what was kept with basis and expiry), and writes one audit row.
-/// `extra_retained` lists what the caller kept on the subject's behalf (media, posts): each
-/// entry is one receipt line. The `users` row is never touched here: a live user hold lists
-/// it as retained, and the data-request path (`services::data_request`) scrubs it when no
-/// hold applies.
 pub async fn erase_subject_in<C: ConnectionTrait>(
     conn: &C,
     actor: Option<i32>,
@@ -919,9 +827,6 @@ pub async fn erase_subject_in<C: ConnectionTrait>(
     })
 }
 
-/// Boot replay (A33). For every receipt still inside its retention, delete rows its
-/// subject has again (a restore brought them back) that no live hold covers. Runs at
-/// boot before serving. Returns rows deleted.
 pub async fn replay_erasures(db: &DatabaseConnection, now: i64) -> Result<i64, DbErr> {
     let receipts = db
         .query_all(Statement::from_sql_and_values(
@@ -964,8 +869,6 @@ pub async fn replay_erasures(db: &DatabaseConnection, now: i64) -> Result<i64, D
     Ok(total)
 }
 
-/// `PRAGMA wal_checkpoint(TRUNCATE)`: copies WAL pages into the main file and empties
-/// the WAL. Returns counts only.
 pub async fn checkpoint_wal(db: &DatabaseConnection) -> Result<String, DbErr> {
     let row = db
         .query_one(Statement::from_string(
@@ -982,7 +885,6 @@ pub async fn checkpoint_wal(db: &DatabaseConnection) -> Result<String, DbErr> {
     Ok(format!("busy={busy} log={log} checkpointed={done}"))
 }
 
-/// Scheduled WAL checkpoint (A33). One `job_runs` row per run.
 pub async fn run_wal_checkpoint(state: AppState) {
     let mut interval = tokio::time::interval(Duration::from_secs(WAL_CHECKPOINT_INTERVAL_SECS));
     loop {
@@ -1007,7 +909,6 @@ pub async fn run_wal_checkpoint(state: AppState) {
     }
 }
 
-/// Backup directory: `BACKUP_DIR`, else `./data/backups`.
 pub fn backup_dir() -> PathBuf {
     std::env::var(BACKUP_DIR_ENV)
         .ok()
@@ -1016,7 +917,6 @@ pub fn backup_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(DEFAULT_BACKUP_DIR))
 }
 
-/// File behind the configured SQLite URL. None for in-memory or a non-file URL.
 pub fn db_file_path() -> Option<PathBuf> {
     let url = crate::db::sea_connect::get_db_url().ok()?;
     let path = url.strip_prefix("sqlite:")?.split('?').next()?.to_string();
@@ -1026,7 +926,6 @@ pub fn db_file_path() -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-/// Dated backup file name, UTC.
 pub fn backup_file_name(now: i64) -> Option<String> {
     let at = chrono::DateTime::<chrono::Utc>::from_timestamp(now, 0)?;
     Some(format!(
@@ -1035,8 +934,6 @@ pub fn backup_file_name(now: i64) -> Option<String> {
     ))
 }
 
-/// One nightly copy (A33). `VACUUM INTO` a dated file through a separate read-only
-/// handle: WAL readers do not block the API's writer. Never overwrites a file.
 pub async fn backup_once(db_path: &Path, dir: &Path, now: i64) -> Result<PathBuf, DbErr> {
     std::fs::create_dir_all(dir).map_err(|e| DbErr::Custom(e.to_string()))?;
     let name = backup_file_name(now).ok_or_else(|| DbErr::Custom("clock out of range".into()))?;
@@ -1062,8 +959,6 @@ fn backup_stamp(path: &Path) -> Option<i64> {
     Some(naive.and_utc().timestamp())
 }
 
-/// Remove backup files past the 30-day cap. Only names `backup_file_name` produces are
-/// touched. Returns how many were removed.
 pub fn prune_backups(dir: &Path, now: i64) -> std::io::Result<usize> {
     let cutoff = now - BACKUP_RETENTION_DAYS * 86_400;
     let mut removed = 0;
@@ -1080,8 +975,6 @@ pub fn prune_backups(dir: &Path, now: i64) -> std::io::Result<usize> {
     Ok(removed)
 }
 
-/// Nightly backup (A33): one dated copy, then the 30-day prune. Off when the DB is not a
-/// file. First run one interval after boot.
 pub async fn run_backups(state: AppState) {
     let Some(db_path) = db_file_path() else {
         info!("Nightly backup off: database is not a file");
@@ -1128,7 +1021,6 @@ fn jitter_secs() -> u64 {
     rand::rng().random_range(0..=JITTER_MAX_SECS)
 }
 
-/// Spawned from `scheduler::start_scheduler`. Returns at once when the mode is off.
 pub async fn run(state: AppState) {
     let mode = Mode::from_env();
     if mode == Mode::Off {
@@ -1506,7 +1398,6 @@ mod tests {
         assert_eq!(kept, 1);
     }
 
-    /// Owner row first: child tables FK to users and foreign_keys=ON.
     async fn insert_user_row(db: &DatabaseConnection, user: i32) {
         exec(
             db,
@@ -1610,7 +1501,6 @@ mod tests {
         let now = job_log::epoch_now();
         insert_notification(&db, 63).await;
         erase_subject(&db, None, 63, now).await.unwrap();
-        // Stand-in for a restored copy that still holds the subject's rows.
         insert_notification(&db, 63).await;
 
         let deleted = replay_erasures(&db, now).await.unwrap();

@@ -246,8 +246,6 @@ impl Entity {
         }
     }
 
-    /// Deletes the category (its posts cascade) and writes the `category.delete`
-    /// audit row with the pre-state `snapshot` in the same transaction.
     pub async fn delete(
         conn: &DbConn,
         category_id: i32,

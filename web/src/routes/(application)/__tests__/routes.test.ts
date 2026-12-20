@@ -202,7 +202,7 @@ describe("sitemap emits every indexable route class (canonical-seo guard)", () =
     expect(hizbPathFor(ctx, 4)).not.toBe(hizbPathFor(ARABIC, 4));
   });
 
-  it("translation route classes are not silently collapsed to their arabic counterparts", () => {
+  it("keeps translation route classes distinct from Arabic counterparts", () => {
     expect(globalPagePathFor(ctx, 42)).not.toBe(globalPagePathFor(ARABIC, 42));
     expect(juzPathFor(ctx, 30)).not.toBe(juzPathFor(ARABIC, 30));
   });
@@ -253,11 +253,7 @@ describe("continueReading resume uses the last-read verse's own source, not the 
   it("resume into an arabic source drops /t/ even when the current route is a translation", () => {
     const lastRead: LastRead = { num: 30, n: 12, sourceId: "uthmani" };
     const surah = { slug: "ar-rum", num: 30 };
-    const resume = surahAyahPathFor(
-      resumeCtxFor(lastRead, currentRouteTranslation),
-      surah,
-      lastRead.n,
-    );
+    const resume = surahAyahPathFor(resumeCtxFor(lastRead, currentRouteTranslation), surah, lastRead.n);
     expect(resume).toBe("/ar-rum#ayah-30-12");
     expect(resume.includes("/t/")).toBe(false);
   });

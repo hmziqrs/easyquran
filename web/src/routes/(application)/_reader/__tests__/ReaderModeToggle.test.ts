@@ -8,8 +8,7 @@ const h = vi.hoisted(() => ({
   },
   goto: vi.fn().mockResolvedValue(undefined),
   reader: {
-    // SAFETY: widens the literal to the store's ReaderMode union; setMode only assigns those two.
-    mode: "verse" as "verse" | "reading",
+    mode: "verse",
     setMode(mode: "verse" | "reading") {
       h.reader.mode = mode;
     },
@@ -60,10 +59,8 @@ describe("ReaderModeToggle", () => {
       expect(wrapped).toHaveBeenCalledTimes(1);
       expect(h.reader.mode).toBe("reading");
       expect(h.goto).toHaveBeenCalledTimes(1);
-      // SAFETY: goto is always called with a withModeParam-built URL instance
       const url = h.goto.mock.calls[0]?.[0] as URL;
       expect(url.searchParams.get("mode")).toBe("reading");
-      // tapping the active mode is a no-op: no reflow, no URL write
       option("reading")?.click();
       expect(wrapped).toHaveBeenCalledTimes(1);
     } finally {

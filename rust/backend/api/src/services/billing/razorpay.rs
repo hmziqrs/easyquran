@@ -39,7 +39,6 @@ impl RazorpayProvider {
     }
 }
 
-// Manual Debug redacts secrets — never derive(Debug); it would print key_secret/webhook_secret.
 impl std::fmt::Debug for RazorpayProvider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RazorpayProvider")
@@ -67,7 +66,6 @@ impl BillingProvider for RazorpayProvider {
     ) -> Result<CheckoutSession, BillingError> {
         let client = self.http_client.clone();
 
-        // Must be a subscription (sub_…): webhooks key the checkout by this id; a plink_ would never match and silently never grant.
         let total_count: i64 = std::env::var("RAZORPAY_SUBSCRIPTION_TOTAL_COUNT")
             .ok()
             .and_then(|s| s.parse().ok())

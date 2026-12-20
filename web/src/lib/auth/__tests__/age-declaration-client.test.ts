@@ -6,10 +6,8 @@ vi.mock("$app/env/public", () => ({ PUBLIC_API_BASE_URL: "/api", PUBLIC_FCM_VAPI
 import { AccountClient } from "#lib/auth/account-client.js";
 import type { AuthRequestResult, WireObject } from "#lib/auth/auth-client.js";
 
-/** A test double: `declareAge` only calls `unsafeRequest`. */
 function mockClient(reply: AuthRequestResult<WireObject>) {
   const unsafeRequest = vi.fn().mockResolvedValue(reply);
-  // SAFETY: test double; AccountClient only calls unsafeRequest on this path.
   const client = new AccountClient({ unsafeRequest } as never);
   return { client, unsafeRequest };
 }

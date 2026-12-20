@@ -1,10 +1,3 @@
-//! Reading goals and streaks (PARITY G4; web `lib/goals/*`, contracts/sync.md
-//! "Reading goals"). One document per owner, `{ "goals": [...] }`: signed
-//! out the device's own, signed in the account's, synced whole as
-//! `goals.reading`. Owners stay apart: one account's goals never land in
-//! another's document. Progress is never stored: it is computed from day
-//! totals. Days are device-local `YYYY-MM-DD` strings.
-
 use serde_json::{Value, json};
 
 use super::{
@@ -13,12 +6,10 @@ use super::{
 };
 use crate::sync::clock::{civil_from_days, days_from_civil};
 
-/// Verses in the Quran: the target of a finish goal, counted in verse reads.
 pub const QURAN_AYAH_TOTAL: i64 = 6236;
 pub const GOAL_LIMIT: usize = 10;
 pub const DAILY_MINUTES_MIN: i64 = 1;
 pub const DAILY_MINUTES_MAX: i64 = 600;
-/// Widest goal window, a year plus slack.
 pub const GOAL_SPAN_MAX_DAYS: i64 = 400;
 const DOC_KEY: &str = "goals.doc";
 
@@ -49,14 +40,10 @@ impl GoalKind {
 pub struct ReadingGoal {
     pub id: String,
     pub kind: GoalKind,
-    /// Minutes per day for a time goal; `None` for a finish goal.
     pub daily_minutes: Option<i64>,
     pub start_day: String,
-    /// Last day of the window before pauses, inclusive.
     pub end_day: String,
-    /// Day the goal was paused, or `None` while it runs.
     pub paused_from: Option<String>,
-    /// Paused days already added to the window.
     pub paused_days: i64,
 }
 
@@ -70,7 +57,6 @@ impl ReadingGoal {
     }
 }
 
-/// One day from the server rollup (or this device's rollup signed out).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadingDay {
     pub local_day: String,
@@ -109,7 +95,6 @@ pub enum GoalDraftError {
     Limit,
 }
 
-/// `YYYY-MM-DD` → days since the epoch, `None` when not a real date.
 fn day_number(day: &str) -> Option<i64> {
     let b = day.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
@@ -138,7 +123,6 @@ pub fn is_day(day: &str) -> bool {
     day_number(day).is_some()
 }
 
-/// Whole days from `from` to `to` (negative when `to` is earlier); 0 for a bad day.
 pub fn days_between(from: &str, to: &str) -> i64 {
     match (day_number(from), day_number(to)) {
         (Some(a), Some(b)) => b - a,
@@ -150,17 +134,14 @@ pub fn add_days(day: &str, count: i64) -> String {
     day_number(day).map_or_else(|| day.to_owned(), |n| day_string(n + count))
 }
 
-/// The local day of an epoch ms in a zone `offset_minutes` east of UTC.
 pub fn local_day(ms: i64, offset_minutes: i64) -> String {
     day_string((ms + offset_minutes * 60_000).div_euclid(86_400_000))
 }
 
-/// Minutes a day counts toward a time goal: a verse read always counts at least one minute.
 pub fn credited_minutes(day: &ReadingDay) -> f64 {
     (day.ms as f64 / 60_000.0).max(day.ayahs_read as f64)
 }
 
-/// Last day of the window as of `today`: paused days never use up the window.
 pub fn window_end(goal: &ReadingGoal, today: &str) -> String {
     let paused = goal
         .paused_from
@@ -169,7 +150,6 @@ pub fn window_end(goal: &ReadingGoal, today: &str) -> String {
     add_days(&goal.end_day, goal.paused_days + paused)
 }
 
-/// Total the goal asks for.
 pub fn goal_target(goal: &ReadingGoal) -> i64 {
     match goal.kind {
         GoalKind::FinishQuran => QURAN_AYAH_TOTAL,
@@ -215,7 +195,6 @@ pub fn goal_progress(goal: &ReadingGoal, days: &[ReadingDay], today: &str) -> Go
     }
 }
 
-/// Consecutive days with a verse read, back from today (or from yesterday while today has none).
 pub fn streak_of(days: &[ReadingDay], today: &str) -> i64 {
     let read: std::collections::HashSet<&str> = days
         .iter()
@@ -235,7 +214,6 @@ pub fn streak_of(days: &[ReadingDay], today: &str) -> i64 {
     count
 }
 
-/// The `weeks * 7` days ending today, oldest first.
 pub fn calendar_days(today: &str, weeks: i64) -> Vec<String> {
     (0..weeks * 7)
         .rev()
@@ -243,7 +221,6 @@ pub fn calendar_days(today: &str, weeks: i64) -> Vec<String> {
         .collect()
 }
 
-/// Checks a goal before it is stored: the first problem, or `None`.
 pub fn draft_error(draft: &GoalDraft, existing: usize) -> Option<GoalDraftError> {
     if existing >= GOAL_LIMIT {
         return Some(GoalDraftError::Limit);
@@ -289,7 +266,6 @@ pub enum GoalPreset {
     Finish365,
 }
 
-/// 15 minutes a day for 30 days, finish in 30 days, finish in a year.
 pub fn preset_draft(preset: GoalPreset, today: &str) -> GoalDraft {
     let (kind, minutes, span) = match preset {
         GoalPreset::Minutes30 => (GoalKind::DailyMinutes, Some(15), 30),
@@ -328,7 +304,6 @@ fn decode_goal(v: &Value) -> Option<ReadingGoal> {
     })
 }
 
-/// Forward-compatible decode of `{goals: [...]}`: bad rows drop, the limit holds.
 pub fn decode_goals(raw: &Value) -> Vec<ReadingGoal> {
     let mut out: Vec<ReadingGoal> = Vec::new();
     for row in raw
@@ -351,14 +326,10 @@ pub fn decode_goals(raw: &Value) -> Vec<ReadingGoal> {
     out
 }
 
-// --- store ---
-
-/// The current owner's goals.
 pub fn entries(store: &AppStore) -> Result<Vec<ReadingGoal>, StoreError> {
     Ok(kv_json(store.owner_conn(), DOC_KEY)?.map_or_else(Vec::new, |doc| decode_goals(&doc)))
 }
 
-/// The document as synced: `{ "goals": [...] }`.
 pub(crate) fn document(store: &AppStore) -> Result<Value, StoreError> {
     let goals: Vec<Value> = entries(store)?.iter().map(ReadingGoal::to_json).collect();
     Ok(json!({ "goals": goals }))
@@ -375,12 +346,10 @@ fn write_and_capture(store: &mut AppStore, goals: &[ReadingGoal]) -> Result<(), 
     preferences::capture_documents(store)
 }
 
-/// A document that arrived from another device for this account.
 pub(crate) fn replace(store: &mut AppStore, raw: &Value) -> Result<(), StoreError> {
     write(store, &decode_goals(raw))
 }
 
-/// Adds a goal: the first problem with the draft, or `None` when stored.
 pub fn add(store: &mut AppStore, draft: &GoalDraft) -> Result<Option<GoalDraftError>, StoreError> {
     let mut goals = entries(store)?;
     if let Some(problem) = draft_error(draft, goals.len()) {
@@ -402,7 +371,6 @@ fn patch(
     write_and_capture(store, &goals)
 }
 
-/// Pauses a running goal from `today`.
 pub fn pause(store: &mut AppStore, id: &str, today: &str) -> Result<(), StoreError> {
     patch(store, id, |g| {
         if g.paused_from.is_none() {
@@ -411,7 +379,6 @@ pub fn pause(store: &mut AppStore, id: &str, today: &str) -> Result<(), StoreErr
     })
 }
 
-/// Resumes a paused goal, extending its window by the days it was paused.
 pub fn resume(store: &mut AppStore, id: &str, today: &str) -> Result<(), StoreError> {
     patch(store, id, |g| {
         if let Some(from) = g.paused_from.take() {
@@ -450,7 +417,6 @@ mod tests {
         assert_eq!(goal_target(&g), 100);
         g.paused_from = Some("2026-11-05".into());
         assert_eq!(window_end(&g, "2026-11-08"), "2026-11-13");
-        // Resume keeps the end the same before and after.
         g.paused_days += days_between("2026-11-05", "2026-11-08");
         g.paused_from = None;
         assert_eq!(window_end(&g, "2026-11-08"), "2026-11-13");

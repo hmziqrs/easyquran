@@ -1,27 +1,12 @@
-//! UIKit's soft scroll edge effect on iOS: content that scrolls under the
-//! transparent header (and toward the floating tab bar) blurs and fades
-//! lightly instead of meeting a flat band with a hard line. The navigation
-//! bar is kept in the iPad style (NSH keeps it in the window), which gives
-//! scroll views UIKit's hard edge effect; this view sets every scroll view
-//! in its window to the soft one when it lands there. Before iOS 26 there
-//! is no edge effect and it does nothing.
-//!
-//! [`soft_edges`] is the element a page places; [`register`] is the iOS
-//! factory the crate root registers.
-
 use nsh_core::prelude::*;
 
-/// The registered name of the native view.
 pub const NAME: &str = "eq.soft-edges";
 
-/// The invisible element that softens its window's scroll edges (iOS only;
-/// elsewhere nothing).
 pub fn soft_edges() -> impl IntoElement {
     when(
         || os() == nsh_core::platform::Os::Ios,
         || {
             nsh_core::element::native(NAME)
-                // The theme's font, for the header's titles.
                 .prop("font", || {
                     let family = nsh_base::theme().font_sans.clone();
                     nsh_core::JsonValue::from(
@@ -39,8 +24,6 @@ pub fn soft_edges() -> impl IntoElement {
     )
 }
 
-/// The first family of a CSS font list (`"Onest, sans-serif"`), unless it
-/// is a generic one (then the system's font stays).
 fn first_family(list: &str) -> Option<String> {
     let first = list.split(',').next()?.trim().trim_matches(['"', '\'']);
     let generic = [
@@ -54,10 +37,6 @@ fn first_family(list: &str) -> Option<String> {
     (!first.is_empty() && !generic.contains(&first)).then(|| first.to_owned())
 }
 
-/// An invisible strip of `height` points at its parent's bottom, behind a
-/// floating bar: UIKit draws the soft edge of the page's scroll view under
-/// it, as it does under its own bars (iOS only; elsewhere nothing). The
-/// parent is the page, whose first scroll view it follows.
 pub fn soft_bottom_edge(height: impl Fn() -> f32 + 'static) -> impl IntoElement {
     let height = std::rc::Rc::new(height);
     when(
@@ -77,10 +56,6 @@ pub fn soft_bottom_edge(height: impl Fn() -> f32 + 'static) -> impl IntoElement 
     )
 }
 
-/// Both soft edges for a page that is not the shell's own (a feature's
-/// stack): the header's and the floating tab bar's, the
-/// same as `shell::page` gives every other page. Its last child, over the
-/// page's scroll. iOS phones only; elsewhere nothing.
 pub fn page_edges() -> impl IntoElement {
     when(
         || os() == nsh_core::platform::Os::Ios && !is_desktop(),
@@ -134,8 +109,6 @@ mod ios {
                 let _: () = unsafe { msg_send![super(self), didMoveToWindow] };
                 if let Some(window) = self.window() {
                     soften(&window);
-                    // After this run loop turn, when the header has its
-                    // large title laid out (the top view only).
                     // SAFETY: NSObject's documented delayed perform, of
                     // this class's own `restAtTop` method.
                     let _: () = unsafe {
@@ -152,8 +125,6 @@ mod ios {
                 }
             }
 
-            // NSH styles the header again when the appearance flips; the
-            // titles take the font again after it.
             #[unsafe(method(traitCollectionDidChange:))]
             fn trait_collection_did_change(&self, previous: Option<&AnyObject>) {
                 // SAFETY: UIView's own method, on super; then NSObject's
@@ -171,8 +142,6 @@ mod ios {
                 }
             }
 
-            // Laid out once it is in the window with its props and the page
-            // beside it: the strip joins its scroll view's bottom edge then.
             #[unsafe(method(layoutSubviews))]
             fn layout_subviews(&self) {
                 // SAFETY: UIView's own method, on super.
@@ -185,7 +154,6 @@ mod ios {
     );
 
     std::thread_local! {
-        /// The theme's font family for the header titles (`font` prop).
         static TITLE_FONT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     }
 
@@ -198,8 +166,6 @@ mod ios {
         }
     }
 
-    /// The registered `family` at `size` points and `weight` (UIFontWeight:
-    /// 0.3 semibold, 0.4 bold), or `None` when UIKit has no such family.
     fn font(family: &str, size: f64, weight: f64) -> Option<Retained<AnyObject>> {
         let (descriptors, fonts, numbers, dictionaries) = (
             AnyClass::get(c"UIFontDescriptor")?,
@@ -224,14 +190,9 @@ mod ios {
         }
     }
 
-    /// The view's `tag` when it is a bottom strip (`edge: "bottom"`).
     const BOTTOM: isize = 1;
 
     impl SoftEdgesView {
-        /// Sets the theme's font (the `font` prop) on the header titles of
-        /// the page this view is on: its view controller's navigation item
-        /// carries the appearances NSH styled, so the font joins their
-        /// colors there.
         fn style_titles(&self) {
             let Some(family) = TITLE_FONT.with(|font| font.borrow().clone()) else {
                 return;
@@ -296,10 +257,6 @@ mod ios {
             }
         }
 
-        /// A page that appears with its scroll view untouched rests at the
-        /// very top, under the expanded large title: UIKit otherwise keeps
-        /// the offset it set before the title was measured (the launch page
-        /// opened collapsed).
         fn open_large_title(&self) {
             let Some(scroll) = self.page_scroll_view() else {
                 return;
@@ -307,8 +264,6 @@ mod ios {
             let Ok(scroll) = scroll.downcast::<UIScrollView>() else {
                 return;
             };
-            // The bar's own height first: a large title measured before its
-            // page was laid out stays collapsed until the bar sizes again.
             if let Some(window) = self.window() {
                 size_navigation_bars(&window);
             }
@@ -322,9 +277,6 @@ mod ios {
             }
         }
 
-        /// The first scroll view of the page around this view: NSH wraps
-        /// the view in a container of its own, so the page is the nearest
-        /// ancestor holding one.
         fn page_scroll_view(&self) -> Option<Retained<UIView>> {
             let mut ancestor = self.superview();
             loop {
@@ -336,10 +288,6 @@ mod ios {
             }
         }
 
-        /// Registers this strip as a bottom edge element of the first
-        /// scroll view beside it, so UIKit draws that scroll view's soft
-        /// bottom edge behind it (iOS 26's
-        /// `UIScrollEdgeElementContainerInteraction`).
         fn follow_bottom_edge(&self) {
             let Some(class) = AnyClass::get(c"UIScrollEdgeElementContainerInteraction") else {
                 return;
@@ -359,7 +307,6 @@ mod ios {
         }
     }
 
-    /// The first scroll view under `view`, breadth first.
     fn first_scroll_view(view: &UIView) -> Option<Retained<UIView>> {
         let mut queue = std::collections::VecDeque::from([view.retain()]);
         while let Some(view) = queue.pop_front() {
@@ -371,7 +318,6 @@ mod ios {
         None
     }
 
-    /// Sizes every navigation bar under `view` to fit its large title.
     fn size_navigation_bars(view: &UIView) {
         let mut stack = vec![view.retain()];
         while let Some(view) = stack.pop() {
@@ -383,8 +329,6 @@ mod ios {
         }
     }
 
-    /// Sets the soft style on the top and bottom edge effects of every
-    /// scroll view under `view`.
     fn soften(view: &UIView) {
         let Some(styles) = AnyClass::get(c"UIScrollEdgeEffectStyle") else {
             return;
@@ -434,7 +378,6 @@ mod ios {
         }
     }
 
-    /// Registers the soft edges view.
     pub fn register(components: &Components) {
         components.register(
             super::NAME,

@@ -5,11 +5,11 @@ import {
   isString,
   isWireObject,
   type AuthClient,
+  type AuthErrorEnvelope,
   type JsonValue,
+  type SessionProbeResult,
   type UserProfile,
 } from "#lib/auth/auth-client.js";
-import type { SessionProbeResult } from "#lib/auth/auth-client.js";
-import type { AuthErrorEnvelope } from "#lib/auth/auth-client.js";
 import {
   genericTryAgain,
   networkError,
@@ -18,8 +18,7 @@ import {
   classifyAuthError,
   isVerifiedOnlyError,
 } from "#lib/auth/auth-copy.js";
-import { authState } from "#lib/auth/auth-state.svelte.js";
-import type { AuthTransitionContext } from "#lib/auth/auth-state.svelte.js";
+import { authState, type AuthTransitionContext } from "#lib/auth/auth-state.svelte.js";
 import { freshAuthRequired, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
 
 export interface PasskeyInfo {
@@ -97,7 +96,7 @@ function b64uToBuffer(b64u: string): ArrayBuffer {
 function bufferToB64u(buf: ArrayBuffer | Uint8Array): string {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let bin = "";
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
+  for (const byte of bytes) bin += String.fromCharCode(byte);
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
@@ -119,13 +118,6 @@ function isUserCancellation(cause: unknown): boolean {
   return false;
 }
 
-/**
- * The browser itself cannot do WebAuthn (NotSupportedError — no platform
- * authenticator support, e.g. headless or hardening-stripped builds) or refuses
- * it outright (SecurityError — permissions policy / embedded-frame block).
- * That is a client-capability failure, not a network one; surfacing
- * networkError() here sent users to check their connection for nothing.
- */
 function isWebAuthnUnavailable(cause: unknown): boolean {
   if (!(cause instanceof DOMException)) return false;
   return cause.name === "NotSupportedError" || cause.name === "SecurityError";
@@ -145,22 +137,14 @@ function toPasskeyInfo(view: CredentialView): PasskeyInfo {
 
 type NavigatorCredentials = CredentialsContainer | undefined;
 
-/**
- * Server options may omit authenticatorSelection entirely. An array is never a valid value for it,
- * so it is dropped rather than forwarded to the authenticator.
- */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed authenticatorSelection JSON field; a narrower input type would assume the very wire contract this check exists to verify
 function authenticatorSelectionOf(raw: unknown): AuthenticatorSelectionEnvelope {
   if (Array.isArray(raw) || !isWireObject(raw)) return {};
-  // SAFETY: isWireObject ruled out arrays, null and primitives; the surviving server JSON object is the WebAuthn selection criteria.
-  return { authenticatorSelection: raw as AuthenticatorSelectionCriteria };
+  return { authenticatorSelection: raw };
 }
 
 function resolveCredentials(inject?: CredentialsContainer): NavigatorCredentials {
   if (inject) return inject;
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- navigator is an ambient global that is undeclared in some runtimes; typeof is the only ReferenceError-safe presence check
   if (typeof navigator === "undefined") return undefined;
-  // SAFETY: where navigator exists it is the standard Navigator, which always exposes .credentials.
   return (navigator as { credentials?: CredentialsContainer }).credentials;
 }
 
@@ -242,64 +226,18 @@ export class PasskeyFlow {
       }
       let assertion: PublicKeyCredential | null;
       try {
-        // SAFETY: credentials.get() with a publicKey request resolves to PublicKeyCredential | null
-        // per WebAuthn; the literal already structurally satisfies CredentialRequestOptions.
         assertion = (await this.#credentials.get({
           publicKey: options,
-        } as CredentialRequestOptions)) as PublicKeyCredential | null;
+        })) as PublicKeyCredential | null;
       } catch (e) {
-        if (isUserCancellation(e)) {
-          this.cancelled = true;
-          return false;
-        }
-        if (isWebAuthnUnavailable(e)) {
-          this.genericError = passkeyUnavailable();
-          return false;
-        }
-        throw e;
+        this.#handleWebAuthnError(e);
+        return false;
       }
       if (!assertion) {
         this.cancelled = true;
         return false;
       }
-      const finish = await this.client.unsafeRequest<{
-        status?: string;
-        user?: unknown;
-        totp_token?: string;
-      }>("/passkey/v1/login/finish", {
-        method: "POST",
-        body: {
-          credential: this.#serializeAssertion(assertion),
-          state_handle: this.#loginHandle,
-        },
-      });
-      if (!finish.ok) {
-        this.fail(finish.status, finish.error);
-        return false;
-      }
-      if (finish.data?.status === "totp_required") {
-        if (!finish.data.totp_token || !/^[a-f0-9]{64}$/.test(finish.data.totp_token)) {
-          this.genericError = genericTryAgain();
-          return false;
-        }
-        this.twoFaPending = true;
-        this.state.setTwoFaPending(true);
-        return false;
-      }
-      const user = decodeUserProfile(finish.data?.user);
-      if (!user) {
-        this.genericError = genericTryAgain();
-        return false;
-      }
-      if (!finish.rotated) {
-        try {
-          await this.client.refreshCsrf();
-        } catch {}
-      }
-      await this.state.transition({ kind: "passkey" });
-      this.state.setUser(user);
-      this.state.setTwoFaPending(false);
-      return true;
+      return await this.#finishLogin(assertion);
     } catch {
       this.genericError = networkError();
       return false;
@@ -307,6 +245,59 @@ export class PasskeyFlow {
       this.pending = false;
       this.#loginHandle = null;
     }
+  }
+
+  #handleWebAuthnError(e: unknown): void {
+    if (isUserCancellation(e)) {
+      this.cancelled = true;
+      return;
+    }
+    if (isWebAuthnUnavailable(e)) {
+      this.genericError = passkeyUnavailable();
+      return;
+    }
+    throw e;
+  }
+
+  async #finishLogin(assertion: PublicKeyCredential): Promise<boolean> {
+    const finish = await this.client.unsafeRequest<{
+      status?: string;
+      user?: unknown;
+      totp_token?: string;
+    }>("/passkey/v1/login/finish", {
+      method: "POST",
+      body: {
+        credential: this.#serializeAssertion(assertion),
+        state_handle: this.#loginHandle,
+      },
+    });
+    if (!finish.ok) {
+      this.fail(finish.status, finish.error);
+      return false;
+    }
+    if (finish.data?.status === "totp_required") {
+      if (!finish.data.totp_token || !/^[a-f0-9]{64}$/.test(finish.data.totp_token)) {
+        this.genericError = genericTryAgain();
+        return false;
+      }
+      this.twoFaPending = true;
+      this.state.setTwoFaPending(true);
+      return false;
+    }
+    const user = decodeUserProfile(finish.data?.user);
+    if (!user) {
+      this.genericError = genericTryAgain();
+      return false;
+    }
+    if (!finish.rotated) {
+      try {
+        await this.client.refreshCsrf();
+      } catch {}
+    }
+    await this.state.transition({ kind: "passkey" });
+    this.state.setUser(user);
+    this.state.setTwoFaPending(false);
+    return true;
   }
 
   async register(label?: string): Promise<boolean> {
@@ -347,64 +338,18 @@ export class PasskeyFlow {
       }
       let credential: PublicKeyCredential | null;
       try {
-        // SAFETY: credentials.create() with a publicKey creation request resolves to
-        // PublicKeyCredential | null per WebAuthn; the literal already structurally satisfies
-        // CredentialCreationOptions.
         credential = (await this.#credentials.create({
           publicKey: options,
-        } as CredentialCreationOptions)) as PublicKeyCredential | null;
+        })) as PublicKeyCredential | null;
       } catch (e) {
-        if (isUserCancellation(e)) {
-          this.cancelled = true;
-          return false;
-        }
-        if (isWebAuthnUnavailable(e)) {
-          this.genericError = passkeyUnavailable();
-          return false;
-        }
-        throw e;
+        this.#handleWebAuthnError(e);
+        return false;
       }
       if (!credential) {
         this.cancelled = true;
         return false;
       }
-      const serialized = this.#serializeAttestation(credential);
-      const body: RegisterFinishBody = {
-        credential: serialized.credential,
-        state_handle: this.#registerHandle,
-      };
-      if (serialized.transports) body.transports = serialized.transports;
-      if (label) body.device_type = label;
-      const finish = await this.client.unsafeRequest<CredentialView>(
-        "/passkey/v1/register/finish",
-        {
-          method: "POST",
-          body,
-        },
-      );
-      if (!finish.ok) {
-        if (isFreshAuthenticationRequired(finish.error)) {
-          this.fail(finish.status, finish.error);
-        } else if (finish.status === 403 || isVerifiedOnlyError(finish.error)) {
-          this.genericError = verifyEmailNext();
-        } else {
-          this.fail(finish.status, finish.error);
-        }
-        return false;
-      }
-      if (finish.data) {
-        this.#mergeSingle(finish.data);
-      } else {
-        await this.list();
-      }
-      if (!finish.rotated) {
-        try {
-          await this.client.refreshCsrf();
-        } catch {}
-      }
-      await this.state.transition({ kind: "passkey" });
-      await this.state.probe();
-      return true;
+      return await this.#finishRegister(credential, label);
     } catch {
       this.genericError = networkError();
       return false;
@@ -412,6 +357,40 @@ export class PasskeyFlow {
       this.pending = false;
       this.#registerHandle = null;
     }
+  }
+
+  async #finishRegister(credential: PublicKeyCredential, label?: string): Promise<boolean> {
+    const serialized = this.#serializeAttestation(credential);
+    const body: RegisterFinishBody = {
+      credential: serialized.credential,
+      state_handle: this.#registerHandle,
+    };
+    if (serialized.transports) body.transports = serialized.transports;
+    if (label) body.device_type = label;
+    const finish = await this.client.unsafeRequest<CredentialView>("/passkey/v1/register/finish", {
+      method: "POST",
+      body,
+    });
+    if (!finish.ok) {
+      if (isFreshAuthenticationRequired(finish.error)) {
+        this.fail(finish.status, finish.error);
+      } else if (finish.status === 403 || isVerifiedOnlyError(finish.error)) {
+        this.genericError = verifyEmailNext();
+      } else {
+        this.fail(finish.status, finish.error);
+      }
+      return false;
+    }
+    if (finish.data) this.#mergeSingle(finish.data);
+    else await this.list();
+    if (!finish.rotated) {
+      try {
+        await this.client.refreshCsrf();
+      } catch {}
+    }
+    await this.state.transition({ kind: "passkey" });
+    await this.state.probe();
+    return true;
   }
 
   async list(): Promise<ReadonlyArray<PasskeyInfo> | null> {
@@ -440,28 +419,22 @@ export class PasskeyFlow {
     return true;
   }
 
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- view is untrusted register-finish JSON; this method is the shape check (isWireObject + isString below), so no honest narrower type exists at entry
   #mergeSingle(view: unknown): void {
     if (!isWireObject(view)) return;
-    // SAFETY: isWireObject proved a JSON object; Partial reflects that server fields may still be absent.
     const v = view as Partial<CredentialView>;
     if (!isString(v.credential_id)) return;
-    // SAFETY: credential_id was just checked to be a string; the finish endpoint returns full rows.
     const info = toPasskeyInfo(v as CredentialView);
     const existing = this.passkeys.filter((p) => p.id !== info.id);
     this.passkeys = [...existing, info];
   }
 
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- data is the raw passkey-list payload; the loop below is the parse step, entries stay opaque until isWireObject/isString narrow them
   #mergeList(data: unknown): void {
     if (!Array.isArray(data)) return;
     const out: PasskeyInfo[] = [];
     for (const entry of data) {
       if (!isWireObject(entry)) continue;
-      // SAFETY: isWireObject proved a JSON object; Partial reflects that server fields may still be absent.
       const v = entry as Partial<CredentialView>;
       if (!isString(v.credential_id)) continue;
-      // SAFETY: credential_id was just checked to be a string; the list endpoint returns full rows.
       out.push(toPasskeyInfo(v as CredentialView));
     }
     this.passkeys = out;
@@ -485,8 +458,6 @@ export class PasskeyFlow {
     }
     const userVerification = raw.userVerification;
     if (isString(userVerification)) {
-      // SAFETY: server-sent userVerification is a UserVerificationRequirement enum value; the
-      // authenticator ignores values outside the enum.
       out.userVerification = userVerification as UserVerificationRequirement;
     }
     return out;
@@ -525,8 +496,6 @@ export class PasskeyFlow {
     if (isNumber(timeout)) out.timeout = timeout;
     const attestation = raw.attestation;
     if (isString(attestation)) {
-      // SAFETY: server-sent attestation is an AttestationConveyancePreference enum value; the
-      // browser ignores values outside the enum.
       out.attestation = attestation as AttestationConveyancePreference;
     }
     return out;
@@ -568,8 +537,6 @@ export class PasskeyFlow {
       };
       const transports = entry.transports;
       if (Array.isArray(transports)) {
-        // SAFETY: server transports entries are WebAuthn transport-name strings; the browser
-        // ignores values outside the enum.
         descriptor.transports = transports as AuthenticatorTransport[];
       }
       out.push(descriptor);
@@ -578,8 +545,6 @@ export class PasskeyFlow {
   }
 
   #serializeAssertion(cred: PublicKeyCredential): SerializedCredential {
-    // SAFETY: get() with a publicKey request resolves to an assertion credential, so response
-    // carries clientDataJSON plus the assertion-only authenticatorData/signature/userHandle buffers.
     const response = cred.response as AuthenticatorResponse & {
       authenticatorData?: ArrayBuffer;
       signature?: ArrayBuffer;
@@ -607,11 +572,8 @@ export class PasskeyFlow {
   }
 
   #serializeAttestation(cred: PublicKeyCredential): AttestationPayload {
-    // SAFETY: create() with a publicKey creation request resolves to an attestation credential, so
-    // response is AuthenticatorAttestationResponse (attestationObject buffer + getTransports()).
     const response = cred.response as AuthenticatorAttestationResponse;
     let transports: string[] | null = null;
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- runtime feature detection: older browsers ship AuthenticatorAttestationResponse without getTransports
     if (typeof response.getTransports === "function") {
       try {
         const t = response.getTransports();

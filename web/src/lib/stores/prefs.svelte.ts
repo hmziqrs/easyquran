@@ -14,14 +14,7 @@ import {
   type SurfaceId,
   type ThemeMode,
 } from "#lib/config/site.js";
-import {
-  asLiteral,
-  asObject,
-  asString,
-  onStorageKey,
-  readJSON,
-  writeJSON,
-} from "#lib/storage/index.js";
+import { asLiteral, asObject, asString, onStorageKey, readJSON, writeJSON } from "#lib/storage/index.js";
 import { deriveTokens, tokensToCss, type CustomSeeds } from "#lib/theme/derive.js";
 
 const STORAGE_KEY = "easyquran.prefs";
@@ -83,13 +76,11 @@ export const DEFAULT_AUDIO_PLAYER: AudioPlayerPlacement = "reader";
 
 type PrefPatch = Partial<Prefs>;
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- guards asObject() dictionary values (raw localStorage JSON); the string check below is the parse
 const isHex = (v: unknown): v is string => {
   const s = asString(v);
   return s !== undefined && /^#[0-9a-f]{6}$/i.test(s);
 };
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (asObject value); this function is the parser (isHex validates each seed)
 function cleanCustom(raw: unknown): CustomSeeds {
   const out: CustomSeeds = {};
   const c = asObject(raw);
@@ -210,7 +201,7 @@ class PrefsStore {
   }
   get hasCustom(): boolean {
     const c = this.#prefs.custom;
-    return Boolean(c.bg || c.accent || c.pop);
+    return Boolean(c.bg ?? c.accent ?? c.pop);
   }
 
   get customTokens(): Record<string, string> {
@@ -253,14 +244,12 @@ class PrefsStore {
     }
   }
 
-  /** @deprecated use setMode */
   setTheme(theme: ThemeMode): void {
     this.setMode(theme);
   }
   setMode(mode: AppearanceMode): void {
     this.set({ mode, theme: resolveMode(mode, this.theme) });
   }
-  /** @deprecated use setPalette */
   setSurface(surface: SurfaceId): void {
     this.setPalette(SURFACE_TO_PALETTE[surface]);
   }
@@ -269,6 +258,7 @@ class PrefsStore {
   }
   setAccent(accent: AccentId): void {
     const { accent: _dropped, ...rest } = this.#prefs.custom;
+    void _dropped;
     this.set({ accent, custom: rest });
   }
   setInstantResume(value: boolean): void {

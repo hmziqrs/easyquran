@@ -65,8 +65,6 @@
       lang !== undefined && translator !== undefined
         ? TRANSLATION_BY_ID.get(translationIdFromSegments(lang, translator))?.name
         : undefined;
-    // SAFETY: paraglide is compiled for exactly the UI locales (en/ar), so
-    // getLocale() only ever returns a UiLocale at runtime.
     return reader_translation_empty_verse(
       { translator: name ?? translationName ?? translationLang ?? lang ?? "" },
       { locale: getLocale() as UiLocale },
@@ -74,8 +72,6 @@
   }
 
   function legend(): string {
-    // SAFETY: paraglide is compiled for exactly the UI locales (en/ar), so
-    // getLocale() only ever returns a UiLocale at runtime.
     return reader_transliteration_legend(undefined, { locale: getLocale() as UiLocale });
   }
 </script>
@@ -160,7 +156,7 @@
   }
 
   .translit-assimilated {
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
   }
 
   .pending {

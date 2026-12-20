@@ -1,6 +1,3 @@
-// Goal reminders (F9): the schedule routes, the refusals, and the due run. A
-// reminder fires at local time, once a day, holds through quiet hours, goes to the
-// newest device only, and stops when switched off.
 mod reading_common;
 
 use std::sync::{Arc, Mutex};
@@ -26,7 +23,6 @@ fn at(h: u32, m: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, 6, h, m, 0).unwrap()
 }
 
-/// Same login path as the device registry tests: a real session bound to an audit row.
 async fn bound_login(state: &AppState, u: &User) -> String {
     let backend = AuthBackend::new(
         &state.sea_db,
@@ -81,7 +77,6 @@ async fn add_device(state: &AppState, user_id: i32, token: &str, last_seen: &str
     )
     .await
     .expect("device registered");
-    // Fixed last_seen values so "newest device" is deterministic.
     state
         .sea_db
         .execute_unprepared(&format!(
@@ -115,8 +110,6 @@ async fn store(
     .expect("schedule stored");
 }
 
-/// A send stub that records each token it was asked to push to, and answers with
-/// `outcome` for every call.
 fn recorder(
     sent: Arc<Mutex<Vec<String>>>,
     outcome: Result<(), SendError>,
@@ -155,7 +148,6 @@ async fn schedule_routes_store_read_and_unsubscribe() {
     assert_eq!(body["reminder"]["enabled"], true);
     assert_eq!(body["reminder"]["time_zone"], "Asia/Karachi");
 
-    // Unsubscribe is enabled=false. The row and its times stay.
     let off = json!({ "kind": "goal", "enabled": false, "time_zone": "Asia/Karachi", "reminder_minute": 20 * 60 });
     let (status, _) = send(&app, "POST", "/reminder/set", Some(&cookie), Some(&off)).await;
     assert_eq!(status, StatusCode::OK);
@@ -189,7 +181,6 @@ async fn schedule_routes_refuse_bad_input_and_signed_out_callers() {
         base("UTC", 1440, Value::Null, Value::Null),
         base("UTC", 60, json!(0), Value::Null),
         base("UTC", 60, json!(30), json!(30)),
-        // Reminder 08:00 inside quiet 07:00 to 09:00.
         base("UTC", 480, json!(420), json!(540)),
         base("UTC", 60, json!(-1), json!(120)),
     ];
@@ -197,7 +188,6 @@ async fn schedule_routes_refuse_bad_input_and_signed_out_callers() {
         let (status, _) = send(&app, "POST", "/reminder/set", Some(&cookie), Some(&body)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "refused: {body}");
     }
-    // Only the goal kind exists.
     let other =
         json!({"kind": "streak", "enabled": true, "time_zone": "UTC", "reminder_minute": 60});
     let (status, _) = send(&app, "POST", "/reminder/set", Some(&cookie), Some(&other)).await;
@@ -216,7 +206,6 @@ async fn schedule_routes_refuse_bad_input_and_signed_out_callers() {
 async fn fires_at_local_time_once_a_day() {
     let (state, _app, u, _cookie) = setup().await;
     add_device(&state, u.id, "tok-a", "2026-11-06 10:00:00.000000+00:00").await;
-    // 20:00 in Karachi (UTC+5) is 15:00 UTC.
     store(&state, u.id, true, "Asia/Karachi", 20 * 60, None).await;
     let sent = Arc::new(Mutex::new(Vec::new()));
 
@@ -247,7 +236,6 @@ async fn fires_at_local_time_once_a_day() {
 async fn quiet_hours_hold_the_reminder_until_they_end() {
     let (state, _app, u, _cookie) = setup().await;
     add_device(&state, u.id, "tok-q", "2026-11-06 10:00:00.000000+00:00").await;
-    // Reminder 06:00, quiet 07:00 to 09:00, all UTC.
     store(&state, u.id, true, "UTC", 6 * 60, Some((7 * 60, 9 * 60))).await;
     let sent = Arc::new(Mutex::new(Vec::new()));
 
@@ -316,7 +304,6 @@ async fn unregistered_token_is_pruned_and_the_next_device_gets_it() {
     assert_eq!(remaining.len(), 1, "stale device row removed");
     assert_eq!(remaining[0].token, "tok-alive");
 
-    // The claim was released, so the same day still gets a reminder.
     let second = reminders::run_due(&state.sea_db, at(9, 1), recorder(sent.clone(), Ok(())))
         .await
         .unwrap();

@@ -6,7 +6,6 @@ use crate::{
     utils::SortParam,
 };
 
-/// Typed confirmation for category delete: must equal the category slug.
 #[derive(Debug, Deserialize, Validate)]
 #[serde(rename_all = "camelCase")]
 pub struct V1DeleteCategoryPayload {

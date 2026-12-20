@@ -8,15 +8,7 @@ const SELF = fileURLToPath(import.meta.url);
 const SRC = resolve(dirname(SELF), "../../..");
 const GENERATED_BARRELS = join(SRC, "lib/i18n/m");
 
-// `#lib/paraglide/messages.js` re-exports every message. A barrel imported from more than one route
-// is a tree-shaking pinch point: the bundler hoists the union of all app-wide-used messages into one
-// shared chunk that every page downloads (paraglide-js#668). Only the generated per-namespace
-// barrels may reach into the compiled message modules; everything else imports a namespace.
-const FORBIDDEN = [
-  '#lib/paraglide/messages.js"',
-  '#lib/paraglide/messages"',
-  "#lib/paraglide/messages/_index.js",
-];
+const FORBIDDEN = ['#lib/paraglide/messages.js"', '#lib/paraglide/messages"', "#lib/paraglide/messages/_index.js"];
 
 function walk(dir: string, found: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -25,7 +17,6 @@ function walk(dir: string, found: string[] = []): string[] {
       if (entry.name === "paraglide") continue;
       walk(path, found);
     } else if (/\.(ts|svelte)$/.test(entry.name) && path !== SELF) {
-      // This guard names the forbidden specifiers in order to search for them.
       found.push(path);
     }
   }

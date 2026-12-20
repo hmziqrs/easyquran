@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  MAX_QUEUE_ITEMS,
-  buildQueue,
-  currentItem,
-  queueAt,
-  stepQueue,
-  surahBoundary,
-} from "../queue";
+import { MAX_QUEUE_ITEMS, buildQueue, currentItem, queueAt, stepQueue, surahBoundary } from "../queue";
 
 describe("buildQueue", () => {
   it("flattens segments in play order", () => {
@@ -63,7 +56,6 @@ describe("surahBoundary", () => {
   ]);
 
   it("finds the first ayah of the next surah", () => {
-    // No surah before the first ayah: the previous-surah boundary is null.
     expect(queue && surahBoundary(queue, -1)).toBeNull();
     const inFirst = queue && queueAt(queue, 0);
     expect(inFirst && surahBoundary(inFirst, 1)).toBe(2);

@@ -14,7 +14,6 @@ import {
 describe("countryFromTimeZone", () => {
   it("maps both the IANA and the legacy ICU spelling browsers report", () => {
     expect(countryFromTimeZone("Asia/Karachi")).toBe("PK");
-    // Chrome reports Asia/Calcutta, Firefox Asia/Kolkata
     expect(countryFromTimeZone("Asia/Kolkata")).toBe("IN");
     expect(countryFromTimeZone("Asia/Calcutta")).toBe("IN");
     expect(countryFromTimeZone("Europe/Kyiv")).toBe("UA");
@@ -22,7 +21,6 @@ describe("countryFromTimeZone", () => {
   });
 
   it("returns null for zones outside the ranked countries and for no zone", () => {
-    // English-only countries are left out: English is pinned for everyone already.
     expect(countryFromTimeZone("America/New_York")).toBeNull();
     expect(countryFromTimeZone("Etc/UTC")).toBeNull();
     expect(countryFromTimeZone(undefined)).toBeNull();
@@ -32,9 +30,7 @@ describe("countryFromTimeZone", () => {
 
 describe("language tags", () => {
   it("reads country regions, skipping numeric regions and malformed tags", () => {
-    expect(regionsFromLanguageTags(["ur-PK", "en", "es-419", "zh-Hant-TW", "ur-PK", "!!"])).toEqual(
-      ["PK", "TW"],
-    );
+    expect(regionsFromLanguageTags(["ur-PK", "en", "es-419", "zh-Hant-TW", "ur-PK", "!!"])).toEqual(["PK", "TW"]);
   });
 
   it("reduces tags to deduped base codes in order", () => {
@@ -48,22 +44,11 @@ describe("languagePriority", () => {
   });
 
   it("puts the preferred language first, English second, then browser, country, Arabic", () => {
-    expect(languagePriority(["fr-FR", "de"], ["PK"])).toEqual([
-      "fr",
-      "en",
-      "de",
-      "ur",
-      "pa",
-      "sd",
-      "ps",
-      "ar",
-    ]);
+    expect(languagePriority(["fr-FR", "de"], ["PK"])).toEqual(["fr", "en", "de", "ur", "pa", "sd", "ps", "ar"]);
   });
 
   it("never repeats a code", () => {
-    expect(languagePriority(["ur-PK", "en"], ["PK", "IN"]).filter((c) => c === "ur")).toHaveLength(
-      1,
-    );
+    expect(languagePriority(["ur-PK", "en"], ["PK", "IN"]).filter((c) => c === "ur")).toHaveLength(1);
   });
 });
 

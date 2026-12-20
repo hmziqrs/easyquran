@@ -1,12 +1,5 @@
-//! Match-to-display alignment (`quran/search/alignment.ts`): the search
-//! matches one source's normalised text and highlights another's verbatim
-//! text, so every normalised match char is mapped onto a display span
-//! (word by word when the word counts agree, else across the whole text).
-
 use super::normalize::{NormalizedMap, normalize_arabic_with_map};
 
-/// A match surface: the normalised text plus, per char, the display
-/// byte span it lights.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Alignment {
     pub norm: String,
@@ -135,8 +128,6 @@ fn align_to_display(matching: &NormalizedMap, display: &NormalizedMap) -> (Vec<u
             ends.push(display.ends[d]);
             continue;
         }
-        // Collapse onto the nearest surviving neighbour: the next word's
-        // start, else the previous one's end, else the very beginning.
         let boundary = match (next[at], previous[at]) {
             (Some(after), _) => display.starts[after],
             (None, Some(before)) => display.ends[before],
@@ -148,8 +139,6 @@ fn align_to_display(matching: &NormalizedMap, display: &NormalizedMap) -> (Vec<u
     (starts, ends)
 }
 
-/// `alignSearchText`: the match text's normalised surface, mapped onto
-/// byte spans of `display_text`.
 pub fn align_search_text(match_text: &str, display_text: &str) -> Alignment {
     let matching = normalize_arabic_with_map(match_text);
     if match_text == display_text {

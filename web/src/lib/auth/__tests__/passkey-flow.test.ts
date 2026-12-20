@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -52,8 +51,6 @@ type PasskeyRequestBody = {
 };
 
 function mockClient() {
-  // SAFETY: hand-built AuthClient test double — the class's #private csrf members are never
-  // touched by PasskeyFlow, and every member these tests invoke is stubbed as a vi.fn().
   return {
     apiBase: "https://eq.test/api",
     unsafeRequest: vi.fn(),
@@ -179,9 +176,7 @@ describe("PasskeyFlow login cancellation is benign", () => {
   it("AbortError from navigator.credentials.get -> cancelled=true, NOT a server failure", async () => {
     const client = mockClient();
     client.unsafeRequest.mockResolvedValueOnce(ok(fakeLoginBegin()));
-    const creds = fakeCredentialsGet(() =>
-      Promise.reject(new DOMException("User cancelled", "AbortError")),
-    );
+    const creds = fakeCredentialsGet(() => Promise.reject(new DOMException("User cancelled", "AbortError")));
     const flow = createPasskeyFlow({ client, state: mockState(), credentials: creds });
     const res = await flow.login();
 
@@ -194,9 +189,7 @@ describe("PasskeyFlow login cancellation is benign", () => {
   it("NotAllowedError is also treated as benign cancellation", async () => {
     const client = mockClient();
     client.unsafeRequest.mockResolvedValueOnce(ok(fakeLoginBegin()));
-    const creds = fakeCredentialsGet(() =>
-      Promise.reject(new DOMException("disallowed", "NotAllowedError")),
-    );
+    const creds = fakeCredentialsGet(() => Promise.reject(new DOMException("disallowed", "NotAllowedError")));
     const flow = createPasskeyFlow({ client, state: mockState(), credentials: creds });
     const res = await flow.login();
     expect(res).toBe(false);
@@ -221,7 +214,6 @@ describe("PasskeyFlow login cancellation is benign", () => {
     const creds = fakeCredentialsGet(() => Promise.reject(new DOMException("abort", "AbortError")));
     const flow = createPasskeyFlow({ client, state: mockState(), credentials: creds });
     await flow.login();
-    // SAFETY: unsafeRequest is invoked positionally as (path, init); mock.calls keeps that order.
     const paths = (client.unsafeRequest.mock.calls as [string, unknown][]).map(([p]) => p);
     expect(paths).toContain("/passkey/v1/login/begin");
     expect(paths).not.toContain("/passkey/v1/login/finish");
@@ -244,32 +236,26 @@ describe("PasskeyFlow login success", () => {
     expect(state.setUser).toHaveBeenCalledWith(PROFILE);
     expect(state.setTwoFaPending).toHaveBeenCalledWith(false);
 
-    // SAFETY: unsafeRequest is invoked positionally as (path, init); mock.calls keeps that order.
-    const finishCall = client.unsafeRequest.mock.calls[1] as [
-      string,
-      { method: string; body: PasskeyRequestBody },
-    ];
+    const finishCall = client.unsafeRequest.mock.calls[1] as [string, { method: string; body: PasskeyRequestBody }];
     expect(finishCall[0]).toBe("/passkey/v1/login/finish");
-    expect(finishCall[1]!.method).toBe("POST");
-    const body = finishCall[1]!.body;
+    expect(finishCall[1].method).toBe("POST");
+    const body = finishCall[1].body;
     expect(body.state_handle).toBe(LOGIN_HANDLE);
     expect("authentication_state" in body).toBe(false);
-    const cred = body.credential!;
-    expect(cred.rawId).toBeTypeOf("string");
-    expect(cred.raw_id).toBeUndefined();
-    expect(cred.clientDataJSON).toBeUndefined();
-    const resp = cred.response!;
-    expect(resp.clientDataJSON).toBeTypeOf("string");
-    expect(resp.client_data_json).toBeUndefined();
-    expect(resp.authenticatorData).toBeTypeOf("string");
-    expect(resp.signature).toBeTypeOf("string");
+    const cred = body.credential;
+    expect(cred?.rawId).toBeTypeOf("string");
+    expect(cred?.raw_id).toBeUndefined();
+    expect(cred?.clientDataJSON).toBeUndefined();
+    const resp = cred?.response;
+    expect(resp?.clientDataJSON).toBeTypeOf("string");
+    expect(resp?.client_data_json).toBeUndefined();
+    expect(resp?.authenticatorData).toBeTypeOf("string");
+    expect(resp?.signature).toBeTypeOf("string");
   });
 
   it("missing user in finish response -> generic error, not a crash", async () => {
     const client = mockClient();
-    client.unsafeRequest
-      .mockResolvedValueOnce(ok(fakeLoginBegin()))
-      .mockResolvedValueOnce(ok({ status: "ok" }));
+    client.unsafeRequest.mockResolvedValueOnce(ok(fakeLoginBegin())).mockResolvedValueOnce(ok({ status: "ok" }));
     const creds = fakeCredentialsGet(() => Promise.resolve(fakeAssertion()));
     const flow = createPasskeyFlow({ client, state: mockState(), credentials: creds });
     const res = await flow.login();
@@ -287,7 +273,6 @@ describe("PasskeyFlow login success", () => {
     const res = await flow.login();
     expect(res).toBe(false);
     expect(flow.genericError).toBeTruthy();
-    // SAFETY: unsafeRequest is invoked positionally as (path, init); mock.calls keeps that order.
     const paths = (client.unsafeRequest.mock.calls as [string, unknown][]).map(([p]) => p);
     expect(paths).not.toContain("/passkey/v1/login/finish");
   });
@@ -296,9 +281,7 @@ describe("PasskeyFlow login success", () => {
 describe("PasskeyFlow register", () => {
   it("register success merges the returned view + transitions", async () => {
     const client = mockClient();
-    client.unsafeRequest
-      .mockResolvedValueOnce(ok(fakeRegisterBegin()))
-      .mockResolvedValueOnce(ok(CREDENTIAL_VIEW));
+    client.unsafeRequest.mockResolvedValueOnce(ok(fakeRegisterBegin())).mockResolvedValueOnce(ok(CREDENTIAL_VIEW));
     const creds = fakeCredentialsCreate(() => Promise.resolve(fakeAttestation()));
     const state = mockState();
     const flow = createPasskeyFlow({ client, state, credentials: creds });
@@ -308,29 +291,25 @@ describe("PasskeyFlow register", () => {
     expect(state.transition).toHaveBeenCalledWith({ kind: "passkey" });
     expect(state.probe).toHaveBeenCalled();
     expect(flow.passkeys).toHaveLength(1);
-    expect(flow.passkeys[0]!.id).toBe("cred-2");
-    expect(flow.passkeys[0]!.label).toBe("MacBook");
+    expect(flow.passkeys[0]?.id).toBe("cred-2");
+    expect(flow.passkeys[0]?.label).toBe("MacBook");
 
-    // SAFETY: unsafeRequest is invoked positionally as (path, init); mock.calls keeps that order.
-    const finishCall = client.unsafeRequest.mock.calls[1] as [
-      string,
-      { method: string; body: PasskeyRequestBody },
-    ];
+    const finishCall = client.unsafeRequest.mock.calls[1] as [string, { method: string; body: PasskeyRequestBody }];
     expect(finishCall[0]).toBe("/passkey/v1/register/finish");
-    expect(finishCall[1]!.method).toBe("POST");
-    const body = finishCall[1]!.body;
+    expect(finishCall[1].method).toBe("POST");
+    const body = finishCall[1].body;
     expect(body.state_handle).toBe(REGISTER_HANDLE);
     expect("registration_state" in body).toBe(false);
     expect(body.device_type).toBe("MacBook");
     expect(body.transports).toEqual(["internal"]);
-    const cred = body.credential!;
-    expect(cred.rawId).toBeTypeOf("string");
-    expect(cred.raw_id).toBeUndefined();
-    const resp = cred.response!;
-    expect(resp.attestationObject).toBeTypeOf("string");
-    expect(resp.attestation_object).toBeUndefined();
-    expect(resp.clientDataJSON).toBeTypeOf("string");
-    expect(resp.transports).toEqual(["internal"]);
+    const cred = body.credential;
+    expect(cred?.rawId).toBeTypeOf("string");
+    expect(cred?.raw_id).toBeUndefined();
+    const resp = cred?.response;
+    expect(resp?.attestationObject).toBeTypeOf("string");
+    expect(resp?.attestation_object).toBeUndefined();
+    expect(resp?.clientDataJSON).toBeTypeOf("string");
+    expect(resp?.transports).toEqual(["internal"]);
   });
 
   it("register begin 403 -> verify-email copy, not generic failure", async () => {
@@ -353,9 +332,7 @@ describe("PasskeyFlow register", () => {
   it("register cancellation (NotAllowedError) is benign", async () => {
     const client = mockClient();
     client.unsafeRequest.mockResolvedValueOnce(ok(fakeRegisterBegin()));
-    const creds = fakeCredentialsCreate(() =>
-      Promise.reject(new DOMException("nope", "NotAllowedError")),
-    );
+    const creds = fakeCredentialsCreate(() => Promise.reject(new DOMException("nope", "NotAllowedError")));
     const flow = createPasskeyFlow({ client, state: mockState(), credentials: creds });
     const res = await flow.register();
     expect(res).toBe(false);
@@ -373,22 +350,19 @@ describe("PasskeyFlow list", () => {
     const flow = createPasskeyFlow({ client, state: mockState() });
     const res = await flow.list();
 
-    // SAFETY: unsafeRequest is invoked positionally as (path, init); mock.calls keeps that order.
     const call = client.unsafeRequest.mock.calls[0] as [string, { method: string }];
     expect(call[0]).toBe("/passkey/v1/list");
-    expect(call[1]!.method).toBe("POST");
+    expect(call[1].method).toBe("POST");
     expect(res).not.toBeNull();
     expect(res).toHaveLength(2);
-    expect(res?.[0]!.id).toBe("cred-2");
-    expect(res?.[1]!.id).toBe("cred-9");
+    expect(res?.[0]?.id).toBe("cred-2");
+    expect(res?.[1]?.id).toBe("cred-9");
     expect(flow.passkeys).toHaveLength(2);
   });
 
   it("list skips entries without credential_id", async () => {
     const client = mockClient();
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ data: [CREDENTIAL_VIEW, { id: 9 }, { credential_id: "x" }] }),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ data: [CREDENTIAL_VIEW, { id: 9 }, { credential_id: "x" }] }));
     const flow = createPasskeyFlow({ client, state: mockState() });
     const res = await flow.list();
     expect(res?.find((p) => p.id === "x")).toBeDefined();
@@ -423,15 +397,11 @@ describe("PasskeyFlow remove", () => {
     const res = await flow.remove("cred-2");
     expect(res).toBe(true);
 
-    // SAFETY: unsafeRequest is invoked positionally as (path, init); mock.calls keeps that order.
-    const removeCall = client.unsafeRequest.mock.calls[1] as [
-      string,
-      { method: string; body: PasskeyRequestBody },
-    ];
+    const removeCall = client.unsafeRequest.mock.calls[1] as [string, { method: string; body: PasskeyRequestBody }];
     expect(removeCall[0]).toBe("/passkey/v1/remove");
-    expect(removeCall[1]!.method).toBe("POST");
-    expect(removeCall[1]!.body.credential_id).toBe("cred-2");
-    expect(removeCall[1]!.body.id).toBeUndefined();
+    expect(removeCall[1].method).toBe("POST");
+    expect(removeCall[1].body.credential_id).toBe("cred-2");
+    expect(removeCall[1].body.id).toBeUndefined();
     expect(flow.passkeys).toHaveLength(0);
   });
 
@@ -466,8 +436,6 @@ describe("PasskeyFlow unsupported environment", () => {
     const res = await flow.login();
     expect(res).toBe(false);
     expect(flow.cancelled).toBe(false);
-    // WebAuthn missing entirely is a capability failure — the copy must not
-    // send the user off to debug their connection.
     expect(flow.genericError).toBe(passkeyUnavailable());
   });
 
@@ -510,9 +478,7 @@ describe("PasskeyFlow WebAuthn-unavailable error mapping", () => {
   it("unrelated errors from credentials.get still surface the network copy", async () => {
     const client = mockClient();
     client.unsafeRequest.mockResolvedValueOnce(ok(fakeLoginBegin()));
-    const creds = fakeCredentialsGet(() =>
-      Promise.reject(new DOMException("InvalidStateError", "InvalidStateError")),
-    );
+    const creds = fakeCredentialsGet(() => Promise.reject(new DOMException("InvalidStateError", "InvalidStateError")));
     const flow = createPasskeyFlow({ client, state: mockState(), credentials: creds });
     const res = await flow.login();
     expect(res).toBe(false);
@@ -525,9 +491,7 @@ describe("PasskeyFlow local second factor", () => {
   it("keeps session anonymous until enrolled TOTP completes", async () => {
     const client = mockClient();
     client.unsafeRequest.mockResolvedValueOnce(ok(fakeLoginBegin()));
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ status: "totp_required", totp_token: "a".repeat(64) }),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ status: "totp_required", totp_token: "a".repeat(64) }));
     const state = mockState();
     const creds = fakeCredentialsGet(() => Promise.resolve(fakeAssertion()));
     const flow = createPasskeyFlow({ client, state, credentials: creds });
@@ -542,9 +506,7 @@ describe("PasskeyFlow local second factor", () => {
   it("rejects malformed second factor response", async () => {
     const client = mockClient();
     client.unsafeRequest.mockResolvedValueOnce(ok(fakeLoginBegin()));
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ status: "totp_required", totp_token: "invalid" }),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ status: "totp_required", totp_token: "invalid" }));
     const state = mockState();
     const creds = fakeCredentialsGet(() => Promise.resolve(fakeAssertion()));
     const flow = createPasskeyFlow({ client, state, credentials: creds });
@@ -570,12 +532,11 @@ describe("PasskeyFlow fresh authentication", () => {
       },
       rotated: false,
     });
-    const creds = fakeCredentialsCreate(() => Promise.resolve(fakeAttestation()));
+    const create = vi.fn(() => Promise.resolve(fakeAttestation()));
+    const creds = fakeCredentialsCreate(create);
     const flow = createPasskeyFlow({ client, state: mockState(), credentials: creds });
     expect(await flow.register()).toBe(false);
-    expect(flow.genericError).toBe(
-      "Confirm your identity in Security confirmation, then try again.",
-    );
-    expect(creds.create).not.toHaveBeenCalled();
+    expect(flow.genericError).toBe("Confirm your identity in Security confirmation, then try again.");
+    expect(create).not.toHaveBeenCalled();
   });
 });

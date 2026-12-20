@@ -39,7 +39,7 @@ describe("reader position parsing", () => {
   });
 
   it("returns null for the reader home and malformed t routes", () => {
-    expect(positionOf("/app")).toBeNull(); // dead legacy marker never parses
+    expect(positionOf("/app")).toBeNull();
     expect(positionOf("/")).toBeNull();
     expect(positionOf("/t/ms")).toBeNull();
   });
@@ -48,30 +48,22 @@ describe("reader position parsing", () => {
 describe("hrefFor position-preserving translation switch", () => {
   it("rebuilds a juz position for another translation via the ctx-aware helpers", () => {
     const pos = positionOf("/t/ms/basmeih/juz/30");
-    expect(hrefFor(pos, { id: "en.sahih", lang: "en", translator: "sahih" })).toBe(
-      "/t/en/sahih/juz/30",
-    );
+    expect(hrefFor(pos, { id: "en.sahih", lang: "en", translator: "sahih" })).toBe("/t/en/sahih/juz/30");
   });
 
   it("rebuilds a hizb position for another translation", () => {
     const hizb = positionOf("/t/ms/basmeih/hizb/3");
-    expect(hrefFor(hizb, { id: "ur.jalandhry", lang: "ur", translator: "jalandhry" })).toBe(
-      "/t/ur/jalandhry/hizb/3",
-    );
+    expect(hrefFor(hizb, { id: "ur.jalandhry", lang: "ur", translator: "jalandhry" })).toBe("/t/ur/jalandhry/hizb/3");
   });
 
   it("rebuilds a surah root for another translation (never a page tail)", () => {
     const pos = positionOf("/ar-rum");
-    expect(hrefFor(pos, { id: "ur.jalandhry", lang: "ur", translator: "jalandhry" })).toBe(
-      "/ar-rum/t/ur/jalandhry",
-    );
+    expect(hrefFor(pos, { id: "ur.jalandhry", lang: "ur", translator: "jalandhry" })).toBe("/ar-rum/t/ur/jalandhry");
   });
 
   it("rebuilds a global page position", () => {
     const pos = positionOf("/page/42");
-    expect(hrefFor(pos, { id: "en.sahih", lang: "en", translator: "sahih" })).toBe(
-      "/t/en/sahih/page/42",
-    );
+    expect(hrefFor(pos, { id: "en.sahih", lang: "en", translator: "sahih" })).toBe("/t/en/sahih/page/42");
   });
 
   it("returns null when there is no reader position", () => {
@@ -81,8 +73,6 @@ describe("hrefFor position-preserving translation switch", () => {
 
 describe("liveReaderPosition (live url first, page store fallback)", () => {
   afterEach(() => {
-    // Tests within a file share the happy-dom window; restore the default
-    // non-reader location so later tests stay on the fallback path.
     window.history.replaceState({}, "", "/");
   });
 
@@ -103,7 +93,6 @@ describe("liveReaderPosition (live url first, page store fallback)", () => {
   });
 
   it("falls back to the passed page-store url when the live url is not a reader route", () => {
-    // happy-dom's default location "/" parses to no reader position.
     expect(liveReaderPosition(new URL("https://example.test/juz/30"))).toEqual({
       kind: "juz",
       n: 30,

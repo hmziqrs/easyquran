@@ -35,22 +35,20 @@ describe("IndoPak end signs", () => {
       const ending = indopakEnding(text);
       expect(ending.body + ending.lastWord + ending.sign + ending.following).toBe(text);
     }
-    expect(indopakEnding(cases[0]!)).toMatchObject({
+    expect(indopakEnding(cases[0] ?? "")).toMatchObject({
       lastWord: "يَعۡلَمُوۡنَ",
       sign: "\uE01A\u200F",
     });
-    expect(indopakEnding(cases[2]!)).toMatchObject({ sign: "\uE022", following: "ؕ" });
+    expect(indopakEnding(cases[2] ?? "")).toMatchObject({ sign: "\uE022", following: "ؕ" });
     expect(indopakEnding("عَلَيۡهِمۡ \uE021ۙ غَيۡرِ").sign).toBe("");
     for (const text of cases) {
       const ending = indopakEnding(text);
       expect(ending.lastWord).toMatch(/\p{L}/u);
-      expect(ending.annotations.map((annotation) => annotation.text).join("")).toBe(
-        ending.sign + ending.following,
-      );
+      expect(ending.annotations.map((annotation) => annotation.text).join("")).toBe(ending.sign + ending.following);
       expect(ending.bodyParts.map((part) => part.text).join("")).toBe(ending.body);
     }
     expect(indopakEnding("بِمَلُوۡمٍ\uE01C\uE01A").annotations).toHaveLength(2);
-    const paired = indopakEnding(cases.at(-1)!);
+    const paired = indopakEnding(cases.at(-1) ?? "");
     const inline = paired.bodyParts.find((part) => part.annotations.length > 0);
     expect(inline?.text).toBe("\uE01A ۖ");
     expect(inline?.annotations.at(-1)).toMatchObject({ widthEm: 0.467, indentEm: 0.212 });
@@ -70,25 +68,21 @@ describe("IndoPak end signs", () => {
   it("splits the body into Quran.com-style word boxes without changing text", () => {
     for (const text of cases) {
       const ending = indopakEnding(text);
-      const words = ending.words
-        .map((word) => word.parts.map((part) => part.text).join("") + word.gap)
-        .join("");
+      const words = ending.words.map((word) => word.parts.map((part) => part.text).join("") + word.gap).join("");
       expect(words).toBe(ending.body);
       expect(ending.lastWordText + ending.lastWordSpace).toBe(ending.lastWord);
       for (const word of ending.words) expect(word.parts.length).toBeGreaterThan(0);
     }
-    const paired = indopakEnding(cases.at(-1)!);
+    const paired = indopakEnding(cases.at(-1) ?? "");
     const texts = paired.words.map((word) => word.parts.map((part) => part.text).join(""));
-    const tokens = cases.at(-1)!.split(" ");
+    const tokens = (cases.at(-1) ?? "").split(" ");
     expect(texts).toEqual([tokens[0], `${tokens[1]} ${tokens[2]}`, tokens[3], tokens[4]]);
     expect(paired.words.map((word) => word.stop)).toEqual([false, true, false, false]);
   });
 
   it("keeps standalone and ZWSP-joined pause signs with the preceding word", () => {
     const standalone = indopakEnding("السَّمَآءُ\u200B ؕ بَنٰهَا\uE01F");
-    expect(standalone.words.map((word) => word.parts.map((part) => part.text).join(""))).toEqual([
-      "السَّمَآءُ\u200B ؕ",
-    ]);
+    expect(standalone.words.map((word) => word.parts.map((part) => part.text).join(""))).toEqual(["السَّمَآءُ\u200B ؕ"]);
     expect(standalone.words[0]?.stop).toBe(true);
     const joined = indopakEnding("لِاَنۡفُسِكُمۡ\u200B\uE01Eوَاِنۡ اَسَاۡتُمۡ فَلَهَا");
     expect(joined.words.map((word) => word.parts.map((part) => part.text).join(""))).toEqual([
@@ -117,26 +111,11 @@ describe("IndoPak end signs", () => {
     "\u0627\u0650\u0630\u06E1",
   ];
   const glued: [source: string, text: string, words: string[], last: string][] = [
-    [
-      "ZWSP split without a sign",
-      `${qala}\u200B${araayta} ${idh}`,
-      [`${qala}\u200B`, araayta],
-      idh,
-    ],
+    ["ZWSP split without a sign", `${qala}\u200B${araayta} ${idh}`, [`${qala}\u200B`, araayta], idh],
     ["2:229 pause sign", `${qala} \u0615${araayta} ${idh}`, [`${qala} \u0615`, araayta], idh],
-    [
-      "2:282 ZWSP-led sign",
-      `${qala} \u200B\u06DA${araayta} ${idh}`,
-      [`${qala} \u200B\u06DA`, araayta],
-      idh,
-    ],
+    ["2:282 ZWSP-led sign", `${qala} \u200B\u06DA${araayta} ${idh}`, [`${qala} \u200B\u06DA`, araayta], idh],
     ["4:9 private pause", `${qala} \uE01B${araayta} ${idh}`, [`${qala} \uE01B`, araayta], idh],
-    [
-      "19:17 cluster",
-      `${qala} \uE01B\uE01E${araayta} ${idh}`,
-      [`${qala} \uE01B\uE01E`, araayta],
-      idh,
-    ],
+    ["19:17 cluster", `${qala} \uE01B\uE01E${araayta} ${idh}`, [`${qala} \uE01B\uE01E`, araayta], idh],
     [
       "91:14 spaced cluster",
       `${qala}\uE021 \uE01B\u2003 \u06D9${araayta} ${idh}`,
@@ -176,8 +155,7 @@ describe("IndoPak end signs", () => {
       ["\u06DA", ""],
     ]);
     expect(
-      indopakEnding("\u0628\u0650\u0645\u064E\u0644\u064F\u0648\u06E1\u0645\u064D\uE01A\u200F")
-        .annotations[0],
+      indopakEnding("\u0628\u0650\u0645\u064E\u0644\u064F\u0648\u06E1\u0645\u064D\uE01A\u200F").annotations[0],
     ).toMatchObject({
       mark: "\uE01A\u200F",
       space: "",
@@ -191,10 +169,11 @@ describe("IndoPak end signs", () => {
         target,
         props: { text, n: 7, vKey: "2:7", script: QuranScript.IndoPak },
       });
-      const verse = target.querySelector("[data-indopak-ayah]")!;
+      const verse = target.querySelector("[data-indopak-ayah]");
+      if (!verse) throw new Error("missing [data-indopak-ayah]");
       const copy = verse.cloneNode(true);
       if (!(copy instanceof Element)) throw new Error("Missing IndoPak text element");
-      copy.querySelector("[data-indopak-ornament]")!.remove();
+      copy.querySelector("[data-indopak-ornament]")?.remove();
       expect(copy.textContent, source).toBe(text);
       const words = [...verse.querySelectorAll(".indopak-word")].slice(1);
       for (const word of words) expect(word.textContent, source).toMatch(/^\p{L}/u);
@@ -210,10 +189,11 @@ describe("IndoPak end signs", () => {
           target,
           props: { text, n: 101, vKey: "2:101", script: QuranScript.IndoPak },
         });
-        const verse = target.querySelector("[data-indopak-ayah]")!;
+        const verse = target.querySelector("[data-indopak-ayah]");
+        if (!verse) throw new Error("missing [data-indopak-ayah]");
         const copy = verse.cloneNode(true);
         if (!(copy instanceof Element)) throw new Error("Missing IndoPak text element");
-        copy.querySelector("[data-indopak-ornament]")!.remove();
+        copy.querySelector("[data-indopak-ornament]")?.remove();
         expect(copy.textContent).toBe(text);
         expect(verse.querySelectorAll(".ayah-ornament")).toHaveLength(1);
         const ornament = verse.querySelector(".indopak-final-word .ayah-ornament");

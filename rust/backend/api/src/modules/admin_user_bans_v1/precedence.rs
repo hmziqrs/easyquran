@@ -1,14 +1,6 @@
-//! Decision precedence and step-down rules (A22). Pure functions, no I/O.
-//!
-//! Precedence, highest first: account ban > grant > challenge > nothing.
-//! A device signal may challenge and never bans. A device-triggered action caps
-//! at L2. A shared-device finding steps the level down one and bars L6 (ban).
-
-/// Ladder levels this module reasons about (see docs/plans/rules.md).
 pub const LEVEL_CHALLENGE: u8 = 2;
 pub const LEVEL_INTERIM_RESTRICTION: u8 = 5;
 
-/// What the enforcement layer does for one subject, highest precedence first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     AccountBan,
@@ -17,8 +9,6 @@ pub enum Outcome {
     Nothing,
 }
 
-/// Inputs to one decision. `device_signal` is advisory: it can reach `Challenge`
-/// and no higher.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Signals {
     pub account_ban: bool,
@@ -40,12 +30,10 @@ pub fn resolve(signals: Signals) -> Outcome {
     Outcome::Nothing
 }
 
-/// A device-triggered action never exceeds L2.
 pub fn cap_device_level(requested: u8) -> u8 {
     requested.min(LEVEL_CHALLENGE)
 }
 
-/// A shared-device finding steps the level down one and never reaches L6 (ban).
 pub fn shared_device_level(requested: u8) -> u8 {
     requested.saturating_sub(1).min(LEVEL_INTERIM_RESTRICTION)
 }

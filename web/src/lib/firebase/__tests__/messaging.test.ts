@@ -17,8 +17,7 @@ beforeEach(() => {
     "fetch",
     vi.fn((url: string, init: RequestInit = {}) => {
       requests.push({ url, init });
-      if (url.endsWith("/csrf/v1/generate"))
-        return Promise.resolve(Response.json({ token: "csrf-proof" }));
+      if (url.endsWith("/csrf/v1/generate")) return Promise.resolve(Response.json({ token: "csrf-proof" }));
       return Promise.resolve(Response.json({ id: 1 }));
     }),
   );
@@ -49,11 +48,7 @@ describe("push registration transport", () => {
     await authClient.ensureAnonymousSession();
     vi.stubGlobal(
       "fetch",
-      vi.fn(() =>
-        Promise.resolve(
-          Response.json({ message: "Push subscription account changed" }, { status: 403 }),
-        ),
-      ),
+      vi.fn(() => Promise.resolve(Response.json({ message: "Push subscription account changed" }, { status: 403 }))),
     );
     expect(await registerTokenWithServer("private-token", 7)).toBe(false);
   });

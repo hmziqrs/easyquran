@@ -1,14 +1,8 @@
-//! Who this install is (contracts/devices.md D3, web `identity.ts`): the
-//! platform labels the backend accepts, the per-account install id, and the
-//! registration shape check (a copy of the backend's
-//! `device_v1::validator::check_registration_shape`).
-
 use crate::{
     api::types::DeviceRegistration,
     kv::{KeyStoreKind, KeyValue},
 };
 
-/// The OS this build runs on, by the backend's `platform` names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Platform {
     Ios,
@@ -19,7 +13,6 @@ pub enum Platform {
 }
 
 impl Platform {
-    /// The platform this binary was built for; `None` for any other target.
     pub fn current() -> Option<Self> {
         if cfg!(target_os = "ios") {
             return Some(Platform::Ios);
@@ -39,7 +32,6 @@ impl Platform {
         None
     }
 
-    /// The `platform` value.
     pub fn as_str(self) -> &'static str {
         match self {
             Platform::Ios => "ios",
@@ -50,8 +42,6 @@ impl Platform {
         }
     }
 
-    /// Whether this platform sends a continuity hint (Android, Windows,
-    /// Linux; Apple platforms never do).
     pub fn sends_hint(self) -> bool {
         matches!(
             self,
@@ -60,16 +50,10 @@ impl Platform {
     }
 }
 
-/// The `client` label for a platform: `nsh` everywhere (the backend's
-/// `nsh` client spans ios/android/macos/windows/linux, contracts/devices.md).
 pub fn client_label(_platform: Platform) -> &'static str {
     "nsh"
 }
 
-/// The `key_store` this install may claim for `kind` under its client
-/// label; `None` when the label does not accept it (the device then
-/// registers keyless). `nsh` accepts `secure_hardware`, `os_keystore`,
-/// `file` and `none` on every platform.
 pub fn key_store_label(platform: Platform, kind: KeyStoreKind) -> Option<KeyStoreKind> {
     let accepted = match client_label(platform) {
         "nsh" => matches!(
@@ -84,7 +68,6 @@ pub fn key_store_label(platform: Platform, kind: KeyStoreKind) -> Option<KeyStor
     accepted.then_some(kind)
 }
 
-/// `form_factor`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FormFactor {
     Phone,
@@ -102,24 +85,17 @@ impl FormFactor {
     }
 }
 
-/// What the app knows about this install.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceEnv {
     pub platform: Platform,
     pub form_factor: FormFactor,
-    /// 1 to 999.
     pub os_major: Option<i32>,
-    /// 1 to 32 characters.
     pub app_version: Option<String>,
-    /// The raw OS machine id for the continuity hint (`/etc/machine-id`,
-    /// `MachineGuid`, `ANDROID_ID`), on platforms that send one. Never
-    /// sent: only its HMAC under the account salt leaves the device.
     pub os_id: Option<String>,
 }
 
 const ID_PREFIX: &str = "easyquran.device.id.";
 
-/// Client-minted id rule: 1 to 64 of `[A-Za-z0-9._-]`.
 pub fn valid_device_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
@@ -128,14 +104,10 @@ pub fn valid_device_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
-/// A new install id (UUID v7).
 pub fn new_device_id() -> String {
     uuid::Uuid::now_v7().to_string()
 }
 
-/// The install id for account `owner`, minted and kept on first use. A
-/// minor account (A34) gets a fresh random id that is never stored or
-/// registered.
 pub fn device_id_for(kv: &dyn KeyValue, owner: i32, is_minor: bool) -> String {
     if is_minor {
         return uuid::Uuid::new_v4().to_string();
@@ -145,23 +117,18 @@ pub fn device_id_for(kv: &dyn KeyValue, owner: i32, is_minor: bool) -> String {
         return id;
     }
     let minted = new_device_id();
-    // A failed write mints again next time; registration adopts either.
     let _ = kv.set(&key, &minted);
     minted
 }
 
-/// Adopts the id the server kept (rungs 2 and 3 hand back the row's id).
 pub fn set_device_id_for(kv: &dyn KeyValue, owner: i32, id: &str) {
     let _ = kv.set(&format!("{ID_PREFIX}{owner}"), id);
 }
 
-/// Drops the stored id (minor account, account deletion).
 pub fn forget_device_id_for(kv: &dyn KeyValue, owner: i32) {
     kv.remove(&format!("{ID_PREFIX}{owner}"));
 }
 
-/// The backend's cross-field rules (`check_registration_shape`), so a body
-/// the server would refuse is never sent.
 pub fn check_registration_shape(p: &DeviceRegistration) -> Result<(), &'static str> {
     let platform_ok = match p.client.as_str() {
         "web" => p.platform == "web",

@@ -68,8 +68,6 @@ impl PayPalProvider {
 
 impl PayPalProvider {
     async fn get_access_token(&self) -> Result<String, BillingError> {
-        // Unauthenticated webhook verification hits this too — serve from cache
-        // until expiry so junk traffic cannot mint an outbound OAuth call per request.
         {
             let cache = self.access_token_cache.lock().map_err(|e| {
                 tracing::error!(error = %e, "paypal access token cache lock poisoned");
@@ -176,7 +174,6 @@ impl BillingProvider for PayPalProvider {
         let token = self.get_access_token().await?;
         let client = self.http_client.clone();
 
-        // session_id must be the subscription id (`I-…`): BILLING.SUBSCRIPTION.ACTIVATED echoes it back and the checkout intent only recovers on that match.
         let body = serde_json::json!({
             "plan_id": plan_slug,
             "custom_id": user_id.to_string(),
@@ -302,7 +299,6 @@ impl BillingProvider for PayPalProvider {
     }
 
     async fn verify_webhook(&self, event: WebhookEvent) -> Result<ParsedWebhook, BillingError> {
-        // PayPal webhooks are cert-signed, verified via their verify-webhook-signature API, not a local HMAC (webhook_secret can't validate them).
         let webhook_id = self.webhook_id.as_ref().ok_or_else(|| {
             BillingError::WebhookVerification(
                 "PAYPAL_WEBHOOK_ID not configured; cannot verify PayPal webhook".into(),
@@ -393,7 +389,6 @@ impl BillingProvider for PayPalProvider {
         let resource_id = resource["id"].as_str().map(String::from);
         let billing_agreement_id = resource["billing_agreement_id"].as_str().map(String::from);
 
-        // SALE/CAPTURE resource.id is the sale (`S-…`), not the sub; the recurring sub is billing_agreement_id (`I-…`) — using the sale id breaks dispatch. Refund/reversal events carry the same shape.
         let is_sale = matches!(
             native_event,
             "PAYMENT.SALE.COMPLETED"
@@ -408,7 +403,6 @@ impl BillingProvider for PayPalProvider {
             resource_id.clone()
         };
 
-        // SALE events have no inline next_billing_time; fetch the linked sub so current_period_end refreshes — failures degrade to None (fail-closed).
         let inline_period_end = super::provider::period_end_to_unix(
             resource
                 .get("billing_info")
@@ -545,8 +539,6 @@ mod tests {
                 token: "stale_token".to_string(),
                 expires_at: Instant::now(),
             });
-        // Nothing listens on localhost:9 — a connection error proves the stale
-        // entry was bypassed instead of served.
         assert!(provider.get_access_token().await.is_err());
     }
 }

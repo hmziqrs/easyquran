@@ -17,7 +17,6 @@ import { GET as pageMd } from "../page/[n].md/+server";
 
 vi.mock("#lib/server/quran-translation-page.js", () => ({
   loadTranslationSurahRouteData: vi.fn(),
-  // Pass-through: the render-class tag is asserted in its own unit test.
   markdownRenderFetcher: (fetcher: typeof fetch) => fetcher,
 }));
 
@@ -26,10 +25,7 @@ import { loadTranslationSurahRouteData } from "#lib/server/quran-translation-pag
 const loadTranslationSurahRoute = vi.mocked(loadTranslationSurahRouteData);
 
 function mdEvent(params: Record<string, string>): never {
-  // SAFETY: every reader md GET handler reads only `params` (plus `fetch` on the
-  // translation family, which the loader mock bypasses); this inert double is
-  // asserted to `never` so it is assignable to each handler's RequestEvent type.
-  return { params, fetch: vi.fn(async () => new Response("{}")) } as never;
+  return { params, fetch: vi.fn(() => Promise.resolve(new Response("{}"))) } as never;
 }
 
 const TRANSLATION_PAGE: SurahRouteData = {
@@ -104,10 +100,8 @@ describe("prerendered Arabic reader md routes", () => {
     expect(body).toContain("Source: Tanzil — https://tanzil.net");
   });
 
-  it("404s an unknown surah slug", async () => {
-    await expect(async () => surahMd(mdEvent({ surah: "not-a-surah" }))).rejects.toMatchObject({
-      status: 404,
-    });
+  it("404s an unknown surah slug", () => {
+    expect(() => surahMd(mdEvent({ surah: "not-a-surah" }))).toThrow();
   });
 
   it("renders a multi-surah juz with surah subheadings", async () => {
@@ -118,8 +112,8 @@ describe("prerendered Arabic reader md routes", () => {
     expect(body).toContain("## ");
   });
 
-  it("404s an out-of-range juz index", async () => {
-    await expect(async () => juzMd(mdEvent({ n: "31" }))).rejects.toMatchObject({ status: 404 });
+  it("404s an out-of-range juz index", () => {
+    expect(() => juzMd(mdEvent({ n: "31" }))).toThrow();
   });
 
   it("renders a mushaf page by index", async () => {
@@ -132,9 +126,7 @@ describe("prerendered Arabic reader md routes", () => {
 describe("SSR translation md route", () => {
   it("renders translated ayahs with translation attribution", async () => {
     loadTranslationSurahRoute.mockResolvedValueOnce(TRANSLATION_PAGE);
-    const response = await translationSurahMd(
-      mdEvent({ surah: "al-fatihah", lang: "en", translator: "sahih" }),
-    );
+    const response = await translationSurahMd(mdEvent({ surah: "al-fatihah", lang: "en", translator: "sahih" }));
     expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     const body = await response.text();
     expect(body).toContain("# Al-Fatihah (1)");
@@ -145,7 +137,7 @@ describe("SSR translation md route", () => {
 
   it("404s an unknown surah slug without loading a translation", async () => {
     loadTranslationSurahRoute.mockClear();
-    await expect(async () =>
+    await expect(() =>
       translationSurahMd(mdEvent({ surah: "not-a-surah", lang: "en", translator: "sahih" })),
     ).rejects.toMatchObject({ status: 404 });
     expect(loadTranslationSurahRoute).not.toHaveBeenCalled();

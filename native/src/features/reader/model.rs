@@ -1,9 +1,3 @@
-//! The reader's view model: a scope read (Arabic groups plus translation
-//! lanes) flattened into the virtual list's rows, and the route math the
-//! reader needs (neighbouring scopes, session scope strings, positions).
-//! Text stays verbatim: every string here is a row, or a verbatim slice
-//! the view rules made (`eq_core::quran::view`).
-
 use std::collections::HashMap;
 
 use eq_core::{
@@ -17,35 +11,30 @@ use eq_core::{
     routes::{ReaderLink, ReaderMode, ReaderScope, ReaderTarget},
 };
 
-/// One translation's text of one verse (a lane under the Arabic).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaneText {
     pub source_id: String,
-    /// The lane label (catalogue short name).
     pub name: String,
     pub text: String,
     pub rtl: bool,
 }
 
-/// The surah's opener above its first verse: verbatim (tajweed markup
-/// kept for the coloured header).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Opener {
     pub raw: String,
     pub normalization: SurahNormalization,
 }
 
-/// A row of the reader.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
-    /// A surah's title band (and its bismillah when the run opens it).
-    Header { surah: u16, opener: Option<Opener> },
-    /// Ayah-by-Ayah: one verse and its lanes.
+    Header {
+        surah: u16,
+        opener: Option<Opener>,
+    },
     Verse {
         verse: VerseView,
         lanes: Vec<LaneText>,
     },
-    /// Reading: the verses of one mushaf page of one surah, as one paragraph.
     Flow {
         surah: u16,
         page: u16,
@@ -54,7 +43,6 @@ pub enum Item {
 }
 
 impl Item {
-    /// The row's identity in the list.
     pub fn key(&self) -> String {
         match self {
             Item::Header { surah, .. } => format!("h:{surah}"),
@@ -63,7 +51,6 @@ impl Item {
         }
     }
 
-    /// The verses the row shows, in order.
     pub fn verses(&self) -> Vec<(u16, u16)> {
         match self {
             Item::Header { .. } => Vec::new(),
@@ -72,7 +59,6 @@ impl Item {
         }
     }
 
-    /// Whether the row holds `surah:ayah`.
     pub fn holds(&self, surah: u16, ayah: u16) -> bool {
         match self {
             Item::Header { .. } => false,
@@ -82,30 +68,20 @@ impl Item {
     }
 }
 
-/// A finished read of the reader's scope.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Loaded {
     pub groups: Vec<RangeGroup>,
     pub served: ServedBy,
     pub source: ArabicSource,
-    /// The chosen script could not be read (offline, not downloaded): the
-    /// bundled one shows instead.
     pub fell_back: bool,
-    /// Lanes, in route order: (source id, text by verse key).
     pub lanes: Vec<(String, HashMap<String, String>)>,
-    /// Lanes that failed to read.
     pub failed_lanes: Vec<String>,
 }
 
-/// Why the Arabic could not be shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
-    /// Not on the device and no online fallback (offline, or a script the
-    /// read API does not serve): download it.
     NotDownloaded,
-    /// The network read failed.
     Network,
-    /// The on-device database failed.
     Data,
 }
 
@@ -119,7 +95,6 @@ impl Failure {
     }
 }
 
-/// The lanes of a read, in order, as text by verse key.
 pub fn lanes_of(reads: Vec<(String, Result<RangeText, ReadError>)>) -> LaneSet {
     let mut lanes = Vec::new();
     let mut failed = Vec::new();
@@ -147,7 +122,6 @@ fn lane_meta(id: &str) -> (String, bool) {
     )
 }
 
-/// The rows for `loaded` in `mode`.
 pub fn build_items(loaded: &Loaded, mode: ReaderMode) -> Vec<Item> {
     let m = meta();
     let lane_info: Vec<(String, bool)> = loaded.lanes.iter().map(|(id, _)| lane_meta(id)).collect();
@@ -192,8 +166,6 @@ pub fn build_items(loaded: &Loaded, mode: ReaderMode) -> Vec<Item> {
     out
 }
 
-/// Reading mode: one paragraph per mushaf page of the run (the web's
-/// local pages), so a long surah stays virtualized.
 fn flow_rows(m: &QuranMeta, group: &RangeGroup, out: &mut Vec<Item>) {
     let mut page: Option<u16> = None;
     let mut verses: Vec<VerseView> = Vec::new();
@@ -218,13 +190,10 @@ fn flow_rows(m: &QuranMeta, group: &RangeGroup, out: &mut Vec<Item>) {
     }
 }
 
-/// The row holding `surah:ayah`.
 pub fn index_of(items: &[Item], surah: u16, ayah: u16) -> Option<usize> {
     items.iter().position(|i| i.holds(surah, ayah))
 }
 
-/// The first verse at or after row `index` (a header reads as the verse
-/// under it).
 pub fn verse_at(items: &[Item], index: usize) -> Option<(u16, u16)> {
     items
         .iter()
@@ -232,7 +201,6 @@ pub fn verse_at(items: &[Item], index: usize) -> Option<(u16, u16)> {
         .find_map(|i| i.verses().first().copied())
 }
 
-/// The session scope string (`surah:73`, `page:574`, `juz:30`, `hizb:60`).
 pub fn scope_key(scope: &ReaderScope) -> String {
     match *scope {
         ReaderScope::Surah(n) => format!("surah:{n}"),
@@ -242,14 +210,12 @@ pub fn scope_key(scope: &ReaderScope) -> String {
     }
 }
 
-/// The first verse of `scope`.
 pub fn first_verse(scope: &ReaderScope) -> Option<(u16, u16)> {
     let m = meta();
     let (from, _) = eq_core::quran::read::scope_range(m, scope)?;
     m.verse_at_global(from)
 }
 
-/// Whether `surah:ayah` is inside `scope`.
 pub fn in_scope(scope: &ReaderScope, surah: u16, ayah: u16) -> bool {
     let m = meta();
     let Some((from, to)) = eq_core::quran::read::scope_range(m, scope) else {
@@ -259,14 +225,12 @@ pub fn in_scope(scope: &ReaderScope, surah: u16, ayah: u16) -> bool {
         .is_some_and(|g| g >= from && g <= to)
 }
 
-/// Mushaf divisions of a verse (the position indicator).
 pub fn position_of(surah: u16, ayah: u16) -> Option<DivisionPosition> {
     let m = meta();
     m.global_index_of(surah, ayah)
         .map(|g| m.position_for_global(g))
 }
 
-/// The scope before (`-1`) or after (`+1`) `scope`, inside the mushaf.
 pub fn neighbour(scope: ReaderScope, step: i32) -> Option<ReaderScope> {
     let m = meta();
     let (index, max) = match scope {
@@ -293,7 +257,6 @@ fn count(m: &QuranMeta, kind: RangeKind) -> i32 {
     i32::try_from(m.range_count(kind)).unwrap_or(0)
 }
 
-/// `link` moved to `scope` (at `ayah`), keeping translation and view params.
 pub fn link_to(link: &ReaderLink, scope: ReaderScope, ayah: Option<u16>) -> ReaderLink {
     ReaderLink {
         target: ReaderTarget {
@@ -306,8 +269,6 @@ pub fn link_to(link: &ReaderLink, scope: ReaderScope, ayah: Option<u16>) -> Read
     }
 }
 
-/// The translation ids the reader shows: the route's own first, then the
-/// stack's active ids (`?more=` seeds the stack on entry).
 pub fn route_translations(link: &ReaderLink, stacked: &[String]) -> Vec<String> {
     let mut ids: Vec<String> = link.target.translation.iter().map(|t| t.id()).collect();
     for id in stacked {
@@ -318,8 +279,6 @@ pub fn route_translations(link: &ReaderLink, stacked: &[String]) -> Vec<String> 
     ids
 }
 
-/// The surah-local page of a verse and the verse's place in it (0..1):
-/// the thread's fine anchor (`setLastReadAnchor`), by verse count.
 pub fn local_anchor(surah: u16, ayah: u16) -> Option<(i64, f64)> {
     let page = meta().surah_local_page_for_ayah(surah, ayah)?;
     let span = f64::from(page.end_ayah.saturating_sub(page.start_ayah) + 1);

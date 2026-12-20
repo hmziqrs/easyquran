@@ -9,10 +9,7 @@ function read(rel: string): string {
 
 describe("sha256 regression guard (documentation/quran-system.md — Hard rules)", () => {
   it("published catalogues carry no sha256", () => {
-    for (const rel of [
-      "src/lib/data/translations.json",
-      "../db/quran/translations/index.min.json",
-    ]) {
+    for (const rel of ["src/lib/data/translations.json", "../db/quran/translations/index.min.json"]) {
       expect(read(rel), `${rel} must not contain sha256`).not.toMatch(/sha256/i);
     }
   });
@@ -57,8 +54,6 @@ describe("sha256 regression guard (documentation/quran-system.md — Hard rules)
 
   it("artifact cache is keyed by id, not sha256", () => {
     const cache = read("src/lib/workers/opfs-cache.ts");
-    // OPFS artifact filenames are id-derived (activeFileName/tempFileName build
-    // from id); the IDB pointer record is keyed by sourceId. Never a hash.
     expect(cache).toContain("function activeFileName(id:");
     expect(cache).toContain("pointer.sourceId");
     expect(cache).not.toMatch(/\bsha256\b|\bsha2\b/i);

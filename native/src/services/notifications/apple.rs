@@ -1,7 +1,3 @@
-//! The goal reminder on iOS and macOS: a repeating calendar trigger with
-//! `UNUserNotificationCenter`. NSH owns the center's delegate; nothing here
-//! touches it.
-
 use std::{ffi::CStr, sync::OnceLock};
 
 use block2::RcBlock;
@@ -25,8 +21,6 @@ fn framework() -> bool {
     })
 }
 
-/// The current notification center, only when running in a real bundle.
-/// `UNUserNotificationCenter` terminates an unbundled executable that touches it.
 pub(super) fn center() -> Option<Retained<AnyObject>> {
     if !framework() || NSBundle::mainBundle().bundleIdentifier().is_none() {
         return None;

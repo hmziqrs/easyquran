@@ -1,7 +1,3 @@
-//! The Passkeys card of the account page (PARITY I5): list, add, remove.
-//! The web has no rename. Adding and removing each spend one security
-//! confirmation (`fresh_auth::consume`), so a refusal points at it.
-
 use eq_core::{
     api::{ApiError, types::PasskeyView},
     i18n::keys,
@@ -28,7 +24,6 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(super) struct Passkeys {
     items: Signal<Vec<PasskeyView>>,
-    /// `None` until the platform answered.
     supported: Signal<Option<bool>>,
     adding: Signal<bool>,
     removing: Signal<bool>,
@@ -36,7 +31,6 @@ pub(super) struct Passkeys {
 }
 
 impl Passkeys {
-    /// Asks the platform and, where passkeys work, loads the list.
     pub(super) fn new() -> Self {
         let this = Self {
             items: signal(Vec::new()),
@@ -53,8 +47,6 @@ impl Passkeys {
         this
     }
 
-    /// The passkeys on the page (tracked): the connected accounts reload
-    /// with them, as their last-method rule counts passkeys.
     pub(super) fn ids(self) -> Vec<String> {
         self.items
             .with(|items| items.iter().map(|p| p.credential_id.clone()).collect())
@@ -72,7 +64,6 @@ impl Passkeys {
         true
     }
 
-    /// A list that cannot load shows as empty, as on web.
     async fn load(self) {
         let Some(client) = auth_store().client() else {
             return;
@@ -92,7 +83,6 @@ impl Passkeys {
             let _ = self.adding.try_set(false);
             match result {
                 Ok(made) => {
-                    // Gone when the page closed during the sheet.
                     if self.items.try_get().is_some() {
                         self.items.update(|items| {
                             items.retain(|p| p.credential_id != made.credential_id);
@@ -134,8 +124,6 @@ impl Passkeys {
     }
 }
 
-/// `register`'s refusals: fresh auth, then an unverified account, then the
-/// shared rules.
 fn add_failure(failure: &PasskeyFailure) -> Option<Msg> {
     if let PasskeyFailure::Api(error) = failure
         && let Some(message) = security::common_failure(error)
@@ -145,7 +133,6 @@ fn add_failure(failure: &PasskeyFailure) -> Option<Msg> {
     failure.message()
 }
 
-/// `remove`'s refusals (`fail`).
 fn remove_failure(error: ApiError) -> Option<Msg> {
     if needs_fresh_auth(&error) {
         return Some(security::fresh_auth_required());
@@ -189,8 +176,6 @@ fn controls(p: Passkeys) -> AnyElement {
             if items.is_empty() {
                 return view().into_element();
             }
-            // Rows inside the card, hairlines between them (no card in a
-            // card).
             let mut list = view().w_full().flex_col();
             for (at, item) in items.into_iter().enumerate() {
                 if at > 0 {

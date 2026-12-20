@@ -10,7 +10,6 @@ class QuranStore {
   detail = $state<string>("");
   error = $state<string | null>(null);
   download = $state<DownloadProgress | null>(null);
-  /** Bumps when a download starts after none was in flight: one id per download run (progress-popup dismissal keys on it). */
   downloadRun = $state(0);
 
   setWorkerStatus(s: WorkerStatus, detail?: string): void {
@@ -23,9 +22,7 @@ class QuranStore {
       this.status = "error";
       this.error = detail ?? "offline data error";
       this.download = null;
-    } else if (s === "translation-fetch-failed") {
-      return;
-    } else {
+    } else if (s !== "translation-fetch-failed") {
       this.status = s;
       if (detail) this.detail = detail;
     }

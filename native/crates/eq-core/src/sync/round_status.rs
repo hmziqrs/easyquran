@@ -1,20 +1,13 @@
-//! The status table of contracts/sync.md, the same on every client (web
-//! `lib/sync/round-status.ts`), and the cross-copy `dirty` rule.
-
 use serde_json::{Value, json};
 
 use crate::net::NetError;
 
-/// The wire protocol this build speaks.
 pub const SYNC_PROTOCOL: u32 = 1;
 const DEFAULT_RETRY_AFTER_S: u64 = 60;
 
-/// `client` in every sync body: in the body, so the CORS table never changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientInfo {
-    /// At most 16 chars: `ios`, `android`, `macos`, `windows`, `linux`.
     pub platform: String,
-    /// At most 32 chars.
     pub app_version: String,
 }
 
@@ -37,25 +30,16 @@ impl Default for ClientInfo {
     }
 }
 
-/// Why a round produced no applicable page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RoundFailure {
-    /// 401, 403: pause without penalty, keep every dirty row. `account_mismatch`
-    /// is the 403 whose cookie account is not the expected one: the auth seam
-    /// should re-probe the session.
     Paused { status: u16, account_mismatch: bool },
-    /// 426: pause sync, show the update prompt, keep reading.
     UpgradeRequired,
-    /// 429: hold this domain's pushes this long; pulls continue.
     RetryAfter { seconds: u64 },
-    /// 507: a full pull is over the live quota. Surfaced with its message.
     SnapshotTooLarge { message: String },
-    /// Offline, 404, 5xx, malformed 400, unreadable body: back off, rows stay dirty.
     Failed { message: String, offline: bool },
 }
 
 impl RoundFailure {
-    /// Text for `last_error`.
     pub fn message(&self) -> String {
         match self {
             RoundFailure::Paused { status, .. } => format!("sync paused ({status})"),
@@ -68,7 +52,6 @@ impl RoundFailure {
     }
 }
 
-/// Maps a failed `SyncPost` call through the status table.
 pub fn classify(label: &str, mismatch_message: &str, error: &NetError) -> RoundFailure {
     let Some(http) = error.as_http() else {
         return match error {
@@ -107,10 +90,6 @@ pub fn classify(label: &str, mismatch_message: &str, error: &NetError) -> RoundF
     }
 }
 
-/// `dirty` after merging two copies of one row. OR across copies, except that
-/// an ack is final for the stamps it named: identical stamps clean on either
-/// side are clean, and a dirty side whose registers all lost has nothing left
-/// to send.
 pub fn merged_dirty(
     a: (bool, &[Option<String>]),
     b: (bool, &[Option<String>]),
@@ -192,12 +171,9 @@ mod tests {
         let s = |v: &str| Some(v.to_string());
         let one = [s("a")];
         let two = [s("b")];
-        // Same stamps: clean on either side wins.
         assert!(!merged_dirty((true, &one), (false, &one), &one));
         assert!(merged_dirty((true, &one), (true, &one), &one));
-        // The dirty side's register won: still dirty.
         assert!(merged_dirty((true, &two), (false, &one), &two));
-        // The dirty side's register lost: nothing left to send.
         assert!(!merged_dirty((true, &one), (false, &two), &two));
     }
 }

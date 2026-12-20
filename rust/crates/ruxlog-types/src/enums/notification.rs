@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-// Stored as TEXT in the DB: each `string_value` is a stable contract — renaming breaks existing rows; do not rename once shipped.
 #[cfg_attr(
     feature = "backend",
     derive(sea_orm::DeriveActiveEnum, strum::EnumIter)
@@ -32,9 +31,6 @@ pub enum NotificationKind {
     #[cfg_attr(feature = "backend", sea_orm(string_value = "system"))]
     System,
 
-    /// In-app copy of an account-enforcement decision (A21). Shown only after the
-    /// account is unbanned. The inbox is not a delivery channel: the email notice
-    /// is the delivery record.
     #[serde(rename = "Enforcement")]
     #[cfg_attr(feature = "backend", sea_orm(string_value = "enforcement"))]
     Enforcement,

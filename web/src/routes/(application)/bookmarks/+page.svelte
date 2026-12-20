@@ -24,10 +24,10 @@
   import { appLocale } from "#lib/i18n/app-locale.js";
   import { getBookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
   import { entryAttrs } from "#lib/sessions/entry.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import * as Select from "#lib/components/ui/select/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import * as Select from "@hmziqrs/brand-svelte/ui/select";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import { Skeleton } from "@hmziqrs/brand-svelte/ui/skeleton";
   import BookmarkRow from "./_components/BookmarkRow.svelte";
   import FoldersPanel from "./_components/FoldersPanel.svelte";
   import SyncIndicator from "./_components/SyncIndicator.svelte";

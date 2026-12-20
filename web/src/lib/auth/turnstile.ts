@@ -1,14 +1,8 @@
 import { dev } from "$app/env";
 import { PUBLIC_TURNSTILE_SITE_KEY } from "$app/env/public";
 
-/** Public sitekey; empty disables the widget (server gate stays off unless its secret is set). */
 export const TURNSTILE_SITE_KEY = (PUBLIC_TURNSTILE_SITE_KEY ?? "").trim();
 
-// Dev also disables the widget even with a sitekey: Cloudflare's challenge
-// script runs debugger-based bot traps that pause DevTools and floods the
-// console from its challenge iframe (XHR churn, OTS font errors), while the
-// local API's Turnstile gate is off without a secret — so the widget only
-// tests noise in development.
 export function turnstileEnabled(): boolean {
   return !dev && TURNSTILE_SITE_KEY.length > 0;
 }
@@ -37,7 +31,6 @@ const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render
 
 let loader: Promise<TurnstileApi> | null = null;
 
-/** Loads the Turnstile script once; every caller shares the same promise. */
 export function loadTurnstile(): Promise<TurnstileApi> {
   if (window.turnstile) return Promise.resolve(window.turnstile);
   if (loader) return loader;

@@ -22,14 +22,10 @@ use crate::AppState;
 use super::dto::{BanCreated, CreateBanPayload, RenewBanPayload};
 use super::notice as delivery;
 
-/// Longest ban a single decision can set (A19). Bans always expire; there is no
-/// permanent ban. Renewal is capped at the same length from now.
 pub const MAX_BAN_DAYS: i64 = 365;
 pub const MAX_REASON_TEXT_CHARS: usize = 1_000;
 pub const MAX_REVIEW_NOTE_CHARS: usize = 500;
 
-/// The write path ships dark. Routes mount only when this env flag is true.
-/// Stays off until A20, A21, A22 and A35 land (one release, see docs/plans/rules.md).
 pub const WRITES_FLAG: &str = "ABUSE_BAN_WRITES_ENABLED";
 
 pub fn writes_enabled() -> bool {
@@ -59,8 +55,6 @@ fn check_expiry(
     Ok(())
 }
 
-/// Rotate the account's session secret. Every existing session fails the
-/// extractor's hash check on its next request; sessions rows are not deleted.
 async fn rotate_session_secret<C: ConnectionTrait>(
     conn: &C,
     user_id: i32,
@@ -86,7 +80,6 @@ pub async fn list_bans(
     Query(query): Query<UserBanQuery>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let _admin = actor(&auth)?;
-    // Appeal decision-clock alert (A35). Runs on each admin list load: no scheduler yet.
     if let Err(err) =
         appeal_v1::controller::check_appeal_clock(&state.sea_db, chrono::Utc::now().timestamp())
             .await
@@ -130,7 +123,6 @@ pub async fn create_ban(
             .with_message("cannot ban an account with an equal or higher role"));
     }
 
-    // Revoke expired bans first: the one-active-ban index counts unrevoked rows.
     user_ban::Entity::revoke_expired_for_user(&txn, target.id, now).await?;
     if let Some(existing) = user_ban::Entity::get_active_ban(&txn, target.id).await? {
         return Err(ErrorResponse::new(ErrorCode::DuplicateEntry)
@@ -157,7 +149,6 @@ pub async fn create_ban(
             reason_code: reason_code.to_string(),
             reason_text: payload.reason_text.clone(),
             corroborator: corroborator.to_string(),
-            // Refused above unless true, so the stored decision records the check.
             shared_device_checked: true,
             decided_by: admin.id,
             decided_at: now.timestamp(),
@@ -183,9 +174,6 @@ pub async fn create_ban(
     .await?;
     txn.commit().await?;
 
-    // Lift the account's login/TOTP/reauth throttle after the ban commits, so the
-    // banned response (not a 429) is what the account sees next. Runs after commit:
-    // the pool has one connection and the transaction holds it until here.
     if let Err(err) = admin_bans_v1::controller::clear_identity_limits_for(
         &state.sea_db,
         &state.gate_store,
@@ -196,9 +184,6 @@ pub async fn create_ban(
         warn!(user_id = target.id, error = ?err, "ban created; identity limiter clear failed");
     }
 
-    // Notice goes out after the ban commits: the row already exists (state NULL)
-    // and the send result is recorded on it. A delivery error leaves the state NULL,
-    // which reads as unknown, never as sent.
     let delivery_state = match deliver_notice(&state, &notice, Some(&target)).await {
         Ok(delivery) => Some(delivery.as_str().to_string()),
         Err(err) => {
@@ -220,9 +205,6 @@ pub async fn create_ban(
     ))
 }
 
-/// Sends a notice for the account, or records `no_contact_details` when the
-/// account is gone. A send issues a fresh appeal link first (A35); the stored
-/// hash is replaced, so an earlier link stops working.
 async fn deliver_notice(
     state: &AppState,
     notice: &enforcement_notice::Model,
@@ -293,8 +275,6 @@ pub async fn revoke_ban(
     ))
 }
 
-/// Extend an active ban. Needs a recorded self-review; the longest ban still
-/// auto-expires, so this only moves the expiry (capped at MAX_BAN_DAYS from now).
 #[instrument(skip(state, auth, payload))]
 pub async fn renew_ban(
     State(state): State<AppState>,
@@ -353,8 +333,6 @@ pub async fn renew_ban(
     ))
 }
 
-/// Re-sends the latest notice for a ban. The stored state is overwritten with the
-/// new attempt's result and the attempt is audited.
 #[instrument(skip(state, auth))]
 pub async fn resend_notice(
     State(state): State<AppState>,

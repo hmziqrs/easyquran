@@ -10,13 +10,11 @@ import {
 const DAY = 86_400_000;
 const MINUTE = 60_000;
 const SIZE = 1024;
-// Start mid-day so burst windows never straddle midnight in these tests.
 const T0 = 10 * DAY + 12 * 3_600_000;
 
 describe("OfflinePackBudget", () => {
   it("blocks the 21st download from one address in a day", () => {
     const budget = new OfflinePackBudget();
-    // Spread across minutes so the burst limit never trips first.
     for (let i = 0; i < PACK_DOWNLOADS_PER_DAY; i += 1) {
       expect(budget.charge("203.0.113.1", SIZE, T0 + i * 2 * MINUTE)).toBeNull();
     }

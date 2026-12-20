@@ -274,7 +274,6 @@ async fn passkey_challenge_is_single_use_even_for_zero_counter_authenticator() {
     );
 }
 
-/// Session backed by the DB store, the same store production uses for challenge payloads.
 async fn passkey_session(db: &DatabaseConnection) -> tower_sessions::Session {
     let store = std::sync::Arc::new(
         ruxlog::services::session_store::SqliteSessionStore::new(db.clone()).await,

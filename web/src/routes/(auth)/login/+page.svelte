@@ -17,9 +17,6 @@
   const flow = createLoginFlow();
 
   onMount(() => {
-    // Remember where a successful sign-in should land: an explicit ?returnTo
-    // wins, otherwise the in-app page that linked here. Invalid returnTo values
-    // are ignored entirely rather than falling back to the referrer.
     const explicit = page.url.searchParams.get("returnTo");
     if (explicit !== null) {
       if (isInternalPath(explicit)) setReturnTarget(explicit);

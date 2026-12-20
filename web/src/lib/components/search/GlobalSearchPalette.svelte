@@ -30,7 +30,7 @@
     type PaletteEntry,
     type PaletteGroup,
   } from "#lib/search/palette/index.js";
-  import * as Cmd from "#lib/components/ui/command/index.js";
+  import * as Cmd from "@hmziqrs/brand-svelte/ui/command";
   import { Icon } from "#lib/components/icon/index.js";
   import { HighlightedArabic } from "#lib/components/text/index.js";
   import HighlightedText from "#lib/components/text/HighlightedText.svelte";
@@ -38,7 +38,6 @@
 
   registerBuiltinPaletteSources();
 
-  // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
   const locale = getLocale() as UiLocale;
   const direction = uiDirection(locale);
   const routeContext = $derived<SurahRouteContext>(routeContextFromParams(page.params));
@@ -98,7 +97,6 @@
     [PaletteGroups.Site.id]: noArgs(palette_group_site),
     [PaletteGroups.Actions.id]: noArgs(palette_group_actions),
   } satisfies Record<string, string>;
-  // SAFETY: PaletteGroup.id comes from the PaletteGroups registry; unknown ids fall back to group.label.
   const headingFor = (group: PaletteGroup): string =>
     GROUP_HEADINGS[group.id as keyof typeof GROUP_HEADINGS] ?? group.label;
 
@@ -158,7 +156,7 @@
         {#each section.entries as entry (entry.id)}
           {#snippet body()}
             <span
-              class="flex size-7 flex-none items-center justify-center rounded-sm border border-border text-foreground-secondary"
+              class="flex size-7 flex-none items-center justify-center rounded-control border border-border text-foreground-secondary"
             >
               <Icon name={entry.icon} size={15} />
             </span>
@@ -169,13 +167,13 @@
                   text={entry.preview.text}
                   highlights={entry.preview.highlights}
                   dir={entry.preview.dir}
-                  class="line-clamp-2 text-xs leading-normal"
+                  class="line-clamp-2 text-xs"
                 />
               {:else if entry.preview}
                 <HighlightedArabic
                   text={entry.preview.text}
                   highlights={entry.preview.highlights}
-                  class="line-clamp-2 text-[19px] leading-[1.9]"
+                  class="line-clamp-2 text-lg"
                 />
               {:else if entry.detail}
                 <span class="truncate text-xs text-foreground-secondary">{entry.detail}</span>
@@ -183,7 +181,11 @@
             </span>
             {#if entry.arabic}
               <span class="ms-auto flex-none">
-                <span dir="rtl" class="font-arabic text-base leading-[1.9]">
+                <span
+                  dir="rtl"
+                  class="text-base"
+                  style="font-family:var(--font-arabic);line-height:1.9"
+                >
                   {entry.arabic}
                 </span>
               </span>

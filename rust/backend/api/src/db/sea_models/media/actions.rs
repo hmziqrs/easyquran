@@ -64,8 +64,6 @@ impl Entity {
     }
 
     #[instrument(skip(conn), fields(hash, media_id))]
-    /// Live media rows owned by one uploader, optionally only those created at or after
-    /// `since` (A31 quota). Served by the `uploader_id` index.
     pub async fn count_by_uploader(
         conn: &DbConn,
         uploader_id: i32,

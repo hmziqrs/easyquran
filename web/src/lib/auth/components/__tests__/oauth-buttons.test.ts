@@ -25,7 +25,6 @@ interface FlowOverrides {
 }
 
 function fakeFlow(over: FlowOverrides = {}): OAuthFlow {
-  // SAFETY: test double — OAuthButtons reads pending/lastErrorCode and calls begin/beginPopup only.
   return {
     pending: false,
     lastErrorCode: null,
@@ -53,9 +52,7 @@ async function settle(): Promise<void> {
 }
 
 function providerButton(label: string): HTMLButtonElement {
-  const el = target.querySelector<HTMLButtonElement>(
-    `button[aria-label="${copy.continueWithProvider(label)}"]`,
-  );
+  const el = target.querySelector<HTMLButtonElement>(`button[aria-label="${copy.continueWithProvider(label)}"]`);
   if (!el) throw new Error(`missing ${label} button`);
   return el;
 }

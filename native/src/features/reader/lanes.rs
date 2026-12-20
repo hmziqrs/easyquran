@@ -1,9 +1,3 @@
-//! Translation lanes under a verse (PARITY C7): web `StackedLanes.svelte`
-//! and `StackedLaneSettings.svelte`. One accent edge per lane, the text in
-//! its declared direction, the credit after it; commentary (tafsir) as a
-//! muted block; a lane that failed to read says so; side by side on wide
-//! windows when the layout asks for it. Text is verbatim from the source.
-
 use eq_core::{
     i18n::keys,
     quran::{catalogue, view::text_marks::parse_transliteration_segments},
@@ -26,10 +20,8 @@ use crate::{
     },
 };
 
-/// Side-by-side lanes need room (`min-width: 768px`).
 const WIDE: f32 = 768.0;
 
-/// A lane row: its text, or the failure note.
 enum Lane {
     Text(LaneText),
     Error(String),
@@ -44,7 +36,6 @@ impl Lane {
     }
 }
 
-/// `laneCredit`: the translator, then the work when named differently.
 fn lane_credit(id: &str) -> String {
     let Some(t) = catalogue::translation(id) else {
         return id.to_owned();
@@ -73,8 +64,6 @@ fn direction(rtl: bool) -> WritingDirection {
     WritingDirection::Ltr
 }
 
-/// The lane's body: verbatim text, its transliteration marks drawn as
-/// underline / bold spans, or the empty-verse note.
 fn lane_body(lane: &LaneText, size: impl Fn() -> f32 + 'static, prefs: ReaderStore) -> AnyElement {
     let rtl = lane.rtl;
     let line = if rtl { 2.05 } else { 1.75 };
@@ -163,8 +152,6 @@ fn lane_view(lane: &Lane, prefs: ReaderStore, stack: StackStore) -> AnyElement {
     }
 }
 
-/// The lanes of one verse, in route order (`order`: the route's own
-/// translation first, then the stack); `failed` lanes show their note.
 pub fn stacked_lanes(
     lanes: &[LaneText],
     failed: &[String],
@@ -219,8 +206,6 @@ pub fn stacked_lanes(
 const MINUS: &str = lucide!(r#"<path d="M5 12h14"/>"#);
 const PLUS: &str = lucide!(r#"<path d="M5 12h14"/><path d="M12 5v14"/>"#);
 
-/// One setting as a form row: its label leading, its control trailing,
-/// on one line at the row height of the target (44 touch, 32 pointer).
 pub fn setting_row(label: impl IntoReactive<SharedString>, control: impl IntoElement) -> View {
     view()
         .w_full()
@@ -240,11 +225,8 @@ pub fn setting_row(label: impl IntoReactive<SharedString>, control: impl IntoEle
         .child(control)
 }
 
-/// A size stepper: minus, the value, plus. `value` reads the current size
-/// as shown; the buttons grey out at the ends of the range.
 pub struct Stepper<V, S, G> {
     pub value: V,
-    /// What screen readers hear for minus and plus.
     pub smaller: Box<dyn Fn() -> SharedString>,
     pub larger: Box<dyn Fn() -> SharedString>,
     pub can_shrink: S,
@@ -257,8 +239,6 @@ where
     S: Fn() -> bool + 'static,
     G: Fn() -> bool + 'static,
 {
-    /// The control; `step(true)` grows, `step(false)` shrinks. `value_el`
-    /// lets the caller decorate the value (a pulse as it changes).
     pub fn view(
         self,
         step: impl Fn(bool) + Copy + 'static,
@@ -310,8 +290,6 @@ where
     }
 }
 
-/// A segmented choice made again on a locale switch (the segments' names
-/// are fixed when made).
 fn choice<T: Copy + PartialEq + 'static>(
     options: &'static [(T, eq_core::i18n::Key)],
     spoken: eq_core::i18n::Key,
@@ -352,9 +330,6 @@ const FAMILIES: &[(TranslationFamily, eq_core::i18n::Key)] = &[
     (TranslationFamily::Serif, keys::SETTINGS_READING_FONT_SERIF),
 ];
 
-/// Lane display controls (`StackedLaneSettings`) as form rows: the
-/// translation size and face, stacked or side by side (only where the
-/// window is wide enough to show it), then a size per lane.
 pub fn lane_settings(stack: StackStore, prefs: ReaderStore) -> AnyElement {
     let lane_rows: Vec<AnyElement> = stack
         .ids()
@@ -399,7 +374,6 @@ pub fn lane_settings(stack: StackStore, prefs: ReaderStore) -> AnyElement {
         },
         |t| t,
     );
-    // The caller titles the block (a section heading of its list).
     view()
         .w_full()
         .gap_1()
@@ -416,7 +390,6 @@ pub fn lane_settings(stack: StackStore, prefs: ReaderStore) -> AnyElement {
                 move |f| prefs.set_translation_family(f),
             ),
         ))
-        // Side by side needs room; a phone never shows it.
         .child(when(
             move || window().width.0 >= WIDE,
             move || {

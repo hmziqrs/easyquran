@@ -37,10 +37,7 @@ describe("wrapWords", () => {
   });
 
   it("gives an over-wide word its own line instead of dropping it", () => {
-    expect(wrapWords(["short", "enormousword"], 5, (line) => line.length)).toEqual([
-      "short",
-      "enormousword",
-    ]);
+    expect(wrapWords(["short", "enormousword"], 5, (line) => line.length)).toEqual(["short", "enormousword"]);
   });
 });
 
@@ -57,9 +54,7 @@ describe("layoutCard", () => {
     expect(withRef).toContain("Al-Baqarah 2:255");
     expect(withRef).toContain("https://easyquran.test/al-baqarah?ayah=2:255");
 
-    const bare = layoutCard(input({ reference: false, link: null }), measure).lines.map(
-      (line) => line.text,
-    );
+    const bare = layoutCard(input({ reference: false, link: null }), measure).lines.map((line) => line.text);
     expect(bare).not.toContain("Al-Baqarah 2:255");
     expect(bare.some((text) => text.startsWith("https://"))).toBe(false);
     expect(bare).toContain("Read on EasyQuran");

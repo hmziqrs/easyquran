@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
+  import { Textarea } from "@hmziqrs/brand-svelte/ui/textarea";
   import { page } from "$app/state";
   import { authClient } from "#lib/auth/auth-client.js";
   import { Page, PageHeader } from "#lib/components/index.js";
@@ -69,10 +73,8 @@
   let contactEmail = $state("");
   let status = $state<Status>("idle");
 
-  const inputClass =
+  const selectClass =
     "h-9 w-full rounded-control border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
-  const textareaClass =
-    "w-full rounded-control border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
   const statusIsError = $derived(status === "error" || status === "invalid");
 
   const statusMessage = $derived.by(() => {
@@ -117,19 +119,19 @@
 
   <form class="flex flex-col gap-6" onsubmit={submit}>
     <div class="grid gap-6 sm:grid-cols-2">
-      <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-        {report_target_kind_label(undefined, { locale })}
-        <select class={inputClass} bind:value={targetKind}>
+      <div class="flex flex-col gap-2">
+        <Label for="report-target-kind">{report_target_kind_label(undefined, { locale })}</Label>
+        <select id="report-target-kind" class={selectClass} bind:value={targetKind}>
           {#each REPORT_FORM_TARGET_KINDS as kind (kind)}
             <option value={kind}>{KIND_LABEL[kind]()}</option>
           {/each}
         </select>
-      </label>
+      </div>
 
-      <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-        {report_target_id_label(undefined, { locale })}
-        <input
-          class={inputClass}
+      <div class="flex flex-col gap-2">
+        <Label for="report-target-id">{report_target_id_label(undefined, { locale })}</Label>
+        <Input
+          id="report-target-id"
           inputmode="numeric"
           autocomplete="off"
           bind:value={targetId}
@@ -138,37 +140,37 @@
         <span id="report-target-help" class="text-sm text-muted-foreground">
           {report_target_id_help(undefined, { locale })}
         </span>
-      </label>
+      </div>
     </div>
 
-    <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-      {report_reason_label(undefined, { locale })}
-      <select class={inputClass} bind:value={reason}>
+    <div class="flex flex-col gap-2">
+      <Label for="report-reason">{report_reason_label(undefined, { locale })}</Label>
+      <select id="report-reason" class={selectClass} bind:value={reason}>
         {#each REPORT_REASONS as r (r)}
           <option value={r}>{REASON_LABEL[r]()}</option>
         {/each}
       </select>
-    </label>
+    </div>
 
-    <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-      {report_details_label(undefined, { locale })}
-      <textarea class={textareaClass} rows="4" maxlength={REPORT_DETAILS_MAX} bind:value={details}
-      ></textarea>
-    </label>
+    <div class="flex flex-col gap-2">
+      <Label for="report-details">{report_details_label(undefined, { locale })}</Label>
+      <Textarea
+        id="report-details"
+        rows={4}
+        maxlength={REPORT_DETAILS_MAX}
+        bind:value={details}
+      />
+    </div>
 
-    <label class="flex flex-col gap-2 text-body font-medium text-foreground">
-      {report_contact_label(undefined, { locale })}
-      <input class={inputClass} type="email" autocomplete="email" bind:value={contactEmail} />
-    </label>
+    <div class="flex flex-col gap-2">
+      <Label for="report-contact">{report_contact_label(undefined, { locale })}</Label>
+      <Input id="report-contact" type="email" autocomplete="email" bind:value={contactEmail} />
+    </div>
 
     <div class="flex flex-wrap items-center gap-4">
-      <button
-        type="submit"
-        class="h-9 rounded-control bg-brand px-4 text-sm font-medium text-on-brand transition-colors hover:bg-brand/90 disabled:opacity-50"
-        disabled={status === "sending"}
-      >
+      <Button type="submit" disabled={status === "sending"}>
         {report_submit(undefined, { locale })}
-      </button>
+      </Button>
       <p
         role={statusIsError ? "alert" : "status"}
         aria-live={statusIsError ? "assertive" : "polite"}

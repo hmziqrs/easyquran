@@ -248,7 +248,6 @@ pub async fn pause_sync_interval(
     auth: AuthSession,
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let actor_id = auth.user_required()?.id;
-    // Persist first: a failed write leaves the runtime state unchanged.
     RouteBlockerService::persist_sync_paused(&state.sea_db, true, actor_id)
         .await
         .map_err(ErrorResponse::from)?;

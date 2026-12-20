@@ -1,24 +1,3 @@
-//! Argon2 work lanes (A11).
-//!
-//! Three lanes, each with its own slots and its own bounded queue:
-//!
-//! - `Public`: anonymous password work (login, registration, password reset,
-//!   the login-time second factor). Sized by `PASSWORD_WORK_CONCURRENCY`
-//!   (default 2, range 1..=32).
-//! - `Dummy`: the timing-equalizing verify that runs for unknown or OAuth-only
-//!   emails. Its own single slot, so it never takes a real login's slot.
-//! - `Authenticated`: work for a session that already proved its password or
-//!   second factor (reauth, fresh-auth, 2FA setup and current-factor checks).
-//!   One reserved slot, so a login flood cannot starve it.
-//!
-//! A caller that finds its lane full waits up to [`QUEUE_WAIT`] for a slot. At
-//! most [`MAX_WAITERS`] callers wait per lane; past that the call is refused at
-//! once. Both refusals are a 429 and bump the saturation counter. Waiting is
-//! bounded in time and in count, so the queue cannot grow without limit.
-//!
-//! The public lane's size is the Argon2 CPU budget for anonymous traffic. The
-//! dummy and authenticated lanes add one slot each on top of it.
-
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -30,14 +9,10 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::error::{ErrorCode, ErrorResponse};
 use crate::utils::telemetry;
 
-/// How long a caller waits for a lane slot before it is refused.
 pub const QUEUE_WAIT: Duration = Duration::from_millis(1_500);
 
-/// Callers allowed to wait on one lane at a time. Sized so that a burst of
-/// twenty concurrent logins on the default two-slot public lane queues in full.
 pub const MAX_WAITERS: usize = 32;
 
-/// Which lane a unit of password work runs in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lane {
     Public,
@@ -55,7 +30,6 @@ impl Lane {
     }
 }
 
-/// One lane: its slots and the number of callers queued for them.
 pub struct Budget {
     slots: Arc<Semaphore>,
     waiting: AtomicUsize,
@@ -83,8 +57,6 @@ static PUBLIC: LazyLock<Arc<Budget>> =
 static DUMMY: LazyLock<Arc<Budget>> = LazyLock::new(|| Arc::new(Budget::new(1)));
 static AUTHENTICATED: LazyLock<Arc<Budget>> = LazyLock::new(|| Arc::new(Budget::new(1)));
 
-/// Refusals since process start, across all lanes. Read by tests and by the
-/// telemetry counter `auth.password_work.saturated`.
 static SATURATED: AtomicU64 = AtomicU64::new(0);
 
 pub fn saturation_count() -> u64 {
@@ -125,7 +97,6 @@ impl From<PasswordWorkError> for AuthError {
     }
 }
 
-/// Runs anonymous password work on the public lane.
 pub async fn run<T, F>(work: F) -> Result<T, PasswordWorkError>
 where
     T: Send + 'static,
@@ -134,7 +105,6 @@ where
     run_in(Lane::Public, work).await
 }
 
-/// Runs the timing-equalizing dummy verify on its own lane.
 pub async fn run_dummy<T, F>(work: F) -> Result<T, PasswordWorkError>
 where
     T: Send + 'static,
@@ -143,7 +113,6 @@ where
     run_in(Lane::Dummy, work).await
 }
 
-/// Runs password work for an already-authenticated session on its reserved lane.
 pub async fn run_authenticated<T, F>(work: F) -> Result<T, PasswordWorkError>
 where
     T: Send + 'static,
@@ -160,8 +129,6 @@ where
     run_with(lane, lane_budget(lane), work).await
 }
 
-/// Counts one waiter on a lane's queue for as long as the guard lives. Dropping
-/// it, including when the waiting future is cancelled, releases the count.
 struct WaiterGuard<'a>(&'a AtomicUsize);
 
 impl<'a> WaiterGuard<'a> {
@@ -246,7 +213,6 @@ mod tests {
                 run_with(Lane::Public, budget, || ()).await
             }));
         }
-        // Let every waiter reach the queue before the extra call.
         tokio::time::sleep(Duration::from_millis(100)).await;
         let started = Instant::now();
         let refused = run_with(Lane::Public, Arc::clone(&budget), || ()).await;

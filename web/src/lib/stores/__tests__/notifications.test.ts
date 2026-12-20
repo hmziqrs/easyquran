@@ -8,8 +8,7 @@ const { messaging, firebaseCore, analytics } = vi.hoisted(() => ({
     initMessaging: vi.fn<() => Promise<Messaging | null>>(),
     requestPermission: vi.fn<() => Promise<string>>(),
     getFcmToken: vi.fn<() => Promise<string | null>>(),
-    registerTokenWithServer:
-      vi.fn<(token: string, ownerId: number, signal?: AbortSignal) => Promise<boolean>>(),
+    registerTokenWithServer: vi.fn<(token: string, ownerId: number, signal?: AbortSignal) => Promise<boolean>>(),
     unregisterTokenFromServer: vi.fn<(token: string, ownerId: number) => Promise<boolean>>(),
     deleteFcmToken: vi.fn<() => Promise<void>>(),
     onForegroundMessage: vi.fn<(cb: (p: MessagePayload) => void) => Promise<Unsubscribe>>(),
@@ -124,10 +123,7 @@ describe("NotificationsStore.subscribe guards", () => {
 
 describe("NotificationsStore hydration", () => {
   it("does not restore an account-owned subscription before authentication resolves", async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }));
     const store = createNotifications();
     store.hydrate();
     await flush();
@@ -136,10 +132,7 @@ describe("NotificationsStore hydration", () => {
     store.dispose();
   });
   it("skips Messaging listeners and token refresh when unsupported", async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }));
     messaging.isMessagingSupported.mockResolvedValue(false);
 
     const store = createOwnedStore();
@@ -155,10 +148,7 @@ describe("NotificationsStore hydration", () => {
   });
 
   it("wires once and refreshes an existing subscription when supported", async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }));
 
     const store = createOwnedStore();
     store.hydrate();
@@ -178,11 +168,7 @@ describe("NotificationsStore.subscribe happy path", () => {
     const store = createOwnedStore();
     const result = await store.subscribe();
     expect(result).toBe(true);
-    expect(messaging.registerTokenWithServer).toHaveBeenCalledWith(
-      "abc-123",
-      7,
-      expect.any(AbortSignal),
-    );
+    expect(messaging.registerTokenWithServer).toHaveBeenCalledWith("abc-123", 7, expect.any(AbortSignal));
     expect(store.subscribed).toBe(true);
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
     expect(stored).toEqual({ token: "abc-123", subscribed: true, ownerId: 7 });
@@ -191,10 +177,7 @@ describe("NotificationsStore.subscribe happy path", () => {
 
 describe("NotificationsStore #refreshToken dedup", () => {
   it("shares a single getFcmToken call across concurrent refresh triggers", async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }));
     let release: (value: string | null) => void = () => {};
     messaging.getFcmToken.mockReturnValue(
       new Promise<string | null>((resolve) => {
@@ -216,10 +199,7 @@ describe("NotificationsStore #refreshToken dedup", () => {
 
 describe("NotificationsStore generation race-guard", () => {
   it("does not register the stale token after unsubscribe bumps the generation", async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: "old", subscribed: true, ownerId: 7 }));
     let release: (value: string | null) => void = () => {};
     messaging.getFcmToken.mockReturnValue(
       new Promise<string | null>((resolve) => {
@@ -256,7 +236,6 @@ describe("NotificationsStore foreground message", () => {
     await flush();
     expect(foregroundCb).toBeTypeOf("function");
     const before = store.messageSeq;
-    // SAFETY: minimal fixture for the foreground-message path; only messageId (a required string field) is read.
     foregroundCb?.({ messageId: "msg-1" } as MessagePayload);
     expect(store.lastMessage).toMatchObject({ messageId: "msg-1" });
     expect(store.messageSeq).toBe(before + 1);
@@ -268,7 +247,6 @@ describe("NotificationsStore foreground message", () => {
     await store.subscribe();
     store.hydrate();
     await flush();
-    // SAFETY: minimal fixture for the foreground-message path; only messageId (a required string field) is read.
     foregroundCb?.({ messageId: "msg-2" } as MessagePayload);
     expect(store.lastMessage).not.toBeNull();
     store.clearMessage();
@@ -279,10 +257,7 @@ describe("NotificationsStore foreground message", () => {
 
 describe("NotificationsStore.syncPermission", () => {
   it("revokes subscription when permission has flipped to denied", async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ token: "tok", subscribed: true, ownerId: 7 }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: "tok", subscribed: true, ownerId: 7 }));
     const store = createOwnedStore();
     store.hydrate();
     await flush();
@@ -325,7 +300,7 @@ describe("NotificationsStore capability split", () => {
     expect(label).toBe("unavailable");
   });
 
-  it("re-runs the support probe on visible tab return while unsupported", async () => {
+  it("re-runs the support probe on visible window return while unsupported", async () => {
     messaging.isMessagingSupported.mockResolvedValueOnce(false).mockResolvedValue(true);
     const store = createOwnedStore();
     store.hydrate();
@@ -359,18 +334,11 @@ describe("NotificationsStore capability split", () => {
 
 describe("NotificationsStore account privacy", () => {
   it("always registers unchanged tokens for the authenticated owner", async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ token: "token-xyz", subscribed: true, ownerId: 7 }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: "token-xyz", subscribed: true, ownerId: 7 }));
     const store = createOwnedStore();
     store.hydrate();
     await flush(30);
-    expect(messaging.registerTokenWithServer).toHaveBeenCalledWith(
-      "token-xyz",
-      7,
-      expect.any(AbortSignal),
-    );
+    expect(messaging.registerTokenWithServer).toHaveBeenCalledWith("token-xyz", 7, expect.any(AbortSignal));
     expect(store.subscribed).toBe(true);
   });
 
@@ -382,11 +350,7 @@ describe("NotificationsStore account privacy", () => {
     expect(messaging.unregisterTokenFromServer).toHaveBeenCalledWith("token-xyz", 7);
     expect(messaging.deleteFcmToken).toHaveBeenCalledOnce();
     await store.subscribe();
-    expect(messaging.registerTokenWithServer).toHaveBeenLastCalledWith(
-      "token-xyz",
-      8,
-      expect.any(AbortSignal),
-    );
+    expect(messaging.registerTokenWithServer).toHaveBeenLastCalledWith("token-xyz", 8, expect.any(AbortSignal));
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")).toEqual({
       token: "token-xyz",
       subscribed: true,
@@ -446,10 +410,7 @@ describe("NotificationsStore account privacy", () => {
   });
 
   it("revokes foreign or ownerless persisted tokens when booting under a known account", async () => {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ token: "former-token", subscribed: true, ownerId: 8 }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: "former-token", subscribed: true, ownerId: 8 }));
     const store = createOwnedStore();
     store.hydrate();
     await flush(30);

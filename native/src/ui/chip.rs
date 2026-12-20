@@ -1,23 +1,13 @@
-//! Chips (`lib/components/chip`): the 24-point pill badge (§19) and the
-//! interactive filter chip (§33: 32 points tall on touch, reaching the
-//! 44-point target through its slop; 24 on the desktops), whose active
-//! state is a primary fill and is announced as selected, never shown by
-//! color alone.
-
 use nsh_base::{ButtonElement, button as base_button, theme};
 use nsh_core::prelude::*;
 
 use crate::ui::tokens;
 
-/// A static chip's tone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ChipTone {
-    /// The surface with a hairline.
     #[default]
     Default,
-    /// The secondary hue's soft fill (a Makki badge).
     Accent,
-    /// No fill.
     Ghost,
 }
 
@@ -31,7 +21,6 @@ fn frame(view: View) -> View {
         .border_1()
 }
 
-/// A static chip's label: 12 points medium, one line.
 fn label_text(label: impl IntoReactive<SharedString>) -> Text {
     text(label.into_reactive())
         .text_xs()
@@ -40,8 +29,6 @@ fn label_text(label: impl IntoReactive<SharedString>) -> Text {
         .number_of_lines(1)
 }
 
-/// A filter chip's geometry: `(height, side padding, label size)`. Touch
-/// 32 / 12 / 14; desktops 24 / 10 / 12.
 fn filter_metrics() -> (f32, f32, f32) {
     if is_desktop() {
         (24.0, 10.0, 12.0)
@@ -50,7 +37,6 @@ fn filter_metrics() -> (f32, f32, f32) {
     }
 }
 
-/// The editorial marker dot a chip may lead with.
 fn dot() -> View {
     view()
         .size_1p5()
@@ -59,7 +45,6 @@ fn dot() -> View {
         .accessible(false)
 }
 
-/// A static chip: a short classification, `dot` leading it.
 pub fn chip(label: impl IntoReactive<SharedString>, tone: ChipTone, with_dot: bool) -> View {
     let base = frame(view().self_start()).child(with_dot.then(dot));
     let styled = match tone {
@@ -78,8 +63,6 @@ pub fn chip(label: impl IntoReactive<SharedString>, tone: ChipTone, with_dot: bo
     styled.child(label_text(label).text_color(ink))
 }
 
-/// A filter chip: pressing it toggles `active`; the active chip carries
-/// the primary fill and is selected for screen readers.
 pub fn filter_chip(
     label: impl IntoReactive<SharedString> + Clone,
     name: &'static str,
@@ -101,9 +84,6 @@ pub fn filter_chip(
         .border_1()
         .border_color(move || theme().border)
         .bg(tokens::surface)
-        // Hover and press outrank `selected:`: an active chip keeps its
-        // primary family under them (the hover token), an idle one tints
-        // and strengthens its edge.
         .hover(move |s| {
             s.bg(move || {
                 if active() {

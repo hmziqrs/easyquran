@@ -1,7 +1,3 @@
-//! The verse note for the reader (PARITY F2): a button that shows whether
-//! the verse has a note and opens the note sheet. Notes stay on this
-//! device and save as you type; clearing the text removes the note.
-
 use eq_core::i18n::keys;
 use nsh_base::theme;
 use nsh_core::prelude::*;
@@ -25,8 +21,6 @@ use crate::{
     },
 };
 
-/// Keeps the notes owner on the signed-in account (`startNotesOwnerSync`):
-/// call while building any surface that reads or writes notes.
 pub fn follow_notes_owner() {
     let auth = auth_store();
     effect(move || {
@@ -35,13 +29,10 @@ pub fn follow_notes_owner() {
     });
 }
 
-/// The verse's note button (Arabic reader context): primary while the
-/// verse has a note; opens [`note_sheet`].
 pub fn note_editor(surah: u16, ayah: u16) -> impl IntoElement {
     note_editor_in(surah, ayah, None)
 }
 
-/// [`note_editor`] on a translation route: the note records `source_id`.
 pub fn note_editor_in(surah: u16, ayah: u16, source_id: Option<String>) -> impl IntoElement {
     follow_notes_owner();
     let open = signal(false);
@@ -64,8 +55,6 @@ pub fn note_editor_in(surah: u16, ayah: u16, source_id: Option<String>) -> impl 
         .child(note_sheet(open, surah, ayah, source_id))
 }
 
-/// The note sheet of one verse, shown while `open`: the text saves on this
-/// device as it changes.
 pub fn note_sheet(
     open: Signal<bool>,
     surah: u16,

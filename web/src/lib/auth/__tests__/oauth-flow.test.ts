@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -18,8 +17,8 @@ import {
   OAUTH_POPUP_PENDING_KEY,
   OAUTH_POPUP_SOURCE,
   type OAuthPopupHandle,
+  type OAuthPopupMessage,
 } from "#lib/auth/oauth-popup.js";
-import type { OAuthPopupMessage } from "#lib/auth/oauth-popup.js";
 import { consumeReturnTarget, getReturnTarget } from "#lib/auth/return-target.js";
 
 const PROFILE: UserProfile = {
@@ -40,7 +39,6 @@ function mockClient(): AuthClient & {
   ensureAnonymousSession: ReturnType<typeof vi.fn>;
   refreshCsrf: ReturnType<typeof vi.fn>;
 } {
-  // SAFETY: test double — OAuthFlow calls only unsafeRequest, ensureAnonymousSession, and refreshCsrf; AuthClient's private CSRF machinery is never invoked here.
   return {
     apiBase: "https://eq.test/api",
     unsafeRequest: vi.fn(),
@@ -59,7 +57,6 @@ type OAuthStateMock = OAuthFlowStateLike & {
 };
 
 function mockState(): OAuthStateMock {
-  // SAFETY: test double — every OAuthFlowStateLike member is a vi.fn() with a matching signature; transition/setUser/probe re-typed for assertions.
   return {
     transition: vi.fn().mockResolvedValue(undefined),
     setUser: vi.fn(),
@@ -90,10 +87,7 @@ describe("OAuthFlow.begin bootstrap-before-navigate", () => {
     expect(res).toBe(true);
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith("https://eq.test/api/auth/google/v1/login");
-    // SAFETY: ensureAnonymousSession is a vi.fn() from mockClient(); its .mock.invocationCallOrder records call order.
-    const bootOrder = stateOf(
-      client.ensureAnonymousSession as { mock: { invocationCallOrder: number[] } },
-    );
+    const bootOrder = stateOf(client.ensureAnonymousSession as { mock: { invocationCallOrder: number[] } });
     const navOrder = navigate.mock.invocationCallOrder[0] ?? 0;
     expect(bootOrder).toBeGreaterThan(0);
     expect(bootOrder).toBeLessThan(navOrder);
@@ -157,24 +151,17 @@ describe("OAuthFlow.beginPopup", () => {
 
     const outcome = flow.beginPopup("/account");
 
-    // Opened from the click gesture, before any await, then pointed at the login URL.
     expect(openPopup).toHaveBeenCalledWith(
       "about:blank",
       expect.stringMatching(/^eq-oauth-google-/),
       expect.any(String),
     );
-    // The pending marker lets the landing page recognize this popup.
     expect(sessionStorage.getItem(OAUTH_POPUP_PENDING_KEY)).not.toBeNull();
-    await vi.waitFor(() =>
-      expect(popup.navigate).toHaveBeenCalledWith("https://eq.test/api/auth/google/v1/login"),
-    );
+    await vi.waitFor(() => expect(popup.navigate).toHaveBeenCalledWith("https://eq.test/api/auth/google/v1/login"));
     expect(client.ensureAnonymousSession).toHaveBeenCalledTimes(1);
     expect(getReturnTarget()).toBe("/account");
 
-    dispatchPopupMessage(
-      { source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "success" },
-      popup,
-    );
+    dispatchPopupMessage({ source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "success" }, popup);
     await expect(outcome).resolves.toBe("completed");
     expect(flow.pending).toBe(false);
     expect(sessionStorage.getItem(OAUTH_POPUP_PENDING_KEY)).toBeNull();
@@ -198,8 +185,6 @@ describe("OAuthFlow.beginPopup", () => {
     expect(popup.closed).toBe(true);
     expect(flow.pending).toBe(false);
     expect(sessionStorage.getItem(OAUTH_POPUP_PENDING_KEY)).toBeNull();
-    // The auth surface's alert reads lastErrorCode — a rejected begin must not
-    // resolve silently.
     expect(flow.lastErrorCode).toBe(OAUTH_START_FAILED);
   });
 
@@ -242,13 +227,9 @@ describe("OAuthFlow.beginPopup", () => {
     expect(sessionStorage.getItem(OAUTH_POPUP_PENDING_KEY)).toBeNull();
     setItem.mockRestore();
 
-    // The classic full-page flow (and a later popup attempt) still works.
     const retry = flow.beginPopup();
     await vi.waitFor(() => expect(popup.navigate).toHaveBeenCalled());
-    dispatchPopupMessage(
-      { source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "success" },
-      popup,
-    );
+    dispatchPopupMessage({ source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "success" }, popup);
     await expect(retry).resolves.toBe("completed");
   });
 
@@ -272,13 +253,9 @@ describe("OAuthFlow.beginPopup", () => {
     expect(flow.pending).toBe(false);
     expect(sessionStorage.getItem(OAUTH_POPUP_PENDING_KEY)).toBeNull();
 
-    // A subsequent attempt proceeds normally.
     const second = flow.beginPopup();
     await vi.waitFor(() => expect(popup.navigate).toHaveBeenCalled());
-    dispatchPopupMessage(
-      { source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "success" },
-      popup,
-    );
+    dispatchPopupMessage({ source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "success" }, popup);
     await expect(second).resolves.toBe("completed");
   });
 
@@ -318,10 +295,7 @@ describe("OAuthFlow.beginPopup", () => {
 
     releaseBootstrap();
     await vi.waitFor(() => expect(popup.navigate).toHaveBeenCalled());
-    dispatchPopupMessage(
-      { source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "success" },
-      popup,
-    );
+    dispatchPopupMessage({ source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "success" }, popup);
     await expect(first).resolves.toBe("completed");
     expect(flow.pending).toBe(false);
   });
@@ -338,7 +312,6 @@ describe("OAuthFlow provider wiring", () => {
   }
 
   it("rejects an unknown provider at construction", () => {
-    // SAFETY: deliberately invalid provider value — the test asserts the constructor throws on it.
     expect(() =>
       createOAuthFlow("twitter" as OAuthProvider, {
         client: mockClient(),
@@ -361,9 +334,7 @@ describe("OAuthFlow.finish", () => {
     expect(res.ok).toBe(true);
     expect(res.returnTarget).toBe("/account");
     expect(state.transition).toHaveBeenCalledWith({ kind: "oauth" });
-    // SAFETY: transition is a vi.fn() double from mockState(); .mock.invocationCallOrder records call order.
     const tOrder = stateOf(state.transition as { mock: { invocationCallOrder: number[] } });
-    // SAFETY: setUser is a vi.fn() double from mockState(); .mock.invocationCallOrder records call order.
     const sOrder = stateOf(state.setUser as { mock: { invocationCallOrder: number[] } });
     expect(tOrder).toBeLessThan(sOrder);
     expect(state.setUser).toHaveBeenCalledWith(PROFILE);
@@ -401,10 +372,6 @@ describe("OAuthFlow.finish", () => {
   });
 
   it("recovers via session probe when callback already consumed the state (primary success path)", async () => {
-    // Production path: IdP -> backend callback consumes the one-time state and
-    // establishes the session, then 302s to /auth/{provider}/success. The success
-    // page calls finish(), whose exchange POST comes back non-ok (state gone) but
-    // the session probe finds the authenticated session the callback created.
     const client = mockClient();
     client.unsafeRequest.mockResolvedValueOnce({
       ok: false,
@@ -419,14 +386,11 @@ describe("OAuthFlow.finish", () => {
 
     const res = await flow.finish();
 
-    // Exchange failure is absorbed; the flow recovers via the probe and succeeds.
     expect(res.ok).toBe(true);
     expect(res.returnTarget).toBe("/account");
     expect(res.errorCode).toBeUndefined();
     expect(flow.lastErrorCode).toBeNull();
-    // Exchange did not rotate, so CSRF is refreshed before the probe.
     expect(client.refreshCsrf).toHaveBeenCalled();
-    // transition -> probe -> setUser; the user comes from the probe, not the exchange.
     expect(state.transition).toHaveBeenCalledWith({ kind: "oauth" });
     expect(state.probe).toHaveBeenCalledTimes(1);
     expect(state.setUser).toHaveBeenCalledWith(PROFILE);

@@ -1,13 +1,7 @@
-//! Curated verse snippets (`web/src/lib/data/snippets.ts`): azkar, duas and
-//! essential verses as *references only* (never Quran text). Baked from the
-//! web file at compile time (`include_str!`) and parsed once, so the two
-//! lists cannot drift. Editorial text is bilingual (`en`/`ar`) in the data.
-
 use std::sync::LazyLock;
 
 const SOURCE: &str = include_str!("../../../../../web/src/lib/data/snippets.ts");
 
-/// `essential` | `azkar` | `dua`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SnippetKind {
     Essential,
@@ -16,7 +10,6 @@ pub enum SnippetKind {
 }
 
 impl SnippetKind {
-    /// Display order of the azkar index sections (`SNIPPET_KIND_ORDER`).
     pub const ORDER: [SnippetKind; 3] =
         [SnippetKind::Essential, SnippetKind::Azkar, SnippetKind::Dua];
 
@@ -30,7 +23,6 @@ impl SnippetKind {
     }
 }
 
-/// One verse range of a snippet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SnippetRef {
     pub surah: u16,
@@ -38,14 +30,12 @@ pub struct SnippetRef {
     pub ayah_end: u16,
 }
 
-/// Bilingual editorial text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnippetText {
     pub en: String,
     pub ar: String,
 }
 
-/// One curated snippet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snippet {
     pub slug: String,
@@ -57,17 +47,14 @@ pub struct Snippet {
 
 static SNIPPETS: LazyLock<Vec<Snippet>> = LazyLock::new(|| parse(SOURCE));
 
-/// Every snippet, in the web's order.
 pub fn snippets() -> &'static [Snippet] {
     &SNIPPETS
 }
 
-/// The snippet with `slug` (`snippetForSlug`); unknown slugs are not snippets.
 pub fn snippet_for_slug(slug: &str) -> Option<&'static Snippet> {
     SNIPPETS.iter().find(|s| s.slug == slug)
 }
 
-/// The double-quoted string starting after `key` in `text`, unescaped.
 fn quoted_after<'a>(text: &'a str, key: &str) -> Option<(String, &'a str)> {
     let start = text.find(key)? + key.len();
     let rest = text[start..].trim_start().strip_prefix('"')?;
@@ -129,7 +116,6 @@ fn parse_entry(chunk: &str) -> Option<Snippet> {
     })
 }
 
-/// Parses the `SNIPPETS` array of the web module.
 fn parse(source: &str) -> Vec<Snippet> {
     let Some(start) = source.find("export const SNIPPETS") else {
         return Vec::new();

@@ -1,16 +1,16 @@
 <script lang="ts">
   import { authClient } from "#lib/auth/auth-client.js";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import * as Dialog from "#lib/components/ui/dialog/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import * as Dialog from "@hmziqrs/brand-svelte/ui/dialog";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Textarea } from "@hmziqrs/brand-svelte/ui/textarea";
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { appLocale } from "#lib/i18n/app-locale.js";
   import {
     reader_report_cancel,

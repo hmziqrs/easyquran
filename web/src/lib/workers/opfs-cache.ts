@@ -3,7 +3,7 @@ import type { DownloadableSpec } from "#lib/data/quran-types.js";
 import { downloadBytes, verifyBytes, type DownloadSpec, type ProgressFn } from "./download";
 import { idbDelete, idbGet, runTxVoid } from "./idb";
 import { idbError } from "./idb-error";
-import { stampLastUsed } from "./opfs-retention";
+import { stampLastUsed } from "./last-used";
 import { createIdbStore, hasOpfs, openIdb } from "./storage";
 
 export const ROOT_DIR = "easyquran";
@@ -47,10 +47,7 @@ export interface ActivePointer {
   readonly activeFile: string;
 }
 
-export type StagedValidator = (
-  bytes: Uint8Array<ArrayBuffer>,
-  spec: DownloadableSpec,
-) => Promise<void> | void;
+export type StagedValidator = (bytes: Uint8Array<ArrayBuffer>, spec: DownloadableSpec) => Promise<void> | void;
 
 export class StagedValidationRejection extends Error {
   constructor(cause: unknown) {
@@ -177,14 +174,7 @@ export async function readPointer(sourceId: string): Promise<ActivePointer | nul
   try {
     const db = await openIdb(POINTER_DB, POINTER_STORE);
     const rec = await idbGet<ActivePointer>(db, POINTER_STORE, sourceId);
-    if (
-      rec &&
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- parses the IDB-read pointer record at its boundary; IDB returns `any`-backed T and the stored record may be legacy or corrupt
-      typeof rec.sourceId === "string" &&
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- same boundary parse of the stored record's activeFile field
-      typeof rec.activeFile === "string" &&
-      rec.sourceId === sourceId
-    ) {
+    if (rec && typeof rec.sourceId === "string" && typeof rec.activeFile === "string" && rec.sourceId === sourceId) {
       return { sourceId: rec.sourceId, activeFile: rec.activeFile };
     }
     return null;
@@ -215,18 +205,8 @@ async function readAllPointers(): Promise<Map<string, ActivePointer>> {
       req.onsuccess = () => {
         const cur = req.result;
         if (!cur) return;
-        // SAFETY: cur.value is `any` from an IDB cursor; every field of the record is
-        // shape-checked for its concrete type below before it is used.
         const v = cur.value as Partial<ActivePointer> | undefined;
-        if (
-          v &&
-          // eslint-disable-next-line anti-slop/no-runtime-typeof -- parses the IDB-stored record at its read boundary; IDB returns `any`
-          typeof v.sourceId === "string" &&
-          // eslint-disable-next-line anti-slop/no-runtime-typeof -- same boundary parse of the stored record's activeFile field
-          typeof v.activeFile === "string" &&
-          // eslint-disable-next-line anti-slop/no-runtime-typeof -- IDB cursor keys are polymorphic (IDBValidKey); this store writes string keys only
-          typeof cur.key === "string"
-        ) {
+        if (v && typeof v.sourceId === "string" && typeof v.activeFile === "string" && typeof cur.key === "string") {
           out.set(cur.key, { sourceId: v.sourceId, activeFile: v.activeFile });
         }
         cur.continue();
@@ -265,11 +245,7 @@ async function readOpfsFileSize(tag: string, name: string): Promise<number | nul
   }
 }
 
-async function writeOpfsFile(
-  tag: string,
-  name: string,
-  bytes: Uint8Array<ArrayBuffer>,
-): Promise<void> {
+async function writeOpfsFile(tag: string, name: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
   const root = await navigator.storage.getDirectory();
   const top = await root.getDirectoryHandle(ROOT_DIR, { create: true });
   const dir = await top.getDirectoryHandle(tag, { create: true });
@@ -287,12 +263,9 @@ async function moveOpfsFile(tag: string, fromName: string, toName: string): Prom
   const top = await root.getDirectoryHandle(ROOT_DIR, { create: false });
   const dir = await top.getDirectoryHandle(tag, { create: false });
   const fh = await dir.getFileHandle(fromName);
-  // SAFETY: FileSystemFileHandle.move is a Chromium-only OPFS extension absent from
-  // the TS DOM lib; it is feature-detected as an optional member before any call.
   const movable = fh as FileSystemFileHandle & {
     move?: (name: string) => Promise<FileSystemFileHandle>;
   };
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- feature-detect of the non-standard move(); typeof "function" is the canonical callable check before invoking a possibly-absent API
   if (typeof movable.move === "function") {
     await movable.move(toName);
     return;
@@ -334,9 +307,7 @@ async function listOpfsTree(): Promise<{ tag: string; name: string }[]> {
         out.push({ tag: tagName, name: fileName });
       }
     }
-  } catch (err) {
-    console.warn("[opfs-cache] OPFS tree listing failed:", err);
-  }
+  } catch {}
   return out;
 }
 
@@ -357,9 +328,7 @@ export async function ensureArtifact(
   options: EnsureArtifactOptions = {},
 ): Promise<CachedArtifact> {
   const dl = toDownloadSpec(spec);
-  const progress: ProgressFn | undefined = onProgress
-    ? (p) => onProgress(p.loaded, p.total)
-    : undefined;
+  const progress: ProgressFn | undefined = onProgress ? (p) => onProgress(p.loaded, p.total) : undefined;
 
   if (hasOpfs()) {
     try {
@@ -367,17 +336,47 @@ export async function ensureArtifact(
     } catch (err) {
       if (err instanceof StagedValidationRejection) throw err;
       if (err instanceof OpfsFallbackBytes) {
-        console.warn(
-          `[opfs-cache] OPFS persist failed for ${spec.id}, retrying in IDB with fetched bytes:`,
-          err,
-        );
         return ensureIdbArtifact(spec, dl, progress, options.validate, err.bytes);
       }
-      console.warn(`[opfs-cache] OPFS unavailable for ${spec.id}, falling back:`, err);
     }
   }
 
   return ensureIdbArtifact(spec, dl, progress, options.validate);
+}
+
+async function readExistingOpfsArtifact(
+  spec: DownloadableSpec,
+  dl: DownloadSpec,
+  active: string,
+  pointer: Awaited<ReturnType<typeof readPointer>>,
+  validate: StagedValidator | undefined,
+): Promise<CachedArtifact | null> {
+  if (pointer) {
+    const bytes = await readOpfsFile(spec.id, pointer.activeFile);
+    if (!bytes) return null;
+    try {
+      await verifyBytes(bytes, dl);
+      void stampLastUsed(spec.id);
+      return { bytes, store: "opfs", downloaded: false };
+    } catch {
+      return null;
+    }
+  }
+  const legacy = await readOpfsFile(spec.id, active);
+  const adoption = decideLegacyAdoption({
+    pointer: null,
+    candidateFile: legacy ? active : null,
+  });
+  if (!adoption.adopt || !legacy) return null;
+  try {
+    await verifyBytes(legacy, dl);
+    await runStagedValidator(validate, legacy, spec);
+    await writePointer({ sourceId: spec.id, activeFile: active });
+    void stampLastUsed(spec.id);
+    return { bytes: legacy, store: "opfs", downloaded: false };
+  } catch {
+    return null;
+  }
 }
 
 async function ensureOpfsArtifact(
@@ -388,34 +387,8 @@ async function ensureOpfsArtifact(
 ): Promise<CachedArtifact> {
   const active = activeFileName(spec.id);
   const pointer = await readPointer(spec.id);
-
-  if (pointer) {
-    const bytes = await readOpfsFile(spec.id, pointer.activeFile);
-    if (bytes) {
-      try {
-        await verifyBytes(bytes, dl);
-        void stampLastUsed(spec.id);
-        return { bytes, store: "opfs", downloaded: false };
-      } catch {}
-    }
-  } else {
-    const legacy = await readOpfsFile(spec.id, active);
-    const adoption = decideLegacyAdoption({
-      pointer: null,
-      candidateFile: legacy ? active : null,
-    });
-    if (adoption.adopt && legacy) {
-      try {
-        await verifyBytes(legacy, dl);
-        await runStagedValidator(validate, legacy, spec);
-        await writePointer({ sourceId: spec.id, activeFile: active });
-        void stampLastUsed(spec.id);
-        return { bytes: legacy, store: "opfs", downloaded: false };
-      } catch (err) {
-        console.warn(`[opfs-cache] legacy ${active} invalid, redownloading:`, err);
-      }
-    }
-  }
+  const existing = await readExistingOpfsArtifact(spec, dl, active, pointer, validate);
+  if (existing) return existing;
 
   const temp = tempFileName(spec.id);
   const bytes = await downloadBytes(dl, progress);
@@ -441,9 +414,7 @@ async function ensureOpfsArtifact(
       throw new Error(`[opfs-cache] ${spec.id}: active file missing after switch`);
     }
     if (promotedSize !== spec.sizeBytes) {
-      throw new Error(
-        `[opfs-cache] ${spec.id}: active size ${promotedSize} ≠ expected ${spec.sizeBytes}`,
-      );
+      throw new Error(`[opfs-cache] ${spec.id}: active size ${promotedSize} ≠ expected ${spec.sizeBytes}`);
     }
     await writePointer({ sourceId: spec.id, activeFile: active });
 
@@ -499,14 +470,9 @@ async function ensureIdbArtifact(
 
 async function writeIdbArtifactMetadata(id: string, tag: string, sizeBytes: number): Promise<void> {
   try {
-    await runTxVoid(
-      await openIdb(ARTIFACT_META_DB, ARTIFACT_META_STORE),
-      ARTIFACT_META_STORE,
-      "readwrite",
-      (store) => {
-        store.put({ id, tag, sizeBytes } satisfies IdbArtifactMetadata, `${tag}:${id}`);
-      },
-    );
+    await runTxVoid(await openIdb(ARTIFACT_META_DB, ARTIFACT_META_STORE), ARTIFACT_META_STORE, "readwrite", (store) => {
+      store.put({ id, tag, sizeBytes } satisfies IdbArtifactMetadata, `${tag}:${id}`);
+    });
   } catch {}
 }
 
@@ -534,7 +500,6 @@ async function listOpfsArtifacts(
 }
 
 function parseCompoundArtifactKey(key: IDBValidKey): { tag: string; id: string } | null {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- IDB keys are polymorphic; artifact store writes string compound keys only
   if (typeof key !== "string") return null;
   const sep = key.indexOf(":");
   if (sep <= 0) return null;
@@ -552,16 +517,12 @@ async function readIdbArtifactMetadata(): Promise<Map<string, IdbArtifactMetadat
         const cur = req.result;
         if (!cur) return;
         const key = parseCompoundArtifactKey(cur.key);
-        // SAFETY: IDB values are untyped. Validate every field before use.
         const value = cur.value as Partial<IdbArtifactMetadata> | undefined;
         if (
           key &&
           value &&
-          // eslint-disable-next-line anti-slop/no-runtime-typeof -- IDB metadata boundary validation
           typeof value.id === "string" &&
-          // eslint-disable-next-line anti-slop/no-runtime-typeof -- IDB metadata boundary validation
           typeof value.tag === "string" &&
-          // eslint-disable-next-line anti-slop/no-runtime-typeof -- IDB metadata boundary validation
           typeof value.sizeBytes === "number" &&
           Number.isSafeInteger(value.sizeBytes) &&
           value.sizeBytes >= 0 &&
@@ -586,15 +547,9 @@ async function readIdbArtifactMetadata(): Promise<Map<string, IdbArtifactMetadat
 async function listIdbArtifacts(): Promise<CachedArtifactInfo[]> {
   const out: CachedArtifactInfo[] = [];
   try {
-    const [db, metadata] = await Promise.all([
-      openIdb(QURAN_DB, QURAN_STORE),
-      readIdbArtifactMetadata(),
-    ]);
+    const [db, metadata] = await Promise.all([openIdb(QURAN_DB, QURAN_STORE), readIdbArtifactMetadata()]);
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(QURAN_STORE, "readonly");
-      // Key cursor is critical: value cursors structured-clone every complete
-      // SQLite ArrayBuffer merely to inventory IDs. Byte keys remain authority;
-      // missing legacy metadata reports size 0 so retention uses baked sizes.
       const req = tx.objectStore(QURAN_STORE).openKeyCursor();
       req.onsuccess = () => {
         const cur = req.result;
@@ -614,18 +569,12 @@ async function listIdbArtifacts(): Promise<CachedArtifactInfo[]> {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(idbError(tx.error, "transaction"));
     });
-  } catch (err) {
-    console.warn("[opfs-cache] IDB listing failed:", err);
-  }
+  } catch {}
   return out;
 }
 
 export async function inspectCachedArtifacts(): Promise<CacheInspection> {
-  const [files, pointers, idb] = await Promise.all([
-    listOpfsTree(),
-    readAllPointers(),
-    listIdbArtifacts(),
-  ]);
+  const [files, pointers, idb] = await Promise.all([listOpfsTree(), readAllPointers(), listIdbArtifacts()]);
   const filtered = filterSourceFiles({ pointers, files });
   const opfs = await listOpfsArtifacts(files, pointers);
   const byId = new Map<string, CachedArtifactInfo>();
@@ -645,10 +594,6 @@ export async function listCachedArtifacts(): Promise<CachedArtifactInfo[]> {
 }
 
 export async function deleteCachedArtifact(id: string, tag: string): Promise<void> {
-  // Eviction removes the active file, pointer, and IDB record only. The staging
-  // temp is intentionally left: deleting it here would race an in-flight
-  // ensureArtifact stage of the same id (runPrune evicting X while X is being
-  // re-staged). Orphan temps are reclaimed by the once-per-boot sweepAbandonedTemps.
   if (hasOpfs()) {
     await removeOpfsFile(tag, activeFileName(id));
   }
@@ -660,10 +605,6 @@ export async function deleteCachedArtifact(id: string, tag: string): Promise<voi
     });
   } catch {}
   try {
-    await idbDelete(
-      await openIdb(ARTIFACT_META_DB, ARTIFACT_META_STORE),
-      ARTIFACT_META_STORE,
-      `${tag}:${id}`,
-    );
+    await idbDelete(await openIdb(ARTIFACT_META_DB, ARTIFACT_META_STORE), ARTIFACT_META_STORE, `${tag}:${id}`);
   } catch {}
 }

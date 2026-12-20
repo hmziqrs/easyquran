@@ -12,11 +12,6 @@ export interface DailyAyahView {
   readonly text: string;
 }
 
-/**
- * The ayah for a UTC date, read server-side from the same reader DB the
- * translated routes use. Null when the verse or its text cannot be read, so the
- * page can say so instead of failing the request.
- */
 export function loadDailyAyah(utcDate: string): DailyAyahView | null {
   const global = dailyGlobalIndex(utcDate);
   const key = QURAN_DATA.verseKeyAtGlobal(global);
@@ -35,8 +30,7 @@ export function loadDailyAyah(utcDate: string): DailyAyahView | null {
       name: surah.name,
       text: row.text,
     };
-  } catch (error) {
-    console.warn(`[daily-ayah] ayah ${key} unavailable for ${utcDate}`, error);
+  } catch {
     return null;
   }
 }

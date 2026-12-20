@@ -1,11 +1,6 @@
-//! Resizable panels: a split the user drags, its handle drawn here; the
-//! sizes the drag reports come back to the panels.
-
 use nsh_base::{h_resizable, resizable_panel, theme, v_resizable};
 use nsh_core::prelude::*;
 
-/// A row of panels with draggable handles between them; `sizes` holds
-/// what the last drag reported, passed back so a rebuilt layout keeps.
 pub fn h_resizable_panels(
     panels: Vec<impl IntoElement>,
     sizes: Signal<Vec<nsh_core::Points>>,
@@ -29,7 +24,6 @@ pub fn h_resizable_panels(
         }))
 }
 
-/// A column of panels with draggable handles between them.
 pub fn v_resizable_panels(
     panels: Vec<impl IntoElement>,
     sizes: Signal<Vec<nsh_core::Points>>,
@@ -53,7 +47,6 @@ pub fn v_resizable_panels(
         }))
 }
 
-/// A fixed panel that keeps its width while the others share the rest.
 pub fn fixed_panel(content: impl IntoElement, width: f32) -> impl IntoElement {
     resizable_panel()
         .fixed(true)

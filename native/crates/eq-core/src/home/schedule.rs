@@ -1,27 +1,14 @@
-//! Clock schedules with no geolocation and no prayer-time astronomy:
-//!
-//! - per-card recite slots (PARITY G6; web `lib/home/schedule.ts`): named
-//!   `HH:MM` times, "due" inside an inclusive ±30-minute window;
-//! - the daily goal reminder (PARITY G7; web `lib/reminders/schedule.ts`):
-//!   one minute of the day plus optional quiet hours.
-//!
-//! Every function takes the minute of the local day explicitly, so callers
-//! choose the zone and tests stay deterministic.
-
 use serde_json::Value;
 
 use crate::api::types::ReminderSchedule;
 
 pub const MINUTES_PER_DAY: i64 = 24 * 60;
-/// A slot is due inside an inclusive ±30-minute window around its time.
 const DUE_WINDOW_MIN: i64 = 30;
 
-/// One recite slot of a card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScheduleSlot {
     pub id: String,
     pub label: String,
-    /// Strict 24-hour `HH:MM`.
     pub time: String,
 }
 
@@ -31,7 +18,6 @@ impl ScheduleSlot {
     }
 }
 
-/// The editor's named starting points (`SCHEDULE_PRESETS`): label, time.
 pub const SCHEDULE_PRESETS: [(&str, &str); 7] = [
     ("Fajr", "05:00"),
     ("Dhuhr", "12:30"),
@@ -42,7 +28,6 @@ pub const SCHEDULE_PRESETS: [(&str, &str); 7] = [
     ("Evening", "17:30"),
 ];
 
-/// `HH:MM` → minute of the day, `None` for anything but a strict clock.
 pub fn minutes_from_clock(value: &str) -> Option<i64> {
     let b = value.as_bytes();
     if b.len() != 5
@@ -59,18 +44,15 @@ pub fn minutes_from_clock(value: &str) -> Option<i64> {
     (hours <= 23 && minutes <= 59).then_some(hours * 60 + minutes)
 }
 
-/// `parseTimeHHMM`: the time when it is a strict `HH:MM`.
 pub fn parse_time_hhmm(raw: &str) -> Option<String> {
     minutes_from_clock(raw).map(|_| raw.to_owned())
 }
 
-/// Minute of the day → `HH:MM`, wrapping (`clockFromMinutes`).
 pub fn clock_from_minutes(minute: i64) -> String {
     let safe = minute.rem_euclid(MINUTES_PER_DAY);
     format!("{:02}:{:02}", safe / 60, safe % 60)
 }
 
-/// A card's slots, decoded from its stored `schedule` array.
 pub fn slots_of(card: &Value) -> Vec<ScheduleSlot> {
     card.get("schedule")
         .and_then(Value::as_array)
@@ -86,7 +68,6 @@ pub fn slots_of(card: &Value) -> Vec<ScheduleSlot> {
         .collect()
 }
 
-/// The badge state of a schedule (`SlotState`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SlotState {
     Due(ScheduleSlot),
@@ -96,9 +77,6 @@ pub enum SlotState {
     },
 }
 
-/// `slotStateFor`: a slot inside the ±30-minute window wins (the earliest
-/// occurrence when several overlap); otherwise the soonest upcoming slot,
-/// which may wrap midnight. `None` for an empty schedule.
 pub fn slot_state_for(schedule: &[ScheduleSlot], now_minute: i64) -> Option<SlotState> {
     let mut due: Option<(&ScheduleSlot, i64)> = None;
     let mut next: Option<(&ScheduleSlot, i64)> = None;
@@ -131,14 +109,9 @@ pub fn slot_state_for(schedule: &[ScheduleSlot], now_minute: i64) -> Option<Slot
     })
 }
 
-// --- goal reminder ---
-
-/// The only reminder kind.
 pub const REMINDER_KIND: &str = "goal";
-/// 20:00.
 pub const DEFAULT_REMINDER_MINUTE: i64 = 20 * 60;
 
-/// Why a reminder schedule cannot be saved (`ReminderProblem`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReminderProblem {
     BadTime,
@@ -148,7 +121,6 @@ pub enum ReminderProblem {
     InsideQuiet,
 }
 
-/// `inQuietHours`: start-inclusive, end-exclusive, wrapping midnight.
 pub fn in_quiet_hours(minute: i64, start: Option<i64>, end: Option<i64>) -> bool {
     let (Some(start), Some(end)) = (start, end) else {
         return false;
@@ -166,7 +138,6 @@ fn in_day(m: i64) -> bool {
     (0..MINUTES_PER_DAY).contains(&m)
 }
 
-/// `scheduleProblem`: the first problem, or `None`.
 pub fn reminder_problem(
     reminder_minute: i64,
     quiet_start: Option<i64>,
@@ -189,21 +160,13 @@ pub fn reminder_problem(
     in_quiet_hours(reminder_minute, quiet_start, quiet_end).then_some(ReminderProblem::InsideQuiet)
 }
 
-/// Who shows a schedule's daily reminder on this install.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReminderDelivery {
-    /// Off, or held by its own quiet hours.
     None,
-    /// The server's push (`services/reminders.rs`: the account's most
-    /// recently seen device with a push token, once a day).
     Server,
-    /// This install, at this minute of the day in the schedule's zone.
     Local(u16),
 }
 
-/// The server pushes the reminder to one of the account's devices with a
-/// push token. An install that registered one is among them, so its own
-/// notification yields: the user is told once.
 pub fn reminder_delivery(schedule: &ReminderSchedule, push_token: bool) -> ReminderDelivery {
     let minute = i64::from(schedule.reminder_minute);
     if !schedule.enabled
@@ -226,8 +189,6 @@ fn reminder_zone(zone: &str) -> jiff::tz::TimeZone {
     jiff::tz::TimeZone::get(zone).unwrap_or_else(|_| jiff::tz::TimeZone::system())
 }
 
-/// Next daily fire time in epoch milliseconds. Missing wall times move
-/// forward across the DST gap; an overlapping wall time fires once.
 pub fn next_reminder_fire(minute: u16, zone: &str, now_ms: i64) -> Option<i64> {
     let tz = reminder_zone(zone);
     let now = jiff::Timestamp::from_millisecond(now_ms).ok()?;
@@ -246,7 +207,6 @@ pub fn next_reminder_fire(minute: u16, zone: &str, now_ms: i64) -> Option<i64> {
         .map(|at| at.as_millisecond())
 }
 
-/// Allows a delivery only on its scheduled day and outside quiet hours.
 pub fn reminder_can_fire(zone: &str, quiet: Option<(u16, u16)>, at_ms: i64, now_ms: i64) -> bool {
     if now_ms < at_ms {
         return false;
@@ -280,9 +240,7 @@ mod tests {
     #[test]
     fn due_window_and_midnight_wrap() {
         let s = [slot("a", "05:00"), slot("b", "23:50")];
-        // 00:10: b was 20 min ago → due.
         assert_eq!(slot_state_for(&s, 10), Some(SlotState::Due(s[1].clone())));
-        // 03:00: a in 120 min.
         assert_eq!(
             slot_state_for(&s, 180),
             Some(SlotState::Later {

@@ -18,9 +18,9 @@ import { markdownRenderFetcher } from "#lib/server/quran-translation-page.js";
 describe("markdownRenderFetcher", () => {
   it("tags every call from a markdown route as render class md", async () => {
     const seen: Headers[] = [];
-    const inner = vi.fn(async (_url: string, init?: RequestInit) => {
+    const inner = vi.fn((_url: string, init?: RequestInit) => {
       seen.push(new Headers(init?.headers));
-      return new Response("{}");
+      return Promise.resolve(new Response("{}"));
     });
     const tagged = markdownRenderFetcher(inner);
     await tagged("https://api.test/quran/v1/sources/en.sahih/range?from=1&to=2", {

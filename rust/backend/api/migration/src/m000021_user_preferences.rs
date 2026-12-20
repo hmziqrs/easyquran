@@ -4,9 +4,6 @@ use sea_orm_migration::sea_orm::TransactionTrait;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// One row per synced preference key: each setting, the home layout document and
-// the reading bookmark. Each row is one register (contracts/sync.md), so two
-// settings changed on two devices both survive. Lives as long as the account.
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS user_preferences (
         user_id INTEGER NOT NULL,

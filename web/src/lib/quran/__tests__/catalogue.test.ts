@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { TRANSLATION_BY_ARTIFACT_PATH, TRANSLATION_BY_ID } from "#lib/data/translations.js";
-import {
-  peekTranslationName,
-  TRANSLATION_CATALOGUE,
-  TRANSLATION_CATALOGUE_BY_ID,
-} from "#lib/quran/catalogue.js";
+import { peekTranslationName, TRANSLATION_CATALOGUE, TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
 
 vi.mock("#lib/config/site.js", () => ({
   QURAN: {

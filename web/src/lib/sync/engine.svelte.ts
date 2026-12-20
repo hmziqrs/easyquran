@@ -10,22 +10,11 @@ import {
   type SyncDomain,
   type SyncMutation,
   type SyncPhase,
-  type SyncRoundResult,
   type SyncStatus,
 } from "./types";
 
-/**
- * A domain with its payload/state generics erased. `SyncDomain` declares its
- * members with method syntax (bivariant), so every concrete
- * `SyncDomain<P, S>` is assignable to this type.
- */
 export type RegisteredSyncDomain = SyncDomain<unknown, unknown>;
 
-/**
- * §9.6 cross-tab channel: a tab that drained a batch tells the others which
- * mutation ids left the shared outbox, so they can retire their optimistic
- * overlays for those ids (EC-33). Payloads are ids only — never user content.
- */
 export const SYNC_DRAIN_CHANNEL = "easyquran-sync";
 
 export interface SyncDrainMessage {
@@ -33,26 +22,18 @@ export interface SyncDrainMessage {
   readonly ids: readonly string[];
 }
 
-/**
- * Per-page nonce stamping every drain notice this page publishes: §9.6 retire
- * notices are cross-tab only, and BroadcastChannel delivers to other channel
- * objects in the same page too — the publishing page's own store must not hear
- * its own drain (it retires its overlays itself in `applyServer`).
- */
+// why: BroadcastChannel delivers to other channel instances in the same page, so the nonce filters self-originated drain notices.
 export const SYNC_PAGE_NONCE: string =
   globalThis.crypto?.randomUUID?.() ?? `page-${Math.random().toString(36).slice(2)}`;
 
 let drainChannel: BroadcastChannel | null = null;
 
-/** Best-effort publish: a missing or closed channel degrades to same-tab behavior only. */
 function postSyncDrain(message: SyncDrainMessage): void {
   if (!browser) return;
   try {
     drainChannel ??= new BroadcastChannel(SYNC_DRAIN_CHANNEL);
     drainChannel.postMessage({ ...message, page: SYNC_PAGE_NONCE });
-  } catch {
-    return;
-  }
+  } catch {}
 }
 
 const FLUSH_BATCH = 100;
@@ -62,14 +43,10 @@ const RETRY_CAP_MS = 60_000;
 const RETRY_JITTER_FRACTION = 0.25;
 const ONLINE_POLL_MS = 5_000;
 const PERIODIC_FLUSH_MS = 30_000;
-/** Consecutive server-rejected batches before the batch head is dead-lettered (EC-29). */
 const DEAD_LETTER_REJECTIONS = 5;
-/** One tab polls at a time; every tab polls where locks are missing. */
 const POLL_LOCK = "easyquran-sync-poll";
-/** A runaway domain cannot spin: this many rounds, then the next flush continues. */
 const MAX_ROUNDS_PER_FLUSH = 50;
 
-/** Exponential retry delay: 2s, 4s, 8s, 16s, 32s, capped at 60s. */
 export function syncRetryDelayMs(failures: number): number {
   const bounded = Math.max(1, Math.min(failures, 6));
   return Math.min(RETRY_BASE_MS * 2 ** (bounded - 1), RETRY_CAP_MS);
@@ -79,12 +56,10 @@ function defaultOnline(): boolean {
   return browser ? navigator.onLine : false;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- err is a caught throw of unknown provenance; this formatter is the boundary that narrows it to a displayable message string.
 function messageOf(err: unknown): string {
   return err instanceof Error && err.message ? err.message : String(err);
 }
 
-/** #drainDomain outcome: "failed" keeps the queue and backs off, "paused" skips the domain for this round without penalty. */
 type DrainOutcome = "drained" | "failed" | "paused";
 
 export interface SyncEngineOptions {
@@ -92,19 +67,9 @@ export interface SyncEngineOptions {
   readonly domains?: RegisteredSyncDomain[];
   readonly online?: () => boolean;
   readonly flushDelayMs?: number;
-  /** Overrides the §9.6 drain publisher (test seam). */
   readonly publishDrain?: (message: SyncDrainMessage) => void;
 }
 
-/**
- * Offline-first sync engine: durable outbox, optimistic enqueue, ordered FIFO
- * replay per domain, retry with exponential backoff + jitter, reactive status.
- * Failed domains never block healthy ones, and failed mutations stay queued
- * (FIFO preserved) until a later round succeeds. The one cap is the dead-letter
- * path (EC-29): mutations whose batches the server keeps rejecting are moved
- * out of the live queue (surfaced via `status.deadLettered`) instead of
- * blocking it forever.
- */
 export class SyncEngine {
   #outbox: Outbox;
   #domains: RegisteredSyncDomain[] = [];
@@ -121,7 +86,6 @@ export class SyncEngine {
   #storageDegraded = $state(false);
 
   #running: Promise<void> | null = null;
-  /** Domain name → epoch ms before which no round runs (`Retry-After`). */
   #holdUntil = new Map<string, number>();
   #isPollLeader = true;
   #coalesced = false;
@@ -129,18 +93,11 @@ export class SyncEngine {
   #coalescedDomainFilter: string | undefined;
   #controllers = new Map<string, AbortController>();
   #failures = new Map<string, number>();
-  /** Consecutive server-rejected batches per domain — a separate ledger from #failures (EC-29). */
   #rejections = new Map<string, number>();
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
   #started = false;
   #wasOnline = false;
   #teardownListeners: (() => void) | null = null;
-  /**
-   * The host's standing intent to have the wired triggers running (EC-30):
-   * true between start() and an explicit teardown of the handle start()
-   * returned. The auto-teardown at last-domain unregister only suspends the
-   * wiring — this stays true so the next register() re-arms it.
-   */
   #listenersWanted = false;
 
   constructor(opts: SyncEngineOptions = {}) {
@@ -168,12 +125,10 @@ export class SyncEngine {
   get lastError(): string | null {
     return this.#lastError;
   }
-  /** A store's durable write failed: never report those rows as synced. */
   setStorageDegraded(on: boolean): void {
     this.#storageDegraded = on;
   }
 
-  /** Mutations this engine moved to the dead-letter store (EC-29). */
   get deadLettered(): number {
     return this.#deadLettered;
   }
@@ -188,16 +143,11 @@ export class SyncEngine {
     };
   }
 
-  /** Late domain binding (domains may register after engine creation). */
   register(domain: RegisteredSyncDomain): void {
     this.#controllers.get(domain.name)?.abort();
     const existing = this.#domains.findIndex((d) => d.name === domain.name);
     if (existing >= 0) this.#domains[existing] = domain;
     else this.#domains.push(domain);
-    // EC-30: the wiring auto-torn-down when the last domain unregistered comes
-    // back here — a host that called start() once at boot must not have to know
-    // the queue went empty in between. An explicit teardown of the start()
-    // handle withdrew the intent (#listenersWanted false) and stays down.
     if (this.#listenersWanted && !this.#started) this.start();
   }
 
@@ -210,17 +160,12 @@ export class SyncEngine {
       this.#cancelRetry();
       this.#phase = "idle";
       this.#lastError = null;
-      // EC-30: with no registered targets the wired triggers can only spin —
-      // tear the listeners/intervals down (idempotent with the start()
-      // teardown). This is a suspension, not a withdrawal of the host's intent:
-      // #listenersWanted survives so the next register() re-arms the wiring.
       const wanted = this.#listenersWanted;
       this.#teardownListeners?.();
       this.#listenersWanted = wanted;
     }
   }
 
-  /** Persist a mutation before resolving, then schedule a debounced flush. */
   async enqueue<P>(domain: string, payload: P): Promise<SyncMutation<P>> {
     const mutation = await this.#outbox.enqueue(domain, payload);
     this.#pending += 1;
@@ -232,7 +177,6 @@ export class SyncEngine {
     return mutation;
   }
 
-  /** Replay a domain or all domains; concurrent calls coalesce into a later pass. */
   flush(domain?: string): Promise<void> {
     if (this.#running !== null) {
       this.#coalesced = true;
@@ -248,7 +192,6 @@ export class SyncEngine {
     return run;
   }
 
-  /** Load persisted queue depth into `pending` (call once at boot / on register). */
   async hydrate(): Promise<void> {
     await this.#resyncPending();
   }
@@ -257,22 +200,12 @@ export class SyncEngine {
     try {
       const mutations = await this.#outbox.all();
       const counts: Record<string, number> = {};
-      for (const mutation of mutations)
-        counts[mutation.domain] = (counts[mutation.domain] ?? 0) + 1;
+      for (const mutation of mutations) counts[mutation.domain] = (counts[mutation.domain] ?? 0) + 1;
       this.#pending = mutations.length;
       this.#pendingByDomain = counts;
-    } catch {
-      return;
-    }
+    } catch {}
   }
 
-  /**
-   * Wire the external flush triggers: online-poll transition (false -> true),
-   * window online/offline events, document visibilitychange, and a periodic
-   * round while online (push queued work, or one pull when idle). Returns a
-   * teardown that removes every listener and timer. No-ops (with a noop
-   * teardown) outside the browser.
-   */
   start(): () => void {
     if (!browser || this.#started) return () => {};
     this.#started = true;
@@ -292,9 +225,6 @@ export class SyncEngine {
     const onlinePoll = setInterval(onConnectivity, ONLINE_POLL_MS);
     teardowns.push(() => clearInterval(onlinePoll));
 
-    // Periodic round while online: drains queued mutations and — with an empty
-    // queue — pulls once (pull-on-reconnect cadence; 1 req/domain/30s stays far
-    // inside the API's 100 req/60s limit).
     const periodic = setInterval(() => {
       if (!this.#isOnline() || !this.#isPollLeader) return;
       if (document.visibilityState !== "visible") return;
@@ -323,8 +253,6 @@ export class SyncEngine {
       this.#flushDebounce.cancel();
       this.#cancelRetry();
       this.#started = false;
-      // Only an explicit teardown of this handle withdraws the wiring intent —
-      // the unregister auto-teardown restores the flag after calling this.
       this.#listenersWanted = false;
       if (this.#teardownListeners === teardown) this.#teardownListeners = null;
     };
@@ -332,7 +260,6 @@ export class SyncEngine {
     return teardown;
   }
 
-  /** Hold the poll lock while this tab lives. Without locks, every tab polls. */
   #electPollLeader(): () => void {
     const locks: LockManager | null = "locks" in navigator ? navigator.locks : null;
     if (locks === null) return () => {};
@@ -352,46 +279,51 @@ export class SyncEngine {
     };
   }
 
-  /** A row domain's rounds: the store's dirty rows are the queue. */
   async #runRounds(
     domain: RegisteredSyncDomain,
     round: NonNullable<RegisteredSyncDomain["round"]>,
     signal: AbortSignal,
     isCurrent: () => boolean,
   ): Promise<DrainOutcome> {
-    // A 429 holds only this domain's pushes. Pulls are never charged toward the
-    // daily ceiling or the request limit's push budget, so a held domain keeps
-    // pulling: its rounds run pull-only until the hold lapses.
     const hold = this.#holdUntil.get(domain.name) ?? 0;
     let pullOnly = Date.now() < hold;
     if (!pullOnly) this.#holdUntil.delete(domain.name);
     for (let i = 0; i < MAX_ROUNDS_PER_FLUSH; i += 1) {
       if (!isCurrent()) return "paused";
-      try {
-        const result = await round(signal, { pullOnly });
-        if (!isCurrent()) return "paused";
-        this.#lastSyncAt = Date.now();
-        this.#lastError = null;
-        // A pull-only round never drains the queue: the held pushes still wait.
-        if (pullOnly) {
-          if (!result.more) return "paused";
-          continue;
-        }
-        if (!result.more) return "drained";
-      } catch (err) {
-        if (!isCurrent() || err instanceof SyncPausedError) return "paused";
-        if (err instanceof SyncRetryAfterError) {
-          this.#holdUntil.set(domain.name, Date.now() + err.seconds * 1000);
-          if (pullOnly) return "paused";
-          // The push was held: pull this flush so changes still arrive.
-          pullOnly = true;
-          continue;
-        }
-        this.#lastError = messageOf(err);
-        return "failed";
+      const step = await this.#runOneRound(domain, round, signal, isCurrent, pullOnly);
+      if (step === "continue") continue;
+      if (step === "switch-pull") {
+        pullOnly = true;
+        continue;
       }
+      return step;
     }
     return pullOnly ? "paused" : "drained";
+  }
+
+  async #runOneRound(
+    domain: RegisteredSyncDomain,
+    round: NonNullable<RegisteredSyncDomain["round"]>,
+    signal: AbortSignal,
+    isCurrent: () => boolean,
+    pullOnly: boolean,
+  ): Promise<DrainOutcome | "continue" | "switch-pull"> {
+    try {
+      const result = await round(signal, { pullOnly });
+      if (!isCurrent()) return "paused";
+      this.#lastSyncAt = Date.now();
+      this.#lastError = null;
+      if (pullOnly) return result.more ? "continue" : "paused";
+      return result.more ? "continue" : "drained";
+    } catch (err) {
+      if (!isCurrent() || err instanceof SyncPausedError) return "paused";
+      if (err instanceof SyncRetryAfterError) {
+        this.#holdUntil.set(domain.name, Date.now() + err.seconds * 1000);
+        return pullOnly ? "paused" : "switch-pull";
+      }
+      this.#lastError = messageOf(err);
+      return "failed";
+    }
   }
 
   async #drain(domainFilter: string | undefined): Promise<void> {
@@ -407,18 +339,12 @@ export class SyncEngine {
   }
 
   async #flushPass(domainFilter: string | undefined): Promise<void> {
-    // Targets first: an offline branch must only penalize the domains this
-    // flush actually targets, and a flush naming no registered domain (and no
-    // filter) is a full no-op — no phase, lastError, or retry mutation.
     const targets = this.#targets(domainFilter);
     if (targets.length === 0) return;
     this.#cancelRetry();
     if (!this.#isOnline()) {
       this.#phase = "error";
       this.#lastError = "offline";
-      // Offline fails the flush's target domains alike: grow each one's backoff
-      // (reset on success / online transition as elsewhere) so the retry timer
-      // spaces out instead of refiring every ~2s with zero network calls.
       for (const domain of targets) {
         this.#failures.set(domain.name, (this.#failures.get(domain.name) ?? 0) + 1);
       }
@@ -441,15 +367,12 @@ export class SyncEngine {
       }
     }
     if (failed) {
-      // Keep lastError from the failing domain; its mutations stay queued.
       this.#phase = "error";
       this.#scheduleRetry();
     } else if (drainedAny) {
       this.#phase = "idle";
       this.#lastError = null;
     } else {
-      // Every target paused: restore the pre-round phase and keep lastError —
-      // a paused round must not clear a real, still-actionable sync error (EC-43).
       this.#phase = this.#lastError === null ? "idle" : "error";
     }
   }
@@ -465,99 +388,134 @@ export class SyncEngine {
     this.#controllers.set(domain.name, controller);
     try {
       if (domain.round !== undefined) {
-        const round = domain.round.bind(domain);
-        return await this.#runRounds(domain, round, controller.signal, isCurrent);
+        return await this.#runRounds(domain, domain.round.bind(domain), controller.signal, isCurrent);
       }
-      let pushedAny = false;
-      for (;;) {
-        if (!isCurrent()) return "paused";
-        let batch: SyncMutation[];
-        try {
-          batch = await this.#outbox.take(domain.name, FLUSH_BATCH);
-        } catch (err) {
-          this.#lastError = messageOf(err);
-          return "failed";
-        }
-        const pullOnly = batch.length === 0;
-        if (pullOnly && pushedAny) return "drained";
-        if (!isCurrent()) return "paused";
-        let result: SyncRoundResult<unknown>;
-        try {
-          result = await domain.sync(batch, controller.signal);
-        } catch (err) {
-          if (!isCurrent() || err instanceof SyncPausedError) return "paused";
-          if (err instanceof SyncRejectedError && batch.length > 0) {
-            // EC-29: a server-rejected batch is a durable verdict, not a
-            // transient failure. After enough consecutive rejections the FIFO
-            // head is dead-lettered (the server validates the whole batch, so
-            // the head is the engine's only eviction signal) and the rest of
-            // the queue retries without it. The ledger counts per-mutation
-            // rejections only: a rejected pull-only round blames no mutation,
-            // and offline rounds, generic errors and account-mismatch pauses
-            // never reach it either.
-            const rejections = (this.#rejections.get(domain.name) ?? 0) + 1;
-            if (rejections >= DEAD_LETTER_REJECTIONS) {
-              const poison = batch[0]!;
-              try {
-                await this.#outbox.deadLetter(domain.name, poison);
-              } catch {
-                this.#lastError = messageOf(err);
-                return "failed";
-              }
-              this.#rejections.set(domain.name, 0);
-              this.#deadLettered += 1;
-              this.#pending = Math.max(0, this.#pending - 1);
-              this.#pendingByDomain = {
-                ...this.#pendingByDomain,
-                [domain.name]: Math.max(0, this.pendingFor(domain.name) - 1),
-              };
-              this.#lastError = `dead-lettered one server-rejected mutation (${domain.name})`;
-              return "failed";
-            }
-            this.#rejections.set(domain.name, rejections);
-          }
-          this.#lastError = messageOf(err);
-          return "failed";
-        }
-        if (!isCurrent()) return "paused";
-        try {
-          if (!pullOnly) {
-            await this.#outbox.remove(
-              domain.name,
-              batch.map((m) => m.id),
-            );
-            // §9.6/EC-33: the ids just left the shared outbox (IndexedDB is
-            // per-origin, so tabs share one queue) — tell the other tabs to
-            // retire their optimistic overlays and pull the server rows.
-            this.#publishDrain({ domain: domain.name, ids: batch.map((m) => m.id) });
-            this.#pending = Math.max(0, this.#pending - batch.length);
-            this.#pendingByDomain = {
-              ...this.#pendingByDomain,
-              [domain.name]: Math.max(0, this.pendingFor(domain.name) - batch.length),
-            };
-          }
-          if (!isCurrent()) return "paused";
-          this.#lastSyncAt = Date.now();
-          this.#lastError = null;
-        } catch (err) {
-          this.#lastError = messageOf(err);
-          return "failed";
-        }
-        try {
-          domain.applyServer(result.state, batch);
-        } catch (err) {
-          this.#lastError = messageOf(err);
-          return "failed";
-        }
-        if (pullOnly) return "drained";
-        pushedAny = true;
-      }
+      return await this.#drainOutboxLoop(domain, controller.signal, isCurrent);
     } finally {
       if (this.#controllers.get(domain.name) === controller) this.#controllers.delete(domain.name);
     }
   }
 
-  /** Durable wipe of one domain's queue (e.g. its account signed out); `pending` follows. */
+  async #drainOutboxLoop(
+    domain: RegisteredSyncDomain,
+    signal: AbortSignal,
+    isCurrent: () => boolean,
+  ): Promise<DrainOutcome> {
+    let pushedAny = false;
+    for (;;) {
+      const outcome = await this.#drainOneBatch(domain, signal, isCurrent, pushedAny);
+      if (outcome !== "pushed") return outcome;
+      pushedAny = true;
+    }
+  }
+
+  async #drainOneBatch(
+    domain: RegisteredSyncDomain,
+    signal: AbortSignal,
+    isCurrent: () => boolean,
+    pushedAny: boolean,
+  ): Promise<DrainOutcome | "pushed"> {
+    if (!isCurrent()) return "paused";
+    const batch = await this.#takeBatch(domain.name);
+    if (batch === null) return "failed";
+    const pullOnly = batch.length === 0;
+    if (pullOnly && pushedAny) return "drained";
+    if (!isCurrent()) return "paused";
+    const synced = await this.#syncBatch(domain, batch, signal, isCurrent);
+    if (synced.kind !== "ok") return synced.kind;
+    if (!isCurrent()) return "paused";
+    if (!(await this.#commitBatch(domain.name, batch, pullOnly, isCurrent))) {
+      return isCurrent() ? "failed" : "paused";
+    }
+    if (!isCurrent()) return "paused";
+    try {
+      domain.applyServer(synced.state, batch);
+    } catch (err) {
+      this.#lastError = messageOf(err);
+      return "failed";
+    }
+    return pullOnly ? "drained" : "pushed";
+  }
+
+  async #takeBatch(domainName: string): Promise<SyncMutation[] | null> {
+    try {
+      return await this.#outbox.take(domainName, FLUSH_BATCH);
+    } catch (err) {
+      this.#lastError = messageOf(err);
+      return null;
+    }
+  }
+
+  async #syncBatch(
+    domain: RegisteredSyncDomain,
+    batch: SyncMutation[],
+    signal: AbortSignal,
+    isCurrent: () => boolean,
+  ): Promise<{ kind: "ok"; state: unknown } | { kind: "paused" | "failed" }> {
+    try {
+      const result = await domain.sync(batch, signal);
+      return { kind: "ok", state: result.state };
+    } catch (err) {
+      if (!isCurrent() || err instanceof SyncPausedError) return { kind: "paused" };
+      if (err instanceof SyncRejectedError && batch.length > 0) {
+        const handled = await this.#recordRejection(domain.name, batch[0], err);
+        if (handled) return { kind: "failed" };
+      }
+      this.#lastError = messageOf(err);
+      return { kind: "failed" };
+    }
+  }
+
+  async #recordRejection(domainName: string, poison: SyncMutation | undefined, err: unknown): Promise<boolean> {
+    const rejections = (this.#rejections.get(domainName) ?? 0) + 1;
+    if (rejections < DEAD_LETTER_REJECTIONS || poison === undefined) {
+      this.#rejections.set(domainName, rejections);
+      return false;
+    }
+    try {
+      await this.#outbox.deadLetter(domainName, poison);
+    } catch {
+      this.#lastError = messageOf(err);
+      return true;
+    }
+    this.#rejections.set(domainName, 0);
+    this.#deadLettered += 1;
+    this.#pending = Math.max(0, this.#pending - 1);
+    this.#pendingByDomain = {
+      ...this.#pendingByDomain,
+      [domainName]: Math.max(0, this.pendingFor(domainName) - 1),
+    };
+    this.#lastError = `dead-lettered one server-rejected mutation (${domainName})`;
+    return true;
+  }
+
+  async #commitBatch(
+    domainName: string,
+    batch: SyncMutation[],
+    pullOnly: boolean,
+    isCurrent: () => boolean,
+  ): Promise<boolean> {
+    try {
+      if (!pullOnly) {
+        const ids = batch.map((m) => m.id);
+        await this.#outbox.remove(domainName, ids);
+        this.#publishDrain({ domain: domainName, ids });
+        this.#pending = Math.max(0, this.#pending - batch.length);
+        this.#pendingByDomain = {
+          ...this.#pendingByDomain,
+          [domainName]: Math.max(0, this.pendingFor(domainName) - batch.length),
+        };
+      }
+      if (!isCurrent()) return false;
+      this.#lastSyncAt = Date.now();
+      this.#lastError = null;
+      return true;
+    } catch (err) {
+      this.#lastError = messageOf(err);
+      return false;
+    }
+  }
+
   async clear(domain: string): Promise<void> {
     const removed = await this.#outbox.clear(domain);
     this.#pending = Math.max(0, this.#pending - removed);
@@ -567,12 +525,6 @@ export class SyncEngine {
     };
   }
 
-  /**
-   * Re-queue every mutation of `from` under `to` (payloads and FIFO order
-   * preserved), then refresh `pending`. This is the merge review's explicit
-   * attribution path for retained pre-partition entries (EC-48); nothing is
-   * flushed here — the next round of `to` drains the moved work.
-   */
   async reassignDomain(from: string, to: string): Promise<number> {
     const moved = await this.#outbox.reassign(from, to);
     await this.#resyncPending();
@@ -581,9 +533,6 @@ export class SyncEngine {
 
   #scheduleRetry(): void {
     this.#cancelRetry();
-    // Retry every failed round — pull-only rounds included: with an empty
-    // queue, a failed pull must not sit idle until the 30s periodic round
-    // (EC-28). The only no-retry case is an engine with no registered domains.
     if (this.#domains.length === 0) return;
     let worst = 0;
     for (const count of this.#failures.values()) worst = Math.max(worst, count);

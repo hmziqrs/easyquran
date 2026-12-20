@@ -127,8 +127,7 @@ export interface AudioCopy {
   readonly placementEverywhere: string;
 }
 
-// SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
-export function getAudioCopy(locale: UiLocale = getLocale() as UiLocale): AudioCopy {
+export function getAudioCopy(locale: UiLocale = getLocale()): AudioCopy {
   const options = { locale };
   return {
     locale,

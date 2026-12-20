@@ -1,6 +1,3 @@
-//! Firebase Messaging SDK calls on Android. Runtime lookups allow the
-//! app to start even when its package has no Firebase SDK or config.
-
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,
@@ -17,7 +14,6 @@ use crate::services::android_jni::{load_class, with_env};
 
 use super::{DeleteGuard, Event, Permit};
 
-/// How long the service has to answer.
 const WAIT: Duration = Duration::from_secs(60);
 static REQUESTED: AtomicBool = AtomicBool::new(false);
 
@@ -63,7 +59,6 @@ pub(super) fn delete_token(guard: DeleteGuard, known_token: bool) {
     });
 }
 
-/// Runs `job` on a thread of its own: waiting for the service blocks it.
 fn worker(job: impl FnOnce() + Send + 'static) {
     let spawned = std::thread::Builder::new()
         .name("push-fcm".into())
@@ -73,7 +68,6 @@ fn worker(job: impl FnOnce() + Send + 'static) {
     }
 }
 
-/// `FirebaseMessaging.getInstance().getToken()`, awaited.
 fn fetch() -> JniResult<Option<String>> {
     with_env(|env| {
         let messaging = messaging(env)?;
@@ -111,8 +105,6 @@ fn task<'local>(
     .l()
 }
 
-/// `Tasks.await(task, 60, SECONDS)`: the task's result, or the exception it
-/// ended with. Off the UI thread.
 fn wait<'local>(env: &mut JNIEnv<'local>, task: &JObject<'_>) -> JniResult<JObject<'local>> {
     let tasks = load_class(env, "com.google.android.gms.tasks.Tasks")?;
     let seconds = env

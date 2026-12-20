@@ -133,10 +133,6 @@ fn canonical_opener_kind(surah: u16) -> OpenerKindDto {
 }
 
 fn packaging(script: Script, surah: u16) -> OpenerPackagingDto {
-    // The Tanzil corpora embed the basmala as a prefix of every surah except 1 and 9.
-    // The variant corpora (indopak, tajweed) store the basmala of surah 1 only: every
-    // other surah's verse 1 is body text and the opener is served as a separate row
-    // (measured packaging 1/0/0/112/1 — see db/quran/arabic/tools).
     match script {
         Script::Uthmani | Script::SimpleClean => match surah {
             1 => OpenerPackagingDto::NumberedAyah,
@@ -187,8 +183,6 @@ pub fn normalization(
         }
         OpenerPackagingDto::NumberedAyah => (ZERO_CUT, Some(raw.to_string())),
         OpenerPackagingDto::Absent => (ZERO_CUT, None),
-        // SeparateRow: the DB's own 1:1 IS the trusted bismillah text (the corpus
-        // stores no other copy); verse 1 of this surah is pure body, so no cut.
         OpenerPackagingDto::SeparateRow => (ZERO_CUT, Some(reference.to_string())),
         OpenerPackagingDto::ChapterFlag => return Err(ViewError::UnsupportedPackaging(surah)),
     };
@@ -233,10 +227,6 @@ pub fn surah_text(
     })
 }
 
-/// Surah text for a translation source. Body-only: a translation has no basmala opener
-/// (verse 1 is content, not a prefix), so packaging is Absent and there is nothing to split.
-/// Reads from an arbitrary [`Corpus`] (translation pool) instead of the Arabic store; the
-/// Arabic [`surah_text`] above is untouched and its parity fixtures remain the guard.
 pub fn surah_text_translation(
     meta: &QuranMeta,
     corpus: &Corpus,
@@ -266,9 +256,6 @@ pub fn surah_text_translation(
     })
 }
 
-/// Body-only normalization for a translation: no opener detection (no basmala), scalars zero,
-/// packaging Absent. Translations do not carry a canonical-view profile, so `source_profile`
-/// is informational only (passed through for response-shape parity with Arabic).
 pub fn normalization_translation(
     source_id: &str,
     source_profile: &str,
@@ -315,8 +302,6 @@ mod tests {
         let raw = match script {
             Script::Uthmani => include_str!("testdata/view-uthmani.json"),
             Script::SimpleClean => include_str!("testdata/view-simple-clean.json"),
-            // Variant corpora have no frozen parity fixtures (no historic payload to
-            // pin); their packaging contract is asserted structurally below.
             Script::IndoPak | Script::Tajweed => unreachable!("no fixture for variant scripts"),
         };
         serde_json::from_str::<Vec<serde_json::Value>>(raw).expect("fixture parses")
@@ -394,15 +379,12 @@ mod tests {
                 } else if surah == 9 {
                     assert!(got.opener_text.is_none(), "9 has no opener");
                 } else {
-                    // The trusted separate-row opener IS the corpus's own 1:1.
                     assert_eq!(got.opener_text.as_deref(), Some(bismillah));
                     assert_eq!(
                         (got.opener_end_scalar, got.body_start_scalar),
                         (0, 0),
                         "separate row needs no cut"
                     );
-                    // And verse 1 of a separate-row surah is pure body: no bismillah
-                    // prefix embedded in it.
                     let first = store
                         .verse(script, store.meta().global_of(surah, 1).unwrap())
                         .unwrap();

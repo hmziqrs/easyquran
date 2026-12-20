@@ -19,7 +19,6 @@ pub struct SuppressionUpsert {
     pub source: Option<String>,
     pub diagnostic: Option<String>,
     pub permanent: bool,
-    /// Webhook-sourced rows pass false (A29): they block marketing only until reviewed.
     pub blocks_transactional: bool,
 }
 

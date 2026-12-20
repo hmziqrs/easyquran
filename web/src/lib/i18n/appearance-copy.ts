@@ -41,13 +41,6 @@ import {
 import { theme_dark, theme_light } from "#lib/i18n/m/theme.js";
 import type { MarketingLocale, TweaksResolvedCopy } from "#lib/i18n/marketing-copy.js";
 
-/**
- * Marketing appearance panel copy. Loaded lazily when the panel opens — it is the largest single
- * block of chrome copy and nothing renders it until the user asks for it. offlinePack and
- * notifications stay undefined: the marketing panel never renders them, and resolving them would
- * pull the whole settings namespace into a marketing-page download.
- * See documentation/quran-system.md (Part 2, Message chunking).
- */
 export function resolveAppearanceCopy(locale: MarketingLocale): TweaksResolvedCopy {
   return {
     settings: tweaks_settings(undefined, { locale }),

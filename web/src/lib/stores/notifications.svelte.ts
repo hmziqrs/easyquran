@@ -27,7 +27,6 @@ interface PersistedFcm {
   ownerId: number | null;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- untyped localStorage JSON boundary, validated by storage decoders
 export function decodeFcm(raw: unknown): PersistedFcm {
   const stored = asObject(raw);
   if (!stored) return { token: null, subscribed: false, ownerId: null };
@@ -104,6 +103,24 @@ class NotificationsStore {
     void this.#hydrateMessaging();
   }
 
+  #resetAuthState(nextOwner: number | null): void {
+    this.#invalidate();
+    this.#ownerId = nextOwner;
+    this.#lastMessage = null;
+    this.#subscribed = false;
+    this.#token = null;
+    this.#busy = false;
+  }
+
+  #teardownStaleTokens(previousToken: string | null, previousOwner: number | null, nextOwner: number | null): void {
+    if (previousToken) this.#queueTeardown(previousToken, previousOwner);
+    const stored = this.#stored;
+    if (stored?.token && stored.ownerId !== nextOwner) {
+      if (stored.token !== previousToken) this.#queueTeardown(stored.token, stored.ownerId);
+      this.#stored = null;
+    }
+  }
+
   async onAuthChanged(status: AuthStatus, ownerId: number | null): Promise<void> {
     if (!browser) return;
     const nextOwner = status === "authenticated" ? ownerId : null;
@@ -111,20 +128,9 @@ class NotificationsStore {
     if (nextOwner === this.#ownerId && status !== "anonymous") return;
     const previousOwner = this.#ownerId;
     const previousToken = this.#token ?? this.#registeringToken;
-    this.#invalidate();
-    this.#ownerId = nextOwner;
-    this.#lastMessage = null;
-    this.#subscribed = false;
-    this.#token = null;
-    this.#busy = false;
-    if (!this.#hydrated && !previousToken && !this.#stored) return;
-    if (status === "unknown") return;
-    const stored = this.#stored;
-    if (previousToken) this.#queueTeardown(previousToken, previousOwner);
-    if (stored?.token && stored.ownerId !== nextOwner) {
-      if (stored.token !== previousToken) this.#queueTeardown(stored.token, stored.ownerId);
-      this.#stored = null;
-    }
+    this.#resetAuthState(nextOwner);
+    if ((!this.#hydrated && !previousToken && !this.#stored) || status === "unknown") return;
+    this.#teardownStaleTokens(previousToken, previousOwner, nextOwner);
     this.#restoreOwnedSubscription();
     this.#persist();
     await this.#teardownInFlight;
@@ -149,10 +155,11 @@ class NotificationsStore {
   }
 
   #queueTeardown(token: string, ownerId: number | null): void {
-    this.#teardownInFlight = this.#teardownInFlight.then(async () => {
-      if (ownerId !== null) await unregisterTokenFromServer(token, ownerId).catch(() => false);
-      await deleteFcmToken().catch(() => {});
-    });
+    this.#teardownInFlight = this.#teardownInFlight
+      .then(() => (ownerId === null ? false : unregisterTokenFromServer(token, ownerId)))
+      .catch(() => false)
+      .then(() => deleteFcmToken())
+      .catch(() => undefined);
   }
 
   async #hydrateMessaging(): Promise<void> {
@@ -336,8 +343,7 @@ class NotificationsStore {
     this.#invalidate();
     this.#foregroundUnsubscribe?.();
     this.#foregroundUnsubscribe = null;
-    if (this.#visibilityListener)
-      document.removeEventListener("visibilitychange", this.#visibilityListener);
+    if (this.#visibilityListener) document.removeEventListener("visibilitychange", this.#visibilityListener);
     if (this.#controllerListener)
       navigator.serviceWorker?.removeEventListener("controllerchange", this.#controllerListener);
     this.#visibilityListener = null;

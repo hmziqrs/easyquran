@@ -2,7 +2,7 @@
   import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
   import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { update } from "#lib/offline/update.svelte.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
 
@@ -37,7 +37,6 @@
   $effect(() => {
     const onInstallPrompt = (event: Event): void => {
       event.preventDefault();
-      // SAFETY: the beforeinstallprompt event's only consumed surface is prompt()/userChoice.
       installEvent = event as InstallPromptEvent;
     };
     window.addEventListener("beforeinstallprompt", onInstallPrompt);
@@ -113,7 +112,7 @@
             {copy.reloadUpdate}
           </Button>
         {/if}
-        <Button variant="outline-ink" size="sm" disabled={update.checking} onclick={onCheckUpdates}>
+        <Button variant="outline" size="sm" disabled={update.checking} onclick={onCheckUpdates}>
           {copy.checkUpdates}
         </Button>
       </div>

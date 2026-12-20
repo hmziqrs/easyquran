@@ -22,49 +22,31 @@ vi.mock("$app/env/public", () => ({
 }));
 
 const READER_ENTRY_COUNT =
-  QURAN_DATA.surahs.length +
-  RANGE_COUNTS[RangeKind.Page] +
-  RANGE_COUNTS[RangeKind.Juz] +
-  HIZB_COUNT;
-const INDEX_COUNT = 3; // juz/surah/pages indexes, per UI locale — the /app hub is gone
+  QURAN_DATA.surahs.length + RANGE_COUNTS[RangeKind.Page] + RANGE_COUNTS[RangeKind.Juz] + HIZB_COUNT;
+const INDEX_COUNT = 3;
 
 describe("localized reader prerender discovery", () => {
   it("matches every existing Arabic-source entry exactly once", () => {
     const entries = readerPrerenderEntries(QURAN_DATA);
     expect(entries.filter((entry) => entry.kind === "surah")).toHaveLength(114);
-    // The surah-local page scheme and rubʿ URLs are gone (their kinds no longer exist).
     const kinds = new Set<string>(entries.map((entry) => entry.kind));
     expect(kinds.has("surah-local-page")).toBe(false);
     expect(kinds.has("rub")).toBe(false);
-    expect(entries.filter((entry) => entry.kind === "global-page")).toHaveLength(
-      RANGE_COUNTS[RangeKind.Page],
-    );
-    expect(entries.filter((entry) => entry.kind === "juz")).toHaveLength(
-      RANGE_COUNTS[RangeKind.Juz],
-    );
+    expect(entries.filter((entry) => entry.kind === "global-page")).toHaveLength(RANGE_COUNTS[RangeKind.Page]);
+    expect(entries.filter((entry) => entry.kind === "juz")).toHaveLength(RANGE_COUNTS[RangeKind.Juz]);
     expect(entries.filter((entry) => entry.kind === "hizb")).toHaveLength(HIZB_COUNT);
     expect(HIZB_COUNT).toBe(60);
     expect(entries).toHaveLength(READER_ENTRY_COUNT);
   });
 
   it("fans Arabic-source entries across en/ar and never discovers translations", () => {
-    const hrefs = readerPrerenderHrefs(
-      QURAN_DATA,
-      SUPPORTED_UI_LOCALES,
-      readerHrefFor,
-      readerEntryPath,
-    );
+    const hrefs = readerPrerenderHrefs(QURAN_DATA, SUPPORTED_UI_LOCALES, readerHrefFor, readerEntryPath);
     const total = (READER_ENTRY_COUNT + INDEX_COUNT) * SUPPORTED_UI_LOCALES.length;
     expect(hrefs).toHaveLength(total);
     expect(new Set(hrefs).size).toBe(total);
-    // Scheme A: en hrefs are unprefixed, ar hrefs carry /ar.
     expect(hrefs.filter((href) => href.startsWith("/en/"))).toHaveLength(0);
-    expect(hrefs.filter((href) => !href.startsWith("/ar/"))).toHaveLength(
-      READER_ENTRY_COUNT + INDEX_COUNT,
-    );
-    expect(hrefs.filter((href) => href.startsWith("/ar/"))).toHaveLength(
-      READER_ENTRY_COUNT + INDEX_COUNT,
-    );
+    expect(hrefs.filter((href) => !href.startsWith("/ar/"))).toHaveLength(READER_ENTRY_COUNT + INDEX_COUNT);
+    expect(hrefs.filter((href) => href.startsWith("/ar/"))).toHaveLength(READER_ENTRY_COUNT + INDEX_COUNT);
     expect(hrefs.every((href) => !href.includes("/app"))).toBe(true);
     const entryHrefs = new Set(["/juz", "/surah", "/pages", "/ar/juz", "/ar/surah", "/ar/pages"]);
     expect(hrefs.filter((href) => entryHrefs.has(href))).toHaveLength(6);
@@ -77,12 +59,7 @@ describe("localized reader prerender discovery", () => {
   });
 
   it("renders every build-discovery href as a hidden crawler anchor", async () => {
-    const hrefs = readerPrerenderHrefs(
-      QURAN_DATA,
-      SUPPORTED_UI_LOCALES,
-      readerHrefFor,
-      readerEntryPath,
-    );
+    const hrefs = readerPrerenderHrefs(QURAN_DATA, SUPPORTED_UI_LOCALES, readerHrefFor, readerEntryPath);
     const target = document.createElement("div");
     document.body.append(target);
     const component = mount(ReaderPrerenderLinks, {
@@ -105,8 +82,9 @@ describe("localized reader prerender discovery", () => {
       (entry) => entry.kind === "surah" && entry.surah.slug === "ar-rum",
     );
     expect(surah).toBeDefined();
+    if (!surah) return;
     expect(
-      quranHrefForPrerenderEntry(surah!, {
+      quranHrefForPrerenderEntry(surah, {
         kind: "translation",
         lang: "ms",
         translator: "basmeih",
@@ -115,8 +93,9 @@ describe("localized reader prerender discovery", () => {
 
     const hizb = readerPrerenderEntries(QURAN_DATA).find((entry) => entry.kind === "hizb");
     expect(hizb).toBeDefined();
+    if (!hizb) return;
     expect(
-      quranHrefForPrerenderEntry(hizb!, {
+      quranHrefForPrerenderEntry(hizb, {
         kind: "translation",
         lang: "ms",
         translator: "basmeih",

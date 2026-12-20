@@ -1,15 +1,3 @@
-//! Sync rounds (PARITY L2; web `lib/sync/engine.svelte.ts`). The store's
-//! dirty rows are the queue: a round collects them, POSTs them with the pull
-//! position, merges the page, and clears `dirty` only for rows whose stamps
-//! the server acknowledged. Domains never block each other; a failed domain
-//! backs off (2 s doubling to 60 s, plus jitter); a 429 holds that domain's
-//! pushes for `Retry-After` while its pulls continue; signed out every flush
-//! is a no-op. Native polls while focused and on resume: [`should_run`] is
-//! the pure cadence the app drives with its timer and lifecycle.
-//!
-//! Store work goes through a [`StoreRunner`], so the app runs it on a
-//! blocking thread while the HTTP call stays on the engine thread.
-
 use std::{cell::RefCell, collections::HashMap, future::Future, pin::Pin};
 
 use serde_json::{Value, json};
@@ -24,29 +12,22 @@ use crate::store::{AppStore, StoreError, bookmarks, position::Position, preferen
 const RETRY_BASE_MS: i64 = 2_000;
 const RETRY_CAP_MS: i64 = 60_000;
 const RETRY_JITTER_FRACTION: f64 = 0.25;
-/// A focused app pulls this often with nothing queued.
 pub const PERIODIC_FLUSH_MS: i64 = 30_000;
-/// A runaway domain cannot spin: this many rounds, then the next flush continues.
 const MAX_ROUNDS_PER_FLUSH: usize = 50;
 
-/// Exponential retry delay: 2 s, 4 s, 8 s, 16 s, 32 s, capped at 60 s.
 pub fn retry_delay_ms(failures: u32) -> i64 {
     let bounded = failures.clamp(1, 6);
     (RETRY_BASE_MS << (bounded - 1)).min(RETRY_CAP_MS)
 }
 
-/// A boxed, non-`Send` future of a store job.
 pub type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + 'a>>;
 
-/// A store job, `Send` so the app can run it on a blocking thread.
 pub type StoreJob<T> = Box<dyn FnOnce(&mut AppStore) -> T + Send + 'static>;
 
-/// Runs store jobs where the caller wants them.
 pub trait StoreRunner {
     fn run<T: Send + 'static>(&self, job: StoreJob<T>) -> StoreFuture<'_, Result<T, StoreError>>;
 }
 
-/// Runs jobs inline on the calling thread (tests; a caller already off the UI thread).
 impl StoreRunner for RefCell<AppStore> {
     fn run<T: Send + 'static>(&self, job: StoreJob<T>) -> StoreFuture<'_, Result<T, StoreError>> {
         let out = job(&mut self.borrow_mut());
@@ -54,7 +35,6 @@ impl StoreRunner for RefCell<AppStore> {
     }
 }
 
-/// One round's request, built from the store.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreparedRound {
     pub user_id: i64,
@@ -62,8 +42,6 @@ pub struct PreparedRound {
     pub sent: Vec<Value>,
 }
 
-/// Builds the round body: dirty rows (none when `pull_only`) and the pull
-/// position. `None` signed out or on a newer-schema file.
 pub fn prepare_round(
     store: &AppStore,
     domain: SyncDomain,
@@ -99,7 +77,6 @@ pub fn prepare_round(
     }))
 }
 
-/// Applies a page durably, unless the account changed while it flew.
 pub fn apply_round(
     store: &mut AppStore,
     domain: SyncDomain,
@@ -125,30 +102,21 @@ pub enum Phase {
     Error,
 }
 
-/// What the status line shows (web `SyncStatus` plus the store's counts).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RoundStatus {
     pub phase: Phase,
-    /// Rows waiting to reach the server.
     pub pending: usize,
-    /// Rows the server refused (kept, not resent until edited).
     pub rejected: usize,
-    /// Rows waiting for room under the daily ceiling.
     pub capped: usize,
     pub last_sync_at: Option<i64>,
     pub last_error: Option<String>,
-    /// A durable write failed: never report rows as synced.
     pub degraded: bool,
-    /// 426: show the update prompt; reading keeps working.
     pub update_required: bool,
-    /// The server says the session is not this account: re-probe auth.
     pub session_lost: bool,
-    /// Pushes held by a 429 until this time (pulls continue).
     pub held_until: Option<i64>,
     pub signed_in: bool,
 }
 
-/// The store's side of the status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct StoreCounts {
     pub pending: usize,
@@ -158,7 +126,6 @@ pub struct StoreCounts {
     pub signed_in: bool,
 }
 
-/// Counts across every domain.
 pub fn store_counts(store: &AppStore) -> Result<StoreCounts, StoreError> {
     Ok(StoreCounts {
         pending: bookmarks::pending(store)?
@@ -180,7 +147,6 @@ enum Outcome {
     Paused,
 }
 
-/// In-memory engine state: backoff, holds, phase, last error.
 #[derive(Debug, Clone, Default)]
 pub struct SyncEngine {
     client: ClientInfo,
@@ -205,7 +171,6 @@ impl SyncEngine {
         }
     }
 
-    /// The status, joined with the store's counts.
     pub fn status(&self, counts: StoreCounts, now: i64) -> RoundStatus {
         RoundStatus {
             phase: self.phase,
@@ -222,7 +187,6 @@ impl SyncEngine {
         }
     }
 
-    /// When the next backoff retry is due.
     pub fn retry_at(&self) -> Option<i64> {
         self.retry_at
     }
@@ -231,18 +195,15 @@ impl SyncEngine {
         self.last_flush_at
     }
 
-    /// The auth seam handled a lost session (signed in again): clear the flag.
     pub fn clear_session_lost(&mut self) {
         self.session_lost = false;
     }
 
-    /// Account switch: backoff and holds belong to the old account.
     pub fn reset_for_account(&mut self) {
         let client = self.client.clone();
         *self = Self::new(client);
     }
 
-    /// Back online: failures reset so the first round runs at once.
     pub fn note_online(&mut self) {
         self.failures.clear();
         self.retry_at = None;
@@ -256,27 +217,20 @@ impl SyncEngine {
     }
 }
 
-/// What the app knows when its timer or lifecycle fires.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PollInput {
     pub now: i64,
-    /// The app is in the foreground and active.
     pub focused: bool,
     pub online: bool,
     pub signed_in: bool,
 }
 
-/// Why a flush should run now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trigger {
-    /// A backoff retry is due (also in the background: it was asked for).
     Retry,
-    /// The periodic pull of a focused app.
     Periodic,
 }
 
-/// The poll cadence, pure: retries when due; every 30 s while focused.
-/// Resume, wake, coming online and local edits flush directly (`kick`).
 pub fn should_run(engine: &SyncEngine, input: PollInput) -> Option<Trigger> {
     if !input.signed_in || !input.online || engine.running {
         return None;
@@ -290,30 +244,20 @@ pub fn should_run(engine: &SyncEngine, input: PollInput) -> Option<Trigger> {
     (input.focused && stale).then_some(Trigger::Periodic)
 }
 
-/// What a flush call did.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FlushReport {
-    /// Another flush was running: this one joined it as a later pass.
     pub coalesced: bool,
-    /// `settings.*` values that arrived: the app's settings store shows them.
     pub settings: Vec<(String, Value)>,
-    /// The first full preference pull landed: capture settings now.
     pub capture_settings: bool,
 }
 
-/// The flush's surroundings.
 pub struct FlushOptions<'a> {
-    /// Device time in epoch ms.
     pub now: &'a dyn Fn() -> i64,
     pub online: bool,
-    /// 0..1, for retry jitter.
     pub jitter: f64,
-    /// Flush one domain only (a local edit's domain).
     pub only: Option<SyncDomain>,
 }
 
-/// Runs rounds for every target domain until each drains, pauses or fails.
-/// Concurrent calls coalesce into one more pass of the running flush.
 pub async fn flush<R, P>(
     engine: &RefCell<SyncEngine>,
     runner: &R,
@@ -335,7 +279,6 @@ where
         }
         e.running = true;
     }
-    // A dropped (cancelled) flush must not leave the engine marked running.
     let _running = RunningGuard(engine);
     let mut report = FlushReport::default();
     let mut only = options.only;
@@ -345,7 +288,6 @@ where
         if !engine.borrow().again {
             break;
         }
-        // A coalesced call may have named another domain: widen to all.
         only = None;
     }
     report
@@ -380,7 +322,6 @@ async fn pass<R, P>(
         }))
         .await
         .unwrap_or(false);
-    // Signed out (or a newer local file): nothing to push or pull.
     if !signed_in {
         return;
     }
@@ -419,14 +360,12 @@ async fn pass<R, P>(
     }
     let mut e = engine.borrow_mut();
     if failed {
-        // Keep the failing domain's error; its rows stay dirty.
         e.phase = Phase::Error;
         e.schedule_retry((options.now)(), options.jitter);
     } else if drained_any {
         e.phase = Phase::Idle;
         e.last_error = None;
     } else {
-        // Every target paused: a paused round must not clear a real error.
         e.phase = match e.last_error {
             Some(_) => Phase::Error,
             None => Phase::Idle,
@@ -516,7 +455,6 @@ where
             e.last_sync_at = Some((options.now)());
             e.last_error = None;
         }
-        // A pull-only round never drains the queue: the held pushes still wait.
         if pull_only {
             if !applied.more {
                 return Outcome::Paused;
@@ -534,7 +472,6 @@ where
     }
 }
 
-/// The status table's verdict. `None`: the push was held by a 429, pull now.
 async fn on_failure<R: StoreRunner + ?Sized>(
     engine: &RefCell<SyncEngine>,
     runner: &R,

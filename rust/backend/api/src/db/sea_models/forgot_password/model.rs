@@ -36,8 +36,6 @@ impl Entity {
     pub const DELAY_TIME: Duration = Duration::minutes(1);
     pub const EXPIRY_TIME: Duration = Duration::hours(3);
 
-    /// 6 numeric digits (OTP-style). Keep in sync with CODE_LEN in
-    /// modules/forgot_password_v1/validator.rs and the web reset-code schema.
     pub fn generate_code() -> String {
         format!("{:06}", rand::rng().random_range(0..1_000_000u32))
     }

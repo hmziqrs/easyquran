@@ -14,8 +14,6 @@
     if (started) return;
     started = true;
     const provider = page.params.provider;
-    // Popup flow: the opener owns finish() + destination navigation; this window
-    // only signals completion and closes itself.
     if (provider && isOAuthProvider(provider) && notifyOAuthPopupOpener(provider, "success")) {
       return;
     }
@@ -56,11 +54,11 @@
 <div class="flex flex-col items-center gap-4 text-center" role="status" aria-live="polite">
   {#if status === "working"}
     <span
-      class="h-8 w-8 animate-spin rounded-full border-2 border-line-2 border-t-accent"
+      class="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-accent"
       aria-hidden="true"></span>
     <div class="flex flex-col gap-1">
       <h1 class="text-xl font-medium">Signing you in…</h1>
-      <p class="text-sm text-fg-2">Finishing your sign-in. You'll be redirected shortly.</p>
+      <p class="text-sm text-muted-foreground">Finishing your sign-in. You'll be redirected shortly.</p>
     </div>
   {:else}
     <div class="flex flex-col gap-3">

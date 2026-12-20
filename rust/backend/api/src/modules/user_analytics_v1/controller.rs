@@ -1,10 +1,3 @@
-//! Reading insights: per-user verse reads +
-//! personal summary. Ingest writes the raw event and both retention-proof
-//! rollups (day × surah, surah × ayah) in ONE transaction, idempotent on the
-//! client-minted event id; raw rows are purged past the retention window on
-//! ingest (no scheduler dependency). Every query is user-scoped. The
-//! admin-facing `analytics_v1` (post-centric) is untouched.
-
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use axum_macros::debug_handler;
 use chrono::{DateTime, FixedOffset, Utc};
@@ -31,11 +24,7 @@ use crate::{
 
 use super::validator::{ReadingEventItem, V1EventsPayload};
 
-/// Raw events survive 90 days, then only the rollups answer.
 const RETENTION_DAYS: i64 = 90;
-/// Same clock-skew clamp as reading_session_v1: a fast device cannot
-/// stamp events into the future — and a far-future `at` cannot outlive the
-/// retention purge forever.
 const CLOCK_SKEW_ALLOWANCE_SECS: i64 = 60;
 
 fn clamp_at(at: DateTime<FixedOffset>) -> DateTime<FixedOffset> {
@@ -47,9 +36,6 @@ fn clamp_at(at: DateTime<FixedOffset>) -> DateTime<FixedOffset> {
     }
 }
 
-/// Verses validated against the Quran meta's per-surah ayah counts — the
-/// flat 1..=286 bound alone lets 1:8 through. Reads only; the DBs stay
-/// immutable.
 fn ensure_real_verse(quran: &QuranStore, surah: i32, ayah: i32) -> Result<(), ErrorResponse> {
     let real = quran
         .meta()
@@ -64,8 +50,6 @@ fn ensure_real_verse(quran: &QuranStore, surah: i32, ayah: i32) -> Result<(), Er
     }
 }
 
-/// Drop this user's raw events older than the retention window. Kept NULL-
-/// safe: a corrupt NULL `created_at` counts as oldest and goes first.
 async fn purge_expired(tx: &DatabaseTransaction, user_id: i32) -> DbResult<()> {
     let cutoff =
         lww_timestamp((Utc::now() - chrono::Duration::days(RETENTION_DAYS)).fixed_offset());
@@ -81,8 +65,6 @@ async fn purge_expired(tx: &DatabaseTransaction, user_id: i32) -> DbResult<()> {
     Ok(())
 }
 
-/// Insert one event; only a NEW event id folds into the rollups, so a
-/// retried batch never double-counts.
 async fn insert_event(
     tx: &DatabaseTransaction,
     user_id: i32,
@@ -150,11 +132,6 @@ async fn insert_event(
     Ok(())
 }
 
-/// Validate-then-apply ingest round: every event's verse is checked BEFORE
-/// any write (a bad item mid-batch rejects the whole round, never a partial
-/// import), then raw inserts + rollup upserts + the retention purge share one
-/// transaction. Returns the accepted count (replayed ids count as accepted —
-/// the client may drop them).
 pub async fn ingest_events(
     db: &DatabaseConnection,
     quran: &QuranStore,
@@ -166,10 +143,6 @@ pub async fn ingest_events(
     for e in events {
         ensure_real_verse(quran, e.surah, e.ayah)?;
     }
-    // Daily ceiling (A7): a batch is all-or-nothing, so it needs a slot for every
-    // event or it is refused with 429. Slots taken before a refusal stay spent
-    // for the day (the counter cannot give them back); the batch is never partly
-    // stored. The ledger row goes out before the transaction starts.
     if !events.is_empty() {
         let now = Utc::now();
         let mut ledger = CeilingLedger::default();
@@ -215,9 +188,6 @@ fn str_col(row: &sea_orm::QueryResult, col: &str) -> String {
     row.try_get::<String>("", col).unwrap_or_default()
 }
 
-/// Personal summary, every query user-scoped and read from the rollups, so
-/// nothing ages out with the raw-event purge. Deterministic tie order
-/// `(surah[, ayah]) ASC`.
 pub async fn summary_for_user(
     db: &DatabaseConnection,
     user_id: i32,
@@ -285,15 +255,10 @@ pub async fn events(
     payload: ValidatedJson<V1EventsPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let user = auth.user_required()?;
-    // expectedUserId REQUIRED: a mismatch is always a stale tab / account
-    // switch, rejected before any write so one account's reading never lands
-    // in another's history.
     if payload.expected_user_id != user.id {
         return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
             .with_message("Reading analytics account changed"));
     }
-    // Minors (A34): no reading events are stored. Answered as accepted 0 so the
-    // client drops its outbox instead of retrying; nothing is written or logged.
     if user.is_minor {
         return Ok((StatusCode::OK, Json(json!({ "accepted": 0 }))));
     }
@@ -308,12 +273,8 @@ pub async fn events(
     Ok((StatusCode::OK, Json(json!({ "accepted": accepted }))))
 }
 
-/// Widest `GET /days` range: a year plus slack, so a yearly goal and its streak
-/// calendar fit in one request.
 const DAYS_QUERY_MAX_SPAN: i64 = 400;
 
-/// Per-day totals for one inclusive local-day range, from the rollup. Days with
-/// no reads are absent; the client treats absence as zero.
 pub async fn days_for_user(
     db: &DatabaseConnection,
     user_id: i32,
@@ -340,8 +301,6 @@ pub async fn days_for_user(
     }))
 }
 
-/// `from <= to` and at most `DAYS_QUERY_MAX_SPAN` days apart. Both already passed
-/// the `YYYY-MM-DD` check, so the parse cannot fail here.
 fn ensure_day_span(from: &str, to: &str) -> Result<(), ErrorResponse> {
     let parse = |day: &str| chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").ok();
     let (Some(start), Some(end)) = (parse(from), parse(to)) else {

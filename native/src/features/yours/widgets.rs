@@ -1,8 +1,3 @@
-//! The Yours widget column (web `yours/+page.svelte`, `lib/home/layout.svelte.ts`,
-//! `reading-choice.svelte.ts`): the first-run reading choice, the hidden
-//! widgets while editing, and the visible widgets in the stored layout's
-//! order, each with move up / move down / hide while editing.
-
 use eq_core::{
     i18n::{Key, keys},
     quran::catalogue,
@@ -42,7 +37,6 @@ use crate::{
     },
 };
 
-/// The default `recents` count (`defaultCount`).
 const RECENTS_DEFAULT: i64 = 5;
 
 pub(super) fn widget_title(id: &str) -> Key {
@@ -75,8 +69,6 @@ fn known(id: &str) -> Option<&'static str> {
     HOME_WIDGETS.iter().find(|s| s.0 == id).map(|s| s.0)
 }
 
-// --- first-run reading choice ---------------------------------------------------
-
 fn choice_options() -> Vec<(ReadingChoice, String)> {
     let mut out = vec![(
         ReadingChoice::Arabic,
@@ -105,10 +97,6 @@ fn choice_options() -> Vec<(ReadingChoice, String)> {
     out
 }
 
-/// One line, until a pick persists; it never returns. Phones: a small
-/// caption over a full-width segmented control (equal segments);
-/// desktops: the caption, then a compact control on the same line. No
-/// segment starts chosen: a tap picks and the line goes.
 pub(super) fn reading_choice_line() -> impl IntoElement {
     let options = choice_options();
     let many = options.len() > 1;
@@ -145,21 +133,12 @@ pub(super) fn reading_choice_line() -> impl IntoElement {
     )
 }
 
-/// The theme's accent as `[r, g, b]` from 0 to 1, the tint the system
-/// segmented control takes (as `ui::native::segmented` tints its own).
 fn segment_tint() -> JsonValue {
     let primary = theme().primary;
     let c = Rgba::from(if dark() { primary.dark } else { primary.light });
     JsonValue::from(vec![f64::from(c.r), f64::from(c.g), f64::from(c.b)])
 }
 
-/// A segmented switch over `items` (each a label and, for a fixed label,
-/// what screen readers hear; `None` speaks the label). `wide` spans the
-/// content width with equal segments, as iOS lays out a primary switch on
-/// a phone; otherwise the control keeps its compact intrinsic width. The
-/// system control on an iPhone and a Mac, outline pills elsewhere.
-/// `selected` is read tracked (`None`: no segment chosen); `on_select`
-/// gets the index.
 pub(super) fn segmented_row(
     items: Vec<(SharedString, Option<&'static str>)>,
     spoken: &'static str,
@@ -190,7 +169,6 @@ pub(super) fn segmented_row(
                 }
             });
         if wide {
-            // A width from the style wins over the component's own size.
             return view()
                 .w_full()
                 .label(spoken)
@@ -237,8 +215,6 @@ pub(super) fn segmented_row(
     .into_element()
 }
 
-// --- editing ---------------------------------------------------------------------
-
 fn edit_controls(id: &'static str, index: usize, last: usize) -> AnyElement {
     let arrow = |icon: &'static str, name: &'static str, disabled: bool, by: i64| {
         icon_button_with(
@@ -274,9 +250,7 @@ fn edit_controls(id: &'static str, index: usize, last: usize) -> AnyElement {
         .into_element()
 }
 
-/// The hidden widgets, each a pill that shows it again (editing only).
 pub(super) fn hidden_widgets(data: Signal<HomeData>, editing: Signal<bool>) -> impl IntoElement {
-    // Nothing while not editing (an empty box would take a section gap).
     dynamic(move || {
         if !editing.get() {
             return None;
@@ -288,7 +262,6 @@ pub(super) fn hidden_widgets(data: Signal<HomeData>, editing: Signal<bool>) -> i
                 .filter_map(|w| known(&w.id))
                 .collect()
         });
-        // Nothing hidden: no "Hidden" heading over an empty row.
         if hidden.is_empty() {
             return None;
         }
@@ -315,8 +288,6 @@ pub(super) fn hidden_widgets(data: Signal<HomeData>, editing: Signal<bool>) -> i
         )
     })
 }
-
-// --- widgets ---------------------------------------------------------------------
 
 fn section(id: &'static str, controls: Option<AnyElement>, content: AnyElement) -> AnyElement {
     view()
@@ -358,13 +329,11 @@ fn widget(
     }
 }
 
-/// The visible widgets, in the layout's order.
 pub(super) fn widget_column(
     data: Signal<HomeData>,
     editing: Signal<bool>,
     notes_view: Signal<bool>,
 ) -> impl IntoElement {
-    // Only a layout change rebuilds the column (not a card edit).
     let layout = computed(move || data.with(|d| d.layout.clone()));
     dynamic(move || {
         let layout = layout.get();

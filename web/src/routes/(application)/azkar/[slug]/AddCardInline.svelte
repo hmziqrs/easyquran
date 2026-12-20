@@ -20,7 +20,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
 
   let {
     slug,
@@ -141,7 +141,7 @@
       <span class="text-sm font-medium text-muted-foreground">
         {reader_cards_target_label(undefined, msgOptions)}
       </span>
-      <span class="text-3xl font-medium leading-none tracking-tight text-foreground tabular-nums">
+      <span class="text-headline font-medium leading-none text-foreground tabular-nums">
         {valueLabel()}
       </span>
     </div>

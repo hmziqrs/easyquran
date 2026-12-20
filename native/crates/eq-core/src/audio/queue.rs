@@ -1,8 +1,5 @@
-//! The play queue (web `lib/audio/queue.ts`).
-
 use super::url::is_surah_number;
 
-/// `QueueSegment`: a contiguous run of ayahs in one surah.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QueueSegment {
     pub surah: u16,
@@ -10,32 +7,25 @@ pub struct QueueSegment {
     pub to: u16,
 }
 
-/// `QueueItem`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct QueueItem {
     pub surah: u16,
     pub ayah: u16,
 }
 
-/// `PlayQueue`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlayQueue {
     pub segments: Vec<QueueSegment>,
-    /// Every ayah in play order.
     pub items: Vec<QueueItem>,
     pub index: usize,
 }
 
-/// `MAX_QUEUE_ITEMS`.
 pub const MAX_QUEUE_ITEMS: usize = 1000;
 
-/// `isValidSegment`.
 pub fn is_valid_segment(s: QueueSegment) -> bool {
     is_surah_number(s.surah) && s.from >= 1 && s.to >= s.from
 }
 
-/// `buildQueue`: `None` for no segments, an invalid one, or more than
-/// [`MAX_QUEUE_ITEMS`].
 pub fn build_queue(segments: &[QueueSegment]) -> Option<PlayQueue> {
     if segments.is_empty() {
         return None;
@@ -63,7 +53,6 @@ pub fn build_queue(segments: &[QueueSegment]) -> Option<PlayQueue> {
 }
 
 impl PlayQueue {
-    /// `queueAt`.
     pub fn at(&self, index: usize) -> Option<PlayQueue> {
         (index < self.items.len()).then(|| PlayQueue {
             index,
@@ -71,7 +60,6 @@ impl PlayQueue {
         })
     }
 
-    /// `stepQueue`: one ayah forward (`forward`) or back. `None` at either end.
     pub fn step(&self, forward: bool) -> Option<PlayQueue> {
         if forward {
             return self.at(self.index + 1);
@@ -79,13 +67,10 @@ impl PlayQueue {
         self.index.checked_sub(1).and_then(|i| self.at(i))
     }
 
-    /// `currentItem`.
     pub fn current(&self) -> Option<QueueItem> {
         self.items.get(self.index).copied()
     }
 
-    /// `surahBoundary`: index of the first ayah of the next (`forward`) or
-    /// previous surah in the queue.
     pub fn surah_boundary(&self, forward: bool) -> Option<usize> {
         let current = self.current()?;
         if forward {
@@ -96,7 +81,6 @@ impl PlayQueue {
         while j > 0 && self.items[j - 1].surah == current.surah {
             j -= 1;
         }
-        // `j` is the first item of the current surah run.
         if j == 0 {
             return None;
         }

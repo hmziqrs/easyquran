@@ -65,13 +65,34 @@ export function translitKey(raw: string): string {
     .trim()
     .split(" ")
     .filter((token) => token.length > 0);
-  const kept = tokens.length > 1 && ARTICLE_TOKEN_SET.has(tokens[0]!) ? tokens.slice(1) : tokens;
+  const first = tokens[0];
+  const kept = tokens.length > 1 && first !== undefined && ARTICLE_TOKEN_SET.has(first) ? tokens.slice(1) : tokens;
   let key = kept.join("");
   key = stripBareArticle(key);
   key = collapseVowels(key);
   key = key.replaceAll("q", "k");
   if (key.endsWith("ah")) key = `${key.slice(0, -2)}a`;
   return key.replace(NON_LETTERS, "");
+}
+
+interface OsaState {
+  a: string;
+  b: string;
+  previousPrevious: readonly number[];
+  previous: readonly number[];
+  current: readonly number[];
+}
+
+function osaCell(state: OsaState, i: number, j: number): number {
+  const { a, b, previousPrevious, previous, current } = state;
+  const substitution = (previous[j - 1] ?? Infinity) + (a[i - 1] === b[j - 1] ? 0 : 1);
+  const deletion = (previous[j] ?? Infinity) + 1;
+  const insertion = (current[j - 1] ?? Infinity) + 1;
+  const cell = Math.min(substitution, deletion, insertion);
+  if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+    return Math.min(cell, (previousPrevious[j - 2] ?? Infinity) + 1);
+  }
+  return cell;
 }
 
 export function osaDistance(a: string, b: string, max: number): number {
@@ -85,16 +106,9 @@ export function osaDistance(a: string, b: string, max: number): number {
     if (i <= max) current[0] = i;
     const low = Math.max(1, i - max);
     const high = Math.min(bLength, i + max);
-    let rowMinimum = current[0]!;
+    let rowMinimum = current[0] ?? Infinity;
     for (let j = low; j <= high; j += 1) {
-      const substitution = previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1);
-      const deletion = previous[j]! + 1;
-      const insertion = current[j - 1]! + 1;
-      let cell = Math.min(substitution, deletion, insertion);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-        const transposition = previousPrevious[j - 2]! + 1;
-        if (transposition < cell) cell = transposition;
-      }
+      const cell = osaCell({ a, b, previousPrevious, previous, current }, i, j);
       current[j] = cell;
       if (cell < rowMinimum) rowMinimum = cell;
     }
@@ -102,7 +116,7 @@ export function osaDistance(a: string, b: string, max: number): number {
     previousPrevious = previous;
     previous = current;
   }
-  const distance = previous[bLength]!;
+  const distance = previous[bLength] ?? Infinity;
   return distance > max ? max + 1 : distance;
 }
 
@@ -127,10 +141,7 @@ function needleScore(needle: string, entry: TranslitKey): number {
   }
   const max = maxEditsFor(Math.max(needle.length, entry.key.length));
   if (max === 0) return 0;
-  if (
-    max === MAX_FOLD_EDITS &&
-    Math.abs(needle.length - entry.key.length) > MAX_TWO_EDIT_LENGTH_DELTA
-  ) {
+  if (max === MAX_FOLD_EDITS && Math.abs(needle.length - entry.key.length) > MAX_TWO_EDIT_LENGTH_DELTA) {
     return 0;
   }
   const distance = osaDistance(needle, entry.key, max);
@@ -138,9 +149,7 @@ function needleScore(needle: string, entry: TranslitKey): number {
   return distance === 1 ? DISTANCE_ONE_SCORE : DISTANCE_TWO_SCORE;
 }
 
-export function makeTranslitScorer(
-  rawQuery: string,
-): ((keys: readonly TranslitKey[]) => number) | null {
+export function makeTranslitScorer(rawQuery: string): ((keys: readonly TranslitKey[]) => number) | null {
   const queryKey = translitKey(rawQuery);
   if (queryKey.length < MIN_KEY_LENGTH) return null;
   const needles = new Set([queryKey]);
@@ -163,9 +172,7 @@ export function makeTranslitScorer(
 let keysForCatalogue: readonly (readonly TranslitKey[])[] | undefined;
 let keysCatalogue: readonly CatalogEntry[] | undefined;
 
-export function surahTranslitKeys(
-  surahs: readonly CatalogEntry[],
-): readonly (readonly TranslitKey[])[] {
+export function surahTranslitKeys(surahs: readonly CatalogEntry[]): readonly (readonly TranslitKey[])[] {
   if (keysCatalogue === surahs && keysForCatalogue) return keysForCatalogue;
   const table = Object.freeze(
     surahs.map((surah) => {

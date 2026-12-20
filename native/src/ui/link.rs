@@ -1,10 +1,6 @@
-//! The app's link, for external resources only: a URL, a web page, an
-//! email address. In-app navigation is a button or a row, never a link.
-
 use nsh_base::{link, theme};
 use nsh_core::prelude::*;
 
-/// An underlined, pointing-hand link to `href`, opened by the platform.
 pub fn link_out(
     href: impl Into<SharedString>,
     label: impl IntoReactive<SharedString>,

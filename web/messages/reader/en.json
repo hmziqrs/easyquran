@@ -221,13 +221,8 @@
   "reader_offline_working": "Working…",
   "reader_offline_routes": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=zero": "0 routes",
         "countPlural=one": "1 route",

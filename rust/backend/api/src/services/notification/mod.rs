@@ -50,7 +50,6 @@ pub async fn notify_user(
     dispatch(db, fcm, user_id, kind, title.into(), body.into(), data).await
 }
 
-// In-app insert is the durable record; push failures (no FCM, device load/send error, unregistered token) are best-effort and must not fail the call.
 async fn dispatch(
     db: &DatabaseConnection,
     fcm: Option<&Arc<rux_fcm::FcmClient>>,
@@ -107,17 +106,12 @@ async fn dispatch(
     Ok(model)
 }
 
-/// Strikes on consecutive non-terminal rejections before a token is pruned (A36).
 pub(crate) const STRIKES_TO_PRUNE: i32 = 2;
 
-/// How a failed push treats the device row (A36).
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum FailureClass {
-    /// Firebase says the token is gone: prune at once.
     Unregistered,
-    /// Could be a bad token or a bad payload: count a strike, prune on the second.
     Strikable,
-    /// Transient or unknown: leave the row alone.
     Keep,
 }
 
@@ -131,8 +125,6 @@ pub(crate) fn classify_push_failure(err: &rux_fcm::FcmError) -> FailureClass {
     }
 }
 
-/// Apply one push result to its device row. A send that fails here never fails the
-/// notification: the in-app row is already durable.
 async fn apply_push_result(
     db: &DatabaseConnection,
     user_id: i32,
@@ -256,7 +248,6 @@ mod tests {
             classify_push_failure(&FcmError::SenderMismatch),
             FailureClass::Strikable
         );
-        // Transient and unknown failures never touch the row.
         assert_eq!(
             classify_push_failure(&FcmError::Api(503, "busy".into())),
             FailureClass::Keep

@@ -5,7 +5,7 @@
   import { toast } from "svelte-sonner";
   import { Seo } from "#lib/components/index.js";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { bookmarks } from "#lib/bookmarks/store.svelte.js";
   import { resumeCtxFor, snippetPath, surahAyahRevealPathFor } from "#lib/data/quran.js";
   import { QuranScript } from "#lib/data/quran-types.js";
@@ -325,8 +325,8 @@
       />
 
       <header class="flex flex-col gap-3">
-        <h1 class="text-2xl font-medium tracking-tight text-foreground sm:text-3xl">{title}</h1>
-        <p class="text-base leading-relaxed text-muted-foreground">{description}</p>
+        <h1 class="text-headline font-medium text-foreground">{title}</h1>
+        <p class="text-base text-muted-foreground">{description}</p>
         <div class="flex flex-wrap items-center gap-2 pt-1">
           {#if rangeBookmarkable}
             <Button
@@ -374,7 +374,7 @@
         <div class="flex items-center justify-between gap-3 border-b border-reader-divider py-3">
           <h2 id="snippet-ref-{group.surah}" class="text-sm font-medium text-foreground">
             {group.name}
-            <span lang="ar" dir="rtl" class="ms-2 font-arabic text-base text-muted-foreground">
+            <span lang="ar" dir="rtl" class="ms-2 text-base text-muted-foreground" style="font-family: var(--font-arabic)">
               {group.arabicName}
             </span>
           </h2>

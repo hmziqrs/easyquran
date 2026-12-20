@@ -1,6 +1,3 @@
-//! Surah scoring shared by the palette and the search page
-//! (`search/palette/scoring.ts`, `search/page/surah-suggest.ts`).
-
 use crate::quran::meta::{QuranMeta, Surah};
 
 use super::{
@@ -45,8 +42,6 @@ fn score_prefix(hay: &str, q: &str) -> Option<f64> {
     None
 }
 
-/// `scoreText` (palette): exact 1, prefix 0.9, word start 0.8, substring
-/// 0.6, subsequence 0.3, else 0.
 pub fn score_text(haystack: &str, needle: &str) -> f64 {
     let hay = haystack.trim().to_lowercase();
     let q = needle.trim().to_lowercase();
@@ -56,15 +51,12 @@ pub fn score_text(haystack: &str, needle: &str) -> f64 {
     if is_subsequence(&hay, &q) { 0.3 } else { 0.0 }
 }
 
-/// The search page's `scoreText`: as the palette's, without the
-/// subsequence tier.
 fn score_text_strict(haystack: &str, needle: &str) -> f64 {
     let hay = haystack.trim().to_lowercase();
     let q = needle.trim().to_lowercase();
     score_prefix(&hay, &q).unwrap_or(0.0)
 }
 
-/// `scoreFields`: the best score across fields.
 pub fn score_fields<S: AsRef<str>>(fields: &[S], needle: &str) -> f64 {
     fields
         .iter()
@@ -72,7 +64,6 @@ pub fn score_fields<S: AsRef<str>>(fields: &[S], needle: &str) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// `scoreArabic`: over the search normalisation.
 pub fn score_arabic(haystack: &str, normalized_needle: &str) -> f64 {
     if normalized_needle.is_empty() {
         return 0.0;
@@ -93,7 +84,6 @@ pub fn score_arabic(haystack: &str, normalized_needle: &str) -> f64 {
     0.0
 }
 
-/// One scored surah.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ScoredSurah<'a> {
     pub surah: &'a Surah,
@@ -116,8 +106,6 @@ fn sort_scored(scored: &mut [ScoredSurah<'_>]) {
     });
 }
 
-/// The palette's surah ranking (`quran-surahs.ts` `rank`): Latin fields
-/// with subsequence, normalised Arabic name, transliteration fold.
 pub fn rank_surahs<'a>(
     meta: &'a QuranMeta,
     needle: &str,
@@ -138,10 +126,8 @@ pub fn rank_surahs<'a>(
     scored
 }
 
-/// Suggestions the search page shows (`MAX_SUGGESTIONS`).
 pub const MAX_SUGGESTIONS: usize = 5;
 
-/// `suggestSurahs`: the search page's jump list, best first, capped.
 pub fn suggest_surahs<'a>(meta: &'a QuranMeta, raw: &str, limit: usize) -> Vec<ScoredSurah<'a>> {
     let query = raw.trim();
     if query.is_empty() {

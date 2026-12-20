@@ -1,50 +1,13 @@
 import type { TranslationCatalogueEntry } from "#lib/data/quran-types.js";
 
-import { idbDelete, idbPut, openIdb } from "./idb";
-import { idbError } from "./idb-error";
+import { clearLastUsed, readLastUsedMap, stampLastUsed } from "./last-used";
 import { deleteCachedArtifact, listCachedArtifacts, type CachedArtifactInfo } from "./opfs-cache";
 
-const META_DB = "easyquran-meta";
-const META_STORE = "lastUsed";
+export { clearLastUsed, readLastUsedMap, stampLastUsed };
 
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CAP_COUNT = 128;
 export const CAP_BYTES = 256 * 1024 * 1024;
-
-export async function stampLastUsed(id: string, when: number = Date.now()): Promise<void> {
-  try {
-    await idbPut(await openIdb(META_DB, META_STORE), META_STORE, when, id);
-  } catch {}
-}
-
-export async function clearLastUsed(id: string): Promise<void> {
-  try {
-    await idbDelete(await openIdb(META_DB, META_STORE), META_STORE, id);
-  } catch {}
-}
-
-export async function readLastUsedMap(): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
-  try {
-    const db = await openIdb(META_DB, META_STORE);
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(META_STORE, "readonly");
-      const req = tx.objectStore(META_STORE).openCursor();
-      req.onsuccess = () => {
-        const cur = req.result;
-        if (!cur) return;
-        // eslint-disable-next-line anti-slop/no-runtime-typeof -- parses the IDB record at its read boundary: keys are polymorphic IDBValidKey (this store writes strings only) and values were stamped by stampLastUsed as numbers
-        if (typeof cur.key === "string" && typeof cur.value === "number") {
-          out.set(cur.key, cur.value);
-        }
-        cur.continue();
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(idbError(tx.error, "transaction"));
-    });
-  } catch {}
-  return out;
-}
 
 function buildSizeLookup(catalogue?: readonly TranslationCatalogueEntry[]): Map<string, number> {
   const m = new Map<string, number>();
@@ -59,7 +22,6 @@ export interface PruneOptions {
   readonly pinnedArabicIds: readonly string[];
   readonly pinnedTranslationIds?: readonly string[];
   readonly catalogue?: readonly TranslationCatalogueEntry[];
-  /** Boot-only snapshot, captured before translation staging can begin. */
   readonly inventory?: readonly CachedArtifactInfo[];
 }
 
@@ -69,7 +31,7 @@ export interface PruneResult {
 
 let pruneInFlight: Promise<PruneResult> | null = null;
 
-export async function pruneTranslations(opts: PruneOptions): Promise<PruneResult> {
+export function pruneTranslations(opts: PruneOptions): Promise<PruneResult> {
   if (pruneInFlight) return pruneInFlight;
   pruneInFlight = runPrune(opts).finally(() => {
     pruneInFlight = null;

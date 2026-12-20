@@ -3,20 +3,11 @@ import { browser } from "$app/env";
 import { TRANSLATION_BY_ID, TRANSLATIONS } from "#lib/data/translations.js";
 import { asObject, asString, readJSON, writeJSON } from "#lib/storage/index.js";
 
-/**
- * First-run reading choice (Feature 5.5 / HOME-04): one-line "Read in: Arabic
- * only · Arabic + {language}" persisted under `easyquran.home.reading` (local
- * only — the widget layout key's sibling, §11.3). The choice is a home-surface
- * preference: it labels the Continue card and seeds reader hrefs from /yours;
- * the reader's own translation state stays with the picker.
- */
-
 const STORAGE_KEY = "easyquran.home.reading";
 const SCHEMA_VERSION = 1;
 
 export type ReadingChoice = { mode: "arabic" } | { mode: "translation"; sourceId: string };
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON → JSON.parse); this decoder re-validates every field, and a translation id that has since left the catalogue falls back to "no choice" (EC-38 spirit).
 function decodeChoice(raw: unknown): ReadingChoice | null {
   const stored = asObject(raw);
   if (!stored || stored.v !== SCHEMA_VERSION) return null;
@@ -28,13 +19,11 @@ function decodeChoice(raw: unknown): ReadingChoice | null {
   return { mode: "translation", sourceId };
 }
 
-/** First catalogue translation for a language code — baked order is deterministic. */
 export function translationForLanguage(code: string): string | null {
   const hit = TRANSLATIONS.find((entry) => entry.languageCode === code);
   return hit === undefined ? null : hit.id;
 }
 
-/** Browser-language suggestion (HOME-04 default); Arabic-only when nothing matches. */
 export function suggestedChoice(): ReadingChoice {
   if (!browser) return { mode: "arabic" };
   for (const tag of navigator.languages) {
@@ -47,7 +36,6 @@ export function suggestedChoice(): ReadingChoice {
   return { mode: "arabic" };
 }
 
-/** Language label for the option pill: the catalogue's language name. */
 export function languageLabelFor(sourceId: string): string | null {
   return TRANSLATION_BY_ID.get(sourceId)?.language ?? null;
 }

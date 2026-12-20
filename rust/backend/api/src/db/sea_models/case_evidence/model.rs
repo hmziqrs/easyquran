@@ -1,9 +1,6 @@
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Append-only evidence row (A25). One row per captured object. No FK to users and
-/// no cascade: an account delete leaves the case intact. `expires_at` (epoch seconds)
-/// and `retention_class` drive the A32 sweeper.
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "case_evidence")]
 pub struct Model {

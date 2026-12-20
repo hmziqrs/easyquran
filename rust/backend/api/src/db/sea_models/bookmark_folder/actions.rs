@@ -11,31 +11,19 @@ use uuid::Uuid;
 use super::super::{bookmark, sync_counter};
 use super::{Column, Entity, Model};
 
-/// Canonical LWW timestamp: UTC + RFC3339 with fixed-width micros ("...Z").
-/// Fixed width keeps the TEXT columns lexicographically orderable; the raw
-/// SQL comparisons additionally rank via julianday() so a corrupt or foreign
-/// shape resolves by instant (a NULL julianday counts as oldest).
 pub(crate) fn lww_timestamp(ts: DateTimeWithTimeZone) -> String {
     ts.with_timezone(&chrono::Utc)
         .to_rfc3339_opts(chrono::SecondsFormat::Micros, true)
 }
 
-/// UUIDv5 namespace for default-folder ids. Mirrored byte-for-byte by the web
-/// client (`#lib/bookmarks/schema.ts`), so every device of an account derives
-/// the same default folder offline and they converge instead of duplicating.
 const DEFAULT_FOLDER_NAMESPACE: Uuid = Uuid::from_u128(0x6f0e4c1a_2b7d_4e59_9a83_5c1d2e3f4a5b);
 
-/// Seed name; the user may rename it (its NULL stamp ranks below any real write).
 pub const DEFAULT_FOLDER_NAME: &str = "Bookmarks";
 
-/// Seed timestamp: older than any real client write, so a rename always wins.
 const SEED_TS: &str = "1970-01-01T00:00:00.000000Z";
 
-/// Live-folder quota per user. A new live folder past the cap comes back `capped`;
-/// a rename at the cap still works.
 pub const LIVE_FOLDER_QUOTA: u64 = 200;
 
-/// Deterministic default-folder id for one account.
 pub fn default_folder_id(user_id: i32) -> String {
     Uuid::new_v5(
         &DEFAULT_FOLDER_NAMESPACE,
@@ -52,7 +40,6 @@ pub enum FolderOutcome {
     Incomplete,
 }
 
-/// The stored row as merge registers (contracts/sync.md).
 pub fn registers_of(row: &Model) -> Value {
     json!({
         "id": row.id,
@@ -64,8 +51,6 @@ pub fn registers_of(row: &Model) -> Value {
 }
 
 impl Entity {
-    /// Make sure the account's default folder exists and is live. Runs at the
-    /// head of every sync round, before any mutation resolves a folder id.
     pub async fn ensure_default(conn: &DatabaseTransaction, user_id: i32) -> DbResult<()> {
         let id = default_folder_id(user_id);
         if Self::load(conn, user_id, &id).await?.is_some() {
@@ -103,8 +88,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Read, merge register by register, write. A rename and a move on two devices
-    /// both survive. `is_default` is never client-writable.
     #[instrument(skip(conn, incoming), fields(user_id = user_id, folder_id = id))]
     pub async fn merge_write(
         conn: &DatabaseTransaction,
@@ -191,7 +174,6 @@ impl Entity {
             .ok_or_else(|| crate::error::ErrorResponse::new(crate::error::ErrorCode::QueryError))
     }
 
-    /// One pull page by `rev`. A full pull sends live rows only.
     pub async fn page_since(
         conn: &DatabaseTransaction,
         user_id: i32,
@@ -211,7 +193,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Live (not tombstoned) rows for one account. Full-pull snapshot guard (A7).
     pub async fn count_live_for_user(conn: &DatabaseTransaction, user_id: i32) -> DbResult<u64> {
         Self::find()
             .filter(Column::UserId.eq(user_id))

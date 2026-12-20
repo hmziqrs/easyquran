@@ -3,10 +3,6 @@ import { describe, expect, it } from "vitest";
 import { QURAN_DATA } from "#lib/server/quran-data.js";
 import { surahLocalRedirectTarget } from "#lib/server/reader-route.js";
 
-/**
- * Exhaustive over the baked surah-local page map: every removed /page/N shape
- * redirects to the surah root anchored at the spread's first ayah.
- */
 describe("surah-local page redirect targets (exhaustive over the baked map)", () => {
   it("anchors every surah x local page 2..count at its startAyah", () => {
     for (const surah of QURAN_DATA.surahs) {

@@ -153,9 +153,6 @@ mod tests {
     use super::*;
     use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 
-    // passkey_credentials has no migration yet (same pre-existing gap as the
-    // device/notification/OAuth tables before m000005); create it here to match
-    // the sea-orm model so the count path is testable.
     async fn mem_db() -> DatabaseConnection {
         let mut opt = ConnectOptions::new("sqlite::memory:".to_string());
         opt.max_connections(1);

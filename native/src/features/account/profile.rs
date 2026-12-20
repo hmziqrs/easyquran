@@ -1,6 +1,3 @@
-//! Profile (name, email) and the one-time age declaration
-//! (`AgeDeclaration.svelte`, PARITY I13).
-
 use eq_core::{api::types::ProfileUpdateRequest, i18n::keys};
 use nsh_core::{element::AnyElement, prelude::*};
 
@@ -102,7 +99,6 @@ pub(super) fn profile_section() -> AnyElement {
         .into_element()
 }
 
-/// `YYYY-MM-DD`, shape only (the server judges the date).
 fn dob_shaped(value: &str) -> bool {
     value.len() == 10
         && value.bytes().enumerate().all(|(i, b)| match i {
@@ -139,12 +135,9 @@ fn declare(s: AgeState) {
     spawn(async move {
         let result = client.declare_age(&dob).await;
         let _ = s.pending.try_set(false);
-        // The date is sent once and not kept.
         let _ = s.dob.try_set(String::new());
         match result {
             Ok(profile) => {
-                // A minor's device identity is memory-only from here on: the
-                // stored id goes, so nothing persists under it.
                 if profile.is_minor {
                     eq_core::device::identity::forget_device_id_for(auth.kv().as_ref(), profile.id);
                 }
@@ -171,7 +164,6 @@ fn age_form(s: AgeState) -> AnyElement {
         .child(muted(t(keys::ACCOUNT_AGE_DESCRIPTION)))
         .child(field(
             t(keys::ACCOUNT_AGE_FIELD),
-            // The web's `type="date"`: typed as YYYY-MM-DD.
             text_field(s.dob, "YYYY-MM-DD")
                 .keyboard_type(KeyboardType::NumbersAndPunctuation)
                 .max_length(10_u32)
@@ -194,8 +186,6 @@ fn age_form(s: AgeState) -> AnyElement {
         .into_element()
 }
 
-/// Account page only, never a gate: reading and sync work the same whether
-/// or not this is answered.
 pub(super) fn age_declaration() -> AnyElement {
     let auth = auth_store();
     let s = AgeState {

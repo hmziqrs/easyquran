@@ -43,10 +43,7 @@ describe("PageHeightCache typography key", () => {
   });
 
   it("SurahReader remeasures through preserveViewport keyed on every typography axis", () => {
-    const src = readFileSync(
-      join(process.cwd(), "src/routes/(application)/_reader/SurahReader.svelte"),
-      "utf-8",
-    );
+    const src = readFileSync(join(process.cwd(), "src/routes/(application)/_reader/SurahReader.svelte"), "utf-8");
     expect(src).toContain(
       "${reader.arabicFont}:${reader.arabicSizePx}:${reader.translationSizePx}:${reader.translationFamily}",
     );

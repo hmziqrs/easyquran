@@ -9,8 +9,6 @@ use axum::{
 
 use crate::{middlewares::auth_guard, AppState};
 
-/// Legal holds (A25) for operators: list, place, renew. Session admin ACL only. Merged with
-/// absolute paths, like the other admin modules. Every write is audited by `services::legal_hold`.
 pub fn routes() -> Router<AppState> {
     Router::<AppState>::new()
         .route(

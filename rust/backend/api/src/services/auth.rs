@@ -202,15 +202,6 @@ impl AuthBackend {
         }
     }
 
-    // ── Durable session binding (W8e) ───────────────────────────────────────
-    // Backs the user_session audit row ↔ opaque tower session id mapping with
-    // the auth_session_binding table (m000004). record + replace are FAIL-CLOSED:
-    // a DB error returns Err so the caller destroys/rolls back the tower session
-    // instead of serving one that can never be terminated by audit id.
-
-    /// Record the 1:1 binding from a `user_session` audit row to its opaque tower
-    /// session id at login/passkey/OAuth creation. FAIL-CLOSED: returns Err on any
-    /// DB error so the caller tears down the tower session it just created.
     pub async fn record_session_mapping(
         &self,
         db: &DatabaseConnection,
@@ -218,8 +209,6 @@ impl AuthBackend {
         tower_session_id: &str,
     ) -> Result<(), DbErr> {
         let now = epoch_secs();
-        // UPSERT on tower_session_id; the UNIQUE(user_session_id) index makes a
-        // collision with a different audit row a constraint error → caller fails.
         db.execute(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             "INSERT INTO auth_session_binding (tower_session_id, user_session_id, created_at) \
@@ -236,9 +225,6 @@ impl AuthBackend {
         Ok(())
     }
 
-    /// Reverse lookup used by session termination: opaque tower session id → the
-    /// owning `user_session` audit row id. None on miss; a DB error is logged and
-    /// treated as a miss (fail-closed lives at record/replace time, not on reads).
     pub async fn lookup_session_mapping_by_tower(
         &self,
         db: &DatabaseConnection,
@@ -261,10 +247,6 @@ impl AuthBackend {
         }
     }
 
-    /// Forward lookup used by audit-row-keyed termination (`sessions_terminate`):
-    /// `user_session` audit row id → the opaque tower session id bound to it.
-    /// None on miss; a DB error is logged and treated as a miss (fail-closed
-    /// lives at record/replace time, not on reads).
     pub async fn lookup_tower_by_audit_id(
         &self,
         db: &DatabaseConnection,
@@ -287,8 +269,6 @@ impl AuthBackend {
         }
     }
 
-    /// Drop the binding for a tower session id (logout / termination). A missing
-    /// row is not an error; a real DB error is returned so logout can surface it.
     pub async fn clear_session_mapping(
         &self,
         db: &DatabaseConnection,
@@ -303,10 +283,6 @@ impl AuthBackend {
         Ok(())
     }
 
-    /// Swap the binding on a `cycle_id()` rotation: the audit row is unchanged,
-    /// the opaque tower id moves from `old_tower` to `new_tower`. FAIL-CLOSED: one
-    /// transaction, and on DB error the caller destroys the freshly-rotated tower
-    /// session rather than leaving one that maps to no audit row.
     pub async fn replace_session_mapping(
         &self,
         db: &DatabaseConnection,
@@ -320,8 +296,6 @@ impl AuthBackend {
         db.transaction::<_, (), DbErr>(|txn| {
             let (old, new) = (old.clone(), new.clone());
             Box::pin(async move {
-                // Drop the old tower row, then evict any stale row still pointing
-                // this audit row at an earlier tower id (enforces exactly-one).
                 txn.execute(Statement::from_sql_and_values(
                     DatabaseBackend::Sqlite,
                     "DELETE FROM auth_session_binding WHERE tower_session_id = ?",
@@ -352,23 +326,12 @@ impl AuthBackend {
         Ok(())
     }
 
-    /// Boot reconciliation (W8e): (1) revoke live `user_session` audit rows that
-    /// have NO durable binding (pre-binding-era sessions), (2) reap binding rows
-    /// whose audit row is already revoked and delete their live tower sessions,
-    /// and (3) forcibly remove live AUTH tower sessions that have no binding row
-    /// by enumerating the session store (the one path that works without a
-    /// per-id binding lookup). Together these make the startup restart a single
-    /// clean re-authentication boundary. Returns the count of newly-revoked
-    /// unbound audit rows.
     pub async fn reconcile_unbound_sessions(
         &self,
         db: &DatabaseConnection,
         session_store: Arc<crate::services::session_store::SqliteSessionStore>,
     ) -> Result<usize, DbErr> {
         let now = chrono::Utc::now().fixed_offset();
-        // 1. Revoke live audit rows with no durable binding. Their tower-session
-        //    id was never recorded, so neither this step nor step 2 can reach the
-        //    live tower session by id — step 3 enumerates the store to remove it.
         let revoked = db
             .execute(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
@@ -380,9 +343,6 @@ impl AuthBackend {
             .await?;
         let count = revoked.rows_affected() as usize;
 
-        // 2. Orphan bindings: binding exists but its audit row is revoked. Delete
-        //    the live tower session (the binding holds the opaque id), then drop
-        //    the binding row so a re-issue under the same audit row cannot collide.
         let orphans = db
             .query_all(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
@@ -417,15 +377,6 @@ impl AuthBackend {
         ))
         .await?;
 
-        // 3. Forcibly remove live AUTH tower sessions that have no durable binding.
-        //    Steps 1+2 only reach sessions whose audit row IS bound. Pre-binding
-        //    sessions have no binding row, so there is no tower id to delete by —
-        //    enumerate the live store and drop any auth session whose id is not
-        //    bound. This is what makes the restart a true single re-authentication
-        //    boundary instead of leaving legacy sessions live to their 14-day TTL.
-        //    Anonymous (non-auth) sessions are preserved. Non-fatal: a sweep error
-        //    logs and the boundary still holds via the revoked audit rows + the
-        //    in-memory revocation set.
         let bound: HashSet<String> = db
             .query_all(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
@@ -490,7 +441,6 @@ impl AuthUser for user::Model {
     }
 
     fn session_auth_hash(&self) -> &[u8] {
-        // Bind sessions to the per-user random session_auth_secret, not email (public/derivable); falling back to the password hash keeps password users' sessions valid if the secret column is unexpectedly absent.
         if !self.session_auth_secret.is_empty() {
             return self.session_auth_secret.as_bytes();
         }
@@ -640,14 +590,11 @@ mod tests {
             matches!(wrong, Ok(false)),
             "a wrong password must surface as Ok(false) — Err propagates into the login handler's 500 'Authentication error' arm, got: {wrong:?}"
         );
-        // An unusable hash is also just "did not verify", not an internal error.
         assert!(matches!(
             AuthBackend::check_password("x".to_string(), "not-a-hash"),
             Ok(false)
         ));
     }
-
-    // --- W8e durable session binding ------------------------------------------
 
     async fn mem_db() -> sea_orm::DatabaseConnection {
         use sea_orm::{ConnectOptions, Database};
@@ -709,7 +656,6 @@ mod tests {
             None
         );
 
-        // cycle_id rotation: same audit row, new opaque tower id; old tower cleared.
         b.replace_session_mapping(&db, 10, "t1", "t2")
             .await
             .unwrap();
@@ -726,15 +672,9 @@ mod tests {
 
     #[tokio::test]
     async fn binding_record_second_tower_for_same_audit_row_fails_closed() {
-        // The UNIQUE(user_session_id) index must keep exactly one live tower per
-        // audit row. A direct second INSERT bypassing replace() surfaces as a
-        // constraint error → record returns Err (fail-closed), never silently OK.
         let db = mem_db().await;
         let (b, _store) = backend(&db).await;
         b.record_session_mapping(&db, 20, "a").await.unwrap();
-        // 'a' is a fresh tower id, so this UPSERTs; but the user_session_id 20
-        // already has a row and the ON CONFLICT(tower_session_id) clause does not
-        // fire (tower differs) → the UNIQUE(user_session_id) index rejects it.
         let err = b.record_session_mapping(&db, 20, "b").await;
         assert!(
             err.is_err(),
@@ -742,19 +682,11 @@ mod tests {
         );
     }
 
-    // W8e durable termination: terminating an OTHER session by audit id must clear
-    // that audit row's binding on the auth_session_binding (m000004) table and leave
-    // the CURRENT session's binding untouched. The m000004 round-trip (write →
-    // forward-lookup → clear) is what makes termination survive a restart — the
-    // tower-session store is volatile, but the audit row ↔ tower-id binding is
-    // durable, so a reboot reconcile can still resolve and reap the live record.
     #[tokio::test]
     async fn terminate_other_session_clears_its_binding_and_keeps_current_intact() {
         use sea_orm::{DatabaseBackend, Statement, Value};
         let db = mem_db().await;
         let now = "2026-01-01T00:00:00+00:00";
-        // Two live audit rows for the same user: id=1 is the CURRENT session,
-        // id=2 is another device. Both have durable bindings on m000004.
         db.execute_unprepared(
             "INSERT INTO \"user_sessions\" (id, user_id, last_seen, revoked_at) VALUES \
              (1, 100, '2026-01-01T00:00:00+00:00', NULL), \
@@ -770,8 +702,6 @@ mod tests {
             .await
             .unwrap();
 
-        // Terminate the OTHER session by audit id, mirroring sessions_terminate:
-        // forward-lookup the bound tower id, revoke the audit row, clear the binding.
         let other_tower = b.lookup_tower_by_audit_id(&db, 2).await;
         assert_eq!(
             other_tower.as_deref(),
@@ -788,7 +718,6 @@ mod tests {
         .unwrap();
         b.clear_session_mapping(&db, &other_tower).await.unwrap();
 
-        // OTHER: durable binding cleared and audit row revoked.
         assert_eq!(
             b.lookup_tower_by_audit_id(&db, 2).await,
             None,
@@ -810,8 +739,6 @@ mod tests {
             "terminated other session audit row must be revoked"
         );
 
-        // CURRENT: binding intact and audit row still live — not terminatable by
-        // accident when another session is revoked.
         assert_eq!(
             b.lookup_tower_by_audit_id(&db, 1).await.as_deref(),
             Some("tower-current"),
@@ -834,11 +761,6 @@ mod tests {
         );
     }
 
-    // Spec scenario: durable current-vs-other termination AFTER a cycle_id()
-    // rotation (the post-2FA/passkey re-auth path). The audit row is unchanged;
-    // only the opaque tower id moves old→new via replace_session_mapping. A later
-    // sessions_terminate must resolve the NEW tower id and reap it, and the OLD
-    // tower id must no longer resolve (it was evicted by replace).
     #[tokio::test]
     async fn rotation_then_terminate_via_new_tower_old_no_longer_resolves() {
         use sea_orm::{DatabaseBackend, Statement, Value};
@@ -852,7 +774,6 @@ mod tests {
         .unwrap();
         let (b, _store) = backend(&db).await;
 
-        // 1. Login: bind audit row 7 → "pre-rotation" tower id.
         b.record_session_mapping(&db, 7, "pre-rotation")
             .await
             .unwrap();
@@ -861,12 +782,10 @@ mod tests {
             Some("pre-rotation"),
         );
 
-        // 2. cycle_id() rotation (2FA/passkey): same audit row, new tower id.
         b.replace_session_mapping(&db, 7, "pre-rotation", "post-rotation")
             .await
             .unwrap();
 
-        // OLD tower id no longer resolves; the NEW tower id owns audit row 7.
         assert_eq!(
             b.lookup_session_mapping_by_tower(&db, "pre-rotation").await,
             None,
@@ -878,8 +797,6 @@ mod tests {
             "new tower id must be bound to the audit row post-rotation",
         );
 
-        // 3. Terminate the session via the NEW tower id — the only id that
-        //    resolves — mirroring sessions_terminate on a post-rotation session.
         let live_tower = b.lookup_tower_by_audit_id(&db, 7).await.unwrap();
         assert_eq!(live_tower, "post-rotation");
         db.execute(Statement::from_sql_and_values(
@@ -891,7 +808,6 @@ mod tests {
         .unwrap();
         b.clear_session_mapping(&db, &live_tower).await.unwrap();
 
-        // Post-termination: both tower ids are dead, audit row revoked.
         assert_eq!(
             b.lookup_session_mapping_by_tower(&db, "post-rotation")
                 .await,
@@ -925,15 +841,6 @@ mod tests {
         );
     }
 
-    // Cross-RESTART guarantee: a true multi-process restart is impractical in a
-    // unit test, so this asserts the PROPERTY that makes termination survive a
-    // reboot — the binding is persisted to the auth_session_binding (m000004)
-    // TABLE, never held in an in-memory cache. Every lookup_* / record / clear /
-    // replace method issues a fresh SQL statement against the table, so a
-    // brand-new AuthBackend with ZERO shared in-memory state (empty revoked set,
-    // fresh session_store — i.e. a rebooted process) resolves the binding purely
-    // from durable storage. A direct table read-back after the writer is dropped
-    // is therefore the cross-restart proof.
     #[tokio::test]
     async fn binding_survives_simulated_restart_via_table_readback() {
         use sea_orm::{DatabaseBackend, Statement, Value};
@@ -945,14 +852,10 @@ mod tests {
         .await
         .unwrap();
 
-        // Process A: record the binding at login, then "exit".
         let (a, _store_a) = backend(&db).await;
         a.record_session_mapping(&db, 42, "tower-A").await.unwrap();
         drop(a);
 
-        // The binding is in the TABLE, not in any backend-owned cache — prove it
-        // by reading the row straight off auth_session_binding after the writer
-        // is gone.
         let persisted_tower: String = db
             .query_one(Statement::from_sql_and_values(
                 DatabaseBackend::Sqlite,
@@ -966,9 +869,6 @@ mod tests {
             .unwrap();
         assert_eq!(persisted_tower, "tower-A");
 
-        // Process B: freshly-booted AuthBackend shares NO in-memory state with A
-        // (empty revoked set, new session_store). It resolves the binding purely
-        // by reading the table — exactly what a rebooted process does.
         let (b, _store_b) = backend(&db).await;
         assert_eq!(
             b.lookup_tower_by_audit_id(&db, 42).await.as_deref(),
@@ -981,8 +881,6 @@ mod tests {
             "fresh process must resolve the reverse mapping from the table",
         );
 
-        // The fresh process can terminate the session by audit id — the
-        // cross-restart termination path a boot reconcile relies on.
         let tower = b.lookup_tower_by_audit_id(&db, 42).await.unwrap();
         b.clear_session_mapping(&db, &tower).await.unwrap();
         assert_eq!(
@@ -997,9 +895,6 @@ mod tests {
         use sea_orm::{DatabaseBackend, Statement, Value};
         let db = mem_db().await;
         let now = "2026-01-01T00:00:00+00:00";
-        // row 1: live + bound  (survives)
-        // row 2: live + unbound (revoked by reconcile)
-        // row 3: revoked + orphan binding (binding reaped)
         db.execute_unprepared(&format!(
             "INSERT INTO \"user_sessions\" (id, user_id, last_seen, revoked_at) VALUES \
              (1, 100, '{now}', NULL), \
@@ -1066,16 +961,11 @@ mod tests {
             "orphan binding for revoked row must be reaped"
         );
 
-        // Re-running reconcile is a no-op (idempotent): nothing unbound remains.
         let (b2, store2) = backend(&db).await;
         let again = b2.reconcile_unbound_sessions(&db, store2).await.unwrap();
         assert_eq!(again, 0, "second reconcile revokes nothing new");
     }
 
-    // W8e step 3: a pre-binding live AUTH tower session has no binding row, so
-    // steps 1+2 cannot reach it by id. Reconcile must enumerate the session store
-    // and forcibly delete it (the "one clean re-authentication boundary"), while
-    // leaving an anonymous session and a bound auth session intact.
     #[tokio::test]
     async fn reconcile_forcibly_removes_unbound_live_auth_sessions_only() {
         use std::collections::HashMap;
@@ -1104,7 +994,6 @@ mod tests {
         }
 
         let db = mem_db().await;
-        // One LIVE audit row with a durable binding → its auth tower session survives.
         db.execute_unprepared(
             "INSERT INTO \"user_sessions\" (id, user_id, last_seen, revoked_at) VALUES \
              (1, 100, '2026-01-01T00:00:00+00:00', NULL)",
@@ -1113,8 +1002,6 @@ mod tests {
         .unwrap();
         let (b, store) = backend(&db).await;
 
-        // bound-auth: binding present → kept. unbound-auth: no binding → reaped.
-        // anon: not an auth session (no rux_auth key) → kept.
         let bound_auth = save_tower(&store, 11_111, true).await;
         let unbound_auth = save_tower(&store, 22_222, true).await;
         let anon = save_tower(&store, 33_333, false).await;
@@ -1126,26 +1013,22 @@ mod tests {
             .unwrap();
         assert_eq!(count, 0, "no live unbound AUDIT rows in this scenario");
 
-        // Unbound auth session was forcibly removed from the live store.
         let unbound_id = Id::from_str(&unbound_auth).unwrap();
         assert!(
             store.load(&unbound_id).await.unwrap().is_none(),
             "unbound live auth tower session must be forcibly removed by the sweep"
         );
-        // Anonymous session preserved (CSRF continuity for logged-out visitors).
         let anon_id = Id::from_str(&anon).unwrap();
         assert!(
             store.load(&anon_id).await.unwrap().is_some(),
             "anonymous tower session must survive the unbound sweep"
         );
-        // Bound auth session preserved.
         let bound_id = Id::from_str(&bound_auth).unwrap();
         assert!(
             store.load(&bound_id).await.unwrap().is_some(),
             "bound live auth tower session must survive"
         );
 
-        // Removed tower id mirrored into the in-memory revocation set.
         let in_revoked = b
             .revoked
             .lock()
@@ -1156,7 +1039,6 @@ mod tests {
             "removed unbound tower id must be in the revocation set"
         );
 
-        // Idempotent: a second reconcile finds no unbound auth session to remove.
         let (b2, store2) = backend(&db).await;
         let _ = b2.reconcile_unbound_sessions(&db, store2).await.unwrap();
         assert!(

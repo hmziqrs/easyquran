@@ -1,9 +1,3 @@
-//! Audio dock and in-reader controls (PARITY D3): web
-//! `components/audio/{AudioDock,RepeatPanel,AudioVerseActions,AudioSurahAction}.svelte`.
-//! Dark while the catalogue lists no recording (`stores::audio::enabled`),
-//! as on the web: nothing renders and no hotkey binds.
-//! Contract: `pub fn dock() -> impl IntoElement`, mounted once by the shell.
-
 use eq_core::{
     audio::{
         offline::CacheResult,
@@ -47,9 +41,7 @@ const PLAY: &str = lucide!(r#"<polygon points="6 3 20 12 6 21 6 3"/>"#);
 const PAUSE: &str = lucide!(
     r#"<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>"#
 );
-/// Speed labels, one per `PLAYBACK_RATES` entry (screen-reader names).
 const RATE_LABELS: [&str; 5] = ["0.75x", "1x", "1.25x", "1.5x", "2x"];
-/// Queue rows shown on each side of the current one (`WINDOW`).
 const WINDOW: usize = 30;
 
 fn ayah_count(surah: u16) -> u16 {
@@ -65,7 +57,6 @@ fn now_playing(surah: u16, ayah: u16) -> impl Fn() -> SharedString + 'static {
     })
 }
 
-/// `statusText`.
 fn status_text(store: AudioStore) -> Option<String> {
     match store.status() {
         AudioStatus::Error => Some(tr(keys::AUDIO_ERROR).to_owned()),
@@ -79,7 +70,6 @@ fn status_text(store: AudioStore) -> Option<String> {
     }
 }
 
-/// Room under the dock: the floating tab bar on phone home pages.
 fn bottom_room() -> f32 {
     if desktop() || nav::current().is_detail() {
         return 0.0;
@@ -87,8 +77,6 @@ fn bottom_room() -> f32 {
     tab_bar_room()
 }
 
-/// The dock: the bar while a queue is loaded, the full player when opened.
-/// Media hotkeys bind in `shell::install` ([`install_hotkeys`]).
 pub fn dock() -> impl IntoElement {
     if !enabled() {
         return view().into_element();
@@ -113,7 +101,6 @@ pub fn dock() -> impl IntoElement {
         .into_element()
 }
 
-/// The dock's measured height (web `--eq-dock-h`).
 #[derive(Default, Clone, Copy, PartialEq)]
 struct DockHeight(f32);
 
@@ -121,9 +108,6 @@ fn dock_height_signal() -> Signal<DockHeight> {
     global::<DockHeight>()
 }
 
-/// How far above the window's bottom edge the dock reaches, 0 while it is
-/// hidden (tracked): the download bar and toasts stack above it, as the
-/// web's `--eq-dock-h` does.
 pub fn dock_top() -> f32 {
     let h = dock_height_signal().get().0;
     if h <= 0.0 {
@@ -132,10 +116,6 @@ pub fn dock_top() -> f32 {
     h + bottom_room()
 }
 
-/// Where a bottom overlay (the download bar, a toast, an offer) sits above
-/// the window's bottom edge (tracked): over the audio dock while it shows,
-/// else over the phone's floating tab bar on the pages that show it, else
-/// at the edge. The overlay adds the safe area itself.
 pub fn overlay_floor() -> f32 {
     let dock = dock_top();
     if dock > 0.0 {
@@ -144,8 +124,6 @@ pub fn overlay_floor() -> f32 {
     bottom_room()
 }
 
-/// `mod+shift+space` play/pause, `mod+shift+←/→` previous/next ayah (the
-/// dock's hotkeys on the web). Only while audio is enabled.
 pub fn install_hotkeys() {
     if !enabled() {
         return;
@@ -169,8 +147,6 @@ fn dock_body(store: AudioStore) -> AnyElement {
         .border_color(move || theme().border)
         .bg(move || theme().background)
         .label(tr(keys::AUDIO_DOCK_LABEL))
-        // The mini player rises in when playback starts instead of popping
-        // over the page.
         .bind_motion(&crate::ui::motion::entering())
         .child(bar(store))
         .child(when(
@@ -197,7 +173,6 @@ fn dock_body(store: AudioStore) -> AnyElement {
         .child(when(
             move || store.panel_open(),
             move || {
-                // The expanded player fades in under the bar.
                 view()
                     .w_full()
                     .bind_motion(&motion().entering(MotionPreset::FadeIn))
@@ -219,8 +194,6 @@ const FAST_FORWARD: &str =
 const CHEVRON_UP: &str = lucide!(r#"<path d="m18 15-6-6-6 6"/>"#);
 const CHEVRON_DOWN: &str = lucide!(r#"<path d="m6 9 6 6 6-6"/>"#);
 
-/// The line under the title: the load state while it matters, else who
-/// recites.
 fn bar_detail(store: AudioStore) -> SharedString {
     if let Some(status) = status_text(store) {
         return status.into();
@@ -247,9 +220,6 @@ fn transport(svg: &'static str, name: &'static str, run: impl Fn() + 'static) ->
     .into_element()
 }
 
-/// The mini player: what plays (and who recites) leading, the transport
-/// trailing, the full player's toggle last. The surah skips join the
-/// transport while the full player is open.
 fn bar(store: AudioStore) -> impl IntoElement {
     view()
         .flex_row()
@@ -285,7 +255,6 @@ fn bar(store: AudioStore) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .flex_shrink_0()
-                // Touch press areas reach 4 points past each disc.
                 .gap(px(if is_desktop() { 2.0 } else { 8.0 }))
                 .child(when(
                     move || store.panel_open(),
@@ -340,7 +309,6 @@ fn megabytes(bytes: u64) -> u64 {
     (bytes as f64 / (1024.0 * 1024.0)).round() as u64
 }
 
-/// Opens the playing ayah in the reader, in the translation being read.
 fn open_ayah(surah: u16, ayah: u16) {
     let translation = match nav::current() {
         Route::Reader(link) => link.target.translation,
@@ -452,8 +420,6 @@ fn full_player(store: AudioStore, notice: Signal<Option<String>>) -> impl IntoEl
     )
 }
 
-/// The repeat panel follows a range the reader requested, else the
-/// playing surah.
 fn repeat_surah(store: AudioStore) -> u16 {
     if let Some(request) = store.repeat_request() {
         return request.surah;
@@ -518,8 +484,6 @@ fn player_header(store: AudioStore) -> impl IntoElement {
     }))
 }
 
-/// The position slider in 0.1 s steps. The slider's value follows the
-/// player; a change the player did not make is a seek.
 fn seek_bar(store: AudioStore) -> impl IntoElement {
     const STEPS: f64 = 1000.0;
     let value = signal(0.0_f64);
@@ -551,7 +515,6 @@ fn seek_bar(store: AudioStore) -> impl IntoElement {
         .child(slider(value, 0.0, STEPS))
 }
 
-/// Speed as one segmented control, its label leading.
 fn speed_row(store: AudioStore) -> impl IntoElement {
     let items: Vec<(SharedString, &'static str)> = RATE_LABELS
         .iter()
@@ -608,7 +571,6 @@ fn queue_window(store: AudioStore) -> impl IntoElement {
                     move || store.jump_to(index),
                 )
             });
-            // One line that scrolls sideways, not a wall of buttons.
             scroll()
                 .horizontal()
                 .w_full()
@@ -631,7 +593,6 @@ fn repeat_panel(
     let preset_name = signal(String::new());
     let presets = signal(load_presets(&NshKv));
     let message = signal(None::<&'static str>);
-    // A reader's "Repeat this verse" fills the range (on mount too).
     effect(move || {
         if let Some(request) = store.repeat_request() {
             from.set(Some(f64::from(request.from)));
@@ -674,7 +635,6 @@ fn repeat_panel(
         preset_name.set(String::new());
         message.set((!saved).then_some(tr(keys::AUDIO_PRESET_FAILED)));
     };
-    // Two to a row on a phone, more where the window allows.
     let number = |key, value: Signal<Option<f64>>| {
         view()
             .flex_1()
@@ -808,9 +768,6 @@ fn repeat_panel(
         )
 }
 
-/// The verse tool strip's play (`AudioVerseActions`): from this verse to
-/// the surah's end. `None` while dark. Repeat sits in the row's "more"
-/// menu ([`repeat_verse`]).
 pub fn verse_actions(surah: u16, ayah: u16) -> Option<AnyElement> {
     let recording_id = catalogue().default_recording_id()?.to_owned();
     let store = audio_store();
@@ -837,8 +794,6 @@ pub fn verse_actions(surah: u16, ayah: u16) -> Option<AnyElement> {
     )
 }
 
-/// "Repeat this verse" for a verse row's menu: opens the repeat panel on
-/// that verse. `None` while dark.
 pub fn repeat_verse(surah: u16, ayah: u16) -> Option<std::rc::Rc<dyn Fn()>> {
     catalogue().default_recording_id()?;
     let store = audio_store();
@@ -847,15 +802,10 @@ pub fn repeat_verse(surah: u16, ayah: u16) -> Option<std::rc::Rc<dyn Fn()>> {
     }))
 }
 
-/// The reader header's "Play surah" (`AudioSurahAction`) for the surah
-/// `surah` names now. `None` while dark.
 pub fn surah_action(surah: impl Fn() -> Option<u16> + 'static) -> Option<AnyElement> {
     surah_action_with(ButtonVariant::Ghost, surah)
 }
 
-/// [`surah_action`] in `variant`: a toolbar keeps it ghost; on a phone's
-/// surah band it stands alone, so it takes a tinted fill whose edge lines
-/// up with the band's content instead of a floating label.
 pub fn surah_action_with(
     variant: ButtonVariant,
     surah: impl Fn() -> Option<u16> + 'static,

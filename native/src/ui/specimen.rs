@@ -1,10 +1,3 @@
-//! The Arabic specimen (a developer surface on the Diagnostics page): Al-
-//! Fatiha and Ayat al-Kursi in each of the five scripts through
-//! [`crate::ui::arabic`], a tajweed-colored rendering, and the palette and
-//! mode switches, to check shaping, marks, ornaments and the theme by eye
-//! on each platform. The strings below are the databases' own, pasted
-//! once; the reader reads them from the databases.
-
 use nsh_base::theme;
 use nsh_core::prelude::*;
 
@@ -15,9 +8,6 @@ use crate::ui::arabic::{
 use crate::ui::button::choice_button;
 use crate::ui::tokens::{Palette, TajweedClass};
 
-/// Which card a developer asked for (`EQ_SPECIMEN=1..6`, debug builds):
-/// the specimen shows only that one, so a window-sized capture holds it.
-/// A specimen card: title, script, font and its eight ayahs.
 type SpecimenSet = (
     &'static str,
     QuranScript,
@@ -32,8 +22,6 @@ fn only_card() -> Option<usize> {
     std::env::var("EQ_SPECIMEN").ok()?.parse().ok()
 }
 
-/// Debug builds: `EQ_PALETTE` / `EQ_MODE` set the appearance as the
-/// specimen opens, and `EQ_SHOT_DIR` starts [`capture`].
 fn dev_setup(store: AppearanceStore) {
     if !cfg!(debug_assertions) {
         return;
@@ -56,7 +44,6 @@ fn dev_setup(store: AppearanceStore) {
     }
 }
 
-/// The specimen section.
 pub fn arabic_specimen() -> impl IntoElement {
     let store = AppearanceStore::get();
     dev_setup(store);
@@ -133,8 +120,6 @@ pub fn arabic_specimen() -> impl IntoElement {
             font,
             ..ArabicStyle::default()
         };
-        // Ayat al-Kursi first: the densest marks, inside the first screen;
-        // the annotated card adds 2:257's silent-letter marks (U+06DF).
         let extra = (script == QuranScript::UthmaniAnnotated).then_some(&SILENT_LETTER_MARKS);
         column = column.child(specimen_card(
             title,
@@ -166,8 +151,6 @@ pub fn arabic_specimen() -> impl IntoElement {
     ))
 }
 
-/// The ayah-end mark in each face and isolation the platform could
-/// compose it with: what the ornament span uses is decided from this.
 fn ornament_forms() -> impl IntoElement {
     use crate::ui::arabic::{HAFS_FAMILY, INDOPAK_FAMILY, ORNAMENT_FAMILY};
     let row = |label: &'static str, family: &'static str, mark: &'static str| {
@@ -233,11 +216,6 @@ fn specimen_card(title: &'static str, ayahs: Vec<AnyElement>) -> impl IntoElemen
         .children(ayahs)
 }
 
-/// Debug builds on macOS: pictures of the app's own window for visual
-/// review, which need no Screen Recording permission (the window server
-/// lets an app picture its own windows; a separate `screencapture` is
-/// refused). A thread polls `<dir>/shot.req` holding `<window id> <name>`
-/// and writes `<dir>/<name>.png`, then removes the request.
 #[cfg(all(target_os = "macos", debug_assertions))]
 pub mod capture {
     use std::ffi::{CString, c_char, c_void};
@@ -309,18 +287,13 @@ pub mod capture {
         fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     }
 
-    /// `RTLD_DEFAULT` on Apple platforms.
     const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
-    /// `kCGWindowListOptionIncludingWindow`.
     const INCLUDING_WINDOW: u32 = 1 << 3;
-    /// `kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution`.
     const IMAGE_OPTIONS: u32 = 1 | (1 << 3);
-    /// `kCFStringEncodingUTF8`.
     const UTF8: u32 = 0x0800_0100;
 
     static STARTED: Once = Once::new();
 
-    /// Starts the polling thread once.
     pub fn start(dir: PathBuf) {
         STARTED.call_once(move || {
             std::thread::spawn(move || {
@@ -347,7 +320,6 @@ pub mod capture {
         });
     }
 
-    /// Pictures window `id` into the PNG file `out`.
     fn shot(id: u32, out: &std::path::Path) -> Result<(), String> {
         let name = CString::new("CGWindowListCreateImage").map_err(|e| e.to_string())?;
         // SAFETY: dlsym only looks the exported symbol up.
@@ -405,7 +377,6 @@ pub mod capture {
     }
 }
 
-/// `quran-uthmani.sqlite`, verbatim.
 pub const UTHMANI: [(u32, u32, &str); 8] = [
     (1, 1, "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"),
     (1, 2, "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَـٰلَمِينَ"),
@@ -421,7 +392,6 @@ pub const UTHMANI: [(u32, u32, &str); 8] = [
     ),
 ];
 
-/// `quran-uthmani-annotated.sqlite`, verbatim.
 pub const UTHMANI_ANNOTATED: [(u32, u32, &str); 8] = [
     (1, 1, "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"),
     (1, 2, "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَـٰلَمِينَ"),
@@ -437,15 +407,12 @@ pub const UTHMANI_ANNOTATED: [(u32, u32, &str); 8] = [
     ),
 ];
 
-/// 2:257 of `quran-uthmani-annotated.sqlite`, verbatim: U+06DF after the
-/// alef of `ءَامَنُوا۟` and `كَفَرُوٓا۟`.
 pub const SILENT_LETTER_MARKS: (u32, u32, &str) = (
     2,
     257,
     "\u{0671}\u{0644}\u{0644}\u{0651}\u{064E}\u{0647}\u{064F} \u{0648}\u{064E}\u{0644}\u{0650}\u{0649}\u{0651}\u{064F} \u{0671}\u{0644}\u{0651}\u{064E}\u{0630}\u{0650}\u{064A}\u{0646}\u{064E} \u{0621}\u{064E}\u{0627}\u{0645}\u{064E}\u{0646}\u{064F}\u{0648}\u{0627}\u{06DF} \u{064A}\u{064F}\u{062E}\u{0652}\u{0631}\u{0650}\u{062C}\u{064F}\u{0647}\u{064F}\u{0645} \u{0645}\u{0651}\u{0650}\u{0646}\u{064E} \u{0671}\u{0644}\u{0638}\u{0651}\u{064F}\u{0644}\u{064F}\u{0645}\u{064E}\u{0640}\u{0670}\u{062A}\u{0650} \u{0625}\u{0650}\u{0644}\u{064E}\u{0649} \u{0671}\u{0644}\u{0646}\u{0651}\u{064F}\u{0648}\u{0631}\u{0650} \u{06D6} \u{0648}\u{064E}\u{0671}\u{0644}\u{0651}\u{064E}\u{0630}\u{0650}\u{064A}\u{0646}\u{064E} \u{0643}\u{064E}\u{0641}\u{064E}\u{0631}\u{064F}\u{0648}\u{0653}\u{0627}\u{06DF} \u{0623}\u{064E}\u{0648}\u{0652}\u{0644}\u{0650}\u{064A}\u{064E}\u{0627}\u{0653}\u{0624}\u{064F}\u{0647}\u{064F}\u{0645}\u{064F} \u{0671}\u{0644}\u{0637}\u{0651}\u{064E}\u{0640}\u{0670}\u{063A}\u{064F}\u{0648}\u{062A}\u{064F} \u{064A}\u{064F}\u{062E}\u{0652}\u{0631}\u{0650}\u{062C}\u{064F}\u{0648}\u{0646}\u{064E}\u{0647}\u{064F}\u{0645} \u{0645}\u{0651}\u{0650}\u{0646}\u{064E} \u{0671}\u{0644}\u{0646}\u{0651}\u{064F}\u{0648}\u{0631}\u{0650} \u{0625}\u{0650}\u{0644}\u{064E}\u{0649} \u{0671}\u{0644}\u{0638}\u{0651}\u{064F}\u{0644}\u{064F}\u{0645}\u{064E}\u{0640}\u{0670}\u{062A}\u{0650} \u{06D7} \u{0623}\u{064F}\u{0648}\u{06DF}\u{0644}\u{064E}\u{0640}\u{0670}\u{0653}\u{0626}\u{0650}\u{0643}\u{064E} \u{0623}\u{064E}\u{0635}\u{0652}\u{062D}\u{064E}\u{0640}\u{0670}\u{0628}\u{064F} \u{0671}\u{0644}\u{0646}\u{0651}\u{064E}\u{0627}\u{0631}\u{0650} \u{06D6} \u{0647}\u{064F}\u{0645}\u{0652} \u{0641}\u{0650}\u{064A}\u{0647}\u{064E}\u{0627} \u{062E}\u{064E}\u{0640}\u{0670}\u{0644}\u{0650}\u{062F}\u{064F}\u{0648}\u{0646}\u{064E}",
 );
 
-/// `quran-simple-clean.sqlite`, verbatim.
 pub const SIMPLE_CLEAN: [(u32, u32, &str); 8] = [
     (1, 1, "بسم الله الرحمن الرحيم"),
     (1, 2, "الحمد لله رب العالمين"),
@@ -461,7 +428,6 @@ pub const SIMPLE_CLEAN: [(u32, u32, &str); 8] = [
     ),
 ];
 
-/// `quran-indopak.sqlite`, verbatim.
 pub const INDOPAK: [(u32, u32, &str); 8] = [
     (1, 1, "بِسۡمِ اللهِ الرَّحۡمٰنِ الرَّحِيۡمِ"),
     (1, 2, "اَلۡحَمۡدُ لِلّٰهِ رَبِّ الۡعٰلَمِيۡنَۙ"),
@@ -481,7 +447,6 @@ pub const INDOPAK: [(u32, u32, &str); 8] = [
     ),
 ];
 
-/// `quran-tajweed.sqlite`, verbatim.
 pub const TAJWEED_RAW: [(u32, u32, &str); 8] = [
     (
         1,
@@ -505,8 +470,6 @@ pub const TAJWEED_RAW: [(u32, u32, &str); 8] = [
     ),
 ];
 
-/// The tajweed rows as runs, split by the web's `parseTajweedSegments`
-/// rules: markup dropped, text verbatim.
 pub fn tajweed_rows() -> Vec<(u32, u32, Vec<ArabicSegment>)> {
     use TajweedClass as C;
     vec![

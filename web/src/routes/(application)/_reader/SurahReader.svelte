@@ -16,7 +16,7 @@
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { readerHrefFor } from "#lib/i18n/reader.js";
   import { publicHref } from "#lib/i18n/public-href.js";
-  import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
+  import { TooltipProvider } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { clientQuranEnvironment } from "#lib/quran/client-environment.js";
   import { isScriptEnabled } from "#lib/quran/script-availability.js";
   import { quranWorker } from "#lib/quran/worker-client.js";
@@ -116,8 +116,18 @@
     if (index < 0) return initial ? [initial] : [];
     let start = index;
     let end = index;
-    while (start > 0 && allPages[start - 1]!.page.localPage === allPages[start]!.page.localPage - 1) start -= 1;
-    while (end + 1 < allPages.length && allPages[end + 1]!.page.localPage === allPages[end]!.page.localPage + 1) end += 1;
+    while (start > 0) {
+      const prev = allPages[start - 1];
+      const cur = allPages[start];
+      if (!prev || !cur || prev.page.localPage !== cur.page.localPage - 1) break;
+      start -= 1;
+    }
+    while (end + 1 < allPages.length) {
+      const next = allPages[end + 1];
+      const cur = allPages[end];
+      if (!next || !cur || next.page.localPage !== cur.page.localPage + 1) break;
+      end += 1;
+    }
     return allPages.slice(start, end + 1);
   });
   let readerPages: HTMLElement | null = $state(null);
@@ -143,8 +153,8 @@
   const visiblePageData = $derived(
     pages.find((item) => item.page.localPage === visibleLocalPage) ?? initial,
   );
-  const firstLoaded = $derived(pages[0]!);
-  const lastLoaded = $derived(pages.at(-1)!);
+  const firstLoaded = $derived(pages[0] ?? initial);
+  const lastLoaded = $derived(pages.at(-1) ?? initial);
   const sourceId = $derived(initial.normalization.sourceId);
   const routeContext = $derived(surahRouteContext(sourceId));
   const isTranslationSource = $derived(routeContext.kind !== "arabic");
@@ -254,6 +264,15 @@
     });
   }
 
+  async function settleAnchor(anchor: ViewportAnchor): Promise<void> {
+    for (let settle = 0; settle < 3; settle += 1) {
+      const before = window.scrollY;
+      await nextFrame();
+      if (!restoreAnchor(anchor)) break;
+      if (Math.abs(window.scrollY - before) <= 0.5) break;
+    }
+  }
+
   function preserveViewportFrom(
     anchorSource: () => ViewportAnchor | null,
     change: () => void,
@@ -273,14 +292,7 @@
         if (anchor) {
           await virtualList?.prepareAnchor(anchor);
           restoreAnchor(anchor);
-          if (waitForLayout) {
-            for (let settle = 0; settle < 3; settle += 1) {
-              const before = window.scrollY;
-              await nextFrame();
-              if (!restoreAnchor(anchor)) break;
-              if (Math.abs(window.scrollY - before) <= 0.5) break;
-            }
-          }
+          if (waitForLayout) await settleAnchor(anchor);
         }
         await nextFrame();
         updateVisiblePage();
@@ -885,8 +897,6 @@
   }
 
   function onKeyDown(event: KeyboardEvent): void {
-    // SAFETY: window-level keydown; target is the focused element (or null), and only the
-    // HTMLElement fields isContentEditable/tagName are read to skip text-input contexts.
     const target = event.target as HTMLElement | null;
     if (
       target?.isContentEditable ||
@@ -956,11 +966,13 @@
     if (initial.ayahs.length === 0) void retryInitialPage();
     else if (!isTranslationSource && reader.arabicScript !== initial.normalization.sourceId)
       void loadPage(initial.page.localPage);
-    void restoreHistory().then(() => {
-      stableAnchor = captureAnchor();
-      scheduleForwardFill();
-      void nextFrame().then(() => writeHistoryState());
-    });
+    void restoreHistory()
+      .then(() => {
+        stableAnchor = captureAnchor();
+        scheduleForwardFill();
+        return nextFrame();
+      })
+      .then(() => writeHistoryState());
     const stop = quranWorker.onStatus((status) => {
       if (status !== "ready") return;
       scheduleForwardFill();

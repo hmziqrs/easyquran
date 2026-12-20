@@ -33,7 +33,6 @@ describe("surahRouteNav end-card navigation", () => {
   });
 
   it("degraded manual jumps address the adjacent GLOBAL mushaf pages", () => {
-    // Al-Baqarah page 1 IS global page 2 -> previous = page 1, next = page 3.
     const page = QURAN_DATA.surahLocalPage(2, 1);
     if (!page) throw new Error("missing al-baqarah page 1");
     const nav = surahRouteNav(surahAt(2), page.globalPage);

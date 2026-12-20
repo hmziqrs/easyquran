@@ -34,12 +34,7 @@ const CASES: ReadonlyArray<readonly [string, string]> = [
 describe("transliterate", () => {
   it("reads Al-Fatihah 1:1 word by word without touching the Arabic bytes", () => {
     const words = sliceWords(FATIHAH_1_1).filter((slice) => slice.word !== null);
-    expect(words.map((slice) => transliterate(slice.text))).toEqual([
-      "bismi",
-      "Allāhi",
-      "ar-Raḥmāni",
-      "ar-Raḥīmi",
-    ]);
+    expect(words.map((slice) => transliterate(slice.text))).toEqual(["bismi", "Allāhi", "ar-Raḥmāni", "ar-Raḥīmi"]);
     expect(
       sliceWords(FATIHAH_1_1)
         .map((slice) => slice.text)

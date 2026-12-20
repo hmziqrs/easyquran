@@ -7,7 +7,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
   import { commandPalette } from "#lib/stores/command-palette.svelte.js";
   import { localeSuggest } from "#lib/i18n/locale-suggest.svelte.js";
@@ -90,13 +90,13 @@
             <TooltipContent class="z-[100]">{copy.close}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <DialogPrimitive.Title class="pe-9 text-base font-medium tracking-[-0.02em] text-foreground"
+        <DialogPrimitive.Title class="pe-12 text-base font-medium text-foreground"
           >{copy.title}</DialogPrimitive.Title
         >
-        <DialogPrimitive.Description class="mt-1 text-sm leading-relaxed text-foreground-secondary"
+        <DialogPrimitive.Description class="mt-1 text-sm text-foreground-secondary"
           >{copy.body}</DialogPrimitive.Description
         >
-        <div class="mt-5 flex flex-wrap justify-end gap-2">
+        <div class="mt-6 flex flex-wrap justify-end gap-2">
           <button
             type="button"
             onclick={() => localeSuggest.dismiss("button")}

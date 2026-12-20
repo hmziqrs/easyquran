@@ -12,10 +12,6 @@ use axum::{
 use crate::{config, middlewares::auth_guard, AppState};
 
 pub fn routes() -> Router<AppState> {
-    // /link is user-initiated account linking: gate it with the standard
-    // authenticated guard so a missing session answers 401 AUTH_UNAUTHENTICATED
-    // like every other authenticated route (the handler keeps its own
-    // belt-and-braces user check).
     let link = Router::<AppState>::new()
         .route("/link", axum::routing::post(controller::github_link))
         .route(

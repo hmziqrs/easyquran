@@ -1,9 +1,3 @@
-//! The verse tool strip (PARITY C9): web `VerseTools.svelte` and
-//! `ReportVerseDialog.svelte` + `report/payload.ts`. Copy, share, the
-//! range share dialog, and (where a translation is read) a correction
-//! report, pin, bookmark, "bookmark here" (the reading place) and note.
-//! Bookmark, reading place and note record the translation being read.
-
 use eq_core::{
     api::types::ReportBody, i18n::keys, quran::view::VerseView, routes::TranslationRef,
     store::preferences,
@@ -57,8 +51,6 @@ fn variant_for(on: bool) -> IconButtonVariant {
     IconButtonVariant::Ghost
 }
 
-/// Pin / unpin (web `onPin`): keeps the row's main text and the lanes it
-/// shows, device-local, in pin order. A full set says so.
 fn pin_action(
     key: String,
     source_id: Option<String>,
@@ -98,8 +90,6 @@ fn pin_action(
     .into_element()
 }
 
-/// The reading place, read once per preferences version and shared by
-/// every row (web `currentReadingBookmark()`).
 #[derive(Default, Clone)]
 struct Place {
     version: Option<u64>,
@@ -118,9 +108,6 @@ fn request_place(version: u64) {
         return;
     }
     place().update(|p| p.loading = Some(version));
-    // Detached: the read starts from a virtualized row's effect; a row that
-    // recycles before it returns would drop the callback and leave `loading`
-    // set, so no row would ask for this version again.
     Owner::detached().run(|| read_place(version));
 }
 
@@ -144,9 +131,6 @@ fn read_place(version: u64) {
     );
 }
 
-/// "Bookmark here" (web `onSetReadingBookmark`): sets the reading place
-/// with the translation being read and offers Undo. Primary while this
-/// verse is the place.
 fn reading_bookmark_action(surah: u16, ayah: u16, source_id: Option<String>) -> AnyElement {
     let sync = crate::features::bookmarks::store();
     effect(move || {
@@ -201,8 +185,6 @@ fn set_place(surah: i64, ayah: i64, source_id: Option<String>) {
     );
 }
 
-/// The tool strip of one verse row. `route` is the translation being read
-/// (none on the Arabic reader).
 pub fn verse_tools(
     verse: &VerseView,
     lanes: &[LaneText],
@@ -231,12 +213,6 @@ pub fn verse_tools(
         std::rc::Rc::new(move || share::share_verse(route.as_ref(), surah, ayah, &body))
     };
     let script = untracked(|| prefs.script());
-    // The toggles first (their state shows), play, then the rest behind
-    // "more". The strip's end lines up with the text: the last button's
-    // glyph, not its disc, meets the row's edge (a small icon button is a
-    // 36-point disc round an 18-point glyph on touch, 24 round 14 on the
-    // desktops). On touch each press area reaches 4 points past the disc,
-    // so an 8-point gap keeps neighbours from overlapping.
     view()
         .flex_row()
         .items_center()
@@ -270,10 +246,6 @@ pub fn verse_tools(
         .into_element()
 }
 
-/// Copy, share, share as image, repeat and report behind one "more"
-/// button after the row's stateful toggles: the system's menu on the
-/// iPhone (`UIMenu`), Android's list dialog, a drawn menu on the desktops.
-/// A row keeps a short line of toggles instead of a strip of icons.
 fn secondary_actions(
     copy: std::rc::Rc<dyn Fn()>,
     share_text: std::rc::Rc<dyn Fn()>,
@@ -281,10 +253,6 @@ fn secondary_actions(
     report_open: Option<Signal<bool>>,
     repeat: Option<std::rc::Rc<dyn Fn()>>,
 ) -> AnyElement {
-    // The "more" button gives a small beat when a copy lands, beside the
-    // toast, so the confirmation shows where the action was taken. The
-    // row's subtree is remade with its verse, so the handle never outlives
-    // the verse it belongs to.
     let beat = motion::handle();
     let bound = beat;
     let copied: std::rc::Rc<dyn Fn()> = std::rc::Rc::new(move || {
@@ -297,11 +265,8 @@ fn secondary_actions(
             Action::new(tr(keys::READER_COPY), move || {
                 copy();
                 if !is_desktop() {
-                    // A light tap under the finger, as the system's own
-                    // copy confirmations give.
                     haptic(Haptic::Impact(HapticImpact::Light));
                 }
-                // The menu closes on select: the toast is the confirmation.
                 copied();
             }),
             Action::new(tr(keys::READER_SHARE), move || share_text()),
@@ -327,14 +292,8 @@ fn secondary_actions(
         .into_element()
 }
 
-// ---------------------------------------------------------------------
-// Report (`payload.ts`, `ReportVerseDialog.svelte`)
-// ---------------------------------------------------------------------
-
-/// `REPORT_DETAILS_MAX` (UTF-16 units, as the web counts).
 pub const REPORT_DETAILS_MAX: usize = 2000;
 
-/// Why a report body could not be built.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReportError {
     InvalidTarget,
@@ -349,7 +308,6 @@ fn positive_int(s: &str) -> Option<u32> {
     s.parse().ok()
 }
 
-/// `^[a-z]{2,3}\.[a-z0-9_-]{1,40}$`.
 fn is_source_id(s: &str) -> bool {
     let Some((lang, rest)) = s.split_once('.') else {
         return false;
@@ -362,7 +320,6 @@ fn is_source_id(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
-/// `isTranslationTarget`: `<source_id>:<surah 1-114>:<ayah 1-286>`.
 pub fn is_translation_target(raw: &str) -> bool {
     let parts: Vec<&str> = raw.split(':').collect();
     let [source, surah, ayah] = parts.as_slice() else {
@@ -374,7 +331,6 @@ pub fn is_translation_target(raw: &str) -> bool {
     is_source_id(source) && s <= 114 && a <= 286
 }
 
-/// `buildReportPayload` for a translation report (reason `other`).
 pub fn build_report(
     target_id: &str,
     details: &str,
@@ -424,7 +380,6 @@ fn status_message(status: Status) -> SharedString {
     }
 }
 
-/// The report dialog for verse `verse_key` read in `source_id`.
 fn report_dialog(open: Signal<bool>, source_id: String, verse_key: String) -> impl IntoElement {
     let target = format!("{source_id}:{verse_key}");
     let details = signal(String::new());

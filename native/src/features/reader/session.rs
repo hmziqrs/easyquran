@@ -1,10 +1,3 @@
-//! The reader's reading-session glue (PARITY G1, reader side; web
-//! `reader-thread.svelte.ts`, `reader-session.svelte.ts`, `ResumePill`,
-//! the readers' `markRead` paths and `installReadTracker`). Every call is
-//! an `eq_core::store::sessions` job on the sync store's blocking runner,
-//! under `Area::Sessions` (the write bumps the area and schedules the
-//! sessions flush).
-
 use std::time::Duration;
 
 use eq_core::store::{
@@ -16,18 +9,12 @@ use nsh_core::prelude::*;
 use super::tracker::{ReadEvent, ReadTracker, WINDOW_FLUSH_MS};
 use crate::stores::sync::{Area, SyncStore};
 
-/// `onScroll`'s gate between cursor writes (`now - lastMarkAt < 250`).
 pub const CURSOR_THROTTLE: Duration = Duration::from_millis(250);
-/// `ResumePill`'s `AUTO_HIDE_MS`.
 pub const OFFER_HIDE: Duration = Duration::from_secs(9);
 
-/// Set by the reader before it replaces its own route (next surah, page
-/// links, resume): the next reader keeps the tab's thread
-/// (`came_from_reader`).
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct FromReader(pub bool);
 
-/// Reads and clears the flag.
 pub fn take_from_reader() -> bool {
     let flag = global::<FromReader>();
     let was = flag.get_untracked().0;
@@ -41,14 +28,9 @@ pub fn mark_from_reader() {
     global::<FromReader>().set(FromReader(true));
 }
 
-/// Set when a whole-surah entry resumed a thread that had moved on to
-/// another surah and the reader is about to reopen there: the next
-/// reader shows the "Resumed · Start over" pill, so landing in another
-/// surah than the one tapped is explained and one tap undoes it.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct ResumedElsewhere(pub bool);
 
-/// Reads and clears the flag.
 pub fn take_resumed_elsewhere() -> bool {
     let flag = global::<ResumedElsewhere>();
     let was = flag.get_untracked().0;
@@ -62,7 +44,6 @@ pub fn mark_resumed_elsewhere() {
     global::<ResumedElsewhere>().set(ResumedElsewhere(true));
 }
 
-/// `sessions.enter` for the route, then the offer the store holds.
 pub fn enter(
     sync: SyncStore,
     target: ReaderTarget,
@@ -85,8 +66,6 @@ pub fn enter(
     );
 }
 
-/// The cursor moved to `surah:ayah` (topmost verse on screen); a surah
-/// reader also stores the fine anchor (`setLastReadAnchor`).
 pub fn cursor(
     sync: SyncStore,
     surah: u16,
@@ -111,7 +90,6 @@ pub fn cursor(
     );
 }
 
-/// A verse was read (the tracker counted it).
 pub fn note_read(sync: SyncStore, surah: u16, ayah: u16) {
     sync.write(
         Area::Sessions,
@@ -124,7 +102,6 @@ pub fn note_read(sync: SyncStore, surah: u16, ayah: u16) {
     );
 }
 
-/// "Start over": the fresh draft's place.
 pub fn start_over(sync: SyncStore, then: impl FnOnce(Option<(u16, u16)>) + 'static) {
     sync.write(
         Area::Sessions,
@@ -149,8 +126,6 @@ pub fn dismiss_offer(sync: SyncStore) {
     );
 }
 
-/// Throttles cursor writes: the first change writes at once, later ones
-/// at most every [`CURSOR_THROTTLE`], the last one always lands.
 #[derive(Clone, Copy)]
 pub struct CursorThrottle {
     last_at: Stored<Option<nsh_core::time::Instant>>,
@@ -195,18 +170,13 @@ impl CursorThrottle {
     }
 }
 
-/// The read tracker wired to the reader: counted reads feed
-/// `sessions::note_read`; each window's events go to [`emit_reads`].
 #[derive(Clone, Copy)]
 pub struct Tracking {
     tracker: Stored<ReadTracker>,
     sync: SyncStore,
-    /// The current thread's id and source (web `sessions.current`), sent
-    /// with each read; refreshed at every window flush.
     thread: Stored<ThreadIds>,
 }
 
-/// `(sessionId, sourceId)` of the reader's thread.
 type ThreadIds = (Option<String>, Option<String>);
 
 fn now_ms() -> f64 {
@@ -214,8 +184,6 @@ fn now_ms() -> f64 {
 }
 
 impl Tracking {
-    /// Made under the reader's owner: flushes its window every 10 s and
-    /// on the way out.
     pub fn install(sync: SyncStore) -> Self {
         let this = Self {
             tracker: stored(ReadTracker::new(now_ms())),
@@ -248,14 +216,11 @@ impl Tracking {
         }
     }
 
-    /// The thread the reader entered (`sessions.enter`).
     pub fn set_thread(self, thread: &ReadingThread) {
         self.thread
             .replace((Some(thread.id.clone()), thread.source_id.clone()));
     }
 
-    /// Emits the window with the current thread's ids ("Start over" may
-    /// have moved the reader to a new thread since it entered).
     fn flush_window(self) {
         let events = self.tracker.with(|t| t.flush_window(now_ms()));
         if events.is_empty() {
@@ -278,8 +243,6 @@ impl Tracking {
         self.tracker.with(|t| t.interaction(now_ms()));
     }
 
-    /// Verses entering (`visible`) or leaving the viewport; `above`: left
-    /// past the top. `letters` is read only for a verse seen first.
     pub fn intersect(self, verses: &[(u16, u16, usize)], visible: bool, above: bool) {
         let now = now_ms();
         let reads: Vec<(u16, u16)> = self.tracker.with(|t| {
@@ -295,9 +258,6 @@ impl Tracking {
     }
 }
 
-/// Where a window's reads go: the reading-insights queue
-/// (`readingAnalytics.emit`), which another slice owns; until it lands,
-/// the events are logged at debug level.
 pub fn emit_reads(events: &[ReadEvent], (session_id, source_id): &ThreadIds) {
     for e in events {
         crate::stores::insights::emit(crate::stores::insights::ReadInput {

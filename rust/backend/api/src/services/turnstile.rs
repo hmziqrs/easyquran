@@ -13,7 +13,6 @@ struct SiteverifyResponse {
     success: bool,
 }
 
-/// Production signup requires captcha; development enables it when configured.
 pub fn turnstile_enabled() -> bool {
     secret().is_some() || crate::config::settings::is_production().unwrap_or(true)
 }
@@ -34,7 +33,6 @@ fn verify_url() -> String {
         .unwrap_or_else(|| DEFAULT_VERIFY_URL.to_string())
 }
 
-/// Requires siteverify in production or when configured; configuration and transport failures deny signup.
 pub async fn verify_registration(
     token: Option<&str>,
     remote_ip: Option<&str>,

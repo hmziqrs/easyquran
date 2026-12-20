@@ -5,14 +5,7 @@ import type { CanonicalQuranRow } from "../sql.ts";
 import type { QuranSourceView } from "../view/source-view.ts";
 import { scalarToUtf16Index } from "../view/source-view.ts";
 import { alignSearchText } from "./alignment.ts";
-import {
-  DEFAULT_LIMIT,
-  DEFAULT_OFFSET,
-  MAX_LIMIT,
-  MAX_OFFSET,
-  isEligibleQuery,
-  normalizeArabic,
-} from "./normalize.ts";
+import { DEFAULT_LIMIT, DEFAULT_OFFSET, MAX_LIMIT, MAX_OFFSET, isEligibleQuery, normalizeArabic } from "./normalize.ts";
 import { SearchHitKind, type Highlight, type SearchHit, type SearchOpts } from "./types.ts";
 
 interface SearchUnitBase {
@@ -34,6 +27,29 @@ export type CanonicalSearchUnit =
       globalIndex: number;
     });
 
+function buildOpenerUnit(
+  matchRow: CanonicalQuranRow,
+  matchView: QuranSourceView,
+  displayView: QuranSourceView,
+): CanonicalSearchUnit | null {
+  if (matchRow.ayah !== 1) return null;
+  const matchOpener = matchView.opener(matchRow.surah);
+  if (matchOpener.kind !== OpenerKind.Header) return null;
+  const displayOpener = displayView.opener(matchRow.surah);
+  if (!matchOpener.text || displayOpener.kind !== OpenerKind.Header || !displayOpener.text) {
+    throw new Error(`[quran-search] missing opener text for surah ${matchRow.surah}`);
+  }
+  return {
+    kind: SearchHitKind.Opener,
+    surah: matchRow.surah,
+    anchorGlobal: matchRow.globalIndex,
+    rank: 0,
+    ...alignSearchText(matchOpener.text, displayOpener.text),
+    displayText: displayOpener.text,
+    displayBaseUtf16: 0,
+  };
+}
+
 export function buildCanonicalSearchCorpus(input: {
   matchRows: readonly CanonicalQuranRow[];
   displayRows: readonly CanonicalQuranRow[];
@@ -49,25 +65,8 @@ export function buildCanonicalSearchCorpus(input: {
       throw new Error(`[quran-search] source coordinate mismatch at ${matchRow.globalIndex}`);
     }
 
-    if (matchRow.ayah === 1) {
-      const matchOpener = input.matchView.opener(matchRow.surah);
-      const displayOpener = input.displayView.opener(matchRow.surah);
-      if (matchOpener.kind === OpenerKind.Header) {
-        if (!matchOpener.text || displayOpener.kind !== OpenerKind.Header || !displayOpener.text) {
-          throw new Error(`[quran-search] missing opener text for surah ${matchRow.surah}`);
-        }
-        const alignment = alignSearchText(matchOpener.text, displayOpener.text);
-        units.push({
-          kind: SearchHitKind.Opener,
-          surah: matchRow.surah,
-          anchorGlobal: matchRow.globalIndex,
-          rank: 0,
-          ...alignment,
-          displayText: displayOpener.text,
-          displayBaseUtf16: 0,
-        });
-      }
-    }
+    const openerUnit = buildOpenerUnit(matchRow, input.matchView, input.displayView);
+    if (openerUnit) units.push(openerUnit);
 
     const matchBody = input.matchView.body(matchRow.surah, matchRow.ayah, matchRow.text);
     const displayBody = input.displayView.body(displayRow.surah, displayRow.ayah, displayRow.text);
@@ -82,8 +81,7 @@ export function buildCanonicalSearchCorpus(input: {
       rank: 1,
       ...alignment,
       displayText: displayRow.text,
-      displayBaseUtf16:
-        displayRow.ayah === 1 ? scalarToUtf16Index(displayRow.text, descriptor.bodyStartScalar) : 0,
+      displayBaseUtf16: displayRow.ayah === 1 ? scalarToUtf16Index(displayRow.text, descriptor.bodyStartScalar) : 0,
     });
   }
 

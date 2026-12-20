@@ -1,7 +1,6 @@
 export interface IndoPakEnding {
   readonly body: string;
   readonly lastWord: string;
-  /** `lastWord` without trailing whitespace, and that whitespace (drawn zero-width). */
   readonly lastWordText: string;
   readonly lastWordSpace: string;
   readonly sign: string;
@@ -15,13 +14,9 @@ export interface IndoPakEnding {
 export interface IndoPakEndAnnotation {
   readonly text: string;
   readonly offset: number;
-  /** `text` split into the sign and its trailing source whitespace (e.g. U+2003), which is
-      kept in the DOM but drawn zero-width so stacked signs stay together. */
   readonly mark: string;
   readonly space: string;
-  /** Ink box of a zero-advance mark, in em; undefined for spacing glyphs. */
   readonly widthEm: number | undefined;
-  /** Shift that puts the mark's ink at the start of its box, in em. */
   readonly indentEm: number | undefined;
 }
 
@@ -31,10 +26,6 @@ export interface IndoPakBodyPart {
   readonly annotations: readonly IndoPakEndAnnotation[];
 }
 
-/**
- * One atomic word box, as on Quran.com: lines break only between words, and pause signs
- * written after a word stay inside its box. `gap` is the source whitespace that follows.
- */
 export interface IndoPakWord {
   readonly offset: number;
   readonly parts: readonly IndoPakBodyPart[];
@@ -56,7 +47,6 @@ const annotationInkEm = new Map<number, readonly [number, number]>([
   [0xe022, [-0.077, 0.172]],
 ]);
 
-/** Quran.com's IndoPak stop signs plus this text's private pause/ruku signs. */
 const STOP_SIGN = /[ؕؗۖ-ۜۢۥ۪۫-]/u;
 
 function splitSpace(text: string): [string, string] {
@@ -91,8 +81,7 @@ function bodyParts(text: string): IndoPakBodyPart[] {
   const parts: IndoPakBodyPart[] = [];
   let offset = 0;
   for (const cluster of clusters) {
-    if (cluster.index > offset)
-      parts.push({ text: text.slice(offset, cluster.index), offset, annotations: [] });
+    if (cluster.index > offset) parts.push({ text: text.slice(offset, cluster.index), offset, annotations: [] });
     parts.push({
       text: cluster[0],
       offset: cluster.index,
@@ -104,7 +93,6 @@ function bodyParts(text: string): IndoPakBodyPart[] {
   return parts;
 }
 
-/** Splits after a U+200B-joined sign tail so the next word gets its own box (e.g. 17:7 qif). */
 function joinedSegments(piece: string, offset: number): { text: string; offset: number }[] {
   const segments: { text: string; offset: number }[] = [];
   let start = 0;
@@ -194,8 +182,7 @@ export function indopakEnding(text: string): IndoPakEnding {
   const beforeSuffix = text.slice(0, ending?.index ?? text.length);
   const drafts = segmentWords(bodyParts(beforeSuffix));
   const last = drafts.at(-1);
-  const finalDraft =
-    last && hasLetter(last.parts.map((part) => part.text).join("")) ? last : undefined;
+  const finalDraft = last && hasLetter(last.parts.map((part) => part.text).join("")) ? last : undefined;
   const finalStart = finalDraft?.offset ?? beforeSuffix.length;
   const body = beforeSuffix.slice(0, finalStart);
   const ruku = suffix.startsWith("");

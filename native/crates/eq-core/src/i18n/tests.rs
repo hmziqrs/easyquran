@@ -69,7 +69,6 @@ fn plural_messages_pick_the_cldr_variant() {
     assert_eq!(ar(11), "11 مسارًا");
     assert_eq!(ar(100), "100 مسار");
     let en = |n: i64| tr_args(Locale::En, k, &[("count", n.into())]);
-    // en has no `zero` category: 0 takes `other`, as Intl.PluralRules does.
     assert_eq!(en(0), "0 routes");
     assert_eq!(en(1), "1 route");
     assert_eq!(en(5), "5 routes");
@@ -88,7 +87,6 @@ fn plural_messages_pick_the_cldr_variant() {
         ),
         "7 آيات"
     );
-    // A string count is read as JS `Number()` reads it.
     assert_eq!(
         tr_args(
             Locale::Ar,
@@ -141,7 +139,6 @@ fn locale_codes_and_suggestion() {
         stored,
         serde_json::json!({"v": 1, "resolved": {"ar": "dismissed"}})
     );
-    // Web decode rules: future schema and junk drop out.
     assert_eq!(
         SuggestResolved::decode(r#"{"v":2,"resolved":{"ar":"accepted"}}"#),
         none
@@ -177,7 +174,6 @@ fn relative_time_matches_intl() {
     assert_eq!(ago(Locale::Ar, 11 * 24 * 60 * MIN), "قبل 11 يومًا");
     assert_eq!(ago(Locale::Ar, 103 * 24 * 60 * MIN), "قبل 103 أيام");
     assert_eq!(ago(Locale::Ar, 1000 * 24 * 60 * MIN), "قبل 1,000 يوم");
-    // Future stamps read as now; junk is empty.
     assert_eq!(ago(Locale::En, -5 * MIN), "this minute");
     assert_eq!(time_ago("garbage", Locale::En, now), "");
 

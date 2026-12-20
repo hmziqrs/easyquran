@@ -1,16 +1,5 @@
 import type { CardBase } from "./cards.svelte.js";
 
-/**
- * Pure per-card statistics derived from the recite event ring (≤500 epoch-ms
- * stamps): calendar-window counts, streaks over device-LOCAL days, last recite,
- * and a 30-day activity strip. Local-day math uses the user's timezone via the
- * same `YYYY-MM-DD` day-key shape as `todayLocal()` in
- * `#lib/quran/engagement-state.js`; day-string comparison (never 24h gaps)
- * keeps DST-short/long days and timezone travel correct. `total` stays
- * `card.count` — the uncapped fast tally — which may legitimately exceed the
- * ring-derived windows for very heavy use or pre-ring (legacy) cards.
- */
-
 const DAY_MS = 86_400_000;
 
 export interface ActivityDay {
@@ -19,7 +8,6 @@ export interface ActivityDay {
 }
 
 export interface CardStats {
-  /** The card's uncapped fast tally (`card.count`), not ring-derived. */
   readonly total: number;
   readonly today: number;
   readonly last7: number;
@@ -27,7 +15,6 @@ export interface CardStats {
   readonly currentStreak: number;
   readonly bestStreak: number;
   readonly lastRecitedAt: number | null;
-  /** 30 local days ending today, oldest first; zero-count days included. */
   readonly activity30: readonly ActivityDay[];
 }
 
@@ -35,24 +22,20 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** Device-local `YYYY-MM-DD` for an epoch-ms instant (todayLocal() shape). */
 export function dayKeyOf(ms: number): string {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** UTC `YYYY-MM-DD` — only for day-key arithmetic (Date.parse round-trip). */
 function utcDayKeyOf(ms: number): string {
   const d = new Date(ms);
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
 
-/** Whole calendar days between two `YYYY-MM-DD` keys (UTC parse is DST-safe). */
 function diffDays(laterKey: string, earlierKey: string): number {
   return (Date.parse(laterKey) - Date.parse(earlierKey)) / DAY_MS;
 }
 
-/** The n local calendar days ending today (or at `nowMs`), oldest first. */
 function dayKeysEndingAt(nowMs: number, n: number): string[] {
   const keys: string[] = [];
   const cursor = new Date(nowMs);
@@ -69,11 +52,6 @@ function windowCount(counts: ReadonlyMap<string, number>, days: readonly string[
   return sum;
 }
 
-/**
- * Streak still alive as of `nowMs`: consecutive local recite days counted back
- * from today, falling back to yesterday when today has no recite yet (the day
- * is not over — the grace rule).
- */
 function currentStreak(days: readonly string[], todayKey: string): number {
   const last = days[days.length - 1];
   if (last === undefined) return 0;
@@ -90,7 +68,6 @@ function currentStreak(days: readonly string[], todayKey: string): number {
   return streak;
 }
 
-/** Longest consecutive-day run anywhere in the retained log. */
 function bestStreak(days: readonly string[]): number {
   let best = 0;
   let run = 0;
@@ -103,7 +80,6 @@ function bestStreak(days: readonly string[]): number {
   return best;
 }
 
-/** Derives every statistic from the card's tally + event ring at `nowMs`. */
 export function cardStats(card: Pick<CardBase, "count" | "events">, nowMs: number): CardStats {
   const events = card.events ?? [];
   const todayKey = dayKeyOf(nowMs);
@@ -115,8 +91,6 @@ export function cardStats(card: Pick<CardBase, "count" | "events">, nowMs: numbe
     if (lastRecitedAt === null || ms > lastRecitedAt) lastRecitedAt = ms;
   }
   const days = [...counts.keys()].sort();
-  // Windows are local CALENDAR days ending today — never 24h subtractions, so
-  // a DST shift inside the window cannot move the boundary a whole day.
   return {
     total: card.count,
     today: counts.get(todayKey) ?? 0,

@@ -3,9 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-// Vitest runs from the web/ package root, where static/ lives.
-const staticFile = (relative: string): string =>
-  readFileSync(join(process.cwd(), "static", relative), "utf8");
+const staticFile = (relative: string): string => readFileSync(join(process.cwd(), "static", relative), "utf8");
 
 describe("robots.txt", () => {
   it("disallows the offline pack path for every crawler", () => {

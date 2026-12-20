@@ -45,7 +45,7 @@
   import { installEntryTagging, isReaderRouteId, noteLeaving } from "#lib/sessions/entry.js";
   import { localeSuggest } from "#lib/i18n/locale-suggest.svelte.js";
   import LocaleSuggest from "#lib/components/i18n/LocaleSuggest.svelte";
-  import { Toaster } from "#lib/components/ui/sonner/index.js";
+  import { Toaster } from "@hmziqrs/brand-svelte/ui/sonner";
   import { toast } from "svelte-sonner";
   import { getBookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
 
@@ -67,7 +67,6 @@
     "verify-email",
     "account",
     "auth",
-    "design",
     "health",
     "_quran",
     "offline",
@@ -218,7 +217,6 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/icon-16.png" />
   <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg" />
-  <link rel="mask-icon" href="/icons/safari-pinned-tab.svg" color="#315bd6" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="application-name" content={SITE.name} />

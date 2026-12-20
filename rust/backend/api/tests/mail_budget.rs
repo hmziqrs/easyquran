@@ -1,7 +1,3 @@
-// Mail budget and newsletter unsubscribe (A29) over HTTP: the RFC 8058 one-click
-// endpoint answers 200 for every input, and only the right token for a live row
-// unsubscribes it. The router-level caps, bounce guard and suppression rules are
-// unit-tested in services/mail/router.rs.
 mod reading_common;
 
 use axum::http::StatusCode;

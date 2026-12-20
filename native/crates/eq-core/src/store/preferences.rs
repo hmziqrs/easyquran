@@ -1,16 +1,3 @@
-//! Synced preferences (PARITY J9, F3, G4, G6; web `lib/preferences/*`): one
-//! register per key, so two settings changed on two devices both survive.
-//! Keys: `settings.*` (one per setting), `home.layout`, `reading.bookmark`,
-//! `goals.reading`. No tombstones: clearing writes `null` with a newer stamp.
-//!
-//! Sources own their live values; this module owns the registers. The home
-//! layout and goals are sources inside the store; settings belong to the
-//! app's settings store, which hands its entries to [`capture`] and shows the
-//! values a round returns. A first full pull lands before local values are
-//! captured, so the account's values win on a new device and keys the
-//! account lacks are pushed. Signed out nothing syncs, and only the reading
-//! bookmark is held here. Consent flags and notes never sync.
-
 use serde_json::{Value, json};
 
 use super::{
@@ -80,7 +67,6 @@ fn row(store: &AppStore, key: &str) -> Result<Option<PreferenceRow>, StoreError>
     )
 }
 
-/// The register's value, `null` when unset or cleared.
 pub fn get(store: &AppStore, key: &str) -> Result<Value, StoreError> {
     Ok(row(store, key)?.map_or(Value::Null, |r| r.value))
 }
@@ -100,7 +86,6 @@ fn put(store: &mut AppStore, key: &str, value: Value) -> Result<(), StoreError> 
     store.track(result)
 }
 
-/// An explicit write of a key this module keeps (the reading bookmark).
 pub fn set(store: &mut AppStore, key: &str, value: Value) -> Result<(), StoreError> {
     put(store, key, value)
 }
@@ -109,9 +94,6 @@ fn baselined(store: &AppStore) -> Result<bool, StoreError> {
     Ok(kv_get(store.owner_conn(), BASELINED_KEY)?.as_deref() == Some("1"))
 }
 
-/// Stamp every source value that differs from its register. Settings entries
-/// come from the app (`None` leaves settings keys alone); the home layout and
-/// goals are read here. No-op signed out or before the first full pull.
 pub fn capture(
     store: &mut AppStore,
     settings: Option<&[(String, Value)]>,
@@ -135,21 +117,15 @@ pub fn capture(
     Ok(())
 }
 
-/// Captures the store-owned sources (layout, goals) after a local change.
 pub(crate) fn capture_documents(store: &mut AppStore) -> Result<(), StoreError> {
     capture(store, None)
 }
 
-// --- reading bookmark (F3) ---
-
-/// The page the reader chose to come back to. Nothing in the reader writes
-/// it except an explicit set, replace, clear or undo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadingBookmark {
     pub surah: i64,
     pub ayah: i64,
     pub source_id: Option<String>,
-    /// Epoch ms.
     pub set_at: i64,
 }
 
@@ -176,7 +152,6 @@ pub fn reading_bookmark(store: &AppStore) -> Result<Option<ReadingBookmark>, Sto
     }))
 }
 
-/// Set or replace. Returns what it replaced, for Undo.
 pub fn set_reading_bookmark(
     store: &mut AppStore,
     surah: i64,
@@ -194,14 +169,12 @@ pub fn set_reading_bookmark(
     Ok(previous)
 }
 
-/// Clear. Returns what it cleared, for Undo.
 pub fn clear_reading_bookmark(store: &mut AppStore) -> Result<Option<ReadingBookmark>, StoreError> {
     let previous = reading_bookmark(store)?;
     put(store, READING_BOOKMARK_KEY, Value::Null)?;
     Ok(previous)
 }
 
-/// Undo: the earlier value back with a newer stamp, or a clear when there was none.
 pub fn restore_reading_bookmark(
     store: &mut AppStore,
     previous: Option<&ReadingBookmark>,
@@ -213,10 +186,6 @@ pub fn restore_reading_bookmark(
     )
 }
 
-// --- settings document (J9) ---
-
-/// One key per setting: `settings.appearance.*` and `settings.reading.*` of a
-/// settings document (web `settings-document.ts`). Privacy (consent) never syncs.
 pub fn settings_entries(doc: &Value) -> Vec<(String, Value)> {
     let mut out = Vec::new();
     for section in ["appearance", "reading"] {
@@ -229,8 +198,6 @@ pub fn settings_entries(doc: &Value) -> Vec<(String, Value)> {
     out
 }
 
-/// Writes arrived `settings.*` values into a settings document. The app's
-/// settings store validates and applies the result.
 pub fn apply_settings_entries(doc: &mut Value, values: &[(String, Value)]) {
     for (key, value) in values {
         let Some((section, field)) = key
@@ -253,8 +220,6 @@ pub fn apply_settings_entries(doc: &mut Value, values: &[(String, Value)]) {
     }
 }
 
-// --- sync ---
-
 pub fn pending(store: &AppStore) -> Result<usize, StoreError> {
     if store.account_id().is_none() {
         return Ok(0);
@@ -266,7 +231,6 @@ pub fn rejected_count(store: &AppStore) -> Result<usize, StoreError> {
     count_rejected(store.owner_conn(), PreferenceRow::DOMAIN)
 }
 
-/// Rows the next round sends.
 pub fn dirty_rows(store: &AppStore) -> Result<Vec<Value>, StoreError> {
     Ok(load_all::<PreferenceRow>(store.owner_conn())?
         .into_iter()
@@ -276,7 +240,6 @@ pub fn dirty_rows(store: &AppStore) -> Result<Vec<Value>, StoreError> {
         .collect())
 }
 
-/// Apply one round (web `PreferencesStore.applyRound`).
 pub(crate) fn apply_round(
     store: &mut AppStore,
     round: &Value,
@@ -378,7 +341,6 @@ pub(crate) fn apply_round(
     store.persist_clock()?;
     store.mark_seen()?;
 
-    // Show what arrived: goals and the layout here, settings through the app.
     let mut settings = Vec::new();
     for (key, value) in arrived {
         match key.as_str() {
@@ -393,7 +355,6 @@ pub(crate) fn apply_round(
         store.sync_memory.settings_capture_due = true;
     }
     let dirty_left = !dirty_rows(store)?.is_empty();
-    // The baseline capture's rows go in this flush (web: capture → flush).
     let progressed = dirty_left && (sent.len() >= SYNC_PAGE || first_baseline);
     Ok(RoundApplied {
         more: meta.more || restored || progressed,
@@ -401,7 +362,6 @@ pub(crate) fn apply_round(
     })
 }
 
-/// Sign-in: the signed-out reading bookmark joins the account with its own time.
 pub(crate) fn absorb_local(store: &mut AppStore) -> Result<(), StoreError> {
     let local: Vec<PreferenceRow> = load_all(store.local_conn())?;
     let Some(bookmark) = local
@@ -435,7 +395,6 @@ fn clear_local(store: &mut AppStore) -> Result<(), StoreError> {
     store.track(result)
 }
 
-/// Whether a stored flag is set (helper for tests).
 #[cfg(test)]
 pub(crate) fn is_baselined(store: &AppStore) -> bool {
     baselined(store).unwrap_or(false)

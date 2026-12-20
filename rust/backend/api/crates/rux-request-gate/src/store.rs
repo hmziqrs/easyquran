@@ -13,7 +13,6 @@ use crate::error::GateError;
 
 type Epoch = i64;
 
-// Longest attempt-rolling window across all callers' AbuseLimiterConfig (block_range; abuse_check itself pops attempts older than this). prune() has no cfg, so this bounds how long an in-progress attempt chain survives eviction.
 const MAX_ATTEMPT_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
 
 fn now_epoch() -> Epoch {
@@ -31,7 +30,6 @@ fn epoch_to_systime(secs: Epoch) -> Option<SystemTime> {
     }
 }
 
-// Count + block must stay under one lock; splitting them lets concurrent attackers race past the threshold (no test pins this).
 #[async_trait]
 pub trait RateLimitStore: Send + Sync {
     async fn incr_expire(&self, key: &str, window: Duration) -> Result<(u64, u64), GateError>;
@@ -46,11 +44,6 @@ pub trait RateLimitStore: Send + Sync {
 
     async fn del(&self, key: &str) -> Result<(), GateError>;
 
-    // Failure-only path (A8). abuse_peek is read-only and runs before a
-    // credential or IP check. abuse_record appends one failed attempt and
-    // evaluates the threshold; it never appends on the blocked path. A success
-    // is cleared with clear_limit. abuse_check above keeps the count-every-call
-    // semantics for senders and limiters that are not login-shaped.
     async fn abuse_peek(
         &self,
         key: &str,
@@ -65,19 +58,10 @@ pub trait RateLimitStore: Send + Sync {
         mode: FailureMode,
     ) -> Result<GateDecision, GateError>;
 
-    // Read-only active-ban lookup; unlike abuse_check it MUST NOT append an
-    // attempt event (W3a escalation calls this on every request before the
-    // fixed-window increment, so appending would inflate the suspicious counter).
     async fn ban_status(&self, key: &str) -> Result<Option<BanStatus>, GateError>;
 
-    // Removes a limit bucket (fixed count + attempts + block) — distinct from
-    // del(key), which releases a dedup-claim. Used by admin un-ban to clear L1.
     async fn clear_limit(&self, key: &str) -> Result<(), GateError>;
 
-    // Sets/overwrites an active ban on a bucket (block_until + scope). W3a
-    // escalation uses this to create a Temp/Long ban under `quran-ban:{unit}`;
-    // it survives restart via the existing snapshot/flush (W3b) and is lifted by
-    // clear_limit (W3c). Idempotent: a Temp→Long upgrade overwrites in place.
     async fn set_block(
         &self,
         key: &str,
@@ -85,11 +69,6 @@ pub trait RateLimitStore: Send + Sync {
         duration: Duration,
     ) -> Result<(), GateError>;
 
-    // Appends a qualifying-blocked-window timestamp to a bucket's attempt history
-    // (the L1-only escalation history), prunes entries older than `long_window`,
-    // and returns how many qualifying windows fall inside the temp and long
-    // windows. Unlike abuse_check this NEVER evaluates a threshold or sets a
-    // block — the caller (escalation engine) decides Temp/Long from the counts.
     async fn record_qualifying(
         &self,
         key: &str,
@@ -98,9 +77,6 @@ pub trait RateLimitStore: Send + Sync {
     ) -> Result<QualifyingCounts, GateError>;
 }
 
-// Counts returned by record_qualifying: how many qualifying blocked windows a
-// unit accumulated inside the Temp and Long evaluation windows. Long is
-// evaluated before Temp by the escalation engine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct QualifyingCounts {
     pub temp_count: u32,
@@ -116,9 +92,6 @@ pub struct BucketSnapshot {
     pub block_scope: BlockScope,
 }
 
-// Read-only view of an active block; returned by ban_status() and consumed by
-// inspection/export. Carries scope + absolute expiry so callers never re-read
-// the bucket mutex.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BanStatus {
     pub scope: BlockScope,
@@ -206,26 +179,16 @@ impl InMemoryStore {
                     || b.attempts.back().is_some_and(|&t| t >= attempt_cutoff)
             });
         }
-        // Dedup claims have no other eviction path: set_nx_ex only overwrites an
-        // expired SAME-key claim and del removes one explicit key, so distinct
-        // expired keys would accumulate without bound. An expired claim is
-        // already logically released (set_nx_ex treats expires<=now as
-        // claimable), so keep only expires>now — never an unexpired claim.
         {
             let mut claims = self.claims.lock().expect("claims map poisoned");
             claims.retain(|_, expires| *expires > now);
         }
     }
 
-    /// Total dedup-claim entries held (live plus not-yet-pruned expired).
-    /// After `prune()` this equals the live claim-set size.
     pub fn claims_count(&self) -> usize {
         self.claims.lock().expect("claims map poisoned").len()
     }
 
-    /// Live buckets currently serving an active block (block_until > now).
-    /// Counts every active-ban key class (IP, email, user-id); the
-    /// QURAN_ACTIVE_BAN_MAX gate consumes this to decline new ban state.
     pub fn active_ban_count(&self) -> usize {
         let now = SystemTime::now();
         self.limits
@@ -236,9 +199,6 @@ impl InMemoryStore {
             .count()
     }
 
-    /// Monotonic count of times the active-ban set was at/over capacity and a
-    /// new ban (or its durable row) had to be declined. Saturation only ever
-    /// grows; it never evicts an active ban and never disables fixed limiting.
     pub fn saturation_count(&self) -> u64 {
         self.saturation.load(Ordering::Relaxed)
     }
@@ -247,9 +207,6 @@ impl InMemoryStore {
         self.saturation.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Number of `quran-ban:{unit}` buckets currently held (with qualifying
-    /// history and/or an active ban). The W3a escalation capacity gate consumes
-    /// this to bound tracked identities at QURAN_ESCALATION_MAX_IDENTITIES.
     pub fn ban_unit_history_count(&self) -> usize {
         self.limits
             .lock()
@@ -259,11 +216,6 @@ impl InMemoryStore {
             .count()
     }
 
-    /// Drops `quran-ban:{unit}` buckets that carry no active block AND whose
-    /// newest qualifying attempt is older than `long_window` (stale history).
-    /// Active bans (Temp or Long) are never removed — they are never capacity
-    /// victims. Returns how many buckets were dropped. Called by the escalation
-    /// engine only when at capacity, before declining a new tracked unit.
     pub fn prune_escalation_history(&self, long_window: Duration) -> usize {
         let now = SystemTime::now();
         let long_cutoff = now_epoch().saturating_sub(long_window.as_secs() as i64);
@@ -273,13 +225,9 @@ impl InMemoryStore {
             if !key.starts_with("quran-ban:") {
                 return true;
             }
-            // Never drop an active ban (Temp or Long) — invariant: active bans
-            // are never capacity victims.
             if b.block_until.is_some_and(|t| t > now) {
                 return true;
             }
-            // Keep only units with at least one qualifying attempt inside the
-            // long window; fully-stale history is reclaimable capacity.
             b.attempts.back().is_some_and(|&t| t >= long_cutoff)
         });
         before - map.len()
@@ -344,8 +292,6 @@ impl RateLimitStore for InMemoryStore {
 
         if let Some(until) = b.block_until {
             if until > now {
-                // Blocked retries never append: a blocked identity must not
-                // extend its own block (A8).
                 let short_count = count_since(&b.attempts, now_e, short_window);
                 let long_count = b.attempts.len() as u64;
                 let remaining = remaining_secs_with_future(Some(until), Duration::ZERO);
@@ -428,7 +374,6 @@ impl RateLimitStore for InMemoryStore {
         let b = map.entry(key.to_string()).or_default();
         if mode == FailureMode::Ip {
             if let Some(retry) = active_block_remaining(b, now) {
-                // Blocked path: report the block, append nothing (A8).
                 return Ok(GateDecision::Blocked {
                     retry_after_secs: retry.min(IP_RETRY_CAP_SECS),
                 });
@@ -526,9 +471,6 @@ impl RateLimitStore for InMemoryStore {
         while b.attempts.front().is_some_and(|&t| t < long_cutoff) {
             b.attempts.pop_front();
         }
-        // One timestamp per qualifying window — the escalation engine calls this
-        // at most once per fixed window (count == max+1 equality), so this never
-        // appends on every 429. Cap at a sane per-unit ceiling as a guard.
         if (b.attempts.len() as u64) < long_window.as_secs() {
             b.attempts.push_back(now_e);
         }
@@ -737,7 +679,6 @@ mod tests {
         let s = InMemoryStore::default();
         assert!(s.set_nx_ex("live", Duration::from_secs(60)).await.unwrap());
         s.prune();
-        // Still held: a second claim on the same unexpired key is refused.
         assert!(!s.set_nx_ex("live", Duration::from_secs(60)).await.unwrap());
     }
 
@@ -771,7 +712,6 @@ mod tests {
         for _ in 0..3 {
             let _ = s.abuse_check("ip", CFG).await.unwrap();
         }
-        // Now blocked. ban_status reads the active block side-effect-free.
         let before = {
             let map = s.limits.lock().unwrap();
             map.get("ip").map(|b| b.attempts.len()).unwrap()
@@ -781,7 +721,6 @@ mod tests {
         let status = status.unwrap();
         assert_eq!(status.scope, BlockScope::Temp);
         assert!(status.block_until_at > now_epoch());
-        // No attempt was appended by the read-only lookup.
         let after = {
             let map = s.limits.lock().unwrap();
             map.get("ip").map(|b| b.attempts.len()).unwrap()
@@ -797,7 +736,6 @@ mod tests {
             .incr_expire("rate", Duration::from_secs(60))
             .await
             .unwrap();
-        // Fixed-window bucket without a block is not a ban.
         assert!(s.ban_status("rate").await.unwrap().is_none());
     }
 
@@ -807,7 +745,6 @@ mod tests {
         for _ in 0..3 {
             let _ = s.abuse_check("ip", CFG).await.unwrap();
         }
-        // A dedup claim coexists under a distinct key.
         assert!(s.set_nx_ex("dedup", Duration::from_secs(60)).await.unwrap());
 
         s.clear_limit("ip").await.unwrap();
@@ -815,13 +752,11 @@ mod tests {
         let snaps = s.snapshot();
         assert!(!snaps.iter().any(|s| s.key == "ip"));
 
-        // clear_limit is distinct from del: the claim survives it.
         assert_eq!(
             s.claims_count(),
             1,
             "clear_limit must not release a dedup claim"
         );
-        // del removes the claim, not a bucket.
         s.del("dedup").await.unwrap();
         assert_eq!(s.claims_count(), 0);
     }
@@ -867,7 +802,6 @@ mod tests {
     async fn record_qualifying_counts_within_windows_and_neversets_block() {
         let s = InMemoryStore::default();
         let key = "quran-ban:203.0.113.5/32";
-        // Three qualifying windows.
         for _ in 0..3 {
             s.record_qualifying(key, Duration::from_secs(3600), Duration::from_secs(86400))
                 .await
@@ -879,7 +813,6 @@ mod tests {
             .unwrap();
         assert_eq!(c.long_count, 4);
         assert_eq!(c.temp_count, 4);
-        // record_qualifying never sets a block on its own.
         assert!(s.ban_status(key).await.unwrap().is_none());
     }
 
@@ -910,7 +843,6 @@ mod tests {
     #[tokio::test]
     async fn prune_escalation_history_keeps_active_bans_drops_stale() {
         let s = InMemoryStore::default();
-        // Active ban: must survive prune.
         s.set_block(
             "quran-ban:10.0.0.1/32",
             BlockScope::Long,
@@ -918,13 +850,11 @@ mod tests {
         )
         .await
         .unwrap();
-        // Stale history (old attempt, no active block): reclaimable.
         {
             let mut map = s.limits.lock().unwrap();
             let b = map.entry("quran-ban:10.0.0.2/32".to_string()).or_default();
             b.attempts.push_back(now_epoch() - 100_000);
         }
-        // Recent history (no active block): kept.
         let _ = s
             .record_qualifying(
                 "quran-ban:10.0.0.3/32",
@@ -937,18 +867,15 @@ mod tests {
         let dropped = s.prune_escalation_history(Duration::from_secs(86400));
         assert_eq!(dropped, 1);
         assert_eq!(s.ban_unit_history_count(), 2);
-        // Active ban untouched.
         assert!(s
             .ban_status("quran-ban:10.0.0.1/32")
             .await
             .unwrap()
             .is_some());
-        // Stale unit gone.
         let snaps = s.snapshot();
         assert!(!snaps.iter().any(|s| s.key == "quran-ban:10.0.0.2/32"));
     }
 
-    // Login-shaped limits (auth ABUSE_LIMITER_CONFIG): 3 failures, 900 s window.
     const AUTH_CFG: AbuseLimiterConfig = AbuseLimiterConfig {
         temp_block_attempts: 3,
         temp_block_range: 360,
@@ -1046,7 +973,6 @@ mod tests {
                 .await
                 .unwrap();
         }
-        // temp_block_duration 3600 is capped to the 900 s IP ceiling.
         assert_eq!(
             last,
             GateDecision::Blocked {
@@ -1067,7 +993,6 @@ mod tests {
                 .unwrap();
             assert!(matches!(rec, GateDecision::Blocked { .. }));
         }
-        // Blocked retries neither extend the block nor append attempts.
         assert_eq!(attempts_len(&s, key), appended);
         assert_eq!(
             s.limits.lock().unwrap().get(key).unwrap().block_until,
@@ -1078,7 +1003,6 @@ mod tests {
     #[tokio::test]
     async fn ip_mode_has_no_long_tier() {
         let s = InMemoryStore::default();
-        // block_retry_limit 5 across the whole window must not produce a 24 h block.
         let key = "forgot_password:198.51.100.4";
         for _ in 0..2 {
             assert_eq!(

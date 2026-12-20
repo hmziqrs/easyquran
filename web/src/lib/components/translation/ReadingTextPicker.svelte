@@ -7,7 +7,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
   import { cn } from "#lib/utils.js";

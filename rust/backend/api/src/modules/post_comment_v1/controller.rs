@@ -23,9 +23,6 @@ use crate::{
     AppState,
 };
 
-/// Flag rate limit per account (A27): 20 flags an hour and 50 a day. The gate blocks
-/// on reaching the threshold, so the thresholds are one above the allowance. Every
-/// attempt counts, landed or not. Process-local, like the other limiters.
 pub fn flag_limit_config() -> abuse_limiter::AbuseLimiterConfig {
     abuse_limiter::AbuseLimiterConfig {
         temp_block_attempts: 21,
@@ -37,12 +34,10 @@ pub fn flag_limit_config() -> abuse_limiter::AbuseLimiterConfig {
     }
 }
 
-/// Open flags at which the author can no longer edit a comment (A27).
 const EDIT_LOCK_FLAGS: i32 = 3;
 const MAX_COMMENT_REASON_CHARS: usize = 500;
 const DEFAULT_COMMENT_REASON: &str = "policy_violation";
 
-// Per-account comment throttle: per-IP limiting alone can't stop one account behind rotating IPs from flooding comments.
 const COMMENT_ABUSE_CONFIG: abuse_limiter::AbuseLimiterConfig = abuse_limiter::AbuseLimiterConfig {
     temp_block_attempts: 20,
     temp_block_range: 60,
@@ -58,7 +53,6 @@ use super::validator::{
     V1UpdatePostCommentPayload,
 };
 
-/// A hidden comment, or one at the flag lock, is frozen for its author (A27).
 fn ensure_editable(comment: &post_comment::Model) -> Result<(), ErrorResponse> {
     if comment.hidden {
         return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
@@ -71,8 +65,6 @@ fn ensure_editable(comment: &post_comment::Model) -> Result<(), ErrorResponse> {
     Ok(())
 }
 
-/// Reason for a comment notice. A closed code plus optional free text, refused before
-/// any write when either is out of range.
 fn comment_notice_reason(
     payload: Option<V1AdminCommentActionPayload>,
 ) -> Result<(String, Option<String>), ErrorResponse> {
@@ -99,8 +91,6 @@ fn comment_notice_reason(
     Ok((code, text))
 }
 
-/// Case record and audit row for a comment hide or removal (A27). Runs in the caller's
-/// transaction, so the action and its notice commit or roll back together.
 async fn record_comment_notice<C: ConnectionTrait>(
     conn: &C,
     admin_id: i32,
@@ -138,9 +128,6 @@ async fn record_comment_notice<C: ConnectionTrait>(
     Ok(notice)
 }
 
-/// Sends a comment notice after commit, with a fresh appeal link (A35 rule: a send
-/// replaces the stored hash). Returns the recorded delivery state. A failure is logged
-/// and the hide or removal stays in place: the row shows the state, not a guess.
 async fn deliver_comment_notice(
     state: &AppState,
     notice: &enforcement_notice::Model,
@@ -185,9 +172,6 @@ async fn deliver_comment_notice(
     }
 }
 
-/// Removal guard (A25). A comment with open flags is evidence: removal is refused
-/// unless the caller passes `confirm_evidence`. When passed, the case is copied in
-/// the same transaction, before the row and its flags cascade away.
 async fn guard_open_flags<C: ConnectionTrait>(
     conn: &C,
     comment_id: i32,
@@ -221,7 +205,6 @@ async fn require_post_visibility<C: ConnectionTrait>(
         .await?
         .ok_or_else(|| ErrorResponse::new(ErrorCode::RecordNotFound))?;
     let can_view_hidden = viewer
-        // A28: hidden-post comments are visible to the author and Admin, not Moderator.
         .map(|viewer| viewer.id == post.author_id || viewer.is_admin())
         .unwrap_or(false);
     if post.status != post::PostStatus::Published && !can_view_hidden {
@@ -239,7 +222,6 @@ pub async fn create(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let user = auth.user.unwrap();
 
-    // Minors (A34): commenting is closed for self-declared under-18 accounts.
     if user.is_minor {
         return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
             .with_message("Comments are not available for this account"));
@@ -256,7 +238,6 @@ pub async fn create(
     tracing::Span::current().record("post_id", new_comment.post_id);
     let tx = state.sea_db.begin().await?;
     require_post_visibility(&tx, new_comment.post_id, Some(&user)).await?;
-    // New-account limits (A9): one comment and no links in the first 24 hours.
     registration_admission::check_fresh_comment(
         &tx,
         &user,
@@ -347,7 +328,6 @@ pub async fn delete(
     let user = auth.user.unwrap();
     let deleted = async {
         let txn = state.sea_db.begin().await?;
-        // Only the author's own comment reaches the guard, so no one can trigger a capture of another's comment.
         let owned = post_comment::Entity::find_by_id(comment_id)
             .filter(post_comment::Column::UserId.eq(user.id))
             .one(&txn)
@@ -499,7 +479,6 @@ pub async fn admin_hide(
                 },
             )
             .await?;
-            // Only a visible comment opens a case: re-hiding adds no second notice (A27).
             let was_visible = before.as_ref().is_some_and(|comment| !comment.hidden);
             if let (true, Some(comment)) = (was_visible, updated.as_ref()) {
                 notice = Some(record_comment_notice(&txn, user.id, comment, "hide", reason).await?);
@@ -709,7 +688,6 @@ pub async fn flag(
     let user = auth.user.unwrap();
     let p = payload.0;
 
-    // Every attempt counts toward the flag budget, whether or not it lands (A27).
     abuse_limiter::limiter(
         &state.gate_store,
         &format!("comment:flag:user:{}", user.id),

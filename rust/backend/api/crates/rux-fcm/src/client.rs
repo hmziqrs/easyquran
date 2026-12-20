@@ -29,8 +29,6 @@ pub struct FcmMessage {
     pub webpush: Option<serde_json::Value>,
 }
 
-/// APNs block for an iOS alert: `alert` push type and priority 10 so the banner
-/// shows at once, with the default sound. FCM relays it to APNs unchanged.
 pub fn apns_alert() -> serde_json::Value {
     serde_json::json!({
         "headers": { "apns-push-type": "alert", "apns-priority": "10" },
@@ -85,9 +83,6 @@ impl FcmClient {
     }
 }
 
-/// Map a non-success FCM reply to its error class. Order matters: `UNREGISTERED`
-/// is checked first and keeps its own sentinel (pruned at once). `SENDER_ID_MISMATCH`
-/// and `INVALID_ARGUMENT` get their own classes, so callers can count strikes.
 pub(crate) fn classify_failure(status: u16, body: String) -> FcmError {
     let upper = body.to_uppercase();
     if status == 404 || upper.contains("UNREGISTERED") {

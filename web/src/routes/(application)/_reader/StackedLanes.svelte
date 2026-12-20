@@ -6,8 +6,8 @@
     reader_commentary_label,
     reader_translation_empty_verse,
   } from "#lib/i18n/m/reader.js";
-  import { isTafsirTranslation } from "#lib/quran/text-marks.js";
   import {
+    isTafsirTranslation,
     parseTransliterationSegments,
     type TransliterationSegment,
   } from "#lib/quran/text-marks.js";
@@ -65,8 +65,6 @@
   }
 
   function verseEmptyNote(who: string): string {
-    // SAFETY: paraglide is compiled for exactly the UI locales (en/ar), so
-    // getLocale() only ever returns a UiLocale at runtime.
     return reader_translation_empty_verse(
       { translator: who },
       { locale: getLocale() as UiLocale },
@@ -83,8 +81,6 @@
   }
 
   function commentaryWord(): string {
-    // SAFETY: paraglide is compiled for exactly the UI locales (en/ar), so
-    // getLocale() only ever returns a UiLocale at runtime.
     return reader_commentary_label(undefined, { locale: getLocale() as UiLocale });
   }
 </script>
@@ -181,7 +177,7 @@
     display: block;
     font-family: var(--font-sans);
     font-size: var(--text-xs);
-    font-weight: 400;
+    font-weight: var(--font-weight-normal);
     line-height: var(--text-xs--line-height);
     margin-top: 4px;
   }

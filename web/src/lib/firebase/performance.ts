@@ -13,22 +13,20 @@ export interface PerfInitOptions {
 
 export function initPerformance(opts: PerfInitOptions = {}): Promise<FirebasePerformance | null> {
   if (!browser || !isConfigured) return Promise.resolve(null);
-  if (!initPromise) {
-    initPromise = (async () => {
-      try {
-        const core = await initApp();
-        if (!core) return null;
-        const { initializePerformance } = await import("firebase/performance");
-        perf = initializePerformance(core, {
-          dataCollectionEnabled: opts.dataCollectionEnabled ?? true,
-          instrumentationEnabled: opts.instrumentationEnabled ?? true,
-        });
-      } catch (err) {
-        console.warn("[firebase] performance failed to start:", err);
-      }
+  initPromise ??= (async () => {
+    try {
+      const core = await initApp();
+      if (!core) return null;
+      const { initializePerformance } = await import("firebase/performance");
+      perf = initializePerformance(core, {
+        dataCollectionEnabled: opts.dataCollectionEnabled ?? true,
+        instrumentationEnabled: opts.instrumentationEnabled ?? true,
+      });
+    } catch {
       return perf;
-    })();
-  }
+    }
+    return perf;
+  })();
   return initPromise;
 }
 
@@ -44,8 +42,7 @@ export async function startTrace(name: string): Promise<PerformanceTrace | null>
     const t = trace(perf, name);
     t.start();
     return t;
-  } catch (err) {
-    console.warn(`[firebase] trace "${name}" failed:`, err);
+  } catch {
     return null;
   }
 }

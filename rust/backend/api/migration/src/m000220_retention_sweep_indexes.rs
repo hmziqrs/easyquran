@@ -4,18 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Sweep indexes (A32). `retention.rs` picks rows by age with `julianday(<column>)` (or the
-// `MAX(...)` expression for `user_bans`) compared to a constant cutoff. A plain index on the
-// column cannot serve that predicate, so each index is an expression index over the exact
-// expression the sweeper writes. Without them every sweep reads the whole table.
-//
-// Expression text must match `retention.rs` `Expiry::AgeDays` byte for byte in meaning:
-// `julianday(t.<col>)`, or `julianday(t.<col>, 'unixepoch')` where the column holds epoch
-// seconds (`enforcement_notices.created_at`, `case_evidence.captured_at`).
-//
-// `rate_limit_events` has `expires_at` (ExpiresAt rule) but no index on it; the sweep
-// filters on `expires_at < now` and would scan it. Every statement is IF NOT EXISTS and runs
-// in one transaction, so a re-run is a no-op.
 const STMTS: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS idx_user_sessions_last_seen_jd ON user_sessions (julianday(last_seen))",
     "CREATE INDEX IF NOT EXISTS idx_devices_last_seen_jd ON devices (julianday(last_seen_at))",

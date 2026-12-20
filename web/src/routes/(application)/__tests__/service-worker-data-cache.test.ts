@@ -8,7 +8,6 @@ vi.mock("$app/env", () => ({
 }));
 
 vi.mock("$app/manifest", () => ({
-  // SAFETY: $app/manifest mock; assets/immutable are typed { path }[] but stay empty because no test enumerates them.
   assets: [],
   immutable: [],
   prerendered: [],
@@ -16,45 +15,33 @@ vi.mock("$app/manifest", () => ({
 }));
 
 vi.mock("$app/paths", () => ({
-  // base is "" in every deployment, so resolve()/asset() mock as a plain "/" prefix.
   resolve: (id: string) => `/${id}`,
   asset: (id: string) => `/${id}`,
-  match: async () => null,
+  match: () => Promise.resolve(null),
 }));
 
-// happy-dom ships no persistent IndexedDB, so route every meta read/write
-// through an in-memory store by mocking the idb helper module.
 const { memIdb } = vi.hoisted(() => ({ memIdb: new Map<string, Map<string, unknown>>() }));
 
 vi.mock("../../../lib/workers/idb", () => ({
   IDB_VERSION: 1,
-  openIdb: async (db: string, store: string) => ({ db, store }),
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- mocks lib/workers/idb idbGet; key mirrors the opaque IndexedDB key contract (callers live in service-worker.ts, outside this cluster)
-  idbGet: async (h: { db: string; store: string }, store: string, key: unknown) =>
-    // SAFETY: the SW only ever passes string data keys; the inner memIdb map is string-keyed
-    memIdb.get(`${h.db} ${store}`)?.get(key as string),
-  idbPut: async (
-    h: { db: string; store: string },
-    store: string,
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- mocks lib/workers/idb idbPut; value is the opaque IDB payload stored verbatim by the SW
-    value: unknown,
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- mocks lib/workers/idb idbPut; key mirrors the opaque IndexedDB string key contract
-    key?: unknown,
-  ) => {
+  openIdb: (db: string, store: string) => Promise.resolve({ db, store }),
+  idbGet: (h: { db: string; store: string }, store: string, key: unknown) =>
+    Promise.resolve(memIdb.get(`${h.db} ${store}`)?.get(key as string)),
+  idbPut: (h: { db: string; store: string }, store: string, value: unknown, key?: unknown) => {
     const k = `${h.db} ${store}`;
-    if (!memIdb.has(k)) memIdb.set(k, new Map());
-    if (key !== undefined) {
-      // SAFETY: the SW only ever passes string data keys; the inner memIdb map is string-keyed
-      memIdb.get(k)!.set(key as string, value);
+    let map = memIdb.get(k);
+    if (!map) {
+      map = new Map();
+      memIdb.set(k, map);
     }
+    if (key !== undefined) map.set(key as string, value);
+    return Promise.resolve();
   },
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- mocks lib/workers/idb idbDelete; key mirrors the opaque IndexedDB key contract
-  idbDelete: async (h: { db: string; store: string }, store: string, key: unknown) => {
-    // SAFETY: the SW only ever passes string data keys; the inner memIdb map is string-keyed
+  idbDelete: (h: { db: string; store: string }, store: string, key: unknown) => {
     memIdb.get(`${h.db} ${store}`)?.delete(key as string);
+    return Promise.resolve();
   },
-  idbScan: async (h: { db: string; store: string }, store: string, prefix: string) => {
-    // eslint-disable-next-line anti-slop/no-unsafe-dictionary-type -- idbScan returns deserialized IDB values of unknown shape; the SW re-parses per consumer
+  idbScan: (h: { db: string; store: string }, store: string, prefix: string) => {
     const out: Record<string, unknown> = {};
     const storeMap = memIdb.get(`${h.db} ${store}`);
     if (storeMap) {
@@ -62,9 +49,9 @@ vi.mock("../../../lib/workers/idb", () => ({
         if (k.startsWith(prefix)) out[k.slice(prefix.length)] = v;
       }
     }
-    return out;
+    return Promise.resolve(out);
   },
-  runTxVoid: async () => {},
+  runTxVoid: () => Promise.resolve(),
 }));
 
 import {
@@ -89,53 +76,54 @@ import {
 class FakeCache {
   readonly entries = new Map<string, Response>();
 
-  async match(req: Request | string): Promise<Response | undefined> {
+  match(req: Request | string): Promise<Response | undefined> {
     const key = req instanceof Request ? normalizeDataKey(req.url) : req;
-    return this.entries.get(key);
+    return Promise.resolve(this.entries.get(key));
   }
 
-  async put(req: Request | string, res: Response): Promise<void> {
+  put(req: Request | string, res: Response): Promise<void> {
     const key = req instanceof Request ? normalizeDataKey(req.url) : req;
     this.entries.set(key, res);
+    return Promise.resolve();
   }
 
-  async delete(req: Request | string): Promise<boolean> {
+  delete(req: Request | string): Promise<boolean> {
     const key = req instanceof Request ? normalizeDataKey(req.url) : req;
-    return this.entries.delete(key);
+    return Promise.resolve(this.entries.delete(key));
   }
 
-  async keys(): Promise<Request[]> {
-    return [...this.entries.keys()].map((k) => new Request(`https://easyquran.fyi${k}`));
+  keys(): Promise<Request[]> {
+    return Promise.resolve([...this.entries.keys()].map((k) => new Request(`https://easyquran.fyi${k}`)));
   }
 }
 
 class FakeCacheStorage {
   readonly caches = new Map<string, FakeCache>();
 
-  async open(name: string): Promise<FakeCache> {
+  open(name: string): Promise<FakeCache> {
     let c = this.caches.get(name);
     if (!c) {
       c = new FakeCache();
       this.caches.set(name, c);
     }
-    return c;
+    return Promise.resolve(c);
   }
 
-  async has(name: string): Promise<boolean> {
-    return this.caches.has(name);
+  has(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.has(name));
   }
 
-  async delete(name: string): Promise<boolean> {
-    return this.caches.delete(name);
+  delete(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.delete(name));
   }
 
-  async keys(): Promise<string[]> {
-    return [...this.caches.keys()];
+  keys(): Promise<string[]> {
+    return Promise.resolve([...this.caches.keys()]);
   }
 
-  async match(req: Request, opts?: { cacheName?: string }): Promise<Response | undefined> {
+  match(req: Request, opts?: { cacheName?: string }): Promise<Response | undefined> {
     const cache = opts?.cacheName ? this.caches.get(opts.cacheName) : undefined;
-    return cache?.match(req);
+    return cache ? cache.match(req) : Promise.resolve(undefined);
   }
 }
 
@@ -201,7 +189,6 @@ describe("eq-data-v1 metadata is one record per normalized key", () => {
     expect(entry).toBeDefined();
     expect(entry?.key).toBe(dataKey(1));
     expect(entry?.sizeBytes).toBe(128);
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- lastUsed is a deserialized metadata timestamp; typeof verifies its persisted shape is a number, no parse seam in this in-memory mock
     expect(typeof entry?.lastUsed).toBe("number");
   });
 
@@ -216,11 +203,11 @@ describe("eq-data-v1 metadata is one record per normalized key", () => {
 
   it("touchDataMeta updates only lastUsed for the touched key, preserving size", async () => {
     await putEntry(1, 64);
-    const before = (await readDataMeta(dataKey(1)))!.lastUsed;
+    const before = (await readDataMeta(dataKey(1)))?.lastUsed ?? -1;
     await touchIndex(1);
     const after = await readDataMeta(dataKey(1));
     expect(after?.sizeBytes).toBe(64);
-    expect(after!.lastUsed).toBeGreaterThan(before);
+    expect(after?.lastUsed ?? -1).toBeGreaterThan(before);
   });
 });
 
@@ -396,19 +383,13 @@ describe("enforceDataBounds serializes against concurrent metadata writes", () =
 describe("W8a private/no-store responses stay out of eq-data-v1", () => {
   it("isCacheable rejects private so a private __data.json can never be recorded or stored", () => {
     expect(isCacheable(responseWith(16))).toBe(true);
-    expect(
-      isCacheable(new Response("x", { headers: { "cache-control": "private, no-store" } })),
-    ).toBe(false);
+    expect(isCacheable(new Response("x", { headers: { "cache-control": "private, no-store" } }))).toBe(false);
     expect(isCacheable(new Response("x", { headers: { "cache-control": "Private" } }))).toBe(false);
-    expect(
-      isCacheable(new Response("x", { headers: { "cache-control": "private, max-age=60" } })),
-    ).toBe(false);
+    expect(isCacheable(new Response("x", { headers: { "cache-control": "private, max-age=60" } }))).toBe(false);
   });
 
   it("keeps public, non-pending responses cacheable so anonymous data still fills the bucket", () => {
-    expect(
-      isCacheable(new Response("x", { headers: { "cache-control": "public, max-age=60" } })),
-    ).toBe(true);
+    expect(isCacheable(new Response("x", { headers: { "cache-control": "public, max-age=60" } }))).toBe(true);
     expect(isCacheable(new Response("x", { headers: { "cache-control": "no-cache" } }))).toBe(true);
   });
 });
@@ -422,7 +403,6 @@ describe("handleNavigation keys the PAGES cache by the normalized url (?more/?mo
     expect(putSpy).toHaveBeenCalledTimes(1);
     const stored = putSpy.mock.calls[0]?.[0];
     expect(stored).toBeInstanceOf(Request);
-    // SAFETY: toBeInstanceOf(Request) above proved the put arg is the Request overload, not the string overload
     const storedReq = stored as Request;
     expect(storedReq.url).not.toContain("?");
     expect(storedReq.url).toContain("/al-baqarah");
@@ -437,7 +417,6 @@ describe("handleNavigation keys the PAGES cache by the normalized url (?more/?mo
     expect(matchSpy).toHaveBeenCalledTimes(1);
     const looked = matchSpy.mock.calls[0]?.[0];
     expect(looked).toBeInstanceOf(Request);
-    // SAFETY: toBeInstanceOf(Request) above proved the match arg is the Request overload
     const lookedReq = looked as Request;
     expect(lookedReq.url).not.toContain("?");
   });

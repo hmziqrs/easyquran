@@ -2,8 +2,6 @@ use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Serialize};
 use validator::{Validate, ValidationError};
 
-/// Offline-sync mutation kinds. Dotted wire names carry per-variant
-/// `rename`s — serde's rename_all can't express them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MutationKind {
     #[serde(rename = "session.upsert")]
@@ -12,9 +10,6 @@ pub enum MutationKind {
     ProgressUpsert,
 }
 
-/// Thread ids: dashed-hex UUID v7, variant `10xx`. The embedded timestamp comes
-/// from the device clock and is never checked: a wrong clock must not lose
-/// reading data.
 fn valid_thread_id(id: &str) -> Result<(), ValidationError> {
     fn invalid(detail: &'static str) -> ValidationError {
         ValidationError::new("invalid_uuid").with_message(detail.into())
@@ -67,8 +62,6 @@ fn valid_end_reason(v: &str) -> Result<(), ValidationError> {
     one_of(v, END_REASONS, "invalid_end_reason")
 }
 
-/// Bounded id charset (catalogue ids, card ids, snippet slugs): ≤ 64 chars of
-/// `[A-Za-z0-9._-]`. Bounds the row, never the Quran data.
 fn valid_ref(id: &str) -> Result<(), ValidationError> {
     let charset = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
     if !id.is_empty() && id.len() <= 64 && id.chars().all(charset) {
@@ -79,7 +72,6 @@ fn valid_ref(id: &str) -> Result<(), ValidationError> {
     }
 }
 
-/// `S:A` verse key shape; the controller checks it is a real verse.
 pub fn parse_verse_key(key: &str) -> Option<(i32, i32)> {
     let (s, a) = key.split_once(':')?;
     let digits = |p: &str| !p.is_empty() && p.len() <= 3 && p.chars().all(|c| c.is_ascii_digit());
@@ -95,9 +87,6 @@ fn valid_verse_key(key: &str) -> Result<(), ValidationError> {
         .ok_or_else(|| ValidationError::new("invalid_verse_key").with_message("must be S:A".into()))
 }
 
-/// Scope shapes: `surah|page|juz|hizb:N`,
-/// `snippet:slug`, `range:S:A-S:A`. Only the SHAPE is checked here; numeric
-/// bounds of verse ranges run in the controller against the Quran meta.
 pub fn valid_scope(scope: &str) -> Result<(), ValidationError> {
     let invalid =
         || Err(ValidationError::new("invalid_scope").with_message("unknown scope shape".into()));
@@ -135,14 +124,10 @@ fn valid_state(v: &str) -> Result<(), ValidationError> {
     one_of(v, STATES, "invalid_state")
 }
 
-/// One row to write. Field groups travel with their stamp: a group whose stamp is
-/// absent is no change, never a clear, so an older client cannot erase what it
-/// does not know about (contracts/sync.md).
 #[derive(Debug, Clone, Serialize, Deserialize, Validate)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncMutation {
     pub kind: MutationKind,
-    /// Thread id for session.upsert.
     #[validate(custom(function = valid_thread_id))]
     pub id: Option<String>,
     #[validate(custom(function = valid_stamp))]
@@ -179,14 +164,11 @@ pub struct SyncMutation {
     pub ended_at: Option<DateTime<FixedOffset>>,
     #[validate(custom(function = valid_end_reason))]
     pub end_reason: Option<String>,
-    /// progress.upsert only.
     #[validate(range(min = 1, max = 286))]
     pub furthest_ayah: Option<i32>,
-    /// Display only. Stamps decide conflicts.
     pub updated_at: Option<DateTime<FixedOffset>>,
 }
 
-/// The sender's protocol. Sent in the body so the CORS table never changes.
 #[derive(Debug, Clone, Deserialize, Serialize, Validate)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientInfo {
@@ -200,16 +182,11 @@ pub struct ClientInfo {
 #[derive(Debug, Deserialize, Serialize, Validate)]
 #[serde(rename_all = "camelCase")]
 pub struct V1ReadingSessionSyncPayload {
-    /// REQUIRED: a mismatch is always a stale tab / account switch, rejected
-    /// before any write.
     pub expected_user_id: i32,
-    /// Rows parse one at a time, so one bad row never refuses the others.
     #[validate(length(max = 200))]
     pub mutations: Option<Vec<serde_json::Value>>,
-    /// Last `rev` this client applied. 0 is a full pull.
     #[validate(range(min = 0))]
     pub since: Option<i64>,
-    /// Page cursor inside a full pull.
     #[validate(range(min = -1))]
     pub after: Option<i64>,
     #[validate(nested)]
@@ -219,7 +196,6 @@ pub struct V1ReadingSessionSyncPayload {
 #[derive(Debug, Deserialize, Validate)]
 #[serde(rename_all = "camelCase")]
 pub struct V1ArchiveQuery {
-    /// Opaque cursor from the previous page's `next` (`cursorStamp|id`).
     #[validate(length(max = 80))]
     pub before: Option<String>,
     #[validate(range(min = 1, max = 50))]

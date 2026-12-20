@@ -1,8 +1,3 @@
-//! RFC 8785 canonical JSON, used only to break ties between identical stamps.
-//! Synced numbers are integers and ratios rounded to 4 decimals, which print the
-//! same under ECMAScript and Rust shortest-float rules; other magnitudes do not
-//! occur on the wire.
-
 use serde_json::Value;
 
 fn write_number(n: &serde_json::Number, out: &mut String) {
@@ -36,8 +31,8 @@ fn write_value(value: &Value, out: &mut String) {
             out.push(']');
         }
         Value::Object(map) => {
-            // RFC 8785 sorts keys by UTF-16 code units.
             let mut keys: Vec<&String> = map.keys().collect();
+            // why: RFC 8785 sorts JSON object keys by UTF-16 code units.
             keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
             out.push('{');
             for (i, key) in keys.iter().enumerate() {

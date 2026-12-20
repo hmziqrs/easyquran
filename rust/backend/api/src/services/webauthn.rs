@@ -13,9 +13,6 @@ pub struct WebauthnService {
     core: Arc<Webauthn>,
 }
 
-/// Passkey origin for an Android app signing key: `android:apk-key-hash:<hash>`,
-/// where `<hash>` is the base64url SHA-256 of the signing certificate (43 chars,
-/// no padding). Anything else is a configuration error.
 pub fn android_origin(hash: &str) -> Result<url::Url, ErrorResponse> {
     let well_formed = hash.len() == 43
         && hash
@@ -34,8 +31,6 @@ pub fn android_origin(hash: &str) -> Result<url::Url, ErrorResponse> {
 
 impl WebauthnService {
     pub fn from_env() -> Result<Self, ErrorResponse> {
-        // One-knob defaults: the frontend URL supplies both the passkey domain
-        // (rp_id) and its origin. Explicit WEBAUTHN_* vars still win.
         let (derived_id, derived_origin) = crate::config::settings::webauthn_frontend_defaults();
         let rp_id = std::env::var("WEBAUTHN_RP_ID")
             .ok()
@@ -65,18 +60,12 @@ impl WebauthnService {
         Self::with_android_hashes(rp_id, rp_origin, rp_name, &[])
     }
 
-    /// Same as `new`, plus one passkey origin per Android app signing key
-    /// (`android:apk-key-hash:<hash>`, devices.md D6). Play App Signing key hashes
-    /// go in `WEBAUTHN_ANDROID_APK_KEY_HASHES`.
     pub fn with_android_hashes(
         rp_id: &str,
         rp_origin: &str,
         rp_name: &str,
         android_hashes: &[String],
     ) -> Result<Self, ErrorResponse> {
-        // W8f: production rejects localhost/default WebAuthn RP. env_class() is read
-        // directly (not from_env's own defaults) so the gate covers every
-        // construction path; tests run non-production and are unaffected.
         if matches!(
             crate::config::settings::env_class(),
             crate::config::settings::EnvClass::Production
@@ -94,10 +83,6 @@ impl WebauthnService {
                     ),
                 );
             }
-            // W8F-001: a non-empty WEBAUTHN_RP_NAME is required in production —
-            // it is the brand string shown in passkey prompts, and from_env no
-            // longer masks an unset value with the "Ruxlog" default here. Empty
-            // also catches a direct construction that forgot the name.
             if rp_name.trim().is_empty() {
                 return Err(
                     ErrorResponse::new(ErrorCode::ConfigurationError).with_message(
@@ -280,8 +265,6 @@ mod tests {
     use super::*;
     use crate::config::settings::{env_class, EnvClass, TEST_ENV_MUTEX};
 
-    // env_class reads APP_ENV. Snapshot + restore so the global never leaks
-    // into other tests regardless of the host environment.
     struct EnvSnap {
         app_env: Option<String>,
     }
@@ -307,7 +290,6 @@ mod tests {
         clear_env();
         std::env::set_var("APP_ENV", "production");
         assert!(matches!(env_class(), EnvClass::Production));
-        // Use .err() (not unwrap_err) — WebauthnService does not impl Debug.
         let err = WebauthnService::new("localhost", "http://localhost:8080", "Test")
             .err()
             .expect("localhost RP must error in production");
@@ -367,9 +349,6 @@ mod tests {
         );
     }
 
-    // W8F-001: a non-empty WEBAUTHN_RP_NAME is required in production. The gate
-    // lives in new() (mirroring the localhost rejection); from_env stops masking
-    // an unset value with the "Ruxlog" default so the gate can fire.
     #[test]
     fn prod_rejects_empty_rp_name() {
         let _g = TEST_ENV_MUTEX.lock().unwrap();
@@ -389,8 +368,6 @@ mod tests {
 
     #[test]
     fn prod_from_env_derives_rp_from_frontend_url() {
-        // One-knob flow: with only FRONTEND_URL set, the passkey RP id/origin
-        // derive from it and the brand name defaults to EasyQuran.
         let _g = TEST_ENV_MUTEX.lock().unwrap();
         let s = snap();
         let prev_frontend = std::env::var("FRONTEND_URL").ok();
@@ -425,9 +402,6 @@ mod tests {
     #[test]
     fn dev_accepts_real_origin_without_prod_gate() {
         let _g = TEST_ENV_MUTEX.lock().unwrap();
-        // The prod gate is env-class-scoped: in dev a real RP constructs fine,
-        // and (separately) localhost is rejected by webauthn-rs itself, not by the
-        // W8f gate. This test pins the non-production happy path.
         let s = snap();
         clear_env();
         std::env::set_var("APP_ENV", "development");

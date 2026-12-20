@@ -29,13 +29,11 @@ export interface NotificationsStatusMessages {
   readonly off: string;
 }
 
-export function notificationsStatus(
-  messages: NotificationsStatusMessages,
-): (state: NotificationsState) => string {
+export function notificationsStatus(messages: NotificationsStatusMessages): (state: NotificationsState) => string {
   return (state) => {
     if (!state.configured) return messages.unavailable;
     if (state.supported === null) return messages.checking;
-    if (state.supported === false) return messages.browserUnsupported;
+    if (!state.supported) return messages.browserUnsupported;
     if (state.permission === "denied") return messages.blocked;
     if (state.pushError && !state.subscribed) return messages.error;
     if (state.subscribed) return messages.on;

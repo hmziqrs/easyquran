@@ -1,11 +1,3 @@
-//! Pinned verses (web `stores/pins.svelte.ts`): device-local, never synced,
-//! nothing sent. Stored under `easyquran.reader.pins` as
-//! `{ "v": 1, "pins": [{ "key": "S:A", "sourceId": id|null, "text": "...",
-//! "lanes": [{ "sourceId", "name", "text" }] }] }`; stored order is pin
-//! order. `text` is the verse line as the row showed it when pinned (the
-//! Arabic on the Arabic reader, else the route translation's text), kept
-//! verbatim: it is shown as stored, never trimmed.
-
 use eq_core::kv::KeyValue;
 use nsh_core::prelude::*;
 use serde_json::{Value, json};
@@ -14,12 +6,9 @@ use crate::{services::storage::NshKv, stores::notes::parse_verse_key};
 
 pub const PINS_STORAGE_KEY: &str = "easyquran.reader.pins";
 const PINS_SCHEMA_VERSION: i64 = 1;
-/// Most verses one device keeps pinned at once.
 pub const PINS_MAX: usize = 20;
-/// A longer string is malformed storage, not a verse.
 const PIN_TEXT_MAX: usize = 8000;
 const PIN_LANES_MAX: usize = 5;
-/// Compare-view selection id for the Arabic text.
 pub const ARABIC_SELECTION: &str = "arabic";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,21 +20,16 @@ pub struct PinnedLane {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PinnedVerse {
-    /// `S:A`.
     pub key: String,
-    /// `None`: pinned on the Arabic reader.
     pub source_id: Option<String>,
     pub text: String,
-    /// Stacked translations shown when pinned.
     pub lanes: Vec<PinnedLane>,
 }
 
-/// What [`PinsStore::toggle`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PinToggle {
     Added,
     Removed,
-    /// [`PINS_MAX`] reached: nothing pinned.
     Full,
 }
 
@@ -97,8 +81,6 @@ fn decode_pin(v: &Value) -> Option<PinnedVerse> {
     })
 }
 
-/// `decodePins`: malformed rows and duplicate keys drop; a newer schema
-/// reads as empty.
 pub fn decode_pins(raw: &str) -> Vec<PinnedVerse> {
     let Ok(stored) = serde_json::from_str::<Value>(raw) else {
         return Vec::new();
@@ -146,8 +128,6 @@ pub fn encode_pins(pins: &[PinnedVerse]) -> String {
     json!({ "v": PINS_SCHEMA_VERSION, "pins": rows }).to_string()
 }
 
-/// Selection ids the compare view offers: Arabic first, then each
-/// translation the pins carry, first-seen order.
 pub fn compare_selections(pins: &[PinnedVerse]) -> Vec<String> {
     let mut ids = vec![ARABIC_SELECTION.to_owned()];
     for pin in pins {
@@ -161,7 +141,6 @@ pub fn compare_selections(pins: &[PinnedVerse]) -> Vec<String> {
     ids
 }
 
-/// One compare cell: what a pin shows under the selection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompareCell {
     pub key: String,
@@ -169,7 +148,6 @@ pub struct CompareCell {
     pub translation: Option<String>,
 }
 
-/// The pin's cell for `selection`; texts are the pinned texts, unchanged.
 pub fn compare_cell(pin: &PinnedVerse, selection: &str) -> CompareCell {
     let arabic = pin.source_id.is_none().then(|| pin.text.clone());
     let translation = match selection {
@@ -206,7 +184,6 @@ fn state() -> Signal<PinsState> {
     s
 }
 
-/// The pins store handle (surface-wide; no context needed).
 #[derive(Clone, Copy)]
 pub struct PinsStore;
 
@@ -215,28 +192,23 @@ pub fn pins_store() -> PinsStore {
 }
 
 impl PinsStore {
-    /// Pins in pin order (tracked).
     pub fn list(self) -> Vec<PinnedVerse> {
         state().with(|s| s.pins.clone())
     }
 
-    /// How many (tracked).
     pub fn count(self) -> usize {
         state().with(|s| s.pins.len())
     }
 
-    /// Whether `key` is pinned (tracked).
     pub fn has(self, key: &str) -> bool {
         state().with(|s| s.pins.iter().any(|p| p.key == key))
     }
 
     fn commit(self, pins: Vec<PinnedVerse>) {
-        // Full or blocked storage keeps the in-memory list.
         let _ = NshKv.set(PINS_STORAGE_KEY, &encode_pins(&pins));
         state().update(|s| s.pins = pins);
     }
 
-    /// Pin, or unpin when pinned. A full set refuses new pins.
     pub fn toggle(self, verse: PinnedVerse) -> PinToggle {
         let pins = state().with_untracked(|s| s.pins.clone());
         if pins.iter().any(|p| p.key == verse.key) {
@@ -260,7 +232,6 @@ impl PinsStore {
         self.commit(pins.into_iter().filter(|p| p.key != key).collect());
     }
 
-    /// Moves one pin up (`-1`) or down (`1`); edges do nothing.
     pub fn move_by(self, key: &str, delta: i32) {
         let mut pins = state().with_untracked(|s| s.pins.clone());
         let Some(i) = pins.iter().position(|p| p.key == key) else {

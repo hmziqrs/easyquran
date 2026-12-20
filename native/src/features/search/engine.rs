@@ -1,8 +1,3 @@
-//! The search page's engine (`search/page/engine.svelte.ts`): a debounced
-//! run over the Arabic corpus plus every selected, on-device, left-to-right
-//! translation, with per-section state, stale-run dropping, isolated
-//! failure, load more and retry, plus the surah and nav suggestions.
-
 use std::time::Duration;
 
 use eq_core::{
@@ -27,34 +22,26 @@ use crate::{
     },
 };
 
-/// The Arabic section's id (never a translation id).
 pub const ARABIC: &str = "arabic";
 const DEBOUNCE: Duration = Duration::from_millis(140);
-/// Room for the full sajda list plus coordinate matches.
 const NAV_LIMIT: usize = 18;
-/// How often a search waiting on its text's download looks again.
 const INSTALL_POLL: Duration = Duration::from_millis(250);
 
-/// Where a section is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Loading,
     More,
     Done,
     Error,
-    /// Skipped, with a reason shown.
     Gated,
 }
 
-/// One source's results.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Section {
-    /// `arabic` or a translation id.
     pub id: String,
     pub phase: Phase,
     pub hits: Vec<SearchHit>,
     pub total: usize,
-    /// Fetched-through cursor.
     pub offset: usize,
 }
 
@@ -69,25 +56,21 @@ impl Section {
         }
     }
 
-    /// The Arabic corpus's section.
     pub fn is_arabic(&self) -> bool {
         self.id == ARABIC
     }
 
-    /// More pages remain.
     pub fn can_load_more(&self) -> bool {
         self.phase == Phase::Done && self.offset < MAX_OFFSET && self.offset < self.total
     }
 }
 
-/// A surah suggestion.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SurahSuggestion {
     pub num: u16,
     pub score: f64,
 }
 
-/// The page's engine: `Copy` signals the page owns.
 #[derive(Clone, Copy)]
 pub struct Engine {
     pub input: Signal<String>,
@@ -98,13 +81,9 @@ pub struct Engine {
     pub nav: Signal<Vec<NavMatch>>,
     typed: Signal<u64>,
     run_seq: Signal<u64>,
-    /// The recent this typing recorded last: a later debounce that extends
-    /// or trims it replaces it, so recents keep the settled query only.
     typing: Signal<Option<String>>,
 }
 
-/// `next` refines `prev` (one extends the other): the same typing, not a
-/// new search.
 fn refines(prev: &str, next: &str) -> bool {
     next.starts_with(prev) || prev.starts_with(next)
 }
@@ -118,7 +97,6 @@ fn is_cached(id: &str) -> bool {
 }
 
 impl Engine {
-    /// A fresh engine under the current owner.
     pub fn new() -> Self {
         Self {
             input: signal(String::new()),
@@ -133,7 +111,6 @@ impl Engine {
         }
     }
 
-    /// Types `query`: commits it after the debounce.
     pub fn run(self, query: String) {
         self.input.set(query.clone());
         self.typed.update(|n| *n += 1);
@@ -147,8 +124,6 @@ impl Engine {
         });
     }
 
-    /// Runs a whole query (a recent, a voice result): a search of its own,
-    /// never folded into the typing before it.
     pub fn run_whole(self, query: String) {
         self.typing.set(None);
         self.run(query);
@@ -168,7 +143,6 @@ impl Engine {
             SearchStore::get().record_replacing(&query, prev.as_deref());
             self.typing.set(Some(query.clone()));
         } else {
-            // A cleared box ends the typing; the next query stands alone.
             self.typing.set(None);
         }
         self.surahs.set(Vec::new());
@@ -220,8 +194,6 @@ impl Engine {
 
     async fn fetch_into(self, id: String, offset: usize, seq: u64, query: String) {
         let mut result = self.fetch(&id, &query, offset).await;
-        // The search text is its own artifact (the reader's bundled script is
-        // not it): fetch it once, then search again.
         if let Err(CorpusError::NotOnDevice(source)) = &result
             && self.install(source, seq).await
         {
@@ -249,8 +221,6 @@ impl Engine {
         }
     }
 
-    /// Downloads `source` and waits for it: `true` once it is on the device,
-    /// `false` when the download failed or a newer search took over.
     async fn install(self, source: &str, seq: u64) -> bool {
         let store = quran_store();
         untracked(|| store.download(source));
@@ -327,7 +297,6 @@ impl Engine {
         self.nav.set(match_nav(m, query, NAV_LIMIT));
     }
 
-    /// The next page of `id`.
     pub fn load_more(self, id: &str) {
         let Some(section) = self
             .sections
@@ -348,7 +317,6 @@ impl Engine {
         });
     }
 
-    /// Retries a failed section.
     pub fn retry(self, id: &str) {
         let Some(section) = self
             .sections
@@ -373,8 +341,6 @@ impl Engine {
         });
     }
 
-    /// Runs newly cached selected translations once
-    /// (`onArtifactsChanged`).
     pub fn artifacts_changed(self) {
         let query = self.committed.get_untracked();
         if chars(&query) < MIN_QUERY_LEN || contains_arabic_script(&query) {

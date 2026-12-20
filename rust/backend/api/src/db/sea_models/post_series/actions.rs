@@ -32,7 +32,6 @@ impl Entity {
         Ok(model)
     }
 
-    /// `description: None` leaves the column unchanged (not cleared to NULL).
     pub async fn update(
         conn: &DbConn,
         series_id: i32,

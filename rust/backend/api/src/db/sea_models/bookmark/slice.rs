@@ -1,9 +1,6 @@
 use sea_orm::prelude::DateTimeWithTimeZone;
 use serde::{Deserialize, Serialize};
 
-/// Response item for the bookmark sync snapshot (camelCase wire format).
-/// Range ends are `null` on the wire unless they differ from the start
-/// (stored `end = start` ⇄ wire `null` end).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BookmarkListItem {

@@ -54,8 +54,6 @@ describe("canonical reader presentation", () => {
     expect(groupRangeAyahs([first, second], [normalization])).toMatchObject([
       { surah: 2, opener: "opener", ayahs: [first, second] },
     ]);
-    expect(groupRangeAyahs([second], [normalization])).toMatchObject([
-      { surah: 2, opener: null, ayahs: [second] },
-    ]);
+    expect(groupRangeAyahs([second], [normalization])).toMatchObject([{ surah: 2, opener: null, ayahs: [second] }]);
   });
 });

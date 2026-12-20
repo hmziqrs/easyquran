@@ -1,13 +1,3 @@
-//! Passkeys on Android 14 and later over the framework's
-//! `android.credentials.CredentialManager`, through JNI and NSH's interface
-//! proxies (`nsh::proxy`): no Java class or library of our own. The request
-//! types and bundle keys are the ones Jetpack's `androidx.credentials` sends
-//! the same framework calls, which the credential providers read.
-//!
-//! The site must list the app's signing key in `/.well-known/assetlinks.json`
-//! (`delegate_permission/common.get_login_creds`). The origin the server sees
-//! is `android:apk-key-hash:<hash>` (`WEBAUTHN_ANDROID_APK_KEY_HASHES`).
-
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -27,9 +17,7 @@ use crate::services::android_jni::{context, front_activity, with_env};
 
 use super::PasskeyError;
 
-/// `Build.VERSION_CODES.UPSIDE_DOWN_CAKE`, the first with the framework API.
 const ANDROID_14: i32 = 34;
-/// `Context.CREDENTIAL_SERVICE`.
 const CREDENTIAL_SERVICE: &str = "credential";
 
 const TYPE: &str = "androidx.credentials.TYPE_PUBLIC_KEY_CREDENTIAL";
@@ -45,9 +33,6 @@ const USER_DISPLAY_NAME: &str = "androidx.credentials.BUNDLE_KEY_USER_DISPLAY_NA
 const REGISTRATION_JSON: &str = "androidx.credentials.BUNDLE_KEY_REGISTRATION_RESPONSE_JSON";
 const AUTHENTICATION_JSON: &str = "androidx.credentials.BUNDLE_KEY_AUTHENTICATION_RESPONSE_JSON";
 
-/// `{Get,Create}CredentialException.TYPE_USER_CANCELED` end with the first;
-/// the others are the WebAuthn refusals a provider reports, which the web
-/// treats as cancelled too.
 const CANCELLED: [&str; 3] = [
     "TYPE_USER_CANCELED",
     "TYPE_NOT_ALLOWED_ERROR",
@@ -79,7 +64,6 @@ pub async fn assert(options: RequestOptions) -> Result<Assertion, PasskeyError> 
     Assertion::from_json(&json).map_err(malformed)
 }
 
-/// Names the field, never its value.
 fn malformed(error: eq_core::passkey::CodecError) -> PasskeyError {
     log::warn!("passkeys: the provider's answer: {error}");
     PasskeyError::Failed
@@ -199,7 +183,6 @@ fn start(
                 JValue::Object(receiver.as_obj()),
             ],
         )?;
-        // The answer is posted to this thread, so it comes after this.
         let request = Running { id, _receiver: receiver, cancellation };
         let mut slot = running();
         if cancelled.load(Ordering::Acquire) {
@@ -216,7 +199,6 @@ fn start(
     })
 }
 
-/// `CredentialManager`, or `None` on a device without it.
 fn manager<'local>(env: &mut JNIEnv<'local>) -> JniResult<Option<JObject<'local>>> {
     let name = env.new_string(CREDENTIAL_SERVICE)?;
     let manager = env
@@ -257,8 +239,6 @@ fn request_bundle<'local>(
     Ok(data)
 }
 
-/// `android.credentials.CreateCredentialRequest`. The display info is what
-/// the system's sheet names the passkey with.
 fn create_request<'local>(
     env: &mut JNIEnv<'local>,
     options: &CreationOptions,
@@ -266,7 +246,6 @@ fn create_request<'local>(
     let json = options.to_json();
     let data = request_bundle(env, SUBTYPE_CREATE, &json)?;
     let info = bundle(env)?;
-    // `getCharSequence` reads a string.
     put_string(env, &info, USER_ID, &options.user_name)?;
     put_string(env, &info, USER_DISPLAY_NAME, &options.user_display_name)?;
     let key = env.new_string(DISPLAY_INFO)?;
@@ -296,7 +275,6 @@ fn create_request<'local>(
     .l()
 }
 
-/// `android.credentials.GetCredentialRequest` with the one option.
 fn get_request<'local>(
     env: &mut JNIEnv<'local>,
     options: &RequestOptions,
@@ -343,7 +321,6 @@ fn get_request<'local>(
     .l()
 }
 
-/// The `OutcomeReceiver` that answers `reply` once.
 fn receiver(env: &mut JNIEnv<'_>, id: u64, reply: oneshot::Sender<Reply>) -> JniResult<Proxy> {
     let reply = Mutex::new(Some(reply));
     proxy::implement(
@@ -394,7 +371,6 @@ fn error_of(kind: &str) -> PasskeyError {
     PasskeyError::Failed
 }
 
-/// `{Get,Create}CredentialException.getType()`.
 fn error_type(env: &mut JNIEnv<'_>, args: &JObjectArray<'_>) -> JniResult<String> {
     let error = env.get_object_array_element(args, 0)?;
     let kind: JString<'_> = env
@@ -404,8 +380,6 @@ fn error_type(env: &mut JNIEnv<'_>, args: &JObjectArray<'_>) -> JniResult<String
     Ok(env.get_string(&kind)?.into())
 }
 
-/// The response JSON of a `CreateCredentialResponse` or of the credential of
-/// a `GetCredentialResponse`.
 fn result_json(env: &mut JNIEnv<'_>, args: &JObjectArray<'_>) -> JniResult<String> {
     let response = env.get_object_array_element(args, 0)?;
     let created = env.is_instance_of(&response, "android/credentials/CreateCredentialResponse")?;

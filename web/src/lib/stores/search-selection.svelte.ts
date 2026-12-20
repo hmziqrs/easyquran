@@ -1,15 +1,7 @@
 import { browser } from "$app/env";
 import { uniq } from "es-toolkit";
 
-import {
-  asArray,
-  asObject,
-  asString,
-  isFutureSchema,
-  onStorageKey,
-  readJSON,
-  writeJSON,
-} from "#lib/storage/index.js";
+import { asArray, asObject, asString, isFutureSchema, onStorageKey, readJSON, writeJSON } from "#lib/storage/index.js";
 
 const SEARCH_SELECTION_STORAGE_KEY = "easyquran.search.selection";
 const SEARCH_SELECTION_SCHEMA_VERSION = 1;
@@ -19,7 +11,6 @@ interface PersistedSearchSelection {
   ids: string[];
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON -> JSON.parse); isFutureSchema/asObject/asArray validate
 function decodeSearchSelection(raw: unknown): PersistedSearchSelection {
   const fallback: PersistedSearchSelection = { v: SEARCH_SELECTION_SCHEMA_VERSION, ids: [] };
   if (isFutureSchema(raw, SEARCH_SELECTION_SCHEMA_VERSION)) return fallback;
@@ -33,11 +24,6 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
   return a.every((id, i) => id === b[i]);
 }
 
-/**
- * Translation ids the dedicated search page searches. Uncapped by design: a cap
- * would silently drop a picked translation, and the page batches worker calls
- * instead. Persisted to localStorage and synced across tabs.
- */
 export class SearchSelectionStore {
   #ids = $state<string[]>([]);
   #teardown: (() => void) | null = null;
@@ -62,8 +48,7 @@ export class SearchSelectionStore {
 
   #commit(ids: string[]): void {
     this.#ids = ids;
-    if (browser)
-      writeJSON(SEARCH_SELECTION_STORAGE_KEY, { v: SEARCH_SELECTION_SCHEMA_VERSION, ids });
+    if (browser) writeJSON(SEARCH_SELECTION_STORAGE_KEY, { v: SEARCH_SELECTION_SCHEMA_VERSION, ids });
   }
 
   setIds(ids: readonly string[]): void {

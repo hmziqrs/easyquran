@@ -95,7 +95,8 @@
     </div>
     <figure class="relative flex flex-col gap-6">
       <blockquote
-        class="text-balance font-arabic text-[clamp(26px,2.6vw,38px)] leading-[2] text-on-brand"
+        class="text-balance text-headline text-on-brand"
+        style="font-family: var(--font-arabic)"
         lang="ar"
         dir="rtl"
       >
@@ -106,7 +107,7 @@
         <span lang="ar" dir="rtl">سورة الرعد · ١٣:٢٨</span>
       </figcaption>
     </figure>
-    <p class="relative max-w-[38ch] text-sm leading-relaxed text-on-brand">
+    <p class="relative max-w-[38ch] text-sm text-on-brand">
       {copy.dialogDescription}
     </p>
   </aside>

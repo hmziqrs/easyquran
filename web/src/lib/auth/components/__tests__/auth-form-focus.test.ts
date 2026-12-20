@@ -14,7 +14,7 @@ describe("focusFirstInvalid", () => {
         <input name="password" data-invalid="true" />
       </form>
     `;
-    const password = document.body.querySelector<HTMLInputElement>("[name='password']")!;
+    const password = document.body.querySelector<HTMLInputElement>("[name='password']");
 
     expect(focusFirstInvalid(document.body)).toBe(true);
     expect(document.activeElement).toBe(password);
@@ -27,7 +27,7 @@ describe("focusFirstInvalid", () => {
         <input name="other" aria-invalid="true" />
       </form>
     `;
-    const code = document.body.querySelector<HTMLInputElement>("[name='code']")!;
+    const code = document.body.querySelector<HTMLInputElement>("[name='code']");
 
     expect(focusFirstInvalid(document.body)).toBe(true);
     expect(document.activeElement).toBe(code);
@@ -40,7 +40,7 @@ describe("focusFirstInvalid", () => {
         <input name="second" aria-invalid="true" />
       </form>
     `;
-    const first = document.body.querySelector<HTMLInputElement>("[name='first']")!;
+    const first = document.body.querySelector<HTMLInputElement>("[name='first']");
 
     focusFirstInvalid(document.body);
     expect(document.activeElement).toBe(first);
@@ -64,10 +64,11 @@ describe("focusFirstInvalid", () => {
       <div id="other"><input name="outside" data-invalid="true" /></div>
       <form id="form"><input name="inside" /></form>
     `;
-    const form = document.body.querySelector("#form")!;
-    const outside = document.body.querySelector<HTMLInputElement>("[name='outside']")!;
+    const form = document.body.querySelector("#form");
+    const outside = document.body.querySelector<HTMLInputElement>("[name='outside']");
 
-    expect(focusFirstInvalid(form)).toBe(false);
+    expect(form).not.toBeNull();
+    expect(focusFirstInvalid(form as Element)).toBe(false);
     expect(document.activeElement).not.toBe(outside);
   });
 });

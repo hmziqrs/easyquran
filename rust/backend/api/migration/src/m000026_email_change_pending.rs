@@ -4,13 +4,6 @@ use sea_orm_migration::sea_orm::TransactionTrait;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Email change, verify before switch (A12). A change request parks the new
-// address here with a code hash; `users.email` only moves once that code is
-// proven on the new mailbox. A typo therefore leaves the account untouched and
-// signed in: the owner submits the right address again and the row is replaced.
-// One pending change per user (user_id is the key). Not evidence, so no FK:
-// rows expire by `expires_at` and are dropped on read. Account-lifetime rules
-// do not apply, so retention is `pending_email_change`.
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS email_change_pending (
         user_id INTEGER PRIMARY KEY NOT NULL,

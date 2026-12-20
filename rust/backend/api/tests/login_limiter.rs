@@ -1,7 +1,3 @@
-//! Failure-only login limiter (A8): successes never block, failures delay
-//! credential checks without locking them, IP blocks do not extend while
-//! blocked, and the admin clear lifts an identity's buckets at once.
-
 use std::time::{Duration, Instant};
 
 use migration::{Migrator, MigratorTrait};
@@ -12,7 +8,6 @@ use ruxlog::modules::admin_bans_v1::controller::clear_identity_limits_for;
 use ruxlog::services::abuse_limiter::{self, Attempt, FailureMode};
 use sea_orm::{ActiveModelTrait, ConnectOptions, Database, DatabaseConnection, Set};
 
-// Same thresholds as the auth controller's ABUSE_LIMITER_CONFIG.
 const CFG: AbuseLimiterConfig = AbuseLimiterConfig {
     temp_block_attempts: 3,
     temp_block_range: 360,
@@ -22,11 +17,8 @@ const CFG: AbuseLimiterConfig = AbuseLimiterConfig {
     block_duration: 86400,
 };
 
-// Limiter enforcement is on in this binary: APP_ENV=production turns off the
-// non-production bypass.
 fn enforce() {
     std::env::set_var("APP_ENV", "production");
-    // Production refuses to run without a verification-identity key (A10).
     std::env::set_var(
         "VERIFICATION_IDENTITY_KEY",
         "0123456789abcdef0123456789abcdef",
@@ -110,7 +102,6 @@ async fn three_failures_delay_the_fourth_but_do_not_lock() {
         GateDecision::Delay { secs: 1 }
     );
 
-    // The fourth attempt waits about a second and is admitted, never a 429.
     let started = Instant::now();
     abuse_limiter::gate(&store, key, CFG, FailureMode::Credential)
         .await
@@ -119,7 +110,6 @@ async fn three_failures_delay_the_fourth_but_do_not_lock() {
     assert!(waited >= Duration::from_millis(900), "waited {waited:?}");
     assert!(waited < Duration::from_secs(4), "waited {waited:?}");
 
-    // A further failure doubles the delay; the bucket still admits.
     fail(&store, key, FailureMode::Credential).await;
     assert_eq!(
         peek(&store, key, FailureMode::Credential).await,

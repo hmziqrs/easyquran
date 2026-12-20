@@ -1,10 +1,11 @@
 {
-  "printWidth": 100,
+  "printWidth": 120,
   "tabWidth": 2,
   "semi": true,
   "singleQuote": false,
   "trailingComma": "all",
+  "sortPackageJson": false,
   "sortImports": {},
   "sortTailwindcss": {},
-  "ignorePatterns": ["static/qurancom/**", "build/**", ".svelte-kit/**", ".cache/**"]
+  "ignorePatterns": ["build/**", ".svelte-kit/**", ".cache/**", "src/lib/paraglide/**"]
 }

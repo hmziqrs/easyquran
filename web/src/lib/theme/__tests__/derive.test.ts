@@ -13,7 +13,13 @@ import {
   toHex,
 } from "../derive";
 
-const lum = (hex: string) => luminance(parseHex(hex)!);
+function mustHex(hex: string | undefined) {
+  const rgb = hex ? parseHex(hex) : null;
+  if (!rgb) throw new Error(`expected hex, got ${hex}`);
+  return rgb;
+}
+
+const lum = (hex: string | undefined) => luminance(mustHex(hex));
 
 describe("parseHex", () => {
   it("accepts 3- and 6-digit forms, with or without the hash", () => {
@@ -32,35 +38,33 @@ describe("parseHex", () => {
 describe("deriveTokens — background ramp", () => {
   it("steps surfaces toward white and text toward white on a dark seed", () => {
     const t = deriveTokens({ bg: "#101820" });
-    expect(lum(t["--bg-1"]!)).toBeGreaterThan(lum("#101820"));
-    expect(lum(t["--bg-2"]!)).toBeGreaterThan(lum(t["--bg-1"]!));
-    expect(lum(t["--bg-3"]!)).toBeGreaterThan(lum(t["--bg-2"]!));
-    expect(lum(t["--bg-elev"]!)).toBeLessThan(lum("#101820"));
-    expect(lum(t["--fg"]!)).toBeGreaterThan(lum(t["--fg-2"]!));
-    expect(lum(t["--fg-2"]!)).toBeGreaterThan(lum(t["--fg-3"]!));
-    expect(lum(t["--fg-3"]!)).toBeGreaterThan(lum(t["--fg-4"]!));
+    expect(lum(t["--bg-1"])).toBeGreaterThan(lum("#101820"));
+    expect(lum(t["--bg-2"])).toBeGreaterThan(lum(t["--bg-1"]));
+    expect(lum(t["--bg-3"])).toBeGreaterThan(lum(t["--bg-2"]));
+    expect(lum(t["--bg-elev"])).toBeLessThan(lum("#101820"));
+    expect(lum(t["--fg"])).toBeGreaterThan(lum(t["--fg-2"]));
+    expect(lum(t["--fg-2"])).toBeGreaterThan(lum(t["--fg-3"]));
+    expect(lum(t["--fg-3"])).toBeGreaterThan(lum(t["--fg-4"]));
   });
 
   it("reverses both ramps on a light seed", () => {
     const t = deriveTokens({ bg: "#faf6ef" });
-    expect(lum(t["--bg-2"]!)).toBeLessThan(lum("#faf6ef"));
-    expect(lum(t["--bg-3"]!)).toBeLessThan(lum(t["--bg-2"]!));
-    expect(lum(t["--bg-elev"]!)).toBeGreaterThan(lum("#faf6ef"));
-    expect(lum(t["--fg"]!)).toBeLessThan(lum(t["--fg-4"]!));
+    expect(lum(t["--bg-2"])).toBeLessThan(lum("#faf6ef"));
+    expect(lum(t["--bg-3"])).toBeLessThan(lum(t["--bg-2"]));
+    expect(lum(t["--bg-elev"])).toBeGreaterThan(lum("#faf6ef"));
+    expect(lum(t["--fg"])).toBeLessThan(lum(t["--fg-4"]));
   });
 
   it("keeps --fg well clear of --bg in both directions", () => {
     for (const seed of ["#000000", "#101820", "#faf6ef", "#ffffff"]) {
       const t = deriveTokens({ bg: seed });
-      expect(Math.abs(lum(t["--fg"]!) - lum(seed))).toBeGreaterThan(0.5);
+      expect(Math.abs(lum(t["--fg"]) - lum(seed))).toBeGreaterThan(0.5);
     }
   });
 
   it("emits the §4 contract alongside the legacy ramp, consistently", () => {
     const t = deriveTokens({ bg: "#101820" });
-    // Plan 01: the ground is neutral — a chromatic seed is quantised to its grey twin, so
-    // --background keeps the seed's luminance but loses its tint entirely.
-    const bg = parseHex(t["--background"]!)!;
+    const bg = mustHex(t["--background"]);
     expect(bg.r).toBe(bg.g);
     expect(bg.g).toBe(bg.b);
     expect(luminance(bg)).toBeCloseTo(lum("#101820"), 2);
@@ -69,10 +73,9 @@ describe("deriveTokens — background ramp", () => {
     expect(t["--muted-foreground"]).toBe(t["--fg-3"]);
     expect(t["--border"]).toBe(t["--line"]);
     expect(t["--border-strong"]).toBe(t["--line-2"]);
-    expect(lum(t["--surface"]!)).toBeGreaterThan(lum(t["--background"]!));
-    expect(lum(t["--surface-raised"]!)).toBeGreaterThan(lum(t["--surface"]!));
-    // §42: the reader sits darker than the app background at night.
-    expect(lum(t["--reader-background"]!)).toBeLessThan(lum(t["--background"]!));
+    expect(lum(t["--surface"])).toBeGreaterThan(lum(t["--background"]));
+    expect(lum(t["--surface-raised"])).toBeGreaterThan(lum(t["--surface"]));
+    expect(lum(t["--reader-background"])).toBeLessThan(lum(t["--background"]));
   });
 
   it("produces zero-chroma ground ramps from any seed (plan 01 neutral ground)", () => {
@@ -90,7 +93,7 @@ describe("deriveTokens — background ramp", () => {
     for (const seed of ["#808080", "#3fbfa6", "#f4ecd8", "#0b1018"]) {
       const t = deriveTokens({ bg: seed });
       for (const token of hexGroundTokens) {
-        const c = parseHex(t[token]!)!;
+        const c = mustHex(t[token]);
         expect(c.r, `${token} from ${seed}`).toBe(c.g);
         expect(c.g, `${token} from ${seed}`).toBe(c.b);
       }
@@ -101,10 +104,10 @@ describe("deriveTokens — background ramp", () => {
 describe("deriveTokens — accent", () => {
   it("puts white on a dark accent and a dark tint on a light one", () => {
     expect(deriveTokens({ accent: "#3b2a1a" })["--accent-fg"]).toBe("#ffffff");
-    expect(lum(deriveTokens({ accent: "#f5d76e" })["--accent-fg"]!)).toBeLessThan(0.1);
+    expect(lum(deriveTokens({ accent: "#f5d76e" })["--accent-fg"])).toBeLessThan(0.1);
   });
 
-  it("derives the soft/line washes and the focus ring from the same seed", () => {
+  it("derives soft/line washes and focus ring for the same seed", () => {
     const t = deriveTokens({ accent: "#3fbfa6" });
     expect(t["--accent-soft"]).toBe("rgba(63, 191, 166, 0.13)");
     expect(t["--accent-line"]).toBe("rgba(63, 191, 166, 0.32)");
@@ -119,11 +122,9 @@ describe("deriveTokens — accent", () => {
   });
 
   it("derives --on-hue-1 by luminance, never assumes white (plan 01)", () => {
-    // A bright-yellow accent seed is light: its on-colour must be dark.
     const yellow = deriveTokens({ accent: "#f5d76e" });
-    expect(lum(yellow["--on-hue-1"]!)).toBeLessThan(0.1);
+    expect(lum(yellow["--on-hue-1"])).toBeLessThan(0.1);
     expect(yellow["--on-hue-1"]).toBe(yellow["--primary-foreground"]);
-    // A deep accent seed takes white.
     expect(deriveTokens({ accent: "#3b2a1a" })["--on-hue-1"]).toBe("#ffffff");
   });
 });
@@ -148,12 +149,12 @@ describe("deriveTokens — partial seeds", () => {
 
 describe("helpers", () => {
   it("round-trips through toHex", () => {
-    expect(toHex(parseHex("#3fbfa6")!)).toBe("#3fbfa6");
+    expect(toHex(mustHex("#3fbfa6"))).toBe("#3fbfa6");
   });
 
   it("classifies light and dark", () => {
-    expect(isLight(parseHex("#ffffff")!)).toBe(true);
-    expect(isLight(parseHex("#101820")!)).toBe(false);
+    expect(isLight(mustHex("#ffffff"))).toBe(true);
+    expect(isLight(mustHex("#101820"))).toBe(false);
   });
 
   it("emits a paste-ready rule under the given selector", () => {
@@ -181,7 +182,7 @@ describe("parseOklch", () => {
   });
 
   it("rejects anything else rather than guessing", () => {
-    expect(parseOklch("oklch(0.52 0.21 262 / 0.5)")).toBeNull(); // alpha: composite unknown
+    expect(parseOklch("oklch(0.52 0.21 262 / 0.5)")).toBeNull();
     expect(parseOklch("oklch(0.52)")).toBeNull();
     expect(parseOklch("#ffffff")).toBeNull();
     expect(parseOklch("")).toBeNull();
@@ -192,7 +193,6 @@ describe("oklchToRgb / parseColor", () => {
   it("hits the sRGB primaries through the OKLab matrices", () => {
     expect(toHex(oklchToRgb({ l: 1, c: 0, h: 0 }))).toBe("#ffffff");
     expect(toHex(oklchToRgb({ l: 0, c: 0, h: 0 }))).toBe("#000000");
-    // Chroma 0 must stay achromatic on every channel — the neutral-ground invariant.
     for (const l of [0.165, 0.52, 0.885, 0.98]) {
       const grey = oklchToRgb({ l, c: 0, h: 0 });
       expect(grey.r).toBe(grey.g);
@@ -201,8 +201,6 @@ describe("oklchToRgb / parseColor", () => {
   });
 
   it("converts the plan 01 accents close to their hex neighbours", () => {
-    // Cobalt oklch(0.52 0.21 262) sits near #2f5fe0; assert the achromatic anchor instead of
-    // an exact hex (matrix rounding shifts the exact value by design).
     const cobalt = oklchToRgb({ l: 0.52, c: 0.21, h: 262 });
     expect(cobalt.b).toBeGreaterThan(cobalt.r);
     expect(luminance(cobalt)).toBeGreaterThan(0.05);
@@ -217,8 +215,10 @@ describe("oklchToRgb / parseColor", () => {
   });
 
   it("parseColor accepts hex and oklch, rejects the rest", () => {
-    expect(toHex(parseColor("#3fbfa6")!)).toBe("#3fbfa6");
-    expect(toHex(parseColor("oklch(1 0 0)")!)).toBe("#ffffff");
+    const c1 = parseColor("#3fbfa6");
+    const c2 = parseColor("oklch(1 0 0)");
+    expect(c1 && toHex(c1)).toBe("#3fbfa6");
+    expect(c2 && toHex(c2)).toBe("#ffffff");
     expect(parseColor("var(--primary)")).toBeNull();
     expect(parseColor("rgb(1 2 3)")).toBeNull();
   });
@@ -226,18 +226,18 @@ describe("oklchToRgb / parseColor", () => {
 
 describe("contrastRatio", () => {
   it("computes the WCAG extremes", () => {
-    expect(contrastRatio(parseHex("#000000")!, parseHex("#ffffff")!)).toBeCloseTo(21, 0);
-    expect(contrastRatio(parseHex("#ffffff")!, parseHex("#ffffff")!)).toBeCloseTo(1, 10);
+    expect(contrastRatio(mustHex("#000000"), mustHex("#ffffff"))).toBeCloseTo(21, 0);
+    expect(contrastRatio(mustHex("#ffffff"), mustHex("#ffffff"))).toBeCloseTo(1, 10);
   });
 
   it("is symmetric in its arguments", () => {
-    const a = parseHex("#18211D")!;
-    const b = parseHex("#F8F7F2")!;
+    const a = mustHex("#18211D");
+    const b = mustHex("#F8F7F2");
     expect(contrastRatio(a, b)).toBe(contrastRatio(b, a));
   });
 
   it("keeps white readable on the plan 01 cobalt accent", () => {
     const accent = oklchToRgb({ l: 0.52, c: 0.21, h: 262 });
-    expect(contrastRatio(parseHex("#ffffff")!, accent)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(mustHex("#ffffff"), accent)).toBeGreaterThanOrEqual(4.5);
   });
 });

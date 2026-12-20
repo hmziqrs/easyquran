@@ -1,15 +1,3 @@
-//! Verse sharing (PARITY C9): web `reader-share.svelte.ts` (plain-text
-//! bodies and deep links), `share/range.ts`, `share/verse-card.ts` and
-//! `ShareDialog.svelte`.
-//!
-//! Share (`shareVerse`, `shareRange`) shows the system's share sheet
-//! (`nsh_core` `share`) where the platform has one (iOS, Android, macOS);
-//! elsewhere (Windows, Linux) it takes the web's no-`navigator.share` path:
-//! the text goes to the clipboard. Copy stays a separate, clipboard-only
-//! action, as on the web. Image format renders a 1080 px branded PNG via
-//! `eq_core::share::render_verse_card` and saves it (desktop save dialog) or
-//! shares the PNG file (mobile share sheet).
-
 use std::path::PathBuf;
 
 use eq_core::{
@@ -47,17 +35,14 @@ const HAFS_FONT: &[u8] = include_bytes!("../../../assets/fonts/uthmanic-hafs-v22
 const INDOPAK_FONT: &[u8] = include_bytes!("../../../assets/fonts/indopak-reader-compat-v4.ttf");
 const LATIN_FONT: &[u8] = include_bytes!("../../../assets/fonts/Onest.ttf");
 
-/// Most ayahs one share may carry (`SHARE_SPAN_MAX`).
 pub const SHARE_SPAN_MAX: i64 = 50;
 
-/// Why a range cannot be shared (`RangeProblem`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RangeProblem {
     Invalid,
     TooLong,
 }
 
-/// `rangeProblem`: an inclusive ayah range inside one surah.
 pub fn range_problem(from: Option<i64>, to: Option<i64>, ayah_count: u16) -> Option<RangeProblem> {
     let (Some(from), Some(to)) = (from, to) else {
         return Some(RangeProblem::Invalid);
@@ -71,7 +56,6 @@ pub fn range_problem(from: Option<i64>, to: Option<i64>, ayah_count: u16) -> Opt
     None
 }
 
-/// The public site the links point at.
 pub fn origin() -> String {
     format!("https://{}", HOSTS[0])
 }
@@ -88,12 +72,10 @@ fn surah_slug(surah: u16) -> String {
         .map_or_else(|| format!("surah-{surah}"), |s| s.slug.clone())
 }
 
-/// `verseRef`: "Al-Baqarah 2:255".
 pub fn verse_ref(surah: u16, ayah: u16) -> String {
     format!("{} {surah}:{ayah}", surah_name(surah))
 }
 
-/// `verseDeepLink`: the reader URL for one ayah, in the open translation.
 pub fn verse_link(ctx: Option<&TranslationRef>, surah: u16, ayah: u16) -> String {
     format!(
         "{}{}",
@@ -102,7 +84,6 @@ pub fn verse_link(ctx: Option<&TranslationRef>, surah: u16, ayah: u16) -> String
     )
 }
 
-/// `rangeDeepLink`: `…/{slug}?ayah=2:255-2:286`.
 pub fn range_link(ctx: Option<&TranslationRef>, surah: u16, from: u16, to: u16) -> String {
     format!(
         "{}{}?ayah={surah}:{from}-{surah}:{to}",
@@ -111,18 +92,14 @@ pub fn range_link(ctx: Option<&TranslationRef>, surah: u16, from: u16, to: u16) 
     )
 }
 
-/// The plain-text view of a row's text: tajweed and transliteration
-/// markup never leak into copied text.
 pub fn plain(text: &str) -> String {
     strip_tajweed_markup(&strip_transliteration_markup(text))
 }
 
-/// `verseShareText`.
 pub fn verse_share_text(text: &str, surah: u16, ayah: u16, link: &str) -> String {
     format!("{}\n{}\n{link}", plain(text), verse_ref(surah, ayah))
 }
 
-/// `rangeShareText`: verse text, optional ref per verse, optional link.
 pub fn range_share_text(
     surah: u16,
     verses: &[(u16, String)],
@@ -147,30 +124,20 @@ pub fn range_share_text(
     parts.join("\n\n")
 }
 
-/// `rangeTitle`: "Al-Baqarah 2:255–257".
 pub fn range_title(surah: u16, from: u16, to: u16) -> String {
     format!("{} {surah}:{from}\u{2013}{to}", surah_name(surah))
 }
 
-/// How a share ended (web `ShareResult`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShareResult {
-    /// The share sheet sent it.
     Shared,
-    /// No share sheet here: the text is on the clipboard.
     Copied,
-    /// The sheet failed: the link is on the clipboard instead (FLOW-05).
     LinkCopied,
-    /// The user closed the sheet.
     Cancelled,
 }
 
-/// The share sheet with `title`, `text` and `link` where the platform has
-/// one, else `text` to the clipboard. A sheet that fails copies the link.
 pub async fn share_or_copy(title: String, text: String, link: String) -> ShareResult {
     if !share_available().await {
-        // The answer only says whether the system took it; the copy happens
-        // whether or not it is awaited (so do the others here).
         drop(set_clipboard_text(text));
         return ShareResult::Copied;
     }
@@ -189,8 +156,6 @@ pub async fn share_or_copy(title: String, text: String, link: String) -> ShareRe
     }
 }
 
-/// The feedback the web gives for a share's end: "Copied" for the
-/// clipboard path, the failure note when only the link was copied.
 pub fn share_feedback(result: ShareResult) -> Option<&'static str> {
     match result {
         ShareResult::Copied => Some(tr(keys::READER_COPIED)),
@@ -199,7 +164,6 @@ pub fn share_feedback(result: ShareResult) -> Option<&'static str> {
     }
 }
 
-/// `shareVerse`: the sheet with the verse text, reference and link.
 pub fn share_verse(ctx: Option<&TranslationRef>, surah: u16, ayah: u16, text: &str) {
     let link = verse_link(ctx, surah, ayah);
     let body = verse_share_text(text, surah, ayah, &link);
@@ -211,7 +175,6 @@ pub fn share_verse(ctx: Option<&TranslationRef>, surah: u16, ayah: u16, text: &s
     });
 }
 
-/// `copyVerse`: text, reference, link to the clipboard.
 pub fn copy_verse(ctx: Option<&TranslationRef>, surah: u16, ayah: u16, text: &str) {
     drop(set_clipboard_text(verse_share_text(
         text,
@@ -230,7 +193,6 @@ fn problem_message(problem: RangeProblem) -> SharedString {
     }
 }
 
-/// Reads `from..=to` of `surah` in `script`, as the rows show it.
 async fn read_verses(
     script: ArabicSource,
     surah: u16,
@@ -256,7 +218,6 @@ async fn read_verses(
     )
 }
 
-/// The range share dialog (`ShareDialog`), opened from verse `ayah`.
 pub fn share_dialog(
     open: Signal<bool>,
     surah: u16,
@@ -301,7 +262,6 @@ async fn write_card_to_data_dir(file_name: String, bytes: Vec<u8>) -> Option<Pat
     .flatten()
 }
 
-/// Renders and saves/shares the verse card PNG (`onDownload` in `ShareDialog.svelte`).
 async fn save_or_share_card(
     script: ArabicSource,
     surah: u16,
@@ -335,9 +295,7 @@ async fn save_or_share_card(
                 return;
             }
             Ok(None) => return,
-            Err(_) => {
-                // Save dialog unavailable (e.g. headless): fall through to data dir / share sheet.
-            }
+            Err(_) => {}
         }
     }
 
@@ -381,7 +339,6 @@ fn share_body(
         Some((f, t))
     };
 
-    // The reader's text for each ayah in range; None while loading.
     effect(move || {
         let range = bounds().filter(|_| problem().is_none());
         let g = generation.with(|g| {

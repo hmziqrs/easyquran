@@ -104,7 +104,6 @@ pub async fn delete(
             ErrorResponse::new(ErrorCode::RecordNotFound).with_message("Category does not exist")
         );
     };
-    // Deleting a category cascades every post in it: the caller must retype the slug.
     if payload.0.confirm_slug != category.slug {
         return Err(ErrorResponse::new(ErrorCode::InvalidInput)
             .with_message("Confirmation does not match the category slug"));

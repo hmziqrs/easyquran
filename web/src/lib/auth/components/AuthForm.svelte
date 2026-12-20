@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { focusFirstInvalid } from "#lib/auth/components/auth-form-focus.js";
-  import { cn } from "#lib/utils.js";
   import { tick, type Snippet } from "svelte";
   import { getAuthCopy } from "#lib/i18n/auth-copy.js";
 
@@ -56,7 +55,7 @@
   <div class="flex flex-col gap-2">
     <h1 class={headingClass}>{heading}</h1>
     {#if subheading}
-      <p class={cn("leading-relaxed", subheadingClass)}>{subheading}</p>
+      <p class={subheadingClass}>{subheading}</p>
     {/if}
   </div>
 
@@ -76,7 +75,7 @@
 
   <Button
     type="submit"
-    variant="accent"
+    variant="primary"
     disabled={pending}
     class="mt-1 h-9 min-h-0 w-full rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
   >

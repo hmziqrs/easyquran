@@ -3,17 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Folder-based bookmarks, app SQLite only — the
-// Quran DBs are untouched. Pre-launch rebuild: the m000007 tables are dropped
-// and recreated (no data carried over, owner decision 2026-10-14).
-//
-// Every bookmark lives in a folder (`folder_id NOT NULL`). Each user has one
-// default folder whose id the server derives (UUIDv5 of the user id) and
-// ensures on every sync round; `is_default` is server-owned. A verse may sit
-// in many folders: the live key is (user, folder, verse range), a partial
-// unique index so a tombstone keeps protecting its key while a newer live row
-// may take it. `user_id` leads both primary keys — ids are client-minted, so
-// a key without it would let one account write into another's row.
 const STMTS: &[&str] = &[
     "DROP TABLE IF EXISTS bookmarks",
     "DROP TABLE IF EXISTS bookmark_folders",

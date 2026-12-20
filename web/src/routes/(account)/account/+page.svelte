@@ -3,11 +3,11 @@
   import { page } from "$app/state";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Card } from "#lib/components/ui/card/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Card } from "@hmziqrs/brand-svelte/ui/card";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
   import { createLogoutFlow } from "#lib/auth/flows.svelte.js";
@@ -270,11 +270,11 @@
   <section class="mx-auto flex w-full max-w-[420px] flex-col gap-6">
     <div class="flex flex-col gap-2">
       <h1 class="text-h2 font-medium">{copy.heading}</h1>
-      <p class="text-sm leading-relaxed text-muted-foreground">{copy.anonymousBody}</p>
+      <p class="text-sm text-muted-foreground">{copy.anonymousBody}</p>
     </div>
     <div class="flex flex-col gap-3 sm:flex-row">
       <Button
-        variant="accent"
+        variant="primary"
         class="h-9 min-h-0 rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
         onclick={() => authModal.show("login")}
       >
@@ -343,7 +343,7 @@
           <p role="status" aria-live="polite" class="text-sm text-brand-ink">{copy.profileSaved}</p>
         {/if}
         <Button
-          variant="accent"
+          variant="primary"
           class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
           disabled={profilePending}
           onclick={saveProfile}
@@ -420,7 +420,7 @@
                     {/if}
                     <div class="flex flex-wrap gap-2">
                       <Button
-                        variant="accent"
+                        variant="primary"
                         type="submit"
                         class="h-9 min-h-0 rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
                         disabled={renamePending}
@@ -442,14 +442,14 @@
                     <Icon
                       name={deviceIconName(device)}
                       size={18}
-                      class="mt-0.5 flex-none text-muted-foreground"
+                      class="mt-1 flex-none text-muted-foreground"
                     />
                     <div class="flex min-w-0 flex-col gap-1">
                       <span class="text-sm font-medium">
                         {title}
                         {#if device.isCurrent}
                           <span
-                            class="ms-2 rounded-control-inner bg-brand/10 px-2 py-0.5 text-xs text-brand-ink dark:bg-brand/20"
+                            class="ms-2 rounded-control-inner bg-brand/10 px-2 py-1 text-xs text-brand-ink dark:bg-brand/20"
                           >{copy.deviceThis}</span>
                         {/if}
                       </span>
@@ -503,7 +503,7 @@
                     {device}
                     {#if s.isCurrent}
                       <span
-                        class="ms-2 rounded-control-inner bg-brand/10 px-2 py-0.5 text-xs text-brand-ink dark:bg-brand/20"
+                        class="ms-2 rounded-control-inner bg-brand/10 px-2 py-1 text-xs text-brand-ink dark:bg-brand/20"
                       >{copy.sessionThis}</span>
                     {/if}
                   </span>
@@ -567,7 +567,7 @@
               </p>
             {/if}
             <Button
-              variant="accent"
+              variant="primary"
               class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
               disabled={passkey.pending}
               onclick={() => passkey.register()}

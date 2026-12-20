@@ -7,7 +7,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import AuthField from "./AuthField.svelte";
   import { getAuthCopy } from "#lib/i18n/auth-copy.js";
 

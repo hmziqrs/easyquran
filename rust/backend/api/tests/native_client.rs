@@ -1,9 +1,3 @@
-// Native client contract over HTTP (devices.md D6): the x-eq-session transport,
-// a full native flow with no Origin and no cookie jar, browser-shaped refusals,
-// the CORS allow list, idle lifetimes (180 days native, 14 web), and revocation.
-//
-// The app is the real private router with the same layer order as main.rs:
-// transport outside the session layer, the expiry guard inside it.
 mod reading_common;
 
 use std::str::FromStr;
@@ -41,8 +35,6 @@ const RN_DEVICE: &str = "0190f2c4-7b1a-7c3d-9e4f-0123456789ab";
 const ISO: &str = "2026-11-01T00:00:00.000Z";
 const SESSION: &str = "x-eq-session";
 
-/// The app as main.rs builds it, minus the observability and security-header
-/// layers, which no contract here depends on.
 fn native_app(state: AppState) -> Router {
     let cookie_key = Key::derive_from(state.settings.cookie_key.as_bytes());
     let session_layer = SessionManagerLayer::new((*state.session_store).clone())
@@ -63,8 +55,6 @@ fn native_app(state: AppState) -> Router {
             state.allowed_origins.header_values().to_vec(),
         ))
         .allow_credentials(true);
-    // WEB_AUTH_ENABLED is off in tests, so the auth nest is mounted here, as the
-    // rotation test does.
     router::router(state.clone())
         .nest("/auth/v1", auth_v1::routes())
         .nest("/auth/apple/v1", apple_auth_v1::routes())
@@ -81,7 +71,6 @@ fn native_app(state: AppState) -> Router {
         .with_state(state)
 }
 
-// csrf_guard derives its key from COOKIE_KEY; this test binary is not cfg(test).
 static COOKIE_KEY_ENV: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 
 async fn state_and_app() -> (AppState, Router) {
@@ -94,7 +83,6 @@ async fn state_and_app() -> (AppState, Router) {
     (state, app)
 }
 
-/// A verified account with a password, created through the real user path.
 async fn seed_account(state: &AppState, name: &str) -> user::Model {
     let code_hash = hash_code(&state.secret_key, "dummy-verification-code");
     let created = user::Entity::create(
@@ -122,8 +110,6 @@ struct Reply {
     body: Value,
 }
 
-/// One request. `native` adds the x-eq-session header; `cookie` is a jar cookie
-/// (browser shape); `extra` adds arbitrary headers.
 async fn call(
     app: &Router,
     method: Method,
@@ -172,7 +158,6 @@ fn header_str(reply: &Reply, name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The native token for a fresh anonymous session: `x-eq-session` from the reply.
 async fn native_csrf(app: &Router, token_in: &str) -> (String, String) {
     let reply = call(
         app,
@@ -191,7 +176,6 @@ async fn native_csrf(app: &Router, token_in: &str) -> (String, String) {
     )
 }
 
-/// Decrypt a `ruxlog.sid` value to its tower session id (the server's own key).
 fn session_id(state: &AppState, value: &str) -> Id {
     let key = Key::derive_from(state.settings.cookie_key.as_bytes());
     let mut jar = CookieJar::new();
@@ -218,7 +202,6 @@ fn days_from_now(record: &Record) -> f64 {
     (record.expiry_date - time::OffsetDateTime::now_utc()).as_seconds_f64() / 86_400.0
 }
 
-/// A P-256 key pair per install; the server only sees the public JWK.
 struct Key256 {
     pair: EcdsaKeyPair,
     jwk: Value,
@@ -247,7 +230,6 @@ fn sign(key: &Key256, nonce: &str, device_id: &str, user_id: i32) -> String {
     BASE64_URL_SAFE_NO_PAD.encode(sig.as_ref())
 }
 
-/// Sign in with the password on a native session. Returns the rotated value.
 async fn native_sign_in(app: &Router, native: &str, token: &str, email: &str) -> Reply {
     call(
         app,
@@ -287,8 +269,6 @@ fn thread(id: &str) -> Value {
     })
 }
 
-/// Browser-shaped sign-in: cookie jar and Origin, no native header. Returns the
-/// `ruxlog.sid` cookie pair the browser would keep.
 async fn browser_sign_in(app: &Router, origin: &str, email: &str) -> String {
     let csrf = call(
         app,
@@ -325,19 +305,14 @@ async fn browser_sign_in(app: &Router, origin: &str, email: &str) -> String {
         .to_string()
 }
 
-/// The whole native contract: CSRF, sign-in (rotation), keyed register, sync,
-/// refetch CSRF after rotation, list, delete self, and a 401 afterwards.
 #[tokio::test]
 async fn native_client_full_flow_with_no_origin_and_no_cookie_jar() {
     let (state, app) = state_and_app().await;
     let account = seed_account(&state, "nativeflow").await;
 
-    // Fresh install: empty header means no session yet; the reply carries one.
     let (token0, native0) = native_csrf(&app, "").await;
     assert!(!native0.is_empty(), "first CSRF reply sets x-eq-session");
 
-    // Sign in. Login cycles the session id, so the value changes and the
-    // rotation header says so.
     let login = native_sign_in(&app, &native0, &token0, "nativeflow@example.com").await;
     assert_eq!(login.status, StatusCode::OK, "{}", login.body);
     assert_eq!(header_str(&login, "x-eq-session-rotated"), "1");
@@ -348,7 +323,6 @@ async fn native_client_full_flow_with_no_origin_and_no_cookie_jar() {
         "native replies never carry Set-Cookie"
     );
 
-    // Rotation: refetch CSRF on the new session, then register with a key proof.
     let (token1, _) = native_csrf(&app, &native1).await;
     let challenge = call(
         &app,
@@ -376,7 +350,6 @@ async fn native_client_full_flow_with_no_origin_and_no_cookie_jar() {
     assert_eq!(register.status, StatusCode::OK, "{}", register.body);
     assert_eq!(register.body["device_id"], RN_DEVICE);
 
-    // Sync a v7 thread over the native transport.
     let sync = call(
         &app,
         Method::POST,
@@ -394,7 +367,6 @@ async fn native_client_full_flow_with_no_origin_and_no_cookie_jar() {
     assert_eq!(sync.status, StatusCode::OK, "{}", sync.body);
     assert_eq!(sync.body["applied"], 1, "{}", sync.body);
 
-    // List devices, then delete this device. Its session ends with it.
     let list = call(
         &app,
         Method::POST,
@@ -436,8 +408,6 @@ async fn native_client_full_flow_with_no_origin_and_no_cookie_jar() {
     assert_eq!(after.status, StatusCode::UNAUTHORIZED, "{}", after.body);
 }
 
-/// A native session with a verified key lives 180 days idle, so it survives 30
-/// idle days. A web session keeps the 14-day default.
 #[tokio::test]
 async fn native_session_outlives_thirty_idle_days_and_web_does_not() {
     let (state, app) = state_and_app().await;
@@ -483,7 +453,6 @@ async fn native_session_outlives_thirty_idle_days_and_web_does_not() {
         "survives 30 idle days"
     );
 
-    // A later native request does not shorten it back to 14 days.
     let list = call(
         &app,
         Method::POST,
@@ -497,7 +466,6 @@ async fn native_session_outlives_thirty_idle_days_and_web_does_not() {
     assert_eq!(list.status, StatusCode::OK);
     assert!(days_from_now(&stored(&state, &native1).await) > 170.0);
 
-    // Web: browser shape (cookie jar, Origin, no header).
     let origin = state.allowed_origins.header_values()[0]
         .to_str()
         .unwrap()
@@ -512,8 +480,6 @@ async fn native_session_outlives_thirty_idle_days_and_web_does_not() {
     );
 }
 
-/// The header is refused on anything that looks like a browser, whatever its
-/// value: Origin, or any Sec-Fetch-* metadata that scripts cannot set.
 #[tokio::test]
 async fn a_browser_cannot_use_the_native_session_header() {
     let (state, app) = state_and_app().await;
@@ -553,7 +519,6 @@ async fn a_browser_cannot_use_the_native_session_header() {
         }
     }
 
-    // A browser with no header is untouched: same request, Origin only, works.
     let plain = call(
         &app,
         Method::POST,
@@ -567,8 +532,6 @@ async fn a_browser_cannot_use_the_native_session_header() {
     assert_eq!(plain.status, StatusCode::OK, "{}", plain.body);
 }
 
-/// The header is not in the CORS allow list, so no cross-origin preflight can
-/// ask for it, and the private API never exposes it to script.
 #[tokio::test]
 async fn cors_never_allows_the_native_session_header() {
     let (state, app) = state_and_app().await;
@@ -603,7 +566,6 @@ async fn cors_never_allows_the_native_session_header() {
     assert!(!exposed.to_ascii_lowercase().contains(SESSION));
 }
 
-/// A value that could break out of the Cookie header is refused, not forwarded.
 #[tokio::test]
 async fn malformed_native_session_values_are_refused() {
     let (_state, app) = state_and_app().await;
@@ -622,8 +584,6 @@ async fn malformed_native_session_values_are_refused() {
     }
 }
 
-/// Native clients have no jar. A stale Cookie header is replaced by the value
-/// in x-eq-session, never appended to it (devices.md D6, edge row "stale jar").
 #[tokio::test]
 async fn a_stale_cookie_never_overrides_the_native_session() {
     let (state, app) = state_and_app().await;
@@ -634,17 +594,14 @@ async fn a_stale_cookie_never_overrides_the_native_session() {
         .unwrap()
         .to_string();
 
-    // A browser session for a different account, as a stale jar would hold.
     let stale = browser_sign_in(&app, &origin, "staleother@example.com").await;
 
-    // The native session belongs to "stalejar".
     let (token0, native0) = native_csrf(&app, "").await;
     let login = native_sign_in(&app, &native0, &token0, "stalejar@example.com").await;
     assert_eq!(login.status, StatusCode::OK, "{}", login.body);
     let native1 = header_str(&login, SESSION);
     let (token1, _) = native_csrf(&app, &native1).await;
 
-    // Register under the native session while the stale jar rides along.
     let register = call(
         &app,
         Method::POST,
@@ -664,8 +621,6 @@ async fn a_stale_cookie_never_overrides_the_native_session() {
     .await;
     assert_eq!(register.status, StatusCode::OK, "{}", register.body);
 
-    // The list is the native account's, so the row is there. The other
-    // account has no such device.
     let list = call(
         &app,
         Method::POST,
@@ -683,7 +638,6 @@ async fn a_stale_cookie_never_overrides_the_native_session() {
         .iter()
         .any(|d| d["id"] == RN_DEVICE));
 
-    // A stale jar alone, with the header present but empty, is not a session.
     let jar_only = call(
         &app,
         Method::POST,
@@ -708,7 +662,6 @@ async fn login_user_id(state: &AppState, name: &str) -> i32 {
         .id
 }
 
-/// An empty value means no session yet, and the reply carries a fresh one.
 #[tokio::test]
 async fn empty_native_session_means_no_session_yet() {
     let (_state, app) = state_and_app().await;
@@ -726,7 +679,6 @@ async fn empty_native_session_means_no_session_yet() {
     assert!(!header_str(&reply, SESSION).is_empty());
 }
 
-/// Revocation ends a native session at once: the next call is 401.
 #[tokio::test]
 async fn logout_ends_a_native_session_at_once() {
     let (state, app) = state_and_app().await;
@@ -749,8 +701,6 @@ async fn logout_ends_a_native_session_at_once() {
     )
     .await;
     assert_eq!(out.status, StatusCode::OK, "{}", out.body);
-    // Logout flushes the session: the header is empty (cleared), and the old
-    // value is dead (checked below).
     assert_eq!(header_str(&out, SESSION), "", "logout clears the header");
     assert!(out.headers.get(header::SET_COOKIE).is_none());
 
@@ -767,14 +717,10 @@ async fn logout_ends_a_native_session_at_once() {
     assert_eq!(after.status, StatusCode::UNAUTHORIZED);
 }
 
-/// Sign-up with Turnstile on: a native app has no widget, so it registers with
-/// no token; a browser with no token is still refused (devices.md D6). Only
-/// register reads Turnstile, so the env set here touches no other test.
 #[tokio::test]
 async fn native_sign_up_skips_turnstile_and_a_browser_does_not() {
     let (state, app) = state_and_app().await;
     std::env::set_var("TURNSTILE_SECRET_KEY", "test-turnstile-secret");
-    // Never reached: neither path below calls siteverify.
     std::env::set_var("TURNSTILE_VERIFY_URL", "http://127.0.0.1:9/siteverify");
     let sign_up = |email: &str| {
         json!({
@@ -840,8 +786,6 @@ async fn native_sign_up_skips_turnstile_and_a_browser_does_not() {
     assert!(reply.status.is_success(), "{} {}", reply.status, reply.body);
 }
 
-/// Apple's `form_post` relay takes a cross-site POST (Origin appleid.apple.com, no
-/// CSRF token, no session) and answers only a 302 to the fixed app target.
 #[tokio::test]
 async fn apple_relay_accepts_apple_form_post_and_redirects_only_to_the_app() {
     let (_state, app) = state_and_app().await;
@@ -866,7 +810,6 @@ async fn apple_relay_accepts_apple_form_post_and_redirects_only_to_the_app() {
         "the relay must not mint a session"
     );
 
-    // The origin-guard exemption is that exact path and POST only.
     let req = Request::builder()
         .method(Method::POST)
         .uri("/auth/apple/v1/token")
@@ -879,8 +822,6 @@ async fn apple_relay_accepts_apple_form_post_and_redirects_only_to_the_app() {
     assert!(res.status().is_client_error(), "{}", res.status());
 }
 
-/// The GitHub broker refuses a redirect_uri that is not on the allow-list before it
-/// contacts GitHub, and mints no session.
 #[tokio::test]
 async fn github_native_exchange_refuses_a_redirect_uri_off_the_allow_list() {
     let (_state, app) = state_and_app().await;

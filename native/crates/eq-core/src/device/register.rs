@@ -1,17 +1,3 @@
-//! Account device registration (contracts/devices.md D2, D3; web
-//! `register.ts`). Sign-in and push-token refresh trigger it; at most one
-//! register per device per 24 h; a failure never blocks reading or sync.
-//!
-//! With a usable key store the register carries the public JWK and a
-//! signature over a fresh session nonce (`POST /device/v1/challenge`), plus
-//! a continuity hint on Android, Windows and Linux. Without one it goes out
-//! with `key_store: none`. A 409 means the id was removed or its key
-//! conflicts: a new id and key are minted and the register runs once more.
-//! The server's `device_id` always wins.
-//!
-//! The private key lives in the [`SecretStore`] only; nothing here logs the
-//! id, the key, the nonce or the signature.
-
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -30,10 +16,8 @@ use crate::{
     kv::{KeyStoreKind, KeyValue, SecretStore},
 };
 
-/// At most one register per device per day.
 pub const REGISTER_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
 const REGISTERED_PREFIX: &str = "easyquran.device.registered.";
-/// Secret-store key prefix of an account's device key on this install.
 pub const KEY_SECRET_PREFIX: &str = "eq.device.key.";
 
 #[derive(Serialize, Deserialize)]
@@ -45,12 +29,9 @@ struct RegisteredRecord {
 #[derive(Serialize, Deserialize)]
 struct KeyRecord {
     device_id: String,
-    /// Private scalar, base64url.
     d: Secret,
 }
 
-/// An account's device key on this install, paired with the id it signs
-/// for. A record for another id counts as lost.
 #[derive(Debug, Clone)]
 pub struct StoredKey {
     pub device_id: String,
@@ -61,7 +42,6 @@ fn key_secret_name(owner: i32) -> String {
     format!("{KEY_SECRET_PREFIX}{owner}")
 }
 
-/// The stored key of `owner`, if one is readable.
 pub fn load_device_key(secrets: &dyn SecretStore, owner: i32) -> Option<StoredKey> {
     let raw = secrets.get(&key_secret_name(owner))?;
     let record: KeyRecord = serde_json::from_str(&raw).ok()?;
@@ -72,7 +52,6 @@ pub fn load_device_key(secrets: &dyn SecretStore, owner: i32) -> Option<StoredKe
     })
 }
 
-/// Keeps `stored` for `owner`; `false` when the store refused it.
 pub fn save_device_key(secrets: &dyn SecretStore, owner: i32, stored: &StoredKey) -> bool {
     let record = KeyRecord {
         device_id: stored.device_id.clone(),
@@ -84,7 +63,6 @@ pub fn save_device_key(secrets: &dyn SecretStore, owner: i32, stored: &StoredKey
     secrets.set(&key_secret_name(owner), &text).is_ok()
 }
 
-/// Account deletion (F7): nothing on this install can sign for `owner`.
 pub fn delete_device_key(secrets: &dyn SecretStore, owner: i32) {
     secrets.remove(&key_secret_name(owner));
 }
@@ -102,7 +80,6 @@ pub fn registered_token(kv: &dyn KeyValue, owner: i32) -> Option<String> {
     registered_record(kv, owner)?.token
 }
 
-/// Due when never registered, when the push token changed, or after 24 h.
 pub fn registration_due(kv: &dyn KeyValue, owner: i32, token: Option<&str>, now_ms: i64) -> bool {
     let Some(last) = registered_record(kv, owner) else {
         return true;
@@ -113,7 +90,6 @@ pub fn registration_due(kv: &dyn KeyValue, owner: i32, token: Option<&str>, now_
     now_ms - last.at >= REGISTER_INTERVAL_MS
 }
 
-/// A removed push token must not look registered: the next call posts again.
 pub fn forget_registered_token(kv: &dyn KeyValue, owner: i32) {
     let record = RegisteredRecord { at: 0, token: None };
     if let Ok(text) = serde_json::to_string(&record) {
@@ -121,18 +97,13 @@ pub fn forget_registered_token(kv: &dyn KeyValue, owner: i32) {
     }
 }
 
-/// What [`ensure_device_registered`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegisterOutcome {
-    /// Minor account (A34): never registers. Not a failure.
     Minor,
-    /// Registered within the last day with the same token.
     NotDue,
-    /// Registered; `device_id` is the id to keep. `keyed`: with a key proof.
     Registered { device_id: String, keyed: bool },
 }
 
-/// The key store kind this install claims, after the client label's rules.
 pub fn claimed_key_store(env: &DeviceEnv, secrets: &dyn SecretStore) -> KeyStoreKind {
     key_store_label(env.platform, secrets.kind()).unwrap_or(KeyStoreKind::None)
 }
@@ -142,7 +113,6 @@ struct Identity {
     key: Option<DeviceKey>,
 }
 
-/// The stored key for this id, or a fresh one. A failure means no key.
 fn resolve_identity(
     kv: &dyn KeyValue,
     secrets: &dyn SecretStore,
@@ -163,8 +133,6 @@ fn resolve_identity(
                 key: Some(stored.key),
             };
         }
-        // The key pairs with an id the server handed back earlier but the
-        // id store lost: trust the key's pairing.
         if super::identity::valid_device_id(&stored.device_id) {
             set_device_id_for(kv, owner, &stored.device_id);
             device_id = stored.device_id;
@@ -194,7 +162,6 @@ fn fresh_key(secrets: &dyn SecretStore, owner: i32, device_id: String) -> Identi
     }
 }
 
-/// The keyless body; [`with_proof`] adds the key fields.
 pub fn registration_body(
     env: &DeviceEnv,
     owner: i32,
@@ -222,7 +189,6 @@ pub fn registration_body(
     }
 }
 
-/// Adds the key proof to `body`.
 pub fn with_proof(
     mut body: DeviceRegistration,
     store: KeyStoreKind,
@@ -283,8 +249,6 @@ async fn attempt(
     Ok(reply.device_id)
 }
 
-/// Registers this install for `user` when due. The id the server keeps is
-/// adopted, and the key re-paired with it.
 pub async fn ensure_device_registered(
     client: &ApiClient,
     kv: &dyn KeyValue,
@@ -369,8 +333,6 @@ mod tests {
         }
     }
 
-    /// Every (client, platform, key_store) triple this app can send passes
-    /// the backend's shape rules.
     #[test]
     fn every_triple_this_app_sends_passes_the_shape_check() {
         let platforms = [

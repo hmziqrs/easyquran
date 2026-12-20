@@ -17,7 +17,6 @@ pub struct V1MarkReadPayload {
     pub id: i32,
 }
 
-/// Closed set of reminder kinds. Serde refuses any other value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReminderKind {

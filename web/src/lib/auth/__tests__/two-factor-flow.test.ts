@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -6,12 +5,7 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_ENV: undefined,
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
-import type {
-  AuthClient,
-  AuthErrorEnvelope,
-  AuthRequestResult,
-  UserProfile,
-} from "#lib/auth/auth-client.js";
+import type { AuthClient, AuthErrorEnvelope, AuthRequestResult, UserProfile } from "#lib/auth/auth-client.js";
 import { createTwoFactorFlow } from "#lib/auth/flows.svelte.js";
 import type { FlowStateLike } from "#lib/auth/flows.svelte.js";
 
@@ -31,7 +25,6 @@ const ENABLED: UserProfile = { ...PROFILE, two_fa_enabled: true };
 const DISABLED: UserProfile = { ...PROFILE, two_fa_enabled: false };
 
 function mockClient(): AuthClient & { unsafeRequest: ReturnType<typeof vi.fn> } {
-  // SAFETY: test double — TwoFactorFlow calls only unsafeRequest; AuthClient's private CSRF machinery is never invoked here.
   return {
     unsafeRequest: vi.fn(),
     refreshCsrf: vi.fn(),
@@ -44,7 +37,6 @@ function mockState(): FlowStateLike & {
   transition: ReturnType<typeof vi.fn>;
   setUser: ReturnType<typeof vi.fn>;
 } {
-  // SAFETY: test double — every FlowStateLike member is a vi.fn() with a matching signature; transition/setUser re-typed for call-order assertions.
   return {
     transition: vi.fn().mockResolvedValue(undefined),
     setUser: vi.fn(),
@@ -60,11 +52,7 @@ function mockState(): FlowStateLike & {
 function ok<T>(data: T, rotated = false): AuthRequestResult<T> {
   return { ok: true, status: 200, data, error: null, rotated };
 }
-function err(
-  status: number,
-  body: AuthErrorEnvelope = {},
-  rotated = false,
-): AuthRequestResult<never> {
+function err(status: number, body: AuthErrorEnvelope = {}, rotated = false): AuthRequestResult<never> {
   return { ok: false, status, data: null, error: body, rotated };
 }
 
@@ -124,21 +112,17 @@ describe("TwoFactorFlow setup (secret stays in memory)", () => {
   it("setup without a code sends NO body (un-enrolled first call keeps the body-less POST)", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ secret: "S", otpauth_url: "u", backup_codes: [] }, false),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ secret: "S", otpauth_url: "u", backup_codes: [] }, false));
     const flow = createTwoFactorFlow({ client, state });
     await flow.setup();
-    const [, init] = client.unsafeRequest.mock.calls[0]!;
-    expect(init.body).toBeUndefined();
+    const firstCall = client.unsafeRequest.mock.calls[0];
+    expect(firstCall?.[1]?.body).toBeUndefined();
   });
 
   it("setup with a current code sends it in the body (enrolled re-arm gate)", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ secret: "NEW", otpauth_url: "u", backup_codes: [] }, false),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ secret: "NEW", otpauth_url: "u", backup_codes: [] }, false));
     const flow = createTwoFactorFlow({ client, state });
     const res = await flow.setup(" 123456 ");
     expect(res).toBe(true);
@@ -194,8 +178,8 @@ describe("TwoFactorFlow verify (rotates only on success)", () => {
     const res = await flow.verify();
     expect(res).toBe(true);
     expect(state.transition).toHaveBeenCalledWith({ kind: "two-fa-verify" });
-    const tOrder = state.transition.mock.invocationCallOrder[0]!;
-    const sOrder = state.setUser.mock.invocationCallOrder[0]!;
+    const tOrder = state.transition.mock.invocationCallOrder[0] ?? -1;
+    const sOrder = state.setUser.mock.invocationCallOrder[0] ?? -1;
     expect(tOrder).toBeLessThan(sOrder);
     expect(state.setUser).toHaveBeenCalledWith(ENABLED);
     expect(flow.setupData).toBeNull();
@@ -288,9 +272,7 @@ describe("TwoFactorFlow secret lifecycle", () => {
   it("clearSecrets wipes setup data", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ secret: "S", otpauth_url: "u", backup_codes: ["x"] }, false),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ secret: "S", otpauth_url: "u", backup_codes: ["x"] }, false));
     const flow = createTwoFactorFlow({ client, state });
     await flow.setup();
     expect(flow.setupData).not.toBeNull();

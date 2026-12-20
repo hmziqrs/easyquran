@@ -3,21 +3,14 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use validator::{Validate, ValidationError, ValidationErrors};
 
-/// Facebook OAuth web callback query (W8d).
-///
-/// Accepts the success shape (`code`+`state`, both non-empty) OR Facebook's cancellation/error
-/// shape. Facebook uses both the OAuth2-standard `error` and its own Graph-redirect params
-/// (`error_code`/`error_message`/`error_reason`). The controller branches on [`Self::is_error`].
 #[derive(Debug, Deserialize, Serialize)]
 pub struct FacebookCallbackQuery {
     #[serde(default)]
     pub code: Option<String>,
     #[serde(default)]
     pub state: Option<String>,
-    // OAuth2-standard error param (some Facebook flows).
     #[serde(default)]
     pub error: Option<String>,
-    // Facebook Graph redirect error params.
     #[serde(default)]
     pub error_code: Option<String>,
     #[serde(default)]
@@ -27,7 +20,6 @@ pub struct FacebookCallbackQuery {
 }
 
 impl FacebookCallbackQuery {
-    /// Facebook signalled cancellation or an error (`?error_reason=user_denied`, `?error_code=...`).
     pub fn is_error(&self) -> bool {
         self.error.is_some()
             || self.error_code.is_some()
@@ -79,7 +71,6 @@ pub struct FacebookExchangeRequest {
     pub state: String,
 }
 
-// Mobile Facebook Login flow: app obtains a user access token and posts it here.
 #[derive(Debug, Deserialize, Serialize, Validate)]
 #[serde(deny_unknown_fields)]
 pub struct FacebookTokenRequest {
@@ -141,7 +132,6 @@ mod tests {
 
     #[test]
     fn accepts_facebook_graph_error_code() {
-        // Facebook Graph redirect: ?error_code=200&error_message=Permissions error
         let mut query = empty();
         query.error_code = Some("200".to_string());
         query.error_message = Some("Permissions error".to_string());

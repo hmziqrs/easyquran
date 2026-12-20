@@ -60,8 +60,6 @@ pub enum SeedError {
     Refused(String),
 }
 
-/// Random password for a seeded account, from OS entropy. Never derived from the
-/// email and never reproducible from the seed mode (A28).
 pub fn random_seed_password() -> String {
     use rand::distr::Alphanumeric;
     use rand::Rng;
@@ -72,8 +70,6 @@ pub fn random_seed_password() -> String {
         .collect()
 }
 
-/// Pure gate for every seed and undo entry point (A28). Refuses in production
-/// and when the environment cannot be classified.
 pub fn refuse_seed_in_production(env: Result<bool, String>) -> SeedResult<()> {
     match env {
         Ok(false) => Ok(()),
@@ -82,7 +78,6 @@ pub fn refuse_seed_in_production(env: Result<bool, String>) -> SeedResult<()> {
     }
 }
 
-/// Runs the production gate against the live environment.
 pub fn ensure_not_production() -> SeedResult<()> {
     refuse_seed_in_production(crate::config::settings::is_production())
 }
@@ -99,7 +94,6 @@ pub type SeedResult<T> = Result<T, SeedError>;
 mod a28_gate_tests {
     use super::*;
 
-    // Runs only with `--features seed-system` (the seed module is feature-gated).
     #[test]
     fn seeder_refuses_in_production_and_when_env_is_unclassified() {
         assert!(refuse_seed_in_production(Ok(false)).is_ok());
@@ -136,7 +130,6 @@ pub fn compute_range(before: i32, after: i32) -> TableRange {
     }
 }
 
-/// Default seeding is OS entropy — never make this deterministic by default; predictable seeds predict downstream "random" tokens. The Static arm is the only reproducibility opt-in (dev-only).
 pub fn seeded_rng(seed_mode: Option<SeedMode>) -> ChaCha20Rng {
     match seed_mode.unwrap_or_default() {
         SeedMode::Random => ChaCha20Rng::from_os_rng(),

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { appLocale } from "#lib/i18n/app-locale.js";
   import {
@@ -22,7 +23,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
 
   let { card, quranData }: { card: SnippetCard; quranData: QuranData | undefined } = $props();
 
@@ -31,8 +32,7 @@
 
   const done = $derived(isTargetDone(card));
 
-  // svelte-ignore state_referenced_locally -- the frozen initial read is the point: the arrival count must never track later recites.
-  const arrivalCount = card.count;
+  const arrivalCount = untrack(() => card.count);
 
   let reachedAt = $state<number | null>(null);
   $effect(() => {
@@ -69,7 +69,7 @@
 >
   <div class="flex items-center justify-between gap-3">
     <span class="flex items-baseline gap-2">
-      <span class="text-3xl font-medium leading-none tracking-tight text-foreground tabular-nums">
+      <span class="text-headline font-medium leading-none text-foreground tabular-nums">
         {card.count}
       </span>
       {#if card.target !== undefined && done === false}

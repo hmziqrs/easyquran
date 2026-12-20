@@ -1,12 +1,3 @@
-//! Home (PARITY G6; web `lib/home/{layout,cards}.svelte.ts`). Both are
-//! device-wide documents in the local file:
-//!
-//! - the widget layout (`easyquran.home`), synced whole per account as the
-//!   `home.layout` preference when signed in;
-//! - the custom cards (pinned surah, ayah, range, zikr, snippet, collection)
-//!   with tallies, the recite-event ring and schedules. Local only, never
-//!   synced, as on the web; ids are random so a later sync maps 1:1.
-
 use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
@@ -22,7 +13,6 @@ const CARDS_KEY: &str = "home.cards";
 pub const LAYOUT_SCHEMA_VERSION: i64 = 1;
 pub const CARDS_SCHEMA_VERSION: i64 = 1;
 
-/// Widget ids with their defaults: (id, visible, span, default recents count).
 pub const HOME_WIDGETS: &[(&str, bool, i64, Option<i64>)] = &[
     ("continue-reading", true, 1, None),
     ("bookmarks", true, 1, None),
@@ -41,7 +31,6 @@ pub struct HomeWidget {
     pub id: String,
     pub visible: bool,
     pub span: i64,
-    /// The recents row count; `None` for widgets without one.
     pub count: Option<i64>,
 }
 
@@ -64,8 +53,6 @@ fn default_widget(spec: &(&str, bool, i64, Option<i64>)) -> HomeWidget {
     }
 }
 
-/// Forward-compatible decode: unknown ids drop, missing ids append, every
-/// field re-validated; bad rows degrade to defaults.
 pub fn decode_layout(raw: &Value) -> Vec<HomeWidget> {
     let defaults = || HOME_WIDGETS.iter().map(default_widget).collect();
     if raw.get("v").and_then(Value::as_i64) != Some(LAYOUT_SCHEMA_VERSION) {
@@ -106,14 +93,12 @@ pub fn decode_layout(raw: &Value) -> Vec<HomeWidget> {
     out
 }
 
-/// The widget layout, in display order.
 pub fn layout(store: &AppStore) -> Result<Vec<HomeWidget>, StoreError> {
     Ok(decode_layout(
         &kv_json(store.local_conn(), LAYOUT_KEY)?.unwrap_or(Value::Null),
     ))
 }
 
-/// The layout as the `home.layout` preference carries it (`widgets` array).
 pub(crate) fn layout_value(store: &AppStore) -> Result<Value, StoreError> {
     Ok(Value::Array(
         layout(store)?.iter().map(HomeWidget::to_json).collect(),
@@ -129,7 +114,6 @@ fn write_layout(store: &mut AppStore, widgets: &[HomeWidget]) -> Result<(), Stor
     store.track(result)
 }
 
-/// A layout that arrived from another device (no capture: it came from the register).
 pub(crate) fn replace_layout(store: &mut AppStore, raw: &Value) -> Result<(), StoreError> {
     let mut doc = json!({ "v": LAYOUT_SCHEMA_VERSION });
     if let (Some(out), Some(fields)) = (doc.as_object_mut(), raw.as_object()) {
@@ -156,7 +140,6 @@ pub fn toggle_widget(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     })
 }
 
-/// Moves a widget one place up (`-1`) or down (`1`).
 pub fn move_widget(store: &mut AppStore, id: &str, direction: i64) -> Result<(), StoreError> {
     edit_layout(store, |w| {
         let Some(index) = w.iter().position(|e| e.id == id) else {
@@ -181,8 +164,6 @@ pub fn set_widget_count(store: &mut AppStore, id: &str, count: i64) -> Result<()
     })
 }
 
-// --- cards ---
-
 pub const CARD_KINDS: &[&str] = &["surah", "ayah", "range", "zikr", "snippet", "collection"];
 pub const MAX_CARDS: usize = 24;
 pub const MAX_COLLECTION_ITEMS: usize = 12;
@@ -197,8 +178,6 @@ const CREATED_AT_MAX: usize = 32;
 const SLOT_LABEL_MAX: usize = 40;
 const EVENT_MS_MAX: i64 = 4_102_444_800_000;
 
-/// What the app's catalogues know: card validation needs the translation
-/// catalogue and the snippet list, which live outside this crate's store.
 pub trait CardCatalog {
     fn known_source(&self, source_id: &str) -> bool;
     fn known_snippet(&self, slug: &str) -> bool;
@@ -297,7 +276,6 @@ fn kind_fields(catalog: &dyn CardCatalog, kind: &str, v: &Value) -> Option<Map<S
     fields.as_object().cloned()
 }
 
-/// One card, validated; bad cards drop, caps clamp.
 pub fn decode_card(catalog: &dyn CardCatalog, v: &Value, now_ms: i64) -> Option<Value> {
     let kind = str_of(v, "kind").filter(|k| CARD_KINDS.contains(k))?;
     let id = str_of(v, "id").filter(|id| !id.is_empty() && id.len() <= ID_MAX)?;
@@ -341,7 +319,6 @@ pub fn decode_card(catalog: &dyn CardCatalog, v: &Value, now_ms: i64) -> Option<
     Some(Value::Object(card))
 }
 
-/// Forward-compatible decode of `{v, cards}`: unique ids, at most [`MAX_CARDS`].
 pub fn decode_cards(catalog: &dyn CardCatalog, raw: &Value, now_ms: i64) -> Vec<Value> {
     if raw.get("v").and_then(Value::as_i64) != Some(CARDS_SCHEMA_VERSION) {
         return Vec::new();
@@ -363,7 +340,6 @@ fn stored_cards(store: &AppStore) -> Result<Vec<Value>, StoreError> {
         .unwrap_or_default())
 }
 
-/// The cards, validated against the app's catalogues.
 pub fn cards(store: &AppStore, catalog: &dyn CardCatalog) -> Result<Vec<Value>, StoreError> {
     let raw = json!({ "v": CARDS_SCHEMA_VERSION, "cards": stored_cards(store)? });
     Ok(decode_cards(catalog, &raw, store.local_now()))
@@ -389,12 +365,10 @@ fn edit_card(
     write_cards(store, list)
 }
 
-/// A fresh card id (random v4, as the web's `crypto.randomUUID`).
 pub fn new_card_id(store: &mut AppStore) -> String {
     store.new_v4()
 }
 
-/// `false` when the store is full or the card does not validate.
 pub fn add_card(
     store: &mut AppStore,
     catalog: &dyn CardCatalog,
@@ -420,7 +394,6 @@ pub fn remove_card(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     write_cards(store, list)
 }
 
-/// One completed recite pass. The tally pins at its cap; the event ring keeps accruing.
 pub fn increment_card(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     let now = store.local_now();
     edit_card(store, id, |c| {
@@ -439,14 +412,12 @@ pub fn increment_card(store: &mut AppStore, id: &str) -> Result<(), StoreError> 
     })
 }
 
-/// Tasbih-style reset: the tally zeroes, the event ring survives.
 pub fn reset_card(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     edit_card(store, id, |c| {
         c.insert("count".into(), json!(0));
     })
 }
 
-/// Id-keyed upsert of an edited card; never re-adds a removed one.
 pub fn replace_card(
     store: &mut AppStore,
     catalog: &dyn CardCatalog,
@@ -467,7 +438,6 @@ pub fn replace_card(
     write_cards(store, list)
 }
 
-/// Copy under a fresh id with a zeroed tally and no history.
 pub fn duplicate_card(
     store: &mut AppStore,
     catalog: &dyn CardCatalog,
@@ -490,7 +460,6 @@ pub fn duplicate_card(
     add_card(store, catalog, &copy)
 }
 
-/// Replaces or clears a card's target without touching the tally.
 pub fn set_card_target(
     store: &mut AppStore,
     id: &str,
@@ -509,7 +478,6 @@ pub fn set_card_target(
     })
 }
 
-/// Re-pins a card's translation (`None` = Arabic). Zikr and collection cards carry none.
 pub fn set_card_source(
     store: &mut AppStore,
     catalog: &dyn CardCatalog,

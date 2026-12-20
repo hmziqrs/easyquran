@@ -33,7 +33,7 @@
               class="flex items-baseline gap-2 rounded-pill border border-border px-4 py-2 text-sm text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
             >
               <span class="truncate">{suggestion.num}. {suggestion.transliteration}</span>
-              <span lang="ar" dir="rtl" class="font-arabic text-muted-foreground">{suggestion.arabic}</span>
+              <span lang="ar" dir="rtl" class="text-muted-foreground" style="font-family: var(--font-arabic)">{suggestion.arabic}</span>
             </a>
           {:else}
             <span

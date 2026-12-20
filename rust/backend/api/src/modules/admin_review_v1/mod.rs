@@ -8,9 +8,6 @@ use axum::{
 
 use crate::{middlewares::auth_guard, AppState};
 
-/// Operator review of incident reports (A24) and enforcement appeals (A35). Session admin ACL
-/// only. Merged with absolute paths, like the other admin modules. Status changes and appeal
-/// decisions are audited (`report.status_set`, `appeal.decision`).
 pub fn routes() -> Router<AppState> {
     Router::<AppState>::new()
         .route("/admin/reports/v1", get(controller::list_reports))

@@ -1,21 +1,3 @@
-/**
- * Bake the diacritized surah-name list into the web data layer.
- *
- * Upstream: Al Quran Cloud (Islamic Network) `GET /v1/surah` — the only live
- * dataset found that ships every surah name with full tashkeel ("سُورَةُ ٱلْفَاتِحَةِ").
- * Tanzil `quran-data.xml` (our metadata source) stores plain names, so this is
- * a separate source, mirrored verbatim under db/quran/surah-names/ (gitignored;
- * re-fetched when absent) and baked into the tracked web/src/lib/data/surah-names.json.
- *
- * The generator never invents or edits a single name: it mirrors upstream bytes,
- * then only validates that each name's base letters (marks/tatweel/alef-form
- * folded) match the plain Tanzil name already baked in web/static/quran-meta/quran-data.json.
- * Any mismatch fails the run instead of writing.
- *
- *   bun run quran:names            # use local mirror if present
- *   bun run quran:names --refresh  # re-fetch upstream, replace the mirror
- */
-
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,7 +34,6 @@ function fail(message: string): never {
   throw new Error(`[surah-names] ${message}`);
 }
 
-/** Base-letter form for cross-source comparison: no marks, tatweel, alef-form or space differences. */
 function baseLetters(input: string): string {
   return input
     .replace(/\u0640/gu, "")
@@ -63,15 +44,11 @@ function baseLetters(input: string): string {
 }
 
 function plainNames(): string[] {
-  // SAFETY: quran-data.json is the repo's tracked positional snapshot; rows[1] is the surah array, checked immediately below.
   const snapshot = JSON.parse(readFileSync(SNAPSHOT, "utf8")) as unknown[];
-  // SAFETY: same positional contract as the line above; Array.isArray + length are checked on the next line.
   const rows = snapshot[1] as unknown[][];
-  if (!Array.isArray(rows) || rows.length !== SURAH_COUNT)
-    fail("snapshot surah rows are malformed");
+  if (!Array.isArray(rows) || rows.length !== SURAH_COUNT) fail("snapshot surah rows are malformed");
   return rows.map((row, index) => {
     const name = row[2];
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- positional snapshot field is untyped JSON; this is the sole read
     if (typeof name !== "string") fail(`snapshot surah ${index + 1}: plain name missing`);
     return name;
   });
@@ -80,7 +57,6 @@ function plainNames(): string[] {
 async function fetchUpstream(): Promise<AlquranCloudPayload> {
   const response = await fetch(ENDPOINT, { headers: { accept: "application/json" } });
   if (!response.ok) fail(`upstream fetch failed: ${response.status}`);
-  // SAFETY: upstream wire payload; validate() runs before the payload is written or baked.
   return (await response.json()) as AlquranCloudPayload;
 }
 
@@ -106,13 +82,9 @@ function writeMirror(payload: AlquranCloudPayload): void {
 }
 
 function readMirror() {
-  if (!existsSync(MIRROR_FILE) || !existsSync(MIRROR_INDEX))
-    fail("mirror missing — run with --refresh");
-  // SAFETY: mirror files are written only after validate() accepted the payload.
+  if (!existsSync(MIRROR_FILE) || !existsSync(MIRROR_INDEX)) fail("mirror missing — run with --refresh");
   const payload = JSON.parse(readFileSync(MIRROR_FILE, "utf8")) as AlquranCloudPayload;
-  // SAFETY: index.json is our own mirror metadata, written by writeMirror; retrieved is checked below.
   const index = JSON.parse(readFileSync(MIRROR_INDEX, "utf8")) as { retrieved?: unknown };
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- mirror metadata field is untyped JSON at this read
   const retrieved = typeof index.retrieved === "string" ? index.retrieved : "unknown";
   return { payload, retrieved };
 }
@@ -130,8 +102,9 @@ function validate(payload: AlquranCloudPayload): string[] {
     if (surah.number !== i + 1) fail(`surah ${i + 1}: upstream number ${surah.number}`);
     if (surah.name.trim() === "") fail(`surah ${i + 1}: empty upstream name`);
     const body = surah.name.replace(/^\u0633\u064F\u0648\u0631\u064E\u0629\u064F\s*/u, "");
-    if (baseLetters(body) !== baseLetters(expected[i]!)) {
-      fail(`surah ${i + 1}: upstream "${surah.name}" does not fold to snapshot "${expected[i]}"`);
+    const expectedName = expected[i];
+    if (expectedName === undefined || baseLetters(body) !== baseLetters(expectedName)) {
+      fail(`surah ${i + 1}: upstream "${surah.name}" does not fold to snapshot "${expectedName}"`);
     }
     names.push(surah.name);
   }
@@ -150,11 +123,7 @@ async function main(): Promise<void> {
 
   writeFileSync(
     OUT,
-    JSON.stringify(
-      { source: SOURCE, sourceUrl: ENDPOINT, retrieved, license: LICENSE, names },
-      null,
-      2,
-    ) + "\n",
+    JSON.stringify({ source: SOURCE, sourceUrl: ENDPOINT, retrieved, license: LICENSE, names }, null, 2) + "\n",
   );
   console.log(`wrote ${OUT} (${names.length} names, retrieved ${retrieved})`);
 }

@@ -10,10 +10,7 @@ export function loadIndopakFont(): Promise<void> {
   if (loading) return loading;
   indopakFont.status = "loading";
   loading = document.fonts
-    .load(
-      '33px "IndoPak Reader Compat"',
-      "\uE003\uE004\uE01A\uE01B\uE01C\uE01E\uE01F\uE021\uE022\u06DD\u06F1",
-    )
+    .load('33px "IndoPak Reader Compat"', "\uE003\uE004\uE01A\uE01B\uE01C\uE01E\uE01F\uE021\uE022\u06DD\u06F1")
     .then(
       (faces) => {
         indopakFont.status = faces.length ? "ready" : "error";

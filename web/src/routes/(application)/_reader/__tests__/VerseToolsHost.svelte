@@ -1,6 +1,5 @@
 <script lang="ts">
-  // Test host: VerseTools' tooltips need the provider the reader mounts above the verse list.
-  import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
+  import { TooltipProvider } from "@hmziqrs/brand-svelte/ui/tooltip";
   import type { StackedTranslation } from "#lib/data/quran-types.js";
   import VerseTools from "../VerseTools.svelte";
 

@@ -21,8 +21,10 @@ describe("SearchSelectionStore", () => {
   });
   afterEach(() => store.dispose());
 
-  const read = (): { v: number; ids: string[] } | null =>
-    JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+  const read = (): { v: number; ids: string[] } | null => {
+    const parsed: { v: number; ids: string[] } | null = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+    return parsed;
+  };
 
   it("starts empty and persists nothing until written", () => {
     expect(store.ids).toEqual([]);
@@ -84,10 +86,7 @@ describe("SearchSelectionStore", () => {
   });
 
   it("filters non-string junk elements during decode", () => {
-    window.localStorage.setItem(
-      KEY,
-      JSON.stringify({ v: 1, ids: ["en.sahih", 42, null, "fr.hamidullah"] }),
-    );
+    window.localStorage.setItem(KEY, JSON.stringify({ v: 1, ids: ["en.sahih", 42, null, "fr.hamidullah"] }));
     const fresh = new SearchSelectionStore();
     expect(fresh.ids).toEqual(["en.sahih", "fr.hamidullah"]);
     fresh.dispose();

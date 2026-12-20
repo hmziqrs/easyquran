@@ -1,4 +1,4 @@
-import { SvelteMap } from "svelte/reactivity";
+import type { SvelteMap } from "svelte/reactivity";
 
 interface MapSizeObserver {
   reads: () => number;

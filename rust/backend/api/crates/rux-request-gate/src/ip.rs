@@ -17,9 +17,6 @@ impl IpSource for ClientIpSource {
     }
 }
 
-/// Trusted internal caller. The bucket label is a fixed non-IP string so an
-/// internal identity can never parse as a BanUnit and never enters W3a IP
-/// escalation; it also never shares an external IP's content bucket.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InternalServiceId {
     WebSsr,
@@ -33,20 +30,13 @@ impl InternalServiceId {
     }
 }
 
-/// Typed request identity resolved before rate limiting. Replaces encoding a
-/// service name as a fake IP: only `External` is a verified client `IpAddr`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RequestIdentity {
     External(IpAddr),
     InternalService(InternalServiceId),
-    /// Verified end user (server session id, never client-authored). Keys the
-    /// per-user budget; never escalates and never carries an IP.
     Subject(String),
 }
 
-/// Verified end-user id stamped by the auth layer after session checks pass.
-/// Kept distinct from `RequestIdentity` so the IP limiter (which prefers that
-/// extension) can never mistake a user id for a client address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerifiedSubject(String);
 
@@ -56,8 +46,6 @@ impl VerifiedSubject {
     }
 }
 
-/// Resolves a per-user identity from [`VerifiedSubject`]. `None` when the auth
-/// layer did not verify a session, so the caller's IP-only layer governs alone.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct SubjectIdentitySource;
 
@@ -79,21 +67,15 @@ impl RequestIdentity {
         }
     }
 
-    /// True only for a verified external IP. W3a escalation keys on this so a
-    /// service identity (or an absent identity) can never escalate.
     pub fn is_external_ip(&self) -> bool {
         matches!(self, RequestIdentity::External(_))
     }
 }
 
-/// Resolves a typed identity for a request. `None` → no verified identity; the
-/// limiter falls back to a shared non-IP "unknown" bucket (never escalation).
 pub trait IdentitySource: Send + Sync {
     fn resolve(&self, request: &axum::extract::Request) -> Option<RequestIdentity>;
 }
 
-/// Default source: prefer the `RequestIdentity` extension (set by the ingress
-/// middleware); fall back to the legacy `ClientIp` extension → `External`.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct ClientIpIdentitySource;
 

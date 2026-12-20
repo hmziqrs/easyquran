@@ -39,16 +39,13 @@ export function defineSourceProfile(profile: QuranSourceProfile): QuranSourcePro
   if (profile.packagingBySurah.length !== 115) {
     throw new Error(`[quran-view:${profile.id}] packaging registry must contain indexes 0..114`);
   }
-  // SAFETY: OPENER_PACKAGING_VALUES enumerates every OpenerPackagingValue exactly once, so
-  // Object.fromEntries builds precisely the keys of Record<OpenerPackagingValue, number>, all 0.
   const observed = Object.fromEntries(OPENER_PACKAGING_VALUES.map((kind) => [kind, 0])) as Record<
     OpenerPackagingValue,
     number
   >;
   for (let surah = 1; surah <= 114; surah++) {
     const packaging = profile.packagingBySurah[surah];
-    if (!packaging)
-      throw new Error(`[quran-view:${profile.id}] missing packaging for surah ${surah}`);
+    if (!packaging) throw new Error(`[quran-view:${profile.id}] missing packaging for surah ${surah}`);
     observed[packaging] += 1;
   }
   for (const kind of OPENER_PACKAGING_VALUES) {
@@ -77,10 +74,6 @@ const TANZIL_COUNTS: Readonly<Record<OpenerPackagingValue, number>> = Object.fre
   [OpenerPackaging.Absent]: 1,
 });
 
-// The IndoPak and Tajweed variants do NOT embed the bismillah prefix inside each
-// surah's first ayah (measured on the built DBs — only surah 1 carries it, as
-// verse 1). Openers therefore ride as a separate row: the trusted opener text is
-// each DB's own 1:1 (the canonical bismillah, markup included for tajweed).
 const VARIANT_PACKAGING = Object.freeze(
   Array.from({ length: 115 }, (_, surah): OpenerPackagingValue => {
     if (surah === 1) return OpenerPackaging.NumberedAyah;
@@ -97,7 +90,6 @@ const VARIANT_COUNTS: Readonly<Record<OpenerPackagingValue, number>> = Object.fr
   [OpenerPackaging.Absent]: 1,
 });
 
-/** Same quran_text schema, plus the trusted-opener query the variants need. */
 const VARIANT_QURAN_DATABASE: QuranDatabaseAdapter = defineQuranDatabaseAdapter({
   id: "variant-quran-text-v1",
   queries: Object.freeze({
@@ -130,12 +122,6 @@ const PROFILES = Object.freeze([
     expectedPackagingCounts: TANZIL_COUNTS,
     referenceOpenerSurah: 1,
   }),
-  // Fully annotated Uthmani mushaf — quran.com word-level text_uthmani lineage
-  // (their reader pages' text). Carries the small-meem pausals (U+06E2/U+06ED),
-  // waqf stop marks and sajdah signs the Tanzil edition omits. Built by
-  // scripts/quran/build-uthmani-annotated.ts from the public quran.com API v4
-  // words endpoint; 2:1 does NOT embed the bismillah (SeparateRow openers from
-  // this DB's own 1:1), same packaging as the IndoPak/Tajweed variants.
   defineSourceProfile({
     id: "uthmani-annotated-qcom-words-v1",
     sourceId: QuranSourceId.AnnotatedUthmani,
@@ -166,9 +152,6 @@ const PROFILES = Object.freeze([
     expectedPackagingCounts: TANZIL_COUNTS,
     referenceOpenerSurah: 1,
   }),
-  // IndoPak mushaf text (Naveed Ahmad / Quran.com-lineage Naskh script). Bismillah
-  // is NOT embedded in first ayahs (measured) — SeparateRow openers come from the
-  // DB's own 1:1 via VARIANT_QURAN_DATABASE.queries.openers.
   defineSourceProfile({
     id: "indopak-naveed-7d3c21e0",
     sourceId: QuranSourceId.Indopak,
@@ -184,9 +167,6 @@ const PROFILES = Object.freeze([
     expectedPackagingCounts: VARIANT_COUNTS,
     referenceOpenerSurah: 1,
   }),
-  // Tajweed mushaf text (Dar Al-Islam colored tajweed, via alquran.cloud). Text
-  // column carries inline tajweed markup (`[h:1468[ٱ]`-style segments) verbatim —
-  // A4 renders/parses it; stripping happens in views, never in the DB.
   defineSourceProfile({
     id: "tajweed-daralislam-5b9f48d2",
     sourceId: QuranSourceId.Tajweed,

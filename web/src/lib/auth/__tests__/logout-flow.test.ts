@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -13,13 +12,11 @@ vi.mock("#lib/auth/sign-out-notice.svelte.js", () => ({
   signOutNoticeArmed: vi.fn(() => false),
 }));
 import type { AuthClient, AuthRequestResult } from "#lib/auth/auth-client.js";
-import { armSignOutNotice } from "#lib/auth/sign-out-notice.svelte.js";
 import { createLogoutFlow } from "#lib/auth/flows.svelte.js";
+import { armSignOutNotice } from "#lib/auth/sign-out-notice.svelte.js";
 import { notifications } from "#lib/stores/notifications.svelte.js";
 
 function mockClient() {
-  // SAFETY: hand-built AuthClient test double — the class's #private csrf members are never
-  // touched by LogoutFlow, and every member these tests invoke is stubbed as a vi.fn().
   return {
     unsafeRequest: vi.fn(),
     refreshCsrf: vi.fn(),
@@ -57,24 +54,21 @@ describe("LogoutFlow clearing + purge + anonymous probe", () => {
     const flow = createLogoutFlow({ client, state });
     const res = await flow.run();
     expect(res).toBe(true);
-    expect(client.unsafeRequest).toHaveBeenCalledWith(
-      "/auth/v1/log_out",
-      expect.objectContaining({ method: "POST" }),
-    );
+    expect(client.unsafeRequest).toHaveBeenCalledWith("/auth/v1/log_out", expect.objectContaining({ method: "POST" }));
     expect(client.clearCsrf).toHaveBeenCalledTimes(1);
     expect(state.transition).toHaveBeenCalledWith({ kind: "logout" });
     expect(state.reset).toHaveBeenCalledTimes(1);
     expect(state.probe).toHaveBeenCalledTimes(1);
     expect(flow.anonymous).toBe(true);
 
-    const clearOrder = client.clearCsrf.mock.invocationCallOrder[0]!;
+    const clearOrder = client.clearCsrf.mock.invocationCallOrder[0] ?? -1;
     expect(pushCleanup.mock.invocationCallOrder[0]).toBeLessThan(
-      client.unsafeRequest.mock.invocationCallOrder[0]!,
+      client.unsafeRequest.mock.invocationCallOrder[0] ?? -1,
     );
     pushCleanup.mockRestore();
-    const transitionOrder = state.transition.mock.invocationCallOrder[0]!;
-    const resetOrder = state.reset.mock.invocationCallOrder[0]!;
-    const probeOrder = state.probe.mock.invocationCallOrder[0]!;
+    const transitionOrder = state.transition.mock.invocationCallOrder[0] ?? -1;
+    const resetOrder = state.reset.mock.invocationCallOrder[0] ?? -1;
+    const probeOrder = state.probe.mock.invocationCallOrder[0] ?? -1;
     expect(clearOrder).toBeLessThan(transitionOrder);
     expect(transitionOrder).toBeLessThan(resetOrder);
     expect(resetOrder).toBeLessThan(probeOrder);
@@ -89,11 +83,8 @@ describe("LogoutFlow clearing + purge + anonymous probe", () => {
     await flow.run();
 
     expect(armSignOutNotice).toHaveBeenCalledWith(7);
-    // The counts must be read before the purge hook suspends the account view.
-    // (armSignOutNotice is a module-level mock shared across this file's tests,
-    // so compare its latest call against this test's fresh state mocks.)
-    const armOrder = vi.mocked(armSignOutNotice).mock.invocationCallOrder.at(-1)!;
-    const transitionOrder = state.transition.mock.invocationCallOrder[0]!;
+    const armOrder = vi.mocked(armSignOutNotice).mock.invocationCallOrder.at(-1) ?? -1;
+    const transitionOrder = state.transition.mock.invocationCallOrder[0] ?? -1;
     expect(armOrder).toBeLessThan(transitionOrder);
   });
 

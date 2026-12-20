@@ -1,8 +1,3 @@
-//! Two-factor setup and disable (`TwoFactorControls.svelte`, the
-//! `TwoFactorFlow` of `flows.svelte.ts`, PARITY I3) and the security
-//! confirmation (`FreshAuthControls.svelte`, `fresh-auth-client.ts`,
-//! PARITY I6). The copy is the shared catalogue's (`web/messages/auth`).
-
 use eq_core::{
     api::{
         ApiError, Secret, SignInStep,
@@ -93,8 +88,6 @@ fn heading_block(title: Key, body: Key) -> impl IntoElement {
         .child(muted(t(body)))
 }
 
-// --- two-factor ------------------------------------------------------------------
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
     Idle,
@@ -116,8 +109,6 @@ struct TwoFactor {
     backup_open: Signal<bool>,
 }
 
-/// The shared refusals of the 2FA calls, in the web's order; `None` when
-/// the call's own rule decides.
 pub(super) fn common_failure(err: &ApiError) -> Option<Msg> {
     if err.status() == 0 && matches!(err, ApiError::Net(_)) {
         return Some(Msg::Key(form::copy::NETWORK_ERROR));
@@ -139,8 +130,6 @@ fn message_of(failure: Failure) -> Msg {
     }
 }
 
-/// A code refusal: the server's field error, else "Invalid authentication
-/// code." for 400/401/403, else the generic class message.
 fn code_failure(state: FormState, error: Signal<Option<Msg>>, err: &ApiError) {
     match form::failure(err, &["code"]) {
         Failure::Fields(map) => state.server.set(map),
@@ -271,7 +260,6 @@ impl TwoFactor {
     }
 }
 
-/// `twoFactorDisableSchema`: a TOTP or backup code, 6 to 64 characters.
 fn backup_rule(value: &str) -> Option<eq_core::i18n::Key> {
     let value = value.trim();
     if value.is_empty() {
@@ -410,7 +398,6 @@ fn notice_panel(s: TwoFactor, title: Key, body: Key) -> AnyElement {
         .into_element()
 }
 
-/// Which 2FA panel shows (`showSetupCta` / `showVerifyPanel` / …).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Panel {
     Unverified,
@@ -462,8 +449,6 @@ pub(super) fn two_factor() -> AnyElement {
     .into_element()
 }
 
-// --- security confirmation -------------------------------------------------------
-
 #[derive(Clone, Copy)]
 struct FreshAuth {
     status: Signal<Option<FreshAuthStatus>>,
@@ -506,7 +491,6 @@ impl FreshAuth {
             {
                 linked.push(legacy);
             }
-            // Only the providers this build can sign in with.
             let providers = linked.iter().filter_map(|p| provider_of(p)).collect();
             let _ = self.providers.try_set(providers);
             if status.is_none() {
@@ -551,8 +535,6 @@ impl FreshAuth {
         });
     }
 
-    /// `providerSignIn`: signs in with the provider again, which opens a
-    /// fresh confirmation window on the server.
     fn provider_sign_in(self, provider: OAuthProvider) {
         if self.pending.get_untracked() {
             return;
@@ -674,7 +656,6 @@ pub(super) fn fresh_auth() -> AnyElement {
         sequence: stored(0),
         logout: signal(false),
     };
-    // A new account on this page starts over (`authState.user?.id`).
     let owner = computed(move || auth.user().map(|u| u.id));
     effect(move || {
         let id = owner.get();
@@ -711,7 +692,6 @@ pub(super) fn fresh_auth() -> AnyElement {
         .into_element()
 }
 
-/// The refusal text other account controls show for a fresh-auth refusal.
 pub(super) fn fresh_auth_required() -> Msg {
     Msg::Key(copy::FRESH_AUTH_REQUIRED)
 }

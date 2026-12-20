@@ -1,14 +1,3 @@
-/**
- * quran.com reference mirror catalogue — script-level assets only.
- *
- * The mirror is an audit reference: parity checks compare our data and rendering against
- * quran.com's exact upstream assets. Nothing here is app-referenced; every entry keeps
- * productionEnabled = false until a licence clears and an env-gated consumer exists.
- *
- * Identity is id + baked byte size, never a hash (AGENTS.MD hard rule). QCF page fonts and
- * the code_v1/code_v2 page-glyph scripts are deliberately out of scope.
- */
-
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,21 +23,17 @@ export interface QurancomAsset {
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-/** Committed mirror root: web/static/qurancom/ (resolved from this file, like upload.ts). */
 export const QURANCOM_MIRROR_ROOT = path.join(REPO_ROOT, "web", "static", "qurancom");
 
-/** Every mirror asset path relative to web/static/. */
 export const QURANCOM_STATIC_PREFIX = "qurancom/";
 
 const API_VERSES = "https://api.quran.com/api/v4/quran/verses";
 const FONT_CDN = "https://quran.com/fonts";
 const PROBED = "2026-10-11";
 
-/** Verbatim QuranWBW distribution notice; do not paraphrase. */
 export const QURANWBW_NOTICE =
   "NOT FOR SALE, NOT FOR MODIFICATION, NOT FOR DISTRIBUTION OR NOT FOR DEVELOPMENT WITHOUT WRITTEN NOTICE BY QURANWBW.COM";
 
-/** Baked byte sizes recorded by `bun run quran:mirror --record` (2026-10-10). Identity, not hash. */
 const RECORDED_SIZES: Readonly<Record<string, number>> = {
   "script-uthmani": 1654246,
   "script-indopak": 1721053,
@@ -145,7 +130,6 @@ function fontAsset(
 }
 
 export const QURANCOM_ASSETS = [
-  // Script texts: raw API v4 bodies, stored as-is.
   apiScriptAsset("uthmani", "uthmani.json"),
   apiScriptAsset("indopak", "indopak.json"),
   apiScriptAsset("indopak_nastaleeq", "indopak_nastaleeq.json"),
@@ -153,7 +137,6 @@ export const QURANCOM_ASSETS = [
   apiScriptAsset("imlaei_simple", "imlaei_simple.json"),
   apiScriptAsset("uthmani_tajweed", "uthmani_tajweed.json"),
 
-  // Uthmani Hafs (KFGQPC).
   fontAsset(
     "font-uthmanic-hafs-woff2",
     "quran/hafs/uthmanic_hafs/UthmanicHafs1Ver18.woff2",
@@ -165,7 +148,6 @@ export const QURANCOM_ASSETS = [
     KFGQPC_LICENSE,
   ),
 
-  // IndoPak Nastaleeq (QuranWBW) — restricted, see documentation/qurancom-mirror.md.
   fontAsset(
     "font-indopak-nastaleeq-waqf-lazim-v4.2.1-woff2",
     "quran/hafs/nastaleeq/indopak/indopak-nastaleeq-waqf-lazim-v4.2.1.woff2",
@@ -182,7 +164,6 @@ export const QURANCOM_ASSETS = [
     QURANWBW_LICENSE,
   ),
 
-  // Surah-name font.
   fontAsset("font-sura-names-v1-woff2", "quran/surah-names/v1/sura_names.woff2", {
     name: "quran.com surah-name font v1",
     status: "unknown",
@@ -194,7 +175,6 @@ export const QURANCOM_ASSETS = [
     notice: "quran.com-authored asset with no published terms; verify before production use.",
   }),
 
-  // Language fonts.
   fontAsset(
     "font-noto-naskh-arabic-regular-woff2",
     "lang/arabic/NotoNaskhArabic-Regular.woff2",
@@ -238,7 +218,7 @@ export const QURANCOM_ASSETS = [
     OFL_LICENSE,
   ),
 
-  // Dhivehi: fonts.scss path /fonts/lang/dhivehi/dhivehi/ 404s; live alternate mirrored.
+  // why: fonts.scss path /fonts/lang/dhivehi/dhivehi/ 404s; live alternate mirrored.
   fontAsset(
     "font-dhivehi-akuru-woff2",
     "lang/dhivehi/DhivehiAkuru.woff2",
@@ -267,13 +247,11 @@ export function assertMirrorTargetPath(asset: Pick<QurancomAsset, "id" | "target
   }
 }
 
-/** Mirror asset path relative to web/static/ (always under qurancom/). */
 export function mirrorStaticPath(asset: Pick<QurancomAsset, "id" | "targetPath">): string {
   assertMirrorTargetPath(asset);
   return `${QURANCOM_STATIC_PREFIX}${asset.targetPath}`;
 }
 
-/** Absolute on-disk path, resolved from the repo root like upload.ts. */
 export function mirrorAbsolutePath(asset: Pick<QurancomAsset, "id" | "targetPath">): string {
   assertMirrorTargetPath(asset);
   const absolute = path.resolve(QURANCOM_MIRROR_ROOT, asset.targetPath);
@@ -285,10 +263,6 @@ export function mirrorAbsolutePath(asset: Pick<QurancomAsset, "id" | "targetPath
   return absolute;
 }
 
-/**
- * Size assertion for baked registry entries. sizeBytes = 0 means not yet recorded (skip).
- * Mismatch messages list id/expected/actual so the mirror CLI can fail non-zero verbatim.
- */
 export function assertAssetSize(
   asset: Pick<QurancomAsset, "id" | "sizeBytes">,
   actualBytes: number,

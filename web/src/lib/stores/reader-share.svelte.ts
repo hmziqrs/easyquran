@@ -3,13 +3,7 @@ import { page } from "$app/state";
 
 import { peekQuranData } from "#lib/data/quran-data-client.js";
 import type { CatalogEntry } from "#lib/data/quran-types.js";
-import {
-  parseKey,
-  routeContextFromParams,
-  surahAyahPathFor,
-  surahPathFor,
-  type VerseKey,
-} from "#lib/data/quran.js";
+import { parseKey, routeContextFromParams, surahAyahPathFor, surahPathFor, type VerseKey } from "#lib/data/quran.js";
 import { stripTajweedMarkup } from "#lib/quran/view/tajweed.js";
 
 export type ShareResult = "shared" | "copied" | "link-copied" | "cancelled" | "failed";
@@ -17,8 +11,6 @@ export type ShareResult = "shared" | "copied" | "link-copied" | "cancelled" | "f
 export type ShareVerse = { key: VerseKey; text: string };
 
 function surahEntry(num: number): Pick<CatalogEntry, "slug" | "num"> {
-  // Quran data is loaded before any reader UI renders; the fallback only
-  // shields tests and the crash path — the slug shape mirrors the catalogue.
   return peekQuranData()?.surahByNum(num) ?? { slug: `surah-${num}`, num };
 }
 
@@ -28,14 +20,12 @@ function verseRef(key: VerseKey): string {
   return `${name} ${num}:${n}`;
 }
 
-/** Absolute deep link (FLOW-05): the reader URL for one ayah, in the open translation context. */
 function verseDeepLink(key: VerseKey): string {
   const { num, n } = parseKey(key);
   const path = surahAyahPathFor(routeContextFromParams(page.params), surahEntry(num), n);
   return `${page.url.origin}${path}`;
 }
 
-/** Canonical range permalink (R11, §11.5 settled): `…/{slug}?ayah=2:255-2:286`. */
 function rangeDeepLink(from: VerseKey, to: VerseKey): string {
   const a = parseKey(from);
   const b = parseKey(to);
@@ -52,12 +42,9 @@ function rangeTitle(from: VerseKey, to: VerseKey): string {
 }
 
 function verseShareText(key: VerseKey, text: string, link: string): string {
-  // Clipboard/share are plain-text views: tajweed markup renders as colors in
-  // the reader, but must not leak `[h:1[ٱ]` tokens into copied text.
   return `${stripTajweedMarkup(text)}\n${verseRef(key)}\n${link}`;
 }
 
-/** What a range share carries. Both default on; the dialog can switch either off. */
 export interface ShareOptions {
   readonly includeReference: boolean;
   readonly includeLink: boolean;
@@ -65,7 +52,6 @@ export interface ShareOptions {
 
 export const DEFAULT_SHARE_OPTIONS: ShareOptions = { includeReference: true, includeLink: true };
 
-/** Plain-text range body: verse text, optional ref per verse, optional trailing link. */
 export function rangeShareText(
   verses: readonly ShareVerse[],
   link: string,
@@ -91,8 +77,8 @@ async function writeClipboard(text: string): Promise<boolean> {
 
 export function createReaderShare() {
   return {
-    async copyVerse(key: VerseKey, text: string): Promise<boolean> {
-      if (!browser) return false;
+    copyVerse(key: VerseKey, text: string): Promise<boolean> {
+      if (!browser) return Promise.resolve(false);
       return writeClipboard(verseShareText(key, text, verseDeepLink(key)));
     },
     async shareVerse(key: VerseKey, verse: string): Promise<ShareResult> {
@@ -107,17 +93,13 @@ export function createReaderShare() {
         }
         return (await writeClipboard(text)) ? "copied" : "failed";
       } catch (cause) {
-        // The user dismissed the share sheet — no feedback, nothing copied.
         if (cause instanceof DOMException && cause.name === "AbortError") return "cancelled";
-        // Couldn't share — the link still travels: copy it and say so (FLOW-05).
         return (await writeClipboard(link)) ? "link-copied" : "failed";
       }
     },
-    /** Canonical `…/{slug}?ayah=S:N-S:M` permalink for a range. */
     rangeLink(from: VerseKey, to: VerseKey): string {
       return rangeDeepLink(from, to);
     },
-    /** Range variant: every verse's text (+ ref), joined, with the canonical `?ayah=` URL. */
     async shareRange(
       from: VerseKey,
       to: VerseKey,
@@ -139,18 +121,17 @@ export function createReaderShare() {
         return (await writeClipboard(link)) ? "link-copied" : "failed";
       }
     },
-    /** Clipboard-only range copy: the dialog's fast path, no share sheet. */
-    async copyRange(
+    copyRange(
       from: VerseKey,
       to: VerseKey,
       verses: readonly ShareVerse[],
       options: ShareOptions = DEFAULT_SHARE_OPTIONS,
     ): Promise<boolean> {
-      if (!browser) return false;
+      if (!browser) return Promise.resolve(false);
       return writeClipboard(rangeShareText(verses, rangeDeepLink(from, to), options));
     },
-    async copyLink(link: string): Promise<boolean> {
-      if (!browser) return false;
+    copyLink(link: string): Promise<boolean> {
+      if (!browser) return Promise.resolve(false);
       return writeClipboard(link);
     },
   };

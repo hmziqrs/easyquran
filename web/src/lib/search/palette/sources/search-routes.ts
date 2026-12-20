@@ -8,13 +8,9 @@ const SOURCE_ID = "search.routes";
 const SEARCH_PATH = "/search";
 
 function searchHref(): Path {
-  // SAFETY: canonical search pathname (/ar/search reroutes onto it with
-  // Arabic chrome; the /en and /app shapes are 308s); the palette's
-  // resolveHref applies the base, so the raw path is what the cast brands it as.
-  return SEARCH_PATH as Path;
+  return SEARCH_PATH;
 }
 
-/** Search page navigation. Labels stay English — see the palette-label precedent in site-routes.ts. */
 export const searchRoutesSource: PaletteSource = {
   id: SOURCE_ID,
   groups: [PaletteGroups.AppPages],
@@ -23,9 +19,7 @@ export const searchRoutesSource: PaletteSource = {
   entries({ parsed }) {
     const label = "Search";
     const detail = "Full-text Arabic and translations";
-    const score = parsed.isEmpty
-      ? 0
-      : scoreFields([label, "find", "translations", "lookup", "quran"], parsed.text);
+    const score = parsed.isEmpty ? 0 : scoreFields([label, "find", "translations", "lookup", "quran"], parsed.text);
     if (!parsed.isEmpty && score === 0) return [];
 
     const target = searchHref();

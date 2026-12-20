@@ -36,12 +36,6 @@ pub mod canonical {
     pub const PAYMENT_PENDING: &str = "payment.pending";
 }
 
-/// Refund/chargeback/dispute natives that provider normalization passes through
-/// unmapped (Stripe, PayPal) or arrives verbatim from providers with their own
-/// spelling (Airwallex `refund.created`, Lemon Squeezy `order_refunded`, Polar
-/// `refund.created`/`refund.updated`/`order.refunded`, Mercado Pago
-/// `payment.refunded`/`payment.charged_back`, Paddle `adjustment.*`); the
-/// controller revokes the linked entitlement for these.
 pub fn is_refund_or_dispute_event_type(event_type: &str) -> bool {
     matches!(
         event_type,
@@ -61,9 +55,6 @@ pub fn is_refund_or_dispute_event_type(event_type: &str) -> bool {
     )
 }
 
-/// Event-level gate over the raw string match: Paddle surfaces refunds and
-/// chargebacks as `adjustment.*` events whose `action` also covers non-revoking
-/// `credit` adjustments, so only `refund`/`chargeback` actions revoke.
 pub fn is_refund_or_dispute_event(event: &ParsedWebhook) -> bool {
     match event.event_type.as_str() {
         "adjustment.created" | "adjustment.updated" => matches!(
@@ -352,12 +343,12 @@ mod tests {
     fn canonical_status_folds_active_vocabulary() {
         for raw in [
             "active",
-            "ACTIVE", // case-insensitive
+            "ACTIVE",
             "activated",
             "subscription_active",
             "incomplete_active",
             "running",
-            "authorized", // Mercado Pago preapproval (audit F#11)
+            "authorized",
         ] {
             assert_eq!(
                 canonical_subscription_status(Some(raw)),

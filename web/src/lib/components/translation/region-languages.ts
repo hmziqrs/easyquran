@@ -1,13 +1,4 @@
-/**
- * Country (ISO 3166-1 alpha-2) → the catalogue languages most spoken there, most spoken first.
- * Only languages the translation catalogue carries are listed, and English-only countries are
- * left out entirely: English is already pinned near the top of the rail for everyone.
- *
- * This is ranking data for the translation rail, not a statement about any population — a wrong
- * guess only reorders the list, it never selects anything.
- */
 export const REGION_LANGUAGES: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  // South and Central Asia
   PK: ["ur", "pa", "sd", "ps"],
   IN: ["hi", "bn", "ur", "te", "mr", "ta", "gu", "kn", "ml", "pa", "as", "ks"],
   BD: ["bn"],
@@ -22,7 +13,6 @@ export const REGION_LANGUAGES: Readonly<Record<string, readonly string[]>> = Obj
   KG: ["ky", "uz", "ru"],
   TM: ["tk", "ru"],
   AZ: ["az"],
-  // East and South-East Asia
   ID: ["id"],
   MY: ["ms", "zh", "ta"],
   BN: ["ms"],
@@ -36,7 +26,6 @@ export const REGION_LANGUAGES: Readonly<Record<string, readonly string[]>> = Obj
   HK: ["zh"],
   JP: ["ja"],
   KR: ["ko"],
-  // Middle East and North Africa
   SA: ["ar"],
   AE: ["ar", "ur", "hi"],
   QA: ["ar", "ur"],
@@ -59,7 +48,6 @@ export const REGION_LANGUAGES: Readonly<Record<string, readonly string[]>> = Obj
   SD: ["ar"],
   TR: ["tr", "ku"],
   CY: ["el", "tr"],
-  // Europe
   AL: ["sq"],
   BA: ["bs", "hr", "sr"],
   RS: ["sr"],
@@ -90,7 +78,6 @@ export const REGION_LANGUAGES: Readonly<Record<string, readonly string[]>> = Obj
   RU: ["ru", "tt"],
   UA: ["uk", "ru"],
   BY: ["be", "ru"],
-  // The Americas
   CA: ["fr"],
   BR: ["pt"],
   MX: ["es"],
@@ -112,7 +99,6 @@ export const REGION_LANGUAGES: Readonly<Record<string, readonly string[]>> = Obj
   PA: ["es"],
   UY: ["es"],
   PR: ["es"],
-  // Sub-Saharan Africa
   SO: ["so", "ar"],
   DJ: ["so", "aa", "fr", "ar"],
   ET: ["am", "om", "so", "aa"],

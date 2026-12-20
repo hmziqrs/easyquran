@@ -1,13 +1,3 @@
-//! Costly-bug tests over the real artifacts and the download path:
-//! - byte conformance: eq-core reads equal the `sqlite3` CLI's bytes;
-//! - canonical opener cuts equal the web's `prefix-cuts.json` fixture;
-//! - tajweed corpus invariants over all 6236 rows;
-//! - no hash function under `src/quran`;
-//! - downloads: truncated / oversize bodies discarded, resume, promotion.
-//!
-//! Tests that need `/Users/hmziq/os/easyquran/db/quran` (or `EQ_QURAN_DB`)
-//! print a notice and pass when it is absent.
-
 use std::{
     cell::RefCell,
     future::Future,
@@ -66,7 +56,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02X}")).collect()
 }
 
-/// Fixed verse sample: openers, a long verse, last verses, sajda.
 const SAMPLE: [u32; 8] = [1, 2, 8, 262, 1160, 4612, 6230, 6236];
 
 #[test]
@@ -195,7 +184,6 @@ fn tajweed_corpus_invariants() {
         if stripped.contains(['[', ']']) {
             bad.push(format!("{} strip", row.key));
         }
-        // Independent oracle: the corpus's ASCII is exactly markup.
         let oracle: String = row
             .text
             .chars()
@@ -208,7 +196,6 @@ fn tajweed_corpus_invariants() {
     assert!(bad.is_empty(), "{bad:?}");
 }
 
-/// No hashing of Quran data, anywhere under `src/quran` (hard rule).
 #[test]
 fn no_hash_function_under_quran() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/quran");
@@ -238,13 +225,10 @@ fn no_hash_function_under_quran() {
     }
 }
 
-/// Serves one file, honouring `range`; optionally lies about the body.
 struct FakeServer {
     bytes: Vec<u8>,
     ranged: bool,
-    /// Cut every body to this many bytes.
     truncate_to: Option<usize>,
-    /// Fail with offline after this many requests.
     fail_after: Option<usize>,
     calls: RefCell<usize>,
 }

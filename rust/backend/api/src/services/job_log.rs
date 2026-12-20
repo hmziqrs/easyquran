@@ -1,21 +1,12 @@
-//! One `job_runs` row per run of a periodic job (abuse measurement, A5).
-//!
-//! Only jobs with a real cadence (minutes or longer) call this. The 10 s
-//! rate-limit flush does not: it already writes the durable state, and a row per
-//! tick would be a write storm. Writes are best-effort: a failed insert is logged
-//! and never fails the job.
-
 use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement, Value};
 use tracing::warn;
 
-/// Retention for `job_runs` rows. The sweeper that deletes them ships with A32.
 pub const JOB_RUNS_RETENTION_SECS: i64 = 90 * 86_400;
 pub const JOB_RUNS_RETENTION_CLASS: &str = "job_log_90d";
 
 pub const OUTCOME_OK: &str = "ok";
 pub const OUTCOME_ERROR: &str = "error";
 
-/// Epoch seconds now. Clock failure reads as 0 rather than panicking a job.
 pub fn epoch_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -23,8 +14,6 @@ pub fn epoch_now() -> i64 {
         .unwrap_or(0)
 }
 
-/// Insert one run record. `detail` must carry counts or short codes only, never
-/// identifiers from user data.
 pub async fn record(
     db: &DatabaseConnection,
     job: &str,
@@ -93,7 +82,6 @@ mod tests {
         let mut opt = ConnectOptions::new("sqlite::memory:".to_string());
         opt.max_connections(1);
         let db = Database::connect(opt).await.unwrap();
-        // No migration: the insert fails and must be swallowed.
         record(&db, "orphan", 1, 2, OUTCOME_ERROR, None).await;
     }
 }

@@ -30,9 +30,6 @@ use {
     sha2::{Digest, Sha256},
 };
 
-/// Webhook intake budget (A29). Keyed by provider name, not IP: the caller is the
-/// mail provider's delivery service, so one IP bucket would throttle every event.
-/// Sized far above real volume; it stops a flood of forged or replayed posts.
 fn webhook_limit_config() -> crate::services::abuse_limiter::AbuseLimiterConfig {
     crate::services::abuse_limiter::AbuseLimiterConfig {
         temp_block_attempts: 600,
@@ -172,7 +169,6 @@ pub async fn mail_webhook_receiver(
             crate::services::mail::mail_error_to_response(&e)
         })?;
 
-        // Apply before claiming dedup key: if apply fails, retry re-processes instead of losing the message; upsert idempotent.
         apply_mail_event(&state, &parsed).await?;
 
         let mut hasher = Sha256::new();
@@ -197,7 +193,6 @@ async fn apply_mail_event(
 ) -> Result<(), ErrorResponse> {
     use crate::services::mail::provider::canonical;
 
-    // PII: log only the recipient domain, never the full address.
     let recipient_domain = ev.recipient.split('@').nth(1).unwrap_or("unknown");
     match ev.event_type.as_str() {
         canonical::BOUNCED => {

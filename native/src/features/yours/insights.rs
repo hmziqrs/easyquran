@@ -1,7 +1,3 @@
-//! Reading insights (PARITY G5; web `yours/_components/ReadingInsights.svelte`):
-//! totals, most-read surahs and verses. Signed out from this device's
-//! rollup, signed in from `user/analytics/v1/summary` (after a flush).
-
 use eq_core::{api::types::AnalyticsSummary, i18n::keys};
 use nsh_base::theme;
 use nsh_core::prelude::*;
@@ -91,7 +87,6 @@ fn summary_card(s: AnalyticsSummary) -> AnyElement {
         .border_1()
         .border_color(move || theme().border)
         .bg(tokens::surface)
-        // The numbers settle in when they arrive from the server.
         .bind_motion(&motion().entering(MotionPreset::FadeIn))
         .child(
             view()
@@ -123,8 +118,6 @@ fn summary_card(s: AnalyticsSummary) -> AnyElement {
         .into_element()
 }
 
-/// The insights block; re-fetches when the account changes, and on Retry
-/// after it could not reach the server.
 pub(crate) fn reading_insights() -> impl IntoElement {
     let state = signal(Load::Loading);
     let attempt = signal(0_u32);

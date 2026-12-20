@@ -1,6 +1,3 @@
-//! Where a domain's pull stands, saved with the rows it covers so an
-//! interrupted pull resumes (contracts/sync.md "Pull").
-
 use rusqlite::Connection;
 
 use super::{
@@ -11,11 +8,8 @@ use crate::sync::SyncDomain;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Position {
-    /// Last `rev` applied; 0 is a full pull.
     pub since: i64,
-    /// Page cursor inside a full pull; -1 to start.
     pub after: i64,
-    /// The server's `syncEpoch` last seen; a change means a restore.
     pub epoch: Option<String>,
 }
 
@@ -57,7 +51,6 @@ impl Position {
     }
 }
 
-/// The page fields every sync response shares.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PageMeta {
     pub server_time: Option<i64>,
@@ -86,14 +79,9 @@ impl PageMeta {
     }
 }
 
-/// What a page means for the pull position (web `applyRound`, shared by the
-/// row domains).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PageVerdict {
-    /// `syncEpoch` changed or `since` is past `latestRev`: the server was
-    /// restored. Full pull and re-push everything.
     pub restored: bool,
-    /// `since` is below the tombstone floor: full pull, then drop clean rows it did not name.
     pub below_floor: bool,
 }
 
@@ -111,7 +99,6 @@ impl PageVerdict {
         self.restored || self.below_floor
     }
 
-    /// The position after this page landed.
     pub(crate) fn next(self, position: &Position, meta: &PageMeta) -> Position {
         let epoch = meta.sync_epoch.clone().or_else(|| position.epoch.clone());
         if self.reset() {

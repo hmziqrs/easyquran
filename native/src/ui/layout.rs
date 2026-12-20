@@ -1,13 +1,8 @@
-//! Surfaces and small marks: the card, the section, the badge, the
-//! skeleton, the divider. Screens compose these instead of drawing boxes.
-
 use nsh_base::theme;
 use nsh_core::prelude::*;
 
 use crate::ui::text;
 
-/// A card: the app's raised content surface, with its foreground set so
-/// children inherit readable text.
 pub fn card() -> nsh_core::element::View {
     view()
         .w_full()
@@ -21,10 +16,6 @@ pub fn card() -> nsh_core::element::View {
         .text_color(move || theme().card_foreground)
 }
 
-/// A card that can be pressed (`Card interactive`); `name` is what screen
-/// readers hear. Touch screens: a bordered card whose hairline strengthens
-/// under the pointer. Desktops: a list row as AppKit draws one, no frame
-/// at rest, the quiet fill under the pointer and a deeper one pressed.
 pub fn pressable_card(
     name: impl Into<SharedString>,
     on_press: impl Fn() + 'static,
@@ -37,8 +28,6 @@ pub fn pressable_card(
         .flex_col()
         .gap_3()
         .rounded(crate::ui::tokens::radius_md)
-        // Touch: the card gives under the finger (held still under
-        // reduced motion) and its fill deepens.
         .when(!row, |b| {
             b.border_1()
                 .border_color(move || theme().border)
@@ -51,8 +40,6 @@ pub fn pressable_card(
                     )
                 })
         })
-        // Desktop: a list row: the ink tint fades in under the pointer and
-        // deepens pressed, as AppKit's rows highlight, without moving.
         .when(row, |b| {
             b.bg(crate::ui::tokens::tint_rest)
                 .hover(|s| s.bg(crate::ui::tokens::hover_tint))
@@ -68,8 +55,6 @@ pub fn pressable_card(
         .focus_visible(crate::ui::button::focus_ring)
 }
 
-/// A card's header (`CardHeader`): its title and, under it, a
-/// description, tight together.
 pub fn card_header(
     title: impl IntoReactive<SharedString>,
     description: Option<SharedString>,
@@ -90,8 +75,6 @@ pub fn card_header(
         }))
 }
 
-/// A card's footer (`CardFooter`): actions in a row at the end, under a
-/// hairline.
 pub fn card_footer(actions: impl IntoIterator<Item = impl IntoElement>) -> impl IntoElement {
     view()
         .flex_row()
@@ -104,9 +87,6 @@ pub fn card_footer(actions: impl IntoIterator<Item = impl IntoElement>) -> impl 
         .children(actions)
 }
 
-/// The edge-to-edge metric card (`MetricCard`): brand hue `hue` (1-4) as
-/// the fill, an icon in its 46-point holder, a large value, its label and
-/// an optional caption. Display only (no states).
 pub fn metric_card(
     hue: u8,
     icon_svg: &'static str,
@@ -160,20 +140,14 @@ pub fn metric_card(
         )
 }
 
-/// A callout panel's fill (`Panel`).
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum PanelVariant {
-    /// The primary fill (a call to action).
     #[default]
     Accent,
-    /// The soft primary tint with a hairline (a quiet callout).
     Soft,
-    /// Inverted: foreground fill, background text.
     Ink,
 }
 
-/// The large callout panel: the 14-point large-panel radius, generous
-/// padding, its text color set for the children.
 pub fn panel(variant: PanelVariant) -> nsh_core::element::View {
     use crate::ui::tokens;
     let base = view()
@@ -198,8 +172,6 @@ pub fn panel(variant: PanelVariant) -> nsh_core::element::View {
     }
 }
 
-/// An empty state (`Empty`): an icon in a muted holder, a title, what to
-/// do next, and the action that does it, centered with room around it.
 pub fn empty_state(
     icon_svg: Option<&'static str>,
     title: impl IntoReactive<SharedString>,
@@ -253,8 +225,6 @@ pub fn empty_state(
         .child(action)
 }
 
-/// A small live dot in the success color with its soft halo
-/// (`StatusDot`): online, synced. Decorative; say the state in text too.
 pub fn status_dot() -> impl IntoElement {
     view()
         .size(px(14.0))
@@ -271,8 +241,6 @@ pub fn status_dot() -> impl IntoElement {
         )
 }
 
-/// The primary pulse (`Pulse`): a 6-point dot that breathes, still under
-/// reduced motion. Decorative.
 pub fn pulse() -> nsh_core::element::View {
     let dot = view()
         .size(px(6.0))
@@ -285,8 +253,6 @@ pub fn pulse() -> nsh_core::element::View {
     dot.animate_pulse()
 }
 
-/// A section of a page: a title, then the children, separated from the
-/// next section by space alone (no nested cards).
 pub fn section(
     title: impl IntoReactive<SharedString>,
     content: impl IntoElement,
@@ -298,21 +264,14 @@ pub fn section(
         .child(content)
 }
 
-/// A badge's variant (`badgeVariants`): keep most badges neutral.
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum BadgeVariant {
-    /// The primary fill.
     #[default]
     Default,
-    /// The quiet surface.
     Secondary,
-    /// An error or destructive state: a danger tint, danger text.
     Destructive,
-    /// A hairline, no fill.
     Outline,
-    /// No frame.
     Ghost,
-    /// Primary text only.
     Link,
 }
 
@@ -332,7 +291,6 @@ fn border() -> AdaptiveColor {
     theme().border
 }
 
-/// A badge of the web's variants: a 20-point pill of 12-point medium text.
 pub fn badge_of(label: impl IntoReactive<SharedString>, variant: BadgeVariant) -> impl IntoElement {
     let (bg, edge, fg): (ToneColor, ToneColor, ToneColor) = match variant {
         BadgeVariant::Default => (primary_bg, no_fill, primary_fg),
@@ -363,25 +321,17 @@ pub fn badge_of(label: impl IntoReactive<SharedString>, variant: BadgeVariant) -
         )
 }
 
-/// A short status or count, tinted by its tone; keep most badges neutral.
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum BadgeTone {
-    /// No meaning: the muted surface.
     #[default]
     Neutral,
-    /// The primary action's color.
     Primary,
-    /// Success.
     Success,
-    /// Warning.
     Warning,
-    /// Information.
     Info,
-    /// Danger and errors.
     Danger,
 }
 
-/// A tone's color as a plain function, so a match can hand it around.
 type ToneColor = fn() -> AdaptiveColor;
 
 fn neutral_bg() -> AdaptiveColor {
@@ -404,7 +354,6 @@ fn danger_bg() -> AdaptiveColor {
     theme().destructive
 }
 
-/// A badge: text on a tinted pill, one row high.
 pub fn badge(label: impl IntoReactive<SharedString>, tone: BadgeTone) -> impl IntoElement {
     let (bg, fg): (ToneColor, ToneColor) = match tone {
         BadgeTone::Neutral => (neutral_bg, neutral_fg),
@@ -434,15 +383,10 @@ pub fn badge(label: impl IntoReactive<SharedString>, tone: BadgeTone) -> impl In
         )
 }
 
-/// The placeholder box for content that is loading (`Skeleton`): drawn in
-/// the known shape of what will replace it, the hover fill pulsing (still
-/// under reduced motion), and only while content really is loading.
 pub fn skeleton() -> impl IntoElement {
     skeleton_of(16.0)
 }
 
-/// A skeleton of another height, in points (a physical stand-in, not
-/// rhythm): match the row it replaces.
 pub fn skeleton_of(height: f32) -> nsh_core::element::View {
     let bar = view()
         .w_full()
@@ -456,8 +400,6 @@ pub fn skeleton_of(height: f32) -> nsh_core::element::View {
     bar.animate_pulse()
 }
 
-/// A hairline between two regions (`Separator`, horizontal): the boundary
-/// owner draws it.
 pub fn divider() -> impl IntoElement {
     view()
         .w_full()
@@ -466,8 +408,6 @@ pub fn divider() -> impl IntoElement {
         .bg(move || theme().border)
 }
 
-/// A vertical hairline (`Separator orientation="vertical"`) between the
-/// items of a row; it takes the row's height.
 pub fn divider_vertical() -> impl IntoElement {
     view()
         .w(px(1.0))
@@ -476,17 +416,12 @@ pub fn divider_vertical() -> impl IntoElement {
         .bg(move || theme().border)
 }
 
-/// A small section label (`Eyebrow`): the caption role, medium, muted,
-/// sentence case (no spaced-out uppercase).
 pub fn eyebrow(label: impl IntoReactive<SharedString>) -> Text {
     crate::ui::text::role(label, crate::ui::text::TextRole::Caption)
         .font_weight(FontWeight::MEDIUM)
         .text_color(crate::ui::tokens::muted_text)
 }
 
-/// A page's content column, the frame shared by every page: 16pt
-/// around, 24pt between sections, room under the last one. Put it inside the
-/// page's scroll and give it `text::page_intro` first.
 pub fn page_body() -> nsh_core::element::View {
     view()
         .w_full()
@@ -497,9 +432,6 @@ pub fn page_body() -> nsh_core::element::View {
         .text_color(move || theme().foreground)
 }
 
-/// The height the phone tab bar floats over at the bottom of a page, above
-/// the safe area: iOS's Liquid Glass bar and Android's themed one. Zero on
-/// the desktops and the web, which show no tab bar.
 pub fn tab_bar_room() -> f32 {
     use nsh_core::platform::Os;
     if is_desktop() {
@@ -512,10 +444,6 @@ pub fn tab_bar_room() -> f32 {
     }
 }
 
-/// A page scroll's content inset on phones: `top` above the content, and
-/// room at the end so the last row scrolls clear of the floating tab bar
-/// (the content passes under the bar on its way there, as under the
-/// header). Read where the scroll is made: `.content_inset(page_insets(0.0))`.
 pub fn page_insets(top: f32) -> impl Fn() -> nsh_core::EdgeInsets + 'static {
     move || {
         let room = tab_bar_room();
@@ -532,21 +460,12 @@ pub fn page_insets(top: f32) -> impl Fn() -> nsh_core::EdgeInsets + 'static {
     }
 }
 
-/// A virtualized page's side and top inset: the same 16pt `page_body`
-/// pads with, as the list's content padding.
 pub const PAGE_LIST_PAD: f32 = 16.0;
 
-/// A virtualized page's bottom inset: `page_body`'s 24pt past the safe
-/// area, as the list's content padding.
 pub fn page_list_end() -> nsh_core::Points {
     px(24.0 + safe_area().bottom.0)
 }
 
-/// One row of a framed list (a rounded, bordered card of rows) drawn cell
-/// by cell, so the rows can live in a `virtual_list`: the sides always,
-/// the top edge and corners on the first row, the bottom edge and corners
-/// on the last. `first` / `last` are read in bindings, so a recycled cell
-/// reshapes for its new row. The row inside draws its own divider.
 pub fn framed_cell(
     first: impl Fn() -> bool + Copy + 'static,
     last: impl Fn() -> bool + Copy + 'static,

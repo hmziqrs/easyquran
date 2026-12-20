@@ -5,7 +5,7 @@
   import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { Container } from "#lib/components/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { QURAN } from "#lib/config/site.js";
   import { isArabicSourceId, QuranSourceId } from "#lib/data/quran-types.js";
   import { OfflinePack } from "#lib/components/status/index.js";
@@ -43,7 +43,7 @@
   $effect(() => {
     const sw = navigator.serviceWorker;
     const sync = () => {
-      hasController = !!sw?.controller;
+      hasController = Boolean(sw?.controller);
     };
     sync();
     sw?.addEventListener("controllerchange", sync);

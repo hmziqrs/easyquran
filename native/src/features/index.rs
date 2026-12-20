@@ -1,21 +1,3 @@
-//! Surah, juz and pages indexes (PARITY C1, B3): the web's
-//! `routes/(application)/{surah,juz,pages}/+page.svelte` with
-//! `_reader/IndexTabs.svelte` above them. Contract:
-//! `pub fn surah_index_page() -> impl IntoElement`,
-//! `pub fn juz_index_page() -> impl IntoElement`,
-//! `pub fn pages_index_page() -> impl IntoElement`.
-//!
-//! The data is the baked division table (`eq_core::quran::meta`): static,
-//! no store. Every index is a virtualized list of fixed-height rows (114
-//! surahs, 30 juz, and the pages as a grid: tile rows under 30 sticky juz
-//! headers); a row or tile press pushes the reader at that scope.
-//!
-//! Divergences, all pending a store this slice does not own: rows open
-//! the Arabic reader (the web carries the last-read translation context,
-//! `resumeCtxFor(reader.lastRead)`), and the surah order (mushaf /
-//! revelation, the web sidebar's control) is kept for the page's life
-//! only.
-
 use std::sync::OnceLock;
 
 use eq_core::i18n::{self, Locale, keys};
@@ -33,8 +15,6 @@ use crate::stores::{
 };
 use crate::ui::{arabic::HAFS_FAMILY, button, chip, field, layout, motion, text, tokens};
 
-/// The route a row opens. The one place the reader route is built from
-/// an index, so a change to `Route::Reader` is fixed here.
 pub fn reader_route(scope: ReaderScope) -> Route {
     Route::Reader(eq_core::routes::ReaderLink {
         target: ReaderTarget::arabic(scope),
@@ -47,9 +27,6 @@ fn open_reader(scope: ReaderScope) {
     nav::push(reader_route(scope));
 }
 
-// --- Shared frame -------------------------------------------------------------
-
-/// Which index a page is (`IndexTabs` `active`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum IndexTab {
     Surah,
@@ -63,35 +40,19 @@ const TABS: [(IndexTab, i18n::Key); 3] = [
     (IndexTab::Pages, keys::READER_INDEX_PAGES_TITLE),
 ];
 
-/// The Read tab's index switch: which index it shows. The switcher swaps
-/// the index in place under one title, as a segmented control does; the
-/// desktop sidebar lists each index as its own page instead.
 #[derive(Clone, Copy)]
 struct IndexSwitch(Signal<IndexTab>);
 
-/// Whether the desktop sidebar lists the three indexes (a desktop window
-/// wide enough for the sidebar): each index is then its own page and its
-/// controls sit in the window's toolbar. Elsewhere one page switches them
-/// in place. Read at mount: the shell remakes its pages when the window
-/// crosses the sidebar's width.
 fn sidebar_lists_indexes() -> bool {
     is_desktop() && untracked(crate::shell::desktop)
 }
 
-/// The theme's accent as `[r, g, b]` from 0 to 1, the tint the system
-/// segmented control takes (as `ui::native::segmented` tints its own).
 fn segment_tint() -> JsonValue {
     let primary = theme().primary;
     let c = Rgba::from(if dark() { primary.dark } else { primary.light });
     JsonValue::from(vec![f64::from(c.r), f64::from(c.g), f64::from(c.b)])
 }
 
-/// A segmented switch over `items`. Desktops keep the app's compact
-/// toolbar control ([`crate::ui::native::segmented`]). Phones span the
-/// content width with equal segments, as iOS lays out a primary scope
-/// switch: the system `UISegmentedControl` stretched to the width on an
-/// iPhone (its segments share the frame equally), equal-width choice pills
-/// elsewhere. `selected` is read tracked; `on_select` gets the index.
 fn wide_segmented(
     items: Vec<&'static str>,
     spoken: &'static str,
@@ -106,8 +67,6 @@ fn wide_segmented(
         return crate::ui::native::segmented(items, spoken, selected, on_select);
     }
     if crate::ui::native::native_controls() {
-        // The shared wrapper pins the control to its intrinsic width; a
-        // width from the style wins over the component's own size.
         let control = nsh_core::element::native(crate::ui::native::SEGMENTED)
             .prop("items", JsonValue::from(items))
             .prop("selected", move || JsonValue::from(selected()))
@@ -144,8 +103,6 @@ fn wide_segmented(
         .into_element()
 }
 
-/// The index switcher: Surahs / Juz / Pages. Made again on a locale switch
-/// (the segments' names are fixed when made).
 fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
     let items = TABS.iter().map(|(_, key)| i18n::tr(l, *key)).collect();
     let at = TABS.iter().position(|(tab, _)| *tab == active).unwrap_or(0);
@@ -154,8 +111,6 @@ fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
         i18n::tr(l, keys::READER_BROWSE),
         move || at,
         move |next| {
-            // The segments swap the index in place under one title, as a
-            // segmented control does: never a route.
             if next != at
                 && let Some(IndexSwitch(tab)) = use_context::<IndexSwitch>()
                 && let Some((next_tab, _)) = TABS.get(next)
@@ -166,12 +121,6 @@ fn index_tabs(active: IndexTab, l: Locale) -> impl IntoElement {
     )
 }
 
-/// The bar above an index where one page switches the three (phones, and
-/// a desktop window too narrow for the sidebar): the switcher spans the
-/// width, and `below` (only the pages index's jump row) sits under it.
-/// Counts go in the list's own header, so nothing floats beside the
-/// control. With the sidebar, the controls live in the window's toolbar
-/// instead ([`toolbar_tools`]).
 fn index_bar(active: IndexTab, below: Option<AnyElement>) -> AnyElement {
     let tabs = dynamic(move || index_tabs(active, locale()).into_element());
     let bar = view()
@@ -188,8 +137,6 @@ fn index_bar(active: IndexTab, below: Option<AnyElement>) -> AnyElement {
     }
 }
 
-/// A sidebar index's controls, in the window's toolbar after its title
-/// (a Mac app's unified toolbar): one row, nothing stacked under it.
 fn toolbar_tools(tools: impl Fn() -> AnyElement + 'static) {
     crate::shell::page::set_toolbar_items(move || {
         view()
@@ -201,9 +148,6 @@ fn toolbar_tools(tools: impl Fn() -> AnyElement + 'static) {
     });
 }
 
-/// A list's caption row above its first row: the quiet count at the
-/// start and, when given, a control at the end (the surah order). The
-/// list's row gap spaces it from the first row.
 fn list_caption(
     label: impl Fn() -> SharedString + 'static,
     end: Option<AnyElement>,
@@ -225,7 +169,6 @@ fn list_caption(
         .child(end)
 }
 
-/// The quiet row count at the end of an index bar.
 fn count_label(count: impl Fn() -> SharedString + 'static) -> impl IntoElement {
     text(count)
         .text_xs()
@@ -233,8 +176,6 @@ fn count_label(count: impl Fn() -> SharedString + 'static) -> impl IntoElement {
         .text_color(tokens::muted_text)
 }
 
-/// A list row's padding: compact on the desktops, a full touch row on
-/// phones.
 fn row_pad() -> (f32, f32) {
     if is_desktop() {
         return (12.0, 8.0);
@@ -242,8 +183,6 @@ fn row_pad() -> (f32, f32) {
     (16.0, 12.0)
 }
 
-/// The space at the end of a list: clear of the phone's floating tab bar
-/// and the home indicator under it.
 fn list_end() -> f32 {
     let room = layout::tab_bar_room();
     if room > 0.0 {
@@ -252,12 +191,6 @@ fn list_end() -> f32 {
     16.0 + untracked(|| safe_area().bottom.0)
 }
 
-/// A row's feedback. Desktops tint under the pointer and darken while
-/// pressed, at once and without moving, as AppKit's list rows do: no
-/// color transition, so a row the wheel carries under a still pointer
-/// (or a recycled cell showing new data) never starts an animation.
-/// Phones give the small press, and only the transform eases. A group,
-/// so a row's badge follows its hover. Style only: cells are recycled.
 fn row_feedback(card: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
     let card = card.group();
     if !is_desktop() {
@@ -277,7 +210,6 @@ fn row_feedback(card: nsh_base::ButtonElement) -> nsh_base::ButtonElement {
         .active(|s| s.bg(tokens::primary_soft))
 }
 
-/// An Arabic name in the Arabic face, right to left whatever the UI locale.
 pub(crate) fn arabic_name(
     label: impl Fn() -> SharedString + 'static,
     size: f32,
@@ -290,16 +222,10 @@ pub(crate) fn arabic_name(
         .text_color(tokens::foreground_secondary)
 }
 
-/// A round number medallion in hue `slot` (the surah cards' `HUE_EDGE` /
-/// `HUE_DIM`).
 fn medallion(
     number: impl Fn() -> SharedString + 'static,
     slot: impl Fn() -> u8 + Copy + 'static,
 ) -> View {
-    // The ring is quiet at rest and comes up to the full hue under the
-    // pointer (the row is its group). No transition: the colors are bound
-    // to the row's surah, so an eased medallion would animate on every
-    // recycle while the list scrolls.
     let side = if is_desktop() { 32.0 } else { 40.0 };
     let digits = if is_desktop() { 13.0 } else { 15.0 };
     view()
@@ -321,22 +247,18 @@ fn medallion(
         )
 }
 
-/// `hueSlotFor`: slots 1-8 cycling by position.
 fn hue_slot(index: usize) -> u8 {
     u8::try_from((index.saturating_sub(1)) % 8).unwrap_or(0) + 1
 }
 
-/// "2:255".
 fn verse_key((surah, ayah): (u16, u16)) -> String {
     format!("{surah}:{ayah}")
 }
 
-/// The surah's English name, "" past the table.
 fn surah_name(num: u16) -> &'static str {
     meta().surah(num).map_or("", |s| s.name.as_str())
 }
 
-/// The sajdas inside a range, as verse keys.
 fn sajdas_in(range: &RangeEntry) -> Vec<String> {
     meta()
         .sajdas()
@@ -350,8 +272,6 @@ fn range_item(kind: i18n::Key, index: u16) -> String {
     i18n::tr_args(locale(), kind, &[("index", index.into())])
 }
 
-// --- Surah index --------------------------------------------------------------
-
 pub fn surah_index_page() -> impl IntoElement {
     if sidebar_lists_indexes() {
         return surah_index_view().into_element();
@@ -359,9 +279,6 @@ pub fn surah_index_page() -> impl IntoElement {
     read_index_view(IndexTab::Surah)
 }
 
-/// The Read tab: the three indexes behind one switcher, swapped in place
-/// (see [`IndexSwitch`]), opening on `initial`. Each opening is its own
-/// component, so the switch's context stays inside its page.
 fn read_index_view(initial: IndexTab) -> AnyElement {
     match initial {
         IndexTab::Surah => read_from_surahs().into_element(),
@@ -418,8 +335,6 @@ fn SurahIndexView() -> impl IntoElement {
         },
     )
     .keys(move || order.get())
-    // Every row is exactly this tall: the estimate is the size, so
-    // no measurement moves the scroll offset.
     .estimated_item_size(px(row_h))
     .content_padding_x(px(LIST_PAD))
     .content_padding_bottom(px(list_end()))
@@ -434,7 +349,6 @@ fn SurahIndexView() -> impl IntoElement {
         .into()
     };
     if sidebar_lists_indexes() {
-        // The order switch and the count in the window's toolbar, one row.
         toolbar_tools(move || {
             view()
                 .flex_row()
@@ -450,8 +364,6 @@ fn SurahIndexView() -> impl IntoElement {
             .child(list.content_padding_top(px(12.0)))
             .into_element();
     }
-    // The count and the order menu caption the list and scroll away with
-    // it; the bar above holds the index switch only.
     view()
         .flex_1()
         .flex_col()
@@ -463,13 +375,11 @@ fn SurahIndexView() -> impl IntoElement {
         .into_element()
 }
 
-/// The surah orders (`Sidebar.svelte` `SORTS`), in the switch's order.
 const SORTS: [(SurahSort, i18n::Key); 2] = [
     (SurahSort::Mushaf, keys::READER_SORT_MUSHAF),
     (SurahSort::Revelation, keys::READER_SORT_REVELATION),
 ];
 
-/// The surah order as the toolbar's compact switch (desktops).
 fn sort_switch(sort: Signal<SurahSort>, l: Locale) -> AnyElement {
     let items = SORTS
         .iter()
@@ -490,9 +400,6 @@ fn sort_switch(sort: Signal<SurahSort>, l: Locale) -> AnyElement {
     )
 }
 
-/// The surah order as a menu at the list's head (the system menu on
-/// phones): a secondary choice, so it never stacks a second segmented
-/// control under the index switch.
 fn sort_menu(sort: Signal<SurahSort>, l: Locale) -> AnyElement {
     crate::ui::popups::action_menu(
         move || {
@@ -515,8 +422,6 @@ fn sort_menu(sort: Signal<SurahSort>, l: Locale) -> AnyElement {
     )
 }
 
-/// The gap between index rows: tight lists on the desktops, room for a
-/// thumb between cards on phones.
 fn row_gap() -> f32 {
     if is_desktop() {
         return 4.0;
@@ -543,10 +448,6 @@ fn place_key(place: Place) -> i18n::Key {
     }
 }
 
-/// A surah row's fixed height: the taller of its two columns (name over
-/// meaning, 20 + 2 + 16; the Arabic name over the count, 28 + 16) inside
-/// the row padding (8 a side on the desktops; 12 and the card's hairlines
-/// on phones).
 fn surah_row_height() -> f32 {
     if is_desktop() {
         return 60.0;
@@ -554,9 +455,6 @@ fn surah_row_height() -> f32 {
     70.0
 }
 
-/// One surah: medallion, name over meaning, then the Arabic name over the
-/// ayah count and place at the trailing edge, so the row reads in two
-/// lines and its columns line up from row to row.
 fn surah_row(
     row: impl Fn() -> Option<&'static Surah> + Copy + 'static,
     pad_x: f32,
@@ -639,18 +537,10 @@ fn surah_row(
     )
 }
 
-// --- Juz index ----------------------------------------------------------------
-
-/// What a juz row shows that does not depend on the locale, made once
-/// from the division table so a recycled row only reads a slice.
 struct JuzInfo {
-    /// "Al-Fatihah 1:1 – Al-Baqarah 2:141".
     bounds: String,
-    /// The sajdas inside, as verse keys ("32:15, 38:24"), for the chip's
-    /// spoken name.
     sajda_keys: String,
     sajda_count: usize,
-    /// Each hizb's first verse key.
     hizb_first: [String; 2],
 }
 
@@ -683,9 +573,6 @@ fn juz_info(index: u16) -> Option<&'static JuzInfo> {
     juz_infos().get(usize::from(index).checked_sub(1)?)
 }
 
-/// A juz row's fixed height. Desktops: one list row (two lines, 8 of
-/// padding a side). Phones: one card, the juz (two lines, 12 a side) over
-/// a hairline and its two hizbs' strip (44), inside the card's hairlines.
 fn juz_row_height() -> f32 {
     if is_desktop() {
         return 56.0;
@@ -693,9 +580,7 @@ fn juz_row_height() -> f32 {
     JUZ_TOP_H + 1.0 + HIZB_STRIP_H + 2.0
 }
 
-/// The juz part of a phone juz card.
 const JUZ_TOP_H: f32 = 64.0;
-/// The hizb strip of a phone juz card: the touch target's height.
 const HIZB_STRIP_H: f32 = 44.0;
 
 pub fn juz_index_page() -> impl IntoElement {
@@ -717,7 +602,6 @@ fn JuzIndexView() -> impl IntoElement {
         let index = computed(move || u16::try_from(at.index() + 1).unwrap_or(1));
         juz_row(move || index.get(), pad_x, pad_y, row_h)
     })
-    // Rows are exactly `row_h`: the estimate is the size.
     .estimated_item_size(px(row_h))
     .content_padding_x(px(LIST_PAD))
     .content_padding_bottom(px(list_end()))
@@ -731,7 +615,6 @@ fn JuzIndexView() -> impl IntoElement {
             .child(list.content_padding_top(px(12.0)))
             .into_element();
     }
-    // The count captions the list instead of floating beside the switch.
     view()
         .flex_1()
         .flex_col()
@@ -740,12 +623,10 @@ fn JuzIndexView() -> impl IntoElement {
         .into_element()
 }
 
-/// "Al-Fatihah 1:1".
 fn bound_label(verse: (u16, u16)) -> String {
     format!("{} {}", surah_name(verse.0), verse_key(verse))
 }
 
-/// The sajda chip's text: "Sajda" for one, "2 sajdas" for more.
 fn sajda_label(count: usize) -> String {
     if count == 1 {
         return tr(keys::READER_INDEX_SAJDA).to_owned();
@@ -757,12 +638,6 @@ fn sajda_label(count: usize) -> String {
     )
 }
 
-/// One juz: the juz itself (its number, where it starts and ends, its
-/// sajdas), then its two hizbs, each its own reader. Desktops: one list
-/// row, the hizbs as row actions at the trailing edge. Phones: one card,
-/// the juz over a quiet strip of its two hizbs (no second row of big
-/// pills). The shape is fixed, so a recycled row only rebinds its texts:
-/// the sajda chip hides rather than being made and dropped.
 fn juz_row(
     index: impl Fn() -> u16 + Copy + 'static,
     pad_x: f32,
@@ -849,8 +724,6 @@ fn juz_row(
             .child(hizb(1))
             .into_element();
     }
-    // One card: the juz part draws no frame of its own (the card clips it
-    // to its corners), and the hizbs share the strip under a hairline.
     view()
         .w_full()
         .h(px(row_h))
@@ -860,8 +733,6 @@ fn juz_row(
         .border_1()
         .border_color(move || theme().border)
         .bg(move || theme().card)
-        // Its press tints in place: a shrink of the top half alone would
-        // pull it away from the hizb strip under it inside the clipped card.
         .child(
             juz_part
                 .h(px(JUZ_TOP_H))
@@ -885,9 +756,6 @@ fn juz_row(
         .into_element()
 }
 
-/// A phone juz card's hizb link: secondary to the card's "Juz 1" title
-/// (one step smaller, regular weight, muted ink) over the strip's full
-/// 44-point height, with the rows' quiet tint under the finger.
 fn hizb_link(
     label: impl Fn() -> SharedString + Copy + 'static,
     on_press: impl Fn() + 'static,
@@ -917,29 +785,13 @@ fn hizb_link(
         .into_element()
 }
 
-// --- Pages index --------------------------------------------------------------
-//
-// A grid of page tiles under sticky juz headers. Sticky rows need a list of
-// one column, so the grid is laid out as rows of `cols` tiles: the list's
-// items are juz headers and tile rows. Every cell has the same fixed shape
-// (a header and a row of `cols` tiles, one of the two hidden), and every
-// item a fixed height, so recycling only rebinds texts and colors: no
-// subtree is made or dropped, no row is measured twice, and the scroll
-// offset never moves under the reader. The page data is built once.
-
-/// The list's side padding.
 const LIST_PAD: f32 = 16.0;
 
-/// The pages grid's measures for the target.
 #[derive(Clone, Copy)]
 struct PagesMetrics {
-    /// A juz header's height (its rhythm space is inside it).
     header_h: f32,
-    /// A tile row's height.
     tile_h: f32,
-    /// Between tiles, and between rows.
     gap: f32,
-    /// The narrowest a tile gets before a column goes.
     tile_min: f32,
     min_cols: usize,
     max_cols: usize,
@@ -949,7 +801,6 @@ fn pages_metrics() -> PagesMetrics {
     if is_desktop() {
         return PagesMetrics {
             header_h: 52.0,
-            // 28 + 16 + 2 + 16 of lines, 8 of padding and 1 of border a side.
             tile_h: 80.0,
             gap: 8.0,
             tile_min: 112.0,
@@ -967,37 +818,26 @@ fn pages_metrics() -> PagesMetrics {
     }
 }
 
-/// How many tiles fit a row of a list `width` wide (0 before layout).
 fn tile_columns(width: f32, m: PagesMetrics) -> usize {
     if width < 1.0 {
         return 0;
     }
     let room = width - 2.0 * LIST_PAD + m.gap;
     let fit = (room / (m.tile_min + m.gap)).floor().max(0.0);
-    // A handful of columns; the cast cannot truncate meaningfully.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let fit = fit as usize;
     fit.clamp(m.min_cols, m.max_cols)
 }
 
-/// One page, as its tile shows it.
 struct PageTile {
-    /// The lead surah's name (the one opening on the page, else the first
-    /// on it), "Al-Baqarah · +1" when the page draws from more.
     label: String,
-    /// Every surah the page draws from, for its spoken name.
     names: String,
-    /// "2:142".
     first: String,
-    /// "2:145".
     last: String,
-    /// A surah opens on this page.
     opens: bool,
-    /// The sajdas on the page as verse keys, "" when none.
     sajda_keys: String,
 }
 
-/// The 604 pages' tiles, page `n` at `n - 1`.
 fn page_tiles() -> &'static [PageTile] {
     static TILES: OnceLock<Vec<PageTile>> = OnceLock::new();
     TILES.get_or_init(|| {
@@ -1037,12 +877,10 @@ fn page_tile_of(page: u16) -> Option<&'static PageTile> {
     page_tiles().get(usize::from(page).checked_sub(1)?)
 }
 
-/// A juz section of the grid: the pages whose first verse is in the juz.
 struct JuzSection {
     juz: u8,
     first_page: u16,
     last_page: u16,
-    /// Where the juz starts: "Al-Baqarah 2:142".
     start: String,
 }
 
@@ -1070,16 +908,12 @@ fn juz_sections() -> &'static [JuzSection] {
     })
 }
 
-/// An item of the pages list.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PagesRow {
-    /// The juz header of section `at` (into [`juz_sections`]).
     Header(u8),
-    /// `len` tiles from page `first`.
     Tiles { first: u16, len: u8 },
 }
 
-/// The list's items for rows of `cols` tiles.
 fn pages_rows(cols: usize) -> Vec<PagesRow> {
     let cols = u16::try_from(cols).unwrap_or(1).max(1);
     let mut out = Vec::new();
@@ -1098,7 +932,6 @@ fn pages_rows(cols: usize) -> Vec<PagesRow> {
     out
 }
 
-/// The item holding page `page`'s tile.
 fn row_of_page(rows: &[PagesRow], page: u16) -> usize {
     rows.iter()
         .position(|row| match row {
@@ -1108,7 +941,6 @@ fn row_of_page(rows: &[PagesRow], page: u16) -> usize {
         .unwrap_or(0)
 }
 
-/// The first page an item shows (a header: its section's first page).
 fn page_at_row(rows: &[PagesRow], row: usize) -> u16 {
     match rows.get(row) {
         Some(PagesRow::Tiles { first, .. }) => *first,
@@ -1119,7 +951,6 @@ fn page_at_row(rows: &[PagesRow], row: usize) -> u16 {
     }
 }
 
-/// Where the reader left off ("Continue reading").
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct LastRead {
     surah: u16,
@@ -1135,8 +966,6 @@ impl LastRead {
     }
 }
 
-/// The marks a tile can carry beyond its data: the last-read page and the
-/// page a jump landed on.
 #[derive(Clone, Copy)]
 struct PageMarks {
     last_read: Signal<Option<LastRead>>,
@@ -1159,11 +988,8 @@ fn PagesIndexView() -> impl IntoElement {
         last_read: signal(None),
         jumped: signal(None),
     };
-    // The first page in view, kept across a rebuild of the list (a new
-    // column count) so the reader stays where they were.
     let top = stored(0_u16);
     let list = element_ref();
-    // A tile row lands just under its sticky juz header.
     let land = px(m.header_h + m.gap);
     let jump = move |page: u16| {
         marks.jumped.set(Some(page));
@@ -1180,8 +1006,6 @@ fn PagesIndexView() -> impl IntoElement {
             return;
         };
         marks.last_read.set(Some(at));
-        // The list was already built and the reader has not scrolled it:
-        // open at the last-read page, as a first mount knowing it would.
         let c = untracked(|| cols.get());
         if c > 0 && top.get() <= 1 {
             let row = row_of_page(&pages_rows(c), at.page);
@@ -1191,7 +1015,6 @@ fn PagesIndexView() -> impl IntoElement {
     });
     let wide = sidebar_lists_indexes();
     if wide {
-        // The jump tools in the window's toolbar, one row.
         toolbar_tools(move || pages_tools(locale(), marks.last_read, jump, true));
     }
     view()
@@ -1217,8 +1040,6 @@ fn PagesIndexView() -> impl IntoElement {
                         width.set(w);
                     }
                 })
-                // Made again only when the column count changes (the
-                // sticky header indices are fixed per list).
                 .child(dynamic(move || {
                     let c = cols.get();
                     (c > 0).then(|| pages_list(c, m, marks, top, list).into_element())
@@ -1226,7 +1047,6 @@ fn PagesIndexView() -> impl IntoElement {
         )
 }
 
-/// The pages list for rows of `cols` tiles.
 fn pages_list(
     cols: usize,
     m: PagesMetrics,
@@ -1241,8 +1061,6 @@ fn pages_list(
         .filter(|(_, row)| matches!(row, PagesRow::Header(_)))
         .map(|(at, _)| at)
         .collect();
-    // Open where the reader was (a rebuild), else at the last-read page.
-    // One item early, so the page's row shows under its sticky header.
     let kept = top.get();
     let start_page = if kept > 0 {
         Some(kept)
@@ -1257,7 +1075,6 @@ fn pages_list(
         pages_cell(row, cols, m, marks)
     })
     .sticky_header_indices(headers)
-    // Tile rows are exactly `tile_h`, headers `header_h`.
     .estimated_item_size(px(m.tile_h))
     .content_padding_x(px(LIST_PAD))
     .content_padding_bottom(px(list_end()))
@@ -1276,12 +1093,6 @@ fn pages_list(
     built.initial_scroll_index(start)
 }
 
-/// The pages index's tools: the jump field with its button and, in the
-/// window's toolbar (`toolbar`), "Continue reading" before them while a
-/// last read is known. Under the index switch (phones) the field and its
-/// button share one row and "Continue reading" stays out: the grid already
-/// opens at the last-read page and rings its tile. Made again on a locale
-/// switch.
 fn pages_tools(
     l: Locale,
     last_read: Signal<Option<LastRead>>,
@@ -1303,8 +1114,6 @@ fn pages_tools(
             dismiss_keyboard();
         }
     };
-    // "Page 1–604" on phones, where the field takes the row; the toolbar's
-    // narrow field keeps the short "Pg".
     let placeholder_key = if toolbar {
         keys::READER_PAGE_ABBREVIATION
     } else {
@@ -1347,8 +1156,6 @@ fn pages_tools(
         .into_element()
 }
 
-/// "Continue reading — Al-Baqarah 2:255": the reader where the last
-/// thread left off, with its translation context (the palette's resume).
 fn continue_button(l: Locale, last_read: Signal<Option<LastRead>>) -> nsh_base::ButtonElement {
     button::button_with(
         move || {
@@ -1370,7 +1177,6 @@ fn continue_button(l: Locale, last_read: Signal<Option<LastRead>>) -> nsh_base::
     )
 }
 
-/// The legend under the grid: what the gold dot means.
 fn sajda_legend() -> impl IntoElement {
     view()
         .w_full()
@@ -1386,7 +1192,6 @@ fn sajda_legend() -> impl IntoElement {
         )
 }
 
-/// The gold dot that marks a page holding a sajda.
 fn sajda_dot() -> View {
     view()
         .size(px(6.0))
@@ -1395,9 +1200,6 @@ fn sajda_dot() -> View {
         .bg(tokens::gold_strong)
 }
 
-/// A cell of the pages list: a juz header and a row of `cols` tiles, the
-/// one its item is not hidden (`display: none`), so the cell's content is
-/// made once and a recycle only rebinds.
 fn pages_cell(
     row: Memo<Option<PagesRow>>,
     cols: usize,
@@ -1431,10 +1233,6 @@ fn pages_cell(
         )
 }
 
-/// A juz header: "Juz 2" and its page span, where the juz starts at the
-/// trailing edge, on the page's ground with a hairline under it so tiles
-/// pass under it while it sticks. Its top space is inside its fixed
-/// height: the section rhythm.
 fn juz_header(
     section: impl Fn() -> Option<&'static JuzSection> + Copy + 'static,
     m: PagesMetrics,
@@ -1485,8 +1283,6 @@ fn juz_header(
         )
 }
 
-/// A page's spoken name: "Page 22 · Al-Baqarah · 2:142 – 2:145", plus its
-/// sajdas.
 fn page_label(page: Option<u16>) -> SharedString {
     let Some((page, tile)) = page.and_then(|p| Some((p, page_tile_of(p)?))) else {
         return SharedString::default();
@@ -1508,13 +1304,6 @@ fn page_label(page: Option<u16>) -> SharedString {
     out.into()
 }
 
-/// One page tile: the number large, a gold dot when the page holds a
-/// sajda, then the lead surah and the first verse. A page where a surah
-/// opens is tinted; the last-read page is ringed in the primary color and
-/// the page a jump landed on in the focus color. No color transition: the
-/// colors follow the recycled data, and a desktop tile tints at once
-/// under the pointer as AppKit's collection items do; phones ease only
-/// the press shrink.
 fn page_tile(page: Memo<Option<u16>>, marks: PageMarks) -> nsh_base::ButtonElement {
     let tile = move || page.get().and_then(page_tile_of);
     let opens = move || tile().is_some_and(|t| t.opens);
@@ -1534,8 +1323,6 @@ fn page_tile(page: Memo<Option<u16>>, marks: PageMarks) -> nsh_base::ButtonEleme
         }
         theme().card
     };
-    // Desktop hover keeps a surah-opening tile's tint (the card's own
-    // hover would wash it to the ink tint).
     let hovered = move || {
         if opens() {
             return tokens::primary_soft();
@@ -1553,9 +1340,6 @@ fn page_tile(page: Memo<Option<u16>>, marks: PageMarks) -> nsh_base::ButtonEleme
             .ease_out()
             .active(button::press_shrink)
     } else {
-        // A tile on every target: a card with a hairline, so the grid
-        // reads as a grid; the pointer firms the edge at once (no color
-        // transition on recycled cells) and a press tints with the accent.
         card.transition_none()
             .border_1()
             .border_color(move || theme().border)

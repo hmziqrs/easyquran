@@ -16,16 +16,12 @@ async function temporaryDirectory(): Promise<string> {
 }
 
 afterEach(async () => {
-  await Promise.all(
-    directories.splice(0).map((directory) => fs.rm(directory, { recursive: true })),
-  );
+  await Promise.all(directories.splice(0).map((directory) => fs.rm(directory, { recursive: true })));
 });
 
 describe("Quran translated-page disk cache", () => {
   it("namespaces derived HTML by web build without changing the Quran source id", () => {
-    expect(diskCacheKey("en.sahih", "surah", 2, 1)).toBe(
-      `build-${appBuildId}__en.sahih__surah__2__1`,
-    );
+    expect(diskCacheKey("en.sahih", "surah", 2, 1)).toBe(`build-${appBuildId}__en.sahih__surah__2__1`);
   });
 
   it("keys the translated snippet detail by the azkar kind and slug (§11.6)", () => {

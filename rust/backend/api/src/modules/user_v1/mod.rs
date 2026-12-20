@@ -48,9 +48,6 @@ pub fn routes() -> Router<AppState> {
     base.nest("/admin", admin)
 }
 
-/// Erasure routes, nested at the same prefix as [`routes`] but kept outside the
-/// router-wide request timeout: `data_request::erase` walks every media object
-/// through storage delete + CDN purge, so its length scales with the subject.
 pub fn erase_routes() -> Router<AppState> {
     let own = Router::<AppState>::new()
         .route("/delete", post(controller::self_delete_account))

@@ -1,17 +1,9 @@
-//! "5 min. ago" / "yesterday": the web's `timeAgo` (`lib/i18n/relative-time.ts`),
-//! which formats with `Intl.RelativeTimeFormat(locale, { numeric: "auto",
-//! style: "short" })`. The phrases below are that formatter's output for en
-//! and ar (ICU 78 / CLDR 48, Node 24): Latin digits with `,` grouping in both
-//! locales, `numeric: "auto"` words for 0 and the past day offsets CLDR
-//! names.
-
 use super::{Locale, PluralCategory, plural_category};
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
-/// A unit `time_ago` counts in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimeUnit {
     Minute,
@@ -19,14 +11,6 @@ pub enum TimeUnit {
     Day,
 }
 
-/// `iso` relative to `now_ms` (Unix ms) in `locale`; `""` when `iso` does
-/// not parse. Future stamps read as now.
-///
-/// `iso` is RFC 3339 / ISO 8601 as the backend sends it
-/// (`2026-11-18T10:00:00Z`, fractional seconds, `±hh:mm` offsets) or a bare
-/// date (`2026-11-18`, UTC midnight, as `Date.parse` reads it). A date-time
-/// without an offset is read as UTC (JS would read local time; the backend
-/// never sends one).
 pub fn time_ago(iso: &str, locale: Locale, now_ms: i64) -> String {
     match parse_iso_ms(iso) {
         Some(at) => time_ago_ms(at, locale, now_ms),
@@ -34,7 +18,6 @@ pub fn time_ago(iso: &str, locale: Locale, now_ms: i64) -> String {
     }
 }
 
-/// [`time_ago`] for a stamp already in Unix ms.
 pub fn time_ago_ms(at_ms: i64, locale: Locale, now_ms: i64) -> String {
     let elapsed = now_ms.saturating_sub(at_ms).max(0);
     if elapsed < HOUR {
@@ -46,8 +29,6 @@ pub fn time_ago_ms(at_ms: i64, locale: Locale, now_ms: i64) -> String {
     format_past(locale, elapsed / DAY, TimeUnit::Day)
 }
 
-/// `Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" })
-/// .format(-n, unit)` for `n >= 0`.
 pub fn format_past(locale: Locale, n: i64, unit: TimeUnit) -> String {
     match locale {
         Locale::En => english(n, unit),
@@ -68,8 +49,6 @@ fn english(n: i64, unit: TimeUnit) -> String {
     }
 }
 
-/// The ar words per unit: (now, one, two, few, many/other-with-tanween,
-/// other).
 struct ArUnit {
     now: &'static str,
     one: &'static str,
@@ -112,7 +91,6 @@ fn arabic(n: i64, unit: TimeUnit) -> String {
         TimeUnit::Hour => &AR_HOUR,
         TimeUnit::Day => &AR_DAY,
     };
-    // `n` is never negative here; `as f64` is exact for any count of days.
     let noun = match plural_category(Locale::Ar, n as f64) {
         PluralCategory::Zero => return words.now.into(),
         PluralCategory::One => return words.one.into(),
@@ -124,7 +102,6 @@ fn arabic(n: i64, unit: TimeUnit) -> String {
     format!("قبل {} {noun}", group(n))
 }
 
-/// `n` with `,` between groups of three digits (`1,234`).
 fn group(n: i64) -> String {
     let digits = n.unsigned_abs().to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 1);
@@ -140,7 +117,6 @@ fn group(n: i64) -> String {
     out
 }
 
-/// Unix ms of an RFC 3339 date-time or a bare `YYYY-MM-DD`.
 pub(crate) fn parse_iso_ms(iso: &str) -> Option<i64> {
     let s = iso.trim();
     let date = s.get(..10)?;
@@ -189,7 +165,6 @@ pub(crate) fn parse_iso_ms(iso: &str) -> Option<i64> {
     Some(local - offset_ms)
 }
 
-/// `Z`, `±hh:mm`, `±hhmm`, or nothing (UTC).
 fn parse_offset(tail: &str) -> Option<i64> {
     if tail.is_empty() || tail == "Z" || tail == "z" {
         return Some(0);
@@ -224,7 +199,6 @@ fn days_in_month(year: i64, month: u32) -> u32 {
     }
 }
 
-/// Days since 1970-01-01 (Howard Hinnant's `days_from_civil`).
 fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);

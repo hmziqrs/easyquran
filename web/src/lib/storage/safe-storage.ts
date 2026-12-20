@@ -6,13 +6,14 @@ export function readJSON(key: string): JsonValue | undefined {
   if (!browser) return undefined;
   try {
     const raw = localStorage.getItem(key);
-    return raw == null ? undefined : JSON.parse(raw);
+    if (raw == null) return undefined;
+    const parsed: JsonValue = JSON.parse(raw);
+    return parsed;
   } catch {
     return undefined;
   }
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- callers persist heterogeneous app state; JSON.stringify inside this fn is the serializer at the boundary.
 export function writeJSON(key: string, value: unknown): void {
   if (!browser) return;
   try {
@@ -20,8 +21,6 @@ export function writeJSON(key: string, value: unknown): void {
   } catch {}
 }
 
-/** Like `writeJSON`, but says whether the write landed (quota, blocked storage). */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- callers persist heterogeneous app state; JSON.stringify inside this fn is the serializer at the boundary.
 export function tryWriteJSON(key: string, value: unknown): boolean {
   if (!browser) return true;
   try {
@@ -41,10 +40,7 @@ export function removeJSON(key: string): void {
 
 export type StorageArea = "local" | "session";
 
-/**
- * Reads a raw (non-JSON) value. Reaching for `localStorage` at all throws when
- * the browser blocks site data, so the access itself has to sit inside the try.
- */
+// why: reaching for localStorage/sessionStorage itself throws when the browser blocks site data.
 export function readRaw(area: StorageArea, key: string): string | null {
   if (!browser) return null;
   try {
@@ -68,9 +64,7 @@ export function removeRaw(area: StorageArea, key: string): void {
   } catch {}
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is arbitrary parsed JSON from readJSON(); this predicate is the boundary check itself.
 export function isFutureSchema(raw: unknown, current: number): boolean {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- typeof-object is the only discriminator for arbitrary parsed JSON before the "v" probe.
   if (typeof raw !== "object" || raw === null || !("v" in raw)) return false;
   return raw.v !== current;
 }

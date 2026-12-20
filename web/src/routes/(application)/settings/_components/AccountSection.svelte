@@ -1,7 +1,7 @@
 <script lang="ts">
   import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
   import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { publicHref } from "#lib/i18n/public-href.js";
@@ -38,7 +38,7 @@
         description={signedInDetails()}
         orientation="horizontal"
       >
-        <Button variant="outline-ink" size="sm" href={accountHref}>
+        <Button variant="outline" size="sm" href={accountHref}>
           {copy.open}
         </Button>
       </SettingRow>

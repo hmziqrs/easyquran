@@ -1,10 +1,3 @@
-//! Branded verse share card (PARITY C9; web `lib/share/verse-card.ts`).
-//!
-//! Layout is pure and takes a measure callback so it is testable without
-//! fonts; [`render_verse_card`] shapes Arabic (RTL, full HarfBuzz via
-//! `rustybuzz`) and Latin (LTR) verbatim from the bundled TTF faces, rasterizes
-//! outlines with `tiny-skia`, and encodes a 1080 px wide PNG.
-
 use std::fmt;
 
 use rustybuzz::{Direction, Face, UnicodeBuffer, shape, ttf_parser::OutlineBuilder};
@@ -31,21 +24,18 @@ impl Rgb {
     }
 }
 
-/// Web `PALETTE` (`verse-card.ts`).
 const PALETTE_BG: Rgb = Rgb(0xFB, 0xF8, 0xF1);
 const PALETTE_INK: Rgb = Rgb(0x1E, 0x2B, 0x25);
 const PALETTE_MUTED: Rgb = Rgb(0x5F, 0x6B, 0x64);
 const PALETTE_ACCENT: Rgb = Rgb(0x0E, 0x6B, 0x5C);
 const PALETTE_RULE: Rgb = Rgb(0xD9, 0xD2, 0xBF);
 
-/// One verse entry on the card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardVerse {
     pub text: String,
     pub reference: String,
 }
 
-/// Input to [`layout_card`] and [`render_verse_card`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardInput {
     pub verses: Vec<CardVerse>,
@@ -55,14 +45,12 @@ pub struct CardInput {
     pub footer: String,
 }
 
-/// Which bundled face draws a line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardFace {
     Arabic,
     Latin,
 }
 
-/// One laid-out element of the card: either a text line or a horizontal rule.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CardLine {
     Rule {
@@ -79,7 +67,6 @@ pub enum CardLine {
     },
 }
 
-/// Laid-out card dimensions and drawing primitives.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardLayout {
     pub width: u32,
@@ -87,7 +74,6 @@ pub struct CardLayout {
     pub lines: Vec<CardLine>,
 }
 
-/// Why rendering a card failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CardError {
     InvalidFont(&'static str),
@@ -107,7 +93,6 @@ impl fmt::Display for CardError {
 
 impl std::error::Error for CardError {}
 
-/// Arabic-script detection (`isArabicScript` in `verse-card.ts`).
 pub fn is_arabic_script(text: &str) -> bool {
     text.chars().any(|c| {
         matches!(
@@ -121,8 +106,6 @@ pub fn is_arabic_script(text: &str) -> bool {
     })
 }
 
-/// Greedy word wrap (`wrapWords`). A single word wider than `max_width` keeps
-/// its own line.
 pub fn wrap_words<F>(words: &[&str], max_width: f32, mut measure: F) -> Vec<String>
 where
     F: FnMut(&str) -> f32,
@@ -166,7 +149,6 @@ fn body_spec(text: &str) -> (CardFace, f32, f32, bool) {
     }
 }
 
-/// Lays out the card top to bottom (`layoutCard`).
 pub fn layout_card<F>(input: &CardInput, mut measure: F) -> CardLayout
 where
     F: FnMut(CardFace, f32, bool, &str) -> f32,
@@ -348,7 +330,6 @@ fn draw_text_line(
         {
             let gx = pen_x + (pos.x_offset as f32) * scale;
             let gy = baseline_y - (pos.y_offset as f32) * scale;
-            // Font coordinates are Y-up; pixmap coordinates are Y-down.
             let transform = Transform::from_row(scale, 0.0, 0.0, -scale, gx, gy);
             pixmap.fill_path(&path, &paint, FillRule::Winding, transform, None);
         }
@@ -356,7 +337,6 @@ fn draw_text_line(
     }
 }
 
-/// Renders `input` to a PNG byte buffer using the supplied TTF font bytes.
 pub fn render_verse_card(
     input: &CardInput,
     arabic_font: &[u8],
@@ -373,8 +353,6 @@ pub fn render_verse_card(
         measure_line(f, size, rtl, text)
     });
 
-    // Guard against absurdly tall cards (e.g. 50 very long ayahs would exceed
-    // reasonable PNG memory limits if unbounded; cap matches browser canvas).
     if layout.width == 0 || layout.height == 0 || layout.height > 16_384 {
         return Err(CardError::InvalidDimensions);
     }
@@ -462,10 +440,8 @@ mod tests {
         };
 
         let bytes = render_verse_card(&input, &arabic, &latin).expect("render png");
-        // PNG signature
         assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
 
-        // Decode back and verify dimensions and non-background ink pixels.
         let decoder = png::Decoder::new(std::io::Cursor::new(&bytes));
         let mut reader = decoder.read_info().expect("png header");
         let mut buf = vec![0; reader.output_buffer_size()];

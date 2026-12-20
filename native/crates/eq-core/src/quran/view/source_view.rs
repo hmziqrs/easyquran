@@ -1,9 +1,3 @@
-//! Canonical opener view per source (mirror of `view/source-view.ts`,
-//! `view/canonical.ts`, `view/canonical-coordinates.ts`): which surahs carry
-//! a bismillah header, where an embedded opener ends inside 1:1, and what
-//! the displayed body of a first ayah is. The stored text is never changed:
-//! the body is a suffix slice of the verbatim row.
-
 use std::collections::HashMap;
 
 use crate::quran::{
@@ -11,7 +5,6 @@ use crate::quran::{
     types::{OpenerKind, OpenerPackaging, SurahNormalization},
 };
 
-/// A source failed the canonical checks; it is not opened.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("[quran-view:{profile}] {message}")]
 pub struct ViewError {
@@ -19,7 +12,6 @@ pub struct ViewError {
     pub message: String,
 }
 
-/// What opens surah `surah` canonically (`canonicalOpenerKind`).
 pub fn canonical_opener_kind(surah: u16) -> OpenerKind {
     match surah {
         1 => OpenerKind::Verse,
@@ -32,13 +24,10 @@ fn is_skeleton_mark(c: char) -> bool {
     matches!(c, '\u{064B}'..='\u{065F}' | '\u{0640}' | '\u{0670}' | '\u{06D6}'..='\u{06ED}')
 }
 
-/// JS `\s` (Unicode white space plus U+FEFF).
 pub(crate) fn is_js_space(c: char) -> bool {
     c.is_whitespace() || c == '\u{FEFF}'
 }
 
-/// Byte offset of scalar index `scalar` in `text` (`scalarToUtf16Index`,
-/// in UTF-8). `None` past the end.
 pub fn scalar_to_byte_index(text: &str, scalar: usize) -> Option<usize> {
     if scalar == 0 {
         return Some(0);
@@ -53,7 +42,6 @@ pub fn scalar_to_byte_index(text: &str, scalar: usize) -> Option<usize> {
     (count == scalar).then_some(text.len())
 }
 
-/// Scalar slice `[start, end)` (`scalarSlice`); `end = None` to the end.
 pub fn scalar_slice(text: &str, start: usize, end: Option<usize>) -> Option<&str> {
     let a = scalar_to_byte_index(text, start)?;
     let b = match end {
@@ -63,15 +51,12 @@ pub fn scalar_slice(text: &str, start: usize, end: Option<usize>) -> Option<&str
     text.get(a..b)
 }
 
-/// Where an opener embedded at the start of `raw` ends (`PrefixCut`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PrefixCut {
     pub opener_end_scalar: usize,
     pub body_start_scalar: usize,
 }
 
-/// Matches `reference`'s skeleton at the start of `raw`, skipping marks
-/// (`detectEmbeddedPrefix`).
 pub fn detect_embedded_prefix(raw: &str, reference: &str) -> Option<PrefixCut> {
     let target: Vec<char> = reference
         .chars()
@@ -111,8 +96,6 @@ pub fn detect_embedded_prefix(raw: &str, reference: &str) -> Option<PrefixCut> {
     })
 }
 
-/// The displayed body of a verse: for ayah 1 with an embedded opener, the
-/// row after the cut; otherwise the row itself (`bodyText`).
 pub fn body_text<'a>(raw: &'a str, ayah: u16, normalization: &SurahNormalization) -> &'a str {
     if ayah != 1 || normalization.body_start_scalar == 0 {
         return raw;
@@ -122,7 +105,6 @@ pub fn body_text<'a>(raw: &'a str, ayah: u16, normalization: &SurahNormalization
         .unwrap_or(raw)
 }
 
-/// One loaded Arabic source's opener partition (`QuranSourceView`).
 #[derive(Debug, Clone)]
 pub struct SourceView {
     pub profile: &'static ArabicProfile,
@@ -130,9 +112,6 @@ pub struct SourceView {
 }
 
 impl SourceView {
-    /// Builds and checks the 114 normalizations
-    /// (`createQuranSourceView`). `first_ayahs` are `(surah, 1:1 text)`;
-    /// `openers` the trusted opener text per surah for separate-row sources.
     pub fn build(
         profile: &'static ArabicProfile,
         first_ayahs: &[(u16, String)],
@@ -242,7 +221,6 @@ impl SourceView {
         })
     }
 
-    /// Normalization of surah `surah` (1..=114).
     pub fn normalization(&self, surah: u16) -> Option<&SurahNormalization> {
         if surah == 0 {
             return None;
@@ -250,12 +228,10 @@ impl SourceView {
         self.normalizations.get(usize::from(surah) - 1)
     }
 
-    /// All 114.
     pub fn normalizations(&self) -> &[SurahNormalization] {
         &self.normalizations
     }
 
-    /// The displayed body of `surah:ayah` (`view.body`).
     pub fn body<'a>(&self, surah: u16, ayah: u16, raw: &'a str) -> &'a str {
         match self.normalization(surah) {
             Some(n) => body_text(raw, ayah, n),
@@ -264,8 +240,6 @@ impl SourceView {
     }
 }
 
-/// Counts per packaging (`packagingCounts`), in enum order:
-/// numbered, embedded, chapter-flag, separate-row, absent.
 pub fn packaging_counts(normalizations: &[SurahNormalization]) -> [usize; 5] {
     let mut counts = [0; 5];
     for n in normalizations {

@@ -1,6 +1,3 @@
-//! Audit writer (A23): one `audit_logs` row per audited action, evidence columns,
-//! no FK to users, and a source-scan guard that every `AuditAction` has a call
-//! site and that nothing writes audit rows around the writer.
 mod reading_common;
 
 use std::fs;
@@ -29,15 +26,12 @@ use sea_orm::{
 };
 use serde_json::{json, Value};
 
-// ---------- helpers ----------
-
 async fn admin_harness(routes: Router<AppState>) -> Harness {
     let h = harness(routes).await;
     promote(&h.state.sea_db, h.uid_a, UserRole::Admin).await;
     h
 }
 
-/// Set a role through the ORM, carrying the session secret so cookies stay valid.
 async fn promote(db: &DatabaseConnection, user_id: i32, role: UserRole) {
     let current = user::Entity::find_by_id(user_id)
         .one(db)
@@ -67,7 +61,6 @@ async fn rows_for(db: &DatabaseConnection, action: &str) -> Vec<audit_log::model
         .unwrap()
 }
 
-/// Exactly one row for `action`, attributed to `actor`, with the evidence columns set.
 async fn assert_one_row(
     db: &DatabaseConnection,
     action: AuditAction,
@@ -113,8 +106,6 @@ fn ban_body(user_id: i32) -> Value {
         "expiresAt": (Utc::now() + chrono::Duration::days(1)).fixed_offset().to_rfc3339(),
     })
 }
-
-// ---------- writer behaviour ----------
 
 #[tokio::test]
 async fn every_action_writes_one_row_with_twelve_month_evidence_columns() {
@@ -210,8 +201,6 @@ async fn audit_rows_have_no_foreign_key_and_survive_account_delete() {
         "audit row must outlive the actor"
     );
 }
-
-// ---------- per-action behaviour through the real routes ----------
 
 #[tokio::test]
 async fn ban_create_and_revoke_each_write_one_row() {
@@ -355,8 +344,6 @@ async fn admin_user_delete_writes_one_row_and_keeps_it() {
     );
 }
 
-/// A real login with its tower binding, as device_registry.rs does. Without the
-/// binding the session has no device to attach to.
 async fn bound_login(state: &AppState, u: &user::Model) -> String {
     let backend = AuthBackend::new(
         &state.sea_db,
@@ -436,7 +423,6 @@ async fn device_remove_writes_one_row_with_device_class_and_no_device_id() {
         rows[0].metadata,
         Some(json!({ "platform": "web", "client": "web", "formFactor": "desktop" }))
     );
-    // The device id must not appear in any audit column.
     let everything = format!("{:?}", rows[0]);
     assert!(
         !everything.contains(DEVICE),
@@ -468,8 +454,6 @@ async fn comment_hide_unhide_delete_flags_clear_each_write_one_row() {
     let h = admin_harness(post_comment_v1::routes()).await;
     let cookie = h.cookie_a.clone();
     let db = &h.state.sea_db;
-    // Seed comments without a parent post: this test is about the audit row, not
-    // post integrity. The pool is one connection, so the pragma holds for the test.
     db.execute_unprepared("PRAGMA foreign_keys = OFF")
         .await
         .unwrap();
@@ -493,7 +477,6 @@ async fn comment_hide_unhide_delete_flags_clear_each_write_one_row() {
         assert_one_row(db, action, h.uid_a, &action_resource(&uri)).await;
     }
 
-    // Author deletes own comment: the actor is the author.
     let (status, body) = send(
         &h.app,
         "POST",
@@ -508,7 +491,6 @@ async fn comment_hide_unhide_delete_flags_clear_each_write_one_row() {
     assert_eq!(author_rows[0].user_id, Some(h.uid_a));
     assert_eq!(author_rows[0].metadata, Some(json!({ "by": "author" })));
 
-    // Admin deletes another account's comment.
     let (status, body) = send(
         &h.app,
         "POST",
@@ -523,7 +505,6 @@ async fn comment_hide_unhide_delete_flags_clear_each_write_one_row() {
     assert_eq!(admin_rows[0].metadata, Some(json!({ "by": "admin" })));
 }
 
-/// The comment id at the end of an admin URI.
 fn action_resource(uri: &str) -> String {
     uri.rsplit('/').next().unwrap_or_default().to_string()
 }
@@ -560,8 +541,6 @@ async fn newsletter_send_is_audited_before_the_202() {
     assert_eq!(rows[0].metadata, Some(json!({ "subject": "Audit probe" })));
 }
 
-// ---------- source-scan guard ----------
-
 fn src_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
@@ -584,7 +563,6 @@ fn is_writer_file(rel: &str) -> bool {
     rel == "services/audit.rs" || rel.starts_with("db/sea_models/audit_log/")
 }
 
-/// Variant names of `pub enum AuditAction { ... }`, one per line.
 fn enum_variants(source: &str) -> Vec<String> {
     let Some(start) = source.find("pub enum AuditAction {") else {
         return Vec::new();
@@ -598,7 +576,6 @@ fn enum_variants(source: &str) -> Vec<String> {
         .collect()
 }
 
-/// Every `AuditAction::Variant` reference in a source text.
 fn call_sites(source: &str) -> Vec<String> {
     let site = Regex::new(r"AuditAction::([A-Z][A-Za-z0-9]*)").unwrap();
     site.captures_iter(source)
@@ -606,7 +583,6 @@ fn call_sites(source: &str) -> Vec<String> {
         .collect()
 }
 
-/// Raw audit writes that bypass the writer: entity inserts or SQL inserts.
 fn direct_writes(source: &str) -> usize {
     let entity = Regex::new(r"audit_log::model::ActiveModel|audit_log::ActiveModel").unwrap();
     let sql = Regex::new(r#"(?i)insert\s+into\s+"?audit_logs"?"#).unwrap();

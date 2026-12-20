@@ -1,7 +1,4 @@
-import {
-  notificationsStatus,
-  type NotificationsCopy,
-} from "#lib/components/notifications/notifications-copy.js";
+import { notificationsStatus, type NotificationsCopy } from "#lib/components/notifications/notifications-copy.js";
 import type { OfflinePackCopy } from "#lib/components/status/offline-pack-copy.js";
 import { offlinePackStatus } from "#lib/components/status/offline-pack-copy.js";
 import type { UiLocale } from "#lib/i18n/locales.js";
@@ -91,17 +88,10 @@ export type ReaderSettingsCopy = TweaksResolvedCopy & {
   readonly themeDerivedNote: string;
 };
 
-/**
- * Reader appearance panel copy. Loaded on first panel open, never eagerly: it spans the
- * reader-settings, controls, settings (offline-pack + notification toggle copy) and reader
- * namespaces, and nothing renders until the user opens the panel.
- * See documentation/quran-system.md (Part 2, Message chunking).
- */
 export function getReaderSettingsCopy(locale: UiLocale): ReaderSettingsCopy {
   const options = { locale } as const;
-  const noArgs = (
-    message: (inputs?: undefined, options?: { locale?: UiLocale }) => string,
-  ): string => message(undefined, options);
+  const noArgs = (message: (inputs?: undefined, options?: { locale?: UiLocale }) => string): string =>
+    message(undefined, options);
   return {
     settings: noArgs(reader_settings),
     theme: noArgs(reader_theme),
@@ -139,10 +129,8 @@ export function getReaderSettingsCopy(locale: UiLocale): ReaderSettingsCopy {
         unavailable: noArgs(settings_storage_pack_status_unavailable),
         off: noArgs(settings_storage_pack_status_off),
       }),
-      routes: (entries: number, size: string) =>
-        settings_storage_pack_routes({ entries, size }, options),
-      saved: (when: Date) =>
-        settings_storage_pack_saved({ when: when.toLocaleDateString(locale) }, options),
+      routes: (entries: number, size: string) => settings_storage_pack_routes({ entries, size }, options),
+      saved: (when: Date) => settings_storage_pack_saved({ when: when.toLocaleDateString(locale) }, options),
       usage: (used: string) => settings_storage_pack_usage({ used }, options),
       toggleOn: noArgs(settings_storage_pack_toggle_on),
       toggleOff: noArgs(settings_storage_pack_toggle_off),

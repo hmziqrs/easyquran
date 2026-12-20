@@ -1,12 +1,3 @@
-//! Abuse measurement summary (A5). Ten figures, each a value or the string
-//! "not measurable". A figure is never invented: a failed query, a missing table
-//! or a counter this process cannot see reads as "not measurable".
-//!
-//! Two callers share this code. The live route (`GET /admin/abuse/v1/summary`)
-//! supplies in-process counters. The offline report (`just abuse-report`) runs
-//! on a WAL-safe copy with no process behind it, so it passes `None` for the
-//! in-process counters and those figures read "not measurable".
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -23,11 +14,8 @@ use crate::db::sea_models::{comment_flag, email_suppression, user, user_ban};
 pub const NOT_MEASURABLE: &str = "not measurable";
 pub const WINDOW_DAYS: i64 = 7;
 
-/// Counters that exist only inside a running api process.
 pub struct InProcessCounters {
-    /// `(missing, mismatch, untrusted_peer)` from `telemetry::ingress_rejection_totals`.
     pub ingress_rejections: (u64, u64, u64),
-    /// Route-level 429s by path label since boot, from `rux_request_gate::blocked_by_path`.
     pub rate_limited_by_path: Vec<(String, u64)>,
 }
 
@@ -45,8 +33,6 @@ fn figure(result: Result<Json, DbErr>, name: &str) -> Json {
     }
 }
 
-/// Path of the SQLite file behind a `sqlite:` URL, or `None` for in-memory or
-/// non-SQLite URLs. Query parameters are dropped.
 pub fn sqlite_file_path(url: &str) -> Option<PathBuf> {
     let path = url.strip_prefix("sqlite:")?.split('?').next()?;
     if path.is_empty() || path == ":memory:" {
@@ -55,8 +41,6 @@ pub fn sqlite_file_path(url: &str) -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }
 
-/// Builds the summary. `now` anchors every window. `db_path` feeds the file-size
-/// figure; `None` makes that figure "not measurable".
 pub async fn collect(
     db: &DatabaseConnection,
     db_path: Option<&Path>,
@@ -71,7 +55,6 @@ pub async fn collect(
     out.insert("generatedAt".into(), json!(now.timestamp()));
     out.insert("windowDays".into(), json!(WINDOW_DAYS));
 
-    // 1. Active account bans.
     out.insert(
         "activeAccountBans".into(),
         figure(
@@ -80,7 +63,6 @@ pub async fn collect(
         ),
     );
 
-    // 2. Bans created and revoked in the window.
     out.insert(
         "bansCreatedAndRevokedLast7d".into(),
         figure(
@@ -89,7 +71,6 @@ pub async fn collect(
         ),
     );
 
-    // 3. Blocks issued in the window, by key class (from the durable ledger).
     out.insert(
         "blocksByKeyClassLast7d".into(),
         figure(
@@ -98,7 +79,6 @@ pub async fn collect(
         ),
     );
 
-    // 4. Route-level 429s. Process-local, so only a live process can answer.
     out.insert(
         "rateLimited429ByRouteSinceBoot".into(),
         match in_process {
@@ -112,7 +92,6 @@ pub async fn collect(
         },
     );
 
-    // 5. Signups by day and email domain in the window.
     out.insert(
         "signupsByDayAndDomainLast7d".into(),
         figure(
@@ -121,8 +100,6 @@ pub async fn collect(
         ),
     );
 
-    // 6. Open comment flags. A flag row exists until its comment is cleared
-    //    (flags are cleared by the comment flags-clear action), so the row count is the open count.
     out.insert(
         "openCommentFlags".into(),
         figure(
@@ -134,28 +111,21 @@ pub async fn collect(
         ),
     );
 
-    // 7. Mail suppression entries.
     out.insert(
         "mailSuppressions".into(),
         figure(mail_suppressions(db).await, "mailSuppressions"),
     );
 
-    // 8. Retention sweeper deletions. The sweeper ships with A32, so no row has
-    //    ever been deleted by one: the true count is zero.
     out.insert("retentionSweeperDeletions".into(), json!(0));
     out.insert(
         "retentionSweeperNote".into(),
         json!("sweeper ships with A32; 0 is the count of sweeper deletes to date"),
     );
 
-    // 9. Database and WAL bytes.
     out.insert("dbAndWalBytes".into(), db_and_wal_bytes(db_path));
 
-    // 10. Disk-cache hit rate. The api has no disk cache counter; the reader
-    //     disk cache is web-side and reported by its own health route.
     out.insert("diskCacheHitRate".into(), not_measurable());
 
-    // Ingress rejections are part of the process-local picture.
     out.insert(
         "ingressRejectionsSinceBoot".into(),
         match in_process {
@@ -228,8 +198,6 @@ async fn signups_by_day_and_domain(
     db: &DatabaseConnection,
     cutoff: DateTime<FixedOffset>,
 ) -> Result<Json, DbErr> {
-    // Read through the entity so the stored timestamp format is decoded by
-    // sea-orm, never compared as text. Only the day and domain leave this fn.
     let rows: Vec<(DateTime<FixedOffset>, String)> = user::Entity::find()
         .select_only()
         .column(user::Column::CreatedAt)
@@ -277,8 +245,6 @@ fn db_and_wal_bytes(db_path: Option<&Path>) -> Json {
     };
     let mut wal_os = path.as_os_str().to_owned();
     wal_os.push("-wal");
-    // A missing WAL file means the WAL is empty (checkpointed), so zero is a
-    // measured value here, not a guess.
     let wal_len = match std::fs::metadata(PathBuf::from(wal_os)) {
         Ok(m) => m.len(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,

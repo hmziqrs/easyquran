@@ -15,7 +15,6 @@ import { getAuthValidationCopy } from "#lib/i18n/auth-validation-copy.js";
 
 const copy = getAuthValidationCopy("en");
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- test helper takes any of the auth schemas; each is a distinct valibot schema type and the values are literal fixtures.
 function errorsFor(schema: Parameters<typeof safeParse>[0], value: unknown) {
   const result = safeParse(schema, value);
   return result.success ? {} : issuesToFieldErrors(result.issues);
@@ -48,9 +47,7 @@ describe("loginSchema", () => {
       password: copy.passwordMin,
     });
     expect(errorsFor(loginSchema(copy), { email: "a@b.co", password: "a".repeat(12) })).toEqual({});
-    expect(errorsFor(loginSchema(copy), { email: "a@b.co", password: "a".repeat(256) })).toEqual(
-      {},
-    );
+    expect(errorsFor(loginSchema(copy), { email: "a@b.co", password: "a".repeat(256) })).toEqual({});
     expect(errorsFor(loginSchema(copy), { email: "a@b.co", password: "a".repeat(257) })).toEqual({
       password: copy.passwordMax,
     });
@@ -77,9 +74,9 @@ describe("registerSchema", () => {
   });
 
   it("reports a mismatch on confirm_password, not password", () => {
-    expect(
-      errorsFor(registerSchema(copy), { ...base, confirm_password: "something-else" }),
-    ).toEqual({ confirm_password: copy.confirmMismatch });
+    expect(errorsFor(registerSchema(copy), { ...base, confirm_password: "something-else" })).toEqual({
+      confirm_password: copy.confirmMismatch,
+    });
   });
 
   it("asks for the confirmation before comparing it", () => {
@@ -151,9 +148,9 @@ describe("resetPasswordSchema", () => {
         confirm_password: VALID_PASSWORD,
       }),
     ).toEqual({});
-    expect(
-      errorsFor(resetPasswordSchema(copy), { password: "short", confirm_password: "short" }),
-    ).toEqual({ password: copy.passwordMin });
+    expect(errorsFor(resetPasswordSchema(copy), { password: "short", confirm_password: "short" })).toEqual({
+      password: copy.passwordMin,
+    });
     expect(
       errorsFor(resetPasswordSchema(copy), {
         password: VALID_PASSWORD,

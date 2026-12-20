@@ -85,17 +85,10 @@ export interface SearchCopy {
   readonly recentsClear: string;
 }
 
-/**
- * Search page copy. Loaded only by the search route subtree, never eagerly: the
- * `search` namespace is a lazy chunk. Import from the search route and its tests
- * only — see documentation/quran-system.md (Part 2, Message chunking).
- */
-// SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
-export function getSearchCopy(locale: UiLocale = getLocale() as UiLocale): SearchCopy {
+export function getSearchCopy(locale: UiLocale = getLocale()): SearchCopy {
   const options = { locale } as const;
-  const noArgs = (
-    message: (inputs?: undefined, options?: { locale?: UiLocale }) => string,
-  ): string => message(undefined, options);
+  const noArgs = (message: (inputs?: undefined, options?: { locale?: UiLocale }) => string): string =>
+    message(undefined, options);
   return {
     locale,
     direction: uiDirection(locale),

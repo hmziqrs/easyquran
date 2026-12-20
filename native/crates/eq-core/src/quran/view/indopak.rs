@@ -1,23 +1,11 @@
-//! IndoPak view rules (PARITY B6; port of `web/src/lib/quran/view/indopak.ts`):
-//! split an IndoPak verse into Quran.com-style word boxes, its final word,
-//! and the end sign + annotations that ride with the verse number. Every
-//! piece is a verbatim slice: concatenating them gives the row back.
-//!
-//! Offsets here are UTF-8 byte offsets into the verse (the web's are UTF-16
-//! indexes; the partition is the same).
-
 use std::sync::OnceLock;
 
 use regex::Regex;
 
-/// JS `\s`, spelled out so Rust matches the web byte for byte.
 const JS_SPACE: &str = r"\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
-/// End signs the verse may close with.
 const END_SIGNS: &str = r"\x{E01A}-\x{E01C}\x{E01E}\x{E01F}\x{E022}";
-/// Inline annotation marks a cluster starts with (no ruku sign).
 const BODY_SIGNS: &str =
     r"\x{E01A}-\x{E01C}\x{E01E}\x{E01F}\x{E021}\x{0614}\x{0615}\x{06D6}-\x{06DC}";
-/// Annotation marks of an end suffix (ruku sign included).
 const ANNOTATION_SIGNS: &str =
     r"\x{E01A}-\x{E01C}\x{E01E}\x{E01F}\x{E021}\x{E022}\x{0614}\x{0615}\x{06D6}-\x{06DC}";
 const STOP_SIGNS: &str = r"\x{0615}\x{0617}\x{06D6}-\x{06DC}\x{06E2}\x{06E5}\x{06EA}\x{06EB}\x{E01A}-\x{E01C}\x{E01E}\x{E01F}\x{E021}\x{E022}";
@@ -61,22 +49,16 @@ fn patterns() -> &'static Patterns {
     })
 }
 
-/// One annotation mark in an end suffix or inline cluster.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EndAnnotation {
     pub text: String,
     pub offset: usize,
-    /// `text` without its trailing source whitespace.
     pub mark: String,
-    /// That whitespace: kept, drawn zero-width so stacked signs stay together.
     pub space: String,
-    /// Ink box of a zero-advance mark, in em; `None` for spacing glyphs.
     pub width_em: Option<f64>,
-    /// Shift putting the mark's ink at its box start, in em.
     pub indent_em: Option<f64>,
 }
 
-/// A run of body text, with annotations when it is a sign cluster.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BodyPart {
     pub text: String,
@@ -84,26 +66,20 @@ pub struct BodyPart {
     pub annotations: Vec<EndAnnotation>,
 }
 
-/// One atomic word box: lines break only between words; pause signs
-/// written after a word stay inside its box. `gap` is the whitespace after.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IndoPakWord {
     pub offset: usize,
     pub parts: Vec<BodyPart>,
     pub gap: String,
-    /// Holds a stop sign.
     pub stop: bool,
 }
 
 impl IndoPakWord {
-    /// The word's text (parts joined; the gap excluded).
     pub fn text(&self) -> String {
         self.parts.iter().map(|p| p.text.as_str()).collect()
     }
 }
 
-/// An IndoPak verse split for rendering (`IndoPakEnding`).
-/// `body + last_word + sign + following == text`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IndoPakEnding {
     pub body: String,
@@ -112,7 +88,6 @@ pub struct IndoPakEnding {
     pub last_word_space: String,
     pub sign: String,
     pub following: String,
-    /// The verse ends a ruku.
     pub ruku: bool,
     pub annotations: Vec<EndAnnotation>,
     pub body_parts: Vec<BodyPart>,
@@ -194,14 +169,10 @@ fn body_parts(text: &str) -> Vec<BodyPart> {
     parts
 }
 
-/// Splits after a U+200B-joined sign tail so the next word gets its own box
-/// (`​[^\p{L}]*(?=\p{L})`).
 fn joined_segments(piece: &str, offset: usize) -> Vec<(String, usize)> {
     let mut segments = Vec::new();
     let mut start = 0;
     for m in patterns().zwsp_tail.find_iter(piece) {
-        // The lookahead: a letter must follow; a greedy non-letter run that
-        // reaches the end has none.
         if m.end() >= piece.len() {
             continue;
         }
@@ -334,7 +305,6 @@ fn to_word(word: WordDraft) -> IndoPakWord {
     }
 }
 
-/// Splits an IndoPak verse (`indopakEnding`).
 pub fn indopak_ending(text: &str) -> IndoPakEnding {
     let p = patterns();
     let ending = p.ending.find(text);
@@ -374,7 +344,6 @@ pub fn indopak_ending(text: &str) -> IndoPakEnding {
 mod tests {
     use super::*;
 
-    // The web's fixtures (indopak-ayah.test.ts), as escapes.
     const CASES: [&str; 13] = [
         "\u{064a}\u{064e}\u{0639}\u{06e1}\u{0644}\u{064e}\u{0645}\u{064f}\u{0648}\u{06e1}\u{0646}\u{064e}\u{E01A}\u{200F}",
         "\u{0627}\u{0644}\u{0636}\u{0651}\u{064e}\u{0627}\u{0653}\u{0644}\u{0651}\u{0650}\u{064a}\u{06e1}\u{0646}\u{064e}\u{E022}",

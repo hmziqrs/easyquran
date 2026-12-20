@@ -1,15 +1,10 @@
-//! The command palette: searchable commands, grouped, keyboard first.
-//! The shell mounts one; its items come from the command registry.
-
 use nsh_base::{CommandEntry, CommandItem, command, theme};
 use nsh_core::prelude::*;
 
-/// One command of the palette: its stable id, its row and keywords.
 pub fn command_entry(id: &'static str, label: &'static str) -> CommandItem {
     CommandItem::new(id, label)
 }
 
-/// The palette: type to filter `items`; choosing one reports its id.
 pub fn command_palette(
     items: Vec<CommandItem>,
     placeholder: impl Into<String>,

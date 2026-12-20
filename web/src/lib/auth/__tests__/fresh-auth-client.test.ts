@@ -47,9 +47,7 @@ describe("Fresh authentication", () => {
 
   it("requires CSRF POST before navigating to linked provider authorization", async () => {
     const { client, unsafeRequest } = transport();
-    unsafeRequest.mockResolvedValueOnce(
-      ok({ url: "https://accounts.google.com/o/oauth2/v2/auth?state=s" }),
-    );
+    unsafeRequest.mockResolvedValueOnce(ok({ url: "https://accounts.google.com/o/oauth2/v2/auth?state=s" }));
     const result = await createAccountClient(client).startIdentityLink("google");
     expect(unsafeRequest).toHaveBeenCalledWith("/auth/google/v1/link", { method: "POST" });
     expect(result.data).toBe("https://accounts.google.com/o/oauth2/v2/auth?state=s");

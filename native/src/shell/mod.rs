@@ -1,8 +1,3 @@
-//! The shell: lifecycle, the typed route stack, deep links, the sidebar on
-//! desktop widths and tabs on phones, the command palette, shortcuts,
-//! undo and redo, the desktop chrome, the status bar and the Android back
-//! order. The rest of the crate hangs off the route enum here.
-
 pub mod back;
 pub mod chrome;
 pub mod command_bar;
@@ -30,28 +25,17 @@ use crate::{
     },
 };
 
-/// The width the desktop shell needs: the sidebar and the pane beside it.
-/// Desktops take it from 700 pt, other platforms from 900 pt (a wide
-/// tablet window); below it is the phone shell. Read in `when`, so the
-/// shell remakes once when the window crosses the threshold.
 pub fn desktop() -> bool {
     window().width >= if is_desktop() { px(700.0) } else { px(900.0) }
 }
 
-/// Flips the appearance between light and dark, through the persisted
-/// appearance preference (`stores::appearance`).
 pub fn toggle_appearance() {
     crate::stores::appearance::AppearanceStore::get().toggle_mode();
 }
 
-/// The shell-wide wiring: shortcuts, the back order, the lifecycle watch
-/// and the launch deep link. Once, from the root's body.
 pub fn install() {
     crate::stores::appearance::AppearanceStore::install();
     crate::services::monitoring::install();
-    // Screen views (consent-gated inside `analytics`): the web path of the
-    // page on top; native-only pages report their route family key. Also
-    // publishes the canonical https URL for Handoff (`nsh.json` `"handoff": true`).
     effect(move || {
         let route = nav::current();
         untracked(|| {
@@ -65,9 +49,6 @@ pub fn install() {
             crate::services::analytics::screen_view(&path);
         });
     });
-    // Web hotkeys (`registerHotkey` consumers): `/` opens the palette, `` ` ``
-    // resumes the last read, `mod+,` opens settings. Bare keys skip text
-    // inputs (the keymap's default `When::Auto`).
     on_key("mod+k", move |_| palette::toggle());
     on_key("/", move |_| palette::show(""));
     on_key("`", move |_| palette::resume_last_read());
@@ -82,11 +63,7 @@ pub fn install() {
     deep_link::open_pending();
 }
 
-/// The shell: the layout of the window's width, with the palette, the
-/// exit ask and the toast host over it all.
 pub fn shell() -> impl IntoElement {
-    // A Mac desktop window is glass (chrome::install): nothing paints the
-    // root, so the sidebar shows the window's material.
     let glass = glass_window;
     view()
         .flex_1()
@@ -100,7 +77,6 @@ pub fn shell() -> impl IntoElement {
         .child(when(desktop, desktop_shell).otherwise(phone_shell))
         .child(palette::palette_dialog())
         .child(command_bar::bridge())
-        // App level, so a toast from any page or task reaches the host.
         .child(toast::toast_host())
         .child(crate::features::audio::dock())
         .child(crate::features::downloads::download_bar())
@@ -108,21 +84,14 @@ pub fn shell() -> impl IntoElement {
         .child(crate::features::settings::update_toast())
 }
 
-/// Phones: the stack of Home and the pushed pages, and the system tab bar
-/// for the primary pages (the status bar is the desktop shell's).
 fn phone_shell() -> AnyElement {
     let selected = signal(0_u32);
-    // The stack drives the tabs: a tab page selects its tab; a page pushed
-    // from one (Azkar from Home's menu) keeps the tab it came from lit, as
-    // an iOS tab's own stack does.
     effect(move || {
         let current = nav::current();
         if let Some(at) = Route::TABS.iter().position(|tab| *tab == current) {
             selected.set(at as u32);
         }
     });
-    // ...and the tabs drive the stack: only a new selection moves it (the
-    // page is read untracked, so a push never bounces back to the tab).
     effect(move || {
         let at = selected.get() as usize;
         if let Some(route) = Route::TABS.get(at)
@@ -141,21 +110,12 @@ fn phone_shell() -> AnyElement {
                 .child(pushed()),
         )
         .child(
-            // Off the detail pages; the bar itself shows nothing off iOS
-            // and Android. iOS keeps its system bar (Liquid Glass over the
-            // page's own background); Android's Material bar paints its own
-            // surface color whatever the theme, so Android draws the bar
-            // in the theme's colors instead.
-            // It floats over the stack's bottom edge: pages scroll under it
-            // and keep room at their end (`ui::layout::page_insets`).
+            // why: Android's Material bar ignores theme surface colors, so Android draws its own bar.
             view()
                 .absolute()
                 .left_0()
                 .right_0()
                 .bottom_0()
-                // Off a detail page it slides below the screen and fades
-                // rather than leaving the layout: a hidden glass bar left a
-                // stray patch of its blur on the page above it.
                 .style_when(
                     move || nav::current().is_detail(),
                     |s| {
@@ -197,8 +157,6 @@ fn phone_shell() -> AnyElement {
         .into_element()
 }
 
-/// Desktop widths: the sidebar running full height under the window
-/// controls, as a macOS source list does, and the page stack beside it.
 fn desktop_shell() -> AnyElement {
     chrome::install();
     view()
@@ -216,8 +174,6 @@ fn desktop_shell() -> AnyElement {
         .into_element()
 }
 
-/// The pushed pages, bottom to top, each dropping its route when the user
-/// popped it natively.
 fn pushed() -> AnyElement {
     let routes = nav::stack();
     each(
@@ -231,22 +187,11 @@ fn pushed() -> AnyElement {
     .into_element()
 }
 
-/// The desktop layout's sidebar: a draggable top lane for the window
-/// controls and the collapse toggle, then every page, the one on top
-/// selected.
 fn sidebar() -> impl IntoElement {
-    // macOS 26: the column is Liquid Glass (NSH's glass effect, an
-    // NSGlassEffectView) over the see-through window.
     let native = crate::ui::native_kit::on_macos();
-    // Regular glass: clear glass washed the labels out over bright
-    // wallpapers.
-    // Liquid Glass on macOS; in the dark appearance tinted dark, so the
-    // desktop shows through dimmed rather than as a gray slab.
     let pane = view()
         .flex_1()
         .flex_col()
-        // Edge to edge: the glass fills the whole column, flush with the
-        // window's edges and the content (the window rounds its own corners).
         .when(native, |v| {
             v.glass_effect(nsh_core::GlassEffect::Regular)
                 .glass_tint_color(move || {
@@ -281,8 +226,6 @@ fn sidebar() -> impl IntoElement {
                 .child(view().px_2().pb_4().gap_0p5().children(
                     Route::SIDEBAR.iter().cloned().map(|route| {
                         let settings = matches!(route, Route::Settings(_));
-                        // A quiet break before each group (reading, your
-                        // library, the rest), as a source list groups.
                         let breaks = SIDEBAR_BREAKS.contains(&route);
                         view()
                             .gap_0p5()
@@ -296,19 +239,12 @@ fn sidebar() -> impl IntoElement {
     view().w(px(240.0)).flex_col().child(pane)
 }
 
-/// The sidebar rows that open a group: Search starts your library
-/// (search, bookmarks, yours) after the reading indexes, Azkar the rest.
 const SIDEBAR_BREAKS: [Route; 2] = [Route::Search, Route::Azkar];
 
-/// Whether the window is see-through glass (a Mac desktop window): its
-/// root and the sidebar paint nothing, so the sidebar's Liquid Glass sees
-/// the desktop.
 pub fn glass_window() -> bool {
     desktop() && crate::ui::native_kit::on_macos()
 }
 
-/// The settings sections, nested under Settings while it is open (System
-/// Settings' one column): indented rows, the open section selected.
 fn settings_rows() -> AnyElement {
     use crate::shell::routes::SettingsSection;
     let open = || matches!(nav::current(), Route::Settings(_));
@@ -330,8 +266,6 @@ fn settings_rows() -> AnyElement {
                     .flex_row()
                     .items_center()
                     .rounded(crate::ui::tokens::radius_sm)
-                    // The hover tint, the press and the selection fill ease in and
-                    // out (AppKit's source list does not snap either).
                     .transition_colors()
                     .duration(crate::ui::motion::FAST)
                     .ease_out()
@@ -364,12 +298,7 @@ fn settings_rows() -> AnyElement {
     .into_element()
 }
 
-/// A sidebar row: the route's icon and label, the selected fill (the
-/// sidebar accent) and a medium label while its page is on top; hover is
-/// half that fill, so exactly one row ever carries the full one.
 fn sidebar_row(route: Route) -> AnyElement {
-    // Settings is one row for every section; on the desktops its open
-    // section (nested under it) carries the selection, not the row.
     let family = route.key_str();
     let parent = matches!(route, Route::Settings(_));
     let selected = move || !parent && nav::current().key_str() == family;
@@ -392,8 +321,6 @@ fn sidebar_row(route: Route) -> AnyElement {
         .items_center()
         .gap_2()
         .rounded(crate::ui::tokens::radius_sm)
-        // The hover tint, the press and the selection fill ease in and
-        // out (AppKit's source list does not snap either).
         .transition_colors()
         .duration(crate::ui::motion::FAST)
         .ease_out()

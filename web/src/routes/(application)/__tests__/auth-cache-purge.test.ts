@@ -8,7 +8,6 @@ vi.mock("$app/env", () => ({
 }));
 
 vi.mock("$app/manifest", () => ({
-  // SAFETY: $app/manifest mock; assets/immutable are typed { path }[] but stay empty because no test enumerates them.
   assets: [],
   immutable: [],
   prerendered: [],
@@ -16,43 +15,42 @@ vi.mock("$app/manifest", () => ({
 }));
 
 vi.mock("$app/paths", () => ({
-  // base is "" in every deployment, so resolve()/asset() mock as a plain "/" prefix.
   resolve: (id: string) => `/${id}`,
   asset: (id: string) => `/${id}`,
-  match: async () => null,
+  match: () => Promise.resolve(null),
 }));
 
 const { memIdb } = vi.hoisted(() => ({ memIdb: new Map<string, Map<string, unknown>>() }));
 
 vi.mock("../../../lib/workers/idb", () => ({
   IDB_VERSION: 1,
-  openIdb: async (db: string, store: string) => ({ db, store }),
-  idbGet: async (h: { db: string; store: string }, store: string, key: string) =>
-    memIdb.get(`${h.db} ${store}`)?.get(key),
-  idbPut: async (
-    h: { db: string; store: string },
-    store: string,
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- mock mirrors the real idbPut opaque value boundary; values are heterogeneous service-worker metadata never inspected by this mock.
-    value: unknown,
-    key?: string,
-  ) => {
+  openIdb: (db: string, store: string) => Promise.resolve({ db, store }),
+  idbGet: (h: { db: string; store: string }, store: string, key: string) =>
+    Promise.resolve(memIdb.get(`${h.db} ${store}`)?.get(key)),
+  idbPut: (h: { db: string; store: string }, store: string, value: unknown, key?: string) => {
     const k = `${h.db} ${store}`;
-    if (!memIdb.has(k)) memIdb.set(k, new Map());
-    if (key !== undefined) memIdb.get(k)!.set(key, value);
+    let map = memIdb.get(k);
+    if (!map) {
+      map = new Map();
+      memIdb.set(k, map);
+    }
+    if (key !== undefined) map.set(key, value);
+    return Promise.resolve();
   },
-  idbDelete: async (h: { db: string; store: string }, store: string, key: string) => {
+  idbDelete: (h: { db: string; store: string }, store: string, key: string) => {
     memIdb.get(`${h.db} ${store}`)?.delete(key);
+    return Promise.resolve();
   },
-  idbScan: async (h: { db: string; store: string }, store: string, prefix: string) => {
+  idbScan: (h: { db: string; store: string }, store: string, prefix: string) => {
     const storeMap = memIdb.get(`${h.db} ${store}`);
-    if (!storeMap) return {};
+    if (!storeMap) return Promise.resolve({});
     const entries: Array<[string, unknown]> = [];
     for (const [k, v] of storeMap) {
       if (k.startsWith(prefix)) entries.push([k.slice(prefix.length), v]);
     }
-    return Object.fromEntries(entries);
+    return Promise.resolve(Object.fromEntries(entries));
   },
-  runTxVoid: async () => {},
+  runTxVoid: () => Promise.resolve(),
 }));
 
 import { PURGE_ACK, PURGE_USER_CACHES, purgeUserCaches } from "../../../lib/offline/messages";
@@ -68,53 +66,54 @@ import {
 class FakeCache {
   readonly entries = new Map<string, Response>();
 
-  async match(req: Request | string): Promise<Response | undefined> {
+  match(req: Request | string): Promise<Response | undefined> {
     const key = req instanceof Request ? new URL(req.url, ORIGIN).pathname : req;
-    return this.entries.get(key);
+    return Promise.resolve(this.entries.get(key));
   }
 
-  async put(req: Request | string, res: Response): Promise<void> {
+  put(req: Request | string, res: Response): Promise<void> {
     const key = req instanceof Request ? new URL(req.url, ORIGIN).pathname : req;
     this.entries.set(key, res);
+    return Promise.resolve();
   }
 
-  async delete(req: Request | string): Promise<boolean> {
+  delete(req: Request | string): Promise<boolean> {
     const key = req instanceof Request ? new URL(req.url, ORIGIN).pathname : req;
-    return this.entries.delete(key);
+    return Promise.resolve(this.entries.delete(key));
   }
 
-  async keys(): Promise<Request[]> {
-    return [...this.entries.keys()].map((k) => new Request(`${ORIGIN}${k}`));
+  keys(): Promise<Request[]> {
+    return Promise.resolve([...this.entries.keys()].map((k) => new Request(`${ORIGIN}${k}`)));
   }
 }
 
 class FakeCacheStorage {
   readonly caches = new Map<string, FakeCache>();
 
-  async open(name: string): Promise<FakeCache> {
+  open(name: string): Promise<FakeCache> {
     let c = this.caches.get(name);
     if (!c) {
       c = new FakeCache();
       this.caches.set(name, c);
     }
-    return c;
+    return Promise.resolve(c);
   }
 
-  async has(name: string): Promise<boolean> {
-    return this.caches.has(name);
+  has(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.has(name));
   }
 
-  async delete(name: string): Promise<boolean> {
-    return this.caches.delete(name);
+  delete(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.delete(name));
   }
 
-  async keys(): Promise<string[]> {
-    return [...this.caches.keys()];
+  keys(): Promise<string[]> {
+    return Promise.resolve([...this.caches.keys()]);
   }
 
-  async match(req: Request, opts?: { cacheName?: string }): Promise<Response | undefined> {
+  match(req: Request, opts?: { cacheName?: string }): Promise<Response | undefined> {
     const cache = opts?.cacheName ? this.caches.get(opts.cacheName) : undefined;
-    return cache?.match(req);
+    return cache ? cache.match(req) : Promise.resolve(undefined);
   }
 }
 
@@ -151,8 +150,6 @@ function fakePort() {
     onmessage: null,
     start: () => {},
   };
-  // SAFETY: FakePort implements the MessagePort surface this SUT exercises (postMessage/close/onmessage/start); widened through unknown because MessagePort is a DOM interface with ~15 members/overloads the fake deliberately omits, so no single assertion compiles.
-  // eslint-disable-next-line anti-slop/no-chained-type-assertions -- MessagePort's full DOM member/overload set cannot be structurally replicated by the fake double; collapse-to-one assertion does not compile, and widening purgeUserCachesHandler's signature is out of this file's scope.
   return { port: port as unknown as MessagePort, messages };
 }
 
@@ -198,7 +195,6 @@ describe("W8a purgeUserCachesHandler deletes pages, data, and W6 metadata, then 
     await purgeUserCachesHandler(port);
 
     expect(messages).toHaveLength(1);
-    // SAFETY: messages has length 1 (asserted above); messages[0] is the PURGE_ACK object purgeUserCachesHandler posted, which always carries a `type` field.
     expect((messages[0] as { type: string }).type).toBe(PURGE_ACK);
     expect(fakeCaches.caches.has(PAGES_CACHE)).toBe(false);
     expect(fakeCaches.caches.has(DATA_CACHE)).toBe(false);
@@ -237,7 +233,6 @@ describe("W8a purgeUserCachesHandler deletes pages, data, and W6 metadata, then 
     const { port, messages } = fakePort();
     await purgeUserCachesHandler(port);
     expect(messages).toHaveLength(1);
-    // SAFETY: messages has length 1 (asserted above); messages[0] is the PURGE_ACK object purgeUserCachesHandler posted, which always carries a `type` field.
     expect((messages[0] as { type: string }).type).toBe(PURGE_ACK);
   });
 });
@@ -263,18 +258,18 @@ describe("W8a purgeUserCaches client helper", () => {
     });
   }
 
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- stubs navigator.serviceWorker.controller for varied fake-controller shapes (postMessage arity differs per test); the SUT reads it via the real ServiceWorker type, not this local annotation.
   function stubController(controller: unknown): void {
     vi.stubGlobal("navigator", { serviceWorker: { controller } });
   }
 
   it("posts PURGE_USER_CACHES on the controller with a transferred port and resolves on ack", async () => {
     installFakeMessageChannel();
-    let sent: { msg: { type: string }; port: FakePort | null } | null = null;
+    const sent: { value: { msg: { type: string }; port: FakePort | null } | null } = {
+      value: null,
+    };
     const controller = {
       postMessage(msg: { type: string }, transfer: unknown[]): void {
-        // SAFETY: purgeUserCaches transfers port2 from installFakeMessageChannel, which is a FakePort instance in this test.
-        sent = { msg, port: (transfer[0] as FakePort) ?? null };
+        sent.value = { msg, port: (transfer[0] as FakePort) ?? null };
       },
     };
     stubController(controller);
@@ -282,11 +277,11 @@ describe("W8a purgeUserCaches client helper", () => {
     const promise = purgeUserCaches(5000);
     await flush(5);
 
-    expect(sent).not.toBeNull();
-    expect(sent!.msg.type).toBe(PURGE_USER_CACHES);
-    expect(sent!.port).not.toBeNull();
+    expect(sent.value).not.toBeNull();
+    expect(sent.value?.msg.type).toBe(PURGE_USER_CACHES);
+    expect(sent.value?.port).not.toBeNull();
 
-    sent!.port!.postMessage({ type: PURGE_ACK });
+    sent.value?.port?.postMessage({ type: PURGE_ACK });
 
     await expect(promise).resolves.toBeUndefined();
   });

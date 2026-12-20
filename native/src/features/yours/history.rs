@@ -1,10 +1,3 @@
-//! History (web `ThreadHistory.svelte` + the archive half of the sessions
-//! store, PARITY G3): finished, restarted, removed and paused (30 days
-//! untouched) threads, kept and never shown in Continue. Signed in, pages
-//! come from `GET /reading-session/v1/archive`; signed out, from this
-//! device. "Clear all" reads the whole history first (nothing is cleared
-//! when it cannot), then offers Undo.
-
 use eq_core::{
     i18n::keys,
     store::sessions::{self, ARCHIVE_PAGE, HistoryClear, ReadingThread},
@@ -31,10 +24,8 @@ use crate::{
     },
 };
 
-/// Pages read for "Clear all" before giving up.
 const MAX_ARCHIVE_PAGES: usize = 50;
 
-/// What the section shows (`ArchiveView`).
 #[derive(Clone, PartialEq, Default)]
 struct Archive {
     items: Vec<ReadingThread>,
@@ -47,8 +38,6 @@ fn signed_in_id() -> Option<i32> {
     auth_store().user().map(|u| u.id)
 }
 
-/// One archive page (signed in) or the device's history (signed out).
-/// Resolves with the archive as it then stands.
 async fn load(archive: Signal<Archive>, reset: bool) {
     let prev = archive.get_untracked();
     if prev.loading || (!reset && prev.loaded && prev.next.is_none()) {
@@ -118,7 +107,6 @@ async fn load(archive: Signal<Archive>, reset: bool) {
     });
 }
 
-/// A one-shot channel over a signal-free cell, for awaiting a store read.
 fn futures_channel<T: 'static>() -> (Sender<T>, Receiver<T>) {
     let cell = std::rc::Rc::new(std::cell::RefCell::new(None::<T>));
     let waker = std::rc::Rc::new(std::cell::RefCell::new(None::<std::task::Waker>));
@@ -166,7 +154,6 @@ impl<T> std::future::Future for Receiver<T> {
     }
 }
 
-/// Every page, stopping early if the server stops advancing.
 async fn load_whole(archive: Signal<Archive>) {
     load(archive, true).await;
     for _ in 0..MAX_ARCHIVE_PAGES {
@@ -181,10 +168,6 @@ async fn load_whole(archive: Signal<Archive>) {
     }
 }
 
-/// Reads the whole history, then clears it. `section` is the History
-/// section's owner: the task spans awaits, and the "Clear all" button it is
-/// pressed on goes as soon as the first page reloads, which would cancel a
-/// task spawned under it; the section's owner lives as long as `archive`.
 fn clear_all(section: Owner, archive: Signal<Archive>) {
     section.run(|| {
         spawn(async move {
@@ -195,9 +178,6 @@ fn clear_all(section: Owner, archive: Signal<Archive>) {
                 notify(tr(keys::READER_THREADS_CLEAR_FAILED));
                 return;
             }
-            // Detached: the clear and its Undo offer land even if History
-            // goes while the write runs; the answer only uses `try_set`
-            // and the global offer.
             Owner::detached().run(|| {
                 crate::features::bookmarks::store().write(
                     Area::Sessions,
@@ -222,9 +202,6 @@ fn clear_all(section: Owner, archive: Signal<Archive>) {
     });
 }
 
-/// Undo: the threads back, and the view back to exactly that snapshot.
-/// Detached: pressed on the feedback bar, which closes with the press, and
-/// the threads must come back even if History is gone (`try_set` then).
 fn restore(archive: Signal<Archive>, cleared: HistoryClear) {
     let mut items = cleared.threads.clone();
     Owner::detached().run(|| {
@@ -247,9 +224,6 @@ fn restore(archive: Signal<Archive>, cleared: HistoryClear) {
     });
 }
 
-/// Deletes one thread. Dropping it from `archive` unmounts its row (and the
-/// menu this was pressed on), so the write runs under `section`, the History
-/// section's owner, not the row's.
 fn remove(section: Owner, archive: Signal<Archive>, thread: ReadingThread) {
     archive.update(|a| a.items.retain(|t| t.id != thread.id));
     section.run(|| {
@@ -317,8 +291,6 @@ fn history_row(
                     .text_color(tokens::muted_text),
                 ),
         )
-        // Its own box, centred on the row: a badge keeps to the start
-        // of its parent's cross axis.
         .child(view().flex_none().child(status_badge(item)))
         .child(action_icon_menu(
             crate::ui::icons::MORE,
@@ -334,13 +306,10 @@ fn history_row(
         ))
 }
 
-/// The History section's body; `limit` rows until "Show more".
 pub(crate) fn thread_history(limit: usize) -> impl IntoElement {
     let archive = signal(Archive::default());
     let expanded = signal(false);
-    // Outlives the list's rebuilds; long writes and "Clear all" run under it.
     let section = Owner::current();
-    // First page now, and again when the account changes.
     effect(move || {
         let _ = signed_in_id();
         spawn(async move { load(archive, true).await });
@@ -368,9 +337,6 @@ pub(crate) fn thread_history(limit: usize) -> impl IntoElement {
         spawn(async move { load(archive, false).await });
     };
     let loading = move || archive.with(|a| a.loading);
-    // Only (loaded, empty): the list is rebuilt when it appears or goes,
-    // not on every archive change (a reload would dispose "Clear all"
-    // mid-press).
     let shape = computed(move || archive.with(|a| (a.loaded, a.items.is_empty())));
     dynamic(move || {
         let (loaded, empty) = shape.get();
@@ -400,8 +366,6 @@ pub(crate) fn thread_history(limit: usize) -> impl IntoElement {
                             move |item, index| history_row(section, archive, item, index),
                         )),
                 )
-                // Under the list: "Show more" leading, "Clear all" at the
-                // end, one quiet line.
                 .child(
                     view()
                         .w_full()

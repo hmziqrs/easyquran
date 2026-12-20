@@ -22,9 +22,9 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Skeleton } from "@hmziqrs/brand-svelte/ui/skeleton";
   import { reader } from "#lib/stores/reader.svelte.js";
   import { bookmarks } from "#lib/bookmarks/store.svelte.js";
   import { verseKeyOf, type Bookmark } from "#lib/bookmarks/schema.js";

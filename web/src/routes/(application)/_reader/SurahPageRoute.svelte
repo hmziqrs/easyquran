@@ -224,7 +224,7 @@
   {#snippet header()}
     <span class="inline-flex min-w-0 items-baseline gap-2 truncate text-sm font-medium text-foreground">
       <span class="truncate">{surah.num}. {surah.name}</span>
-      <span dir="rtl" lang="ar" class="hidden shrink-0 font-arabic text-base leading-none text-muted-foreground sm:inline">{surah.arabic}</span>
+      <span dir="rtl" lang="ar" class="hidden shrink-0 text-base leading-none text-muted-foreground sm:inline" style="font-family: var(--font-arabic)">{surah.arabic}</span>
     </span>
   {/snippet}
 

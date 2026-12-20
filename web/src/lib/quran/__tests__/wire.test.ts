@@ -90,18 +90,11 @@ describe("canonical search wire", () => {
 
   it("rejects legacy ayah-only and malformed tagged shapes", () => {
     expect(decodeSearchHit({ surah: 2, ayah: 1, highlights: [] }, validateCoordinate)).toBeNull();
+    expect(decodeSearchHit({ ...AYAH_HIT, ayah: { ...AYAH_HIT.ayah, surah: "2" } }, validateCoordinate)).toBeNull();
     expect(
-      decodeSearchHit({ ...AYAH_HIT, ayah: { ...AYAH_HIT.ayah, surah: "2" } }, validateCoordinate),
+      decodeSearchHit({ ...AYAH_HIT, ayah: { ...AYAH_HIT.ayah, globalIndex: 263 } }, validateCoordinate),
     ).toBeNull();
-    expect(
-      decodeSearchHit(
-        { ...AYAH_HIT, ayah: { ...AYAH_HIT.ayah, globalIndex: 263 } },
-        validateCoordinate,
-      ),
-    ).toBeNull();
-    expect(
-      decodeSearchHit({ ...AYAH_HIT, highlights: [{ start: 4, end: 2 }] }, validateCoordinate),
-    ).toBeNull();
+    expect(decodeSearchHit({ ...AYAH_HIT, highlights: [{ start: 4, end: 2 }] }, validateCoordinate)).toBeNull();
     expect(decodeSearchHit({ ...OPENER_HIT, anchorAyah: 2 }, validateCoordinate)).toBeNull();
   });
 
@@ -219,10 +212,7 @@ describe("coordinate-aware range Worker wire", () => {
       ),
     ).toBeNull();
     expect(
-      decodeQuranRangeText(
-        { ...payload, ayahs: [{ ...payload.ayahs[0], key: "2:2" }] },
-        validateCoordinate,
-      ),
+      decodeQuranRangeText({ ...payload, ayahs: [{ ...payload.ayahs[0], key: "2:2" }] }, validateCoordinate),
     ).toBeNull();
     expect(decodeQuranRangeText({ ...payload, normalizations: [] })).toBeNull();
   });
@@ -355,10 +345,7 @@ describe("translation search Worker wire", () => {
   it("rejects a coordinate the validator refuses", () => {
     const rejected = TRANSLATION_HIT_SECOND.ayah.globalIndex;
     expect(
-      decodeTranslationSearchResponse(
-        TRANSLATION_SEARCH_PAYLOAD,
-        (globalIndex) => globalIndex !== rejected,
-      ),
+      decodeTranslationSearchResponse(TRANSLATION_SEARCH_PAYLOAD, (globalIndex) => globalIndex !== rejected),
     ).toBeNull();
   });
 
@@ -393,10 +380,7 @@ describe("translation search Worker wire", () => {
       decodeTranslationSearchResponse(
         {
           ...TRANSLATION_SEARCH_PAYLOAD,
-          results: [
-            { ...TRANSLATION_HIT_FIRST, highlights: [{ start: 5, end: 5 }] },
-            TRANSLATION_HIT_SECOND,
-          ],
+          results: [{ ...TRANSLATION_HIT_FIRST, highlights: [{ start: 5, end: 5 }] }, TRANSLATION_HIT_SECOND],
         },
         validateCoordinate,
       ),
@@ -423,16 +407,10 @@ describe("translation search Worker wire", () => {
 
   it("rejects a missing or empty source id and a per-hit source echo mismatch", () => {
     expect(
-      decodeTranslationSearchResponse(
-        { ...TRANSLATION_SEARCH_PAYLOAD, sourceId: undefined },
-        validateCoordinate,
-      ),
+      decodeTranslationSearchResponse({ ...TRANSLATION_SEARCH_PAYLOAD, sourceId: undefined }, validateCoordinate),
     ).toBeNull();
     expect(
-      decodeTranslationSearchResponse(
-        { ...TRANSLATION_SEARCH_PAYLOAD, sourceId: "" },
-        validateCoordinate,
-      ),
+      decodeTranslationSearchResponse({ ...TRANSLATION_SEARCH_PAYLOAD, sourceId: "" }, validateCoordinate),
     ).toBeNull();
     expect(
       decodeTranslationSearchResponse(
@@ -444,10 +422,7 @@ describe("translation search Worker wire", () => {
       ),
     ).toBeNull();
     expect(
-      decodeTranslationSearchResponse(
-        { ...TRANSLATION_SEARCH_PAYLOAD, results: "invalid" },
-        validateCoordinate,
-      ),
+      decodeTranslationSearchResponse({ ...TRANSLATION_SEARCH_PAYLOAD, results: "invalid" }, validateCoordinate),
     ).toBeNull();
   });
 
@@ -495,7 +470,6 @@ describe("translation route loaders", () => {
     for (let g = from; g <= to; g++) {
       const key = QURAN_DATA.verseKeyAtGlobal(g);
       if (!key) throw new Error(`no verse at global ${g}`);
-      // SAFETY: verseKeyAtGlobal returns "surah:ayah" keys, so split(":") yields exactly two entries.
       const [surah, ayah] = key.split(":").map(Number) as [number, number];
       surahNums.add(surah);
       ayahs.push({ key, surah, ayah, globalIndex: g, text: `v-${g}` });
@@ -514,18 +488,19 @@ describe("translation route loaders", () => {
     return { ayahs, normalizations };
   }
 
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- test double: body is any JSON-serializable value (valid payload or malformed {}) fed straight to JSON.stringify
   function fetcherReturning(body: unknown, status = 200): TranslationFetcher {
-    return async () =>
-      new Response(JSON.stringify(body), {
-        status,
-        headers: { "content-type": "application/json" },
-      });
+    return () =>
+      Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "content-type": "application/json" },
+        }),
+      );
   }
 
   it("loads a surah page, decodes it, and drops previousPage on localPage 1", async () => {
-    const surah = QURAN_DATA.surahByNum(1)!;
-    const page = QURAN_DATA.surahLocalPage(1, 1)!;
+    const surah = must(QURAN_DATA.surahByNum(1));
+    const page = must(QURAN_DATA.surahLocalPage(1, 1));
     const data = await loadTranslationSurahRouteData(
       surah,
       1,
@@ -534,13 +509,13 @@ describe("translation route loaders", () => {
       fetcherReturning(translationRangeFor(page.startGlobal, page.endGlobal)),
     );
     expect(data).toBeDefined();
-    expect(data!.pageData.ayahs).toHaveLength(page.endGlobal - page.startGlobal + 1);
-    expect(data!.previousPage).toBeNull();
+    expect(must(data).pageData.ayahs).toHaveLength(page.endGlobal - page.startGlobal + 1);
+    expect(must(data).previousPage).toBeNull();
   });
 
   it("links the previous page when localPage is greater than 1", async () => {
-    const surah = QURAN_DATA.surahByNum(2)!;
-    const page = QURAN_DATA.surahLocalPage(2, 2)!;
+    const surah = must(QURAN_DATA.surahByNum(2));
+    const page = must(QURAN_DATA.surahLocalPage(2, 2));
     const data = await loadTranslationSurahRouteData(
       surah,
       2,
@@ -548,13 +523,12 @@ describe("translation route loaders", () => {
       "sahih",
       fetcherReturning(translationRangeFor(page.startGlobal, page.endGlobal)),
     );
-    expect(data!.previousPage).not.toBeNull();
-    // Degraded manual jumps now address GLOBAL mushaf pages.
-    expect(data!.previousPage!.globalPage).toBe(QURAN_DATA.surahLocalPage(2, 1)!.globalPage);
+    expect(must(data).previousPage).not.toBeNull();
+    expect(must(must(data).previousPage).globalPage).toBe(must(QURAN_DATA.surahLocalPage(2, 1)).globalPage);
   });
 
   it("returns undefined when the surah local page does not exist", async () => {
-    const surah = QURAN_DATA.surahByNum(1)!;
+    const surah = must(QURAN_DATA.surahByNum(1));
     const overflow = QURAN_DATA.surahLocalPageCount(1) + 1;
     await expect(
       loadTranslationSurahRouteData(surah, overflow, "en", "sahih", fetcherReturning({})),
@@ -562,8 +536,8 @@ describe("translation route loaders", () => {
   });
 
   it("throws when the range does not cover the surah contiguously", async () => {
-    const surah = QURAN_DATA.surahByNum(1)!;
-    const page = QURAN_DATA.surahLocalPage(1, 1)!;
+    const surah = must(QURAN_DATA.surahByNum(1));
+    const page = must(QURAN_DATA.surahLocalPage(1, 1));
     const overflowing = translationRangeFor(page.startGlobal, page.startGlobal + surah.ayahCount);
     await expect(
       fetchRangeChunks({
@@ -572,13 +546,13 @@ describe("translation route loaders", () => {
         from: page.startGlobal,
         to: page.endGlobal,
         decode: (raw) => decodeTranslationRangeText(raw, validateCoordinate),
-        fetchImpl: async () => overflowing,
+        fetchImpl: () => Promise.resolve(overflowing),
       }),
     ).rejects.toThrow(MalformedDataError);
   });
 
   it("loads a global page range and surfaces its ayahs", async () => {
-    const entry = QURAN_DATA.rangeByIndex(RangeKind.Page, 1)!;
+    const entry = must(QURAN_DATA.rangeByIndex(RangeKind.Page, 1));
     const data = await loadTranslationRangeData(
       "page",
       1,
@@ -593,8 +567,13 @@ describe("translation route loaders", () => {
 
   it("rejects an unknown range index with a 404", async () => {
     const overflow = QURAN_DATA.rangeCount(RangeKind.Page) + 1;
-    await expect(
-      loadTranslationRangeData("page", overflow, "en", "sahih", fetcherReturning({})),
-    ).rejects.toMatchObject({ status: 404 });
+    await expect(loadTranslationRangeData("page", overflow, "en", "sahih", fetcherReturning({}))).rejects.toMatchObject(
+      { status: 404 },
+    );
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

@@ -5,7 +5,6 @@ import { gzipSync, brotliCompressSync } from "node:zlib";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BUILD = path.resolve(__dirname, "..", "build");
-// Scheme A: the prerendered reader tree sits at the build root (no /app segment).
 const APP = BUILD;
 const NON_READER_HTML = new Set(["404", "index", "about", "faq", "contact", "privacy", "terms"]);
 const label = process.argv[2] ?? "phase0";
@@ -42,7 +41,9 @@ function criticalJs(htmlPath: string): CriticalJs {
   for (const tag of html.matchAll(MODULEPRELOAD_TAG)) {
     const m = HREF.exec(tag[0]);
     if (!m) continue;
-    const resolved = path.resolve(base, m[1]!);
+    const href = m[1];
+    if (href === undefined) continue;
+    const resolved = path.resolve(base, href);
     if (seen.has(resolved)) continue;
     seen.add(resolved);
     const fm = measure(resolved);
@@ -51,7 +52,7 @@ function criticalJs(htmlPath: string): CriticalJs {
     gzip += fm.gzip;
     brotli += fm.brotli;
     files += 1;
-    if (!largest || fm.raw > largest.raw) largest = { href: m[1]!, raw: fm.raw };
+    if (!largest || fm.raw > largest.raw) largest = { href, raw: fm.raw };
   }
   return { files, raw, gzip, brotli, largest };
 }
@@ -96,14 +97,12 @@ function listReaderHtml(): string[] {
   const files: string[] = [];
   const stack = [APP];
   while (stack.length > 0) {
-    const current = stack.pop()!;
+    const current = stack.pop();
+    if (current === undefined) break;
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) stack.push(full);
-      else if (
-        entry.name.endsWith(".html") &&
-        !NON_READER_HTML.has(entry.name.replace(/\.html$/, ""))
-      ) {
+      else if (entry.name.endsWith(".html") && !NON_READER_HTML.has(entry.name.replace(/\.html$/, ""))) {
         files.push(path.relative(APP, full));
       }
     }
@@ -135,7 +134,8 @@ function dirSize(dir: string): number {
   let total = 0;
   const stack = [dir];
   while (stack.length) {
-    const cur = stack.pop()!;
+    const cur = stack.pop();
+    if (cur === undefined) break;
     for (const entry of readdirSync(cur)) {
       const full = path.join(cur, entry);
       const st = statSync(full);
@@ -151,28 +151,17 @@ const buildSize = existsSync(BUILD) ? dirSize(BUILD) : 0;
 const kb = (n: number): string => (n / 1024).toFixed(1).padStart(7);
 
 console.log(`\n=== EasyQuran SSG baseline (${label}) ===\n`);
-console.log(
-  "route                  html(raw/gz/br KB)        data(raw/gz/br KB)      criticalJS(raw/gz/br KB, n)",
-);
+console.log("route                  html(raw/gz/br KB)        data(raw/gz/br KB)      criticalJS(raw/gz/br KB, n)");
 for (const r of perRoute) {
-  const f = (m: FileMeasures | null): string =>
-    m ? `${kb(m.raw)}/${kb(m.gzip)}/${kb(m.brotli)}` : "missing";
-  const largest = r.js.largest
-    ? ` [${path.basename(r.js.largest.href)} ${kb(r.js.largest.raw)}]`
-    : "";
-  console.log(
-    `${r.route.padEnd(20)}  ${f(r.html)}   ${f(r.data)}   ${f(r.js)} (${r.js.files})${largest}`,
-  );
+  const f = (m: FileMeasures | null): string => (m ? `${kb(m.raw)}/${kb(m.gzip)}/${kb(m.brotli)}` : "missing");
+  const largest = r.js.largest ? ` [${path.basename(r.js.largest.href)} ${kb(r.js.largest.raw)}]` : "";
+  console.log(`${r.route.padEnd(20)}  ${f(r.html)}   ${f(r.data)}   ${f(r.js)} (${r.js.files})${largest}`);
 }
 
 console.log("\n=== Aggregate reader output ===");
 console.log(`reader docs:        ${readerHtmlAgg.docs}`);
-console.log(
-  `reader HTML total:  ${kb(readerHtmlAgg.raw)} KB raw / ${kb(readerHtmlAgg.gzip)} KB gzip`,
-);
-console.log(
-  `reader data total:  ${kb(readerDataAgg.raw)} KB raw / ${kb(readerDataAgg.gzip)} KB gzip`,
-);
+console.log(`reader HTML total:  ${kb(readerHtmlAgg.raw)} KB raw / ${kb(readerHtmlAgg.gzip)} KB gzip`);
+console.log(`reader data total:  ${kb(readerDataAgg.raw)} KB raw / ${kb(readerDataAgg.gzip)} KB gzip`);
 console.log(`entire build/:      ${kb(buildSize)} KB raw`);
 
 const outDir = path.resolve(__dirname, "..", "baselines");

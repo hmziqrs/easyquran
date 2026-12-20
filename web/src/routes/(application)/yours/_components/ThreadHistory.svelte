@@ -3,15 +3,15 @@
   import { toast } from "svelte-sonner";
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { mergeProps } from "bits-ui";
-  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import * as DropdownMenu from "@hmziqrs/brand-svelte/ui/dropdown-menu";
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import type { QuranData } from "#lib/data/quran-data.js";
   import type { SurahRouteContext } from "#lib/data/quran.js";
   import type { UiLocale } from "#lib/i18n/locales.js";

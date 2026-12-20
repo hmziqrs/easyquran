@@ -3,11 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Durable 1:1 binding from a user_session audit row to its opaque tower session id
-// (W8e). tower_session_id is the lookup key (session list termination resolves an
-// audit id to a tower id via the reverse direction; cycle_id rotation swaps the
-// tower id for the SAME audit row). PK on tower_session_id + UNIQUE on
-// user_session_id enforce exactly-one-live-tower-per-audit-row.
 const CREATE_TABLE: &str = "CREATE TABLE IF NOT EXISTS auth_session_binding (
     tower_session_id TEXT PRIMARY KEY,
     user_session_id INTEGER NOT NULL,
@@ -22,9 +17,6 @@ impl MigrationTrait for Migration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let conn = manager.get_connection();
         if manager.has_table("auth_session_binding").await? {
-            // Idempotent: a prior partial run may have created the table. Ensure
-            // the UNIQUE index exists even if the table predated it; SQLite's
-            // CREATE UNIQUE INDEX IF NOT EXISTS is a no-op when it already exists.
             conn.execute_unprepared(CREATE_USER_INDEX).await?;
             Ok(())
         } else {
@@ -126,7 +118,6 @@ mod tests {
         )
         .await
         .unwrap();
-        // Same user_session_id, different tower — must violate the UNIQUE index.
         let err = db
             .execute_unprepared(
                 "INSERT INTO auth_session_binding (tower_session_id, user_session_id, created_at) \
@@ -138,7 +129,6 @@ mod tests {
             "UNIQUE(user_session_id) must reject a second tower for the same audit row"
         );
 
-        // Distinct user_session_id with its own tower is fine, and tower PK is unique.
         db.execute_unprepared(
             "INSERT INTO auth_session_binding (tower_session_id, user_session_id, created_at) \
              VALUES ('t3', 11, 1)",

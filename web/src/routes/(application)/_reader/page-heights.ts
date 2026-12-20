@@ -6,12 +6,6 @@ export function widthBucket(width: number): number {
   return Math.max(320, Math.round(Math.max(width, 320) / 24) * 24);
 }
 
-/**
- * Measured page heights keyed by the layout inputs that can change them
- * (reader mode, Arabic font size/family, translation size/family, container
- * width bucket), so spacers keep an accurate height across layout changes
- * instead of resetting to an estimate.
- */
 export class PageHeightCache {
   #heights = new SvelteMap<string, SvelteMap<number, number>>();
 
@@ -42,10 +36,6 @@ export class PageHeightCache {
   }
 }
 
-/**
- * Page height without expandable verse notes, so toggling a note does not
- * poison the cached height used for that page's spacer.
- */
 export function stablePageHeight(node: HTMLElement, rect?: DOMRect): number {
   const nodeRect = rect ?? node.getBoundingClientRect();
   let height = nodeRect.height;

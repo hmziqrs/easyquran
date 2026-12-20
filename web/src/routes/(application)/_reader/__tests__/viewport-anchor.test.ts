@@ -12,14 +12,12 @@ describe("viewport anchors", () => {
     vi.stubGlobal("innerHeight", 800);
     vi.stubGlobal("scrollY", 1200);
     const root = document.createElement("ol");
-    root.innerHTML =
-      '<li data-local-page="3" data-verse-key="2:19"><span class="verse-text">text</span></li>';
-    const row = root.querySelector("li")!;
-    const text = root.querySelector<HTMLElement>(".verse-text")!;
+    root.innerHTML = '<li data-local-page="3" data-verse-key="2:19"><span class="verse-text">text</span></li>';
+    const row = root.querySelector("li");
+    const text = root.querySelector<HTMLElement>(".verse-text");
+    if (!row || !text) throw new Error("missing li or .verse-text");
     vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 180, 600, 400));
-    const measure = vi
-      .spyOn(text, "getBoundingClientRect")
-      .mockReturnValue(new DOMRect(0, 200, 600, 120));
+    const measure = vi.spyOn(text, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 200, 600, 120));
     const anchor = captureViewportAnchor(root);
     expect(anchor).toEqual({
       kind: "verse",
@@ -39,12 +37,12 @@ describe("viewport anchors", () => {
     const root = document.createElement("div");
     root.innerHTML =
       '<section data-local-page="1" data-page-rendered><span data-verse-key="2:1"><span class="verse-text">text</span></span></section>';
-    vi.spyOn(root.querySelector("section")!, "getBoundingClientRect").mockReturnValue(
-      new DOMRect(0, 300, 600, 200),
-    );
-    vi.spyOn(root.querySelector(".verse-text")!, "getBoundingClientRect").mockReturnValue(
-      new DOMRect(0, 340, 600, 80),
-    );
+    const section = root.querySelector("section");
+    if (!section) throw new Error("missing section");
+    vi.spyOn(section, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 300, 600, 200));
+    const verseText = root.querySelector(".verse-text");
+    if (!verseText) throw new Error("missing .verse-text");
+    vi.spyOn(verseText, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 340, 600, 80));
     expect(captureViewportAnchor(root)).toEqual({
       kind: "verse",
       localPage: 1,

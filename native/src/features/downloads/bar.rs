@@ -1,10 +1,3 @@
-//! The bottom progress popup (web `DownloadBar.svelte`): one row for the
-//! Quran download run and one for the offline pack, "View details" to the
-//! downloads screen, and a hide button that holds it back for the current
-//! runs only. Not shown over the downloads screen, which shows the same
-//! progress in full. Also hosts the pack driver and run counting, so it is
-//! mounted once for the app's life.
-
 use eq_core::i18n::keys;
 use nsh_base::theme;
 use nsh_core::{element::AnyElement, prelude::*};
@@ -64,8 +57,6 @@ fn visible_rows() -> Vec<PopupRow> {
     rows
 }
 
-/// One run's row. It stays mounted while its run goes on (keyed by its
-/// label), so the percent and the bar update in place and the bar eases.
 fn popup_row(row: ReadSignal<PopupRow>) -> AnyElement {
     let pct = move || row.with(|r| r.pct);
     let label = move || {
@@ -103,8 +94,6 @@ fn popup_row(row: ReadSignal<PopupRow>) -> AnyElement {
         .into_element()
 }
 
-/// The dismissible progress popup. The shell mounts it once, over the
-/// pages, at the bottom of the window.
 pub fn download_bar() -> impl IntoElement {
     let quran = quran_store();
     effect(move || track_runs(quran));
@@ -114,8 +103,6 @@ pub fn download_bar() -> impl IntoElement {
         .absolute()
         .left_0()
         .right_0()
-        // Above the audio dock while it shows (web `--eq-dock-h`), else
-        // above the phone tab bar.
         .bottom(move || px(crate::features::audio::overlay_floor()))
         .items_center()
         .px_3()
@@ -159,8 +146,6 @@ pub fn download_bar() -> impl IntoElement {
                             ))),
                     )
                     .child(icon_button("✕", tr(keys::READER_DOWNLOAD_HIDE), hide_popup))
-                    // The popup rises in once when a run starts; progress then
-                    // updates inside it without replaying the entrance.
                     .bind_motion(&crate::ui::motion::entering())
                     .into_element()
             },

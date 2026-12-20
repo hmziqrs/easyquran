@@ -26,17 +26,13 @@ export type ReaderPrerenderEntry =
   | { kind: "juz"; juz: number }
   | { kind: "hizb"; hizb: number };
 
-export type ReaderHrefFor<Locale extends string> = (
-  locale: Locale,
-  quranHref: QuranReaderHref,
-) => PublicHref;
+export type ReaderHrefFor<Locale extends string> = (locale: Locale, quranHref: QuranReaderHref) => PublicHref;
 
 export type ReaderEntryHrefFor<Locale extends string> = (
   locale: Locale,
   page: "juz-index" | "surah-index" | "pages-index",
 ) => PublicHref;
 
-/** Existing Arabic-source entries(), represented once for sitemap and SSG discovery. */
 export function readerPrerenderEntries(source: ReaderPrerenderSource): ReaderPrerenderEntry[] {
   const entries: ReaderPrerenderEntry[] = [];
 
@@ -56,11 +52,7 @@ export function readerPrerenderEntries(source: ReaderPrerenderSource): ReaderPre
   return entries;
 }
 
-/** Uses route-aware helpers for Arabic and translation source contexts. */
-export function quranHrefForPrerenderEntry(
-  entry: ReaderPrerenderEntry,
-  context: SurahRouteContext,
-): QuranReaderHref {
+export function quranHrefForPrerenderEntry(entry: ReaderPrerenderEntry, context: SurahRouteContext): QuranReaderHref {
   switch (entry.kind) {
     case "surah":
       return surahPathFor(context, entry.surah);
@@ -70,13 +62,11 @@ export function quranHrefForPrerenderEntry(
       return juzPathFor(context, entry.juz);
     case "hizb":
       return hizbPathFor(context, entry.hizb);
+    default:
+      throw new Error("unknown prerender entry kind");
   }
 }
 
-/**
- * Build-only discovery set: Arabic-source entries x bounded UI locales.
- * Translation contexts never enter this function.
- */
 export function readerPrerenderHrefs<Locale extends string>(
   source: ReaderPrerenderSource,
   locales: readonly Locale[],

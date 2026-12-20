@@ -1,12 +1,3 @@
-//! Search state (PARITY E1, E4): the device-local recents and the search
-//! page's translation selection (persisted under the web's keys), plus the
-//! in-memory search corpora.
-//!
-//! Corpora are built off the engine thread from full reads of the
-//! on-device databases (`QuranStore::read_source`, read-only) and kept for
-//! the run: one Arabic corpus for the source plan's match/display pair and
-//! one per searched translation. Nothing is written back, nothing hashed.
-
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -26,9 +17,6 @@ use nsh_core::{prelude::*, storage::Storage};
 
 use crate::app::quran_store;
 
-/// Reads where "Continue reading" would resume (this tab's thread, else the
-/// newest open one) and hands it to `then` on the engine thread; `None`
-/// before the app store opens.
 pub fn load_resume(then: impl FnOnce(Option<Resume>) + 'static) {
     let Some(sync) = crate::stores::sync::sync_store() else {
         then(None);
@@ -66,19 +54,15 @@ struct Held {
     selection: Vec<String>,
 }
 
-/// The search store: a `Copy` handle over the surface's state.
 #[derive(Clone, Copy)]
 pub struct SearchStore {
     held: Signal<Held>,
 }
 
-/// A query handed to the search page before it opens (the palette's
-/// "search for…", a launch argument in debug builds).
 #[derive(Default, Clone, PartialEq)]
 struct Seed(Option<String>);
 
 impl SearchStore {
-    /// The surface's store; the first call loads the saved blobs.
     pub fn get() -> SearchStore {
         let held = global::<Held>();
         if !held.with_untracked(|h| h.loaded) {
@@ -91,12 +75,10 @@ impl SearchStore {
         SearchStore { held }
     }
 
-    /// Recent queries, newest first. Tracked.
     pub fn recents(self) -> Vec<String> {
         self.held.with(|h| h.recents.queries())
     }
 
-    /// History is paused. Tracked.
     pub fn paused(self) -> bool {
         self.held.with(|h| h.recents.paused)
     }
@@ -108,7 +90,6 @@ impl SearchStore {
         self.held.update(|h| h.recents = recents);
     }
 
-    /// Records an executed search (no-op while paused).
     pub fn record(self, q: &str) {
         let mut recents = self.held.with_untracked(|h| h.recents.clone());
         if recents.record(q, SystemClock.unix_ms()) {
@@ -116,8 +97,6 @@ impl SearchStore {
         }
     }
 
-    /// Records a debounced search that refines `replacing` (the query this
-    /// typing recorded last), which it supersedes.
     pub fn record_replacing(self, q: &str, replacing: Option<&str>) {
         let mut recents = self.held.with_untracked(|h| h.recents.clone());
         if recents.record_replacing(q, SystemClock.unix_ms(), replacing) {
@@ -125,7 +104,6 @@ impl SearchStore {
         }
     }
 
-    /// Clears the history.
     pub fn clear_recents(self) {
         let mut recents = self.held.with_untracked(|h| h.recents.clone());
         if recents.clear() {
@@ -133,7 +111,6 @@ impl SearchStore {
         }
     }
 
-    /// Pauses or resumes recording.
     pub fn set_paused(self, paused: bool) {
         let mut recents = self.held.with_untracked(|h| h.recents.clone());
         if recents.paused == paused {
@@ -143,12 +120,10 @@ impl SearchStore {
         self.save_recents(recents);
     }
 
-    /// The translations the search page searches. Tracked.
     pub fn selection(self) -> Vec<String> {
         self.held.with(|h| h.selection.clone())
     }
 
-    /// Replaces the selection (deduplicated).
     pub fn set_selection(self, ids: &[String]) {
         let next = uniq(ids);
         if self.held.with_untracked(|h| h.selection == next) {
@@ -160,7 +135,6 @@ impl SearchStore {
         self.held.update(|h| h.selection = next);
     }
 
-    /// Adds or removes `id`.
     pub fn toggle(self, id: &str) {
         let mut ids = self.held.with_untracked(|h| h.selection.clone());
         match ids.iter().position(|x| x == id) {
@@ -172,7 +146,6 @@ impl SearchStore {
         self.set_selection(&ids);
     }
 
-    /// Drops `id`.
     pub fn remove(self, id: &str) {
         let ids: Vec<String> = self
             .held
@@ -180,12 +153,10 @@ impl SearchStore {
         self.set_selection(&ids);
     }
 
-    /// Hands the search page a query to run as it opens.
     pub fn seed(q: impl Into<String>) {
         global::<Seed>().set(Seed(Some(q.into())));
     }
 
-    /// The seeded query, once.
     pub fn take_seed() -> Option<String> {
         let seed = global::<Seed>();
         let q = seed.with_untracked(|s| s.0.clone());
@@ -196,12 +167,9 @@ impl SearchStore {
     }
 }
 
-/// Why a section could not be searched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CorpusError {
-    /// The database is not on the device (the web's worker needs it cached).
     NotOnDevice(String),
-    /// Reading or building failed.
     Failed(String),
 }
 
@@ -213,7 +181,6 @@ fn translations() -> &'static Mutex<HashMap<String, Arc<TranslationCorpus>>> {
     MAP.get_or_init(Default::default)
 }
 
-/// Drops a corpus (its database was deleted).
 pub fn forget_corpus(id: &str) {
     translations()
         .lock()
@@ -280,7 +247,6 @@ async fn translation_corpus(id: &str) -> Result<Arc<TranslationCorpus>, CorpusEr
     Ok(corpus)
 }
 
-/// One page of the Arabic search. The corpus builds on first use.
 pub async fn search_arabic(
     query: String,
     limit: usize,
@@ -292,7 +258,6 @@ pub async fn search_arabic(
         .map_err(|e| CorpusError::Failed(e.to_string()))
 }
 
-/// One page of translation `id`'s search, ranked.
 pub async fn search_translation(
     id: String,
     query: String,

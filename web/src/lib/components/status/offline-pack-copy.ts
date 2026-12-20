@@ -29,9 +29,7 @@ export interface OfflinePackStatusMessages {
   readonly off: string;
 }
 
-export function offlinePackStatus(
-  messages: OfflinePackStatusMessages,
-): (state: OfflinePackStatusInput) => string {
+export function offlinePackStatus(messages: OfflinePackStatusMessages): (state: OfflinePackStatusInput) => string {
   return (state) => {
     if (state.status === "active") {
       return state.entries === null ? messages.on : messages.active(state.entries);

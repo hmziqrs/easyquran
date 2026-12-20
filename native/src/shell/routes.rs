@@ -1,13 +1,3 @@
-//! The shell's typed routes: one page each, their keys and labels, and the
-//! deep-link paths they answer to. Every page is mounted through
-//! [`Route::page`], so a new route is one variant plus its arms here.
-//!
-//! `Route` is not `Copy` (reader targets carry translation names): clone it
-//! into closures, compare by reference, iterate the static lists with
-//! `.iter().cloned()`.
-//!
-//! Labels come from the shared catalogue (`Route::label_key`).
-
 use eq_core::i18n::{Key, keys};
 use nsh_core::{element::AnyElement, prelude::*};
 
@@ -15,7 +5,6 @@ pub use eq_core::routes::{ReaderLink, ReaderMode, ReaderScope, ReaderTarget, Tra
 
 use crate::features;
 
-/// A section of the settings page (PARITY J1-J8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsSection {
     Storage,
@@ -28,7 +17,6 @@ pub enum SettingsSection {
 }
 
 impl SettingsSection {
-    /// Every section, in the settings page's order.
     pub const ALL: [SettingsSection; 7] = [
         SettingsSection::Storage,
         SettingsSection::Appearance,
@@ -39,7 +27,6 @@ impl SettingsSection {
         SettingsSection::Account,
     ];
 
-    /// The path segment (`settings/<slug>`).
     pub fn slug(self) -> &'static str {
         match self {
             SettingsSection::Storage => "storage",
@@ -52,20 +39,17 @@ impl SettingsSection {
         }
     }
 
-    /// The section a slug names.
     pub fn from_slug(slug: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|s| s.slug() == slug)
     }
 }
 
-/// The routes the shell answers to, `Home` the stack's root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
     Home,
     SurahIndex,
     JuzIndex,
     PagesIndex,
-    /// A reader target with the link's `?mode=` and `?more=`.
     Reader(ReaderLink),
     Search,
     Bookmarks,
@@ -79,8 +63,6 @@ pub enum Route {
     DailyAyah,
     Downloads,
     Settings(SettingsSection),
-    /// Phones: the settings' own root, a list of the sections, each
-    /// pushed as its page (iOS Settings' shape).
     SettingsHome,
     Account,
     Login,
@@ -90,7 +72,6 @@ pub enum Route {
     Totp,
     Appeal(Option<String>),
     Report,
-    /// `/newsletter/confirm#email=…&token=…`.
     NewsletterConfirm {
         email: String,
         token: String,
@@ -101,13 +82,10 @@ pub enum Route {
     Privacy,
     Terms,
     Diagnostics,
-    /// A link of the app that names no page, or a reader / zikr target
-    /// that does not exist (web `+error.svelte` 404). Holds the path.
     NotFound(String),
 }
 
 impl Route {
-    /// The pages the phone's tab bar holds, in its order.
     pub const TABS: [Route; 5] = [
         Route::Home,
         Route::SurahIndex,
@@ -116,7 +94,6 @@ impl Route {
         Route::Yours,
     ];
 
-    /// The desktop sidebar's rows, in order.
     pub const SIDEBAR: [Route; 10] = [
         Route::Home,
         Route::SurahIndex,
@@ -130,9 +107,6 @@ impl Route {
         Route::Settings(SettingsSection::Storage),
     ];
 
-    /// Every destination the palette and the desktop "Go" menu offer: the
-    /// sidebar's, then the pages reached from elsewhere. Routes that need
-    /// data (a reader target, a card id, a token) are not destinations.
     pub const DESTINATIONS: [Route; 18] = [
         Route::Home,
         Route::SurahIndex,
@@ -154,8 +128,6 @@ impl Route {
         Route::Diagnostics,
     ];
 
-    /// The stack key: the same route is the same page, so the pages below
-    /// keep their state. Unique per route value.
     pub fn key(&self) -> String {
         match self {
             Route::Reader(link) => format!("reader:{link:?}"),
@@ -170,8 +142,6 @@ impl Route {
         }
     }
 
-    /// The route's family key, as a literal: palette command ids, test ids.
-    /// Routes of one family (every reader target) share it.
     pub fn key_str(&self) -> &'static str {
         match self {
             Route::Home => "home",
@@ -207,21 +177,14 @@ impl Route {
         }
     }
 
-    /// What the sidebar, the tabs, the palette and the tests call it, in
-    /// the current locale (reading it subscribes inside a binding).
     pub fn label(&self) -> String {
         self.label_str().into()
     }
 
-    /// The label as a `&'static str` (static contexts: tabs, palette
-    /// entries), in the current locale.
     pub fn label_str(&self) -> &'static str {
         crate::stores::locale::tr(self.label_key())
     }
 
-    /// The catalogue key of the label: a web key where the web shows the
-    /// same word for the same page, else the native-only namespace
-    /// (`web/messages/native`).
     pub fn label_key(&self) -> Key {
         match self {
             Route::Home => keys::READER_SEO_HOME,
@@ -257,13 +220,10 @@ impl Route {
         }
     }
 
-    /// The system header's title.
     pub fn title(&self) -> SharedString {
         self.label().into()
     }
 
-    /// The tab bar's icon: an SF Symbol on iOS, a system drawable on
-    /// Android (`nsh package` cannot add app drawables); none elsewhere.
     pub fn tab_icon(&self) -> Option<&'static str> {
         use nsh_core::platform::Os;
         let (ios, android) = match self {
@@ -281,8 +241,6 @@ impl Route {
         }
     }
 
-    /// The route's Lucide icon (ISC), drawn in `currentColor`: the desktop
-    /// sidebar's rows, and the themed tab bar Android shows.
     pub fn tab_svg(&self) -> &'static str {
         use crate::ui::icons::lucide;
         match self {
@@ -320,7 +278,6 @@ impl Route {
         }
     }
 
-    /// The SF Symbol the macOS command bar shows for the route.
     pub fn symbol(&self) -> &'static str {
         match self {
             Route::Home => "house",
@@ -338,7 +295,6 @@ impl Route {
         }
     }
 
-    /// The test id of the route's tab in the themed (Android) tab bar.
     pub fn tab_id(&self) -> &'static str {
         match self {
             Route::Home => "tab-home",
@@ -349,7 +305,6 @@ impl Route {
         }
     }
 
-    /// The sidebar row's test id (`nav-<key>`).
     pub fn nav_row_id(&self) -> &'static str {
         match self {
             Route::Home => "nav-home",
@@ -366,14 +321,10 @@ impl Route {
         }
     }
 
-    /// One of the phone's tabs: a root there, so it shows no back button.
     pub fn is_tab(&self) -> bool {
         Route::TABS.contains(self)
     }
 
-    /// A page whose top is a fixed bar of controls rather than its scroll
-    /// (the reader's tools, an index's segments): the phones' header stays
-    /// the standard bar above it instead of a large title over the scroll.
     pub fn has_top_bar(&self) -> bool {
         matches!(
             self,
@@ -381,8 +332,6 @@ impl Route {
         )
     }
 
-    /// A page pushed over its parent rather than opened in its place; the
-    /// phone's tab bar steps aside while it is up.
     pub fn is_detail(&self) -> bool {
         matches!(
             self,
@@ -390,7 +339,6 @@ impl Route {
         )
     }
 
-    /// The route a detail sits on.
     pub fn parent(&self) -> Option<Route> {
         match self {
             Route::Reader(_) => Some(Route::SurahIndex),
@@ -400,8 +348,6 @@ impl Route {
         }
     }
 
-    /// The page's content, made by the feature areas. Each arm calls the
-    /// feature's page fn; those signatures are the mounting contract.
     pub fn page(&self) -> AnyElement {
         match self.clone() {
             Route::Home => features::home::page().into_element(),
@@ -443,12 +389,6 @@ impl Route {
     }
 }
 
-/// The route a deep-link path names: the segments after `easyquran://`,
-/// in order. `None` when the path is not the app's.
-///
-/// The web URL grammar (reader, azkar, static pages) is parsed by
-/// `eq_core::routes`; this keeps only the mapping to `Route` and the
-/// native-only paths (`settings/<section>`, `diagnostics`).
 pub fn route_from_deep_link(seg: &[&str]) -> Option<Route> {
     let path = format!("/{}", seg.join("/"));
     eq_core::routes::parse_path(&path)
@@ -456,10 +396,6 @@ pub fn route_from_deep_link(seg: &[&str]) -> Option<Route> {
         .or_else(|| native_only_route(seg))
 }
 
-/// The route an `easyquran://` deep link or `https://easyquran.fyi` share
-/// link names, query and fragment included (`?v=`, `#ayah-s-n`). An app
-/// link whose path names no page is [`Route::NotFound`] (web 404); `None`
-/// only for links that are not the app's.
 pub fn route_from_url(url: &str) -> Option<Route> {
     if let Some(link) = eq_core::routes::parse_url(url) {
         return Some(route_from_link(link));
@@ -474,9 +410,6 @@ pub fn route_from_url(url: &str) -> Option<Route> {
     Some(Route::NotFound(path))
 }
 
-/// The web link a route names, for share links and the deep-link round
-/// trip (`eq_core::routes::link_path`). `None` for native-only pages
-/// (diagnostics, a settings section other than the first).
 pub fn link_for_route(route: &Route) -> Option<eq_core::routes::Link> {
     use eq_core::routes::{Link, StaticPage};
     let page = match route.clone() {
@@ -514,8 +447,6 @@ pub fn link_for_route(route: &Route) -> Option<eq_core::routes::Link> {
     Some(Link::Page(page))
 }
 
-/// The `Route` of a parsed web link; nothing in the link is dropped
-/// (`?mode=`, `?more=`, the newsletter email and token ride along).
 pub fn route_from_link(link: eq_core::routes::Link) -> Route {
     use eq_core::routes::{Link, StaticPage};
     match link {
@@ -569,14 +500,10 @@ pub fn route_from_link(link: eq_core::routes::Link) -> Route {
     }
 }
 
-/// Whether a route's translation (if any) is one the catalogue has: an
-/// unknown id is a 404 on the web.
 fn translation_known(translation: Option<&TranslationRef>) -> bool {
     translation.is_none_or(|t| eq_core::quran::catalogue::translation(&t.id()).is_some())
 }
 
-/// The path of an app link (`easyquran://…` or an `https` link of the
-/// app's hosts), query and fragment dropped. `None` for other links.
 fn app_path(url: &str) -> Option<String> {
     let rest = match url.strip_prefix(eq_core::routes::SCHEME) {
         Some(rest) => rest,
@@ -598,7 +525,6 @@ fn app_path(url: &str) -> Option<String> {
     Some(format!("/{}", path.trim_start_matches('/')))
 }
 
-/// Paths the native app has and the web does not.
 fn native_only_route(seg: &[&str]) -> Option<Route> {
     match seg {
         ["settings", slug] => SettingsSection::from_slug(slug).map(Route::Settings),

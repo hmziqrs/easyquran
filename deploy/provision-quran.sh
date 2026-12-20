@@ -1,19 +1,4 @@
 #!/usr/bin/env bash
-# One-shot Quran corpus provisioner — the `quran-init` compose service.
-#
-# Same contract as deploy/fetch-quran-db.sh (CI / dev machines), minus the repo
-# checkout: the deploy host has no node/python3 and no web/src tree, so the
-# translation file list and runtime catalogue come from the manifest COPYed
-# into the api image at build time and are produced with jq. Downloads are
-# idempotent per file — present and non-empty is never refetched — so every
-# redeploy re-runs this in seconds and picks up newly published translations.
-# No hashing anywhere; a
-# truncated or wrong-object download dies on the SQLite magic-header + expected
-# byte-size asserts (size comes from the baked catalogue, keyed by id).
-#
-# Env:
-#   QURAN_ARTIFACT_BASE=…  override the public R2 origin
-#   FORCE=1               refetch even if present
 set -euo pipefail
 
 DEST="${QURAN_DB_DIR:-/app/quran}"
@@ -32,8 +17,6 @@ get() {
   echo "  got $key"
 }
 
-# Optional object: still 404 until the artifact is published to R2 (annotated
-# Uthmani); a present local copy is always kept and asserted by the caller.
 get_optional() {
   local key="$1" out="$2"
   if [ -s "$out" ] && [ "${FORCE:-0}" != "1" ]; then
@@ -57,11 +40,6 @@ assert_sqlite() {
   fi
 }
 
-# Expected byte size per object (identity = id + size, never a hash). Arabic
-# sizes mirror web/src/lib/quran/view/source-profiles.ts sizeBytes, the xml size
-# mirrors the R2 object — the DBs are immutable, so a mismatch means a
-# truncated/corrupted download or a stale volume vs a newer baked manifest, and
-# the provisioner refuses to bless it.
 assert_size() {
   local file="$1" want="$2" got
   got=$(wc -c < "$file" | tr -d ' ')
@@ -106,9 +84,6 @@ assert_sqlite "$DEST/arabic/quran-tajweed.sqlite"
 assert_size "$DEST/arabic/quran-tajweed.sqlite" 2015232
 assert_size "$DEST/quran-data.xml" 77234
 
-# Translation file names + expected byte sizes out of the baked catalogue COPYed
-# into the image (fields 6/7: filePath, sizeBytes) — never from a remote listing
-# (the tracked map is the authority).
 while read -r file want; do
   [ -n "$file" ] || continue
   get "tanzil/translations/$file" "$DEST/translations/$file"

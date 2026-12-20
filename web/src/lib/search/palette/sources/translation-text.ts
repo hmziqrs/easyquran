@@ -17,18 +17,10 @@ import type { PaletteEntry, PaletteQuery, PaletteSource } from "../types";
 const SOURCE_ID = "translation.text";
 const LIMIT = 8;
 
-/**
- * Which translation this query searches: the translated route the reader is on,
- * else the last-read source when it is a translation, else the first stacked
- * translation. UiLocale never participates — language of the interface says
- * nothing about which translation the reader reads.
- */
 function scopeFor(query: PaletteQuery): TranslationCatalogueEntry | null {
   const ctx = query.routeContext;
   if (ctx.kind === "translation") {
-    return (
-      TRANSLATION_CATALOGUE_BY_ID.get(translationIdFromSegments(ctx.lang, ctx.translator)) ?? null
-    );
+    return TRANSLATION_CATALOGUE_BY_ID.get(translationIdFromSegments(ctx.lang, ctx.translator)) ?? null;
   }
   const lastReadSource = reader.lastRead?.sourceId;
   if (lastReadSource) {
@@ -39,16 +31,10 @@ function scopeFor(query: PaletteQuery): TranslationCatalogueEntry | null {
   return pinned ? (TRANSLATION_CATALOGUE_BY_ID.get(pinned) ?? null) : null;
 }
 
-/** Latin free text this source may search — keyword stripped, coordinates dropped. */
 function searchableText(query: PaletteQuery): string {
   return residualText(query.parsed, ALL_KEYWORD_ALIASES);
 }
 
-/**
- * Full-text search over the reader's cached offline translation. Async because
- * the corpus lives in the OPFS worker; v1 is LTR translations only — Arabic
- * queries belong to `quran.text`, and RTL-script tafsir needs its own normalizer.
- */
 export const translationTextSource: PaletteSource = {
   id: SOURCE_ID,
   groups: [PaletteGroups.TranslationText],
@@ -76,12 +62,7 @@ export const translationTextSource: PaletteSource = {
 
     const validateCoordinate: AyahCoordinateValidator = (globalIndex, surah, ayah) =>
       query.quranData.globalIndexOf(surah, ayah) === globalIndex;
-    const response = await quranWorker.searchTranslation(
-      scope.id,
-      text,
-      { limit: query.limit },
-      validateCoordinate,
-    );
+    const response = await quranWorker.searchTranslation(scope.id, text, { limit: query.limit }, validateCoordinate);
     if (signal.aborted) return [];
 
     const detail = peekTranslationName(scope.id) ?? undefined;
@@ -99,9 +80,7 @@ export const translationTextSource: PaletteSource = {
         groupId: PaletteGroups.TranslationText.id,
         label: `${surah.name} ${num}:${ayah}`,
         detail,
-        preview: hit.ayah.text
-          ? { text: hit.ayah.text, highlights: hit.highlights, dir: scope.direction }
-          : undefined,
+        preview: hit.ayah.text ? { text: hit.ayah.text, highlights: hit.highlights, dir: scope.direction } : undefined,
         icon: "search",
         score: 0.7,
         href,

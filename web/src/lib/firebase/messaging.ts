@@ -23,11 +23,7 @@ export function getPermissionState(): PermissionState {
 export async function isMessagingSupported(): Promise<boolean> {
   if (!browser) return false;
   if (!isConfigured || !FCM_VAPID_KEY) return false;
-  if (
-    !("serviceWorker" in navigator) ||
-    !("PushManager" in window) ||
-    !("Notification" in window)
-  ) {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
     return false;
   }
   try {
@@ -40,31 +36,29 @@ export async function isMessagingSupported(): Promise<boolean> {
 
 export function initMessaging(): Promise<Messaging | null> {
   if (!browser || !isConfigured || !FCM_VAPID_KEY) return Promise.resolve(null);
-  if (!messagingPromise) {
-    messagingPromise = (async () => {
-      try {
-        const core = await initApp();
-        if (!core) return null;
-        const { getMessaging, onMessage } = await import("firebase/messaging");
-        const m = getMessaging(core);
-        onMessage(m, (payload) => {
-          const publicPayload = publicPushPayload(payload);
-          window.dispatchEvent(new CustomEvent("easyquran:fcm", { detail: publicPayload }));
-          for (const cb of foregroundCallbacks) {
-            try {
-              cb(publicPayload);
-            } catch (err) {
-              console.warn("[firebase] onMessage listener threw:", err);
-            }
+  messagingPromise ??= (async () => {
+    try {
+      const core = await initApp();
+      if (!core) return null;
+      const { getMessaging, onMessage } = await import("firebase/messaging");
+      const m = getMessaging(core);
+      onMessage(m, (payload) => {
+        const publicPayload = publicPushPayload(payload);
+        window.dispatchEvent(new CustomEvent("easyquran:fcm", { detail: publicPayload }));
+        for (const cb of foregroundCallbacks) {
+          try {
+            cb(publicPayload);
+          } catch {
+            continue;
           }
-        });
-        messaging = m;
-      } catch (err) {
-        console.warn("[firebase] messaging failed to initialize:", err);
-      }
+        }
+      });
+      messaging = m;
+    } catch {
       return messaging;
-    })();
-  }
+    }
+    return messaging;
+  })();
   return messagingPromise;
 }
 
@@ -75,8 +69,7 @@ export async function ensureServiceWorker(): Promise<ServiceWorkerRegistration |
     if (!reg) return null;
     await navigator.serviceWorker.ready;
     return reg;
-  } catch (err) {
-    console.warn("[firebase] service worker registration failed:", err);
+  } catch {
     return null;
   }
 }
@@ -92,10 +85,7 @@ export async function requestPermission(): Promise<PermissionState> {
 }
 
 export async function getFcmToken(): Promise<string | null> {
-  if (!isConfigured || !FCM_VAPID_KEY) {
-    console.warn("[firebase] messaging: VAPID key missing (set FCM_VAPID_KEY in ./index).");
-    return null;
-  }
+  if (!isConfigured || !FCM_VAPID_KEY) return null;
   if (getPermissionState() !== "granted") return null;
   const m = await initMessaging();
   if (!m) return null;
@@ -107,8 +97,7 @@ export async function getFcmToken(): Promise<string | null> {
       vapidKey: FCM_VAPID_KEY,
       serviceWorkerRegistration: reg,
     });
-  } catch (err) {
-    console.warn("[firebase] getToken failed:", err);
+  } catch {
     return null;
   }
 }
@@ -119,14 +108,12 @@ export async function deleteFcmToken(): Promise<void> {
   try {
     const { deleteToken } = await import("firebase/messaging");
     await deleteToken(m);
-  } catch (err) {
-    console.warn("[firebase] deleteToken failed:", err);
+  } catch {
+    void 0;
   }
 }
 
-export async function onForegroundMessage(
-  cb: (payload: MessagePayload) => void,
-): Promise<Unsubscribe> {
+export async function onForegroundMessage(cb: (payload: MessagePayload) => void): Promise<Unsubscribe> {
   foregroundCallbacks.add(cb);
   await initMessaging();
   return () => {
@@ -142,21 +129,12 @@ async function postTokenDelete(token: string, ownerId: number): Promise<boolean>
     });
     if (res.ok) forgetRegisteredToken(ownerId);
     return res.ok;
-  } catch (err) {
-    console.warn("[firebase] device token delete failed:", err);
+  } catch {
     return false;
   }
 }
 
-/**
- * Push token upload. Registers the device too (the server binds the token to the
- * device row), so this respects the same once-per-24-h gate unless the token changed.
- */
-export function registerTokenWithServer(
-  token: string,
-  ownerId: number,
-  signal?: AbortSignal,
-): Promise<boolean> {
+export function registerTokenWithServer(token: string, ownerId: number, signal?: AbortSignal): Promise<boolean> {
   return ensureDeviceRegistered(ownerId, token, signal);
 }
 

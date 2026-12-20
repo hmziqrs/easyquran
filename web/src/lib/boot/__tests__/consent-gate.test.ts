@@ -12,12 +12,13 @@ const loaded = vi.hoisted(() => ({ count: 0, exceptions: 0 }));
 vi.mock("#lib/firebase/analytics.js", () => {
   loaded.count += 1;
   return {
-    initAnalytics: async () => undefined,
-    setConsentState: async () => undefined,
-    setAnalyticsCollectionEnabled: async () => undefined,
-    pageView: async () => undefined,
-    logException: async () => {
+    initAnalytics: () => Promise.resolve(),
+    setConsentState: () => Promise.resolve(),
+    setAnalyticsCollectionEnabled: () => Promise.resolve(),
+    pageView: () => Promise.resolve(),
+    logException: () => {
       loaded.exceptions += 1;
+      return Promise.resolve();
     },
   };
 });

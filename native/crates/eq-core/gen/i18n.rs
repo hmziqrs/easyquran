@@ -1,20 +1,3 @@
-//! Generator `i18n`: the web's inlang catalogues into one static table.
-//!
-//! Sources, read by path relative to this crate (never copied):
-//! `web/project.inlang/settings.json` names the locales and the
-//! `plugin.inlang.messageFormat.pathPattern` files; each `{locale}` file set
-//! is merged into one key space per locale, as inlang does. A key defined in
-//! two files of one locale, a key in a non-base locale that the base lacks,
-//! a missing file, a key that is not a Rust-friendly snake_case name, or a
-//! message shape this generator does not understand stops the build.
-//! Copy only the native app shows lives in `web/messages/native` (mostly
-//! `native_*` keys): one of the pathPattern files, so inlang and the web's
-//! `check-i18n.mjs` validate it, but no web namespace barrel emits it.
-//!
-//! Output `OUT_DIR/i18n_table.rs`, included by `src/i18n/table.rs`:
-//! `KEY_NAMES` (sorted), `EN`, `AR` (`None` where Arabic lacks the key),
-//! `AR_MISSING`, and `pub mod keys` with one `Key` const per message.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
@@ -24,7 +7,6 @@ use std::{
 
 use serde_json::Value;
 
-/// The locales the Rust side models (`Locale::{En, Ar}`), base first.
 const LOCALES: [&str; 2] = ["en", "ar"];
 
 pub fn generate(crate_dir: &Path, out_dir: &Path) -> Result<(), String> {
@@ -144,19 +126,15 @@ fn check_key(key: &str, path: &Path) -> Result<(), String> {
     ))
 }
 
-/// One message: plain text, or a match over plural / exact selectors.
 enum Message {
     Text(String),
     Match {
-        /// (input name, whether it goes through `plural`).
         selectors: Vec<(String, bool)>,
-        /// (one value per selector, `*` for any; the text).
         variants: Vec<(Vec<String>, String)>,
     },
 }
 
 impl Message {
-    /// The text an English reader of the generated docs sees.
     fn doc(&self) -> String {
         match self {
             Message::Text(text) => text.clone(),
@@ -180,7 +158,6 @@ fn parse_message(key: &str, value: &Value, path: &Path) -> Result<Message, Strin
         .as_array()
         .ok_or_else(|| err("no declarations".into()))?;
     let mut inputs: BTreeSet<String> = BTreeSet::new();
-    // local name -> (input, plural)
     let mut locals: BTreeMap<String, (String, bool)> = BTreeMap::new();
     for declaration in declarations {
         let declaration = declaration

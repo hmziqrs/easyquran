@@ -158,13 +158,10 @@ export function marketingHomeHref(locale: MarketingLocale): "/" | "/ar/" {
   if (href === null) {
     throw new Error(`marketingHomeHref: "home" is not published for locale "${locale}"`);
   }
-  // SAFETY: "home" is published for exactly en+ar and MARKETING_PATHS.home is "/", so the checked localizeHref output is "/" for en or "/ar/" for ar — no other value can pass the null check above.
   return href as "/" | "/ar/";
 }
 
 export function marketingReaderHomeHref(locale: MarketingLocale): "/surah" | "/ar/surah" {
-  // SAFETY: readerHrefFor validates "/surah" (a bounded reader index) and
-  // returns exactly the unprefixed path for en and "/ar" + path for ar.
   return readerHrefFor(locale, "/surah") as "/surah" | "/ar/surah";
 }
 

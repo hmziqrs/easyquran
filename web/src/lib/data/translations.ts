@@ -1,5 +1,5 @@
 import type { TranslationDirection } from "./quran-types";
-import rawTranslations from "./translations.json";
+import rawTranslations from "./translations.json" with { type: "json" };
 
 export const TRANSLATION_ARTIFACT_PREFIX = "tanzil/translations/";
 
@@ -28,16 +28,13 @@ export interface BakedTranslationMetadata {
   readonly sizeBytes: number;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- helper is part of sole raw JSON decoder below; it parses one field into a domain string
 function nonEmptyString(value: unknown, field: string, row: number): string {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- validates loose JSON values at their sole decode boundary
   if (typeof value !== "string" || value === "") {
     throw new Error(`[translations] row ${row}: bad ${field}`);
   }
   return value;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- helper is part of sole raw JSON decoder below; it parses one field into TranslationDirection
 function direction(value: unknown, row: number): TranslationDirection {
   if (value !== "rtl" && value !== "ltr") {
     throw new Error(`[translations] row ${row}: bad direction`);
@@ -45,7 +42,6 @@ function direction(value: unknown, row: number): TranslationDirection {
   return value;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw imported JSON is intentionally validated once here
 function decodeTranslation(raw: unknown, index: number): BakedTranslationMetadata {
   const rowNumber = index + 1;
   if (!Array.isArray(raw) || raw.length !== TRANSLATION_FIELD_COUNT) {
@@ -54,12 +50,10 @@ function decodeTranslation(raw: unknown, index: number): BakedTranslationMetadat
     );
   }
   const translatorValue = raw[TranslationField.Translator];
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- nullable JSON field validated at decode boundary
   if (translatorValue !== null && typeof translatorValue !== "string") {
     throw new Error(`[translations] row ${rowNumber}: bad translator`);
   }
   const sizeBytes = raw[TranslationField.FileSize];
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- sole raw JSON boundary must establish number representation before integer validation
   if (typeof sizeBytes !== "number" || !Number.isSafeInteger(sizeBytes) || sizeBytes <= 0) {
     throw new Error(`[translations] row ${rowNumber}: bad sizeBytes`);
   }

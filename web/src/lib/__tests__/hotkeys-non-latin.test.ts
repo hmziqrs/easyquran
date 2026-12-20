@@ -2,7 +2,6 @@ import { matchesKeyboardEvent } from "@tanstack/hotkeys";
 import { describe, expect, it } from "vitest";
 
 describe("matchesKeyboardEvent across non-Latin keyboard layouts", () => {
-  // The physical K key under each layout (code stays "KeyK", event.key localizes).
   it.each([
     ["Arabic", "ك"],
     ["Cyrillic", "к"],

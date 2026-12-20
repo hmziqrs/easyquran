@@ -17,24 +17,17 @@ function switchUiLocale(href: string, locale: "en" | "ar"): string {
 
 describe("reader UI locale navigation", () => {
   it("preserves source, dotted translator id, query, and ayah hash", () => {
-    const ayahUrl = new URL(
-      surahAyahPathFor(TRANSLATION, { num: 30, slug: "ar-rum" }, 12),
-      "https://easyquran.fyi",
-    );
+    const ayahUrl = new URL(surahAyahPathFor(TRANSLATION, { num: 30, slug: "ar-rum" }, 12), "https://easyquran.fyi");
     ayahUrl.searchParams.set("view", "reading");
     const canonical = `${ayahUrl.pathname}${ayahUrl.search}${ayahUrl.hash}`;
     const arabicUi = readerHrefFor("ar", canonical);
 
     expect(arabicUi).toBe("/ar/ar-rum/t/en/dr.mustafa.khattab?view=reading#ayah-30-12");
-    expect(switchUiLocale(arabicUi, "en")).toBe(
-      "/ar-rum/t/en/dr.mustafa.khattab?view=reading#ayah-30-12",
-    );
+    expect(switchUiLocale(arabicUi, "en")).toBe("/ar-rum/t/en/dr.mustafa.khattab?view=reading#ayah-30-12");
   });
 
   it("switches UI locale without dropping a translation on the surah root", () => {
     const canonical = surahPathFor(TRANSLATION, "ar-rum");
-    expect(switchUiLocale(readerHrefFor("en", canonical), "ar")).toBe(
-      "/ar/ar-rum/t/en/dr.mustafa.khattab",
-    );
+    expect(switchUiLocale(readerHrefFor("en", canonical), "ar")).toBe("/ar/ar-rum/t/en/dr.mustafa.khattab");
   });
 });

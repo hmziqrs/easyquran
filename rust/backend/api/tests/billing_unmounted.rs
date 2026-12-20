@@ -1,4 +1,3 @@
-// Billing stays dark: no routes, and readers never touch its missing tables.
 mod reading_common;
 
 use axum::body::Body;

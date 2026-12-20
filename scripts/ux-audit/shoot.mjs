@@ -1,11 +1,7 @@
-// Screenshot + axe + probe harness for UX audits (documentation/ux-audit-playbook.md; README.md in this folder).
-// usage (dev server running on :5391):  node scripts/ux-audit/shoot.mjs scripts/ux-audit/example-spec.json
-// spec: { base, out, shots: [{ name, url, w, h, mode, palette, dpr, full, prefs, reader, actions, annotate, probe, axe, clip, selector }] }
 import { createRequire } from "node:module";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 
-// Puppeteer is resolved from the web workspace so no extra install is needed.
 const require = createRequire(new URL("../../web/package.json", import.meta.url));
 const puppeteer = require("puppeteer");
 
@@ -13,7 +9,6 @@ const spec = JSON.parse(await readFile(process.argv[2], "utf8"));
 const base = spec.base ?? "http://localhost:5391";
 const out = spec.out;
 await mkdir(out, { recursive: true });
-// axe-core is only needed for `"axe": true` shots; loaded from a local copy, else from cdnjs.
 async function loadAxe() {
   try {
     return await readFile(new URL("./axe.min.js", import.meta.url), "utf8");
@@ -260,8 +255,7 @@ for (const s of spec.shots) {
   if (s.axe) {
     await page.evaluate(axeSrc + "\n;window.axe = axe;");
     const res = await page.evaluate(async () => {
-      // eslint-disable-next-line no-undef
-      const r = await axe.run(document, {
+      const r = await window.axe.run(document, {
         resultTypes: ["violations"],
         runOnly: {
           type: "tag",

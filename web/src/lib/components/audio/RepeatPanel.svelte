@@ -14,9 +14,9 @@
   } from "#lib/audio/repeat.js";
   import { getAudioCopy } from "#lib/i18n/audio-copy.js";
   import { newEntityId } from "#lib/sync/ids.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
   import AudioIconButton from "./AudioIconButton.svelte";
 
   let {
@@ -173,7 +173,7 @@
 
   <div class="flex items-center gap-2">
     {#if running}
-      <Button variant="quiet" size="sm" onclick={() => audio.stopRepeat()} class="w-full rounded-control">
+      <Button variant="ghost" size="sm" onclick={() => audio.stopRepeat()} class="w-full rounded-control">
         {copy.repeatStop}
       </Button>
     {:else}
@@ -246,7 +246,7 @@
       />
       <Button
         type="submit"
-        variant="quiet"
+        variant="ghost"
         size="sm"
         class="rounded-control"
         disabled={presetName.trim().length === 0}

@@ -160,7 +160,6 @@ describe("decodeSettingsDoc", () => {
         fontSize: 33,
         mode: "verse",
         arabicFont: "kfgqpc-hafs",
-        // Default mushaf = fully annotated Uthmani (F4); Tanzil stays selectable.
         arabicScript: "uthmani-annotated",
         translationSize: 17,
         translationFamily: "sans",
@@ -268,9 +267,10 @@ describe("toSettingsDoc / applySettingsDoc", () => {
       reader: targetReader,
     });
     expect(targetPrefs.applied()).toBe(1);
-    expect(
-      toSettingsDoc({ prefs: targetPrefs, consent: targetConsent, reader: targetReader }),
-    ).toEqual({ ...doc, privacy: { analytics: true, advertising: false } });
+    expect(toSettingsDoc({ prefs: targetPrefs, consent: targetConsent, reader: targetReader })).toEqual({
+      ...doc,
+      privacy: { analytics: true, advertising: false },
+    });
   });
 
   it("never turns advertising on from an imported file", () => {
@@ -349,13 +349,7 @@ describe("toSettingsDoc / applySettingsDoc", () => {
       },
     );
     expect(presentation.apply).toHaveBeenCalledTimes(1);
-    expect(presentation.apply).toHaveBeenCalledWith(
-      "reading",
-      36,
-      "noto-naskh-arabic",
-      19,
-      "serif",
-    );
+    expect(presentation.apply).toHaveBeenCalledWith("reading", 36, "noto-naskh-arabic", 19, "serif");
   });
 
   it("terminates bounded when a stepped font size cannot land exactly on target", () => {

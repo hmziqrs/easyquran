@@ -1,7 +1,3 @@
-//! Passkeys on iOS and macOS over `ASAuthorizationController`. One request
-//! runs at a time: a new one cancels the one showing, whose answer then
-//! goes to the caller still waiting for it.
-
 use std::{
     cell::{Cell, RefCell},
     sync::atomic::{AtomicU64, Ordering},
@@ -41,14 +37,11 @@ use objc2_foundation::{NSArray, NSData, NSError, NSString};
 
 use super::PasskeyError;
 
-/// What the system's sheet shows over (`ASPresentationAnchor`).
 #[cfg(target_os = "macos")]
 type Anchor = nsh_platform_macos::objc2_app_kit::NSWindow;
 #[cfg(target_os = "ios")]
 type Anchor = objc2_ui_kit::UIWindow;
 
-/// iOS 16: the first with synced passkeys. Every iOS build carries the
-/// entitlement (`nsh.json`).
 #[cfg(target_os = "ios")]
 pub fn available() -> bool {
     use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo};
@@ -59,9 +52,6 @@ pub fn available() -> bool {
     })
 }
 
-/// NSH's oldest macOS (14) has passkeys; the app may use them when it is
-/// signed with a `webcredentials:` associated domain. Without it every
-/// request fails, so they are not offered.
 #[cfg(target_os = "macos")]
 pub fn available() -> bool {
     use std::sync::OnceLock;
@@ -91,7 +81,6 @@ mod entitlement {
         fn CFRelease(object: *const c_void);
     }
 
-    /// Whether this process is signed with a `webcredentials:` domain.
     pub fn web_credentials() -> bool {
         let key = NSString::from_str("com.apple.developer.associated-domains");
         // SAFETY: documented Security calls: a null allocator is the default
@@ -131,7 +120,6 @@ enum Answer {
 type Reply = Result<Answer, PasskeyError>;
 
 pub async fn register(options: CreationOptions) -> Result<Attestation, PasskeyError> {
-    // The platform authenticator makes ES256 keys only.
     if !options.algorithms.contains(&ES256) {
         return Err(PasskeyError::Unsupported);
     }
@@ -159,7 +147,6 @@ async fn perform(ask: Ask) -> Reply {
     answer.await.map_err(|_| PasskeyError::Failed)?
 }
 
-/// The request showing and its delegate, which the controller holds weakly.
 struct Running {
     id: u64,
     controller: Retained<ASAuthorizationController>,
@@ -167,7 +154,6 @@ struct Running {
 }
 
 thread_local! {
-    /// The request showing (main thread).
     static RUNNING: RefCell<Option<Running>> = const { RefCell::new(None) };
 }
 
@@ -198,7 +184,6 @@ impl Running {
     }
 }
 
-/// Forgets `controller` once it answered; another one showing stays.
 fn finished(controller: &ASAuthorizationController) -> Option<Running> {
     RUNNING.with_borrow_mut(|running| {
         running.take_if(|r| std::ptr::eq(&raw const *r.controller, controller))
@@ -211,7 +196,6 @@ struct DelegateIvars {
 }
 
 define_class!(
-    /// Hears the request's answer and names the window it shows over.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[ivars = DelegateIvars]
@@ -237,8 +221,6 @@ define_class!(
         }
     }
 
-    // Bound by the crate for macOS only, so the trait has no item for it;
-    // it is still defined here, which registers it for the protocol.
     unsafe impl ASAuthorizationControllerPresentationContextProviding for Delegate {
         #[unsafe(method_id(presentationAnchorForAuthorizationController:))]
         fn anchor(&self, _controller: &ASAuthorizationController) -> Retained<Anchor> {
@@ -263,13 +245,11 @@ impl Delegate {
 
     fn answer(&self, reply: Reply) {
         if let Some(sender) = self.ivars().reply.take() {
-            // The caller may have stopped waiting.
             let _ = sender.send(reply);
         }
     }
 }
 
-/// The error's code goes to the log; its text can name the app's site.
 fn error_of(error: &NSError) -> PasskeyError {
     // SAFETY: a constant the framework defines.
     let domain = unsafe { ASAuthorizationErrorDomain };
@@ -303,7 +283,6 @@ fn answer_of(authorization: &ASAuthorization) -> Reply {
                 credential_id: made.credentialID().to_vec().into(),
                 client_data_json: made.rawClientDataJSON().to_vec().into(),
                 attestation_object: attestation.to_vec().into(),
-                // The platform reports none.
                 transports: Vec::new(),
             }));
         }
@@ -405,7 +384,6 @@ fn registration(options: &CreationOptions) -> Retained<ASAuthorizationRequest> {
         if let Some(preference) = verification(options.user_verification) {
             request.setUserVerificationPreference(preference);
         }
-        // iOS 17.4, macOS 14.4: before them a listed passkey is not refused.
         if !options.exclude.is_empty() && request.respondsToSelector(sel!(setExcludedCredentials:))
         {
             let excluded = descriptors(&options.exclude);
@@ -431,7 +409,6 @@ fn assertion(options: &RequestOptions) -> Retained<ASAuthorizationRequest> {
     }
 }
 
-/// Shows the system's sheet for `ask`; `reply` hears its answer.
 fn start(id: u64, ask: &Ask, reply: oneshot::Sender<Reply>) -> Result<(), PasskeyError> {
     if reply.is_canceled() {
         return Err(PasskeyError::Cancelled);

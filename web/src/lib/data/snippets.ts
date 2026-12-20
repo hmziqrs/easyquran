@@ -1,10 +1,3 @@
-/**
- * Curated verse snippets (Feature 7, D06): Azkār, duas, and essential verses
- * addressed as *references only* — never copied Quran text (the DBs are
- * immutable; the reader renders text at request/prerender time). Editorial
- * content (titles, descriptions, kind labels) is bilingual in the data so the
- * localized page needs no per-entry message keys. Client-safe: pure data.
- */
 export type SnippetKind = "essential" | "azkar" | "dua";
 
 export interface SnippetRef {
@@ -32,8 +25,6 @@ export const SNIPPET_KIND_LABELS = {
   dua: { en: "Dua", ar: "دعاء" },
 } satisfies Readonly<Record<SnippetKind, SnippetText>>;
 
-/** /azkar index chrome — bilingual in the data like the entries, so the
- * static editorial index needs no per-page message keys. */
 export const SNIPPET_INDEX_TITLE = {
   en: "Azkar & essential verses",
   ar: "أذكار وآيات مختارة",
@@ -44,7 +35,6 @@ export const SNIPPET_INDEX_DESCRIPTION = {
   ar: "آيات وأذكار مختارة — آية الكرسي وخواتيم البقرة وغيرها، مع الترجمة التي تقرأ بها.",
 } satisfies SnippetText;
 
-/** Display order of the /azkar index sections. */
 export const SNIPPET_KIND_ORDER: readonly SnippetKind[] = ["essential", "azkar", "dua"];
 
 export const SNIPPETS: readonly Snippet[] = [
@@ -97,10 +87,8 @@ const SNIPPET_BY_SLUG: ReadonlyMap<string, Snippet> = new Map(
   SNIPPETS.map((snippet) => [snippet.slug, snippet]),
 );
 
-/** Kebab-case slug grammar shared by the route matcher copies (same shape as a surah slug). */
 export const SNIPPET_SLUG_SEGMENT = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 
-/** Curated lookup for the server-side parser: unknown slugs are not snippets. */
 export function snippetForSlug(slug: string): Snippet | null {
   return SNIPPET_BY_SLUG.get(slug) ?? null;
 }

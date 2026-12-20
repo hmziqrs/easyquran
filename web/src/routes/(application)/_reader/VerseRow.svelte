@@ -3,7 +3,12 @@
   import type { Attachment } from "svelte/attachments";
   import { page } from "$app/state";
   import { reader } from "#lib/stores/reader.svelte.js";
-  import { QuranScript, type QuranScript as QuranScriptValue } from "#lib/data/quran-types.js";
+  import {
+    QuranScript,
+    type QuranScript as QuranScriptValue,
+    type StackedTranslation,
+    type TranslationDirection,
+  } from "#lib/data/quran-types.js";
   import { parseTajweedSegments, tajweedRuleColor } from "#lib/quran/view/tajweed.js";
   import {
     parseTransliterationSegments,
@@ -17,7 +22,6 @@
     reader_translation_empty_verse,
     reader_transliteration_legend,
   } from "#lib/i18n/m/reader.js";
-  import type { StackedTranslation, TranslationDirection } from "#lib/data/quran-types.js";
   import { WORD_SOURCES } from "#lib/quran/words/registry.js";
   import { wordSourceFor } from "#lib/quran/words/gate.js";
   import type { WordSource } from "#lib/quran/words/types.js";
@@ -114,8 +118,6 @@
   );
 
   function verseEmptyNote(who: string): string {
-    // SAFETY: paraglide is compiled for exactly the UI locales (en/ar), so
-    // getLocale() only ever returns a UiLocale at runtime.
     return reader_translation_empty_verse(
       { translator: who },
       { locale: getLocale() as UiLocale },
@@ -131,8 +133,6 @@
   );
 
   function translitLegend(): string {
-    // SAFETY: paraglide is compiled for exactly the UI locales (en/ar), so
-    // getLocale() only ever returns a UiLocale at runtime.
     return reader_transliteration_legend(undefined, { locale: getLocale() as UiLocale });
   }
 
@@ -182,7 +182,7 @@
       <span
         lang={translationLang ?? page.params.lang}
         dir={flowDirection}
-        class="verse-text verse-text--translation leading-[1.85] text-translation-foreground"
+        class="verse-text verse-text--translation text-translation-foreground"
       >
         {#if pending}<span class="flow-pending" aria-hidden="true"></span>
         {:else if mainEmpty}
@@ -202,9 +202,9 @@
       <span
         dir="rtl"
         lang="ar"
-        class="verse-text font-arabic leading-[2.15] text-quran-foreground"
+        class="verse-text verse-text--arabic text-quran-foreground"
         class:indopak={script === QuranScript.IndoPak}
-        style="font-size:var(--reader-arabic-size, 33px)"
+        style="font-family: var(--font-arabic); font-size:var(--reader-arabic-size, 33px)"
       >
         {#if arabicPending}<span class="arabic-pending" aria-hidden="true"></span>{:else if tajweedSegments}
           {#each tajweedSegments as segment, index (segmentKey(segment, index))}
@@ -316,11 +316,16 @@
   }
 
   .translit-assimilated {
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .verse-text--arabic {
+    line-height: 2.15;
   }
 
   .verse-text--translation {
     font-size: var(--reader-translation-size, 1.0625rem);
+    line-height: 1.85;
   }
 
   .verse-text--translation:dir(rtl) {

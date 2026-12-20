@@ -14,7 +14,6 @@
   import type { UiLocale } from "#lib/i18n/locales.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
-  // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
   const locale = getLocale() as UiLocale;
   const options = { locale } as const;
 

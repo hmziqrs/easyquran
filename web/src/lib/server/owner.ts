@@ -34,17 +34,14 @@ const FALLBACK_PROFILE: OwnerProfile = {
 let cached: { profile: OwnerProfile; expires: number } | null = null;
 let inflight: Promise<OwnerProfile> | null = null;
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- boundary parser for untrusted OWNER_SOURCE_URL JSON; callers pass raw res.json() output
 function isOwnerProfile(d: unknown): d is Pick<OwnerProfile, "email" | "social"> {
   if (!d) return false;
-  // SAFETY: d is raw fetch JSON that only passed a truthiness check; the cast exists solely to probe fields whose representations are verified on the next line.
   const candidate = d as OwnerProfile;
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- probes the runtime representation of untyped JSON fields at the fetch boundary
   return typeof candidate.email === "string" && typeof candidate.social?.twitter === "string";
 }
 
-export async function fetchOwnerProfile(opts?: { force?: boolean }): Promise<OwnerProfile> {
-  if (!opts?.force && cached && cached.expires > Date.now()) return cached.profile;
+export function fetchOwnerProfile(opts?: { force?: boolean }): Promise<OwnerProfile> {
+  if (!opts?.force && cached && cached.expires > Date.now()) return Promise.resolve(cached.profile);
 
   if (!inflight || opts?.force) {
     inflight = (async () => {
@@ -53,7 +50,6 @@ export async function fetchOwnerProfile(opts?: { force?: boolean }): Promise<Own
         if (!res.ok) throw new Error(`owner fetch HTTP ${res.status}`);
         const data: unknown = await res.json();
         if (!isOwnerProfile(data)) throw new Error("owner payload shape invalid");
-        // SAFETY: isOwnerProfile(data) verified email and social; Partial marks the remaining fields optional so FALLBACK_PROFILE fills them below.
         const partial = data as Partial<OwnerProfile>;
         const profile: OwnerProfile = {
           ...FALLBACK_PROFILE,
@@ -63,8 +59,7 @@ export async function fetchOwnerProfile(opts?: { force?: boolean }): Promise<Own
         };
         cached = { profile, expires: Date.now() + CACHE_TTL_MS };
         return cached.profile;
-      } catch (err) {
-        console.warn("[owner] fetch failed, using fallback profile:", err);
+      } catch {
         cached = { profile: FALLBACK_PROFILE, expires: Date.now() + CACHE_TTL_MS };
         return FALLBACK_PROFILE;
       } finally {
@@ -77,8 +72,6 @@ export async function fetchOwnerProfile(opts?: { force?: boolean }): Promise<Own
 
 export async function getOwnerPublic(): Promise<OwnerPublic> {
   const p = await fetchOwnerProfile();
-  // Public contact is the site's support address, never the owner's personal email
-  // from the remote profile (that stays server-side and unpublished).
   return {
     email: SITE.contactEmail,
     x: `https://x.com/${p.social.twitter}`,
@@ -86,6 +79,6 @@ export async function getOwnerPublic(): Promise<OwnerPublic> {
   };
 }
 
-export async function getOwnerProfile(): Promise<OwnerProfile> {
+export function getOwnerProfile(): Promise<OwnerProfile> {
   return fetchOwnerProfile();
 }

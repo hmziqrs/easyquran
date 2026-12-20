@@ -34,7 +34,6 @@ use super::validator::{
 
 fn viewer_bypasses_paywall(viewer: Option<&user::Model>, author_id: i32) -> bool {
     match viewer {
-        // A28: a Moderator does not bypass the paywall. Author and Admin do.
         Some(u) => u.id == author_id || u.is_admin(),
         None => false,
     }
@@ -56,7 +55,6 @@ async fn require_featured_image_access<C: ConnectionTrait>(
         .one(conn)
         .await?
         .ok_or_else(|| ErrorResponse::new(ErrorCode::RecordNotFound))?;
-    // A28: a Moderator cannot attach another user's media to a post.
     if image.uploader_id != Some(viewer.id) && !viewer.is_admin() {
         return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
             .with_message("You do not have permission to use this image"));
@@ -120,7 +118,6 @@ async fn apply_paywall_list(
     let ids: Vec<i32> = posts.iter().map(|p| p.id).collect();
     let policies = paywall::load_post_access_map(&state.sea_db, &ids).await?;
 
-    // A28: staff for paywall purposes is Admin only, not Moderator.
     let is_staff = viewer.map(|u| u.is_admin()).unwrap_or(false);
     let (purchased, has_active_sub) = if let Some(u) = viewer.filter(|_| !is_staff) {
         (
@@ -354,8 +351,6 @@ pub async fn track_view(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let user_id: Option<i32> = auth.user.map(|user| user.id);
 
-    // Dedup per (post, ip) bounds writes to one per (post, ip) per 5 min (fail-open on store error); the route's own limiter caps requests/IP but can't stop rotating IPs.
-    // A32: the IP is never persisted and the UA is never read. The dedup key lives in the in-memory gate store only.
     let ip_str = client_ip.0.to_string();
     let dedup_key = format!("trackview:{post_id}:{ip_str}");
     if !rux_request_gate::dedup_nx(&state.gate_store, &dedup_key, 300).await {

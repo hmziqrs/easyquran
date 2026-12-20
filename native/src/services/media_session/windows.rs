@@ -1,6 +1,3 @@
-//! System Media Transport Controls: those of a `MediaPlayer` that plays
-//! nothing, which need no window handle.
-
 use std::sync::OnceLock;
 
 use windows::{
@@ -17,7 +14,6 @@ use windows::{
 use super::{Command, Labels, NowPlaying, Sink};
 
 struct Controls {
-    /// The controls are its own: they go with it.
     _player: MediaPlayer,
     controls: SystemMediaTransportControls,
 }
@@ -39,7 +35,6 @@ fn command(button: Button) -> Option<Command> {
 
 fn make(sink: Sink) -> Result<Controls> {
     let player = MediaPlayer::new()?;
-    // Its own handling of the buttons would answer them first.
     player.CommandManager()?.SetIsEnabled(false)?;
     let controls = player.SystemMediaTransportControls()?;
     controls.SetIsEnabled(false)?;
@@ -113,7 +108,6 @@ fn status(now: &NowPlaying) -> MediaPlaybackStatus {
     MediaPlaybackStatus::Paused
 }
 
-/// A `TimeSpan`, in its 100 ns units.
 fn time(seconds: f64) -> TimeSpan {
     TimeSpan {
         Duration: (seconds * 10_000_000.0) as i64,

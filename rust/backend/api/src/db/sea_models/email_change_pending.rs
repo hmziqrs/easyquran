@@ -4,13 +4,9 @@ use subtle::ConstantTimeEq;
 
 use crate::error::DbResult;
 
-/// Lifetime of a parked email change, in seconds.
 pub const PENDING_TTL_SECS: i64 = 900;
-/// Retention class for `email_change_pending` rows (m000026).
 pub const RETENTION_CLASS: &str = "pending_email_change";
 
-/// A requested email change waiting for a code on the new mailbox (A12).
-/// `users.email` does not move until that code is proven.
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
 #[sea_orm(table_name = "email_change_pending")]
 pub struct Model {
@@ -31,8 +27,6 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 
 impl Entity {
-    /// Parks a change for `user_id`, replacing any earlier one. Replacing is the
-    /// typo path: the owner submits the right address and the wrong one is gone.
     pub async fn park<C: ConnectionTrait>(
         conn: &C,
         user_id: i32,
@@ -68,7 +62,6 @@ impl Entity {
         Ok(())
     }
 
-    /// The live change for `user_id`. An expired row is dropped on read.
     pub async fn live_for<C: ConnectionTrait>(conn: &C, user_id: i32) -> DbResult<Option<Model>> {
         let Some(row) = Entity::find_by_id(user_id).one(conn).await? else {
             return Ok(None);

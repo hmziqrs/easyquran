@@ -19,7 +19,7 @@
   import { createForm, revalidateLogic } from "@tanstack/svelte-form";
   import AuthForm from "#lib/auth/components/AuthForm.svelte";
   import AuthField from "#lib/auth/components/AuthField.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { createLogoutFlow, createVerifyEmailFlow } from "#lib/auth/flows.svelte.js";
   import {
     dynamicValidator,
@@ -109,7 +109,7 @@
     <div class="flex items-center justify-between gap-3">
       <Button
         type="button"
-        variant="quiet"
+        variant="ghost"
         size="sm"
         disabled={flow.resendPending}
         onclick={() => flow.resend()}

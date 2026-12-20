@@ -13,17 +13,11 @@ describe("parseMoreParam", () => {
   });
 
   it("splits, trims, and drops empty parts", () => {
-    expect(parseMoreParam(url("/1?more=en.sahih,, ,ur.jalandhry"))).toEqual([
-      "en.sahih",
-      "ur.jalandhry",
-    ]);
+    expect(parseMoreParam(url("/1?more=en.sahih,, ,ur.jalandhry"))).toEqual(["en.sahih", "ur.jalandhry"]);
   });
 
   it("dedupes preserving first occurrence", () => {
-    expect(parseMoreParam(url("/1?more=en.sahih,ur.jalandhry,en.sahih"))).toEqual([
-      "en.sahih",
-      "ur.jalandhry",
-    ]);
+    expect(parseMoreParam(url("/1?more=en.sahih,ur.jalandhry,en.sahih"))).toEqual(["en.sahih", "ur.jalandhry"]);
   });
 });
 
@@ -41,7 +35,6 @@ describe("withMoreParam", () => {
   it("round-trips through parseMoreParam", () => {
     const ids = ["en.sahih", "ur.jalandhry", "fr.hamid"];
     expect(parseMoreParam(withMoreParam(url("/1?mode=verse"), ids))).toEqual(ids);
-    // preserves unrelated params
     expect(withMoreParam(url("/1?mode=verse"), ids).searchParams.get("mode")).toBe("verse");
   });
 });
@@ -64,10 +57,6 @@ describe("moreParamMatches", () => {
   });
 });
 
-// Mirrors the adopt/sync decision tree of the +layout.svelte backstop $effect so the
-// convergence contract is unit-testable without mounting Svelte. Sequential (NOT else-if):
-// adopt runs first (capping the store), then sync re-reads the store so an over-cap
-// ?more=a,..,f normalizes to the capped 5 in the URL.
 function reconcile(u: URL, ids: string[]) {
   const parsed = parseMoreParam(u);
   let next = ids;

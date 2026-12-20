@@ -29,8 +29,6 @@ use crate::{
     AppState,
 };
 
-/// Providers a signed-in user may link/unlink from the account UI. Narrower than
-/// `OAuthProvider`: only these three are currently offered as sign-in methods.
 const SUPPORTED_IDENTITY_PROVIDERS: [&str; 3] = ["github", "discord", "google"];
 
 fn is_supported_identity_provider(provider: &str) -> bool {
@@ -119,15 +117,11 @@ pub async fn unlink_identity(
 
     crate::services::fresh_auth::consume(&auth, &state.sea_db).await?;
     let user_id = user.id;
-    // Guard reads + delete in ONE transaction: separate pool checkouts let two
-    // concurrent unlinks each pass the count guard and both delete, leaving the
-    // account with zero sign-in methods (permanent lockout).
     let removed = state
         .sea_db
         .transaction::<_, u64, ErrorResponse>(|txn| {
             let provider = provider.clone();
             Box::pin(async move {
-                // Re-read inside the txn: password presence can change concurrently.
                 let Some(fresh_user) = User::find_by_id(user_id).one(txn).await? else {
                     return Err(ErrorResponse::new(ErrorCode::Unauthorized)
                         .with_message("You must be logged in to access this resource"));
@@ -152,7 +146,6 @@ pub async fn unlink_identity(
                 );
                 if !can_unlink(total) {
                     warn!(user_id, provider = %provider, "Refused to unlink the last sign-in method");
-                    // 409 (BIZ_004): the request conflicts with the "keep one method" invariant.
                     return Err(ErrorResponse::new(ErrorCode::DependencyExists)
                         .with_message("Add a password or another sign-in method first"));
                 }
@@ -167,7 +160,6 @@ pub async fn unlink_identity(
         })?;
 
     if removed == 0 {
-        // Lost a race with a concurrent unlink; the method is already gone.
         return Err(ErrorResponse::new(ErrorCode::RecordNotFound)
             .with_message("This sign-in method is not linked to your account"));
     }
@@ -228,15 +220,11 @@ pub async fn update_profile(
     }
 }
 
-/// What a profile update did. `email_change_pending` means the new address
-/// is parked and waits for a code; `user.email` still holds the old one.
 pub struct ProfileUpdate {
     pub user: UserModel,
     pub email_change_pending: bool,
 }
 
-/// Where a parked email change sends its code, and the key that makes the code
-/// hash. Built from `AppState` by the handler.
 pub struct EmailChangeDelivery<'a> {
     pub secret_key: &'a [u8],
     pub mailer: std::sync::Arc<crate::services::mail::MailRouter>,
@@ -257,8 +245,6 @@ pub async fn update_profile_with_auth(
     if requested_email.is_some() {
         crate::services::fresh_auth::consume(auth, db).await?;
     }
-    // The address never switches in the profile write. It parks until the
-    // code on the new mailbox is confirmed (A12).
     let mut update = payload.into_update_user();
     update.email = None;
     let Some(user) = User::update(db, owner.id, update).await? else {
@@ -277,9 +263,6 @@ pub async fn update_profile_with_auth(
     }))
 }
 
-/// Parks a change to `new_email` and sends its code there. Non-production logs
-/// the code (dev has no SMTP); production sends detached, so a transport error
-/// is logged and does not reveal anything to the requester.
 async fn request_email_change(
     db: &sea_orm::DatabaseConnection,
     delivery: &EmailChangeDelivery<'_>,
@@ -298,9 +281,6 @@ async fn request_email_change(
     email_change_pending::Entity::park(db, user_id, new_email, Some(identity_hash), code_hash)
         .await?;
 
-    // ── DELIVERY: email-change code hand-off ──────────────────────────────────
-    // Same contract as the other DELIVERY blocks: the plaintext code leaves here
-    // and nowhere else. NEVER log the code on the production branch.
     if matches!(crate::config::settings::is_production(), Ok(false)) {
         info!(
             user_id,
@@ -353,7 +333,6 @@ pub async fn confirm_email_change(
     )
     .await;
     confirmed?;
-    // The session secret rotated, so this session ends with the next request.
     Ok((
         StatusCode::OK,
         Json(json!({
@@ -378,7 +357,6 @@ pub async fn admin_create(
     state: State<AppState>,
     payload: ValidatedJson<V1AdminCreateUserPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    // Route guard only checks ROLE_ADMIN: without this a lower-rank admin could create a higher-rank user.
     let caller_level = auth.user.as_ref().map(|u| u.role.to_i32()).ok_or_else(|| {
         ErrorResponse::new(ErrorCode::Unauthorized).with_message("Not authenticated")
     })?;
@@ -408,7 +386,6 @@ pub async fn admin_delete(
     Path(user_id): Path<i32>,
     payload: ValidatedJson<V1AdminDeleteUserPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    // Route guard only checks ROLE_ADMIN: block self-deletion and deletion of equal/higher-rank users (privilege escalation / self-lockout).
     let caller = auth.user.ok_or_else(|| {
         ErrorResponse::new(ErrorCode::Unauthorized).with_message("Not authenticated")
     })?;
@@ -432,15 +409,11 @@ pub async fn admin_delete(
         return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
             .with_message("You cannot delete a user at or above your own role"));
     }
-    // Typed confirmation: the caller retypes the target's email (case-insensitive).
     let typed = crate::utils::email::normalize_email(&payload.0.confirm_email);
     if typed != crate::utils::email::normalize_email(&target.email) {
         return Err(ErrorResponse::new(ErrorCode::InvalidInput)
             .with_message("Confirmation does not match the user's email"));
     }
-    // Pre-state snapshot, written in the delete transaction. The cascade destroys
-    // bans, sessions and reports, so the snapshot is their only record. Session
-    // rows carry raw IP and UA, so only their count is kept.
     let snapshot = user_delete_snapshot(&state.sea_db, &target).await?;
     let deleted = match User::admin_delete(&state.sea_db, user_id, caller.id, snapshot).await {
         Ok(affected) => affected,
@@ -462,8 +435,6 @@ pub async fn admin_delete(
     ))
 }
 
-/// Evidence snapshot of a user about to be deleted. No password hash, no session
-/// secret, no device identity, no session IP or UA.
 async fn user_delete_snapshot(
     db: &sea_orm::DatabaseConnection,
     target: &UserModel,
@@ -502,7 +473,6 @@ async fn user_delete_snapshot(
     }))
 }
 
-/// Maps the data-request service errors to the admin API's error codes.
 fn data_request_error(err: RequestError) -> ErrorResponse {
     match err {
         RequestError::Db(e) => e.into(),
@@ -512,12 +482,10 @@ fn data_request_error(err: RequestError) -> ErrorResponse {
             .with_message("Data request does not exist"),
         RequestError::Closed => ErrorResponse::new(ErrorCode::OperationNotAllowed)
             .with_message("Data request is already answered"),
-        // Nothing for the request is committed; it stays open and can be answered again.
         RequestError::Storage(e) => e,
     }
 }
 
-/// Opens an erasure request for a user and starts its one-month clock (A38).
 #[debug_handler]
 #[instrument(skip(auth, state, payload))]
 pub async fn admin_open_data_request(
@@ -550,7 +518,6 @@ pub async fn admin_open_data_request(
     ))
 }
 
-/// Open data requests, earliest deadline first.
 #[debug_handler]
 #[instrument(skip(auth, state))]
 pub async fn admin_list_data_requests(
@@ -564,8 +531,6 @@ pub async fn admin_list_data_requests(
     Ok((StatusCode::OK, Json(json!(rows))))
 }
 
-/// Answers an open request by erasing its subject (A38). Same guards as admin delete:
-/// no self-erase, no equal or higher role, typed email confirmation. Returns the receipt.
 #[debug_handler]
 #[instrument(skip(auth, state, payload))]
 pub async fn admin_erase_data_request(
@@ -623,10 +588,6 @@ pub async fn admin_erase_data_request(
     ))
 }
 
-/// Record the account's self-declared age (A34), for accounts created without a date of
-/// birth (OAuth, pre-A34 email). The first answer stands: a second call is refused. The
-/// date is parsed for the minor check and never stored, logged or echoed. An under-18
-/// answer sets the flag and removes device state (see `User::declare_age`).
 #[debug_handler]
 #[instrument(skip(state, auth, payload), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn declare_age(
@@ -653,10 +614,6 @@ pub async fn declare_age(
     }
 }
 
-/// Self-service account deletion (F7). Fresh auth first, then the typed email, then every
-/// session of the caller ends, then the A38 self path erases the account: uploaded media and
-/// avatar leave storage, authored posts keep their text without the author link. Immediate:
-/// no grace period. A held item stays and is listed in the receipt.
 #[debug_handler]
 #[instrument(skip(auth, state, payload), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn self_delete_account(
@@ -674,8 +631,6 @@ pub async fn self_delete_account(
         return Err(ErrorResponse::new(ErrorCode::InvalidInput)
             .with_message("Confirmation does not match your email"));
     }
-    // End every session first, so no cookie survives the erase. Sessions are not evidence,
-    // so this runs even when a legal hold keeps the rows.
     let sessions = user_session::Entity::find()
         .filter(user_session::Column::UserId.eq(user.id))
         .all(&state.sea_db)
@@ -716,7 +671,6 @@ pub async fn admin_update(
     Path(user_id): Path<i32>,
     payload: ValidatedJson<V1AdminUpdateUserPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    // Route guard only checks ROLE_ADMIN: requested role can't exceed the caller's, and the target must be strictly lower-rank.
     let caller_level = auth.user.as_ref().map(|u| u.role.to_i32()).ok_or_else(|| {
         ErrorResponse::new(ErrorCode::Unauthorized).with_message("Not authenticated")
     })?;
@@ -781,7 +735,6 @@ pub async fn admin_change_password(
     Path(user_id): Path<i32>,
     payload: ValidatedJson<AdminChangePassword>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    // Route guard only checks ROLE_ADMIN: resetting a superior's password would be an account takeover.
     let caller_level = auth.user.as_ref().map(|u| u.role.to_i32()).ok_or_else(|| {
         ErrorResponse::new(ErrorCode::Unauthorized).with_message("Not authenticated")
     })?;

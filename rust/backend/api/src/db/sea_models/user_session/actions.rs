@@ -28,7 +28,6 @@ impl Entity {
         }
     }
 
-    /// Bind the live session to a device. Only the owner's unrevoked row matches.
     pub async fn bind_device(
         conn: &DbConn,
         session_id: i32,
@@ -46,7 +45,6 @@ impl Entity {
         Ok(())
     }
 
-    /// Live (unrevoked) session rows bound to one device of one account.
     pub async fn live_for_device(
         conn: &DbConn,
         user_id: i32,
@@ -61,7 +59,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Device ids that still have at least one live session for this account.
     pub async fn live_device_ids(conn: &DbConn, user_id: i32) -> DbResult<Vec<String>> {
         let rows = Self::find()
             .filter(Column::UserId.eq(user_id))
@@ -106,7 +103,6 @@ impl Entity {
             let mut active: ActiveModel = model.into();
             active.last_seen = Set(now);
             active.revoked_at = Set(Some(now));
-            // A32: raw UA and IP stop at revoke. Only the revoked row's identity stays.
             active.device = Set(None);
             active.ip_address = Set(None);
 
@@ -129,10 +125,6 @@ impl Entity {
             _ => 1,
         };
 
-        // W8E-001: sessions_list is the "devices currently signed in" view, so only
-        // ACTIVE rows count. Filtering at the SQL layer (not the controller) keeps
-        // both pagination and `total` honest — a user with many revoked sessions
-        // would otherwise see empty pages and an inflated count.
         let query = Self::find()
             .filter(Column::UserId.eq(user_id))
             .filter(Column::RevokedAt.is_null())

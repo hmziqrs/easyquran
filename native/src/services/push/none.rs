@@ -1,7 +1,3 @@
-//! No push service: the desktops, the web, Mac Catalyst, and iOS and Android
-//! builds without the `fcm` feature. [`configured`] is false, so nothing else
-//! here runs.
-
 use super::DeleteGuard;
 
 pub(super) fn configured() -> bool {

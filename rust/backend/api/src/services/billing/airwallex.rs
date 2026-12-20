@@ -225,7 +225,6 @@ impl BillingProvider for AirwallexProvider {
                 BillingError::WebhookVerification("Missing x-signature header".into())
             })?;
 
-        // Airwallex sends epoch-ms; normalize to seconds before freshness check.
         let ts_raw: i64 = ts.trim().parse().map_err(|_| {
             BillingError::WebhookVerification("Airwallex timestamp not an integer".into())
         })?;

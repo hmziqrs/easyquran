@@ -13,7 +13,6 @@ import {
 
 const SEARCH_RECENTS_STORAGE_KEY = "easyquran.search.recent";
 const SEARCH_RECENTS_SCHEMA_VERSION = 1;
-/** Kept queries per device, and the longest persisted query text. */
 export const SEARCH_RECENTS_MAX = 10;
 const SEARCH_RECENTS_QUERY_MAX = 128;
 
@@ -28,7 +27,6 @@ interface PersistedSearchRecents {
   paused: boolean;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON -> JSON.parse); asObject/asString/asNumber validate
 function decodeEntry(raw: unknown): SearchRecentEntry | undefined {
   const stored = asObject(raw);
   if (!stored) return undefined;
@@ -40,7 +38,6 @@ function decodeEntry(raw: unknown): SearchRecentEntry | undefined {
   return { q, at };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON -> JSON.parse); asObject/asArray validate
 function decodeSearchRecents(raw: unknown): PersistedSearchRecents {
   const fallback: PersistedSearchRecents = {
     v: SEARCH_RECENTS_SCHEMA_VERSION,
@@ -50,7 +47,6 @@ function decodeSearchRecents(raw: unknown): PersistedSearchRecents {
   if (isFutureSchema(raw, SEARCH_RECENTS_SCHEMA_VERSION)) return fallback;
   const stored = asObject(raw);
   if (!stored) return fallback;
-  // Stored order IS recency order; decode drops duplicates and malformed entries.
   const seen = new Set<string>();
   const entries: SearchRecentEntry[] = [];
   for (const entry of asArray(stored.entries, decodeEntry)) {
@@ -62,13 +58,6 @@ function decodeSearchRecents(raw: unknown): PersistedSearchRecents {
   return { v: SEARCH_RECENTS_SCHEMA_VERSION, entries, paused: stored.paused === true };
 }
 
-/**
- * Queries this device ran on the search page, most recent first. Local-only —
- * never synced, never sent. "Pause search history" stops recording but keeps
- * stored queries visible until cleared; blocked/full localStorage degrades to
- * memory-only (failed writes leave the in-memory list intact). Cross-tab via
- * the storage event.
- */
 export class SearchRecentsStore {
   #entries = $state<SearchRecentEntry[]>([]);
   #paused = $state(false);
@@ -102,7 +91,6 @@ export class SearchRecentsStore {
     this.#teardown = null;
   }
 
-  /** Queries, most recent first. */
   get queries(): readonly string[] {
     return this.#entries.map((entry) => entry.q);
   }
@@ -115,18 +103,11 @@ export class SearchRecentsStore {
     return this.#paused;
   }
 
-  /**
-   * Records one executed search: moves the query to the front, refreshes its
-   * timestamp (consecutive repeats never duplicate), caps the list at
-   * SEARCH_RECENTS_MAX. No-op while paused.
-   */
   record(q: string, at: number = Date.now(), replacing?: string): void {
     const query = q.trim();
     if (this.#paused || query.length === 0 || query.length > SEARCH_RECENTS_QUERY_MAX) return;
     const prev = replacing?.trim();
-    const rest = this.#entries.filter(
-      (entry) => entry.q !== query && (prev === undefined || entry.q !== prev),
-    );
+    const rest = this.#entries.filter((entry) => entry.q !== query && (prev === undefined || entry.q !== prev));
     this.#commit([{ q: query, at }, ...rest].slice(0, SEARCH_RECENTS_MAX), this.#paused);
   }
 

@@ -16,7 +16,7 @@
     reader_lanes_text_reset,
     reader_lanes_text_smaller,
   } from "#lib/i18n/m/reader.js";
-  import { Tooltip, TooltipContent, TooltipTrigger } from "#lib/components/ui/tooltip/index.js";
+  import { Tooltip, TooltipContent, TooltipTrigger } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { cn } from "#lib/utils.js";
   import { scriptFontClass } from "./translation-modal-helpers";
 

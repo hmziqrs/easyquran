@@ -3,7 +3,6 @@ use sha2::Sha256;
 
 type HmacSha256 = Hmac<Sha256>;
 
-/// HMAC (not Argon2) so stored codes can be found via indexed `WHERE code_hash = ?`.
 pub fn hash_code(secret_key: &[u8], code: &str) -> String {
     let mut mac = HmacSha256::new_from_slice(secret_key).expect("HMAC accepts any key length");
     mac.update(code.as_bytes());

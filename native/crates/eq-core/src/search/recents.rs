@@ -1,29 +1,19 @@
-//! Local search history and the search page's translation selection
-//! (`stores/search-recents.svelte.ts`, `stores/search-selection.svelte.ts`,
-//! `search/page/{selection,query-url}.ts`). Device-local: never synced,
-//! never sent. The blobs keep the web's keys and shapes.
-
 use serde_json::{Value, json};
 
 use crate::quran::catalogue::{self, Direction};
 
-/// `SEARCH_RECENTS_STORAGE_KEY`.
 pub const RECENTS_KEY: &str = "easyquran.search.recent";
-/// `SEARCH_SELECTION_STORAGE_KEY`.
 pub const SELECTION_KEY: &str = "easyquran.search.selection";
 const SCHEMA_VERSION: u64 = 1;
-/// Kept queries per device (`SEARCH_RECENTS_MAX`).
 pub const RECENTS_MAX: usize = 10;
 const QUERY_MAX: usize = 128;
 
-/// One recent query.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentEntry {
     pub q: String,
     pub at: i64,
 }
 
-/// The recents list, newest first, plus the pause switch.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Recents {
     pub entries: Vec<RecentEntry>,
@@ -37,8 +27,6 @@ fn is_future(raw: &Value) -> bool {
 }
 
 impl Recents {
-    /// `decodeSearchRecents`: malformed entries and duplicates dropped,
-    /// capped; a future schema reads as empty.
     pub fn decode(raw: Option<&str>) -> Self {
         let Some(raw) = raw.and_then(|r| serde_json::from_str::<Value>(r).ok()) else {
             return Self::default();
@@ -75,7 +63,6 @@ impl Recents {
         }
     }
 
-    /// The persisted blob.
     pub fn encode(&self) -> String {
         json!({
             "v": SCHEMA_VERSION,
@@ -85,13 +72,10 @@ impl Recents {
         .to_string()
     }
 
-    /// Queries, newest first.
     pub fn queries(&self) -> Vec<String> {
         self.entries.iter().map(|e| e.q.clone()).collect()
     }
 
-    /// `record`: moves `q` to the front with a fresh stamp, capped; no-op
-    /// while paused. Returns whether anything changed.
     pub fn record(&mut self, q: &str, at: i64) -> bool {
         let q = q.trim();
         if self.paused || q.is_empty() || q.chars().count() > QUERY_MAX {
@@ -109,9 +93,6 @@ impl Recents {
         true
     }
 
-    /// [`record`](Self::record), dropping `replacing` first: the entry an
-    /// earlier debounce of the same typing recorded, so one typed query
-    /// never leaves its prefixes ("Bak", "Baka", "Bakr") behind.
     pub fn record_replacing(&mut self, q: &str, at: i64, replacing: Option<&str>) -> bool {
         if self.paused {
             return false;
@@ -122,7 +103,6 @@ impl Recents {
         self.record(q, at)
     }
 
-    /// `clear`. Returns whether anything changed.
     pub fn clear(&mut self) -> bool {
         if self.entries.is_empty() {
             return false;
@@ -132,7 +112,6 @@ impl Recents {
     }
 }
 
-/// `decodeSearchSelection`: the stored id list (strings only).
 pub fn decode_selection(raw: Option<&str>) -> Vec<String> {
     let Some(raw) = raw.and_then(|r| serde_json::from_str::<Value>(r).ok()) else {
         return Vec::new();
@@ -148,12 +127,10 @@ pub fn decode_selection(raw: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// The persisted selection blob.
 pub fn encode_selection(ids: &[String]) -> String {
     json!({ "v": SCHEMA_VERSION, "ids": ids }).to_string()
 }
 
-/// Deduplicated, order kept (`uniq`).
 pub fn uniq(ids: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(ids.len());
     for id in ids {
@@ -164,13 +141,10 @@ pub fn uniq(ids: &[String]) -> Vec<String> {
     out
 }
 
-/// A catalogue translation that reads left to right (`isSearchable`).
 pub fn is_searchable(id: &str) -> bool {
     catalogue::translation(id).is_some_and(|t| t.direction == Direction::Ltr)
 }
 
-/// `partitionSearchable`: LTR ids, and known RTL ids; unknown ids land in
-/// neither.
 pub fn partition_searchable(ids: &[String]) -> (Vec<String>, Vec<String>) {
     let mut searchable = Vec::new();
     let mut disabled = Vec::new();
@@ -184,12 +158,8 @@ pub fn partition_searchable(ids: &[String]) -> (Vec<String>, Vec<String>) {
     (searchable, disabled)
 }
 
-/// Translation searches in flight per batch (`SEARCH_BATCH_SIZE`).
 pub const SEARCH_BATCH_SIZE: usize = 3;
 
-/// `resolveDefaultSelection`: the deep link's ids, else the persisted
-/// selection, else the last-read source, else the first stacked
-/// translation; each re-validated against the catalogue.
 pub fn resolve_default_selection(
     url_t: &[String],
     persisted: &[String],
@@ -217,7 +187,6 @@ pub fn resolve_default_selection(
         .unwrap_or_default()
 }
 
-/// `parseSearchUrl`'s `t`: comma list filtered to known LTR ids.
 pub fn searchable_ids(raw: &str) -> Vec<String> {
     let ids: Vec<String> = raw
         .split(',')

@@ -1,6 +1,3 @@
-//! Account (PARITY J8; web `AccountSection.svelte`): signed in, who, and
-//! "Open account"; signed out, the sync note and "Sign in".
-
 use eq_core::i18n::keys;
 use nsh_core::{
     element::{AnyElement, View},
@@ -20,7 +17,6 @@ use crate::{
     ui::button::{ButtonSize, ButtonVariant, button_with},
 };
 
-/// The signed-in account's name and email lines.
 fn who() -> View {
     let auth = auth_store();
     let name = move || auth.user().map(|u| u.name).filter(|n| !n.is_empty());
@@ -46,8 +42,6 @@ fn who() -> View {
 
 fn signed_in() -> AnyElement {
     if !is_desktop() {
-        // Phones: the account row opens the account page, as iOS
-        // Settings' Apple Account row does.
         return pressable_row(
             t(keys::SETTINGS_ACCOUNT_OPEN),
             || false,
@@ -79,8 +73,6 @@ fn signed_in() -> AnyElement {
 
 fn signed_out() -> AnyElement {
     if !is_desktop() {
-        // Phones: one row, "Sign in" in the accent with what it brings
-        // under it; the whole row takes the tap.
         return pressable_row(
             t(keys::SETTINGS_ACCOUNT_SIGN_IN),
             || false,

@@ -37,7 +37,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { hrefFor, liveReaderPosition } from "#lib/reader/translation-nav.js";
   import type { ReadPick } from "#lib/reader/reading-flow.js";
   import { cn } from "#lib/utils.js";
@@ -269,12 +269,17 @@
     if (head === undefined) throw new Error(`[translations] empty author group ${key}`);
     if (tail.length === 0) return { key, representative: head, rest: [] };
     let best = 0;
+    let bestEntry = head;
     for (let i = 1; i < variants.length; i += 1) {
-      if (compareRepresentatives(key, variants[i]!, variants[best]!) < 0) best = i;
+      const candidate = variants[i];
+      if (candidate !== undefined && compareRepresentatives(key, candidate, bestEntry) < 0) {
+        best = i;
+        bestEntry = candidate;
+      }
     }
     return {
       key,
-      representative: variants[best]!,
+      representative: bestEntry,
       rest: variants.filter((_, i) => i !== best),
     };
   }
@@ -394,7 +399,6 @@
   }
 
   function onSearchInput(event: Event): void {
-    // SAFETY: bound only to the modal's <input type="search">.
     searchQuery = (event.currentTarget as HTMLInputElement).value;
     if (settingsOpen) settingsOpen = false;
   }
@@ -412,7 +416,7 @@
       <TooltipProvider delayDuration={400}>
         <div class="flex flex-none flex-col gap-3 px-4 py-4 md:px-6">
           <div class="flex items-center justify-between gap-3">
-            <Dialog.Title class="text-lg font-medium leading-tight text-foreground">
+            <Dialog.Title class="text-lg font-medium text-foreground">
               {picking ? copy.shell.readingTranslationPick : copy.stacked.title}
             </Dialog.Title>
             <Dialog.Description class="sr-only">{copy.translations.description}</Dialog.Description>

@@ -20,13 +20,7 @@ function absoluteHref(path: string): string {
   return `${SITE.url}${path}`;
 }
 
-/**
- * Returns only published UI-locale variants. English owns x-default.
- */
-export function marketingSeoLinks(
-  pageId: MarketingPageId,
-  currentLocale: UiLocale,
-): MarketingSeoLinks {
+export function marketingSeoLinks(pageId: MarketingPageId, currentLocale: UiLocale): MarketingSeoLinks {
   const currentHref = marketingHref(pageId, currentLocale);
   if (!currentHref) {
     throw new Error(`[i18n-seo] unpublished marketing page: ${pageId}/${currentLocale}`);
@@ -47,11 +41,6 @@ export function marketingSeoLinks(
   };
 }
 
-/**
- * Reader UI variants share one SEO canonical: the unprefixed en UI (scheme A).
- * The canonical path is the validated input itself — `en` hrefs are unprefixed,
- * so readerHrefFor("en", …) is identity and the canonical equals quranHref.
- */
 export function readerCanonicalPath(quranHref: QuranReaderHref): string {
   return readerHrefFor("en", quranHref);
 }
@@ -66,7 +55,6 @@ const ENTRY_PATHS: Readonly<Record<ReaderEntryPage, QuranReaderHref>> = Object.f
   "pages-index": "/pages",
 });
 
-/** Bounded reader indexes sit outside Quran-content route descriptors. */
 export function readerEntryPath(locale: UiLocale, page: ReaderEntryPage): PublicHref {
   return readerHrefFor(locale, ENTRY_PATHS[page]);
 }

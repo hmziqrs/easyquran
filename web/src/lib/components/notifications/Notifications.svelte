@@ -4,7 +4,7 @@
   import type { NotificationsCopy } from "#lib/components/notifications/notifications-copy.js";
   import { cn } from "#lib/utils.js";
 
-  const pill = "rounded-pill border px-3 py-1.5 text-xs transition-colors duration-150";
+  const pill = "rounded-pill border px-3 py-2 text-xs transition-colors duration-150";
 
   let {
     copy,
@@ -41,10 +41,10 @@
   let label = $derived(toggleLabel());
 </script>
 
-<div class="grid gap-1.5">
+<div class="grid gap-2">
   <div class="flex items-center justify-between gap-2">
     <span class="text-xs text-muted-foreground">{copy.heading}</span>
-    <span class="text-end text-[11px] leading-tight text-muted-foreground">
+    <span class="text-end text-xs text-muted-foreground">
       {statusLabel}
     </span>
   </div>

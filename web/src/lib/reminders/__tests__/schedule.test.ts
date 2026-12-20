@@ -64,12 +64,8 @@ describe("scheduleProblem (mirrors the server check)", () => {
   });
 
   it("refuses equal quiet bounds and out-of-range quiet bounds", () => {
-    expect(scheduleProblem({ ...base, quietStartMinute: 60, quietEndMinute: 60 })).toBe(
-      "quiet_same",
-    );
-    expect(scheduleProblem({ ...base, quietStartMinute: 1440, quietEndMinute: 60 })).toBe(
-      "quiet_range",
-    );
+    expect(scheduleProblem({ ...base, quietStartMinute: 60, quietEndMinute: 60 })).toBe("quiet_same");
+    expect(scheduleProblem({ ...base, quietStartMinute: 1440, quietEndMinute: 60 })).toBe("quiet_range");
   });
 
   it("refuses a reminder time inside quiet hours", () => {

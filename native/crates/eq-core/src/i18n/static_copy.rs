@@ -1,29 +1,17 @@
-//! Copy the web writes outside its inlang catalogues, so it has no message
-//! key: the not-found page (`routes/+error.svelte`, English literals) and
-//! the English-only page labels (`lib/i18n/base-english-copy.ts`).
-//! Transcribed exactly. The web shows these strings in English under both
-//! locales, so the Arabic fns return the same English text until the web
-//! catalogues them; then they move to `web/messages` and this file goes.
-
 use super::Locale;
 
-/// The site's domain, as the not-found page names it (`SITE.domain`).
 pub const SITE_DOMAIN: &str = "easyquran.fyi";
 
-/// One quick link of the not-found page: its label and the hint under it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QuickLink {
     pub label: &'static str,
     pub hint: &'static str,
 }
 
-/// The not-found page's copy (`+error.svelte`, the 404 branch).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NotFoundCopy {
-    /// `<title>`: "Page not found".
     pub page_title: &'static str,
     pub heading: &'static str,
-    /// The body; `{domain}` is [`SITE_DOMAIN`].
     pub body: &'static str,
     pub back_home: &'static str,
     pub browse_surahs: &'static str,
@@ -34,7 +22,6 @@ pub struct NotFoundCopy {
     pub create_account: &'static str,
     pub often_opened: &'static str,
     pub all_surahs: &'static str,
-    /// A popular surah's verse count; `{count}` is the number.
     pub verses: &'static str,
     pub keep_reading: &'static str,
     pub search: QuickLink,
@@ -98,17 +85,14 @@ const NOT_FOUND_EN: NotFoundCopy = NotFoundCopy {
     },
 };
 
-/// The not-found copy, English.
 pub fn not_found_en() -> &'static NotFoundCopy {
     &NOT_FOUND_EN
 }
 
-/// The not-found copy, Arabic: the web shows English here too.
 pub fn not_found_ar() -> &'static NotFoundCopy {
     &NOT_FOUND_EN
 }
 
-/// The not-found copy in `locale`.
 pub fn not_found(locale: Locale) -> &'static NotFoundCopy {
     match locale {
         Locale::En => not_found_en(),
@@ -117,18 +101,15 @@ pub fn not_found(locale: Locale) -> &'static NotFoundCopy {
 }
 
 impl NotFoundCopy {
-    /// The body with the domain in it.
     pub fn body_text(&self) -> String {
         self.body.replace("{domain}", SITE_DOMAIN)
     }
 
-    /// "7 verses".
     pub fn verse_count(&self, count: u16) -> String {
         self.verses.replace("{count}", &count.to_string())
     }
 }
 
-/// A marketing page (`MarketingPageId`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MarketingPage {
     Home,
@@ -139,7 +120,6 @@ pub enum MarketingPage {
     Terms,
 }
 
-/// A page's English label, title and description (`BaseEnglishPageCopy`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PageCopy {
     pub label: &'static str,
@@ -147,7 +127,6 @@ pub struct PageCopy {
     pub description: &'static str,
 }
 
-/// `baseEnglishPageCopy`, English.
 pub fn page_copy_en(page: MarketingPage) -> PageCopy {
     match page {
         MarketingPage::Home => PageCopy {
@@ -183,7 +162,6 @@ pub fn page_copy_en(page: MarketingPage) -> PageCopy {
     }
 }
 
-/// `baseEnglishPageCopy`, Arabic: English-only on the web.
 pub fn page_copy_ar(page: MarketingPage) -> PageCopy {
     page_copy_en(page)
 }

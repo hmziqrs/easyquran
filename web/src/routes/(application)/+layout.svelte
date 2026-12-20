@@ -34,8 +34,6 @@
   let { data, children } = $props();
   let menuOpen = $state(false);
   const copy = getReaderUiCopy();
-  // De-localized app pages (/app/bookmarks, ...) cannot recover this locale from their own URL;
-  // publish it so their copy follows the same locale the nav/footer render.
   setAppLocale(copy.locale);
   const SETTINGS_PATH = "/settings";
   const isNonReaderAppRoute = $derived(
@@ -44,33 +42,16 @@
       (page.route.id ?? "").endsWith("/search") ||
       (page.route.id ?? "").endsWith("/bookmarks") ||
       (page.route.id ?? "").endsWith("/yours") ||
-      // Nested personal detail: skips the ?mode/?more URL-sync exactly like its
-      // /yours parent (additive — the endsWith pins above stay intact).
       (page.route.id ?? "").includes("/yours/cards/"),
   );
 
   const bareUrl = $derived(deLocalizeUrl(page.url.href));
   const barePathname = $derived(bareUrl.pathname.replace(/\/+$/, "") || "/");
   const canonicalReaderHref = $derived(
-    // SAFETY: this layout only mounts on (application) routes and deLocalizeUrl
-    // strips the /ar prefix, so the rebuilt path is always a reader route or a
-    // bounded app page.
     `${barePathname}${bareUrl.search}${bareUrl.hash}` as QuranReaderHref,
   );
-  /**
-   * Footer reader target, resolved per locale. Reader routes
-   * resolve in place through readerHrefFor. /search and /settings have real /ar
-   * twins (Q1): the footer links the sibling product URL directly —
-   * deliberately NOT through readerHrefFor, whose validator rejects product
-   * paths (that throw is what 500'd the first preview cut). /bookmarks and
-   * /yours stay personal en-only routes: every chrome link falls back to the
-   * /surah index.
-   */
   function chromeLocaleHrefFor(locale: UiLocale, pathname: string): `/${string}` {
     if (pathname.startsWith("/yours/cards/")) {
-      // Per-card detail: a 3-segment personal path isReaderPathname rejects, so
-      // it must resolve before the readerHrefFor fallthrough (that validator
-      // throws on product paths). Falls back to the /surah index like /yours.
       return locale === "en" ? "/surah" : "/ar/surah";
     }
     if (pathname === "/bookmarks" || pathname === "/yours") {
@@ -80,8 +61,6 @@
       return locale === "en" ? pathname : `/ar${pathname}`;
     }
     if (pathname.startsWith("/azkar")) {
-      // Curated snippet pages (Feature 7.2): localized editorial twins, never
-      // routed through readerHrefFor.
       const bare = pathname.slice(1);
       return locale === "en" ? `/${bare}` : `/ar${bare}`;
     }
@@ -91,7 +70,6 @@
   const footerLinks = $derived(
     footerLinksFor(copy.locale, copy.footerLinks, currentReaderHref, bookmarksPageHref()),
   );
-  // Inline desktop nav links — the same reader indexes the marketing header links.
   const indexLinks = $derived([
     { label: copy.index.surahsTitle, href: publicHref(readerHrefFor(copy.locale, "/surah")) },
     { label: copy.index.juzTitle, href: publicHref(readerHrefFor(copy.locale, "/juz")) },
@@ -106,8 +84,6 @@
   }
 
   onMount(() => {
-    // One-shot cleanup of the retired primary-translation store's key; the
-    // no-op read keeps users' localStorage free of the dead blob.
     removeJSON("easyquran.reader.source");
     reader.hydrate(parseModeParam(visibleUrl(page)) ?? undefined);
     const moreIds = knownMoreIds(parseMoreParam(visibleUrl(page)));
@@ -129,7 +105,6 @@
     };
   });
 
-  // Reading insights: verses still on screen get counted before the page goes.
   let readTracker: ReturnType<typeof installReadTracker> | null = null;
   beforeNavigate(({ willUnload }) => {
     if (!willUnload) readTracker?.beforeNavigate();
@@ -137,17 +112,11 @@
 
   $effect(() => {
     if (isNonReaderAppRoute) return;
-    // kit 3: shallow writes land in page.shallow.url, never page.url — read the
-    // visible URL or this effect loops re-issuing its own write forever.
     const url = visibleUrl(page);
     const current = untrack(() => reader.mode);
     const param = parseModeParam(url);
     if (param && param !== current) reader.setMode(param);
     if (!modeParamMatches(url, current)) {
-      // Kit 3 deprecated replaceState(); a shallow replace-goto is the same
-      // update_state({ replace: true }) write. The catch swallows the dev-only
-      // race where navigation disposes this reader layout before the router
-      // finishes initializing; the next navigation restores the mode parameter.
       goto(withModeParam(url, current), { state: page.state, shallow: true, replace: true }).catch(
         () => {},
       );
@@ -156,7 +125,6 @@
 
   $effect(() => {
     if (isNonReaderAppRoute) return;
-    // Same kit 3 shallow-routing rule as the mode effect above.
     const url = visibleUrl(page);
     const parsed = parseMoreParam(url);
     if (parsed.length > 0) {
@@ -166,24 +134,17 @@
     }
     const effective = untrack(() => stackedTranslations.ids);
     if (!moreParamMatches(url, effective)) {
-      // Same shallow replace-goto as the mode effect above; the catch covers
-      // the dev-only cold-load race where the router is not initialized yet —
-      // the next navigation re-runs this effect and syncs the URL.
       goto(withMoreParam(url, effective), { state: page.state, shallow: true, replace: true }).catch(
         () => {},
       );
     }
   });
 
-  // Reader script preference → worker default for Arabic reads without a pinned
-  // source. Arabic routes stay canonical/SSG (uthmani first paint); the variant
-  // corpus is served by the worker/API upgrade after hydration.
   $effect(() => {
     quranWorker.setPreferredArabicSource(reader.arabicScript);
   });
 
   $effect(() => {
-    // activeIds (not ids): a paused stack keeps its selections but pins nothing.
     const ids = stackedTranslations.activeIds;
     const lang = page.params.lang;
     const translator = page.params.translator;
@@ -192,8 +153,6 @@
     void quranWorker.setPinnedTranslations(pinned).catch(() => {});
   });
 
-  // Registered asynchronously so `@tanstack/hotkeys` stays out of the initial bundle — same
-  // shape as GlobalSearch.svelte. Mod+, opens the settings page from any reader surface.
   $effect(() => {
     let destroyed = false;
     let cleanup: (() => void) | undefined;
@@ -201,7 +160,6 @@
     void import("#lib/hotkeys.svelte.js").then(({ registerHotkey }) => {
       if (destroyed) return;
       const openSettingsHotkey = registerHotkey("Mod+,", (event) => {
-        // IME: don't let a composition session's chord hijack the page.
         if (event.isComposing) return;
         openSettings();
       }, { meta: { name: "Open settings" } });
@@ -216,9 +174,6 @@
     };
   });
 
-  // Dynamic import on purpose: the reader appearance panel's copy spans several message
-  // namespaces (reader-settings, controls, settings, reader) and nothing renders until the user
-  // opens the panel. See documentation/quran-system.md (Part 2, Message chunking).
   const loadReaderSettingsCopy = async () => {
     const { getReaderSettingsCopy } = await import("#lib/i18n/reader-settings-copy.js");
     return getReaderSettingsCopy(copy.locale);
@@ -235,8 +190,8 @@
 <div lang={copy.locale} dir={copy.direction} data-reader-root class="flex min-h-screen flex-col">
   <a
     href="#main"
-    class="sr-only m-0 focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-[101] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:text-foreground"
-  >{copy.skipToContent}</a>
+    class="sr-only m-0 rounded-control border bg-background text-sm text-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:start-3 focus-visible:top-3 focus-visible:z-101"
+  ><span class="block px-3 py-2">{copy.skipToContent}</span></a>
   <Nav
     collapsible
     copy={copy.nav}
@@ -250,7 +205,7 @@
     tabindex="-1"
     inert={menuOpen || undefined}
     aria-hidden={menuOpen || undefined}
-    class="flex-1 pb-28"
+    class="flex-1 pb-32"
   >{@render children()}</main>
   <Footer
     year={data.year}
@@ -272,12 +227,6 @@
 />
 
 <style>
-  /* Hide the root layout's skip link when this layout provides its own (both
-       target #main, so two rendered on focus). The old body > a selector never
-       matched — SvelteKit wraps body content in a single div — so both links
-       showed. The root link is a SIBLING of [data-reader-root] (the root
-       layout renders it ahead of the children render), while this layout's
-       own link lives inside the div and never matches. */
   :global(a[href="#main"]:has(~ [data-reader-root])) {
     display: none;
   }

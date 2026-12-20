@@ -1,34 +1,16 @@
-//! The baked artifact catalogue (PARITY B1, B2): the five Arabic source
-//! profiles and the 378 translation sources, each an immutable SQLite file
-//! identified by its **id** (never a hash). Bytes, size and path come from
-//! this baked map, never from remote metadata.
-//!
-//! Single source: the translation rows, flags and autonyms are read from the
-//! web's own files (`include_str!`, parsed once). The Arabic profiles are
-//! TS-only constants in `web/src/lib/quran/view/source-profiles.ts`, so they
-//! are transcribed here; a test greps that file for every id, path and size
-//! so drift fails the build's tests.
-
 use std::{collections::HashMap, sync::OnceLock};
 
 use serde::{Deserialize, Serialize};
 
 use super::types::{ArabicSource, OpenerPackaging, QuranScript, SourceRef};
 
-/// The baked translation rows (`[id, language, languageCode, direction,
-/// name, translator, filePath, sizeBytes]`).
 const TRANSLATIONS_JSON: &str = include_str!("../../../../../web/src/lib/data/translations.json");
-/// The web catalogue module: flags and autonyms are parsed out of it.
 const CATALOGUE_TS: &str = include_str!("../../../../../web/src/lib/quran/catalogue.ts");
 
-/// Where translation artifacts live under the artifact base
-/// (`TRANSLATION_ARTIFACT_PREFIX`).
 pub const TRANSLATION_ARTIFACT_PREFIX: &str = "tanzil/translations/";
 
-/// Every artifact has exactly this many verse rows (`QURAN_ROW_COUNT`).
 pub const QURAN_ROW_COUNT: u32 = 6236;
 
-/// Which family an artifact belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ArtifactKind {
@@ -36,43 +18,31 @@ pub enum ArtifactKind {
     Translation,
 }
 
-/// One downloadable artifact: id, kind, its path under the artifact base,
-/// and its exact size.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Artifact {
     pub id: String,
     pub kind: ArtifactKind,
-    /// Relative to the artifact base (`tanzil/arabic/quran-uthmani.sqlite`).
     pub path: String,
     pub size_bytes: u64,
 }
 
-/// One Arabic source profile (`QuranSourceProfile`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArabicProfile {
     pub source: ArabicSource,
-    /// The profile id (`tanzil-uthmani-581cc540`): wire `sourceProfile`.
     pub profile_id: &'static str,
-    /// Path inside the monorepo (`db/quran/arabic/...`).
     pub repository_path: &'static str,
-    /// Path under the artifact base.
     pub r2_path: &'static str,
     pub size_bytes: u64,
     pub canonical_row_count: u32,
-    /// The variant adapter: separate-row openers taken from the DB's own 1:1
-    /// (`VARIANT_QURAN_DATABASE`); `false` is the Tanzil adapter.
     pub variant: bool,
     pub reference_opener_surah: u16,
 }
 
 impl ArabicProfile {
-    /// The script.
     pub fn script(&self) -> QuranScript {
         self.source.script()
     }
 
-    /// How surah `surah` (1..=114) packages its opener
-    /// (`TANZIL_PACKAGING` / `VARIANT_PACKAGING`).
     pub fn packaging(&self, surah: u16) -> OpenerPackaging {
         if surah == 1 {
             return OpenerPackaging::NumberedAyah;
@@ -87,7 +57,6 @@ impl ArabicProfile {
         }
     }
 
-    /// The artifact.
     pub fn artifact(&self) -> Artifact {
         Artifact {
             id: self.source.id().to_owned(),
@@ -98,7 +67,6 @@ impl ArabicProfile {
     }
 }
 
-/// The five profiles, in the web's registry order.
 pub const ARABIC_PROFILES: [ArabicProfile; 5] = [
     ArabicProfile {
         source: ArabicSource::Uthmani,
@@ -152,7 +120,6 @@ pub const ARABIC_PROFILES: [ArabicProfile; 5] = [
     },
 ];
 
-/// The profile of `source`.
 pub fn arabic_profile(source: ArabicSource) -> &'static ArabicProfile {
     ARABIC_PROFILES
         .iter()
@@ -160,19 +127,10 @@ pub fn arabic_profile(source: ArabicSource) -> &'static ArabicProfile {
         .expect("every ArabicSource has a profile")
 }
 
-/// The Arabic source the reader opens by default and the app bundles
-/// (`DEFAULT_QURAN_SOURCE_PLAN.reader`).
 pub const DEFAULT_READER_SOURCE: ArabicSource = ArabicSource::AnnotatedUthmani;
 
-/// The English translation the app ships (Saheeh International): English
-/// reading and search work offline from the first launch.
 pub const BUNDLED_TRANSLATION: &str = "en.sahih";
 
-/// The artifacts the app ships under `assets/quran/` (`just quran-bundle`),
-/// in install order: the reader's default script first, then the search
-/// script, the other scripts, the English translation. Every Arabic script
-/// any build offers is here (~7.8 MB), plus one translation (~1 MB); every
-/// other translation is fetched on demand.
 pub const BUNDLED_IDS: [&str; 6] = [
     "uthmani-annotated",
     "uthmani",
@@ -182,13 +140,10 @@ pub const BUNDLED_IDS: [&str; 6] = [
     "tajweed",
 ];
 
-/// Whether `id` ships with the app (never downloaded, never removed).
 pub fn is_bundled(id: &str) -> bool {
     BUNDLED_IDS.contains(&id)
 }
 
-/// The file name a bundled artifact ships under in `assets/quran/`: the
-/// last segment of its artifact path. `None` for an id not bundled.
 pub fn bundled_file(id: &str) -> Option<String> {
     if !is_bundled(id) {
         return None;
@@ -201,7 +156,6 @@ pub fn bundled_file(id: &str) -> Option<String> {
     Some(file.to_owned())
 }
 
-/// Text direction of a translation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Direction {
@@ -209,29 +163,23 @@ pub enum Direction {
     Rtl,
 }
 
-/// One translation source (`BakedTranslationMetadata`): the attribution the
-/// web shows (name, translator, language) plus its artifact.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TranslationEntry {
     pub id: String,
     pub language: String,
     pub language_code: String,
     pub direction: Direction,
-    /// Catalogue short name (the lane label).
     pub name: String,
     pub translator: Option<String>,
-    /// Relative to the translations root (`sqlite/en.sahih.sqlite`).
     pub file_path: String,
     pub size_bytes: u64,
 }
 
 impl TranslationEntry {
-    /// Path under the artifact base (`tanzil/translations/<filePath>`).
     pub fn artifact_path(&self) -> String {
         format!("{TRANSLATION_ARTIFACT_PREFIX}{}", self.file_path)
     }
 
-    /// The artifact.
     pub fn artifact(&self) -> Artifact {
         Artifact {
             id: self.id.clone(),
@@ -241,18 +189,15 @@ impl TranslationEntry {
         }
     }
 
-    /// Where the id says the work came from.
     pub fn provenance(&self) -> Provenance {
         provenance_of(&self.id)
     }
 
-    /// Commentary (tafsir), not a reading translation.
     pub fn is_tafsir(&self) -> bool {
         super::view::text_marks::is_tafsir_translation(&self.id)
     }
 }
 
-/// Provenance of a translation (`translationSourceOf`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Provenance {
     Qul,
@@ -260,7 +205,6 @@ pub enum Provenance {
     Tanzil,
 }
 
-/// Provenance by id prefix.
 pub fn provenance_of(id: &str) -> Provenance {
     if id.starts_with("qul.") {
         return Provenance::Qul;
@@ -271,11 +215,9 @@ pub fn provenance_of(id: &str) -> Provenance {
     Provenance::Tanzil
 }
 
-/// Flag + country for a language code (`LanguageFlag`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LanguageFlag {
     pub flag: String,
-    /// Feeds search only; empty for stateless languages.
     pub country: String,
 }
 
@@ -306,7 +248,6 @@ fn catalogue() -> &'static Catalogue {
     })
 }
 
-/// Decodes the tuple rows exactly as `translations.ts` validates them.
 fn decode_translations(json: &str) -> Result<Vec<TranslationEntry>, String> {
     let rows: Vec<serde_json::Value> = serde_json::from_str(json).map_err(|e| e.to_string())?;
     rows.iter()
@@ -353,19 +294,15 @@ fn decode_row(row: &serde_json::Value, n: usize) -> Result<TranslationEntry, Str
     })
 }
 
-/// Every translation source, in the baked order.
 pub fn translations() -> &'static [TranslationEntry] {
     &catalogue().translations
 }
 
-/// The translation with id `id`.
 pub fn translation(id: &str) -> Option<&'static TranslationEntry> {
     let c = catalogue();
     c.by_id.get(id).map(|&i| &c.translations[i])
 }
 
-/// The artifact of any source id (Arabic or translation); `None` when the
-/// id is unknown to this build (listed as unavailable, never guessed).
 pub fn artifact(id: &str) -> Option<Artifact> {
     match SourceRef::from_id(id) {
         SourceRef::Arabic(source) => Some(arabic_profile(source).artifact()),
@@ -373,7 +310,6 @@ pub fn artifact(id: &str) -> Option<Artifact> {
     }
 }
 
-/// Every artifact: the five Arabic sources, then the translations.
 pub fn all_artifacts() -> Vec<Artifact> {
     ARABIC_PROFILES
         .iter()
@@ -384,8 +320,6 @@ pub fn all_artifacts() -> Vec<Artifact> {
 
 const GLOBE: &str = "\u{1F310}";
 
-/// Flag + country for a language code; the globe and no country for codes
-/// without one (`flagFor`).
 pub fn flag_for(language_code: &str) -> LanguageFlag {
     catalogue()
         .flags
@@ -397,8 +331,6 @@ pub fn flag_for(language_code: &str) -> LanguageFlag {
         })
 }
 
-/// Native autonym of a language code; `None` when the English name is the
-/// native one or the code is unknown (`nativeNameFor`).
 pub fn native_name_for(language_code: &str) -> Option<&'static str> {
     catalogue()
         .autonyms
@@ -406,12 +338,10 @@ pub fn native_name_for(language_code: &str) -> Option<&'static str> {
         .and_then(|v| v.as_deref())
 }
 
-/// The catalogue name of a source id (`peekTranslationName`).
 pub fn peek_translation_name(source_id: &str) -> Option<&'static str> {
     translation(source_id).map(|e| e.name.as_str())
 }
 
-/// The text of the TS object literal `const <name> ... = Object.freeze({ ... });`.
 fn ts_block<'a>(ts: &'a str, name: &str) -> &'a str {
     let start = ts
         .find(&format!("export const {name}"))
@@ -422,7 +352,6 @@ fn ts_block<'a>(ts: &'a str, name: &str) -> &'a str {
     &rest[open..close]
 }
 
-/// Unescapes a TS string literal body: `\u{XXXX}`, `\uXXXX`, `\"`, `\\`.
 fn unescape_ts(body: &str) -> String {
     let mut out = String::new();
     let mut chars = body.chars().peekable();
@@ -480,8 +409,6 @@ fn parse_autonyms(ts: &str) -> HashMap<String, Option<String>> {
         .collect()
 }
 
-/// Author identity: trim, lowercase, whitespace collapsed; `""` for no
-/// translator (`normalizedTranslatorKey`).
 pub fn normalized_translator_key(translator: Option<&str>) -> String {
     let Some(t) = translator else {
         return String::new();
@@ -493,8 +420,6 @@ pub fn normalized_translator_key(translator: Option<&str>) -> String {
         .join(" ")
 }
 
-/// Grouping key: translator within a language; unnamed works never merge
-/// (`translationAuthorKey`).
 pub fn translation_author_key(entry: &TranslationEntry) -> String {
     let translator = normalized_translator_key(entry.translator.as_deref());
     if translator.is_empty() {
@@ -503,15 +428,12 @@ pub fn translation_author_key(entry: &TranslationEntry) -> String {
     format!("{} {translator}", entry.language_code)
 }
 
-/// One author's variants in input order (`TranslationAuthorGroup`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthorGroup<'a> {
     pub key: String,
     pub variants: Vec<&'a TranslationEntry>,
 }
 
-/// Groups by author within language, first-seen order
-/// (`groupTranslationAuthors`).
 pub fn group_translation_authors<'a>(
     entries: impl IntoIterator<Item = &'a TranslationEntry>,
 ) -> Vec<AuthorGroup<'a>> {
@@ -533,8 +455,6 @@ pub fn group_translation_authors<'a>(
     groups
 }
 
-/// Default-variant preference: originals before QUL mirrors
-/// (`translationProvenanceRank`).
 pub fn translation_provenance_rank(id: &str) -> u8 {
     match provenance_of(id) {
         Provenance::Qul => 2,
@@ -563,13 +483,11 @@ mod tests {
         out
     }
 
-    /// Drift guard: every transcribed profile constant must appear in the
-    /// web's source-profiles.ts, inside that profile's own block.
     #[test]
     fn arabic_profiles_match_web_source_profiles() {
         let blocks: Vec<&str> = SOURCE_PROFILES_TS
             .split("defineSourceProfile({")
-            .skip(1) // the text before the first call
+            .skip(1)
             .collect();
         assert_eq!(blocks.len(), ARABIC_PROFILES.len(), "profile count drifted");
         for (profile, block) in ARABIC_PROFILES.iter().zip(blocks) {
@@ -591,7 +509,6 @@ mod tests {
                 "TANZIL_QURAN_DATABASE"
             };
             assert!(block.contains(&format!("database: {adapter}")));
-            // sourceId: QuranSourceId.<Key> maps to the id in quran-types.ts.
             let key = block
                 .split("sourceId: QuranSourceId.")
                 .nth(1)
@@ -605,8 +522,6 @@ mod tests {
         }
     }
 
-    /// The bundle covers every Arabic script, and `just quran-bundle` copies
-    /// each bundled file checked against this map's size.
     #[test]
     fn bundle_matches_catalogue_and_justfile() {
         const JUSTFILE: &str = include_str!("../../../../justfile");

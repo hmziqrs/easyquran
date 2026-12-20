@@ -1,17 +1,3 @@
-//! Reading insights (PARITY G5; web `lib/analytics/reading-analytics.ts`).
-//! Always on: these are the reader's own numbers, not product analytics.
-//!
-//! Every counted read becomes one event with a fresh UUID v7, queued per
-//! owner in the key-value store (`easyquran.analytics.queue.<owner>`, capped
-//! at 2000). Signed out, the owner is `local` and each event is also folded
-//! into a 60-day rollup (`easyquran.analytics.local`) that answers the
-//! summary and the goals' day totals on this device. Signed in, the queue
-//! flushes 4 s after the last read, 100 events a batch, to
-//! `user/analytics/v1/events`; the server inserts each id once, so a retry
-//! never double-counts. A 400 drops the batch; anything else keeps it. On
-//! the first flush after sign-in the signed-out queue joins the account's
-//! (ids de-duplicated) and the local rollup is cleared.
-
 use std::{
     collections::BTreeMap,
     hash::{BuildHasher, Hasher},
@@ -41,7 +27,6 @@ const ROLLUP_DAY_CAP: usize = 60;
 const MS_MAX: i64 = 3_600_000;
 const FLUSH_DELAY: Duration = Duration::from_secs(4);
 
-/// One counted read, as the reader hands it over (`ReadInput`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadInput {
     pub session_id: Option<String>,
@@ -115,7 +100,6 @@ fn write_queue(owner: &str, events: &[ReadingEvent]) {
     }
 }
 
-/// Day → verse key → (reads, ms).
 type Rollup = BTreeMap<String, BTreeMap<String, (i64, i64)>>;
 
 fn read_rollup() -> Rollup {
@@ -186,7 +170,6 @@ fn new_event_id(ms: i64) -> String {
     encode_uuid_v7(u64::try_from(ms).unwrap_or(0), counter, tail)
 }
 
-/// Queues one counted read (`readingAnalytics.emit`).
 pub fn emit(input: ReadInput) {
     if !(1..=114).contains(&input.surah) || !(1..=286).contains(&input.ayah) {
         return;
@@ -215,7 +198,6 @@ pub fn emit(input: ReadInput) {
     schedule_flush();
 }
 
-/// The latest scheduled flush: a newer read restarts the 4 s wait.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct FlushGeneration(u64);
 
@@ -243,7 +225,6 @@ fn absorb_local(owner: &str) {
     NshKv.remove(ROLLUP_KEY);
 }
 
-/// Sends the account's queue, one batch (`flushNow`); more batches follow.
 pub async fn flush_now() {
     let auth = auth_store();
     let (Some(user), Some(client)) = (auth.user(), auth.client()) else {
@@ -278,7 +259,6 @@ pub async fn flush_now() {
     }
 }
 
-/// `summarizeRollup`: the signed-out summary.
 fn summarize(rollup: &Rollup) -> AnalyticsSummary {
     let mut per_surah: BTreeMap<i64, (i64, i64)> = BTreeMap::new();
     let mut per_ayah: BTreeMap<(i64, i64), (i64, i64)> = BTreeMap::new();
@@ -342,26 +322,16 @@ fn summarize(rollup: &Rollup) -> AnalyticsSummary {
     }
 }
 
-/// The summary: this device's rollup signed out, else the server's after a
-/// flush. `None` when the server could not answer ([`load_summary`] says
-/// why).
 pub async fn fetch_summary() -> Option<AnalyticsSummary> {
     load_summary().await.ok()
 }
 
-/// Why the server's summary is missing: an empty summary is "nothing read
-/// yet", these are not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SummaryError {
-    /// No reply: offline, a timeout, the platform refused the request.
-    /// The view says it is offline and offers a retry.
     Offline,
-    /// The server answered with an error or a body it could not read.
     Failed,
 }
 
-/// The summary, as [`fetch_summary`], with the failure kept apart from an
-/// empty result.
 pub async fn load_summary() -> Result<AnalyticsSummary, SummaryError> {
     let auth = auth_store();
     let Some(client) = auth.client().filter(|_| auth.user().is_some()) else {
@@ -374,7 +344,6 @@ pub async fn load_summary() -> Result<AnalyticsSummary, SummaryError> {
     })
 }
 
-/// Day totals `from..=to`: the rollup signed out, else the server's.
 pub async fn fetch_days(from: String, to: String) -> Option<Vec<ReadingDay>> {
     let auth = auth_store();
     let Some(client) = auth.client().filter(|_| auth.user().is_some()) else {

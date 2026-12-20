@@ -2,9 +2,9 @@
   import { goto } from "$app/navigation";
   import { appealTokenFromInput } from "#lib/appeal/route.js";
   import { Page, PageHeader } from "#lib/components/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
   import {
     appeal_entry_help,
     appeal_entry_label,

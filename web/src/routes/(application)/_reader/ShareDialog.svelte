@@ -1,19 +1,20 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { peekQuranData } from "#lib/data/quran-data-client.js";
   import type { VerseKey } from "#lib/data/quran.js";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
-  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-  import * as Dialog from "#lib/components/ui/dialog/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
+  import { Checkbox } from "@hmziqrs/brand-svelte/ui/checkbox";
+  import * as Dialog from "@hmziqrs/brand-svelte/ui/dialog";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { appLocale } from "#lib/i18n/app-locale.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import {
@@ -59,10 +60,8 @@
   const msg = { locale: appLocale() };
 
   const ayahCount = $derived(peekQuranData()?.surahByNum(surah)?.ayahCount ?? 0);
-  // svelte-ignore state_referenced_locally -- the dialog mounts per open; the start verse is fixed for its lifetime
-  let from = $state(ayah);
-  // svelte-ignore state_referenced_locally -- same as `from`
-  let to = $state(ayah);
+  let from = $state(untrack(() => ayah));
+  let to = $state(untrack(() => ayah));
   let format = $state<"text" | "image">("text");
   const formatOptions = [
     { value: "text", label: reader_share_format_text(undefined, msg) },
@@ -81,15 +80,12 @@
     for (let n = from; n <= to; n += 1) {
       const text = texts[n - 1] ?? (n === ayah ? currentText : undefined);
       if (text === undefined || text === "") return null;
-      // SAFETY: `${surah}:${n}` is a numeric surah and ayah in the VerseKey shape.
       out.push({ key: `${surah}:${n}` as VerseKey, text });
     }
     return out;
   });
 
-  // SAFETY: both keys are built from numeric surah and ayah, the VerseKey shape.
   const fromKey = $derived(`${surah}:${from}` as VerseKey);
-  // SAFETY: same numeric VerseKey shape as fromKey.
   const toKey = $derived(`${surah}:${to}` as VerseKey);
   const link = $derived(problem === null ? reader.rangeLink(fromKey, toKey) : "");
   const surahName = $derived(peekQuranData()?.surahByNum(surah)?.name ?? `Surah ${surah}`);
@@ -104,7 +100,6 @@
   }
 
   function readInt(event: Event): number {
-    // SAFETY: bound only to the two range inputs below, both <input type="number">.
     const raw = (event.currentTarget as HTMLInputElement).value;
     return raw === "" ? Number.NaN : Number(raw);
   }

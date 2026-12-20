@@ -47,26 +47,27 @@ function installFakeCaches(): CachesApi & {
     throws(value: boolean) {
       hasThrows = value;
     },
-    has: async (name: string): Promise<boolean> => {
+    has: (name: string): Promise<boolean> => {
       calls.has += 1;
-      if (hasThrows) throw new Error("caches.has exploded");
-      return stores.has(name);
+      if (hasThrows) return Promise.reject(new Error("caches.has exploded"));
+      return Promise.resolve(stores.has(name));
     },
-    open: async (name: string): Promise<FakeCache> => {
+    open: (name: string): Promise<FakeCache> => {
       calls.open += 1;
       let entry = stores.get(name);
       if (!entry) {
         entry = [];
         stores.set(name, entry);
       }
-      return {
-        keys: () => Promise.resolve([...entry!]),
-        put: async () => {},
-      };
+      const snapshot = entry;
+      return Promise.resolve({
+        keys: () => Promise.resolve([...snapshot]),
+        put: () => Promise.resolve(),
+      });
     },
-    delete: async (name: string): Promise<boolean> => {
+    delete: (name: string): Promise<boolean> => {
       calls.delete += 1;
-      return stores.delete(name);
+      return Promise.resolve(stores.delete(name));
     },
   };
   return api;
@@ -213,9 +214,7 @@ describe("OfflineStore.enable", () => {
       bytes: 50,
       entries: 3,
     });
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(new Response(manifestBody, { status: 200 }));
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(manifestBody, { status: 200 }));
 
     const store = createOfflineStore();
     store.hydrate();
@@ -224,7 +223,6 @@ describe("OfflineStore.enable", () => {
 
     expect(store.status).toBe("active");
     const fetchedUrls = fetchSpy.mock.calls.map(([url]) => {
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- fetch's first argument is RequestInfo | URL; typeof-string is the only honest discrimination inside this spy mapper.
       return typeof url === "string" ? url : "";
     });
     expect(fetchedUrls.some((u) => u.includes("pack.abc.json"))).toBe(false);
@@ -238,7 +236,6 @@ describe("OfflineStore.enable", () => {
     });
     const packBody = "tiny";
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- fetch stub's first argument is RequestInfo | URL; typeof-string discriminates the string case this stub serves.
       if (typeof url === "string" && url.includes("manifest.json")) {
         return Promise.resolve(new Response(manifestBody, { status: 200 }));
       }
@@ -270,7 +267,6 @@ describe("OfflineStore.enable", () => {
       entries: 1,
     });
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- fetch stub's first argument is RequestInfo | URL; typeof-string discriminates the string case this stub serves.
       if (typeof url === "string" && url.includes("manifest.json")) {
         return Promise.resolve(new Response(manifestBody, { status: 200 }));
       }
@@ -284,7 +280,6 @@ describe("OfflineStore.enable", () => {
     await store.enable();
 
     const calls = fetchSpy.mock.calls.map(([url, init]) => ({
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- fetch's first argument is RequestInfo | URL; typeof-string is the only honest discrimination inside this spy mapper.
       url: typeof url === "string" ? url : "",
       init,
     }));
@@ -313,7 +308,6 @@ describe("OfflineStore.enable", () => {
       entries: 1,
     });
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- fetch test double discriminates string RequestInfo supplied by OfflineStore
       if (typeof url === "string" && url.includes("manifest.json")) {
         return Promise.resolve(new Response(manifestBody, { status: 200 }));
       }
@@ -327,7 +321,6 @@ describe("OfflineStore.enable", () => {
     });
 
     const fetchedUrls = fetchSpy.mock.calls.map(([url]) => {
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- fetch spy records RequestInfo | URL; production calls under test use string URLs
       return typeof url === "string" ? url : "";
     });
     expect(fetchedUrls.filter((url) => url.includes("manifest.json"))).toHaveLength(1);

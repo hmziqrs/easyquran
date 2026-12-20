@@ -1,9 +1,5 @@
 import type { TranslationCatalogueEntry } from "#lib/data/quran-types.js";
-import {
-  flagFor,
-  nativeNameFor,
-  type TranslationProvenance,
-} from "#lib/quran/catalogue.js";
+import { flagFor, nativeNameFor, type TranslationProvenance } from "#lib/quran/catalogue.js";
 
 export type LanguageGroup = {
   language: string;
@@ -28,9 +24,9 @@ export const SOURCE_SHORT = {
 } satisfies Record<TranslationProvenance, string>;
 
 export const PROVENANCE_DOT = {
-  qul: "bg-violet-500",
-  quranenc: "bg-sky-500",
-  tanzil: "bg-emerald-500",
+  qul: "bg-primary",
+  quranenc: "bg-warning",
+  tanzil: "bg-success",
 } satisfies Record<TranslationProvenance, string>;
 
 const ARABIC_SCRIPT_CODES = new Set(["ar", "fa", "ku", "ps", "sd", "ug", "ur"]);
@@ -38,12 +34,15 @@ const ARABIC_SCRIPT_CODES = new Set(["ar", "fa", "ku", "ps", "sd", "ug", "ur"]);
 export const languageCollator = new Intl.Collator("en", { sensitivity: "base" });
 
 export function scriptFontClass(languageCode: string): string {
-  return ARABIC_SCRIPT_CODES.has(languageCode) ? "font-arabic-ui" : "";
+  void languageCode;
+  return "";
 }
 
-export function buildLanguageGroups(
-  rows: readonly TranslationCatalogueEntry[],
-): LanguageGroup[] {
+export function isArabicScriptLanguage(languageCode: string): boolean {
+  return ARABIC_SCRIPT_CODES.has(languageCode);
+}
+
+export function buildLanguageGroups(rows: readonly TranslationCatalogueEntry[]): LanguageGroup[] {
   const map = new Map<string, TranslationCatalogueEntry[]>();
   for (const entry of rows) {
     const bucket = map.get(entry.languageCode);
@@ -61,11 +60,7 @@ export function buildLanguageGroups(
     .sort((a, b) => languageCollator.compare(a.language, b.language));
 }
 
-export function compareRailGroups(
-  a: LanguageGroup,
-  b: LanguageGroup,
-  priorityCodes: readonly string[],
-): number {
+export function compareRailGroups(a: LanguageGroup, b: LanguageGroup, priorityCodes: readonly string[]): number {
   const indexA = priorityCodes.indexOf(a.code);
   const indexB = priorityCodes.indexOf(b.code);
   const rankA = indexA !== -1 ? indexA : Number.MAX_SAFE_INTEGER;

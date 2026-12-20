@@ -33,16 +33,11 @@
   });
 </script>
 
-<!-- Title lives here, not in +page.svelte: children are gated behind the session
-     probe (`ready`), so a page-level title never reaches the SSR HTML — same
-     reason the (auth) layout owns its titles (auth-page-meta.ts). -->
 <svelte:head>
   <title>{copy.pageTitle}</title>
 </svelte:head>
 
 <div class="flex min-h-dvh flex-col bg-background" lang={copy.locale} dir={copy.direction}>
-  <!-- The bar and the Read Quran exit sit outside the `ready` gate, so both are in the
-       prerendered HTML and usable before the session probe settles. -->
   <AuthTopBar locale={copy.locale} readLabel={readQuranLabel} />
 
   <main id="main" tabindex="-1" class="flex flex-1 flex-col">
@@ -50,7 +45,7 @@
       {#if ready}
         {@render children()}
       {:else}
-        <p class="text-center text-sm text-fg-2" role="status" aria-live="polite">
+        <p class="text-center text-sm text-muted-foreground" role="status" aria-live="polite">
           {copy.checkingSession}
         </p>
       {/if}

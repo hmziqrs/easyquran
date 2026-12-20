@@ -1,10 +1,3 @@
-//! Per-card statistics from the recite event ring (PARITY G6; web
-//! `lib/home/card-stats.ts`): calendar-window counts, streaks over local
-//! days, last recite, a 30-day activity strip. Days are local
-//! `YYYY-MM-DD` keys in a zone `offset_minutes` east of UTC; windows are
-//! calendar days, never 24 h subtractions. `total` stays the card's
-//! uncapped tally.
-
 use std::collections::BTreeMap;
 
 use serde_json::Value;
@@ -20,7 +13,6 @@ pub struct CardStats {
     pub current_streak: i64,
     pub best_streak: i64,
     pub last_recited_at: Option<i64>,
-    /// 30 local days ending today, oldest first, zero days included.
     pub activity30: Vec<(String, i64)>,
 }
 
@@ -28,8 +20,6 @@ fn days_ending(today: &str, n: i64) -> Vec<String> {
     (0..n).rev().map(|i| add_days(today, -i)).collect()
 }
 
-/// Consecutive recite days back from today, or from yesterday while
-/// today has none yet (the grace rule).
 fn current_streak(days: &[&String], today: &str) -> i64 {
     let Some(last) = days.last() else {
         return 0;
@@ -61,7 +51,6 @@ fn best_streak(days: &[&String]) -> i64 {
     best
 }
 
-/// Every statistic of `card` (its `count` and `events`) at `now_ms`.
 pub fn card_stats(card: &Value, now_ms: i64, offset_minutes: i64) -> CardStats {
     let events: Vec<i64> = card
         .get("events")
@@ -108,10 +97,8 @@ mod tests {
 
     #[test]
     fn streaks_windows_and_grace() {
-        // Local zone UTC+5; "now" is day 100, 10:00 local.
         let now = 100 * DAY + 5 * 3_600_000;
         let at = |day: i64| day * DAY + 3_600_000;
-        // Days 95, 96 and 98, 99: yesterday ends a 2-day run (grace).
         let card = serde_json::json!({
             "count": 9, "events": [at(95), at(96), at(98), at(99), at(99)]
         });

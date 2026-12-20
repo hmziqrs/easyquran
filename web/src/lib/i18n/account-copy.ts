@@ -134,8 +134,7 @@ export interface AccountCopy {
   ageAlready: string;
 }
 
-// SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
-export function getAccountCopy(locale: UiLocale = getLocale() as UiLocale): AccountCopy {
+export function getAccountCopy(locale: UiLocale = getLocale()): AccountCopy {
   return {
     locale,
     direction: uiDirection(locale),

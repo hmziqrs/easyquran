@@ -1,5 +1,3 @@
-// kit 3 deprecates @sveltejs/kit's `json()` response helper; Response.json()
-// is the canonical constructor and carries the identical init surface.
 const NO_STORE = { "cache-control": "no-store" } as const;
 
 export function readinessResponse(manifest: boolean, writable: boolean): Response {

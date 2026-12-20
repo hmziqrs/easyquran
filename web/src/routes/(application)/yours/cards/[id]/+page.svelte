@@ -42,8 +42,8 @@
     reader_cards_translation_arabic,
   } from "#lib/i18n/m/reader.js";
   import { Container, Icon, Seo } from "#lib/components/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Skeleton } from "@hmziqrs/brand-svelte/ui/skeleton";
   import { homeCards, type HomeCard } from "#lib/home/cards.svelte.js";
   import {
     cardContents,

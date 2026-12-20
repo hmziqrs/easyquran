@@ -161,7 +161,6 @@ pub async fn github_callback(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     info!("Processing GitHub OAuth callback");
 
-    // Provider cancellation/error (?error=access_denied, …) — never attempt an exchange.
     if query.is_error() {
         tracing::Span::current().record("result", "cancelled");
         if oauth::state::link_user_id_from_cancelled_state(auth.session(), query.state.as_deref())
@@ -233,7 +232,6 @@ pub async fn github_callback(
     }
 }
 
-/// Inner callback body surfaced to the caller, which redirects failures to the opaque failure path.
 async fn run_github_callback(
     state: &AppState,
     auth: &mut AuthSession,
@@ -290,8 +288,6 @@ async fn run_github_callback(
         .map_err(fail)
 }
 
-/// Links GitHub's identity to the same confirmed session account.
-/// Leaves login sessions and provider metadata intact.
 async fn link_github_identity(
     db: &sea_orm::DatabaseConnection,
     session_user: Option<&crate::db::sea_models::user::Model>,
@@ -438,10 +434,6 @@ pub async fn github_token(
     ))
 }
 
-/// `POST /auth/github/v1/native/exchange`: the native code broker. Guarded like
-/// `/token` (CSRF-exempt, browser `Origin` refused, the nest's per-route rate limit);
-/// the code is exchanged with the server-held secret, then sign-in runs exactly as the
-/// other GitHub paths do (`finish_github_login`).
 #[debug_handler]
 #[instrument(skip_all, fields(user_id, result))]
 pub async fn github_native_exchange(
@@ -508,9 +500,6 @@ pub async fn github_native_exchange(
     ))
 }
 
-/// `POST /auth/github/v1/native/link`: exchanges a native PKCE code with the server-held
-/// secret and links GitHub to the signed-in native session (CSRF-protected, fresh auth
-/// required, browser `Origin` refused).
 #[debug_handler]
 #[instrument(skip_all, fields(user_id, result))]
 pub async fn github_native_link(
@@ -557,7 +546,6 @@ pub async fn github_native_link(
     Ok((StatusCode::OK, Json(snapshot)))
 }
 
-/// GitHub's code-exchange reply: a token, or `error` with status 200.
 #[derive(Deserialize)]
 struct GitHubCodeExchangeReply {
     #[serde(default)]
@@ -566,9 +554,6 @@ struct GitHubCodeExchangeReply {
     error: Option<String>,
 }
 
-/// Exchanges a native authorization code (with its PKCE verifier and the allow-listed
-/// redirect URI) for a user access token. The secret goes in the form body, never the
-/// URL; nothing here is logged.
 async fn exchange_github_native_code(
     http_client: &reqwest::Client,
     token_url: &str,
@@ -590,7 +575,6 @@ async fn exchange_github_native_code(
         .send()
         .await
         .map_err(|_| {
-            // The request carries the app secret and the code. Never include details.
             error!("Failed to reach GitHub for a native code exchange");
             ErrorResponse::new(ErrorCode::ExternalServiceError)
                 .with_message("Failed to exchange authorization code")
@@ -628,7 +612,6 @@ fn github_api_request(builder: reqwest::RequestBuilder) -> reqwest::RequestBuild
     builder
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", GITHUB_API_VERSION)
-        // GitHub rejects API requests without a User-Agent.
         .header(reqwest::header::USER_AGENT, GITHUB_USER_AGENT)
 }
 
@@ -680,7 +663,6 @@ async fn verify_github_access_token_from_url(
     .send()
     .await
     .map_err(|_| {
-        // This request carries the app secret and user token. Never include request details.
         error!("Failed to inspect GitHub access token");
         ErrorResponse::new(ErrorCode::ExternalServiceError)
             .with_message("Failed to verify GitHub access token")
@@ -766,8 +748,6 @@ async fn fetch_github_primary_verified_email_from_url(
             .with_message("Failed to fetch emails from GitHub")
     })?;
     if response.status() == StatusCode::FORBIDDEN {
-        // Tokens without user:email can still authenticate an already-linked identity. New links
-        // remain blocked below because they require a verified provider email.
         warn!("GitHub token cannot read private emails; using public profile email if available");
         return Ok(None);
     }
@@ -839,7 +819,6 @@ fn reconcile_github_user_info(
     Ok(user_info)
 }
 
-/// GitHub's `/user` `email` is public but unverified; only `/user/emails` carries the real `verified` flag. Treat the public email as unverified.
 async fn finish_github_login(
     state: &AppState,
     auth: &mut AuthSession,
@@ -901,9 +880,6 @@ mod tests {
     use wiremock::matchers::{body_string_contains, header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    // Each #[tokio::test] owns a short-lived runtime. The shared static client would park
-    // idle connections whose dispatch tasks die with that runtime, so a later request that
-    // reuses one fails instantly (hyper DispatchGone). Build a fresh client per test.
     fn test_http_client() -> reqwest::Client {
         github_api_http_client_builder().build().unwrap()
     }
@@ -1224,7 +1200,6 @@ mod tests {
             })))
             .mount(&server)
             .await;
-        // Link mode reads the identity id from /user only — the login path's email fetch never runs.
         Mock::given(method("GET"))
             .and(path("/user/emails"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))

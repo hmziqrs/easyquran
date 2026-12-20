@@ -4,13 +4,7 @@ import { verseKey } from "#lib/data/quran.js";
 
 import { quranApi } from "./api-client";
 import { DEFAULT_LIMIT, DEFAULT_OFFSET, normalizeArabic } from "./search/normalize";
-import {
-  SearchHitKind,
-  SearchProvider,
-  type SearchHit,
-  type SearchOpts,
-  type SearchResponse,
-} from "./search/types";
+import { SearchHitKind, SearchProvider, type SearchHit, type SearchOpts, type SearchResponse } from "./search/types";
 import { quranWorker } from "./worker-client";
 
 async function nameNumberFallback(query: string, opts: SearchOpts): Promise<SearchResponse> {
@@ -57,16 +51,16 @@ export async function quranSearch(query: string, opts: SearchOpts = {}): Promise
   if (quranWorker.ready) {
     try {
       return await quranWorker.search(query, opts, validateCoordinate);
-    } catch (e) {
-      console.warn("[quran-search] worker failed, degrading:", e);
+    } catch {
+      void 0;
     }
   }
 
   if (QURAN.apiBase) {
     try {
       return await quranApi.search(query, opts, undefined, validateCoordinate);
-    } catch (e) {
-      console.warn("[quran-search] api failed, degrading:", e);
+    } catch {
+      void 0;
     }
   }
 

@@ -1,10 +1,3 @@
-//! Case evidence capture (A25). Copies a comment and the rows around it into
-//! `case_evidence` before any removal, or on demand from an intake report
-//! (`just incident capture <report-id>`). Each object is one append-only row.
-//!
-//! Snapshots are explicit field lists. Device identity never enters a snapshot:
-//! no `device`, `device_id` or `user_agent` column is read here.
-
 use chrono::{DateTime, Utc};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder,
@@ -21,7 +14,6 @@ use crate::error::{DbResult, ErrorCode, ErrorResponse};
 
 use super::audit::{self, AuditAction, AuditEvent};
 
-/// Most recent post views copied per capture.
 pub const VIEWS_LIMIT: u64 = 500;
 
 pub struct CaptureOutcome {
@@ -29,19 +21,14 @@ pub struct CaptureOutcome {
     pub rows: usize,
 }
 
-/// Case ref for a comment removed while it has open flags.
 pub fn removal_case_ref(comment_id: i32) -> String {
     format!("comment-{comment_id}")
 }
 
-/// Case ref for an intake report.
 pub fn report_case_ref(report_id: i64) -> String {
     format!("report-{report_id}")
 }
 
-/// Copy one comment and its surroundings into `case_ref`. Caller owns the
-/// transaction, so the evidence commits or rolls back with the action it precedes.
-/// Objects: comment, comment_flags, user, sessions, views, media, audit.
 pub async fn capture_comment<C: ConnectionTrait>(
     conn: &C,
     case_ref: &str,
@@ -71,7 +58,6 @@ pub async fn capture_comment<C: ConnectionTrait>(
         .all(conn)
         .await?;
     let avatar = match author.as_ref().and_then(|u| u.avatar_id) {
-        // Trait call: the media module's inherent `find_by_id` takes a concrete DbConn.
         Some(id) => {
             <media::model::Entity as EntityTrait>::find_by_id(id)
                 .one(conn)
@@ -210,8 +196,6 @@ fn media_snapshot(m: &media::Model) -> Value {
     })
 }
 
-/// Capture the comment behind an intake report, plus one `incident.capture` audit
-/// row, in one transaction. Only comment reports are captured in A25.
 pub async fn capture_report(
     db: &DatabaseConnection,
     report_id: i64,

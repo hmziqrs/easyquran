@@ -28,7 +28,6 @@ pub struct StorageState {
     pub client: aws_sdk_s3::Client,
     pub optimizer: OptimizerConfig,
     pub image_moderator: Option<std::sync::Arc<dyn ImageModerator + Send + Sync>>,
-    /// Known-material hash-match (A37). Unset in this build: no provider is bound (O29).
     pub known_hash_matcher: Option<std::sync::Arc<dyn KnownHashMatcher + Send + Sync>>,
 }
 
@@ -59,7 +58,6 @@ pub struct AppState {
     pub quran_scripts:
         std::sync::Arc<tokio::sync::Mutex<Option<Vec<crate::modules::quran_v1::dto::Artifact>>>>,
     pub translation_pool: std::sync::Arc<crate::quran::TranslationPool>,
-    /// Artifact (url, size) pairs a HEAD has confirmed. Immutable bytes: never asked again.
     pub verified_artifacts:
         std::sync::Arc<std::sync::Mutex<std::collections::HashSet<(String, u64)>>>,
     pub quran_sources:
@@ -78,7 +76,6 @@ impl FromRef<AppState> for AuthBackend {
 
 pub const KNOWN_COOKIE_KEY_PLACEHOLDERS: &[&str] = &[
     "CHANGE_ME_rotate_me_generate_with_openssl_rand_hex_32___",
-    // Shipped value (root + deploy templates; pinned by the template-scan test):
     "CHANGE_ME_openssl_rand_hex_32",
 ];
 
@@ -110,12 +107,10 @@ pub fn validate_cookie_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub const FIELD_ENC_KEY_DEV_DEFAULT: &[u8] = b"ruxlog_dev_field_enc_key_do_not_"; // exactly 32 bytes
+pub const FIELD_ENC_KEY_DEV_DEFAULT: &[u8] = b"ruxlog_dev_field_enc_key_do_not_";
 
 pub fn derive_field_enc_key() -> [u8; 32] {
     let raw = std::env::var("FIELD_ENC_KEY").ok();
-    // Boot path: an unset/unknown environment is a configuration error (production
-    // fails closed). cfg!(test) reads unset/unknown as non-production.
     let is_prod = match crate::config::settings::is_production() {
         Ok(p) => p,
         Err(e) => panic!("Configuration error: {e}"),
@@ -149,8 +144,6 @@ pub fn derive_field_enc_key() -> [u8; 32] {
         );
     }
 
-    // Exactly 32 bytes, so the length gate alone would wave the public dev
-    // default through; production must refuse it even when explicitly set.
     if is_prod && key_bytes == FIELD_ENC_KEY_DEV_DEFAULT {
         panic!(
             "FIELD_ENC_KEY equals the public dev default in production. \
@@ -170,7 +163,6 @@ pub fn load_field_enc_key() -> [u8; 32] {
         panic!("{}", reason);
     }
 
-    // FIELD_ENC_KEY_PREV installs the decrypt-only previous key for rolling rotation; removing it orphans fields encrypted before the rotation.
     let prev_raw = std::env::var("FIELD_ENC_KEY_PREV")
         .ok()
         .filter(|s| !s.trim().is_empty());
@@ -295,9 +287,6 @@ mod tests {
 
     #[test]
     fn cookie_key_placeholders_cover_every_shipped_env_template() {
-        // Regression: the blocklist must contain every COOKIE_KEY value actually
-        // shipped in the repo's committed .env templates, so a copied template
-        // can never boot as a "real" key.
         let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let templates = ["../../../.env.example".to_string()];
         let mut scanned = 0;

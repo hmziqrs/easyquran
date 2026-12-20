@@ -1,10 +1,5 @@
 import raw from "./surah-names.json";
 
-/**
- * Diacritized surah display names, baked from Al Quran Cloud (see
- * `web/scripts/gen-surah-names.ts`). Tanzil's `quran-data.xml` names stay the
- * `arabicPlain` matching form; these are display-only and never used for search.
- */
 export interface SurahNamesSource {
   readonly source: string;
   readonly sourceUrl: string;
@@ -16,9 +11,7 @@ function fail(message: string): never {
   throw new Error(`[surah-names] ${message}`);
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- sole raw JSON decode boundary for one field
 function nonEmptyString(value: unknown, label: string): string {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- validates the untyped JSON field at its sole decode boundary
   if (typeof value !== "string" || value === "") fail(`${label} must be a non-empty string`);
   return value;
 }

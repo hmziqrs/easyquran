@@ -1,8 +1,3 @@
-//! One row for every bookmark surface (web `BookmarkRow.svelte`): the
-//! verse link (surah · verse, range suffix), the folder pill, the note mark
-//! and "Saved …", then "Move to…" and Remove. The bulk-select checkbox shows
-//! where the page passes a selection.
-
 use std::collections::BTreeSet;
 
 use eq_core::{i18n::keys, store::bookmarks::Bookmark};
@@ -26,23 +21,17 @@ use crate::{
     },
 };
 
-/// `bookmark`, stroked.
 pub(crate) const BOOKMARK_ICON: &str =
     lucide!(r#"<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>"#);
-/// `folder`, stroked.
 pub(crate) const FOLDER_ICON: &str = lucide!(
     r#"<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>"#
 );
-/// `x`: dismiss or remove one item.
 pub(crate) const X_ICON: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
-/// `chevron-up` / `chevron-down`: move one place up or down.
 pub(crate) const UP_ICON: &str = lucide!(r#"<path d="m18 15-6-6-6 6"/>"#);
 pub(crate) const DOWN_ICON: &str = lucide!(r#"<path d="m6 9 6 6 6-6"/>"#);
-/// `notebook-pen`-like note mark.
 pub(crate) const NOTE_ICON: &str =
     lucide!(r#"<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>"#);
 
-/// "–286" / "–3:1" for a range; "" for one verse.
 pub(crate) fn range_suffix(b: &Bookmark) -> String {
     let Some(end_ayah) = b.end_ayah else {
         return String::new();
@@ -54,7 +43,6 @@ pub(crate) fn range_suffix(b: &Bookmark) -> String {
     }
 }
 
-/// "verse 255–257".
 fn ayah_label(b: &Bookmark) -> String {
     format!(
         "{}{}",
@@ -63,7 +51,6 @@ fn ayah_label(b: &Bookmark) -> String {
     )
 }
 
-/// "Al-Baqarah 2:255–257" (screen reader reference).
 fn reference(b: &Bookmark) -> String {
     format!(
         "{} {}:{}{}",
@@ -74,23 +61,16 @@ fn reference(b: &Bookmark) -> String {
     )
 }
 
-/// What a row may do, from its page.
 #[derive(Clone, Copy)]
 pub(crate) struct RowActions {
     pub shelf: Signal<Shelf>,
-    /// Show the folder pill.
     pub show_folder: Signal<bool>,
-    /// Offer "Move to…".
     pub movable: bool,
-    /// Bulk selection, when the page has one.
     pub selected: Option<Signal<BTreeSet<String>>>,
     pub on_move: fn(String, String),
     pub on_remove: fn(String),
 }
 
-/// The checkbox of one row, bound to the page's selection by id. It reads
-/// the selection and the row where it shows them and keeps no state, so a
-/// recycled cell shows its new row's value.
 fn select_box(item: Memo<Bookmark>, selected: Signal<BTreeSet<String>>) -> impl IntoElement {
     let checked = move || {
         let id = item.with(|b| b.id.clone());
@@ -121,7 +101,6 @@ fn select_box(item: Memo<Bookmark>, selected: Signal<BTreeSet<String>>) -> impl 
     checkbox_bound(label, checked, on_change, is_desktop())
 }
 
-/// The "Move to…" menu of a row; rebuilt when the folders change.
 fn move_menu(item: Memo<Bookmark>, actions: RowActions) -> impl IntoElement {
     action_menu(
         || SharedString::from(tr(keys::READER_BOOKMARKS_MOVE_TO)),
@@ -143,9 +122,6 @@ fn move_menu(item: Memo<Bookmark>, actions: RowActions) -> impl IntoElement {
     )
 }
 
-/// A list row's top hairline: every row of a framed list but the first
-/// draws one, so the frame's own edge never doubles under the last row.
-/// `first` is read in a binding, so a recycled cell reshapes.
 pub(crate) fn divided(first: impl Fn() -> bool + 'static) -> nsh_core::element::View {
     view()
         .w_full()
@@ -153,8 +129,6 @@ pub(crate) fn divided(first: impl Fn() -> bool + 'static) -> nsh_core::element::
         .border_color(move || theme().border)
 }
 
-/// The quiet empty card every library section shows: a tinted icon tile
-/// and one line saying what will appear here.
 pub(crate) fn empty_note(
     icon: &'static str,
     label: impl IntoReactive<SharedString>,
@@ -186,13 +160,8 @@ pub(crate) fn empty_note(
         )
 }
 
-/// A bookmark row's height: the name line, the meta line and their
-/// padding. Fixed, so a virtualized list can estimate it exactly.
 pub(crate) const ROW_HEIGHT: f32 = 64.0;
 
-/// One bookmark row: the verse (name line, then the folder pill, note
-/// mark and "Saved …" on one meta line) and its commands. It draws no
-/// divider: the list around it does ([`divided`]).
 pub(crate) fn bookmark_row(item: Memo<Bookmark>, actions: RowActions) -> AnyElement {
     let name_line = move || {
         item.with(|b| SharedString::from(format!("{} · {}", surah_name(b.surah), ayah_label(b))))
@@ -207,7 +176,6 @@ pub(crate) fn bookmark_row(item: Memo<Bookmark>, actions: RowActions) -> AnyElem
             .with(|s| s.folder(&folder_id).map(|f| f.name.clone()))
     };
     let has_note = move || item.with(|b| notes_store().has_note(b.surah, b.ayah));
-    // The web shows the creation day as "Saved …".
     let saved = move || item.with(|b| saved_label(&b.created_at));
     let open = move || {
         item.with_untracked(|b| open_verse(b.surah, b.ayah, b.source_id.as_deref()));
@@ -259,8 +227,6 @@ pub(crate) fn bookmark_row(item: Memo<Bookmark>, actions: RowActions) -> AnyElem
         .p_0()
         .border_none()
         .bg(AdaptiveColor::TRANSPARENT)
-        // The whole row tints under the pointer; the link itself only
-        // dims a touch while pressed, its fill would hug the text.
         .hover(|s| s.bg(AdaptiveColor::TRANSPARENT))
         .active(|s| s.bg(AdaptiveColor::TRANSPARENT).opacity(0.7))
         .child(
@@ -283,8 +249,6 @@ pub(crate) fn bookmark_row(item: Memo<Bookmark>, actions: RowActions) -> AnyElem
             .hover(|s| s.bg(tokens::background_subtle)),
     );
 
-    // Phones: one "more" button, the system's menu: Move to… (a second
-    // list of the folders) and Remove.
     if !is_desktop() {
         let more = action_icon_menu(
             crate::ui::icons::MORE,

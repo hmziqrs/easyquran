@@ -12,7 +12,7 @@ const NICKNAME_SCORE = 0.8;
 function titleCaseAlias(alias: string): string {
   return alias
     .split(" ")
-    .map((word) => `${word[0]!.toUpperCase()}${word.slice(1)}`)
+    .map((word) => `${(word[0] ?? "").toUpperCase()}${word.slice(1)}`)
     .join(" ");
 }
 
@@ -30,13 +30,6 @@ function juzNicknameEntry(query: PaletteQuery, alias: string, juzNum: number): P
   };
 }
 
-/**
- * Browsable juz and page lists for a bare `juz` / `page` keyword with no number
- * yet — the palette should be explorable, not only answerable. Once a number is
- * typed, `quran.reference` takes over with the exact hit. A folded juz nickname
- * (`amma`, `tabarak`, `qad sama`…) prepends its juz ahead of everything else,
- * with or without a keyword.
- */
 export const quranRangesSource: PaletteSource = {
   id: SOURCE_ID,
   groups: [PaletteGroups.Ranges],
@@ -61,10 +54,7 @@ export const quranRangesSource: PaletteSource = {
     }
 
     if (wantsJuz || wantsPages) {
-      const count = Math.max(
-        1,
-        wantsJuz ? Math.min(limit, JUZ_COUNT) : Math.min(limit, MUSHAF_PAGE_COUNT),
-      );
+      const count = Math.max(1, wantsJuz ? Math.min(limit, JUZ_COUNT) : Math.min(limit, MUSHAF_PAGE_COUNT));
       for (let n = 1; n <= count; n += 1) {
         entries.push(
           wantsJuz

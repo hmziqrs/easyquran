@@ -1,46 +1,22 @@
-//! The platform's own controls: a system button, switch and segmented
-//! control drawn by UIKit on iOS and AppKit on macOS, registered from this
-//! crate as native components (`#[native_components]` in `lib.rs`).
-//!
-//! Elsewhere (Android, Linux, Windows, the web, the headless tests) each
-//! function falls back to the app's own styled control, so a screen can use
-//! them everywhere. NSH 0.5.0 registers an app crate's native components on
-//! iOS, macOS, Linux and Windows only; Android's come from the Java host.
-//!
-//! The native views keep the system font and metrics on purpose: they are
-//! the system's controls. The app's accent tints them, so they sit with the
-//! rest of the app.
-
 use nsh_base::theme;
 use nsh_core::{JsonValue, color::Rgba, element::NativeEvent, prelude::*};
 
 use crate::ui::button::{ButtonSize, ButtonVariant, button_with, choice_button};
 
-/// The system button's name among the native components.
 pub const BUTTON: &str = "eq.native-button";
-/// The system switch's name.
 pub const SWITCH: &str = "eq.native-switch";
-/// The system segmented control's name.
 pub const SEGMENTED: &str = "eq.native-segmented";
 
-/// A system button's look. iOS draws each as its `UIButton.Configuration`;
-/// macOS maps them to its bezels (glass is the default push button there).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NativeButtonStyle {
-    /// The accent fill: the one main action.
     Filled,
-    /// An accent-tinted fill: a secondary action.
     Tinted,
-    /// A neutral fill.
     Gray,
-    /// Text only.
     Plain,
-    /// iOS 26's Liquid Glass (gray on older systems and on macOS).
     Glass,
 }
 
 impl NativeButtonStyle {
-    /// The style's key, as the native side reads the `style` prop.
     pub fn key(self) -> &'static str {
         match self {
             NativeButtonStyle::Filled => "filled",
@@ -51,7 +27,6 @@ impl NativeButtonStyle {
         }
     }
 
-    /// The app's own button variant the fallback draws.
     fn variant(self) -> ButtonVariant {
         match self {
             NativeButtonStyle::Filled => ButtonVariant::Primary,
@@ -62,18 +37,11 @@ impl NativeButtonStyle {
     }
 }
 
-/// Whether this platform draws the controls natively (the crate registers
-/// them on iOS and macOS).
 pub fn is_native() -> bool {
     use nsh_core::platform::Os;
-    // The build and the running platform both: the headless tests run on a
-    // macOS host as an iOS phone, with no UIKit to draw these.
     (cfg!(target_os = "ios") && os() == Os::Ios) || (cfg!(target_os = "macos") && os() == Os::MacOs)
 }
 
-/// Whether a setting's switch or segmented control is the system's: on a
-/// Mac desktop and on an iPhone (UIKit registers both). The other desktops
-/// keep the app's compact controls; Android phones draw Material ones.
 pub fn native_controls() -> bool {
     if !is_native() {
         return false;
@@ -84,16 +52,12 @@ pub fn native_controls() -> bool {
     true
 }
 
-/// The theme's accent for the current appearance, as `[r, g, b]` from 0
-/// to 1: the native side tints its control with it.
 fn accent() -> JsonValue {
     let primary = theme().primary;
     let c = Rgba::from(if dark() { primary.dark } else { primary.light });
     JsonValue::from(vec![f64::from(c.r), f64::from(c.g), f64::from(c.b)])
 }
 
-/// A system button: `title` with an optional SF Symbol (`symbol`, iOS and
-/// macOS 11+), in `style`; `on_press` runs on a press.
 pub fn native_button(
     title: &'static str,
     style: NativeButtonStyle,
@@ -125,7 +89,6 @@ pub fn native_button(
         .into_element()
 }
 
-/// A labelled system switch writing `on`.
 pub fn native_switch(label: &'static str, on: Signal<bool>) -> AnyElement {
     if !is_native() {
         return crate::ui::controls::switch_row(label, on).into_element();
@@ -149,16 +112,12 @@ pub fn native_switch(label: &'static str, on: Signal<bool>) -> AnyElement {
         .into_element()
 }
 
-/// The system's switch alone (no label), for a settings row that draws
-/// its own: reads `on`, calls `set` with the new state. Elsewhere the
-/// app's switch.
 pub fn switch_control(
     name: &'static str,
     on: impl Fn() -> bool + Copy + 'static,
     set: impl Fn(bool) + Clone + 'static,
 ) -> AnyElement {
     if !is_native() {
-        // Phones: the row draws the label, so the switch stands alone.
         if !is_desktop() {
             return crate::ui::controls::material_switch(name, on, set).into_element();
         }
@@ -188,11 +147,6 @@ pub fn switch_control(
         .into_element()
 }
 
-/// An on/off setting's control: the system switch on a Mac desktop and an
-/// iPhone; a Material switch on Android phones; the app's on/off choice
-/// button (`label` says On or Off) on the other desktops. `toggle` flips
-/// the setting; `disabled` greys the pill or the Material switch (the
-/// system switch ignores presses through `toggle`'s own guard).
 pub fn on_off(
     name: &'static str,
     label: impl Fn() -> SharedString + 'static,
@@ -220,8 +174,6 @@ pub fn on_off(
     choice_button(label, name, on, disabled, toggle).into_element()
 }
 
-/// A system segmented control over `items`, writing the chosen index to
-/// `selected`.
 pub fn native_segmented(items: &'static [&'static str], selected: Signal<usize>) -> AnyElement {
     if !is_native() {
         return view()
@@ -254,12 +206,6 @@ pub fn native_segmented(items: &'static [&'static str], selected: Signal<usize>)
         .into_element()
 }
 
-/// A segmented switch between `items` (localized, so made per call): the
-/// system's `NSSegmentedControl` on a Mac desktop and `UISegmentedControl`
-/// on an iPhone, where a page's scope or mode switch is one; Material
-/// segmented buttons on Android phones; the app's chips on the other
-/// desktops. `selected` is read tracked; `on_select` gets the chosen
-/// index.
 pub fn segmented(
     items: Vec<(SharedString, &'static str)>,
     spoken: &'static str,
@@ -311,7 +257,6 @@ pub fn segmented(
         .into_element()
 }
 
-/// The `tint` prop as a color's three components.
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 fn rgb(value: Option<&JsonValue>) -> Option<[f64; 3]> {
     let list = value?.as_array()?;
@@ -322,7 +267,6 @@ fn rgb(value: Option<&JsonValue>) -> Option<[f64; 3]> {
     ])
 }
 
-/// Which control a component is.
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -331,7 +275,6 @@ enum Kind {
     Segmented,
 }
 
-/// The props a control keeps to rebuild itself as they change.
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 struct Props {
     title: String,
@@ -339,7 +282,6 @@ struct Props {
     symbol: Option<String>,
     tint: Option<[f64; 3]>,
     items: Vec<String>,
-    /// The segmented control's selected index (-1: none).
     selected: isize,
 }
 
@@ -359,7 +301,6 @@ impl Default for Props {
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 impl Props {
-    /// Takes prop `name`; true when the control must be rebuilt.
     fn take(&mut self, name: &str, value: Option<&JsonValue>) -> bool {
         let text = || value.and_then(JsonValue::as_str).map(str::to_owned);
         match name {
@@ -391,7 +332,6 @@ pub use ios::register as register_ios;
 #[cfg(target_os = "macos")]
 pub use macos::register as register_macos;
 
-/// UIKit's controls.
 #[cfg(target_os = "ios")]
 mod ios {
     use std::{ffi::CString, rc::Rc};
@@ -409,7 +349,6 @@ mod ios {
 
     use super::{BUTTON, Kind, Props, SEGMENTED, SWITCH};
 
-    /// `UIControlEventValueChanged` and `UIControlEventPrimaryActionTriggered`.
     const VALUE_CHANGED: usize = 1 << 12;
     const PRIMARY_ACTION: usize = 1 << 13;
 
@@ -471,15 +410,12 @@ mod ios {
     struct Control {
         kind: Kind,
         view: Retained<UIView>,
-        // Kept alive while the control targets it (controls do not retain
-        // their targets).
         _target: Retained<Target>,
         context: ComponentContext,
         props: Props,
     }
 
     impl Control {
-        /// Applies the props to the view, then reports its natural size.
         fn apply(&self) {
             let view: &AnyObject = &self.view;
             let props = &self.props;
@@ -509,7 +445,6 @@ mod ios {
                             let _: () = msg_send![&*config, setImage: image.as_deref()];
                             let _: () = msg_send![&*config, setImagePadding: 6.0_f64];
                         }
-                        // UIButtonConfigurationCornerStyleCapsule.
                         let _: () = msg_send![&*config, setCornerStyle: 4_isize];
                         let _: () = msg_send![view, setConfiguration: &*config];
                         if let Some(tint) = props.tint {
@@ -602,7 +537,6 @@ mod ios {
         Box::new(component)
     }
 
-    /// Registers the three controls.
     pub fn register(components: &Components) {
         for (name, kind) in [
             (BUTTON, Kind::Button),
@@ -617,7 +551,6 @@ mod ios {
     }
 }
 
-/// AppKit's controls.
 #[cfg(target_os = "macos")]
 mod macos {
     use std::{ffi::CString, rc::Rc};
@@ -719,7 +652,6 @@ mod macos {
                 match self.kind {
                     Kind::Button => {
                         let _: () = msg_send![view, setTitle: &*ns_string(&props.title)];
-                        // NSBezelStylePush.
                         let _: () = msg_send![view, setBezelStyle: 1_usize];
                         let _: () = msg_send![view, setBordered: props.style != "plain"];
                         let tint = props.tint.map(color);
@@ -746,7 +678,6 @@ mod macos {
                                 accessibilityDescription: none
                             ];
                             let _: () = msg_send![view, setImage: image.as_deref()];
-                            // NSImageLeading.
                             let _: () = msg_send![view, setImagePosition: 7_usize];
                         }
                     }
@@ -820,7 +751,6 @@ mod macos {
             let _: () = msg_send![&*control, setTarget: &*target];
             let _: () = msg_send![&*control, setAction: action];
             if kind == Kind::Segmented {
-                // NSSegmentSwitchTrackingSelectOne.
                 let _: () = msg_send![&*control, setTrackingMode: 0_usize];
             }
             control
@@ -836,7 +766,6 @@ mod macos {
         Box::new(component)
     }
 
-    /// Registers the three controls.
     pub fn register(components: &Components) {
         for (name, kind) in [
             (BUTTON, Kind::Button),

@@ -1,10 +1,3 @@
-//! Home cards (PARITY G6; web `lib/home/{CardTile,CardForm,ScheduleEditor,
-//! TimeSelect}.svelte`, `card-copy.ts`, `card-undo.svelte.ts`,
-//! `yours/cards/[id]`): pinned surah / ayah / range / zikr / azkar set /
-//! collection with a tap counter, an optional target, a recite schedule and
-//! stats. The tile is shared by the Yours grid (with the actions menu) and
-//! the home strip (with an arrow).
-
 use eq_core::{
     home::{
         card_stats::card_stats,
@@ -55,8 +48,6 @@ const ARROW_ICON: &str = lucide!(r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/
 const RANGE_SPAN_MAX: i64 = 50;
 const TARGET_MAX: i64 = 10_000;
 
-// --- copy (card-copy.ts) -------------------------------------------------------
-
 fn s<'a>(card: &'a Value, key: &str) -> Option<&'a str> {
     card.get(key).and_then(Value::as_str)
 }
@@ -80,7 +71,6 @@ fn kind_key(kind: &str) -> Key {
     }
 }
 
-/// `ctxForSavedSource`: a catalogue translation, else the Arabic reader.
 fn ctx_for(source_id: Option<&str>) -> Option<TranslationRef> {
     let id = source_id?;
     catalogue::translation(id)?;
@@ -121,8 +111,6 @@ fn reader(surah: i64, ayah: Option<i64>, ctx: Option<TranslationRef>) -> Option<
     })))
 }
 
-/// Where a card (or one collection item) opens, plus the session entry a
-/// card-origin visit carries (`cardEntryAttrs`).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CardLink {
     pub route: Route,
@@ -163,7 +151,6 @@ fn item_link(card_ref: &str, item: &Value) -> Option<CardLink> {
     }
 }
 
-/// The link a card's title opens; `None` for a zikr phrase.
 pub(crate) fn card_link(card: &Value) -> Option<CardLink> {
     let id = card_id(card);
     match kind_of(card) {
@@ -187,7 +174,6 @@ pub(crate) fn card_link(card: &Value) -> Option<CardLink> {
     }
 }
 
-/// Opens a link: a zikr page reads its card entry on arrival.
 pub(crate) fn open_link(link: CardLink) {
     home::set_card_entry(link.entry);
     nav::push(link.route);
@@ -204,7 +190,6 @@ fn item_label(item: &Value) -> String {
     }
 }
 
-/// Title, Arabic title, meta line (`tileCopyFor`).
 pub(crate) struct TileCopy {
     pub title: String,
     pub arabic: bool,
@@ -282,8 +267,6 @@ pub(crate) fn tile_copy(card: &Value) -> TileCopy {
                 source,
             ]),
         },
-        // A surah card's meta is "Surah" alone unless it pins a translation:
-        // the tile hides a meta that only restates the title.
         _ => TileCopy {
             title: surah_name(surah),
             arabic: false,
@@ -292,7 +275,6 @@ pub(crate) fn tile_copy(card: &Value) -> TileCopy {
     }
 }
 
-/// The card's rows for the detail page (`cardContents`).
 fn card_contents(card: &Value) -> Vec<(String, Option<CardLink>)> {
     let id = card_id(card);
     match kind_of(card) {
@@ -323,7 +305,6 @@ fn card_contents(card: &Value) -> Vec<(String, Option<CardLink>)> {
     }
 }
 
-/// `scheduleBadgeCopy`: (due, label).
 pub(crate) fn badge_of(card: &Value) -> Option<(bool, String)> {
     if eq_core::home::next_zikr::is_target_done(card) {
         return None;
@@ -346,8 +327,6 @@ pub(crate) fn badge_of(card: &Value) -> Option<(bool, String)> {
         )),
     }
 }
-
-// --- the tile (CardTile.svelte) ----------------------------------------------
 
 fn icon(markup: &'static str, size: f32) -> impl IntoElement {
     svg(nsh_core::element::ImageSrc::svg_markup(markup)).size(px(size))
@@ -383,22 +362,16 @@ fn badge_pill(due: bool, label: String) -> impl IntoElement {
 }
 
 thread_local! {
-    /// The card the user last recited and when: the tile rebuilt from the
-    /// new count pops its number once, a tile built for any other reason
-    /// (a first load, another card's change) stays still.
     static RECITED: std::cell::RefCell<Option<(String, std::time::Instant)>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// How long after a recite a rebuilt tile still counts as its answer.
 const RECITE_BEAT: std::time::Duration = std::time::Duration::from_millis(600);
 
 fn mark_recited(id: &str) {
     RECITED.with(|r| *r.borrow_mut() = Some((id.to_owned(), std::time::Instant::now())));
 }
 
-/// Whether `id` was recited a moment ago (its count just changed under
-/// the user's tap).
 pub(crate) fn just_recited(id: &str) -> bool {
     RECITED.with(|r| {
         r.borrow()
@@ -407,24 +380,16 @@ pub(crate) fn just_recited(id: &str) -> bool {
     })
 }
 
-/// The number's tick after a recite: it swells a touch and settles, never
-/// leaving the screen (a preset pop starts from nothing, which would blink
-/// the count away under the thumb).
 fn count_beat() -> MotionSpec {
     MotionSpec::new(KeyframeTiming::new(crate::ui::motion::SLOW).easing(Easing::EaseOut))
         .values(MotionChannel::Scale, [1.0, 1.12, 1.0])
 }
 
-/// "Target reached" arriving with the tap that reached it: a short fade.
 fn reached_beat() -> MotionSpec {
     MotionSpec::new(KeyframeTiming::new(crate::ui::motion::BASE).easing(Easing::EaseOut))
         .values(MotionChannel::Opacity, [0.0, 1.0])
 }
 
-/// The count hero: "40 of 33" never shows; past the target the count
-/// stands alone with "Target reached". `pop`: the count just went up under
-/// the user's tap, so the number acknowledges it with a short pop (and the
-/// "Target reached" mark fades in when that tap reached it).
 pub(crate) fn count_line(count: i64, target: Option<i64>, pop: bool) -> impl IntoElement {
     let done = target.is_some_and(|t| count >= t);
     let beat = pop.then(|| motion().entering(count_beat()));
@@ -477,7 +442,6 @@ pub(crate) fn target_bar(count: i64, target: Option<i64>) -> Option<AnyElement> 
     target.map(|t| progress(((count as f64 / t.max(1) as f64).min(1.0)) as f32).into_element())
 }
 
-/// "Recite once": quiet until the target is met, then a soft primary wash.
 pub(crate) fn recite_button(id: String, done: bool, name: String) -> impl IntoElement {
     let variant = if done {
         ButtonVariant::Secondary
@@ -539,8 +503,6 @@ fn card_menu(card: Value, on_edit: Option<fn(Value)>, full: Signal<bool>) -> imp
     )
 }
 
-/// One card tile. `on_edit`: the Yours grid's actions menu (with Edit);
-/// `None` with `menu = false`: the home strip's arrow.
 pub(crate) fn card_tile(card: Value, menu: bool, on_edit: Option<fn(Value)>) -> AnyElement {
     let copy = tile_copy(&card);
     let count = n(&card, "count").unwrap_or(0);
@@ -648,8 +610,6 @@ pub(crate) fn card_tile(card: Value, menu: bool, on_edit: Option<fn(Value)>) -> 
         )
         .into_element()
 }
-
-// --- the form (CardForm.svelte + ScheduleEditor.svelte) ---------------------
 
 const ZIKR_PRESETS: [(&str, &str); 5] = [
     ("سُبْحَانَ اللَّهِ", "Subhanallah"),
@@ -788,8 +748,6 @@ fn small_button(
     )
 }
 
-/// A compact icon command of a form row (move, remove): `name` is what
-/// screen readers hear.
 fn row_icon(
     icon: &'static str,
     name: &'static str,
@@ -1016,8 +974,6 @@ fn collection_builder(items: Signal<Vec<ItemRow>>) -> impl IntoElement {
         }))
 }
 
-/// The add / edit form. `initial`: the card being edited (its kind is
-/// locked). `on_close` runs after Cancel and after a successful Save.
 pub(crate) fn card_form(
     initial: Option<Value>,
     on_close: impl Fn() + Copy + 'static,
@@ -1359,9 +1315,6 @@ pub(crate) fn card_form(
         )
 }
 
-// --- the Yours section ----------------------------------------------------------
-
-/// Which form is open: none, a new card, or the card being edited.
 #[derive(Debug, Clone, PartialEq, Default)]
 enum FormState {
     #[default]
@@ -1378,7 +1331,6 @@ fn edit_card(card: Value) {
     form_signal().set(FormState::Edit(card));
 }
 
-/// The removal undo banner (shared with the detail page's removal).
 pub(crate) fn undo_banner() -> impl IntoElement {
     let undo = home::undo_state();
     dynamic(move || {
@@ -1428,7 +1380,6 @@ pub(crate) fn undo_banner() -> impl IntoElement {
     })
 }
 
-/// The grid of tiles, `limit` of them.
 pub(crate) fn card_grid(data: Signal<HomeData>, limit: usize, menu: bool) -> impl IntoElement {
     view().w_full().flex_row().flex_wrap().gap_2().child(each(
         move || data.with(|d| d.cards.iter().take(limit).cloned().collect::<Vec<_>>()),
@@ -1443,16 +1394,12 @@ pub(crate) fn card_grid(data: Signal<HomeData>, limit: usize, menu: bool) -> imp
     ))
 }
 
-/// The cards section of Yours (and home's cards widget): count, undo
-/// banner, the open form, the grid, Add card.
 pub(crate) fn cards_section(trailing: Option<AnyElement>) -> impl IntoElement {
     let data = home_data();
     let form = form_signal();
     form.set(FormState::Closed);
     let close = move || form.set(FormState::Closed);
     let count = move || data.with(|d| d.cards.len());
-    // "Add card" sits on the heading line while no form is open and there
-    // is room, so the grid ends with the cards.
     let can_add = move || form.with(|f| *f == FormState::Closed) && !data.with(HomeData::full);
     let head_actions = view()
         .flex_row()
@@ -1491,8 +1438,6 @@ pub(crate) fn cards_section(trailing: Option<AnyElement>) -> impl IntoElement {
         }))
 }
 
-// --- the detail page (yours/cards/[id]) ----------------------------------------
-
 fn stat(label: Key, value: String) -> AnyElement {
     view()
         .flex_1()
@@ -1516,15 +1461,12 @@ fn stat(label: Key, value: String) -> AnyElement {
         .into_element()
 }
 
-/// The stat tiles in even rows: two a row on phones, four on the
-/// desktops, so no tile is left stretched alone across a row.
 fn stat_grid(stats: Vec<AnyElement>) -> impl IntoElement {
     let per_row = if is_desktop() { 4 } else { 2 };
     let mut rows = Vec::new();
     let mut stats = stats.into_iter().peekable();
     while stats.peek().is_some() {
         let mut row: Vec<AnyElement> = stats.by_ref().take(per_row).collect();
-        // A short last row keeps its tiles at the others' width.
         while row.len() < per_row {
             row.push(view().flex_1().into_element());
         }
@@ -1603,8 +1545,6 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
     let last = stats
         .last_recited_at
         .map_or_else(|| tr(keys::READER_CARDS_NEVER).to_owned(), medium_date);
-    // The card's commands behind one "more" button beside its title (the
-    // system's menu on phones): Edit, Duplicate, Reset, Remove.
     let menu = action_icon_menu(
         crate::ui::icons::MORE,
         tr(keys::NATIVE_MENU_MORE),
@@ -1626,9 +1566,6 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
             }
             actions.push(
                 Action::new(tr(keys::READER_CARDS_REMOVE), move || {
-                    // Detached: the pop disposes this page (and the menu
-                    // this runs under); the removal's write and its undo
-                    // expiry timer must outlive it.
                     let snapshot = remove_snapshot.clone();
                     Owner::detached().run(move || home::remove_card(snapshot));
                     nav::pop();
@@ -1681,7 +1618,6 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
                 card_form(Some(edit_snapshot.clone()), move || editing.set(false)).into_element()
             },
         ))
-        // The counter first: it is what the page is for.
         .child(
             view()
                 .w_full()
@@ -1774,15 +1710,10 @@ fn detail(card: Value, editing: Signal<bool>, duplicate_failed: Signal<bool>) ->
         .into_element()
 }
 
-/// `yours/cards/[id]`.
 pub(crate) fn card_page(id: String) -> impl IntoElement {
     let data = home_data();
     let editing = signal(false);
     let duplicate_failed = signal(false);
-    // The header (the system bar on phones, the window's toolbar on the
-    // desktops) already offers Back: the page starts with the card.
-    // The card form has text fields: a drag or a tap on the page puts
-    // the keyboard away.
     scroll()
         .flex_1()
         .content_inset(page_insets(0.0))
@@ -1805,7 +1736,6 @@ pub(crate) fn card_page(id: String) -> impl IntoElement {
         )
 }
 
-/// `t_args` re-export for the home strip's "{extra} more" line.
 pub(crate) fn strip_more(extra: usize) -> impl Fn() -> SharedString + 'static {
     t_args(keys::READER_CARDS_STRIP_MORE, move || {
         vec![("extra", extra.to_string().into())]

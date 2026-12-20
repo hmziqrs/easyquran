@@ -48,14 +48,10 @@ describe("registered Quran source views", () => {
     ["uthmani-annotated", annotated],
     ["simple-clean", simple],
   ] as const)("losslessly partitions every embedded %s first ayah", (_name, source) => {
-    const firstBySurah = new Map(
-      source.rows.filter((row) => row.ayah === 1).map((row) => [row.surah, row.text]),
-    );
-    expect(packagingCounts(source.view.normalizations())).toEqual(
-      source.profile.expectedPackagingCounts,
-    );
+    const firstBySurah = new Map(source.rows.filter((row) => row.ayah === 1).map((row) => [row.surah, row.text]));
+    expect(packagingCounts(source.view.normalizations())).toEqual(source.profile.expectedPackagingCounts);
     for (let surah = 1; surah <= 114; surah++) {
-      const raw = firstBySurah.get(surah)!;
+      const raw = must(firstBySurah.get(surah));
       const descriptor = source.view.normalization(surah);
       const body = source.view.body(surah, 1, raw);
       expect(body.length).toBeGreaterThan(0);
@@ -73,9 +69,7 @@ describe("registered Quran source views", () => {
   });
 
   it("preserves the Uthmani 95/97 shadda and source-specific cuts", () => {
-    expect(new Set(uthmani.view.normalizations().map((value) => value.openerEndScalar))).toEqual(
-      new Set([0, 39, 40]),
-    );
+    expect(new Set(uthmani.view.normalizations().map((value) => value.openerEndScalar))).toEqual(new Set([0, 39, 40]));
     expect(uthmani.view.normalization(95).bodyStartScalar).toBe(41);
     expect(uthmani.view.normalization(97).bodyStartScalar).toBe(41);
     expect(uthmani.view.opener(95).text?.startsWith("بِّسْمِ")).toBe(true);
@@ -89,25 +83,17 @@ describe("registered Quran source views", () => {
   });
 
   it("carries the quran.com annotations the Tanzil edition omits (default mushaf)", () => {
-    // 2:1 must not embed the bismillah — the annotated DB rides SeparateRow openers.
     expect(annotated.view.normalization(2).packaging).toBe(OpenerPackaging.SeparateRow);
     expect(annotated.view.body(2, 1, rowText(annotated, 2, 1))).toBe(rowText(annotated, 2, 1));
 
-    // Row-level F4 findings: waqf-lazim small meem on 106:4 جُوعٍ, the stop mark on
-    // 94:6, the sajdah sign on 32:15 — present in the annotated lineage. (94:4/94:8
-    // medallion-baked stops are quran.com font-glyph space (code_v1), not the public
-    // text_uthmani field — not recoverable from this lineage.)
     expect(rowText(annotated, 106, 4)).toContain("\u06e2");
     expect(rowText(annotated, 94, 6)).toContain("\u06ed");
     expect(rowText(annotated, 32, 15)).toContain("\u06e9");
-    // The Tanzil edition omits the waqf-lazim mark and the 94:6 stop entirely.
     expect(rowText(uthmani, 106, 4)).not.toContain("\u06e2");
     expect(rowText(uthmani, 94, 6)).not.toMatch(/[\u06e2\u06ed]/u);
   });
 
   it("keeps the 80:3 maddah on يَزَّكَّىٰٓ in every Uthmani lineage", () => {
-    // F4 adjudication: the dropped-maddah capture was wrong — Tanzil, the annotated
-    // DB, and quran.com's word text all carry U+0653 here (verified against the API).
     expect(rowText(uthmani, 80, 3)).toContain("\u0653");
     expect(rowText(annotated, 80, 3)).toContain("\u0653");
   });
@@ -116,16 +102,12 @@ describe("registered Quran source views", () => {
     ["uthmani", uthmani],
     ["simple-clean", simple],
   ] as const)("matches every golden scalar-cut field for %s", (_name, source) => {
-    const fixture = prefixFixtures.sources.find(
-      (candidate) => candidate.sourceId === source.profile.sourceId,
-    );
+    const fixture = prefixFixtures.sources.find((candidate) => candidate.sourceId === source.profile.sourceId);
     expect(fixture?.sourceProfile).toBe(source.profile.id);
     expect(fixture?.surahs).toHaveLength(114);
-    const firstBySurah = new Map(
-      source.rows.filter((row) => row.ayah === 1).map((row) => [row.surah, row.text]),
-    );
-    for (const expected of fixture!.surahs) {
-      const raw = firstBySurah.get(expected.surah)!;
+    const firstBySurah = new Map(source.rows.filter((row) => row.ayah === 1).map((row) => [row.surah, row.text]));
+    for (const expected of must(fixture).surahs) {
+      const raw = must(firstBySurah.get(expected.surah));
       const normalization = source.view.normalization(expected.surah);
       expect({
         surah: normalization.surah,
@@ -152,8 +134,8 @@ describe("canonical web search corpus", () => {
   });
 
   it("normalizes pasted Uthmani text to match simple-clean", () => {
-    const uthmaniBasmala = uthmani.view.opener(1).text!;
-    expect(normalizeArabic(uthmaniBasmala)).toBe(normalizeArabic(simple.view.opener(1).text!));
+    const uthmaniBasmala = must(uthmani.view.opener(1).text);
+    expect(normalizeArabic(uthmaniBasmala)).toBe(normalizeArabic(must(simple.view.opener(1).text)));
   });
 
   it("matches every committed canonical search fixture", () => {
@@ -190,21 +172,22 @@ describe("canonical web search corpus", () => {
   });
 
   it("attributes the full basmala to 112 openers and two numbered ayahs", () => {
-    const result = searchCanonicalCorpus(corpus, uthmani.view.opener(1).text!, { limit: 50 });
+    const result = searchCanonicalCorpus(corpus, must(uthmani.view.opener(1).text), { limit: 50 });
     expect(result.total).toBe(114);
-    const all = searchCanonicalCorpus(corpus, uthmani.view.opener(1).text!, {
+    const all = searchCanonicalCorpus(corpus, must(uthmani.view.opener(1).text), {
       limit: 50,
       offset: 50,
     });
-    const last = searchCanonicalCorpus(corpus, uthmani.view.opener(1).text!, {
+    const last = searchCanonicalCorpus(corpus, must(uthmani.view.opener(1).text), {
       limit: 50,
       offset: 100,
     });
     const hits = [...result.results, ...all.results, ...last.results];
     expect(hits.filter((hit) => hit.kind === SearchHitKind.Opener)).toHaveLength(112);
-    expect(
-      hits.filter((hit) => hit.kind === SearchHitKind.Ayah).map((hit) => searchHitKey(hit)),
-    ).toEqual(["1:1", "27:30"]);
+    expect(hits.filter((hit) => hit.kind === SearchHitKind.Ayah).map((hit) => searchHitKey(hit))).toEqual([
+      "1:1",
+      "27:30",
+    ]);
   });
 
   it("does not match across the storage-only opener/body boundary", () => {
@@ -218,7 +201,7 @@ describe("canonical web search corpus", () => {
   });
 
   it("reports highlights against exact display strings and rebases ayah bodies", () => {
-    const opener = searchCanonicalCorpus(corpus, uthmani.view.opener(1).text!, {
+    const opener = searchCanonicalCorpus(corpus, must(uthmani.view.opener(1).text), {
       limit: 10,
     }).results.find((hit) => searchHitKey(hit) === "opener:2");
     if (opener?.kind !== SearchHitKind.Opener) {
@@ -226,9 +209,7 @@ describe("canonical web search corpus", () => {
     }
     expect(opener.highlights).toEqual([{ start: 0, end: opener.text.length }]);
 
-    const ayah = searchCanonicalCorpus(corpus, "الم", { limit: 50 }).results.find(
-      (hit) => searchHitKey(hit) === "2:1",
-    );
+    const ayah = searchCanonicalCorpus(corpus, "الم", { limit: 50 }).results.find((hit) => searchHitKey(hit) === "2:1");
     expect(ayah?.kind).toBe(SearchHitKind.Ayah);
     if (ayah?.kind === SearchHitKind.Ayah) {
       expect(ayah.highlights).toEqual([
@@ -255,3 +236,8 @@ describe("canonical web search corpus", () => {
     }
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

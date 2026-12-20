@@ -90,7 +90,8 @@
             <span
               dir="rtl"
               lang="ar"
-              class="shrink-0 font-arabic text-base leading-none text-muted-foreground transition-colors group-hover:text-foreground"
+              class="shrink-0 text-base leading-none text-muted-foreground transition-colors group-hover:text-foreground"
+              style="font-family: var(--font-arabic)"
             >
               {previousSurah.arabic}
             </span>
@@ -116,7 +117,8 @@
             <span
               dir="rtl"
               lang="ar"
-              class="shrink-0 font-arabic text-base leading-none text-muted-foreground transition-colors group-hover:text-foreground"
+              class="shrink-0 text-base leading-none text-muted-foreground transition-colors group-hover:text-foreground"
+              style="font-family: var(--font-arabic)"
             >
               {nextSurah.arabic}
             </span>

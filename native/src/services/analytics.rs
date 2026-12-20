@@ -1,23 +1,3 @@
-//! Product analytics (PARITY N2), the web's `lib/boot/analytics.ts` +
-//! `lib/firebase/analytics.ts` over `nsh-firebase-analytics`.
-//!
-//! - Off until consent: nothing leaves the device unless
-//!   [`ConsentStore::analytics_allowed`] (preference on, not a minor, auth
-//!   resolved). The check runs on every event and before every send; a
-//!   revoked consent stops queued events too (the client's consent gate).
-//! - Reader paths never reach analytics: every reader and zikr route is
-//!   reported as the coarse screen `reader`, a card detail as
-//!   `yours/cards` ([`screen_view`], the web's `scrubReaderPath`).
-//! - No device id, continuity hint, device key, session or CSRF value in a
-//!   payload (docs/plans/native-shared.md N5): [`scrub`] drops such keys.
-//!   The client id GA4 needs is the library's own random analytics id.
-//! - Transport: the pure tier's GA4 Measurement Protocol, built only when
-//!   the app is compiled with `EQ_GA_MEASUREMENT_ID` and `EQ_GA_API_SECRET`
-//!   (`native/README.md`). Without them events stay in the local sink.
-//!
-//! Every event is also kept in the in-memory sink ([`Analytics::events`]),
-//! which never sends anything.
-
 use std::sync::{Arc, LazyLock, Mutex};
 
 use nsh_core::{prelude::*, storage::Storage};
@@ -30,37 +10,26 @@ use serde_json::{Map, Value};
 use crate::foundation::time;
 use crate::stores::consent::ConsentStore;
 
-/// One tracked event, as the sink keeps it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnalyticsEvent {
-    /// The event's name: `"sign_in"`, `"like_toggled"`.
     pub name: String,
-    /// Its properties, a JSON object (empty when the event carries none).
     pub properties: Value,
-    /// When it was tracked (`foundation::time::now_ms`).
     pub at_ms: f64,
 }
 
-/// Where tracked events go.
 pub trait Analytics: Send + Sync {
-    /// Tracks one event. Never fails and never blocks the caller: losing
-    /// telemetry is fine, losing a tap is not.
     fn track(&self, event: &str, properties: Value);
 
-    /// The events tracked so far, oldest first.
     fn events(&self) -> Vec<AnalyticsEvent>;
 
-    /// Forgets every event (a test's reset, a screen's "clear").
     fn clear(&self);
 }
 
-/// The in-memory sink: bounded, thread-safe, entirely local.
 #[derive(Debug, Default)]
 pub struct MemoryAnalytics {
     events: Mutex<Vec<AnalyticsEvent>>,
 }
 
-/// The most events the sink keeps; older ones drop from the front.
 const MEMORY_MAX: usize = 500;
 
 impl Analytics for MemoryAnalytics {
@@ -86,7 +55,6 @@ impl Analytics for MemoryAnalytics {
     }
 }
 
-/// The app's shared local sink.
 pub fn sink() -> Arc<dyn Analytics> {
     static SINK: LazyLock<Arc<dyn Analytics>> =
         LazyLock::new(|| Arc::new(MemoryAnalytics::default()));
@@ -98,7 +66,6 @@ const API_SECRET: Option<&str> = option_env!("EQ_GA_API_SECRET");
 const PROJECT_ID: Option<&str> = option_env!("EQ_FIREBASE_PROJECT_ID");
 const MP_BASE: &str = "https://www.google-analytics.com";
 
-/// The GA4 client id persists in NSH storage, so one install counts once.
 struct NshStorage;
 
 impl KeyValueStorage for NshStorage {
@@ -136,14 +103,11 @@ fn build_remote() -> Option<Remote> {
         AnalyticsConfig::default(),
     )
     .ok()?;
-    // Denied until the first consented event says otherwise.
     remote.set_consent(consent(false));
     Some(remote)
 }
 
 thread_local! {
-    /// Engine thread only: the client reads NSH storage when built and
-    /// sends through the engine's `fetch`.
     static REMOTE: Option<Arc<Remote>> = build_remote().map(Arc::new);
 }
 
@@ -163,12 +127,10 @@ fn consent(granted: bool) -> Consent {
     }
 }
 
-/// Whether analytics may leave the device now (untracked read).
 fn allowed() -> bool {
     untracked(|| ConsentStore::get().analytics_allowed())
 }
 
-/// Parameter keys that could carry a device, account or session secret.
 fn forbidden_key(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
     ["device", "hint", "session", "csrf", "token", "secret"]
@@ -179,7 +141,6 @@ fn forbidden_key(key: &str) -> bool {
         || key.ends_with("key_id")
 }
 
-/// The properties without any forbidden key (N5).
 pub fn scrub(properties: Value) -> Value {
     match properties {
         Value::Object(map) => Value::Object(
@@ -191,7 +152,6 @@ pub fn scrub(properties: Value) -> Value {
     }
 }
 
-/// Sends what is due, consent permitting. Engine thread.
 fn pump(remote: Arc<Remote>) {
     spawn(async move {
         remote.set_consent(consent(allowed()));
@@ -200,8 +160,6 @@ fn pump(remote: Arc<Remote>) {
     });
 }
 
-/// Tracks one event: kept locally, and sent only with consent. Call on the
-/// engine thread (feature code does).
 pub fn track(event: &str, properties: Value) {
     let properties = scrub(properties);
     sink().track(event, properties.clone());
@@ -218,8 +176,6 @@ pub fn track(event: &str, properties: Value) {
     crate::services::monitoring::report_pending_crashes();
 }
 
-/// The web's `scrubReaderPath`: reader and zikr routes are the coarse
-/// `/reader`; a card detail is `/yours/cards`.
 pub fn scrub_path(path: &str) -> String {
     if matches!(
         eq_core::routes::parse_path(path),
@@ -237,8 +193,6 @@ pub fn scrub_path(path: &str) -> String {
     path.to_owned()
 }
 
-/// A screen view (`pageView`): the shell calls it on navigation with the
-/// route's path.
 pub fn screen_view(path: &str) {
     let reported = scrub_path(path);
     let screen = match reported.trim_matches('/') {
@@ -259,7 +213,6 @@ pub fn screen_view(path: &str) {
     crate::services::monitoring::report_pending_crashes();
 }
 
-/// `logException`: crash reporting's event (`description`, `fatal`).
 pub fn exception(description: &str, fatal: bool) {
     track(
         "exception",

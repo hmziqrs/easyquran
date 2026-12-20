@@ -29,11 +29,7 @@ interface FakeStore {
   data: Map<unknown, unknown>;
   transaction: FakeTx | null;
   get(key: IDBValidKey): FakeRequest;
-  put(
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- fake of IDBObjectStore.put; value is the opaque structured-clone payload idbPut passes through (its own param is `unknown`) and is stored verbatim.
-    value: unknown,
-    key?: IDBValidKey,
-  ): FakeRequest;
+  put(value: unknown, key?: IDBValidKey): FakeRequest;
   delete(key: IDBValidKey): FakeRequest;
 }
 
@@ -49,10 +45,7 @@ function installFakeIndexedDB() {
 
   function makeStore(): FakeStore {
     const data = new Map<unknown, unknown>();
-    function makeReq(
-      // eslint-disable-next-line anti-slop/no-unknown-parameters -- fake IDBRequest.result: carries an arbitrary structured-clone store value, a key, or a FakeDB; handed to onsuccess untouched.
-      result: unknown,
-    ): FakeRequest {
+    function makeReq(result: unknown): FakeRequest {
       const req: FakeRequest = {
         result,
         onsuccess: null,
@@ -116,7 +109,7 @@ function installFakeIndexedDB() {
   }
 
   const idb = {
-    open(name: string, _version: number) {
+    open(name: string) {
       let db = dbByName.get(name);
       const isNew = !db;
       if (!db) {
@@ -138,7 +131,6 @@ function installFakeIndexedDB() {
     },
   };
 
-  // SAFETY: test seam — globalThis is widened to a plain indexedDB slot so this in-file fake (exactly the IDBFactory subset idb.ts reads) can replace the real factory for the test run.
   (globalThis as { indexedDB: unknown }).indexedDB = idb;
   return { dbByName };
 }
@@ -149,7 +141,6 @@ describe("idb helpers", () => {
   });
 
   afterEach(() => {
-    // SAFETY: teardown of the test seam — globalThis is widened to the optional indexedDB slot; delete is a no-op when no fake was installed.
     delete (globalThis as { indexedDB?: unknown }).indexedDB;
   });
 
@@ -201,7 +192,6 @@ describe("pointer-style records", () => {
   });
 
   afterEach(() => {
-    // SAFETY: teardown of the test seam — globalThis is widened to the optional indexedDB slot; delete is a no-op when no fake was installed.
     delete (globalThis as { indexedDB?: unknown }).indexedDB;
   });
 
@@ -209,11 +199,7 @@ describe("pointer-style records", () => {
     const db = await openIdb("easyquran-pointers", "opfsPointers");
     const pointer = { sourceId: "en.sahih", activeFile: "en.sahih.sqlite" };
     await idbPut(db, "opfsPointers", pointer, "en.sahih");
-    const got = await idbGet<{ sourceId: string; activeFile: string }>(
-      db,
-      "opfsPointers",
-      "en.sahih",
-    );
+    const got = await idbGet<{ sourceId: string; activeFile: string }>(db, "opfsPointers", "en.sahih");
     expect(got).toEqual(pointer);
     await idbDelete(db, "opfsPointers", "en.sahih");
     expect(await idbGet(db, "opfsPointers", "en.sahih")).toBeUndefined();

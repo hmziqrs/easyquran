@@ -10,8 +10,6 @@ use super::{
 
 const DAY_SECS: i64 = 24 * 60 * 60;
 
-/// Retention for a subscriber row in each status (A29): confirmed 12 months,
-/// pending and unsubscribed 30 days. Returns (expires_at epoch secs, class).
 pub fn retention_for(status: SubscriberStatus, now: i64) -> (i64, &'static str) {
     match status {
         SubscriberStatus::Confirmed => (now + 365 * DAY_SECS, "newsletter_confirmed"),
@@ -91,7 +89,6 @@ impl Entity {
             .await?;
 
         if let Some(model) = sub {
-            // Constant-time compare: a plain `==` leaks token validity via timing, enabling mass confirmation probing.
             use subtle::ConstantTimeEq;
             let token_ok = model.token.as_bytes().ct_eq(token.as_bytes()).unwrap_u8() == 1;
             if token_ok && model.status != SubscriberStatus::Unsubscribed {
@@ -126,7 +123,6 @@ impl Entity {
 
         if let Some(model) = sub {
             if let Some(t) = token {
-                // Constant-time compare — see `confirm` (timing side-channel on token).
                 use subtle::ConstantTimeEq;
                 let token_ok = model.token.as_bytes().ct_eq(t.as_bytes()).unwrap_u8() == 1;
                 if !token_ok {
@@ -147,8 +143,6 @@ impl Entity {
         }
     }
 
-    /// One-click unsubscribe by row id (RFC 8058, A29). The caller has already
-    /// verified the unsubscribe token for this id. Returns whether a row changed.
     pub async fn unsubscribe_by_id(conn: &DbConn, subscriber_id: i32) -> DbResult<bool> {
         let now = chrono::Utc::now().fixed_offset();
         let Some(model) = Self::find_by_id(subscriber_id).one(conn).await? else {

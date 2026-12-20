@@ -1,8 +1,3 @@
-//! Device challenges (devices.md D3, step 5). One outstanding nonce per session,
-//! single use, five-minute TTL. Process-local like the passkey state: a restart
-//! means the client asks again. A full map refuses new challenges instead of
-//! evicting a live one (A13's rule).
-
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -16,9 +11,7 @@ pub const MAX_CHALLENGES: usize = 10_000;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ChallengeError {
-    /// The map is full of live challenges. Retry after the TTL.
     Full,
-    /// Missing, expired, already used, wrong user or wrong nonce. Not told apart.
     Invalid,
 }
 
@@ -41,7 +34,6 @@ impl ChallengeStore {
         }
     }
 
-    /// Issue the session's nonce. A new one replaces the session's old one.
     pub fn issue(
         &self,
         session: &str,
@@ -65,7 +57,6 @@ impl ChallengeStore {
         Ok(nonce)
     }
 
-    /// Single use: the entry is removed on every attempt, whether or not it matches.
     pub fn consume(
         &self,
         session: &str,
@@ -160,7 +151,6 @@ mod tests {
             s.consume("sess-other", 1, &nonce, now),
             Err(ChallengeError::Invalid)
         );
-        // The stranger's attempt spent nothing: the owner still consumes it once.
         assert!(s.consume("sess-e", 1, &nonce, now).is_ok());
     }
 
@@ -184,9 +174,7 @@ mod tests {
         s.issue("sess-1", 1, now).unwrap();
         let second = s.issue("sess-2", 1, now).unwrap();
         assert_eq!(s.issue("sess-3", 1, now), Err(ChallengeError::Full));
-        // A live session can still refresh its own nonce at the cap.
         assert!(s.issue("sess-1", 1, now).is_ok());
-        // The refused attempt evicted nothing: sess-2 still consumes.
         assert!(s.consume("sess-2", 1, &second, now).is_ok());
     }
 

@@ -96,7 +96,8 @@
                       <span
                         lang="ar"
                         dir="rtl"
-                        class="shrink-0 font-arabic text-xl leading-relaxed text-muted-foreground transition-colors group-hover:text-foreground"
+                        class="shrink-0 text-xl text-muted-foreground transition-colors group-hover:text-foreground"
+                        style="font-family: var(--font-arabic)"
                       >
                         {snippet.title.ar}
                       </span>
@@ -113,7 +114,7 @@
                     <h3 class="text-lg font-medium text-foreground">
                       {localized(snippet.title)}
                     </h3>
-                    <p class="text-sm leading-relaxed text-muted-foreground">
+                    <p class="text-sm text-muted-foreground">
                       {localized(snippet.description)}
                     </p>
                   </div>

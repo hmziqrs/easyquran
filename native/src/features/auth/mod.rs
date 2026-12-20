@@ -1,21 +1,3 @@
-//! Auth flows (PARITY I2, I3, I4, I5, I13, I14). Contract:
-//! `pub fn login_page() -> impl IntoElement`,
-//! `pub fn register_page() -> impl IntoElement`,
-//! `pub fn verify_email_page() -> impl IntoElement`,
-//! `pub fn forgot_password_page() -> impl IntoElement`,
-//! `pub fn totp_page() -> impl IntoElement`.
-//!
-//! Mirrors `web/src/routes/(auth)/**`, `routes/auth/[provider]/totp`,
-//! `lib/auth/components/{SignInForm,RegisterForm,OAuthButtons,BannedNotice}`
-//! and the flows in `lib/auth/flows.svelte.ts`.
-//!
-//! Passkeys (I5) show where the platform has them (`services::passkeys`),
-//! as `OAuthButtons` shows the button only with WebAuthn.
-//!
-//! Not offered on native, with the web's own rule for each:
-//! - Turnstile (I14): the widget is a Cloudflare web script; native sends
-//!   no `turnstile_token` (see the report's backend proposal).
-
 pub mod form;
 pub mod oauth;
 pub mod passkey;
@@ -71,15 +53,12 @@ fn code_input(value: Signal<String>, max: u32) -> Input {
         .auto_correct(false)
 }
 
-// --- sign in ---------------------------------------------------------------------
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum SignInView {
     Credentials,
     Totp,
 }
 
-/// The TOTP step's state, shared by sign-in and register (`flow.login`).
 #[derive(Clone, Copy)]
 struct TotpStep {
     form: FormState,
@@ -94,15 +73,12 @@ impl TotpStep {
         }
     }
 
-    /// Enters the step with `TWO_FA_NEXT` showing (`flow.genericError`).
     fn enter(self) {
         self.form.reset();
         self.code.set(String::new());
         self.form.error.set(Some(Msg::Key(copy::TWO_FA_NEXT)));
     }
 
-    /// `submitTotp`. `on_done` gets the account; `on_expired` runs when no
-    /// sign-in is pending any more; `banned` takes a ban.
     fn submit(
         self,
         banned: Signal<Option<BanNotice>>,
@@ -187,7 +163,6 @@ impl TotpStep {
     }
 }
 
-/// `BannedNotice.svelte`.
 fn banned_notice(notice: BanNotice, on_dismiss: impl Fn() + 'static) -> AnyElement {
     let appeal = notice.appeal_path.as_deref().and_then(appeal_route);
     view()
@@ -226,7 +201,6 @@ fn banned_notice(notice: BanNotice, on_dismiss: impl Fn() + 'static) -> AnyEleme
         .into_element()
 }
 
-/// The in-app route of a ban's `appealPath` (`/appeal` or `/appeal/<token>`).
 fn appeal_route(path: &str) -> Option<Route> {
     if path == "/appeal" {
         return Some(Route::Appeal(None));
@@ -236,8 +210,6 @@ fn appeal_route(path: &str) -> Option<Route> {
     Some(Route::Appeal(Some(token.to_owned())))
 }
 
-/// `SignInForm.svelte` (page variant). `at_totp`: the pending-proof page,
-/// which opens on the code step.
 fn sign_in_form(at_totp: bool) -> AnyElement {
     let email = signal(String::new());
     let password = signal(String::new());
@@ -360,8 +332,6 @@ fn credentials_view(
         .into_element()
 }
 
-/// `OAuthButtons.svelte`: the providers this build has client ids for
-/// (`oauth::providers`) and the passkey button where passkeys work.
 fn social_section() -> AnyElement {
     let providers = oauth::providers();
     let passkeys = signal(false);
@@ -379,7 +349,6 @@ fn social_section() -> AnyElement {
 }
 
 fn social_buttons(providers: Vec<OAuthProvider>, passkeys: Signal<bool>) -> AnyElement {
-    // One attempt at a time, whichever button it came from.
     let pending = signal(false);
     let passkey_pending = signal(false);
     let error = signal(None::<Msg>);
@@ -477,9 +446,6 @@ pub fn login_page() -> impl IntoElement {
     )
 }
 
-// --- register --------------------------------------------------------------------
-
-/// Where a finished registration goes (`register/+page.svelte`).
 fn after_register(verified: bool) {
     if !verified {
         replace_top(Route::VerifyEmail);
@@ -496,8 +462,6 @@ pub fn register_page() -> impl IntoElement {
     let dob = signal(String::new());
     let form = FormState::new();
     let totp = TotpStep::new();
-    // RegisterForm never shows the banned screen; the TOTP step can still
-    // report one, which is dropped as on web.
     let banned = signal(None::<BanNotice>);
     let step = signal(SignInView::Credentials);
 
@@ -530,7 +494,6 @@ pub fn register_page() -> impl IntoElement {
             email: email_value.clone(),
             password: Secret::new(p.clone()),
             date_of_birth: d,
-            // Turnstile is a web widget: native has no token to send.
             turnstile_token: None,
         };
         spawn(async move {
@@ -630,7 +593,6 @@ pub fn register_page() -> impl IntoElement {
                 t(keys::AUTH_FIELD_DATE_OF_BIRTH),
                 Some(keys::AUTH_FIELD_DATE_OF_BIRTH_HINT),
                 dob,
-                // The web's `type="date"`: typed as YYYY-MM-DD.
                 text_field(dob, "YYYY-MM-DD")
                     .keyboard_type(KeyboardType::NumbersAndPunctuation)
                     .max_length(10_u32)
@@ -658,8 +620,6 @@ pub fn register_page() -> impl IntoElement {
     )
 }
 
-// --- verify email ----------------------------------------------------------------
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum VerifyView {
     AlreadyVerified,
@@ -667,7 +627,6 @@ enum VerifyView {
     Form,
 }
 
-/// The verify-email reply mapping (`VerifyEmailFlow.verify` / `resend`).
 fn verify_failure(err: &ApiError, fields: &[&str], form: FormState, already: Signal<bool>) {
     if matches!(err, ApiError::Net(_)) {
         form.error.set(Some(Msg::Key(copy::NETWORK_ERROR)));
@@ -689,7 +648,6 @@ fn verify_failure(err: &ApiError, fields: &[&str], form: FormState, already: Sig
     form.fail(failure(err, fields));
 }
 
-/// A finished state: heading, summary and the one way on.
 fn done_view(title: Key, summary: Key, action: Key) -> AnyElement {
     view()
         .flex_col()
@@ -820,8 +778,6 @@ pub fn verify_email_page() -> impl IntoElement {
                 form.pending,
                 submit,
             ))
-            // The subheading already says where the code went: Resend is
-            // the quiet way on under the commitment.
             .child(view().flex_row().justify_center().child(button_with(
                 move || {
                     if resend_pending.get() {
@@ -850,8 +806,6 @@ pub fn verify_email_page() -> impl IntoElement {
     });
     auth_screen(content)
 }
-
-// --- forgot password -------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ForgotView {
@@ -1067,8 +1021,6 @@ pub fn forgot_password_page() -> impl IntoElement {
     auth_screen(content)
 }
 
-// --- TOTP (pending proof) --------------------------------------------------------
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ProofView {
     Loading,
@@ -1076,8 +1028,6 @@ enum ProofView {
     Ready,
 }
 
-/// Reads the pending sign-in (`/auth/v1/login/totp/pending`) and opens the
-/// code step on it; no pending sign-in goes back to the login page.
 fn load_pending_proof(state: Signal<ProofView>) {
     state.set(ProofView::Loading);
     let store = auth_store();

@@ -10,8 +10,6 @@ use webauthn_rs::prelude::{DiscoverableAuthentication, PasskeyRegistration};
 use crate::error::{ErrorCode, ErrorResponse};
 use crate::services::session_challenges::{self, Quota};
 
-/// Pending passkey challenges live in the caller's session payload (A13): they survive a
-/// restart and are bound to that session's cookie. Five-minute life, eight per session.
 const SESSION_KEY: &str = "rux_passkey_challenges";
 const QUOTA: Quota = Quota {
     per_session: 8,
@@ -85,8 +83,6 @@ async fn issue(entry: &EntryRef<'_>, session: &Session) -> Result<String, ErrorR
     Ok(handle)
 }
 
-/// Single-use: `session_challenges::take` removes the slot before it is parsed, so a
-/// replayed handle observes `None`. The WebAuthn state never leaves the server.
 async fn consume(handle: &str, session: &Session) -> Result<EntryOwned, ErrorResponse> {
     let handle = handle.trim();
     if handle.is_empty() {
@@ -313,8 +309,6 @@ mod tests {
 
     #[tokio::test]
     async fn challenge_survives_restart_from_session_store() {
-        // State lives in the session payload, not in process memory: a Session object
-        // rebuilt over the same store (the post-restart view) still consumes the handle.
         let store = Arc::new(MemoryStore::default());
         let before = Session::new(None, store.clone(), None);
         let (_challenge, state) = svc().start_login().unwrap();

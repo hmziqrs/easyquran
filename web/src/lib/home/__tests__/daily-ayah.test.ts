@@ -11,7 +11,6 @@ vi.mock("$app/env/public", () => ({
 import { dailyGlobalIndex, secondsUntilUtcMidnight, utcDateKey } from "#lib/home/daily-ayah.js";
 
 describe("dailyGlobalIndex (mirrors quran_v1 random_global)", () => {
-  // Vectors computed from the Rust formula: ((days * 1103 + 4177) mod 6236) + 1.
   it.each([
     ["1970-01-01", 4178],
     ["1970-01-02", 5281],

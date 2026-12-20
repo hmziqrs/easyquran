@@ -1,11 +1,3 @@
-//! Image moderation and CSAM path (A37).
-//!
-//! - Production boot refuses media upload with no moderator configured.
-//! - Upload screening (moderation, then known-hash match) runs before the dedup lookup in
-//!   `media_v1::create`, so a refused image never reaches dedup or storage. Source-scan:
-//!   the handler is the only caller, and the order is pinned here.
-//! - `NoOpModerator` is gone, so no fail-open stub can be wired by accident.
-
 use std::fs;
 use std::path::PathBuf;
 

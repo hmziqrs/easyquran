@@ -16,7 +16,6 @@
 
   async function ensureNoticesLoaded(): Promise<void> {
     if (Notices) return;
-    // SAFETY: the Svelte compiler emits SyncNotices.svelte's default export as a Component.
     Notices = (await import("./SyncNotices.svelte")).default as Component;
   }
 
@@ -31,9 +30,6 @@
     if (commandPalette.open) authModal.close();
   });
 
-  // Sync notices (§9.5): the session-expired banner (EC-15/16/19) and the
-  // sign-out unsynced-changes line (EC-14 notice). Lazy so the auth message
-  // barrel stays out of the always-loaded chunk; once loaded it self-hides.
   $effect(() => {
     if (authState.sessionExpired || signOutNoticeArmed()) void ensureNoticesLoaded();
   });

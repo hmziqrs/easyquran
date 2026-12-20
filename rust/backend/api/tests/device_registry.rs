@@ -1,6 +1,3 @@
-// Device registry over HTTP (devices.md D2): register, rename, delete, the 409 on
-// a removed id, the live-device cap, per-account isolation of one client id, the
-// signed-out and browser-shaped refusals, and the rate ceiling on register.
 mod reading_common;
 
 use axum::http::StatusCode;
@@ -40,9 +37,6 @@ struct Ctx {
     uid_b: i32,
 }
 
-/// A real login that also writes the audit row and its tower binding, the same
-/// two rows `create_bound_session` writes in production. Without the binding the
-/// current session has no device to attach to.
 async fn bound_login(state: &AppState, u: &user::Model) -> String {
     let backend = AuthBackend::new(
         &state.sea_db,
@@ -259,7 +253,6 @@ async fn delete_kills_the_session_and_removes_the_push_token() {
         .unwrap()
         .is_empty());
 
-    // The same cookie is dead on its next request.
     let (status, _) = send(
         &ctx.app,
         "POST",
@@ -275,8 +268,6 @@ async fn delete_kills_the_session_and_removes_the_push_token() {
 async fn a_removed_id_cannot_register_again() {
     let ctx = setup().await;
     register(&ctx, &ctx.cookie_b, &web_registration(ctx.uid_b, DEV_A)).await;
-    // Deleting the device also kills the session that is bound to it, so the
-    // re-register goes through a second login of the same account.
     send(
         &ctx.app,
         "POST",
@@ -304,7 +295,6 @@ async fn the_same_id_under_two_accounts_is_two_unrelated_rows() {
     assert_eq!(list(&ctx, &ctx.cookie_a).await.len(), 1);
     assert_eq!(list(&ctx, &ctx.cookie_b).await.len(), 1);
 
-    // Revoking A's row leaves B's row and B's session alone.
     send(
         &ctx.app,
         "POST",
@@ -485,7 +475,6 @@ fn dated_row(user_id: i32, id: &str, seen_secs_ago: i64) -> user_device::Model {
 
 #[tokio::test]
 async fn cap_retires_the_oldest_idle_device_never_the_caller() {
-    // Oldest row is the caller. It must survive; the next-oldest goes.
     let live: Vec<user_device::Model> = (0..21)
         .map(|n| dated_row(1, &format!("dev-{n:02}"), 1000 - n as i64))
         .collect();
@@ -541,10 +530,6 @@ async fn cap_retirement_keeps_twenty_live_rows_in_the_database() {
     assert!(left.iter().any(|row| row.id == "cap-20"));
 }
 
-// ---- Device keys and recognition (devices.md D3) ----
-
-/// A P-256 key per install, the way a native client holds one. The test keeps the
-/// key pair; the server only ever sees the public JWK.
 struct Device {
     pair: EcdsaKeyPair,
     jwk: Value,
@@ -579,7 +564,6 @@ fn sign_proof(dev: &Device, nonce: &str, device_id: &str, uid: i32) -> String {
     BASE64_URL_SAFE_NO_PAD.encode(sig.as_ref())
 }
 
-/// The continuity hint a native client sends: HMAC-SHA256(account salt, OS id).
 fn hint_for(salt_b64: &str, os_id: &str) -> String {
     let salt = BASE64_URL_SAFE_NO_PAD.decode(salt_b64).expect("salt");
     let key = hmac::Key::new(hmac::HMAC_SHA256, &salt);
@@ -602,7 +586,6 @@ async fn challenge(ctx: &Ctx, cookie: &str) -> (String, String) {
     )
 }
 
-/// A keyed Android register: the shape a hint-bearing native client sends.
 fn keyed(uid: i32, device_id: &str, dev: &Device, nonce: &str, hint: Option<&str>) -> Value {
     let mut body = json!({
         "expected_user_id": uid,
@@ -621,7 +604,6 @@ fn keyed(uid: i32, device_id: &str, dev: &Device, nonce: &str, hint: Option<&str
     body
 }
 
-/// The same device shape with no key, as a client whose keystore failed sends it.
 fn keyless(uid: i32, device_id: &str) -> Value {
     json!({
         "expected_user_id": uid,
@@ -691,28 +673,24 @@ async fn proof_failures_are_refused_and_spend_the_nonce() {
     let dev = new_device();
     let other = new_device();
 
-    // Wrong signer.
     let (nonce, _) = challenge(&ctx, &ctx.cookie_a).await;
     let mut forged = keyed(ctx.uid_a, "dev-f", &dev, &nonce, None);
     forged["signature"] = json!(sign_proof(&other, &nonce, "dev-f", ctx.uid_a));
     let (status, _) = register(&ctx, &ctx.cookie_a, &forged).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
-    // Signed for another device id.
     let (nonce, _) = challenge(&ctx, &ctx.cookie_a).await;
     let mut wrong_id = keyed(ctx.uid_a, "dev-f", &dev, &nonce, None);
     wrong_id["signature"] = json!(sign_proof(&dev, &nonce, "dev-other", ctx.uid_a));
     let (status, _) = register(&ctx, &ctx.cookie_a, &wrong_id).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
-    // A good proof, then the same nonce again: single use.
     let (nonce, _) = challenge(&ctx, &ctx.cookie_a).await;
     let good = keyed(ctx.uid_a, "dev-f", &dev, &nonce, None);
     assert_eq!(register(&ctx, &ctx.cookie_a, &good).await.0, StatusCode::OK);
     let (status, _) = register(&ctx, &ctx.cookie_a, &good).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "reused nonce");
 
-    // A nonce issued to another session does not count.
     let (nonce, _) = challenge(&ctx, &ctx.cookie_b).await;
     let stolen = keyed(ctx.uid_a, "dev-g", &dev, &nonce, None);
     let (status, _) = register(&ctx, &ctx.cookie_a, &stolen).await;
@@ -722,7 +700,6 @@ async fn proof_failures_are_refused_and_spend_the_nonce() {
         "nonce from another session"
     );
 
-    // Nothing was stored by any refused attempt.
     assert_eq!(list(&ctx, &ctx.cookie_a).await.len(), 1);
 }
 
@@ -795,7 +772,6 @@ async fn rung_one_known_id_with_a_wrong_key_is_a_conflict_without_the_session() 
     )
     .await;
 
-    // Another session of the same account holds no binding to this row.
     let other_session = login_as(&ctx, ctx.uid_a).await;
     let imposter = new_device();
     let (nonce, _) = challenge(&ctx, &other_session).await;
@@ -821,7 +797,6 @@ async fn rung_two_session_holds_the_row_so_a_lost_key_keeps_the_row() {
     )
     .await;
 
-    // The keystore was wiped: a new id and a new key from the same session.
     let replacement = new_device();
     let (nonce, _) = challenge(&ctx, &ctx.cookie_a).await;
     let (status, body) = register(
@@ -875,7 +850,6 @@ async fn rung_three_new_id_with_a_live_hint_takes_over_the_old_row() {
     )
     .await;
 
-    // A reinstall: a fresh session, a new id and key, the same hint.
     let reinstalled = login_as(&ctx, ctx.uid_a).await;
     let new_phone = new_device();
     let (nonce, _) = challenge(&ctx, &reinstalled).await;
@@ -917,7 +891,6 @@ async fn rule_seven_a_shared_hint_is_detected_and_neither_machine_is_signed_out(
         &keyed(ctx.uid_a, "dev-old", &phone, &nonce, Some(&hint)),
     )
     .await;
-    // A second machine cloned from the first: new id and key, same hint.
     let clone_session = login_as(&ctx, ctx.uid_a).await;
     let clone = new_device();
     let (nonce, _) = challenge(&ctx, &clone_session).await;
@@ -928,7 +901,6 @@ async fn rule_seven_a_shared_hint_is_detected_and_neither_machine_is_signed_out(
     )
     .await;
 
-    // The first machine comes back with its old key: the shared hint is found.
     let (nonce, _) = challenge(&ctx, &ctx.cookie_a).await;
     let (status, body) = register(
         &ctx,
@@ -942,11 +914,9 @@ async fn rule_seven_a_shared_hint_is_detected_and_neither_machine_is_signed_out(
     assert!(row(&ctx, ctx.uid_a, "dev-new").await.hint_conflict);
     assert!(row(&ctx, ctx.uid_a, "dev-old").await.merged_into.is_none());
 
-    // Both sessions still work, and both devices list.
     assert_eq!(list(&ctx, &ctx.cookie_a).await.len(), 2);
     assert_eq!(list(&ctx, &clone_session).await.len(), 2);
 
-    // A flagged hint never matches again: a third install is a new row.
     let third_session = login_as(&ctx, ctx.uid_a).await;
     let third = new_device();
     let (nonce, _) = challenge(&ctx, &third_session).await;
@@ -969,7 +939,6 @@ async fn rung_four_two_sessions_without_a_hint_are_two_devices() {
     let second = login_as(&ctx, ctx.uid_a).await;
     let (status, _) = register(&ctx, &second, &keyless(ctx.uid_a, "dev-q")).await;
     assert_eq!(status, StatusCode::OK);
-    // Same platform, client, form factor: not merged on coarse traits alone.
     assert_eq!(list(&ctx, &second).await.len(), 2);
 }
 
@@ -977,7 +946,6 @@ async fn rung_four_two_sessions_without_a_hint_are_two_devices() {
 async fn rung_four_retires_an_old_look_alike_with_no_live_session() {
     let ctx = setup().await;
     register(&ctx, &ctx.cookie_a, &keyless(ctx.uid_a, "dev-r")).await;
-    // The session that registered dev-r is dead.
     ctx.state
         .sea_db
         .execute_unprepared(
@@ -1008,7 +976,6 @@ async fn an_account_only_ever_sees_its_own_rows_for_recognition() {
     )
     .await;
 
-    // Account B, same machine, same key and hint bytes: no match, separate row.
     let (nonce_b, salt_b) = challenge(&ctx, &ctx.cookie_b).await;
     let hint_b = hint_for(&salt_b, "0a1b2c-machine.guid");
     let (status, body) = register(
@@ -1027,11 +994,6 @@ async fn an_account_only_ever_sees_its_own_rows_for_recognition() {
         .is_none());
 }
 
-// ---- Handoff by device (devices.md D5) -------------------------------------------
-//
-// Threads are written and pulled through the reading-session sync route on the same
-// state, so a pulled thread's `deviceName` is checked end to end.
-
 const THREAD_A: &str = "d5d5d5d5-d5d5-7d5d-8d5d-d5d5d5d5d501";
 const THREAD_B: &str = "d5d5d5d5-d5d5-7d5d-8d5d-d5d5d5d5d502";
 const THREAD_C: &str = "d5d5d5d5-d5d5-7d5d-8d5d-d5d5d5d5d503";
@@ -1041,7 +1003,6 @@ fn sync_app(ctx: &Ctx) -> axum::Router {
     router_with_state(ctx.state.clone(), reading_session_v1::routes())
 }
 
-/// One open thread written from `device_id`, with all three registers stamped.
 fn thread_from(id: &str, device_id: &str) -> Value {
     let stamp = stamp_now(device_id);
     json!({
@@ -1055,7 +1016,6 @@ fn thread_from(id: &str, device_id: &str) -> Value {
     })
 }
 
-/// A full pull (`since` 0) that also writes `mutations` first, as one round.
 async fn sync_round(ctx: &Ctx, uid: i32, cookie: &str, mutations: Vec<Value>) -> Value {
     let body = json!({ "expectedUserId": uid, "mutations": mutations, "since": 0 });
     let (status, res) = send(&sync_app(ctx), "POST", "/sync", Some(cookie), Some(&body)).await;
@@ -1105,7 +1065,6 @@ async fn a_thread_from_another_phone_carries_that_phones_name() {
 #[tokio::test]
 async fn a_removed_or_unknown_device_stores_the_thread_and_resolves_to_no_name() {
     let ctx = setup().await;
-    // Registered from its own session, so revoking it leaves the caller's session alive.
     let gone_session = login_as(&ctx, ctx.uid_a).await;
     register(&ctx, &gone_session, &keyless(ctx.uid_a, "dev-gone")).await;
     name_device(&ctx, &gone_session, ctx.uid_a, "dev-gone", "Old phone").await;
@@ -1119,8 +1078,6 @@ async fn a_removed_or_unknown_device_stores_the_thread_and_resolves_to_no_name()
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
-    // Dirty rows from the removed device land after a fresh sign-in (S9 rule): kept as
-    // sent, applied, and labelled by nothing, so the client shows its device kind.
     let resigned = login_as(&ctx, ctx.uid_a).await;
     let res = sync_round(
         &ctx,
@@ -1160,7 +1117,6 @@ async fn a_reinstalled_device_keeps_its_name_and_its_old_threads_still_resolve()
     .await;
     name_device(&ctx, &ctx.cookie_a, ctx.uid_a, "dev-old-pixel", "Pixel 8").await;
 
-    // Reinstall: new id and key, same hint. The old row is merged into the new one.
     let reinstalled = login_as(&ctx, ctx.uid_a).await;
     let new_phone = new_device();
     let (nonce, _) = challenge(&ctx, &reinstalled).await;
@@ -1181,7 +1137,6 @@ async fn a_reinstalled_device_keeps_its_name_and_its_old_threads_still_resolve()
         "the name carries over the merge"
     );
 
-    // A thread the old install wrote before the reinstall still reads its name.
     let res = sync_round(
         &ctx,
         ctx.uid_a,
@@ -1195,7 +1150,6 @@ async fn a_reinstalled_device_keeps_its_name_and_its_old_threads_still_resolve()
 #[tokio::test]
 async fn device_names_never_cross_accounts() {
     let ctx = setup().await;
-    // The same client id under two accounts is two devices, each with its own name.
     register(&ctx, &ctx.cookie_a, &keyless(ctx.uid_a, "dev-both")).await;
     name_device(&ctx, &ctx.cookie_a, ctx.uid_a, "dev-both", "A phone").await;
     register(&ctx, &ctx.cookie_b, &keyless(ctx.uid_b, "dev-both")).await;

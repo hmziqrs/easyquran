@@ -3,20 +3,12 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use validator::{Validate, ValidationError, ValidationErrors};
 
-/// Google OAuth2 web callback query.
-///
-/// Two accepted shapes (W8d): the success shape (`code`+`state`, both non-empty) OR the
-/// provider cancellation/error shape (`error`/`error_description`/`error_reason`). A
-/// cancellation/error is detected via [`Self::is_error`] and the controller redirects to the opaque
-/// frontend failure path rather than attempting an exchange. Validation stays strict for the
-/// success shape: a query carrying neither a complete success nor a provider error is rejected.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct GoogleCallbackQuery {
     #[serde(default)]
     pub code: Option<String>,
     #[serde(default)]
     pub state: Option<String>,
-    // OAuth2 standard error params sent by Google on cancel/deny.
     #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]
@@ -26,12 +18,10 @@ pub struct GoogleCallbackQuery {
 }
 
 impl GoogleCallbackQuery {
-    /// Provider signalled cancellation or an error (`?error=access_denied`, etc.).
     pub fn is_error(&self) -> bool {
         self.error.is_some() || self.error_description.is_some() || self.error_reason.is_some()
     }
 
-    /// Success-shape authorization code; errors if this is not a success-shape callback.
     pub fn code(&self) -> Result<String, crate::error::ErrorResponse> {
         self.code
             .clone()
@@ -39,7 +29,6 @@ impl GoogleCallbackQuery {
             .ok_or_else(|| crate::error::ErrorResponse::new(crate::error::ErrorCode::InvalidInput))
     }
 
-    /// Success-shape state token; errors if this is not a success-shape callback.
     pub fn state(&self) -> Result<String, crate::error::ErrorResponse> {
         self.state
             .clone()
@@ -77,8 +66,6 @@ pub struct GoogleExchangeRequest {
     pub state: String,
 }
 
-// Mobile Google Sign-In flow: id_token proves identity; optional access_token lets the backend
-// fetch current profile claims from Google UserInfo without trusting client-supplied profile data.
 #[derive(Debug, Deserialize, Serialize, Validate)]
 #[serde(deny_unknown_fields)]
 pub struct GoogleTokenRequest {

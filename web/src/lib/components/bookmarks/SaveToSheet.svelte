@@ -4,11 +4,11 @@
   import { peekQuranData } from "#lib/data/quran-data-client.js";
   import { getBookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import * as Sheet from "#lib/components/ui/sheet/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Checkbox } from "@hmziqrs/brand-svelte/ui/checkbox";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
+  import * as Sheet from "@hmziqrs/brand-svelte/ui/sheet";
 
   const copy = getBookmarksCopy();
   let newName = $state("");
@@ -46,7 +46,7 @@
 >
   <Sheet.Content
     side="bottom"
-    class="mx-auto max-h-[88dvh] w-full max-w-lg rounded-t-xl px-5 pb-[max(1rem,env(safe-area-inset-bottom))]"
+    class="mx-auto max-h-[88dvh] w-full max-w-lg rounded-t-card px-6 pb-[max(1rem,env(safe-area-inset-bottom))]"
   >
     <Sheet.Header class="px-0">
       <Sheet.Title>{copy.saveTo}</Sheet.Title>
@@ -57,7 +57,7 @@
         <li>
           <Label
             for="save-to-{folder.id}"
-            class="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 hover:bg-surface-hover"
+            class="flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-2 hover:bg-surface-hover"
           >
             <Checkbox
               id="save-to-{folder.id}"

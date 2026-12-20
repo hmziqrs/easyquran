@@ -9,10 +9,10 @@
   import { reader } from "#lib/stores/reader.svelte.js";
   import type { NoteEntry, NoteSnapshot } from "#lib/stores/annotations.svelte.js";
   import { filterNotes, NOTE_SORTS, sortNotes, type NoteSort } from "#lib/home/notes-library.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import * as Select from "#lib/components/ui/select/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Textarea } from "@hmziqrs/brand-svelte/ui/textarea";
+  import * as Select from "@hmziqrs/brand-svelte/ui/select";
   import {
     reader_bookmarks_ayah,
     reader_bookmarks_undo,

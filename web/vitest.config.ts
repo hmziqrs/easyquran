@@ -1,7 +1,7 @@
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vitest/config";
 
-import { quranArtifacts } from "./vite-plugin-quran";
+import { quranArtifacts } from "./vite-plugin-quran.ts";
 
 export default defineConfig({
   plugins: [quranArtifacts(), sveltekit()],
@@ -11,8 +11,7 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     include: ["src/**/*.{test,spec}.ts"],
-    // src/test-setup.ts drains bits-ui's 24ms body-scroll-lock cleanup at each
-    // file's end so its timer never outlives the file's happy-dom environment.
+    // why: bits-ui schedules a 24ms body-scroll-lock cleanup that can outlive a test file's happy-dom.
     setupFiles: ["./src/test-setup.ts"],
   },
 });

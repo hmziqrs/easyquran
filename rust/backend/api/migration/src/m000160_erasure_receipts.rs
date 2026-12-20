@@ -4,13 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Erasure receipts (A33). One row per subject erasure: the subject ref (kind and id, no
-// digest), the scope, `retained` (JSON list of what a live hold kept, with basis and
-// expiry), and the write time. Boot replay reads this table to re-delete rows that a
-// restore brought back. No FK to users: the subject row is the thing being erased.
-// 24-month retention class.
-//
-// Every statement is IF NOT EXISTS and the block is one transaction, so a re-run is a no-op.
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS erasure_receipts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

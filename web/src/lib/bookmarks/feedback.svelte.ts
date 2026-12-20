@@ -4,12 +4,6 @@ import { getBookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
 
 import { bookmarks } from "./store.svelte";
 
-/**
- * One-tap bookmarking with feedback instead of dialogs: a tap saves to the
- * last-used folder and says where ("Saved to Hifz · Change"); a second tap
- * removes it from every folder with an Undo. "Change" opens the folder picker.
- */
-
 export interface SaveTarget {
   readonly surah: number;
   readonly ayah: number;
@@ -34,7 +28,6 @@ class SaveToPicker {
 
 export const saveToPicker = new SaveToPicker();
 
-/** One toast slot: rapid taps replace each other instead of stacking. */
 const TOAST_ID = "bookmark-feedback";
 
 export function toggleBookmark(target: SaveTarget): void {

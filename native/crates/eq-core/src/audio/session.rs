@@ -1,7 +1,3 @@
-//! The saved player session (web `engine.svelte.ts`: `AUDIO_SESSION_KEY`,
-//! `parseSession`, `#persist`): the queue is restored paused on launch,
-//! never autoplayed.
-
 use serde_json::{Value, json};
 
 use super::{
@@ -10,10 +6,8 @@ use super::{
 };
 use crate::kv::KeyValue;
 
-/// `AUDIO_SESSION_KEY`.
 pub const AUDIO_SESSION_KEY: &str = "easyquran.audio.session.v1";
 
-/// `SavedSession`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SavedSession {
     pub recording_id: String,
@@ -37,7 +31,6 @@ fn decode_segment(v: &Value) -> Option<QueueSegment> {
     is_valid_segment(s).then_some(s)
 }
 
-/// `parseSession`.
 pub fn parse_session(raw: &str) -> Option<SavedSession> {
     let v: Value = serde_json::from_str(raw).ok()?;
     let recording_id = v.get("recordingId")?.as_str()?.to_owned();
@@ -75,7 +68,6 @@ pub fn load_session(kv: &dyn KeyValue) -> Option<SavedSession> {
     parse_session(&kv.get(AUDIO_SESSION_KEY)?)
 }
 
-/// `#persist` (a refused write is ignored, as the web's `tryWriteJSON`).
 pub fn save_session(kv: &dyn KeyValue, s: &SavedSession) {
     let _ = kv.set(AUDIO_SESSION_KEY, &encode_session(s));
 }

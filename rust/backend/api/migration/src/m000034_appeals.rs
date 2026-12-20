@@ -4,12 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Appeal intake (A35). One appeal per enforcement notice (unique on notice_id), so
-// a repeat submit is a no-op. due_at is the 7-day decision clock from submission.
-// No FK to users or notices: the appeal is evidence and outlives the account, the
-// same as enforcement_notices. The token itself is never stored: appeal_token_hash
-// (added in A21's notices table shape) holds a keyed HMAC, and the partial unique
-// index makes the lookup by hash a single probe.
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS appeals (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,7 +34,6 @@ impl MigrationTrait for Migration {
         txn.commit().await
     }
 
-    // Drops nothing. Appeals are evidence, like the notices they answer.
     async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
         Ok(())
     }

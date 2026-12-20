@@ -11,15 +11,10 @@ use crate::{
     AppState,
 };
 
-/// Register is client-throttled to once per 24 h per device. These ceilings are
-/// the server side: 10 per hour per signed-in account, and an IP ceiling ten times
-/// wider so one carrier NAT cannot be the binding limit for one user.
 pub const REGISTER_USER_MAX: u64 = 10;
 pub const REGISTER_IP_MAX: u64 = 100;
 pub const REGISTER_WINDOW_SECS: u64 = 3600;
 
-/// A challenge is issued once per register attempt, so the ceiling sits well above
-/// the register one. It bounds how fast a session can fill the challenge map.
 pub const CHALLENGE_USER_MAX: u64 = 60;
 pub const CHALLENGE_IP_MAX: u64 = 600;
 
@@ -54,8 +49,6 @@ pub fn routes(state: &AppState) -> Router<AppState> {
 mod tests {
     use super::*;
 
-    /// A carrier NAT shares one IP across many users, so the IP ceiling sits at
-    /// least 10x the per-account one: the account governs (devices.md D6, row 52).
     #[test]
     fn ip_ceiling_is_at_least_ten_times_the_account_ceiling() {
         const {

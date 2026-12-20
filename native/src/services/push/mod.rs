@@ -1,7 +1,3 @@
-//! Optional native FCM bridge. Only the app store requests a token after
-//! checking auth and notification permission. Service callbacks carry no
-//! token or message data into the UI.
-
 use std::sync::{
     Arc, Mutex, MutexGuard, Once,
     atomic::{AtomicBool, Ordering},
@@ -27,22 +23,14 @@ mod binding;
 #[path = "none.rs"]
 mod binding;
 
-/// The longest push token the server takes (`device_v1/validator.rs`).
 const TOKEN_MAX: usize = 4096;
 
-/// How many events wait for the app's UI (the press that launched the app).
 const PENDING_MAX: usize = 16;
 
-/// What the app does something about, on the engine thread.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Event {
-    /// Ask for the token again (a sign-in).
     Refresh,
-    /// A push arrived while the app is in front.
     Message,
-    /// The user pressed a notification NSH did not show: a push, or iOS's
-    /// scheduled reminder. (NSH reports the presses of its own, the hint's
-    /// too: `services::notifications::listen_for_presses`.)
     Press,
     PushPress,
 }
@@ -97,8 +85,6 @@ fn lock<T>(mutex: &'static Mutex<T>) -> MutexGuard<'static, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Whether this build can receive push: its platform, the `fcm` feature, the
-/// Firebase SDK and its configuration.
 pub fn configured() -> bool {
     #[cfg(debug_assertions)]
     if debug_push().is_some() {
@@ -107,8 +93,6 @@ pub fn configured() -> bool {
     CONFIGURED.load(Ordering::Acquire)
 }
 
-/// Joins `nsh-extra`'s push to the binding, once. From the `#[native_module]`
-/// entry, before the app launches, so the press that launches it is heard.
 pub fn install() {
     INSTALL.call_once(|| {
         nsh_extra::push::on_event(observe);
@@ -123,8 +107,6 @@ pub fn configure() {
     CONFIGURE.call_once(|| CONFIGURED.store(binding::configured(), Ordering::Release));
 }
 
-/// How a notification shows in front: a push not at all (the app shows the
-/// public text instead), any other as it would.
 fn present(payload: &JsonValue, shown: ForegroundPresentation) -> ForegroundPresentation {
     if !from_service(payload) {
         return shown;
@@ -132,16 +114,10 @@ fn present(payload: &JsonValue, shown: ForegroundPresentation) -> ForegroundPres
     shown.banner(false).list(false).sound(false).badge(false)
 }
 
-/// Whether a push service sent the notification with `payload`: APNs puts
-/// `aps` in it, FCM's Android SDK `google.message_id`. Other notifications
-/// NSH did not show (scheduled reminders) have neither.
 fn from_service(payload: &JsonValue) -> bool {
     payload.get("aps").is_some() || payload.get("google.message_id").is_some()
 }
 
-/// The module's events, on the thread the platform reports from. A
-/// background delivery starts no work here: its completion, untouched,
-/// tells the system there was nothing new.
 fn observe(event: &PushEvent<'_>) {
     match event {
         PushEvent::Notification(notification)
@@ -157,7 +133,6 @@ fn observe(event: &PushEvent<'_>) {
     }
 }
 
-/// Hands `event` to the app's UI, or keeps it until there is one.
 pub fn emit(event: Event) {
     let mut queue = lock(&QUEUE);
     let sent = queue
@@ -173,8 +148,6 @@ pub fn emit(event: Event) {
     }
 }
 
-/// The events from now on, those that waited first. A later call takes over
-/// from an earlier one.
 pub fn events() -> mpsc::UnboundedReceiver<Event> {
     let (sink, events) = mpsc::unbounded();
     let mut queue = lock(&QUEUE);
@@ -187,7 +160,6 @@ pub fn events() -> mpsc::UnboundedReceiver<Event> {
 
 pub type Permit = Arc<AtomicBool>;
 
-/// Requests an FCM token after any earlier SDK deletion has completed.
 pub async fn request_token(permit: Permit) -> Option<String> {
     if !configured() {
         return None;
@@ -204,17 +176,12 @@ pub async fn request_token(permit: Permit) -> Option<String> {
     is_fcm_token(&token).then_some(token)
 }
 
-/// Whether `token` may be registered as an FCM token: the characters the
-/// server takes, and not an APNs token (32 or more bytes in hexadecimal),
-/// which the server's check would let through.
 pub fn is_fcm_token(token: &str) -> bool {
     let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b':' | b'_' | b'-');
     let apns = token.len() >= 64 && token.bytes().all(|b| b.is_ascii_hexdigit());
     !token.is_empty() && token.len() <= TOKEN_MAX && token.bytes().all(allowed) && !apns
 }
 
-/// Drops the FCM token at the service (web `deleteFcmToken`), after the
-/// server deleted it. Best effort; a later [`request_token`] waits for it.
 pub fn delete_token(known_token: bool) {
     #[cfg(debug_assertions)]
     if let Some(debug) = debug_push() {
@@ -233,7 +200,6 @@ struct Deleting {
     waiting: Vec<oneshot::Sender<()>>,
 }
 
-/// A running deletion: it ends when the binding drops this.
 struct DeleteGuard;
 
 impl Drop for DeleteGuard {
@@ -249,7 +215,6 @@ impl Drop for DeleteGuard {
     }
 }
 
-/// Resolves once no deletion runs.
 async fn settled() {
     let wait = {
         let mut deleting = lock(&DELETING);

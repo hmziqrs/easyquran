@@ -1,5 +1,3 @@
-//! Fail semantics must not be "simplified": [`check`]/[`RateLimitLayer`] fail-CLOSED (503) on store error; [`dedup_nx`]/[`release_dedup`] fail-OPEN so a store outage never 5xx's the caller.
-
 #![forbid(unsafe_code)]
 
 mod abuse;

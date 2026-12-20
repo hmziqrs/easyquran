@@ -3,14 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Reading sessions, app SQLite only — the Quran
-// DBs are untouched. A session is one continuous reading thread: its cursor
-// lives on the row itself (one row per thread, last-writer-wins). Open =
-// `ended_at IS NULL` and touched within 30 days; ended and stale threads are
-// the archive (never deleted, a user delete is the `deleted_at` tombstone).
-// `user_id` leads the primary key: ids are client-minted, so a key without it
-// would let one account write into another's row. Progress (per-surah
-// furthest ayah) is account-level and merged with MAX, never LWW-clobbered.
 const STMTS: &[&str] = &[
     "DROP TABLE IF EXISTS reading_session_progress",
     "DROP TABLE IF EXISTS reading_session_positions",

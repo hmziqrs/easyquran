@@ -1,26 +1,3 @@
-# EasyQuran Web — packaging only. NOTHING is compiled here.
-#
-# The SvelteKit build runs outside Docker (on the CI runner or your machine via
-# `just image-web`, which shells out to `bun run --filter web build`) because building it
-# inside Docker meant re-installing the toolchain, re-downloading CA certs, and re-running
-# the sqlite prerender on every image — the single most fragile step in this repo.
-# adapter-bun emits a self-contained output (`web/build`: server bundle + client +
-# prerendered + the adapter-bun.js hand-off); `server.ts` is a custom Bun.serve entry
-# importing that hand-off (kit server + build-time asset table) and applies the §6.1
-# delivery contract on top — the stock `bun ./build` entry cannot be intercepted, which
-# is why the custom entry exists. It imports node builtins + the hand-off + two pure-TS
-# src modules (accept-parse -> site-structure), copied from web/src below and whitelisted
-# in Dockerfile.web.dockerignore. Those src imports must stay in sync with the ignore-file
-# whitelist — a missed line builds fine and crashes at container start. The output is pure
-# TS/JS: arch-independent, no node_modules, no network (vite.config.ts ssr.noExternal +
-# the postbuild guard in scripts/gen-offline-pack.ts keep the server bundle import-clean).
-#
-# Build via `just image-web` — it guarantees the artifacts exist and are fresh. A bare
-# `docker build -f deploy/Dockerfile.web .` fails on the missing `web/build` COPY, by design.
-#
-# Context = repo root, filtered by deploy/Dockerfile.web.dockerignore (BuildKit reads the
-# per-Dockerfile ignore file in preference to the root .dockerignore, which excludes
-# web/build for the api/source builds).
 FROM oven/bun:1.4.4-slim
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -31,8 +8,6 @@ RUN mkdir -p /app/cache/quran-ssr && chown -R bun:bun /app
 
 COPY --chown=bun:bun web/build /app/build
 COPY --chown=bun:bun web/server.ts /app/server.ts
-# Server-side TS modules imported by server.ts at runtime; the ignore-file whitelist
-# trims web/src down to exactly accept-parse.ts + config/site-structure.ts.
 COPY --chown=bun:bun web/src /app/src
 
 ARG VERSION=dev

@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  OpenerKind,
-  OpenerPackaging,
-  QuranScript,
-  type ArtifactSpec,
-} from "#lib/data/quran-types.js";
+import { OpenerKind, OpenerPackaging, QuranScript, type ArtifactSpec } from "#lib/data/quran-types.js";
 import { ReadChainError } from "#lib/quran/fetch.js";
 import type { WorkerOutbound, WorkerRequest } from "#lib/quran/protocol.js";
 import { QURAN_DATA } from "#lib/server/quran-data.js";
@@ -43,7 +38,6 @@ import { quranWorker } from "#lib/quran/worker-client.js";
 
 const TRANSLATION = "en.pickthall";
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- mirrors the DOM Worker addEventListener callback contract; quranWorker registers its own opaque message listener, so the event shape stays unknown at this fake boundary
 type Listener = (e: unknown) => void;
 
 class FakeWorker {
@@ -73,18 +67,14 @@ class FakeWorker {
     this.terminated = true;
   }
   emit(type: "message", data: WorkerOutbound): void;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- error/messageerror payloads follow the DOM Worker event contract (opaque event data); no test emits them
   emit(type: "error" | "messageerror", payload: unknown): void;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- implementation signature must accept both the WorkerOutbound message payload and the opaque error payload above
   emit(type: string, payload: unknown): void {
     const evt = type === "message" ? { data: payload } : payload;
     this.listeners.get(type)?.forEach((fn) => fn(evt));
   }
 }
 
-const ARTIFACTS: readonly ArtifactSpec[] = [
-  { id: "uthmani", sizeBytes: 1, downloadUrl: "https://x/uthmani" },
-];
+const ARTIFACTS: readonly ArtifactSpec[] = [{ id: "uthmani", sizeBytes: 1, downloadUrl: "https://x/uthmani" }];
 
 const TRANSLATION_NORMALIZATION = {
   surah: 1,
@@ -112,26 +102,21 @@ const DECODED_RANGE = {
 
 async function startReady(): Promise<FakeWorker> {
   const started = quranWorker.start(ARTIFACTS, QURAN_DATA.coordinates);
-  const fake = FakeWorker.last!;
-  const init = fake.posted.find(
-    (m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init",
-  )!;
+  const fake = must(FakeWorker.last);
+  const init = must(fake.posted.find((m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init"));
   fake.emit("message", { id: init.id, ok: true, result: null });
   await started;
   return fake;
 }
 
 function respondHasTranslation(fake: FakeWorker, value: boolean): void {
-  const req = fake.posted.at(-1)!;
+  const req = must(fake.posted.at(-1));
   expect(req.type).toBe("hasTranslation");
   fake.emit("message", { id: req.id, ok: true, result: value });
 }
 
-function respondReadSurah(
-  fake: FakeWorker,
-  result: { cached: boolean } | { downloaded: boolean },
-): void {
-  const req = fake.posted.at(-1)!;
+function respondReadSurah(fake: FakeWorker, result: { cached: boolean } | { downloaded: boolean }): void {
+  const req = must(fake.posted.at(-1));
   expect(req.type).toBe("readSurah");
   fake.emit("message", { id: req.id, ok: true, result });
 }
@@ -193,7 +178,7 @@ describe("withSourceFallback via readSurah", () => {
     await vi.advanceTimersByTimeAsync(0);
     respondHasTranslation(fake, false);
     await vi.advanceTimersByTimeAsync(0);
-    const ensure = fake.posted.at(-1)!;
+    const ensure = must(fake.posted.at(-1));
     expect(ensure.type).toBe("ensureTranslation");
     fake.emit("message", { id: ensure.id, ok: true, result: null });
     await expect(p).resolves.toBe(DECODED_SURAH);
@@ -208,10 +193,11 @@ describe("withSourceFallback via readSurah", () => {
     await vi.advanceTimersByTimeAsync(0);
     respondHasTranslation(fake, false);
     await vi.advanceTimersByTimeAsync(0);
-    const ensure = fake.posted.find(
-      (m): m is Extract<WorkerRequest, { type: "ensureTranslation" }> =>
-        m.type === "ensureTranslation",
-    )!;
+    const ensure = must(
+      fake.posted.find(
+        (m): m is Extract<WorkerRequest, { type: "ensureTranslation" }> => m.type === "ensureTranslation",
+      ),
+    );
     expect(ensure).toBeDefined();
     fake.emit("message", { id: ensure.id, ok: true, result: null });
     await vi.advanceTimersByTimeAsync(0);
@@ -230,7 +216,7 @@ describe("withSourceFallback via readSurah", () => {
     await vi.advanceTimersByTimeAsync(0);
     const ensure = fake.posted.find((m) => m.type === "ensureTranslation");
     expect(ensure).toBeDefined();
-    fake.emit("message", { id: ensure!.id, ok: true, result: null });
+    fake.emit("message", { id: must(ensure).id, ok: true, result: null });
     respondReadSurah(fake, { downloaded: true });
     await expect(p).resolves.toBe(DECODED_SURAH);
     expect(apiReads.readSurah).not.toHaveBeenCalled();
@@ -245,10 +231,10 @@ describe("withSourceFallback via readSurah", () => {
     await vi.advanceTimersByTimeAsync(0);
     respondHasTranslation(fake, false);
     await vi.advanceTimersByTimeAsync(0);
-    const ensure = fake.posted.at(-1)!;
+    const ensure = must(fake.posted.at(-1));
     fake.emit("message", { id: ensure.id, ok: true, result: null });
     await vi.advanceTimersByTimeAsync(0);
-    const forced = fake.posted.at(-1)!;
+    const forced = must(fake.posted.at(-1));
     expect(forced.type).toBe("readSurah");
     fake.emit("message", { id: forced.id, ok: false, error: "translation fetch failed" });
     await expect(p).rejects.toThrow(/translation surah unavailable: en\.pickthall\/1/);
@@ -256,7 +242,6 @@ describe("withSourceFallback via readSurah", () => {
       await p;
     } catch (err) {
       expect(err).toBeInstanceOf(ReadChainError);
-      // SAFETY: the preceding toBeInstanceOf(ReadChainError) check pins err's constructor before the cast
       expect((err as ReadChainError).apiFailure?.kind).toBe("transport");
     }
   });
@@ -304,9 +289,7 @@ describe("withSourceFallback without a worker", () => {
       await p;
     } catch (err) {
       expect(err).toBeInstanceOf(ReadChainError);
-      // SAFETY: the preceding toBeInstanceOf(ReadChainError) check pins err's constructor before the cast
       expect((err as ReadChainError).apiFailure?.kind).toBe("transport");
-      // SAFETY: same ReadChainError instance confirmed two assertions above
       expect((err as ReadChainError).workerFailure).toEqual({ kind: "worker" });
     }
     expect(apiReads.readSurah).toHaveBeenCalledWith(TRANSLATION, 1, undefined);
@@ -314,9 +297,7 @@ describe("withSourceFallback without a worker", () => {
 
   it("rejects without calling the API when both worker and apiBase are unavailable", async () => {
     siteConfig.apiBase = "";
-    await expect(quranWorker.readSurah(1, TRANSLATION)).rejects.toThrow(
-      /translation surah unavailable/,
-    );
+    await expect(quranWorker.readSurah(1, TRANSLATION)).rejects.toThrow(/translation surah unavailable/);
     expect(apiReads.readSurah).not.toHaveBeenCalled();
   });
 });
@@ -329,7 +310,7 @@ describe("withSourceFallback via readRange", () => {
     await vi.advanceTimersByTimeAsync(0);
     respondHasTranslation(fake, true);
     await vi.advanceTimersByTimeAsync(0);
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     expect(req.type).toBe("readRange");
     fake.emit("message", { id: req.id, ok: true, result: { cached: true } });
     await expect(p).resolves.toBe(DECODED_RANGE);
@@ -344,7 +325,7 @@ describe("withSourceFallback via readRange", () => {
     await vi.advanceTimersByTimeAsync(0);
     respondHasTranslation(fake, false);
     await vi.advanceTimersByTimeAsync(0);
-    const ensure = fake.posted.at(-1)!;
+    const ensure = must(fake.posted.at(-1));
     expect(ensure.type).toBe("ensureTranslation");
     fake.emit("message", { id: ensure.id, ok: true, result: null });
     await expect(p).resolves.toBe(DECODED_RANGE);
@@ -360,10 +341,10 @@ describe("withSourceFallback via readRange", () => {
     await vi.advanceTimersByTimeAsync(0);
     respondHasTranslation(fake, false);
     await vi.advanceTimersByTimeAsync(0);
-    const ensure = fake.posted.at(-1)!;
+    const ensure = must(fake.posted.at(-1));
     fake.emit("message", { id: ensure.id, ok: true, result: null });
     await vi.advanceTimersByTimeAsync(0);
-    const forced = fake.posted.at(-1)!;
+    const forced = must(fake.posted.at(-1));
     expect(forced.type).toBe("readRange");
     fake.emit("message", { id: forced.id, ok: false, error: "translation fetch failed" });
     await expect(p).rejects.toThrow(/translation range unavailable/);
@@ -371,8 +352,12 @@ describe("withSourceFallback via readRange", () => {
       await p;
     } catch (err) {
       expect(err).toBeInstanceOf(ReadChainError);
-      // SAFETY: the preceding toBeInstanceOf(ReadChainError) check pins err's constructor before the cast
       expect((err as ReadChainError).apiFailure?.kind).toBe("transport");
     }
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

@@ -103,7 +103,8 @@
                   <span
                     lang="ar"
                     dir="rtl"
-                    class="shrink-0 font-arabic text-[20px] leading-[1.8] text-foreground-secondary"
+                    class="shrink-0 text-xl text-foreground-secondary"
+                    style="font-family:var(--font-arabic);line-height:1.8"
                     >{surah.arabic}</span
                   >
                 {:else}
@@ -161,7 +162,8 @@
                   <span
                     lang="ar"
                     dir="rtl"
-                    class="shrink-0 font-arabic text-[20px] leading-[1.8] text-foreground-secondary"
+                    class="shrink-0 text-xl text-foreground-secondary"
+                    style="font-family:var(--font-arabic);line-height:1.8"
                     >{surah.arabic}</span
                   >
                 {/if}

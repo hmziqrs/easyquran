@@ -26,13 +26,8 @@ vi.mock("#lib/auth/auth-client.js", () => ({
 
 import type { SessionProbeResult } from "#lib/auth/auth-client.js";
 import type { AuthTransitionContext } from "#lib/auth/auth-state.svelte.js";
-import {
-  SESSION_PROBE_INTERVAL_MS,
-  createAuthState as createAuthStateBase,
-} from "#lib/auth/auth-state.svelte.js";
+import { SESSION_PROBE_INTERVAL_MS, createAuthState as createAuthStateBase } from "#lib/auth/auth-state.svelte.js";
 
-// Every state created in this file is disposed after its test: hydrated states
-// keep a window `storage` listener, and cross-tab tests dispatch real events.
 const created: Array<{ dispose(): void }> = [];
 function createAuthState(...args: Parameters<typeof createAuthStateBase>) {
   const state = createAuthStateBase(...args);
@@ -40,7 +35,6 @@ function createAuthState(...args: Parameters<typeof createAuthStateBase>) {
   return state;
 }
 
-// SAFETY: createAuthState only invokes getUser() on the client; the hoisted double supplies it as a vi.fn() resolving SessionProbeResult.
 const asClient = clientMock as never;
 
 const PROFILE = {
@@ -250,9 +244,7 @@ describe("AuthState probe result mapping", () => {
 
 describe("AuthState onAuthTransition hook (W8a purgeUserCaches placeholder)", () => {
   it("invokes the registered hook during transition()", async () => {
-    const hook = vi
-      .fn<(ctx: AuthTransitionContext) => Promise<void>>()
-      .mockResolvedValue(undefined);
+    const hook = vi.fn<(ctx: AuthTransitionContext) => Promise<void>>().mockResolvedValue(undefined);
     const state = createAuthState(asClient);
     state.setOnAuthTransition(hook);
     await state.transition({ kind: "login" });
@@ -321,7 +313,6 @@ describe("AuthState manual state setters", () => {
   });
 });
 
-/** Let the fire-and-forget terminate/probe continuations settle. */
 async function settle(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
@@ -511,8 +502,6 @@ describe("AuthState cross-tab session hint (EC-31)", () => {
     state.hydrate({ force: true });
     await settle();
     state.setOnAuthTransition(hook);
-    // mockResolvedValue (not Once): earlier tests' hydrated states also probe on
-    // this event; every probe must see the same new account.
     const otherUser = { ...PROFILE, id: 9 };
     clientMock.getUser.mockResolvedValue({ kind: "authenticated", user: otherUser });
     window.dispatchEvent(hintEvent("nonce-from-other-tab"));

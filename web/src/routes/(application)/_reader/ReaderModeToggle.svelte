@@ -7,7 +7,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { withModeParam } from "#lib/reader/mode-param.js";
   import { visibleUrl } from "#lib/reader/visible-url.js";

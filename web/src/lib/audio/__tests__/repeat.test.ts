@@ -42,12 +42,7 @@ describe("normalizePlan", () => {
   });
 
   it("refuses a run past the step cap", () => {
-    expect(
-      normalizePlan(
-        { surah: 2, from: 1, to: 286, ayahRepeat: 20, setRepeat: 100, delayMs: 0 },
-        286,
-      ),
-    ).toBeNull();
+    expect(normalizePlan({ surah: 2, from: 1, to: 286, ayahRepeat: 20, setRepeat: 100, delayMs: 0 }, 286)).toBeNull();
   });
 });
 
@@ -74,11 +69,13 @@ describe("runRepeat", () => {
       plays,
       waits,
       io: {
-        play: vi.fn(async (step: RepeatStep) => {
+        play: vi.fn((step: RepeatStep) => {
           plays.push(step);
+          return Promise.resolve();
         }),
-        wait: vi.fn(async (ms: number) => {
+        wait: vi.fn((ms: number) => {
           waits.push(ms);
+          return Promise.resolve();
         }),
       },
     };
@@ -92,7 +89,6 @@ describe("runRepeat", () => {
     const result = await runRepeat(steps, 250, io, controller.signal);
     expect(result).toBe("done");
     expect(plays.map((s) => s.ayah)).toEqual([1, 2, 3, 1, 2, 3]);
-    // One delay between each consecutive pair, none after the last play.
     expect(waits).toEqual([250, 250, 250, 250, 250]);
   });
 
@@ -109,8 +105,9 @@ describe("runRepeat", () => {
     const controller = new AbortController();
     const cancelling = {
       ...io,
-      wait: vi.fn(async () => {
+      wait: vi.fn(() => {
         controller.abort();
+        return Promise.resolve();
       }),
     };
     const result = await runRepeat(plan ? planSteps(plan) : [], 250, cancelling, controller.signal);
@@ -134,15 +131,16 @@ describe("runRepeat", () => {
     let calls = 0;
     const failing = {
       ...io,
-      play: vi.fn(async (step: RepeatStep) => {
+      play: vi.fn((step: RepeatStep) => {
         calls += 1;
-        if (calls === 2) throw new Error("load");
+        if (calls === 2) return Promise.reject(new Error("load"));
         plays.push(step);
+        return Promise.resolve();
       }),
     };
-    await expect(
-      runRepeat(plan ? planSteps(plan) : [], 0, failing, new AbortController().signal),
-    ).rejects.toThrow("load");
+    await expect(runRepeat(plan ? planSteps(plan) : [], 0, failing, new AbortController().signal)).rejects.toThrow(
+      "load",
+    );
     expect(plays).toHaveLength(1);
   });
 });

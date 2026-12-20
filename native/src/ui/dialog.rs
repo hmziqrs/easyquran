@@ -1,13 +1,8 @@
-//! Modal dialogs: the app's dialog wrapper (a full native layer) and the
-//! system alert for consequential confirmations.
-
 use nsh_base::{alert_dialog, dialog, theme};
 use nsh_core::prelude::*;
 
 use crate::ui::popups::surface_entering;
 
-/// A native modal over everything, shown while `open` is set: Escape, the
-/// Android back, a backdrop press or a swipe call `on_cancel`.
 pub fn dialog_of(
     open: Signal<bool>,
     on_cancel: impl Fn() + Clone + 'static,
@@ -23,21 +18,14 @@ pub fn dialog_of(
     })
 }
 
-/// A modal that reads as a focused form: a page sheet that leaves the
-/// presenting page visible.
 pub fn dialog_sheet(
     open: Signal<bool>,
     on_cancel: impl Fn() + Clone + 'static,
     content: impl Fn() -> nsh_core::element::AnyElement + 'static,
 ) -> impl IntoElement {
     when(open, move || {
-        // Desktops: a panel centered over the dimmed window, clear of the
-        // title bar's controls, as a Mac sheet sits on its window. A page
-        // sheet there filled the window edge to edge, its title under the
-        // traffic lights.
         if is_desktop() {
             return dialog()
-                // The scrim fades in place; the card grows into it.
                 .animation(ModalAnimation::Fade)
                 .on_cancel(on_cancel.clone())
                 .flex_1()
@@ -76,8 +64,6 @@ pub fn dialog_sheet(
     })
 }
 
-/// A short, focused decision on a surface of the app's own (a card): the
-/// dialog shows it while `open`, and `on_cancel` owns the dismissal.
 pub fn dialog_card(
     open: Signal<bool>,
     title: SharedString,
@@ -87,8 +73,6 @@ pub fn dialog_card(
 ) -> impl IntoElement {
     when(open, move || {
         dialog()
-            // A card over a scrim: the scrim fades in place (a slide
-            // moved the whole dimmed screen), the card grows into it.
             .animation(ModalAnimation::Fade)
             .on_cancel(on_cancel.clone())
             .flex_1()
@@ -122,8 +106,6 @@ pub fn dialog_card(
     })
 }
 
-/// The system's confirmation for a consequential action. `on_answer`
-/// gets whether the user chose the destructive action (id `confirm`).
 pub fn confirm_destructive(
     title: &'static str,
     description: &'static str,

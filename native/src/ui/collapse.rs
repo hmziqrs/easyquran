@@ -1,6 +1,3 @@
-//! Disclosure: the collapsible region and the accordion of sections. The
-//! trigger is the app's (a styled button); the base owns the behavior.
-
 use nsh_base::{
     accordion, accordion_header, accordion_item, accordion_panel, accordion_trigger, collapsible,
     theme,
@@ -9,8 +6,6 @@ use nsh_core::prelude::*;
 
 use crate::ui::button;
 
-/// A disclosure region: `trigger` flips `open`, `content` expands under it
-/// with a springing reveal.
 pub fn collapsible_section(
     trigger: impl IntoReactive<SharedString>,
     open: Signal<bool>,
@@ -39,18 +34,12 @@ pub fn collapsible_section(
         .child(content)
 }
 
-/// An entry of an accordion: its id, title and revealed content.
 pub struct AccordionEntry {
-    /// The value in the accordion's selection.
     pub id: &'static str,
-    /// The section's title.
     pub title: &'static str,
-    /// What opens under the title.
     pub content: SharedString,
 }
 
-/// An accordion of entries: `value` holds the open ids (one unless
-/// `multiple`).
 pub fn accordion_of(
     entries: &[AccordionEntry],
     value: Signal<Vec<SharedString>>,
@@ -92,7 +81,6 @@ pub fn accordion_of(
                                     .text_color(move || theme().card_foreground),
                             )
                             .child(
-                                // The chevron inks up under the pointer.
                                 text("▾")
                                     .text_xs()
                                     .text_color(move || theme().muted_foreground)

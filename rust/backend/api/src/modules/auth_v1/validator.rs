@@ -34,13 +34,8 @@ pub struct V1RegisterPayload {
     pub email: String,
     #[validate(length(min = PASSWORD_MIN, max = PASSWORD_MAX))]
     pub password: String,
-    /// Self-declared date of birth, `YYYY-MM-DD`. Read once to set `is_minor`
-    /// (A34), never stored. Parsed by `parse_date_of_birth` in the controller.
     #[validate(length(min = 10, max = 10))]
     pub date_of_birth: String,
-    /// Cloudflare Turnstile widget token; required only when the server has
-    /// `TURNSTILE_SECRET_KEY` configured (see services::turnstile). Native
-    /// clients never send it; the register handler skips the check for them.
     #[serde(default)]
     #[validate(length(max = 4096))]
     pub turnstile_token: Option<String>,
@@ -54,19 +49,14 @@ impl V1RegisterPayload {
             password: self.password,
             role: UserRole::User,
             is_minor,
-            // Sign-up always carries a date of birth (validated by the controller).
             age_declared: true,
         }
     }
 }
 
-/// Age under which a self-declared account is flagged as a minor (A34).
 pub const MINOR_AGE_YEARS: i32 = 18;
-/// Oldest plausible self-declared birth year span, in years.
 const MAX_AGE_YEARS: i32 = 120;
 
-/// True when someone born on `dob` is under `MINOR_AGE_YEARS` on `today`.
-/// Pure: the caller supplies the clock. A birthday counts on its own day.
 pub fn is_minor_on(dob: NaiveDate, today: NaiveDate) -> bool {
     let mut years = today.year() - dob.year();
     if (today.month(), today.day()) < (dob.month(), dob.day()) {
@@ -75,9 +65,6 @@ pub fn is_minor_on(dob: NaiveDate, today: NaiveDate) -> bool {
     years < MINOR_AGE_YEARS
 }
 
-/// Parse the self-declared `YYYY-MM-DD` date of birth. Rejects a non-date,
-/// a future date, and a span over `MAX_AGE_YEARS`, so junk input cannot set
-/// or clear the minor flag by accident.
 pub fn parse_date_of_birth(raw: &str, today: NaiveDate) -> Result<NaiveDate, ValidationError> {
     let dob = NaiveDate::parse_from_str(raw, "%Y-%m-%d")
         .map_err(|_| ValidationError::new("Invalid date of birth"))?;
@@ -398,8 +385,6 @@ mod tests {
         };
         assert!(payload.validate().is_err());
     }
-
-    // --- M2: setup payload only matters once enrolled ------------------------
 
     #[test]
     fn twofa_setup_payload_code_is_optional_and_bounded() {

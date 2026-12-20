@@ -1,7 +1,3 @@
-//! A12: recovery requests answer one way for known and unknown addresses, reset
-//! grants live in the session payload (they survive a restart), and an email
-//! change parks until the code on the new mailbox is proven.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -23,7 +19,6 @@ static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const SECRET: &[u8] = b"recovery-test-secret-key";
 
 async fn database() -> DatabaseConnection {
-    // Development runtime: the code is logged, never sent, so no SMTP is needed.
     std::env::set_var("APP_ENV", "development");
     ruxlog::utils::field_crypto::set_key(&[0x6b; 32]).unwrap();
     let mut options = ConnectOptions::new("sqlite::memory:");
@@ -88,7 +83,6 @@ async fn request_is_accepted_for_known_and_unknown_addresses_alike() {
     let db = database().await;
     let owner = account(&db).await;
 
-    // Known address: answered, one row written for the account.
     recovery::request_code(&db, mailer(&db), SECRET, "owner@example.com")
         .await
         .expect("known address is accepted");
@@ -96,7 +90,6 @@ async fn request_is_accepted_for_known_and_unknown_addresses_alike() {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].user_id, owner.id);
 
-    // Unknown address: the same answer, and no row or mail for it.
     recovery::request_code(&db, mailer(&db), SECRET, "nobody@example.com")
         .await
         .expect("unknown address is accepted the same way");
@@ -110,7 +103,6 @@ async fn request_is_accepted_for_known_and_unknown_addresses_alike() {
         "an unknown address must not write a row"
     );
 
-    // Second request inside the delay window: still accepted, no new row.
     recovery::request_code(&db, mailer(&db), SECRET, "owner@example.com")
         .await
         .expect("delayed known address is accepted the same way");
@@ -137,8 +129,6 @@ async fn reset_grant_survives_a_restart_because_it_lives_in_the_session() {
     let session_id = auth.session().id().expect("session persisted");
     drop(auth);
 
-    // A new store and a new session object over the same database: nothing
-    // from the first process is kept in memory.
     let restarted_store = Arc::new(SqliteSessionStore::new(db.clone()).await);
     let restarted = AuthSession::new(
         backend(&db, restarted_store.clone()),
@@ -153,7 +143,6 @@ async fn reset_grant_survives_a_restart_because_it_lives_in_the_session() {
     assert!(reset_grant::token_matches(&grant, &token));
     assert!(!reset_grant::token_matches(&grant, "not-the-token"));
 
-    // Single use: a second take finds nothing.
     assert!(reset_grant::take(&restarted).await.unwrap().is_none());
 }
 
@@ -164,7 +153,6 @@ async fn email_change_parks_until_the_new_mailbox_proves_the_code() {
     let owner = account(&db).await;
     let auth = authenticated(&db, &owner).await;
 
-    // Typo: the change parks, the account keeps its address and session.
     fresh_auth::issue(&auth, &owner).await.unwrap();
     let outcome = update_profile_with_auth(
         &db,
@@ -187,7 +175,6 @@ async fn email_change_parks_until_the_new_mailbox_proves_the_code() {
         .expect("change parked");
     assert_eq!(parked.new_email, "ownr@example.com");
 
-    // Recovery: the owner submits the right address; the parked typo is replaced.
     fresh_auth::issue(&auth, &owner).await.unwrap();
     update_profile_with_auth(
         &db,
@@ -216,7 +203,6 @@ async fn email_change_parks_until_the_new_mailbox_proves_the_code() {
         "one pending change per user"
     );
 
-    // A wrong code leaves the account on its old address.
     let known_code = hash_code(SECRET, "KNOWN123");
     email_change_pending::Entity::park(
         &db,
@@ -239,7 +225,6 @@ async fn email_change_parks_until_the_new_mailbox_proves_the_code() {
     assert_eq!(still_old.email, "owner@example.com");
     assert!(still_old.is_verified);
 
-    // The right code switches the address and marks it verified.
     let confirmed = user::Entity::confirm_email_change(&db, owner.id, &known_code)
         .await
         .unwrap();
@@ -252,7 +237,6 @@ async fn email_change_parks_until_the_new_mailbox_proves_the_code() {
         .unwrap()
         .is_none());
 
-    // And the code is single use: the parked row is gone.
     assert!(
         user::Entity::confirm_email_change(&db, owner.id, &known_code)
             .await

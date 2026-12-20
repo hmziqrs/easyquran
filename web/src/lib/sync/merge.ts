@@ -1,10 +1,3 @@
-/**
- * Pure merge rules for every synced domain: no IO, no clock. `contracts/sync.md`
- * is the spec; `contracts/sync-vectors.json` pins this file and
- * `rust/crates/eq-sync-core` to the same results. Rows are plain JSON so a
- * register this build does not know about survives a merge untouched.
- */
-
 import { asNumber, asObject, asString } from "#lib/storage/decoders.js";
 
 export type Json = null | boolean | number | string | readonly Json[] | JsonObject;
@@ -42,7 +35,6 @@ export function parseStamp(stamp: string): ParsedStamp | null {
   };
 }
 
-/** ASCII by format, so code-unit order is byte order. `null` ranks lowest. */
 export function compareStamps(a: string | null, b: string | null): number {
   if (a === b) return 0;
   if (a === null) return -1;
@@ -55,7 +47,6 @@ function compareUtf16(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
-/** RFC 8785 canonical JSON, used only to break ties between identical stamps. */
 export function canonicalJson(value: Json | undefined): string {
   if (value === null || value === undefined) return "null";
   if (isJsonArray(value)) return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
@@ -124,7 +115,6 @@ function mergeFields(a: JsonObject, b: JsonObject, ruleFor: (key: string) => Mer
 
 const highest = (): MergeRule => "highest";
 
-/** Identity is set once; cursor, lifecycle and anything newer take the highest stamp. */
 export function mergeThread(a: JsonObject, b: JsonObject): JsonObject {
   return mergeFields(a, b, (key) => (key === "identity" ? "lowest" : "highest"));
 }
@@ -133,7 +123,6 @@ function ayahOf(row: JsonObject): number {
   return asNumber(row.furthestAyah, 0, Number.MAX_SAFE_INTEGER) ?? 0;
 }
 
-/** MAX of `furthestAyah`: progress never regresses. */
 export function mergeProgress(a: JsonObject, b: JsonObject): JsonObject {
   const left = ayahOf(a);
   const right = ayahOf(b);
@@ -141,7 +130,6 @@ export function mergeProgress(a: JsonObject, b: JsonObject): JsonObject {
   return tieBreak(a, b);
 }
 
-/** Whole-row register: folder, key, context and deleted move together. */
 export function mergeBookmark(a: JsonObject, b: JsonObject): JsonObject {
   return mergeFields(a, b, highest);
 }
@@ -151,10 +139,6 @@ function forceAlive(row: JsonObject): JsonObject {
   return deleted === null ? row : { ...row, deleted: { ...deleted, value: false } };
 }
 
-/**
- * Name, position and deleted each merge alone. The default folder cannot be
- * deleted, and either side knowing a folder is the default is enough.
- */
 export function mergeFolder(a: JsonObject, b: JsonObject): JsonObject {
   if (a.isDefault === true || b.isDefault === true) {
     return mergeFields(forceAlive(a), forceAlive(b), highest);
@@ -162,17 +146,14 @@ export function mergeFolder(a: JsonObject, b: JsonObject): JsonObject {
   return mergeFields(a, b, highest);
 }
 
-/** One register per setting key, so two settings changed apart both survive. */
 export function mergeSettings(a: JsonObject, b: JsonObject): JsonObject {
   return mergeFields(a, b, highest);
 }
 
-/** The home layout is one document. */
 export function mergeLayout(a: JsonObject, b: JsonObject): JsonObject {
   return mergeRegister(a, b, "highest");
 }
 
-/** Reading events are insert-once by id, so both inputs are the same event. */
 export function mergeEvent(a: JsonObject, b: JsonObject): JsonObject {
   return tieBreak(a, b);
 }
@@ -191,15 +172,7 @@ function rowId(domain: MergeDomain, row: JsonObject): string {
   return surah === undefined ? "" : String(surah).padStart(8, "0");
 }
 
-/**
- * Union by id, sorted by id. Rows with different ids are never merged, so two
- * threads on one scope and two folders with one name both stay.
- */
-export function mergeRows(
-  domain: MergeDomain,
-  a: readonly JsonObject[],
-  b: readonly JsonObject[],
-): JsonObject[] {
+export function mergeRows(domain: MergeDomain, a: readonly JsonObject[], b: readonly JsonObject[]): JsonObject[] {
   const byId = new Map<string, JsonObject>();
   const merge = DOMAIN_MERGE[domain];
   for (const row of [...a, ...b]) {
@@ -207,9 +180,7 @@ export function mergeRows(
     const existing = byId.get(id);
     byId.set(id, existing === undefined ? row : merge(existing, row));
   }
-  return [...byId.entries()]
-    .sort(([x], [y]) => compareBytes(x, y))
-    .map(([, row]) => row);
+  return [...byId.entries()].sort(([x], [y]) => compareBytes(x, y)).map(([, row]) => row);
 }
 
 function bookmarkValue(row: JsonObject): JsonObject | null {
@@ -233,11 +204,7 @@ function outranks(a: JsonObject, b: JsonObject): boolean {
   return compareBytes(canonicalJson(a), canonicalJson(b)) > 0;
 }
 
-function applyFolderDelete(
-  row: JsonObject,
-  folders: readonly JsonObject[],
-  defaultFolderId: string,
-): JsonObject {
+function applyFolderDelete(row: JsonObject, folders: readonly JsonObject[], defaultFolderId: string): JsonObject {
   if (!isLive(row)) return row;
   const folderId = bookmarkValue(row)?.folderId;
   const deleted = asRecord(folders.find((f) => f.id === folderId)?.deleted);
@@ -247,13 +214,6 @@ function applyFolderDelete(
     : withBookmarkField(row, "deleted", true);
 }
 
-/**
- * Set-level rules, run after merging rows. Writes keep their stamp: at equal
- * stamps `deleted: true` has the higher canonical bytes, so a tombstone made here
- * beats the live copy on every replica. Older bookmarks die with a deleted folder
- * and newer ones move to the default folder; then two live ids on one key leave
- * only the highest stamp.
- */
 export function convergeBookmarks(
   rows: readonly JsonObject[],
   folders: readonly JsonObject[],
@@ -284,7 +244,6 @@ export function convergeBookmarks(
   return out;
 }
 
-/** Applied before a ratio is stamped so every replica stores the same value. */
 export function roundRatio(ratio: number): number {
   return Math.round(ratio * 10_000) / 10_000;
 }

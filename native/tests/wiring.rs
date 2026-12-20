@@ -1,10 +1,3 @@
-//! The proof the foundation slices are connected: the app's stores built
-//! by `app::provide` over a scripted server (fake `Transport`), memory kv
-//! and secrets and a temp data dir. Boots signed out; signing in through
-//! `AuthStore` registers the device and runs sync rounds through the D6
-//! session transport (`x-eq-session` + CSRF); a bookmark written through
-//! the sync store is pushed; signing out clears the session value.
-
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -36,9 +29,7 @@ const SESSION: &str = "sess-7";
 const CSRF: &str = "csrf-7";
 const SESSION_KEY: &str = "eq.session";
 
-/// Every request the fake server saw, in order.
 static SENT: Mutex<Vec<Request>> = Mutex::new(Vec::new());
-/// The secret store's contents, readable from the test thread.
 static SECRETS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
 fn sent() -> Vec<Request> {
@@ -77,7 +68,6 @@ impl SecretStore for TestSecrets {
         SECRETS.lock().unwrap().remove(key);
     }
     fn kind(&self) -> KeyStoreKind {
-        // Keyless registration: no challenge round in the script.
         KeyStoreKind::None
     }
 }
@@ -97,7 +87,6 @@ fn reply(status: u16, headers: &[(&str, &str)], body: Value) -> Response {
     }
 }
 
-/// An empty pull page plus `applied` for every pushed mutation.
 fn sync_reply(path: &str, sent: &Value) -> Value {
     let results: Vec<Value> = sent["mutations"]
         .as_array()
@@ -126,7 +115,6 @@ fn sync_reply(path: &str, sent: &Value) -> Value {
     page
 }
 
-/// The scripted backend.
 struct FakeServer;
 
 impl FakeServer {
@@ -237,17 +225,13 @@ fn stores_are_wired_through_the_session_transport() -> Result<(), String> {
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
     let mut app = Headless::start(config).unwrap();
 
-    // Boot: no stored session → signed out without a probe.
     app.wait_for("text:phase:signed-out")?;
     app.wait_for("text:sync-ready:true")?;
     assert!(sent().iter().all(|r| path(r) != "/user/v1/get"));
 
-    // Sign in: phase, device registration, sync rounds with the session.
     app.press("role:button[Sign in]")?;
     app.wait_for("text:phase:signed-in")?;
     app.run_for(Duration::from_secs(1))?;
-    // The store's sign-in and the round run on blocking threads: real
-    // time, not the manual clock, decides when the first POST goes.
     app.wait_until(
         "sign-in kicked a sync round",
         Duration::from_secs(5),
@@ -270,11 +254,8 @@ fn stores_are_wired_through_the_session_transport() -> Result<(), String> {
         assert_eq!(body(post)["client"]["platform"], "macos");
     }
 
-    // A bookmark written through the store is pushed (2 s edit flush).
     let before = sent().len();
     app.press("role:button[Bookmark]")?;
-    // The write lands on a blocking thread (real time) before the 2 s
-    // timer is armed on the manual clock: wait for both, not a fixed step.
     app.wait_until(
         "the bookmark reached the server",
         Duration::from_secs(10),
@@ -288,7 +269,6 @@ fn stores_are_wired_through_the_session_transport() -> Result<(), String> {
         },
     )?;
 
-    // Sign out: the session value is gone.
     app.press("role:button[Sign out]")?;
     app.wait_for("text:phase:signed-out")?;
     assert_eq!(SECRETS.lock().unwrap().get(SESSION_KEY), None);

@@ -4,12 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Media takedown tombstones (A30). One row per removed media item, written in the same
-// transaction as the media and variant row deletes. No FK to media or users: the row it
-// names is gone by design. `object_keys` lists every storage key the takedown removed.
-// 12-month retention class, matching audit evidence.
-//
-// Every statement is IF NOT EXISTS and the block is one transaction, so a re-run is a no-op.
 const STMTS: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS media_deletions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

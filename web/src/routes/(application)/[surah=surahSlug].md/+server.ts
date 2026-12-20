@@ -20,7 +20,7 @@ export function entries() {
 export const GET: RequestHandler = ({ params }) => {
   const surah = requireSurah(params.surah);
   const pageData = readSurahLocalPageData(surah, 1);
-  if (!pageData) throw error(404, `Unknown surah: ${params.surah}`);
+  if (!pageData) error(404, `Unknown surah: ${params.surah}`);
   const body = renderSurahPageMarkdown(pageData, readerHrefFor("en", surahPathFor(ARABIC, surah)));
   return new Response(body, { headers: { "content-type": "text/markdown; charset=utf-8" } });
 };

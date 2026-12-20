@@ -3,10 +3,6 @@ use ipnet::IpNet;
 
 use crate::config::env::{env_bool, env_u64, env_u8, env_with_fallback};
 
-// ONE production gate, ONE variable: APP_ENV. `production` is production;
-// development|dev|test|testing|ci|local are non-production; unset/unknown is a
-// configuration error outside tests (cfg!test reads unset/unknown as
-// non-production so unit tests need not seed the env).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnvClass {
     Production,
@@ -42,9 +38,6 @@ pub fn is_production() -> Result<bool, String> {
     }
 }
 
-/// Whether plus-tagged account emails (`user+tag@domain`) are accepted when an
-/// account email is created or changed. Explicit `EMAIL_ALIASES_ENABLED` wins;
-/// otherwise aliases are allowed outside production and rejected in production.
 pub fn email_aliases_enabled() -> bool {
     env_bool(
         "EMAIL_ALIASES_ENABLED",
@@ -55,7 +48,6 @@ pub fn email_aliases_enabled() -> bool {
 #[cfg(test)]
 pub static TEST_ENV_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-// Manual Debug redacts access_key/secret_key — replacing with derive(Debug) leaks them.
 #[derive(Clone)]
 pub struct ObjectStorageConfig {
     pub region: String,
@@ -103,10 +95,6 @@ impl ObjectStorageConfig {
             &["CLOUDFLARE_ACCOUNT_ID", "S3_ACCOUNT_ID", "R2_ACCOUNT_ID"],
             None,
         );
-        // Endpoint: explicit override wins, else derive Cloudflare R2's from the
-        // account id, else fall back to the local MinIO dummy (a reader-only
-        // deploy never touches storage; media deployments set R2_ACCOUNT_ID or
-        // S3_ENDPOINT).
         let endpoint = env_with_fallback(
             &[
                 "S3_ENDPOINT",
@@ -134,7 +122,6 @@ impl ObjectStorageConfig {
             None,
         )
         .unwrap_or_else(|| endpoint.clone());
-        // Cloudflare R2 signs with region "auto"; an explicit override stays possible.
         let region = env_with_fallback(
             &[
                 "S3_REGION",
@@ -184,7 +171,6 @@ pub struct HttpSettings {
     pub port: String,
     pub ip_source: ClientIpSource,
     pub cookie_secure: bool,
-    /// `Path` attribute of the `ruxlog.sid` session cookie. See `session_cookie_path`.
     pub session_cookie_path: String,
     pub trusted_proxy_cidrs: Vec<IpNet>,
 }
@@ -205,8 +191,6 @@ impl HttpSettings {
                      RightmostForwarded | CloudFrontViewerAddress."
                 )
             })?;
-        // Production sits behind Cloudflare→Traefik; ConnectInfo would rate-limit on the
-        // proxy's IP and collapse every caller into one bucket. Require a verified header.
         if is_prod && matches!(ip_source, ClientIpSource::ConnectInfo) {
             return Err(
                 "IP_SOURCE=ConnectInfo is invalid in production: behind Cloudflare→Traefik every \
@@ -236,9 +220,6 @@ impl HttpSettings {
     }
 }
 
-/// `Path` for the session cookie. Production is served through the edge that strips
-/// `/api`, so the browser must send `ruxlog.sid` only under `/api`. Local compose serves
-/// the API at the origin root, so the default there is `/`. `SESSION_COOKIE_PATH` overrides.
 fn session_cookie_path(is_prod: bool) -> Result<String, String> {
     let default = if is_prod { "/api" } else { "/" };
     let raw = std::env::var("SESSION_COOKIE_PATH").unwrap_or_else(|_| default.to_string());
@@ -264,8 +245,6 @@ fn validate_session_cookie_path(raw: &str) -> Result<String, String> {
     }
 }
 
-// Comma-separated CIDRs; empty entries are skipped so a trailing comma or an
-// empty value stays "unset". Mirrors parse_allowlist (QURAN_BAN_ALLOWLIST).
 fn parse_trusted_proxy_cidrs(raw: &str) -> Result<Vec<IpNet>, String> {
     let mut nets = Vec::new();
     for part in raw.split(',') {
@@ -335,12 +314,6 @@ impl QuranSettings {
     }
 }
 
-// W3a escalation config. Default-OFF: QURAN_BAN_ESCALATION_ENABLED=false, so the
-// whole state machine is a no-op until an operator explicitly enables it AND the
-// hard-gate checklist passes (W2 ingress + W3b + W3c + valid CIDR allowlist).
-// Parsed once at boot; an enabled flag with a missing/invalid allowlist fails the
-// boot. Allowlist CIDRs are matched against the RAW client IpAddr before BanUnit
-// normalization; an allowlisted unit never escalates and never appears in export.
 #[derive(Clone, Debug)]
 pub struct EscalationConfig {
     pub enabled: bool,
@@ -358,7 +331,6 @@ pub struct EscalationConfig {
 }
 
 impl EscalationConfig {
-    // Disabled default for tests / non-production builds that never touch the env.
     #[allow(dead_code)]
     pub fn disabled(max_active_bans: usize) -> Self {
         Self {
@@ -410,9 +382,6 @@ impl EscalationConfig {
     }
 }
 
-// Parse comma-separated CIDRs. IPv6 prefixes narrower than /64 are rejected:
-// proxy export blocks /64 units and cannot preserve a narrower exception, so an
-// allowlist entry below /64 would silently fail to exempt its addresses.
 fn parse_allowlist(raw: &str) -> Result<Vec<IpNet>, String> {
     let mut nets = Vec::new();
     for part in raw.split(',') {
@@ -436,25 +405,13 @@ fn parse_allowlist(raw: &str) -> Result<Vec<IpNet>, String> {
     Ok(nets)
 }
 
-// Manual Debug redacts ban_export_token + internal_token — deriving Debug would
-// leak bearer secrets into logs, matching the ObjectStorageConfig / cookie_key discipline.
 #[derive(Clone)]
 pub struct RateLimitSettings {
     pub active_ban_max: usize,
-    // Read once at boot into AppState (never per-request). Empty/unset disables
-    // machine access to GET /admin/bans/export; human access still works via the
-    // admin session ACL. NEVER accepted by mutation routes (list/delete).
     pub ban_export_token: String,
-    // Server-only shared secret for trusted Docker-internal SSR (Bun). Compared
-    // constant-time; never logged, never exposed in a public env var or response.
     pub internal_token: String,
-    // Separate non-escalating buckets: internal SSR + public readiness. They never
-    // share an external IP bucket and never enter W3a escalation state.
     pub internal_requests_per_minute: u64,
     pub health_requests_per_minute: u64,
-    // Per-render-class internal buckets (x-eq-render-class). Nested under the
-    // internal backstop, so a burst of one class cannot starve the other.
-    // Defaults are not measured; owner sets them from peak data (O4).
     pub internal_md_requests_per_minute: u64,
     pub internal_range_requests_per_minute: u64,
 }
@@ -495,9 +452,6 @@ impl std::fmt::Debug for RateLimitSettings {
     }
 }
 
-// Placeholder values shipped for INTERNAL_QURAN_API_TOKEN in committed .env
-// templates. Same discipline as KNOWN_COOKIE_KEY_PLACEHOLDERS: production must
-// never boot on a publicly-known token.
 pub const KNOWN_INTERNAL_TOKEN_PLACEHOLDERS: &[&str] = &["CHANGE_ME_openssl_rand_hex_32"];
 
 impl RateLimitSettings {
@@ -553,21 +507,12 @@ impl RateLimitSettings {
     }
 }
 
-/// Readiness-only per-provider state. `ready` reflects whether the provider's
-/// credentials are present at boot — never the credential values themselves.
-/// Surfaced on the public readiness endpoint so an operator can see WHICH
-/// provider is misconfigured without exposing secrets (W8f).
 #[derive(Clone, Debug, Default)]
 pub struct ProviderStatus {
     pub name: String,
     pub ready: bool,
 }
 
-// Web auth gate (W8f). Default OFF: when WEB_AUTH_ENABLED is false the auth
-// router is not mounted and production does not require auth-side credentials.
-// Production with WEB_AUTH_ENABLED=true fails boot unless every listed provider
-// has its credentials + HTTPS redirect (origin-matched), WebAuthn is a real RP,
-// and MAIL_PROVIDER is a real transport (not none).
 #[derive(Clone, Debug, Default)]
 pub struct WebAuthSettings {
     pub enabled: bool,
@@ -585,8 +530,6 @@ impl WebAuthSettings {
             .filter(|s| !s.is_empty())
             .collect();
 
-        // providers_status is computed always (readiness DTO reports it). `ready`
-        // means "credentials present" — no values stored.
         let providers_status = oauth_providers
             .iter()
             .map(|p| ProviderStatus {
@@ -597,7 +540,6 @@ impl WebAuthSettings {
 
         let is_prod = is_production()?;
         if is_prod && enabled {
-            // Auth needs a real mail transport for verification + recovery.
             let mail = std::env::var("MAIL_PROVIDER").unwrap_or_default();
             if mail.trim() == "none" {
                 return Err(
@@ -606,8 +548,6 @@ impl WebAuthSettings {
                         .to_string(),
                 );
             }
-            // Verification + recovery mail must come from a real identity. Require
-            // non-empty from-address + from-name; both are read by build_mail_router.
             if std::env::var("MAIL_FROM_ADDRESS")
                 .unwrap_or_default()
                 .trim()
@@ -630,8 +570,6 @@ impl WebAuthSettings {
                         .to_string(),
                 );
             }
-            // The selected provider must have its credentials present. Values are
-            // never logged — presence is checked, mirroring provider_creds_present.
             for k in mail_provider_required_keys(&mail) {
                 if std::env::var(k).unwrap_or_default().trim().is_empty() {
                     return Err(format!(
@@ -640,7 +578,6 @@ impl WebAuthSettings {
                     ));
                 }
             }
-            // Cloudflare mail shares the one account id with storage/publishing.
             if mail.trim() == "cloudflare" {
                 let canonical = std::env::var("CLOUDFLARE_ACCOUNT_ID").unwrap_or_default();
                 let legacy = std::env::var("CLOUDFLARE_EMAIL_ACCOUNT_ID").unwrap_or_default();
@@ -675,15 +612,8 @@ impl WebAuthSettings {
                     }
                 }
             }
-            // Redirect-origin match: each provider callback origin must be in the
-            // allowed list or equal FRONTEND_URL. Both default to the frontend
-            // origin when unset — FRONTEND_URL is the one site-URL knob.
             let allowed = oauth_allowed_redirect_origins();
             let frontend_origin = frontend_origin().unwrap_or_default();
-            // W8F-3: OAuth redirects must never cross to an http:// origin — the
-            // authorization code + session cookie would traverse cleartext. Reject
-            // any non-HTTPS entry in the allowlist or FRONTEND_URL before the
-            // provider-loop membership test runs.
             for o in &allowed {
                 if o.starts_with("http://") {
                     return Err(format!(
@@ -700,9 +630,6 @@ impl WebAuthSettings {
                      https:// origins"
                 ));
             }
-            // Presence gate: an absent FRONTEND_URL boots successfully then breaks
-            // every OAuth success/failure redirect at runtime, so reject it
-            // explicitly here. (frontend_url() has no dev fallback in production.)
             if frontend_url().is_none() {
                 return Err(
                     "Production with WEB_AUTH_ENABLED=true requires FRONTEND_URL to be set \
@@ -715,17 +642,8 @@ impl WebAuthSettings {
                 let rk = provider_redirect_key(p);
                 let redirect = std::env::var(rk).unwrap_or_default();
                 if redirect.trim().is_empty() {
-                    // Unset → derived from FRONTEND_URL as
-                    // {origin}/api/auth/{provider}/v1/callback; already https + origin-matched.
                     continue;
                 }
-                // W8F-R2: an explicit https:// scheme gate on the raw redirect URI.
-                // origin_of returns "" for a scheme-less value (e.g. "host/cb"), and
-                // the membership test below is gated on !origin.is_empty(), so a
-                // scheme-less callback slips through and only fails later at runtime.
-                // An http:// callback parses to an origin but crosses cleartext. Reject
-                // both here, mirroring the FRONTEND_URL / OAUTH_ALLOWED_REDIRECT_ORIGINS
-                // HTTPS checks above.
                 if !redirect.trim().starts_with("https://") {
                     return Err(format!(
                         "Production with WEB_AUTH_ENABLED=true: {rk} must use an explicit \
@@ -761,19 +679,9 @@ fn provider_required_keys(p: &str) -> &'static [&'static str] {
     }
 }
 
-/// Required env vars for the selected mail transport (mirrors the keys
-/// build_mail_router / smtp::create_connection / CloudflareMailProvider read).
-/// Used only for presence checks at boot — values never logged. Cloudflare's
-/// account id is checked separately (CLOUDFLARE_ACCOUNT_ID, shared with storage).
 fn mail_provider_required_keys(provider: &str) -> &'static [&'static str] {
     match provider.trim() {
         "cloudflare" => &["CLOUDFLARE_EMAIL_API_TOKEN"],
-        // build_mail_router's catch-all `_` arm constructs SMTP for every value
-        // that is not 'none' (rejected upstream) or 'cloudflare' — including
-        // typos like 'smptp' and unknown providers like 'postmark'. Mirror that
-        // here so an unknown provider is credential-checked as SMTP (clear boot
-        // Err when SMTP creds are missing) instead of iterating zero keys,
-        // passing the gate, and panicking inside smtp::create_connection.
         _ => &["SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD"],
     }
 }
@@ -808,8 +716,6 @@ fn provider_creds_present(p: &str) -> bool {
     true
 }
 
-/// scheme://host[:port] of an absolute URL, or empty if it does not parse as
-/// http(s). Used to compare a provider callback against the allowed origins.
 fn origin_of(url: &str) -> String {
     let url = url.trim();
     let scheme = if url.starts_with("https://") {
@@ -828,12 +734,6 @@ fn origin_of(url: &str) -> String {
     }
 }
 
-// ── One-knob site URL derivation ────────────────────────────────────────────
-// FRONTEND_URL is the single domain knob: OAuth callback URIs, allowed redirect
-// origins and WebAuthn RP values all default to it. Development falls back to
-// the local Vite origin, so local runs need no URL variables at all.
-
-/// `FRONTEND_URL` (trimmed), or the local dev origin outside production.
 pub fn frontend_url() -> Option<String> {
     if let Ok(value) = std::env::var("FRONTEND_URL") {
         let value = value.trim().to_string();
@@ -851,7 +751,6 @@ pub fn frontend_url() -> Option<String> {
     Some(format!("http://localhost:{port}"))
 }
 
-/// scheme://host[:port] of [`frontend_url`], or an error message when unset/invalid.
 pub fn frontend_origin() -> Result<String, String> {
     let url = frontend_url().ok_or_else(|| {
         "FRONTEND_URL is not set (the single site URL: https://your-domain)".to_string()
@@ -865,7 +764,6 @@ pub fn frontend_origin() -> Result<String, String> {
     Ok(origin)
 }
 
-/// Explicit `OAUTH_ALLOWED_REDIRECT_ORIGINS` (comma-separated) or the frontend origin.
 pub fn oauth_allowed_redirect_origins() -> Vec<String> {
     let explicit: Vec<String> = std::env::var("OAUTH_ALLOWED_REDIRECT_ORIGINS")
         .unwrap_or_default()
@@ -881,8 +779,6 @@ pub fn oauth_allowed_redirect_origins() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Provider callback URL: explicit env override, else derived from the frontend
-/// origin as `{origin}/api/auth/{provider}/v1/callback`.
 pub fn provider_redirect_uri(env_key: &str, provider: &str) -> Result<String, String> {
     if let Ok(value) = std::env::var(env_key) {
         let value = value.trim().to_string();
@@ -894,8 +790,6 @@ pub fn provider_redirect_uri(env_key: &str, provider: &str) -> Result<String, St
     Ok(format!("{origin}/api/auth/{provider}/v1/callback"))
 }
 
-/// WebAuthn Relying Party defaults derived from the frontend origin: the domain
-/// (`easyquran.fyi`) and the full origin (`https://easyquran.fyi`).
 pub fn webauthn_frontend_defaults() -> (Option<String>, Option<String>) {
     let Some(origin) = frontend_origin().ok() else {
         return (None, None);
@@ -906,7 +800,6 @@ pub fn webauthn_frontend_defaults() -> (Option<String>, Option<String>) {
     (host, Some(origin))
 }
 
-/// Do NOT add `derive(Debug)` — `cookie_key` is a raw secret and would leak.
 pub struct Settings {
     pub cookie_key: String,
     pub http: HttpSettings,
@@ -917,7 +810,6 @@ pub struct Settings {
     pub rate_limit: RateLimitSettings,
 }
 
-/// How production proves a request came through the edge.
 #[derive(Clone, Debug, Default)]
 pub struct IngressSettings {
     pub trust_mode: String,
@@ -926,8 +818,6 @@ pub struct IngressSettings {
 
 const INGRESS_TRUST_MODES: [&str; 2] = ["cloudflare_tunnel", "authenticated_origin_pull"];
 const INGRESS_MARKER_MIN_BYTES: usize = 32;
-/// Every configured secret the marker must differ from: it travels in a header
-/// through Cloudflare and Traefik, so sharing a value would leak the other.
 const SECRET_ENV_VARS: [&str; 12] = [
     "COOKIE_KEY",
     "FIELD_ENC_KEY",
@@ -994,18 +884,11 @@ impl IngressSettings {
     }
 }
 
-/// Default private-API handler budget. Cloudflare drops an origin that has not
-/// answered in 100 s (524) and the repo's Traefik labels set no response timeout,
-/// so 60 s answers first while still covering chained 15 s outbound calls (OAuth).
 pub const REQUEST_TIMEOUT_DEFAULT_SECS: u64 = 60;
-/// `REQUEST_TIMEOUT_SECS` is clamped here: below 5 s breaks Argon2 + outbound work,
-/// above 95 s the Cloudflare 100 s cap answers before the app does.
 const REQUEST_TIMEOUT_RANGE_SECS: (u64, u64) = (5, 95);
 
 static REQUEST_TIMEOUT: std::sync::OnceLock<std::time::Duration> = std::sync::OnceLock::new();
 
-/// Process-wide private-API request timeout, same shape as `admission()`: set by
-/// `Settings::from_env`; before that (tests) the env-derived default applies.
 pub fn request_timeout() -> std::time::Duration {
     *REQUEST_TIMEOUT.get_or_init(request_timeout_from_env)
 }
@@ -1018,45 +901,25 @@ fn request_timeout_from_env() -> std::time::Duration {
 
 static INGRESS: std::sync::OnceLock<IngressSettings> = std::sync::OnceLock::new();
 
-/// Process-wide ingress settings, same shape as `web_auth()`: set once by
-/// `Settings::from_env`, empty before that.
 pub fn ingress() -> &'static IngressSettings {
     INGRESS.get_or_init(IngressSettings::default)
 }
 
-// Web auth is exposed via a process-wide accessor (not a Settings field) so the
-// auth router gate + readiness surface can read it without every test that
-// constructs a literal `Settings { ... }` needing to populate it. Set once by
-// Settings::from_env at boot; tests that bypass from_env read the disabled
-// default. Validates production config as a side effect of from_env (fails boot
-// on MAIL_PROVIDER=none / missing creds / redirect mismatch).
 static WEB_AUTH: std::sync::OnceLock<WebAuthSettings> = std::sync::OnceLock::new();
 
-/// Process-wide web-auth settings. Returns a disabled default before the first
-/// `Settings::from_env()` (e.g. in tests that build a literal `Settings`).
 pub fn web_auth() -> &'static WebAuthSettings {
     WEB_AUTH.get_or_init(WebAuthSettings::default)
 }
 
-/// Registration admission caps (A9). Every default is "not measured": the owner
-/// sets real values after the A5 measurement (O20), at >= 4x measured peak.
-/// Counters only: a refused creation is a 429 to the next UTC midnight and never
-/// feeds escalation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdmissionSettings {
-    /// Accounts created per client IP per UTC day, across the password door and
-    /// all five OAuth doors (one shared counter). NOT MEASURED default.
     pub registrations_per_ip_daily: u64,
-    /// Accounts created per UTC day, all doors and all IPs. NOT MEASURED default.
     pub registrations_global_daily: u64,
-    /// New anonymous CSRF sessions per client IP per UTC day. NOT MEASURED default.
     pub anonymous_sessions_per_ip_daily: u64,
 }
 
 pub const ADMISSION_DEFAULT_REGISTRATIONS_PER_IP_DAILY: u64 = 20;
 pub const ADMISSION_DEFAULT_REGISTRATIONS_GLOBAL_DAILY: u64 = 5_000;
-/// Not measured. A shared (carrier-NAT) address that reaches this cap gets 429
-/// on new CSRF sessions only; existing sessions are unaffected.
 pub const ADMISSION_DEFAULT_ANONYMOUS_SESSIONS_PER_IP_DAILY: u64 = 500;
 
 impl AdmissionSettings {
@@ -1083,24 +946,16 @@ impl AdmissionSettings {
 
 static ADMISSION: std::sync::OnceLock<AdmissionSettings> = std::sync::OnceLock::new();
 
-/// Process-wide admission caps. `Settings::from_env` sets them at boot; before
-/// that (tests that bypass from_env) the same env-derived defaults apply.
 pub fn admission() -> &'static AdmissionSettings {
     ADMISSION.get_or_init(AdmissionSettings::from_env)
 }
 
-/// Minimum length of `VERIFICATION_IDENTITY_KEY` in production.
 pub const VERIFICATION_IDENTITY_KEY_MIN_BYTES: usize = 32;
 
-/// Development-only key for the verification-identity HMAC. Never used in
-/// production: production boot refuses an unset or weak `VERIFICATION_IDENTITY_KEY`.
 const VERIFICATION_IDENTITY_DEV_KEY: &[u8] = b"easyquran-dev-only-verification-identity";
 
 static VERIFICATION_IDENTITY_KEY: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
 
-/// Reads and validates `VERIFICATION_IDENTITY_KEY` (A10). Production requires a
-/// CSPRNG value of at least [`VERIFICATION_IDENTITY_KEY_MIN_BYTES`] bytes that is
-/// not a shipped placeholder. Other environments fall back to a fixed dev key.
 pub fn verification_identity_key_from_env() -> Result<Vec<u8>, String> {
     let raw = std::env::var("VERIFICATION_IDENTITY_KEY").unwrap_or_default();
     let is_prod = matches!(env_class(), EnvClass::Production);
@@ -1129,8 +984,6 @@ pub fn verification_identity_key_from_env() -> Result<Vec<u8>, String> {
     Ok(raw.into_bytes())
 }
 
-/// Process-wide verification-identity key. `Settings::from_env` validates it at
-/// boot; before that (tests) the dev key applies outside production.
 pub fn verification_identity_key() -> &'static [u8] {
     VERIFICATION_IDENTITY_KEY
         .get_or_init(|| match verification_identity_key_from_env() {
@@ -1157,11 +1010,6 @@ impl Settings {
         let site = SiteSettings::from_env();
         let quran = QuranSettings::from_env();
         let rate_limit = RateLimitSettings::from_env()?;
-        // Validate web-auth config as a boot side effect (fails boot in production
-        // on MAIL_PROVIDER=none / missing provider creds / redirect-origin
-        // mismatch). Stored process-wide so the auth router gate and the readiness
-        // surface read it without a Settings field (keeps literal Settings test
-        // construction working).
         let web_auth = WebAuthSettings::from_env()?;
         let _ = WEB_AUTH.set(web_auth);
         let _ = ADMISSION.set(AdmissionSettings::from_env());
@@ -1384,10 +1232,6 @@ mod tests {
         }
     }
 
-    // --- serialized env tests for is_production / env_class -------------------
-    // All env-touching tests hold TEST_ENV_MUTEX so APP_ENV never races
-    // (state.rs field_enc_key tests take the same lock).
-
     struct EnvSnapshot {
         app_env: Option<String>,
         ip_source: Option<String>,
@@ -1526,8 +1370,6 @@ mod tests {
 
     #[test]
     fn env_class_unset_is_config_error_outside_test_only() {
-        // cfg!(test) is true here, so unset reads as non-production. The Err
-        // branch is exercised by is_production()'s cfg gate, not by this test.
         let _g = TEST_ENV_MUTEX.lock().unwrap();
         let snap = snapshot_env();
         clear_env_vars();
@@ -1543,7 +1385,6 @@ mod tests {
         clear_env_vars();
         std::env::set_var("APP_ENV", "staging-xyz");
         assert_eq!(env_class(), EnvClass::Unknown);
-        // cfg!(test) reads Unknown as non-production (never silently production).
         assert!(!is_production().unwrap());
         restore_env(snap);
     }
@@ -1703,8 +1544,6 @@ mod tests {
         );
     }
 
-    // --- TRUSTED_PROXY_CIDRS ---------------------------------------------------
-
     #[test]
     fn trusted_proxy_cidrs_parse_v4_v6_and_skip_empties() {
         let nets = parse_trusted_proxy_cidrs("10.0.0.0/8, 172.16.0.0/12,fd00::/8,,").unwrap();
@@ -1847,12 +1686,6 @@ mod tests {
         );
     }
 
-    // --- W8a allowed origins (env-path boot matrix) ----------------------------
-    // build_allowed_origins carries the full parse + production-policy matrix as a
-    // pure function (see utils/cors.rs). These cover the thin env wrapper that the
-    // boot sequence calls: it reads ALLOWED_ORIGINS + the env class and fails boot
-    // on the same conditions.
-
     #[test]
     fn allowed_origins_production_reads_env() {
         let _g = TEST_ENV_MUTEX.lock().unwrap();
@@ -1866,7 +1699,6 @@ mod tests {
         let v = crate::utils::cors::allowed_origins_from_env()
             .expect("production list with the EasyQuran origin must boot");
         assert!(v.origins().contains(&"https://easyquran.fyi".to_string()));
-        // Production must not pull in localhost/LAN dev defaults.
         assert!(
             !v.origins()
                 .iter()
@@ -1883,16 +1715,12 @@ mod tests {
         let snap = snapshot_env();
         clear_env_vars();
         std::env::set_var("APP_ENV", "production");
-        // Every byte is printable ASCII, so this parses cleanly — but the
-        // ${...} placeholder must still fail boot before any login is rejected.
         std::env::set_var("ALLOWED_ORIGINS", "https://${DOMAIN}");
         let err = crate::utils::cors::allowed_origins_from_env()
             .expect_err("placeholder ALLOWED_ORIGINS must fail boot");
         assert!(err.contains("placeholder"), "got: {err}");
         restore_env(snap);
     }
-
-    // --- W3a escalation config -------------------------------------------------
 
     fn clear_escalation_env() {
         for k in [
@@ -1974,7 +1802,6 @@ mod tests {
         std::env::set_var("APP_ENV", "development");
         let err = parse_allowlist("2001:db8::1/128").expect_err("/128 must be rejected");
         assert!(err.contains("narrower than /64"), "got: {err}");
-        // /64 and broader (0..=64) are accepted.
         parse_allowlist("2001:db8::/64").unwrap();
         parse_allowlist("2001:db8::/48").unwrap();
         restore_env(snap);
@@ -1991,8 +1818,6 @@ mod tests {
         assert_eq!(nets.len(), 3);
         restore_env(snap);
     }
-
-    // --- W8f web-auth production gate ------------------------------------------
 
     fn clear_web_auth_env() {
         for k in [
@@ -2029,9 +1854,6 @@ mod tests {
         }
     }
 
-    /// Set a complete, valid SMTP mail config so the W8f mail-transport gate
-    /// passes and a test can exercise a later check (oauth creds / redirect
-    /// origin / boot success). Complement to clear_web_auth_env.
     fn set_valid_smtp_mail() {
         std::env::set_var("MAIL_FROM_ADDRESS", "no-reply@example.com");
         std::env::set_var("MAIL_FROM_NAME", "EasyQuran");
@@ -2124,7 +1946,6 @@ mod tests {
         std::env::set_var("WEB_OAUTH_PROVIDERS", "google");
         std::env::set_var("GOOGLE_CLIENT_ID", "g");
         std::env::set_var("GOOGLE_CLIENT_SECRET", "s");
-        // evil.example is neither in the allowlist nor FRONTEND_URL.
         std::env::set_var("GOOGLE_REDIRECT_URI", "https://evil.example/cb");
         std::env::set_var("OAUTH_ALLOWED_REDIRECT_ORIGINS", "https://easyquran.fyi");
         std::env::set_var("FRONTEND_URL", "https://easyquran.fyi");
@@ -2151,7 +1972,6 @@ mod tests {
         std::env::set_var("DISCORD_CLIENT_SECRET", "s");
         std::env::set_var("GOOGLE_CLIENT_ID", "o");
         std::env::set_var("GOOGLE_CLIENT_SECRET", "s");
-        // No <PROVIDER>_REDIRECT_URI, no OAUTH_ALLOWED_REDIRECT_ORIGINS, no WEBAUTHN_*.
         let cfg = WebAuthSettings::from_env().expect("derived URL config must boot");
         assert!(cfg.enabled);
         assert!(cfg.providers_status.iter().all(|p| p.ready));
@@ -2215,9 +2035,6 @@ mod tests {
         std::env::set_var("WEB_OAUTH_PROVIDERS", "google");
         std::env::set_var("GOOGLE_CLIENT_ID", "g");
         std::env::set_var("GOOGLE_CLIENT_SECRET", "s");
-        // Scheme-less: origin_of returns "" -> bypasses the redirect-origin
-        // membership check (gated on !origin.is_empty()), so the explicit
-        // https:// scheme gate must catch it before boot succeeds.
         std::env::set_var("GOOGLE_REDIRECT_URI", "easyquran.fyi/api/cb");
         std::env::set_var("OAUTH_ALLOWED_REDIRECT_ORIGINS", "https://easyquran.fyi");
         std::env::set_var("FRONTEND_URL", "https://easyquran.fyi");
@@ -2240,8 +2057,6 @@ mod tests {
         std::env::set_var("WEB_OAUTH_PROVIDERS", "google");
         std::env::set_var("GOOGLE_CLIENT_ID", "g");
         std::env::set_var("GOOGLE_CLIENT_SECRET", "s");
-        // http:// callback: parses to an origin, but the scheme gate must reject
-        // it regardless of membership — the auth code + cookie would cross cleartext.
         std::env::set_var("GOOGLE_REDIRECT_URI", "http://easyquran.fyi/api/cb");
         std::env::set_var("OAUTH_ALLOWED_REDIRECT_ORIGINS", "https://easyquran.fyi");
         std::env::set_var("FRONTEND_URL", "https://easyquran.fyi");
@@ -2261,8 +2076,6 @@ mod tests {
         std::env::set_var("WEB_AUTH_ENABLED", "true");
         std::env::set_var("MAIL_PROVIDER", "smtp");
         set_valid_smtp_mail();
-        // An http:// origin in the allowlist must fail boot even with no oauth
-        // providers — the HTTPS scheme is enforced before membership is considered.
         std::env::set_var("OAUTH_ALLOWED_REDIRECT_ORIGINS", "http://easyquran.fyi");
         let err = WebAuthSettings::from_env().expect_err("http allowed origin must fail");
         assert!(err.contains("HTTPS"), "got: {err}");
@@ -2299,8 +2112,6 @@ mod tests {
         std::env::set_var("MAIL_PROVIDER", "smtp");
         set_valid_smtp_mail();
         std::env::set_var("OAUTH_ALLOWED_REDIRECT_ORIGINS", "https://easyquran.fyi");
-        // FRONTEND_URL intentionally left unset: the HTTPS-scheme check is a no-op
-        // on an empty origin, so a presence gate must catch it before boot succeeds.
         let err = WebAuthSettings::from_env().expect_err("missing FRONTEND_URL must fail");
         assert!(err.contains("FRONTEND_URL"), "got: {err}");
         restore_env(snap);
@@ -2315,8 +2126,6 @@ mod tests {
         std::env::set_var("APP_ENV", "production");
         std::env::set_var("WEB_AUTH_ENABLED", "true");
         std::env::set_var("MAIL_PROVIDER", "smtp");
-        // MAIL_FROM_ADDRESS intentionally left unset; from-name + smtp creds set
-        // so the only failing check is the from-address requirement.
         std::env::set_var("MAIL_FROM_NAME", "EasyQuran");
         std::env::set_var("SMTP_HOST", "smtp.example.com");
         std::env::set_var("SMTP_USERNAME", "u");
@@ -2336,7 +2145,6 @@ mod tests {
         std::env::set_var("WEB_AUTH_ENABLED", "true");
         std::env::set_var("MAIL_PROVIDER", "smtp");
         std::env::set_var("MAIL_FROM_ADDRESS", "no-reply@example.com");
-        // MAIL_FROM_NAME intentionally left unset.
         std::env::set_var("SMTP_HOST", "smtp.example.com");
         std::env::set_var("SMTP_USERNAME", "u");
         std::env::set_var("SMTP_PASSWORD", "p");
@@ -2356,7 +2164,6 @@ mod tests {
         std::env::set_var("MAIL_PROVIDER", "smtp");
         std::env::set_var("MAIL_FROM_ADDRESS", "no-reply@example.com");
         std::env::set_var("MAIL_FROM_NAME", "EasyQuran");
-        // SMTP creds intentionally unset.
         let err = WebAuthSettings::from_env().expect_err("missing SMTP creds must fail");
         assert!(err.contains("SMTP_HOST"), "got: {err}");
         restore_env(snap);
@@ -2373,7 +2180,6 @@ mod tests {
         std::env::set_var("MAIL_PROVIDER", "cloudflare");
         std::env::set_var("MAIL_FROM_ADDRESS", "no-reply@example.com");
         std::env::set_var("MAIL_FROM_NAME", "EasyQuran");
-        // CLOUDFLARE_EMAIL_* creds intentionally unset.
         let err = WebAuthSettings::from_env().expect_err("missing CF creds must fail");
         assert!(err.contains("CLOUDFLARE_EMAIL_API_TOKEN"), "got: {err}");
         restore_env(snap);
@@ -2381,10 +2187,6 @@ mod tests {
 
     #[test]
     fn prod_treats_unknown_mail_provider_as_smtp_for_credential_check() {
-        // An unknown MAIL_PROVIDER (typo 'smptp' or e.g. 'postmark') falls into
-        // build_mail_router's catch-all SMTP arm, so the boot gate must check SMTP
-        // creds — not iterate zero keys and pass, which would panic later inside
-        // smtp::create_connection.
         let _g = TEST_ENV_MUTEX.lock().unwrap();
         let snap = snapshot_env();
         clear_env_vars();
@@ -2394,7 +2196,6 @@ mod tests {
         std::env::set_var("MAIL_PROVIDER", "smptp");
         std::env::set_var("MAIL_FROM_ADDRESS", "no-reply@example.com");
         std::env::set_var("MAIL_FROM_NAME", "EasyQuran");
-        // SMTP creds intentionally unset → must fail boot naming SMTP_HOST.
         let err = WebAuthSettings::from_env().expect_err("typo provider must be SMTP-checked");
         assert!(err.contains("SMTP_HOST"), "got: {err}");
         assert!(
@@ -2418,7 +2219,6 @@ mod tests {
         std::env::set_var("CLOUDFLARE_ACCOUNT_ID", "acc");
         std::env::set_var("CLOUDFLARE_EMAIL_API_TOKEN", "tok");
         std::env::set_var("FRONTEND_URL", "https://easyquran.fyi");
-        // No oauth providers configured → oauth loop is a no-op → boot succeeds.
         let cfg = WebAuthSettings::from_env().expect("cloudflare with creds must boot");
         assert!(cfg.enabled);
         restore_env(snap);
@@ -2472,7 +2272,6 @@ mod tests {
         ];
         const MARKER: &str = "0123456789abcdef0123456789abcdef0123456789abcdef";
 
-        /// Run `check` against a valid production env with `tweak` applied, then restore.
         fn with_env(tweak: &[(&str, Option<&str>)]) -> Result<IngressSettings, String> {
             let _g = TEST_ENV_MUTEX.lock().unwrap();
             let saved: Vec<_> = VARS.iter().map(|v| (*v, std::env::var(v).ok())).collect();

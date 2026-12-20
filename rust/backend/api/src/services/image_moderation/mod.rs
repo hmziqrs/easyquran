@@ -1,13 +1,3 @@
-//! Upload screening (A37). Two checks run on every media upload, before dedup:
-//!
-//! 1. [`ImageModerator`]: classifier verdict from the configured provider (HTTP).
-//! 2. [`KnownHashMatcher`]: hash-match against known abusive material. Trait only; no
-//!    vendor is bound in this build. Nothing is wired in production until the owner
-//!    registers a provider (O29).
-//!
-//! Both fail closed: a provider error rejects the upload. A rejected image never
-//! reaches dedup or storage.
-
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -54,15 +44,11 @@ pub trait ImageModerator: Send + Sync {
     ) -> Result<ModerationVerdict, ModerationError>;
 }
 
-/// Hash-match against known abusive material. `Ok(true)` means a known match.
-/// Implementations live outside this build until a provider is chosen (O29).
 #[async_trait]
 pub trait KnownHashMatcher: Send + Sync {
     async fn matches(&self, bytes: &[u8]) -> Result<bool, ModerationError>;
 }
 
-/// Why an upload was refused before dedup. The client sees one generic message for
-/// `Unsafe` and `KnownHash` so a probe cannot tell which check fired.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenRejection {
     Unsafe,
@@ -70,8 +56,6 @@ pub enum ScreenRejection {
     Unavailable,
 }
 
-/// Runs moderation, then hash-match. Both are optional; an absent check passes.
-/// Moderation runs first so a flagged image never reaches the hash-match provider.
 pub async fn screen_upload<M, H>(
     moderator: Option<&M>,
     hashes: Option<&H>,
@@ -108,8 +92,6 @@ where
     Ok(())
 }
 
-/// Production must not boot with media upload mounted and no moderator. Other
-/// environments may boot without one.
 pub fn moderation_boot_gate(
     env: EnvClass,
     media_upload_mounted: bool,

@@ -3,9 +3,9 @@
   import { APPEAL_PATH, APPEAL_TOKEN_PATTERN } from "#lib/appeal/route.js";
   import { authClient } from "#lib/auth/auth-client.js";
   import { Page, PageHeader } from "#lib/components/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
+  import { Textarea } from "@hmziqrs/brand-svelte/ui/textarea";
   import {
     appeal_error,
     appeal_invalid_link,

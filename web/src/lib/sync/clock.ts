@@ -2,15 +2,6 @@ import { asNumber, asObject, readJSON, writeJSON } from "#lib/storage/index.js";
 
 import { compareStamps, formatStamp, parseStamp } from "./merge";
 
-/**
- * Hybrid logical clock for one account on one install. `stamp()` is synchronous
- * because reader writes are, so the state lives in `localStorage`, and tabs share
- * it by reading before each stamp. Merging a received stamp advances the clock,
- * so an edit made after seeing a row always beats that row, whatever the device
- * clock says. Device clocks only ever set a floor, never the order of a merge.
- */
-
-/** A clock once set ahead cannot poison later stamps past this. */
 const MAX_AHEAD_MS = 60_000;
 const COUNTER_MAX = 0xffff;
 
@@ -26,15 +17,10 @@ export interface ClockStorage {
 }
 
 export interface SyncClock {
-  /** Next stamp: always above every stamp this account has issued or seen here. */
   stamp(): string;
-  /** A stamp for an edit made signed out, which folds in at sign-in with its own time. */
   stampAt(ms: number): string;
-  /** Advance past a stamp received from the server or another tab. */
   observe(stamp: string | null): void;
-  /** Learn the server's time from any sync response. */
   onServerTime(serverMs: number): void;
-  /** Local time corrected by the last known offset. Use for staleness, labels and local days. */
   now(): number;
 }
 
@@ -55,7 +41,6 @@ export function createClock(
       ms += 1;
       counter = 0;
     }
-    // Persist before use: a stamp must never repeat after a reload.
     storage.write({ ...state, lastMs: ms, lastCounter: counter });
     return formatStamp(ms, counter, deviceId);
   };
@@ -63,7 +48,6 @@ export function createClock(
   return {
     stamp: () => next(localNow() + load().offset),
     stampAt: (ms) => {
-      // Older than the clock's floor on purpose: an offline edit keeps its own time.
       const state = load();
       const stamp = formatStamp(Math.max(0, ms), 0, deviceId);
       const seen = formatStamp(state.lastMs, state.lastCounter, deviceId);
@@ -76,9 +60,7 @@ export function createClock(
       const parsed = stamp === null ? null : parseStamp(stamp);
       if (parsed === null) return;
       const state = load();
-      const newer =
-        parsed.ms > state.lastMs ||
-        (parsed.ms === state.lastMs && parsed.counter > state.lastCounter);
+      const newer = parsed.ms > state.lastMs || (parsed.ms === state.lastMs && parsed.counter > state.lastCounter);
       if (newer) storage.write({ ...state, lastMs: parsed.ms, lastCounter: parsed.counter });
     },
     onServerTime(serverMs) {
@@ -110,7 +92,6 @@ function decodeClockState(raw: ReturnType<typeof readJSON>): ClockState | undefi
   return { offset, lastMs, lastCounter };
 }
 
-/** Local storage for this account; the in-memory copy covers a blocked or full `localStorage`. */
 export function localClockStorage(owner: string): ClockStorage {
   let memory: ClockState | undefined;
   return {

@@ -7,12 +7,6 @@ import { QURAN_SOURCE_IDS } from "#lib/data/quran-types.js";
 import { QuranDataEnvironment } from "#lib/quran/environment.js";
 import { enabledScriptIds } from "#lib/quran/script-availability.js";
 
-/**
- * C1 copy truth pass: shipped copy must match what the code enforces. Each claim
- * below is pinned to the code it describes, so a feature change fails here first.
- */
-
-/** Parses a message catalogue into a key -> value map. */
 const readCatalog = (path: string): Map<string, unknown> => {
   const parsed: object = JSON.parse(readFileSync(resolve(process.cwd(), path), "utf8"));
   return new Map<string, unknown>(Object.entries(parsed));
@@ -25,7 +19,6 @@ const authAr = readCatalog("messages/auth/ar.json");
 
 const text = (catalog: ReadonlyMap<string, unknown>, key: string): string => {
   const value = catalog.get(key);
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- test helper: guards the JSON catalogue boundary before reading a string message.
   if (typeof value !== "string") throw new Error(`missing string message ${key}`);
   return value;
 };
@@ -64,7 +57,6 @@ describe("C1 copy truth pass", () => {
   });
 
   it("keeps the translation-source counts equal to the baked catalogue", () => {
-    // SAFETY: translations.json is the baked catalogue; each row is [id, language, code, dir, ...].
     const catalogue = JSON.parse(
       readFileSync(resolve(process.cwd(), "src/lib/data/translations.json"), "utf8"),
     ) as string[][];

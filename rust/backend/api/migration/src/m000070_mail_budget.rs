@@ -4,21 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Mail budget and suppression governance (A29).
-//
-// email_suppression.blocks_transactional: constant default 1, so existing rows keep
-// blocking. Rows that came from the mail webhook are set to 0: a webhook bounce or
-// complaint cannot block password reset or verification until an admin reviews it.
-//
-// newsletter_subscribers: expires_at and retention_class (A29 item 5). Confirmed rows
-// keep 12 months, pending and unsubscribed rows 30 days. Tokens were plaintext UUIDs;
-// they are now stored as HMAC. An HMAC cannot be computed in SQL, so legacy plaintext
-// tokens are blanked. Pending legacy subscribers must subscribe again (pre-launch).
-// Confirmed legacy subscribers keep working through the one-click link, which does
-// not use the stored token.
-//
-// Every guarded ADD runs on a populated table: constant defaults only. SQLite has no
-// ADD COLUMN IF NOT EXISTS, so each add is guarded by a column probe.
 const ADD_BLOCKS: &str = "ALTER TABLE email_suppression ADD COLUMN blocks_transactional INTEGER NOT NULL DEFAULT 1 CHECK (blocks_transactional IN (0, 1))";
 const ADD_EXPIRES: &str =
     "ALTER TABLE newsletter_subscribers ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0";
@@ -77,7 +62,6 @@ impl MigrationTrait for Migration {
         txn.commit().await
     }
 
-    // Keeps the columns and the rows on rollback.
     async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
         Ok(())
     }
@@ -142,7 +126,6 @@ mod tests {
         )
         .await
         .unwrap();
-        // Rows written after the full run: re-run the backfill, as a restore would.
         let mgr = SchemaManager::new(&db);
         Migration.up(&mgr).await.unwrap();
         assert_eq!(

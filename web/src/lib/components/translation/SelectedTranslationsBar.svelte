@@ -9,7 +9,7 @@
   import type { ReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { reader_lanes_settings_title } from "#lib/i18n/m/reader.js";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Tooltip, TooltipContent, TooltipTrigger } from "#lib/components/ui/tooltip/index.js";
+  import { Tooltip, TooltipContent, TooltipTrigger } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { cn } from "#lib/utils.js";
   import { scriptFontClass } from "./translation-modal-helpers";
 

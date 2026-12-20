@@ -2,8 +2,7 @@ import { mount } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { nav } = vi.hoisted(() => ({
-  // SAFETY: empty params literal widens to the page.params Record<string,string> contract; tests only ever assign string entries
-  nav: { url: { hash: "" }, params: {} as Record<string, string> },
+  nav: { url: { hash: "" }, params: {} },
 }));
 
 vi.mock("$app/env", () => ({ browser: true }));
@@ -21,17 +20,13 @@ beforeEach(() => {
 
 describe("ReadingAyah translation rendering (TRX-02, TRX-11, EC-45)", () => {
   it("shows the empty-verse note under the declared direction with the catalogue name", () => {
-    // ku.asan (108:3 is one of the four known upstream blanks) declares rtl.
     nav.params = { lang: "ku", translator: "asan" };
     mount(ReadingAyah, {
       target,
       props: { text: "", n: 3, vKey: "108:3", isTranslation: true, translationLang: "ku" },
     });
-    // SAFETY: the ayah span renders exactly one translation line
     const line = target.querySelector(".translation-text") as HTMLElement;
-    // TRX-11: dir is the catalogue-declared direction, never a dir="auto" guess.
     expect(line.getAttribute("dir")).toBe("rtl");
-    // TRX-15: the name comes from the baked catalogue row, never URL segments.
     expect(line.querySelector(".verse-missing")?.textContent).toContain(
       "No translation for this verse in ته‌فسیری ئاسان.",
     );
@@ -47,9 +42,7 @@ describe("ReadingAyah translation rendering (TRX-02, TRX-11, EC-45)", () => {
         isTranslation: true,
       },
     });
-    // SAFETY: the ayah span renders exactly one translation line
     const line = target.querySelector(".translation-text") as HTMLElement;
-    // Off the /t/** routes there is no route translation, so direction stays auto.
     expect(line.getAttribute("dir")).toBe("auto");
     expect(line.textContent).not.toContain("<");
     expect(line.querySelector("u.translit-long")?.textContent).toBe("a");

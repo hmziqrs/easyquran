@@ -1,7 +1,3 @@
-//! Connected accounts (`ConnectedAccounts.svelte`, PARITY I4): the linked
-//! providers, linkable providers (via native OAuth link endpoints), unlink
-//! behind an inline confirm, and the last-method rule.
-
 use eq_core::{
     api::{
         account::{can_unlink_identity, identity_provider_label},
@@ -54,7 +50,6 @@ impl Connected {
         self.load_error.set(None);
         spawn(async move {
             let result = client.identities().await;
-            // A newer load wins; a late reply never overwrites it.
             if self.sequence.get() != current {
                 return;
             }
@@ -129,7 +124,6 @@ impl Connected {
             let _ = self.confirming.try_set(None);
             match result {
                 Ok(summary) => {
-                    // The reply is newer than any load in flight.
                     self.sequence.with(|s| *s += 1);
                     self.loading.set(false);
                     self.load_error.set(None);
@@ -174,7 +168,6 @@ fn small_button(
     )
 }
 
-/// Phones: the unlink confirmation as the system's alert.
 fn confirm_unlink(c: Connected, provider: String) {
     let title = identity_provider_label(&provider).unwrap_or_default();
     spawn(async move {
@@ -233,8 +226,6 @@ fn identity_row(
             t(keys::AUTH_CONNECTED_UNLINK),
             move || !can_unlink || busy(),
             move || {
-                // Phones confirm in the system's alert; the desktops in
-                // place, the row's buttons turning into Confirm / Cancel.
                 if is_desktop() {
                     c.confirming.set(Some(target.clone()));
                     return;
@@ -324,8 +315,6 @@ fn body(c: Connected) -> AnyElement {
                 &[("provider", oauth::label(provider).into())],
             ))
         };
-        // Linking: whole rows in the accent on phones, push buttons on
-        // the desktops.
         let links = (!linkable.is_empty()).then(|| {
             if is_desktop() {
                 return view()
@@ -381,8 +370,6 @@ fn body(c: Connected) -> AnyElement {
     .into_element()
 }
 
-/// `refresh`: what else changes the sign-in methods (the passkeys, web
-/// `refreshKey`); the last-method rule is read again when it changes.
 pub(super) fn connected_accounts(refresh: impl Fn() -> Vec<String> + 'static) -> AnyElement {
     let c = Connected {
         summary: signal(None),

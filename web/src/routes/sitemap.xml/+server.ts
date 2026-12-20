@@ -1,17 +1,10 @@
 export const prerender = true;
 
-import {
-  quranHrefForPrerenderEntry,
-  readerPrerenderEntries,
-} from "#lib/components/i18n/reader-prerender.server.js";
+import { quranHrefForPrerenderEntry, readerPrerenderEntries } from "#lib/components/i18n/reader-prerender.server.js";
 import { SITE } from "#lib/config/site.js";
 import type { SurahRouteContext } from "#lib/data/quran.js";
 import { SUPPORTED_UI_LOCALES, type UiLocale } from "#lib/i18n/locales.js";
-import {
-  MARKETING_PUBLICATIONS,
-  marketingHref,
-  type MarketingPageId,
-} from "#lib/i18n/marketing.js";
+import { MARKETING_PUBLICATIONS, marketingHref, type MarketingPageId } from "#lib/i18n/marketing.js";
 import type { QuranReaderHref } from "#lib/i18n/reader.js";
 import { marketingSeoLinks, readerCanonicalEntryPath, readerCanonicalPath } from "#lib/i18n/seo.js";
 import { QURAN_DATA } from "#lib/server/quran-data.js";
@@ -29,15 +22,10 @@ const escape = (value: string) => value.replace(/[&<>"']/g, (c) => XML_ENTITIES[
 const ARABIC: SurahRouteContext = { kind: "arabic" };
 
 function readerUrl(arabicPath: QuranReaderHref): string {
-  // One <loc> per content location: the unprefixed en canonical (scheme A).
-  // Translations stay discovery-only (D9/D12) and never appear. The UI-locale
-  // pair is the en loc + one ar alternate; en owns x-default (same policy as
-  // the marketing pages, minus per-content-language alternates — D13).
   const canonical = readerCanonicalPath(arabicPath);
   return readerUrlBlock(SITE.url + canonical, SITE.url + `/ar${canonical}`);
 }
 
-/** Shared <url> block: one canonical loc + the en/ar/x-default UI triple. */
 function readerUrlBlock(loc: string, arHref: string): string {
   const alternates = [
     `    <xhtml:link rel="alternate" hreflang="en" href="${escape(loc)}"/>`,
@@ -51,8 +39,7 @@ function localizedMarketingUrl(pageId: MarketingPageId, locale: UiLocale): strin
   const links = marketingSeoLinks(pageId, locale);
   const alternates = links.alternates
     .map(
-      ({ hreflang, href }) =>
-        `    <xhtml:link rel="alternate" hreflang="${escape(hreflang)}" href="${escape(href)}"/>`,
+      ({ hreflang, href }) => `    <xhtml:link rel="alternate" hreflang="${escape(hreflang)}" href="${escape(href)}"/>`,
     )
     .join("\n");
   return `  <url>\n    <loc>${escape(links.canonical)}</loc>\n${alternates}\n  </url>`;
@@ -65,8 +52,6 @@ function plainReaderEntryUrl(page: "juz-index" | "surah-index" | "pages-index"):
 
 function* sitemapLines(): Generator<string> {
   yield `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n`;
-  // SAFETY: MARKETING_PUBLICATIONS is an Object.freeze literal whose keys are exactly MarketingPageId
-  // (the type is derived from that object), so Object.keys enumerates that key set at runtime.
   for (const pageId of Object.keys(MARKETING_PUBLICATIONS) as MarketingPageId[]) {
     for (const locale of SUPPORTED_UI_LOCALES) {
       if (!marketingHref(pageId, locale)) continue;
@@ -78,8 +63,6 @@ function* sitemapLines(): Generator<string> {
     yield readerUrl(quranHrefForPrerenderEntry(entry, ARABIC));
     yield "\n";
   }
-  // The noindex /app hub is gone (scheme A); the three bounded indexes are
-  // indexable and submitted.
   yield plainReaderEntryUrl("juz-index");
   yield "\n";
   yield plainReaderEntryUrl("surah-index");

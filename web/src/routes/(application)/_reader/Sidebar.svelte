@@ -29,7 +29,7 @@
     SidebarGroupContent,
     SidebarMenuButton,
     useSidebar,
-  } from "#lib/components/ui/sidebar/index.js";
+  } from "@hmziqrs/brand-svelte/ui/sidebar";
   import SidebarVirtualList from "./SidebarVirtualList.svelte";
   import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
   import { ayahTabSurah } from "./ayah-tab";

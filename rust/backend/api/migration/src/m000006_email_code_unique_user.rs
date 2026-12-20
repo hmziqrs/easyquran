@@ -3,17 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// email_verifications.regenerate() issues INSERT .. ON CONFLICT ("user_id") DO
-// UPDATE, but m000001 never created a UNIQUE index on user_id — SQLite rejects
-// the statement ("ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE
-// constraint"), which surfaced as DB_003 "Duplicate entry" on every verification
-// resend after the first. forgot_passwords.regenerate() dodges this with a
-// find-then-update, but the 1:1 row-per-user invariant was equally unenforced.
-//
-// Both tables get UNIQUE(user_id). Deduplicate first (keep the newest row per
-// user) so an existing DB with stray duplicates — possible for forgot_passwords
-// via its find-then-insert race — migrates cleanly.
-
 const DEDUPE_EMAIL_VERIFICATIONS: &str = "DELETE FROM email_verifications WHERE id NOT IN \
      (SELECT MAX(id) FROM email_verifications GROUP BY user_id)";
 
@@ -106,8 +95,6 @@ mod tests {
         .unwrap();
 
         let mgr = SchemaManager::new(&db);
-        // The email_verifications statements run before the forgot_passwords ones; give
-        // the second table an empty fixture so its dedupe/index statements succeed.
         db.execute_unprepared(
             "CREATE TABLE forgot_passwords (id INTEGER PRIMARY KEY AUTOINCREMENT, \
              user_id INTEGER NOT NULL, code_hash TEXT NOT NULL, \

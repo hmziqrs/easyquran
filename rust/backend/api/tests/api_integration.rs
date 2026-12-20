@@ -249,7 +249,6 @@ async fn post_without_csrf_token_returns_unauthorized() {
 async fn post_with_invalid_csrf_token_returns_unauthorized() {
     let client = client();
     skip_if_no_server!(client);
-    // A real session must exist first, else this tests missing-session, not token mismatch.
     require_csrf(&client).await;
     let resp = client
         .post(format!("{}/post/v1/list/published", base_url()))

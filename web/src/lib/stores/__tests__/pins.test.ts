@@ -37,8 +37,10 @@ describe("PinsStore", () => {
   });
   afterEach(() => store.dispose());
 
-  const read = (): { v: number; pins: PinnedVerse[] } | null =>
-    JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+  const read = (): { v: number; pins: PinnedVerse[] } | null => {
+    const parsed: { v: number; pins: PinnedVerse[] } | null = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+    return parsed;
+  };
 
   it("starts empty and writes nothing until a pin is made", () => {
     expect(store.count).toBe(0);
@@ -164,8 +166,19 @@ describe("compare composition", () => {
     expect(compareSelections(pins)).toEqual([ARABIC_SELECTION, "en.sahih", "ur.jalandhry"]);
   });
 
+  const firstPin = (): PinnedVerse => {
+    const p = pins[0];
+    if (!p) throw new Error("missing first pin");
+    return p;
+  };
+  const secondPin = (): PinnedVerse => {
+    const p = pins[1];
+    if (!p) throw new Error("missing second pin");
+    return p;
+  };
+
   it("composes Arabic with the selected translation, text unchanged", () => {
-    expect(compareCell(pins[0]!, "en.sahih")).toEqual({
+    expect(compareCell(firstPin(), "en.sahih")).toEqual({
       key: "2:255",
       arabic: "arabic-2:255",
       translation: "The Throne verse",
@@ -173,7 +186,7 @@ describe("compare composition", () => {
   });
 
   it("shows a null translation when the pin lacks the selection", () => {
-    expect(compareCell(pins[0]!, "ur.jalandhry")).toEqual({
+    expect(compareCell(firstPin(), "ur.jalandhry")).toEqual({
       key: "2:255",
       arabic: "arabic-2:255",
       translation: null,
@@ -181,7 +194,7 @@ describe("compare composition", () => {
   });
 
   it("uses the pinned text as the translation when the route translation is selected", () => {
-    expect(compareCell(pins[1]!, "en.sahih")).toEqual({
+    expect(compareCell(secondPin(), "en.sahih")).toEqual({
       key: "1:1",
       arabic: null,
       translation: "In the name of Allah",
@@ -189,7 +202,7 @@ describe("compare composition", () => {
   });
 
   it("selects Arabic only, with no translation", () => {
-    expect(compareCell(pins[1]!, ARABIC_SELECTION)).toEqual({
+    expect(compareCell(secondPin(), ARABIC_SELECTION)).toEqual({
       key: "1:1",
       arabic: null,
       translation: null,

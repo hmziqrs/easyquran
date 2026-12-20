@@ -4,16 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   nav: {
     url: new URL("https://example.test/al-fatihah"),
-    // SAFETY: empty params literal widens to the page.params Record<string,string> contract; tests never assign to it
-    params: {} as Record<string, string>,
+    params: {},
     state: {},
   },
   readerStub: {
     getNote: () => "",
     toggleNote: () => {},
     setNote: () => {},
-    copyVerse: async () => true,
-    shareVerse: async () => "copied",
+    copyVerse: () => Promise.resolve(true),
+    shareVerse: () => Promise.resolve("copied"),
   },
 }));
 

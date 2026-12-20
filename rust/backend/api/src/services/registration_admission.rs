@@ -1,18 +1,3 @@
-//! Registration admission (A9).
-//!
-//! - One daily creation counter per client IP, shared by the password door and
-//!   all five OAuth doors, plus one global daily ceiling. A refused creation is a
-//!   429 with Retry-After to the next UTC midnight. Counters only: nothing here
-//!   bans, and nothing feeds escalation.
-//! - A daily per-IP cap on new anonymous CSRF sessions, so the session store
-//!   cannot be filled from one address.
-//! - A static disposable-domain list for password registration.
-//! - First-24-hours limits for new accounts: at most one comment, no links.
-//!
-//! Counts live in the shared gate store (process-local, flushed to L2 like the
-//! other fixed windows). The app runs as a single instance, so one store is the
-//! whole count. Cap values come from `config::settings::admission()`.
-
 use std::collections::HashSet;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -25,15 +10,12 @@ use crate::db::sea_models::{post_comment, user};
 use crate::error::{ErrorCode, ErrorResponse};
 use crate::services::write_ceiling::secs_until_midnight_utc;
 
-/// How long an account counts as new: a fixed 24-hour window from `created_at`.
 pub const FRESH_ACCOUNT_SECS: i64 = 86_400;
 
-/// Gate-store key for the global daily creation counter.
 pub const CREATION_GLOBAL_KEY: &str = "create:global";
 
 const DISPOSABLE_DOMAINS: &str = include_str!("disposable_domains.txt");
 
-/// Caps for one creation attempt, read from `config::settings::admission()`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CreationCaps {
     pub per_ip_daily: u64,
@@ -50,27 +32,20 @@ impl CreationCaps {
     }
 }
 
-/// Where a creation comes from: the shared gate store and the client IP that
-/// identifies the caller. OAuth doors take this so they charge the same counters
-/// as the password door.
 #[derive(Clone, Copy)]
 pub struct CreationSite<'a> {
     pub store: &'a InMemoryStore,
     pub ip: &'a str,
 }
 
-/// Gate-store key for one client IP's daily creation counter.
 pub fn creation_ip_key(ip: &str) -> String {
     format!("create:ip:{ip}")
 }
 
-/// Gate-store key for one client IP's daily anonymous-session counter.
 pub fn anonymous_session_ip_key(ip: &str) -> String {
     format!("csrf-session:ip:{ip}")
 }
 
-/// The 429 every admission refusal returns. Generic wording: the message does not
-/// reveal which cap was hit or whether the address already has an account.
 fn refused(retry_after: u64) -> ErrorResponse {
     ErrorResponse::new(ErrorCode::RateLimited)
         .with_message(format!(
@@ -84,9 +59,6 @@ fn store_unavailable() -> ErrorResponse {
         .with_message("Limiter unavailable (store error)")
 }
 
-/// Counts one unit against a daily fixed window and refuses past `cap`. The
-/// count moves on every attempt, refused ones included, so a burst cannot slip
-/// past the cap by racing refusals.
 async fn charge_daily(
     store: &InMemoryStore,
     key: &str,
@@ -104,9 +76,6 @@ async fn charge_daily(
     Err(refused(ttl.max(1)))
 }
 
-/// Admits one new account from `ip`: the per-IP daily count first, then the
-/// global daily ceiling. Shared by every creation door, so an OAuth burst and a
-/// password burst draw on the same counters.
 pub async fn admit_creation(
     store: &InMemoryStore,
     ip: &str,
@@ -117,8 +86,6 @@ pub async fn admit_creation(
     charge_daily(store, CREATION_GLOBAL_KEY, caps.global_daily, now).await
 }
 
-/// Admits one new anonymous CSRF session from `ip`. Call only when the request
-/// is about to create a session; a request that already carries one is free.
 pub async fn admit_anonymous_session(
     store: &InMemoryStore,
     ip: &str,
@@ -128,19 +95,10 @@ pub async fn admit_anonymous_session(
     charge_daily(store, &anonymous_session_ip_key(ip), cap, now).await
 }
 
-/// Accounts one verification identity (canonical mailbox) may hold while still
-/// unverified (A10). A fourth pending registration is refused.
 pub const IDENTITY_PENDING_CAP: u64 = 3;
 
-/// Accounts one verification identity may hold over its lifetime (A10). The
-/// sixth account is refused, verified or not.
 pub const IDENTITY_LIFETIME_CAP: u64 = 5;
 
-/// Refuses a new or re-addressed account when its verification identity already
-/// holds the pending or the lifetime cap. `exclude` is the account being
-/// re-addressed so it never counts against itself. The refusal is a generic 429:
-/// it does not say which cap was reached. Runs inside the caller's transaction,
-/// so the count and the write see the same rows.
 pub async fn ensure_identity_capacity<C: ConnectionTrait>(
     db: &C,
     identity_hash: &str,
@@ -183,7 +141,6 @@ fn disposable_set() -> &'static HashSet<&'static str> {
     &SET
 }
 
-/// True when the address's domain, or any parent domain of it, is listed.
 pub fn is_disposable_email(email: &str) -> bool {
     let Some((_, domain)) = email.rsplit_once('@') else {
         return false;
@@ -202,14 +159,10 @@ pub fn is_disposable_email(email: &str) -> bool {
     }
 }
 
-/// Whether an account created at `created_at` is still in its first 24 hours.
 pub fn is_fresh_account(created_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
     now.signed_duration_since(created_at).num_seconds() < FRESH_ACCOUNT_SECS
 }
 
-/// Conservative link detection for new-account content. Flags a URL scheme,
-/// a `www.` prefix, or a bare host with a dotted alphabetic TLD. Errs toward
-/// refusing for 24 hours; the cost is a false positive on a dotted word.
 pub fn contains_link(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     if lower.contains("://") || lower.contains("www.") || lower.contains("mailto:") {
@@ -234,9 +187,6 @@ fn looks_like_bare_host(token: &str) -> bool {
     tld_ok && labels_ok
 }
 
-/// Checks a comment write by a fresh account. A link is refused for the whole
-/// window. A second comment is refused, so a fresh account gets one comment in
-/// its first 24 hours. Runs inside the caller's transaction.
 pub async fn check_fresh_comment<C: ConnectionTrait>(
     db: &C,
     author: &user::Model,
@@ -324,7 +274,6 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::RateLimited);
         assert!(err.retry_after.is_some_and(|s| s >= 1));
-        // Another address is unaffected by this one's count.
         admit_creation(&store, "198.51.100.4", caps, at(6, 12))
             .await
             .unwrap();

@@ -3,7 +3,7 @@
     Popover,
     PopoverContent,
     PopoverTrigger,
-  } from "#lib/components/ui/popover/index.js";
+  } from "@hmziqrs/brand-svelte/ui/popover";
   import type { UiLocale } from "#lib/i18n/locales.js";
   import {
     reader_word_attribution,
@@ -54,8 +54,6 @@
   }
 
   function locale() {
-    // SAFETY: paraglide is compiled for exactly the UI locales (en/ar), so
-    // getLocale() only ever returns a UiLocale at runtime.
     return { locale: getLocale() as UiLocale };
   }
 
@@ -130,7 +128,7 @@
   .word-token:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
-    border-radius: 2px;
+    border-radius: var(--radius-control-inner);
   }
 
   :global(.word-popover) {

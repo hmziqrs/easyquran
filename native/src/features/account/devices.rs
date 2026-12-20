@@ -1,8 +1,3 @@
-//! Devices and sessions (PARITY I7; devices.md D4): each registered
-//! device with rename and remote sign-out, then every session no listed
-//! device owns, with revoke. Labels come only from fixed tables
-//! (`eq_core::api::account`), never from the wire.
-
 use std::time::Duration;
 
 use eq_core::{
@@ -46,10 +41,8 @@ use crate::{
     },
 };
 
-/// `device-phone`.
 const PHONE_ICON: &str =
     lucide!(r#"<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>"#);
-/// `device-monitor`.
 const MONITOR_ICON: &str = lucide!(
     r#"<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>"#
 );
@@ -64,7 +57,6 @@ fn account_key(account_id: i32) -> QueryKey {
     QueryKey::new(["account-devices", &account_id.to_string()])
 }
 
-/// The section's state, one owner (the section).
 #[derive(Clone, Copy)]
 struct Devices {
     account_id: i32,
@@ -154,8 +146,6 @@ impl Devices {
         });
     }
 
-    /// Remote sign-out (devices.md D4): acts at once, with a toast and no
-    /// dialog.
     fn sign_out_device(self, device: DeviceView) {
         if self.device_pending.get_untracked().is_some() {
             return;
@@ -210,8 +200,6 @@ impl Devices {
         };
         self.rename_pending.set(true);
         self.rename_error.set(None);
-        // The stamp comes from this account's sync clock, so a newer name
-        // always wins (contracts/sync.md).
         sync_store().run(device_name_stamp, move |stamp| {
             let Ok(Some(stamp)) = stamp else {
                 let _ = self.rename_pending.try_set(false);
@@ -242,9 +230,6 @@ fn title_of(device: &DeviceView) -> String {
     device_title(device).unwrap_or_else(|| tr(keys::ACCOUNT_DEVICE_UNKNOWN).to_owned())
 }
 
-/// `sessionLastSeenLabel`: "Oct 12, 07:47" in this device's time zone;
-/// `None` for a missing or unreadable stamp. A stamp with no zone is read
-/// as UTC.
 fn last_seen_label(iso: Option<&str>) -> Option<String> {
     const EN: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -301,7 +286,6 @@ fn row_title(label: String, current: Option<eq_core::i18n::Key>) -> impl IntoEle
         .child(current.map(|key| badge(t(key), BadgeTone::Primary)))
 }
 
-/// One row of the devices list: icon or text leading, actions trailing.
 fn list_row() -> nsh_core::element::View {
     row_frame().flex_row().items_center().gap_3()
 }
@@ -421,7 +405,6 @@ fn device_summary(s: Devices, device: DeviceView) -> AnyElement {
         .into_element()
 }
 
-/// Renames on phones: the system's alert with the name in its field.
 fn rename_in_alert(s: Devices, device: DeviceView) {
     spawn(async move {
         let answer = nsh_base::alert_dialog()
@@ -447,9 +430,6 @@ fn rename_in_alert(s: Devices, device: DeviceView) {
     });
 }
 
-/// A device's commands. Desktops: Rename and Sign out as quiet push
-/// buttons; phones: one "more" button opening the system's menu (Sign
-/// out in the danger ink), so a narrow row never wraps its buttons.
 fn device_actions(
     s: Devices,
     device: DeviceView,
@@ -598,7 +578,6 @@ fn rows(s: Devices) -> AnyElement {
             .flex_col()
             .gap_2()
             .child(list_card(rows))
-            // Phones rename in the system's alert: its refusal shows here.
             .child(when(
                 move || !is_desktop() && s.rename_error.with(Option::is_some),
                 move || error_line(s.rename_error).into_element(),

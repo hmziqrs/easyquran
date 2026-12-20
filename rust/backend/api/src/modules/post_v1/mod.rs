@@ -68,8 +68,6 @@ pub fn routes() -> Router<AppState> {
     protected.merge(authenticated).merge(public)
 }
 
-/// `track_view` is an anonymous writer. It sits outside `routes()` so the router
-/// can give it its own per-IP limit (A32 item 7).
 pub fn track_view_routes() -> Router<AppState> {
     Router::<AppState>::new().route("/track_view/{post_id}", post(controller::track_view))
 }

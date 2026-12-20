@@ -1,8 +1,6 @@
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
-/// Legal hold (A25). The sweeper (A32) must skip any row here whose hold is active.
-/// `auto_release` is 0 for the CSAM hold: it is never released by expiry. No FK to users.
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "legal_holds")]
 pub struct Model {

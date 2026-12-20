@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -7,11 +6,9 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 import type { AuthClient, AuthErrorEnvelope, AuthRequestResult } from "#lib/auth/auth-client.js";
-import { createVerifyEmailFlow } from "#lib/auth/flows.svelte.js";
-import type { FlowStateLike } from "#lib/auth/flows.svelte.js";
+import { createVerifyEmailFlow, type FlowStateLike } from "#lib/auth/flows.svelte.js";
 
 function mockClient(): AuthClient & { unsafeRequest: ReturnType<typeof vi.fn> } {
-  // SAFETY: test double — VerifyEmailFlow calls only these four members; AuthClient's private CSRF machinery is never invoked here.
   return {
     unsafeRequest: vi.fn(),
     refreshCsrf: vi.fn(),
@@ -21,14 +18,13 @@ function mockClient(): AuthClient & { unsafeRequest: ReturnType<typeof vi.fn> } 
 }
 
 function mockState(): FlowStateLike & { probe: ReturnType<typeof vi.fn> } {
-  // SAFETY: test double — every FlowStateLike member is a vi.fn() with a matching signature; probe re-typed for call assertions.
   return {
     transition: vi.fn().mockResolvedValue(undefined),
     setUser: vi.fn(),
     setTwoFaPending: vi.fn(),
     reset: vi.fn(),
     probe: vi.fn().mockResolvedValue({ kind: "authenticated" }),
-  } as FlowStateLike & { probe: ReturnType<typeof vi.fn> };
+  };
 }
 
 function ok<T>(data: T, rotated = false): AuthRequestResult<T> {
@@ -42,9 +38,7 @@ describe("VerifyEmailFlow confirm", () => {
   it("verify success -> re-probes user, verified flag set", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ message: "Email verified successfully" }, true),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ message: "Email verified successfully" }, true));
     const flow = createVerifyEmailFlow({ client, state });
     flow.code = "123456";
     const res = await flow.verify();
@@ -72,9 +66,7 @@ describe("VerifyEmailFlow confirm", () => {
   it("400 invalid code -> code field error", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      err(400, { type: "invalid_input", context: { code: "wrong code" } }),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(err(400, { type: "invalid_input", context: { code: "wrong code" } }));
     const flow = createVerifyEmailFlow({ client, state });
     const res = await flow.verify();
     expect(res).toBe(false);

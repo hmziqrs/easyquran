@@ -1,8 +1,3 @@
-//! The reader's states around the text: the status notice
-//! (`ReaderStatusBanner`, `reader-degradation`), the full-page failure,
-//! the resume pill (`ResumePill`) and the neighbour navigation
-//! (`ReaderPageNav`, the range readers' prev/next row).
-
 use eq_core::{
     i18n::keys,
     quran::{meta::meta, read::ServedBy},
@@ -26,18 +21,13 @@ use crate::{
 
 const CLOSE: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
 
-/// What the notice says under the bar while the text shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Notice {
-    /// The script is not on the device: read from the network.
     OnlineOnly,
-    /// A stacked translation could not be read.
     TranslationMissing,
-    /// The chosen script could not be read: the bundled one shows.
     ScriptFallback,
 }
 
-/// The notice for a finished read.
 pub fn notice_for(served: ServedBy, failed_lanes: bool, fell_back: bool) -> Option<Notice> {
     if fell_back {
         return Some(Notice::ScriptFallback);
@@ -59,12 +49,9 @@ fn downloads_button() -> impl IntoElement {
     )
 }
 
-/// The notices the reader closed this session: a closed one stays closed
-/// until the app starts again, whatever page is open.
 #[derive(Debug, Clone, Default)]
 struct ClosedNotices(Vec<Notice>);
 
-/// Whether `notice` was closed this session. Tracked.
 pub fn closed(notice: Notice) -> bool {
     global::<ClosedNotices>().with(|c| c.0.contains(&notice))
 }
@@ -77,16 +64,12 @@ fn close(notice: Notice) {
     });
 }
 
-/// The notice as a small pill under the bar (`ReaderStatusBanner`): one
-/// short line, Downloads when the fix is a download, and a close button.
-/// Closing it keeps it away for the session ([`closed`]).
 pub fn notice_pill(notice: Notice) -> impl IntoElement {
     let (message, downloads) = match notice {
         Notice::OnlineOnly => (keys::NATIVE_READER_ONLINE_ONLY, true),
         Notice::TranslationMissing => (keys::READER_RANGE_TRANSLATION_UNAVAILABLE, false),
         Notice::ScriptFallback => (keys::NATIVE_READER_SCRIPT_FALLBACK_SHORT, true),
     };
-    // It arrives after the text has drawn: a short fade up, not a jump.
     let enter = motion::entering();
     view().w_full().items_center().px_4().py_1().child(
         view()
@@ -95,8 +78,6 @@ pub fn notice_pill(notice: Notice) -> impl IntoElement {
             .flex_row()
             .items_center()
             .gap_1()
-            // Logical sides: the text's side gets the room, the close
-            // button's side stays tight, mirrored right to left.
             .ps(px(12.0))
             .pe(px(2.0))
             .rounded_full()
@@ -132,8 +113,6 @@ pub fn notice_pill(notice: Notice) -> impl IntoElement {
     )
 }
 
-/// The page when the Arabic could not be read: why, Retry, and Downloads
-/// when the script is simply not on the device.
 pub fn failure_view(failure: Failure, retry: impl Fn() + 'static) -> impl IntoElement {
     let message = match failure {
         Failure::NotDownloaded => keys::READER_OFFLINE_TITLE,
@@ -175,8 +154,6 @@ pub fn failure_view(failure: Failure, retry: impl Fn() + 'static) -> impl IntoEl
         )
 }
 
-/// "Picked up where you left off · Start over · Close" (`ResumePill`):
-/// one floating line, the message giving way first on a narrow screen.
 pub fn resume_pill(
     start_over: impl Fn() + 'static,
     close: impl Fn() + 'static,
@@ -224,7 +201,6 @@ pub fn resume_pill(
     )
 }
 
-/// The label of a neighbouring scope.
 fn scope_label(scope: ReaderScope) -> Box<dyn Fn() -> SharedString> {
     let (key, index) = match scope {
         ReaderScope::Surah(n) => {
@@ -241,8 +217,6 @@ fn scope_label(scope: ReaderScope) -> Box<dyn Fn() -> SharedString> {
     Box::new(t_args(key, move || vec![("index", index.into())]))
 }
 
-/// Previous / next under the text: surahs for a surah reader (the next
-/// one filled), pages, ajzāʼ or ahzāb for a range.
 pub fn neighbour_nav(
     previous: Option<ReaderScope>,
     next: Option<ReaderScope>,

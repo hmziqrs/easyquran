@@ -1,20 +1,7 @@
-//! Reader URL grammar (PARITY A2), both ways: parse a web path (+ query +
-//! fragment), an `easyquran://` deep link or an `https://easyquran.fyi`
-//! share link into a [`Link`], and build the canonical path back. Mirror of
-//! `web/src/lib/data/quran.ts` (`surah*For` family, `routeContextFromParams`),
-//! `lib/reader/{mode-param,more-param,translation-nav}.ts`, `lib/i18n/reader.ts`
-//! (segment grammar) and the reader's `requestedAyah` (`#ayah-s-n`, `?v=`,
-//! `?ayah=S:N-S:M`, `?verse=`). An unknown path parses to `None`: the app
-//! opens it in the browser, never an error screen.
-
 use serde::{Deserialize, Serialize};
 
 use crate::quran::meta::{HIZB_COUNT, JUZ_COUNT, PAGE_COUNT, QuranMeta, meta};
 
-/// A translation source as the URL names it: `/t/{lang}/{translator}`.
-/// The source id is `lang.translator` (`translationIdFromSegments`); the
-/// first segment is the id's prefix, not always a language
-/// (`quranenc.en.hilali_khan` -> `quranenc` / `en.hilali_khan`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TranslationRef {
     pub lang: String,
@@ -22,7 +9,6 @@ pub struct TranslationRef {
 }
 
 impl TranslationRef {
-    /// Segments of a source id (`translationSegmentsFromId`).
     pub fn from_id(id: &str) -> Self {
         match id.split_once('.') {
             Some((lang, translator)) => Self {
@@ -36,7 +22,6 @@ impl TranslationRef {
         }
     }
 
-    /// The source id (`translationIdFromSegments`).
     pub fn id(&self) -> String {
         if self.translator.is_empty() {
             return self.lang.clone();
@@ -45,20 +30,14 @@ impl TranslationRef {
     }
 }
 
-/// Which slice of the mushaf a reader shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ReaderScope {
-    /// Surah 1..=114.
     Surah(u16),
-    /// Mushaf page 1..=604.
     Page(u16),
-    /// Juz 1..=30.
     Juz(u8),
-    /// Hizb 1..=60.
     Hizb(u8),
 }
 
-/// One reader route: scope, optional translation, optional ayah anchor.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ReaderTarget {
     pub scope: ReaderScope,
@@ -67,7 +46,6 @@ pub struct ReaderTarget {
 }
 
 impl ReaderTarget {
-    /// The Arabic-only reader of `scope`, at its start.
     pub fn arabic(scope: ReaderScope) -> Self {
         Self {
             scope,
@@ -77,7 +55,6 @@ impl ReaderTarget {
     }
 }
 
-/// Reader mode (`?mode=`; `ReaderMode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ReaderMode {
@@ -86,7 +63,6 @@ pub enum ReaderMode {
 }
 
 impl ReaderMode {
-    /// The param value.
     pub fn as_str(self) -> &'static str {
         match self {
             ReaderMode::Verse => "verse",
@@ -94,7 +70,6 @@ impl ReaderMode {
         }
     }
 
-    /// `parseModeParam`: a known value or `None`.
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "verse" => Some(ReaderMode::Verse),
@@ -104,18 +79,14 @@ impl ReaderMode {
     }
 }
 
-/// A reader link: the target plus the view params the URL carries.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ReaderLink {
     pub target: ReaderTarget,
-    /// `?mode=`.
     pub mode: Option<ReaderMode>,
-    /// `?more=`: stacked extra translation ids, trimmed, deduplicated.
     pub more: Vec<String>,
 }
 
 impl ReaderLink {
-    /// A link to `target` with no view params.
     pub fn new(target: ReaderTarget) -> Self {
         Self {
             target,
@@ -125,7 +96,6 @@ impl ReaderLink {
     }
 }
 
-/// A non-reader page of the web app.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum StaticPage {
     Home,
@@ -147,11 +117,7 @@ pub enum StaticPage {
     ForgotPassword,
     Appeal(Option<String>),
     Report,
-    /// `/newsletter/confirm#email=…&token=…` (the fragment carries both).
-    NewsletterConfirm {
-        email: String,
-        token: String,
-    },
+    NewsletterConfirm { email: String, token: String },
     About,
     Faq,
     Contact,
@@ -159,11 +125,9 @@ pub enum StaticPage {
     Terms,
 }
 
-/// Anything the app opens from a URL.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Link {
     Reader(ReaderLink),
-    /// `/azkar/{slug}` and `/t/{lang}/{translator}/azkar/{slug}`.
     Zikr {
         slug: String,
         translation: Option<TranslationRef>,
@@ -171,12 +135,9 @@ pub enum Link {
     Page(StaticPage),
 }
 
-/// The app's URL scheme.
 pub const SCHEME: &str = "easyquran://";
-/// Hosts whose https links are the app's.
 pub const HOSTS: [&str; 2] = ["easyquran.fyi", "www.easyquran.fyi"];
 
-/// Segments that are never a surah slug (`RESERVED_SURAH_SEGMENTS`).
 const RESERVED: [&str; 31] = [
     "juz",
     "page",
@@ -211,8 +172,6 @@ const RESERVED: [&str; 31] = [
     "appeal",
 ];
 
-/// `^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$` (surah slugs and content-language
-/// segments).
 fn is_kebab(s: &str) -> bool {
     let b = s.as_bytes();
     if b.first().is_none_or(|c| !c.is_ascii_lowercase()) || s.ends_with('-') || s.contains("--") {
@@ -222,7 +181,6 @@ fn is_kebab(s: &str) -> bool {
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
-/// `^[a-z0-9]+(?:[._-][a-z0-9]+)*$`.
 fn is_translator_segment(s: &str) -> bool {
     let sep = |c: char| matches!(c, '.' | '_' | '-');
     !s.is_empty()
@@ -234,7 +192,6 @@ fn is_translator_segment(s: &str) -> bool {
         })
 }
 
-/// `^[1-9]\d*$` within `1..=max`.
 fn positive(s: &str, max: u16) -> Option<u16> {
     if s.starts_with('0') || s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) {
         return None;
@@ -246,7 +203,6 @@ fn hex(b: u8) -> Option<u8> {
     (b as char).to_digit(16).and_then(|d| u8::try_from(d).ok())
 }
 
-/// `application/x-www-form-urlencoded` value decoding (URLSearchParams).
 fn decode_component(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -280,7 +236,6 @@ fn encode_component(s: &str) -> String {
     out
 }
 
-/// Query or fragment pairs, decoded, in order.
 fn pairs(s: &str) -> Vec<(String, String)> {
     s.split('&')
         .filter(|p| !p.is_empty())
@@ -298,7 +253,6 @@ fn get<'a>(pairs: &'a [(String, String)], key: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-/// `parseMoreParam`.
 pub fn parse_more(value: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for part in value.split(',').map(str::trim).filter(|p| !p.is_empty()) {
@@ -309,20 +263,16 @@ pub fn parse_more(value: &str) -> Vec<String> {
     out
 }
 
-/// Splits `path?query#fragment`.
 fn split_href(href: &str) -> (&str, &str, &str) {
     let (rest, fragment) = href.split_once('#').unwrap_or((href, ""));
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     (path, query, fragment)
 }
 
-/// `(s, a)` from `"{s}:{a}"`.
 fn verse_pair(v: &str) -> Option<(u16, u16)> {
     crate::quran::types::parse_verse_key(v)
 }
 
-/// The ayah a surah URL asks for (`requestedAyah`): `#ayah-s-n`, then
-/// `?v=s:a`, then `?ayah=S:N-S:M` (first ayah), then legacy `?verse=n`.
 fn requested_ayah(
     surah: u16,
     ayah_count: u16,
@@ -415,7 +365,6 @@ fn static_page(seg: &[&str], fragment: &str) -> Option<StaticPage> {
     Some(page)
 }
 
-/// Parses a site path with optional `?query` and `#fragment` against `m`.
 pub fn parse_path_with(m: &QuranMeta, href: &str) -> Option<Link> {
     let (path, query, fragment) = split_href(href);
     let query = pairs(query);
@@ -465,13 +414,10 @@ pub fn parse_path_with(m: &QuranMeta, href: &str) -> Option<Link> {
     }
 }
 
-/// [`parse_path_with`] over the baked metadata.
 pub fn parse_path(href: &str) -> Option<Link> {
     parse_path_with(meta(), href)
 }
 
-/// Parses an `easyquran://…` deep link or an `https://easyquran.fyi/…`
-/// share link; `None` for other hosts and unknown paths.
 pub fn parse_url(url: &str) -> Option<Link> {
     if let Some(rest) = url.strip_prefix(SCHEME) {
         return parse_path(&format!("/{rest}"));
@@ -487,8 +433,6 @@ pub fn parse_url(url: &str) -> Option<Link> {
     parse_path(&format!("/{}", rest[end..].trim_start_matches('/')))
 }
 
-/// Route context of a reader (`SurahRouteContext`): Arabic or one
-/// translation.
 pub fn route_context(source_id: &str) -> Option<TranslationRef> {
     match crate::quran::types::ArabicSource::from_id(source_id) {
         Some(_) => None,
@@ -496,7 +440,6 @@ pub fn route_context(source_id: &str) -> Option<TranslationRef> {
     }
 }
 
-/// `surahPathFor`.
 pub fn surah_path_for(ctx: Option<&TranslationRef>, slug: &str) -> String {
     match ctx {
         None => format!("/{slug}"),
@@ -504,7 +447,6 @@ pub fn surah_path_for(ctx: Option<&TranslationRef>, slug: &str) -> String {
     }
 }
 
-/// `surahAyahPathFor`: `#ayah-{num}-{ayah}` on the surah root.
 pub fn surah_ayah_path_for(
     ctx: Option<&TranslationRef>,
     slug: &str,
@@ -514,7 +456,6 @@ pub fn surah_ayah_path_for(
     format!("{}#ayah-{num}-{ayah}", surah_path_for(ctx, slug))
 }
 
-/// `surahAyahRevealPathFor`: the `?v={num}:{ayah}` form.
 pub fn surah_ayah_reveal_path_for(
     ctx: Option<&TranslationRef>,
     slug: &str,
@@ -531,22 +472,18 @@ fn range_path(ctx: Option<&TranslationRef>, kind: &str, n: u16) -> String {
     }
 }
 
-/// `globalPagePathFor`.
 pub fn global_page_path_for(ctx: Option<&TranslationRef>, page: u16) -> String {
     range_path(ctx, "page", page)
 }
 
-/// `juzPathFor`.
 pub fn juz_path_for(ctx: Option<&TranslationRef>, juz: u8) -> String {
     range_path(ctx, "juz", u16::from(juz))
 }
 
-/// `hizbPathFor`.
 pub fn hizb_path_for(ctx: Option<&TranslationRef>, hizb: u8) -> String {
     range_path(ctx, "hizb", u16::from(hizb))
 }
 
-/// `snippetPathFor`.
 pub fn snippet_path_for(ctx: Option<&TranslationRef>, slug: &str) -> String {
     match ctx {
         None => format!("/azkar/{slug}"),
@@ -554,7 +491,6 @@ pub fn snippet_path_for(ctx: Option<&TranslationRef>, slug: &str) -> String {
     }
 }
 
-/// Canonical path of a reader target (`None` for an unknown surah).
 pub fn reader_target_path_with(m: &QuranMeta, target: &ReaderTarget) -> Option<String> {
     let ctx = target.translation.as_ref();
     match target.scope {
@@ -571,7 +507,6 @@ pub fn reader_target_path_with(m: &QuranMeta, target: &ReaderTarget) -> Option<S
     }
 }
 
-/// Canonical path of a reader link, `?mode=`/`?more=` included.
 pub fn reader_link_path(link: &ReaderLink) -> Option<String> {
     let path = reader_target_path_with(meta(), &link.target)?;
     let (base, fragment) = match path.split_once('#') {
@@ -631,7 +566,6 @@ fn static_path(page: &StaticPage) -> String {
     }
 }
 
-/// Canonical path of any link.
 pub fn link_path(link: &Link) -> Option<String> {
     match link {
         Link::Reader(r) => reader_link_path(r),
@@ -640,8 +574,6 @@ pub fn link_path(link: &Link) -> Option<String> {
     }
 }
 
-/// The same reader position in another translation, or in Arabic with
-/// `None` (`hrefFor` / `arabicHrefFor`): the ayah anchor rides along.
 pub fn retarget(link: &Link, translation: Option<TranslationRef>) -> Option<Link> {
     match link {
         Link::Reader(r) => {

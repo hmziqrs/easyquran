@@ -1,9 +1,3 @@
-//! The pinned verses drawer (web `_reader/PinsDrawer.svelte`): a trigger
-//! with the count (only while something is pinned) and a bottom sheet with
-//! the pins in order (move up/down, remove), a "Compare with" selection
-//! (Arabic, then each translation the pins carry), the compare cells, and
-//! "Save as bookmark folder". Pinned texts show verbatim as stored.
-
 use eq_core::{i18n::keys, store::bookmarks};
 use nsh_base::theme;
 use nsh_core::prelude::*;
@@ -36,8 +30,6 @@ const UP_ICON: &str = lucide!(r#"<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>"#
 const DOWN_ICON: &str = lucide!(r#"<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>"#);
 const X_ICON: &str = lucide!(r#"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#);
 
-/// The selection's label: Arabic, the catalogue name, a lane's own name,
-/// else the id.
 fn selection_label(id: &str, pins: &[PinnedVerse]) -> String {
     if id == ARABIC_SELECTION {
         return tr(keys::READER_PINS_ARABIC_OPTION).to_owned();
@@ -51,8 +43,6 @@ fn selection_label(id: &str, pins: &[PinnedVerse]) -> String {
         .map_or_else(|| id.to_owned(), |l| l.name.clone())
 }
 
-/// One folder from the pinned set, each verse saved with the translation it
-/// was pinned in. The pins stay.
 fn save_as_folder(saved: Signal<Option<usize>>) {
     let name = tr(keys::READER_PINS_FOLDER_NAME).to_owned();
     let pins = pins_store().list();
@@ -177,12 +167,10 @@ fn compare_card(pin: ReadSignal<PinnedVerse>, selection: Signal<String>) -> impl
         }))
 }
 
-/// The drawer: its trigger (hidden while nothing is pinned) and sheet.
 pub fn pins_drawer() -> impl IntoElement {
     let open = signal(false);
     let selection = signal(ARABIC_SELECTION.to_owned());
     let saved = signal(None::<usize>);
-    // A selection whose translation was unpinned falls back to Arabic.
     effect(move || {
         let ids = compare_selections(&pins_store().list());
         if !ids.contains(&selection.get()) {

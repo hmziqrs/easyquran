@@ -1,7 +1,3 @@
-//! Finish payloads carry only an opaque server-issued state handle; the WebAuthn
-//! state itself is stored server-side (services/passkey_state) and never
-//! deserialized from the client.
-
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
@@ -264,7 +260,6 @@ mod tests {
 
     #[test]
     fn remove_payload_uses_credential_id_key_not_id() {
-        // The web client must send { "credential_id": ... } — an "id" alias is NOT defined.
         let body = json!({ "id": "cred-abc" });
         assert!(
             serde_json::from_value::<V1RemovePasskeyPayload>(body).is_err(),

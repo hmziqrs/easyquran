@@ -4,10 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Minor flag (A34). Set once at sign-up from the self-declared date of birth
-// (the date itself is never stored). Constant default, so the ADD COLUMN is
-// valid on a populated table. Existing rows read 0 (not flagged); the flag only
-// ever gates device, push, analytics and comment paths in the API.
 const COLUMNS: &[(&str, &str, &str)] = &[("users", "is_minor", "BOOLEAN NOT NULL DEFAULT 0")];
 
 async fn has_column<C: ConnectionTrait>(

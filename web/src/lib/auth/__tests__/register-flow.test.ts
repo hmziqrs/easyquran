@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -6,12 +5,7 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_ENV: undefined,
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
-import type {
-  AuthClient,
-  AuthErrorEnvelope,
-  AuthRequestResult,
-  UserProfile,
-} from "#lib/auth/auth-client.js";
+import type { AuthClient, AuthErrorEnvelope, AuthRequestResult, UserProfile } from "#lib/auth/auth-client.js";
 import { createRegisterFlow } from "#lib/auth/flows.svelte.js";
 
 const UNVERIFIED: UserProfile = {
@@ -33,7 +27,6 @@ function mockClient(): AuthClient & {
   unsafeRequest: ReturnType<typeof vi.fn>;
   refreshCsrf: ReturnType<typeof vi.fn>;
 } {
-  // SAFETY: test double — RegisterFlow calls only unsafeRequest and refreshCsrf; AuthClient's private CSRF machinery is never invoked here.
   return {
     unsafeRequest: vi.fn(),
     refreshCsrf: vi.fn().mockResolvedValue(undefined),
@@ -42,10 +35,7 @@ function mockClient(): AuthClient & {
   } as never;
 }
 
-// Unannotated so callers keep the vi.fn() types (tests override probe); the
-// object structurally satisfies FlowStateLike at the createRegisterFlow call.
 function mockState() {
-  // SAFETY: test double — every FlowStateLike member is a vi.fn() with a matching signature; flows only invoke them.
   return {
     transition: vi.fn().mockResolvedValue(undefined),
     setUser: vi.fn(),
@@ -58,7 +48,6 @@ function mockState() {
 function ok<T>(data: T, rotated = false): AuthRequestResult<T> {
   return { ok: true, status: 200, data, error: null, rotated };
 }
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- data is the mocked register-201 HTTP body, opaque exactly like the unsafeRequest<unknown> payload the flow reads at runtime.
 function okStatus(status: number, data: unknown, rotated = false): AuthRequestResult<unknown> {
   return { ok: true, status, data, error: null, rotated };
 }
@@ -70,9 +59,7 @@ describe("RegisterFlow register->login->verification", () => {
   it("register then login (rotated) -> unverified step; refreshCsrf NOT called since rotated handled by client", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest
-      .mockResolvedValueOnce(okStatus(201, UNVERIFIED)) // register
-      .mockResolvedValueOnce(ok(UNVERIFIED, true)); // login rotated
+    client.unsafeRequest.mockResolvedValueOnce(okStatus(201, UNVERIFIED)).mockResolvedValueOnce(ok(UNVERIFIED, true));
     const flow = createRegisterFlow({ client, state });
     flow.email = "new@eq.test";
     flow.password = "strong-password-1";
@@ -98,9 +85,7 @@ describe("RegisterFlow register->login->verification", () => {
   it("register then login rotated=false -> explicit refreshCsrf wait then proceed", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest
-      .mockResolvedValueOnce(okStatus(201, UNVERIFIED))
-      .mockResolvedValueOnce(ok(VERIFIED, false));
+    client.unsafeRequest.mockResolvedValueOnce(okStatus(201, UNVERIFIED)).mockResolvedValueOnce(ok(VERIFIED, false));
     const flow = createRegisterFlow({ client, state });
     flow.email = "new@eq.test";
     flow.password = "strong-password-1";
@@ -217,15 +202,12 @@ describe("RegisterFlow register->login->verification", () => {
   it("does NOT call verification endpoints during registration", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest
-      .mockResolvedValueOnce(okStatus(201, UNVERIFIED))
-      .mockResolvedValueOnce(ok(UNVERIFIED, true));
+    client.unsafeRequest.mockResolvedValueOnce(okStatus(201, UNVERIFIED)).mockResolvedValueOnce(ok(UNVERIFIED, true));
     const flow = createRegisterFlow({ client, state });
     flow.email = "new@eq.test";
     flow.password = "strong-password-1";
     flow.confirmPassword = "strong-password-1";
     await flow.submit();
-    // SAFETY: unsafeRequest's first argument is the endpoint path string (AuthClient signature), so recorded calls map to path strings.
     const calls = client.unsafeRequest.mock.calls.map((c) => c[0] as string);
     expect(calls.some((p) => p.includes("email_verification"))).toBe(false);
     expect(calls).toEqual(["/auth/v1/register", "/auth/v1/log_in"]);
@@ -248,9 +230,7 @@ describe("RegisterFlow register->login->verification", () => {
   it("includes turnstile_token when set, then clears it (single-use)", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest
-      .mockResolvedValueOnce(okStatus(201, UNVERIFIED))
-      .mockResolvedValueOnce(ok(UNVERIFIED, true));
+    client.unsafeRequest.mockResolvedValueOnce(okStatus(201, UNVERIFIED)).mockResolvedValueOnce(ok(UNVERIFIED, true));
     const flow = createRegisterFlow({ client, state });
     flow.email = "new@eq.test";
     flow.password = "strong-password-1";
@@ -258,11 +238,7 @@ describe("RegisterFlow register->login->verification", () => {
     flow.turnstileToken = "widget-token-1";
     const res = await flow.submit();
     expect(res).toBe(true);
-    // SAFETY: first recorded call is the register request; its options carry the body built by the flow.
-    const [path, options] = client.unsafeRequest.mock.calls[0] as [
-      string,
-      { body: Record<string, string> },
-    ];
+    const [path, options] = client.unsafeRequest.mock.calls[0] as [string, { body: Record<string, string> }];
     expect(path).toBe("/auth/v1/register");
     expect(options.body.turnstile_token).toBe("widget-token-1");
     expect(flow.turnstileToken).toBeNull();
@@ -271,19 +247,13 @@ describe("RegisterFlow register->login->verification", () => {
   it("omits turnstile_token when unset", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest
-      .mockResolvedValueOnce(okStatus(201, UNVERIFIED))
-      .mockResolvedValueOnce(ok(UNVERIFIED, true));
+    client.unsafeRequest.mockResolvedValueOnce(okStatus(201, UNVERIFIED)).mockResolvedValueOnce(ok(UNVERIFIED, true));
     const flow = createRegisterFlow({ client, state });
     flow.email = "new@eq.test";
     flow.password = "strong-password-1";
     flow.confirmPassword = "strong-password-1";
     await flow.submit();
-    // SAFETY: first recorded call is the register request; its options carry the body built by the flow.
-    const [, options] = client.unsafeRequest.mock.calls[0] as [
-      string,
-      { body: Record<string, string> },
-    ];
+    const [, options] = client.unsafeRequest.mock.calls[0] as [string, { body: Record<string, string> }];
     expect("turnstile_token" in options.body).toBe(false);
   });
 });

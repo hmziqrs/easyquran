@@ -1,18 +1,3 @@
-//! eq-core's build-time generators. Each generator lives in `gen/<name>.rs`
-//! (not `build/`: the repo's root `.gitignore` ignores every `build` dir),
-//! reads its sources by path relative to this crate, prints its own
-//! `cargo:rerun-if-changed` lines and writes one file into `OUT_DIR`, which
-//! the matching module `include!`s. A failing generator stops the build with
-//! its message: a generated table is never silently empty.
-//!
-//! Generators:
-//! - `i18n`: `web/messages/**` (the inlang catalogues) into `i18n_table.rs`
-//!   for `src/i18n`.
-//!
-//! To add one: put `gen/<name>.rs` beside `gen/i18n.rs` with a
-//! `pub fn generate(crate_dir: &Path, out_dir: &Path) -> Result<(), String>`,
-//! declare it below and add it to `GENERATORS`.
-
 use std::{
     env,
     path::{Path, PathBuf},

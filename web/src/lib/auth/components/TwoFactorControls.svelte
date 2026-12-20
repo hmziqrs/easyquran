@@ -21,7 +21,7 @@
     auth_two_fa_verifying,
   } from "#lib/i18n/m/auth.js";
   import { createForm, revalidateLogic } from "@tanstack/svelte-form";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import AuthField from "#lib/auth/components/AuthField.svelte";
   import { createTwoFactorFlow } from "#lib/auth/flows.svelte.js";
   import {
@@ -135,7 +135,7 @@
       {/if}
       <Button
         type="submit"
-        variant="accent"
+        variant="primary"
         class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
         disabled={flow.pending}
       >
@@ -153,7 +153,7 @@
       <p role="alert" class="text-sm text-destructive">{flow.genericError}</p>
     {/if}
     <Button
-      variant="accent"
+      variant="primary"
       class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
       disabled={flow.pending}
       onclick={() => flow.setup()}
@@ -219,7 +219,7 @@
       <p role="alert" class="text-sm text-destructive">{flow.genericError}</p>
     {/if}
     <Button
-      variant="accent"
+      variant="primary"
       class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
       disabled={flow.pending}
       onclick={() => flow.setup()}

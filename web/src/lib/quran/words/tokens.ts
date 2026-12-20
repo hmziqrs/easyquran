@@ -1,9 +1,3 @@
-/**
- * Tokenises one ayah for display. Every slice is an exact substring of the
- * input, and slices are contiguous, so joining them reproduces the input byte
- * for byte. Word numbers count word slices only (1-based); whitespace slices
- * carry `word: null`.
- */
 export interface WordSlice {
   readonly text: string;
   readonly word: number | null;

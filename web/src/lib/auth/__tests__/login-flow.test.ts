@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -6,8 +5,7 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_ENV: undefined,
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
-import type { AuthClient, AuthErrorEnvelope, AuthRequestResult } from "#lib/auth/auth-client.js";
-import type { UserProfile } from "#lib/auth/auth-client.js";
+import type { AuthClient, AuthErrorEnvelope, AuthRequestResult, UserProfile } from "#lib/auth/auth-client.js";
 import { createLoginFlow } from "#lib/auth/flows.svelte.js";
 
 const PROFILE: UserProfile = {
@@ -26,8 +24,6 @@ const PROFILE: UserProfile = {
 const UNVERIFIED: UserProfile = { ...PROFILE, id: 8, is_verified: false, email: "new@eq.test" };
 
 function mockClient() {
-  // SAFETY: hand-built AuthClient test double — the class's #private csrf members are never
-  // touched by LoginFlow, and every member these tests invoke is stubbed as a vi.fn().
   return {
     unsafeRequest: vi.fn(),
     refreshCsrf: vi.fn().mockResolvedValue(undefined),
@@ -54,11 +50,7 @@ function mockState() {
 function ok<T>(data: T, rotated = false): AuthRequestResult<T> {
   return { ok: true, status: 200, data, error: null, rotated };
 }
-function err(
-  status: number,
-  body: AuthErrorEnvelope = {},
-  rotated = false,
-): AuthRequestResult<never> {
+function err(status: number, body: AuthErrorEnvelope = {}, rotated = false): AuthRequestResult<never> {
   return { ok: false, status, data: null, error: body, rotated };
 }
 
@@ -73,8 +65,8 @@ describe("LoginFlow credentials", () => {
     const res = await flow.submitCredentials();
     expect(res).toBe(true);
     expect(state.transition).toHaveBeenCalledWith({ kind: "login" });
-    const transitionOrder = state.transition.mock.invocationCallOrder[0]!;
-    const setUserOrder = state.setUser.mock.invocationCallOrder[0]!;
+    const transitionOrder = state.transition.mock.invocationCallOrder[0] ?? -1;
+    const setUserOrder = state.setUser.mock.invocationCallOrder[0] ?? -1;
     expect(transitionOrder).toBeLessThan(setUserOrder);
     expect(state.setUser).toHaveBeenCalledWith(PROFILE);
     expect(state.setTwoFaPending).toHaveBeenCalledWith(false);
@@ -123,9 +115,7 @@ describe("LoginFlow credentials", () => {
   it("AUTH_006 -> banned screen state with reason code, not the credential copy", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      err(403, { type: "AUTH_006", context: { reasonCode: "spam" } }),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(err(403, { type: "AUTH_006", context: { reasonCode: "spam" } }));
     const flow = createLoginFlow({ client, state });
     flow.email = "spam@eq.test";
     flow.password = "whatever-12345";
@@ -153,9 +143,7 @@ describe("LoginFlow credentials", () => {
   it("dismissBanned returns to the form; a new attempt clears the banned state", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      err(403, { type: "AUTH_006", context: { reasonCode: "spam" } }),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(err(403, { type: "AUTH_006", context: { reasonCode: "spam" } }));
     const flow = createLoginFlow({ client, state });
     flow.email = "spam@eq.test";
     flow.password = "whatever-12345";
@@ -226,9 +214,9 @@ describe("LoginFlow CSRF refresh on rotated=false fallback", () => {
     const res = await flow.submitCredentials();
     expect(res).toBe(true);
     expect(client.refreshCsrf).toHaveBeenCalledTimes(1);
-    const refreshOrder = client.refreshCsrf.mock.invocationCallOrder[0]!;
-    const transitionOrder = state.transition.mock.invocationCallOrder[0]!;
-    const setUserOrder = state.setUser.mock.invocationCallOrder[0]!;
+    const refreshOrder = client.refreshCsrf.mock.invocationCallOrder[0] ?? -1;
+    const transitionOrder = state.transition.mock.invocationCallOrder[0] ?? -1;
+    const setUserOrder = state.setUser.mock.invocationCallOrder[0] ?? -1;
     expect(refreshOrder).toBeLessThan(transitionOrder);
     expect(refreshOrder).toBeLessThan(setUserOrder);
     expect(state.setUser).toHaveBeenCalledWith(PROFILE);
@@ -261,9 +249,9 @@ describe("LoginFlow CSRF refresh on rotated=false fallback", () => {
     const res = await flow.submitTotp();
     expect(res).toBe(true);
     expect(client.refreshCsrf).toHaveBeenCalledTimes(1);
-    const refreshOrder = client.refreshCsrf.mock.invocationCallOrder[0]!;
-    const transitionOrder = state.transition.mock.invocationCallOrder[0]!;
-    const setUserOrder = state.setUser.mock.invocationCallOrder[0]!;
+    const refreshOrder = client.refreshCsrf.mock.invocationCallOrder[0] ?? -1;
+    const transitionOrder = state.transition.mock.invocationCallOrder[0] ?? -1;
+    const setUserOrder = state.setUser.mock.invocationCallOrder[0] ?? -1;
     expect(refreshOrder).toBeLessThan(transitionOrder);
     expect(refreshOrder).toBeLessThan(setUserOrder);
     expect(state.setUser).toHaveBeenCalledWith(PROFILE);
@@ -291,9 +279,7 @@ describe("LoginFlow TOTP continuation", () => {
   it("totp_required stores token in memory, marks pending, does NOT authenticate", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ status: "totp_required", totp_token: "tt-123" }),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ status: "totp_required", totp_token: "tt-123" }));
     const flow = createLoginFlow({ client, state });
     flow.email = "2fa@eq.test";
     flow.password = "secret-12345";
@@ -307,9 +293,7 @@ describe("LoginFlow TOTP continuation", () => {
   it("submitTotp authenticates after success, clears token, marks done", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ status: "totp_required", totp_token: "tt-abc" }),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ status: "totp_required", totp_token: "tt-abc" }));
     client.unsafeRequest.mockResolvedValueOnce(ok(PROFILE, true));
     const flow = createLoginFlow({ client, state });
     flow.email = "2fa@eq.test";
@@ -342,9 +326,7 @@ describe("LoginFlow TOTP continuation", () => {
   it("bad TOTP code -> code field error, still pending continuation", async () => {
     const client = mockClient();
     const state = mockState();
-    client.unsafeRequest.mockResolvedValueOnce(
-      ok({ status: "totp_required", totp_token: "tt-xyz" }),
-    );
+    client.unsafeRequest.mockResolvedValueOnce(ok({ status: "totp_required", totp_token: "tt-xyz" }));
     client.unsafeRequest.mockResolvedValueOnce(err(400, { type: "invalid_token" }));
     const flow = createLoginFlow({ client, state });
     flow.email = "2fa@eq.test";

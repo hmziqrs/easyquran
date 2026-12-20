@@ -16,7 +16,7 @@ function spansFor(map: NormalizedLatinMap, needle: string): { start: number; end
     const start = map.normalized.indexOf(needle, from);
     if (start < 0) break;
     const last = start + needle.length - 1;
-    spans.push({ start: map.starts[start]!, end: map.ends[last]! });
+    spans.push({ start: must(map.starts[start]), end: must(map.ends[last]) });
     from = start + needle.length;
   }
   return spans;
@@ -67,7 +67,7 @@ describe("normalizeLatinWithMap", () => {
     expect(map.starts.length).toBe(map.normalized.length);
     expect(map.ends.length).toBe(map.normalized.length);
     for (let i = 0; i < map.normalized.length; i++) {
-      expect(map.starts[i]!).toBeLessThan(map.ends[i]!);
+      expect(must(map.starts[i])).toBeLessThan(must(map.ends[i]));
     }
   });
 
@@ -75,9 +75,10 @@ describe("normalizeLatinWithMap", () => {
     const original = "Mércy — MERCY";
     const map = normalizeLatinWithMap(original);
     const segments = highlightSegments(original, spansFor(map, "mercy"));
-    expect(
-      segments.filter((segment) => segment.highlighted).map((segment) => segment.text),
-    ).toEqual(["Mércy", "MERCY"]);
+    expect(segments.filter((segment) => segment.highlighted).map((segment) => segment.text)).toEqual([
+      "Mércy",
+      "MERCY",
+    ]);
     expect(segments.map((segment) => segment.text).join("")).toBe(original);
   });
 
@@ -86,9 +87,10 @@ describe("normalizeLatinWithMap", () => {
     const map = normalizeLatinWithMap(original);
     expect(map.normalized).toBe("mercy and mercy");
     const segments = highlightSegments(original, spansFor(map, "mercy"));
-    expect(
-      segments.filter((segment) => segment.highlighted).map((segment) => segment.text),
-    ).toEqual(["mércy", "mércy"]);
+    expect(segments.filter((segment) => segment.highlighted).map((segment) => segment.text)).toEqual([
+      "mércy",
+      "mércy",
+    ]);
   });
 
   it("emits distinct spans per occurrence", () => {
@@ -133,3 +135,8 @@ describe("containsArabicScript", () => {
     expect(containsArabicScript("بِسْمِ")).toBe(true);
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

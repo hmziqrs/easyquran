@@ -124,16 +124,10 @@ pub async fn remove(
     let user_id = user.id;
     let credential_id = payload.credential_id.clone();
 
-    // Existence check + last-method guard + delete in ONE transaction: a
-    // concurrent identity unlink cannot slip between the method count and the
-    // delete and leave the account with zero sign-in methods (permanent
-    // lockout). Same guard semantics as unlink.
     let removed = state
         .sea_db
         .transaction::<_, u64, ErrorResponse>(|txn| {
             Box::pin(async move {
-                // User-scoped existence check FIRST: a bogus/foreign
-                // credential_id stays a 404 even when the guard would refuse.
                 passkey_credential::Entity::find_by_credential_id_for_user(
                     txn,
                     &credential_id,
@@ -145,7 +139,6 @@ pub async fn remove(
                         .with_message("Passkey credential not found")
                 })?;
 
-                // Re-read inside the txn: password presence can change concurrently.
                 let Some(fresh_user) = UserEntity::find_by_id(user_id).one(txn).await? else {
                     return Err(ErrorResponse::new(ErrorCode::Unauthorized)
                         .with_message("You must be logged in to access this resource"));
@@ -161,7 +154,6 @@ pub async fn remove(
                 );
                 if !can_unlink(total) {
                     warn!(user_id, "Refused to remove the last sign-in method");
-                    // 409 (BIZ_004): the request conflicts with the "keep one method" invariant.
                     return Err(ErrorResponse::new(ErrorCode::DependencyExists)
                         .with_message("Add a password or another sign-in method first"));
                 }
@@ -224,7 +216,6 @@ pub async fn login_finish(
     let payload = payload.0;
     let svc = webauthn_service(&state)?;
 
-    // Failure-only IP budget (A13): a rejected challenge or assertion counts one failure.
     let limiter_key = format!("passkey_finish:{client_ip}");
     abuse_limiter::gate(
         &state.gate_store,
@@ -255,7 +246,6 @@ pub async fn login_finish(
     complete_passkey_login(&state.sea_db, &mut auth, &credential, &user).await
 }
 
-/// Issues login after verified WebAuthn assertion, retaining bans and enrolled TOTP policy.
 pub async fn complete_passkey_login(
     db: &sea_orm::DatabaseConnection,
     auth: &mut AuthSession,
@@ -583,7 +573,6 @@ mod tests {
 
     #[test]
     fn list_envelope_uses_data_key() {
-        // controller returns json!({ "data": views }) — NOT { "passkeys": [...] }.
         let view = passkey_credential::Model {
             id: 1,
             user_id: 5,
@@ -627,18 +616,11 @@ mod tests {
 
     #[test]
     fn remove_refuses_the_last_sign_in_method() {
-        // One passkey, no identities, no password: total = 1 -> removing it must
-        // be refused with the shared 409 guard, not silently lock the user out.
         let only_passkey = total_sign_in_methods(0, false, 1);
         assert!(!can_unlink(only_passkey));
 
-        // Passkey + one linked identity: removing the passkey leaves the identity.
         assert!(can_unlink(total_sign_in_methods(1, false, 1)));
-        // Passkey + password: same.
         assert!(can_unlink(total_sign_in_methods(0, true, 1)));
-        // Two passkeys count as one method: removing one still leaves a passkey,
-        // but the guard treats "passkey" as a single method, so both removals
-        // are refused while it is the only method class present.
         assert!(!can_unlink(total_sign_in_methods(0, false, 2)));
     }
 

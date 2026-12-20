@@ -8,12 +8,7 @@ vi.mock("$app/env/public", () => ({
 
 import type { DeviceInfo } from "#lib/auth/account-client.js";
 
-import {
-  deviceIconName,
-  deviceTitle,
-  deviceTypeLabel,
-  normaliseDeviceNameDraft,
-} from "../account-view";
+import { deviceIconName, deviceTitle, deviceTypeLabel, normaliseDeviceNameDraft } from "../account-view";
 
 function device(overrides: Partial<DeviceInfo>): DeviceInfo {
   return {
@@ -32,26 +27,18 @@ function device(overrides: Partial<DeviceInfo>): DeviceInfo {
 describe("deviceTypeLabel uses fixed tables keyed by the closed server enums", () => {
   it("names the browser for the web client and the platform for native clients", () => {
     expect(deviceTypeLabel(device({ browser: "firefox" }))).toBe("Firefox");
+    expect(deviceTypeLabel(device({ platform: "ios", client: "react_native", browser: null }))).toBe("iPhone");
     expect(
-      deviceTypeLabel(device({ platform: "ios", client: "react_native", browser: null })),
-    ).toBe("iPhone");
-    expect(
-      deviceTypeLabel(
-        device({ platform: "ios", client: "react_native", browser: null, formFactor: "tablet" }),
-      ),
+      deviceTypeLabel(device({ platform: "ios", client: "react_native", browser: null, formFactor: "tablet" })),
     ).toBe("iPad");
-    expect(
-      deviceTypeLabel(device({ platform: "android", client: "react_native", browser: null })),
-    ).toBe("Android phone");
-    expect(deviceTypeLabel(device({ platform: "macos", client: "gpui", browser: null }))).toBe(
-      "Mac",
+    expect(deviceTypeLabel(device({ platform: "android", client: "react_native", browser: null }))).toBe(
+      "Android phone",
     );
+    expect(deviceTypeLabel(device({ platform: "macos", client: "gpui", browser: null }))).toBe("Mac");
   });
 
   it("falls back to the unknown label for values outside the tables and never echoes them", () => {
-    expect(deviceTypeLabel(device({ browser: "<script>x</script>" }), "Unknown device")).toBe(
-      "Unknown device",
-    );
+    expect(deviceTypeLabel(device({ browser: "<script>x</script>" }), "Unknown device")).toBe("Unknown device");
     expect(deviceTypeLabel(device({ browser: null }), "Unknown device")).toBe("Unknown device");
     expect(deviceTypeLabel(device({ platform: "plan9" }), "Unknown device")).toBe("Unknown device");
   });

@@ -121,7 +121,6 @@ impl GeoRouter {
 
     fn lookup_geo(&self, ip: IpAddr) -> Option<GeoInfo> {
         let reader = self.reader.as_ref()?;
-        // Swallow DB/decode errors as None — geo routing falls back, never 500s.
         let result = reader.lookup(ip).ok()?;
         let geoip: maxminddb::geoip2::Country<'_> = result.decode().ok()??;
 
@@ -335,7 +334,6 @@ impl BillingProvider for BillingRouter {
     }
 
     async fn verify_webhook(&self, event: WebhookEvent) -> Result<ParsedWebhook, BillingError> {
-        // Unknown webhook provider -> WebhookVerification, not Config: different HTTP status.
         let provider = self.registry.get_for_webhook(&event).map_err(|_| {
             BillingError::WebhookVerification(format!(
                 "Unknown provider '{}' for webhook",

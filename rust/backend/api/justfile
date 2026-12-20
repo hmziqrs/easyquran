@@ -1,4 +1,3 @@
-# Default recipe
 default:
     echo "Ruxlog Backend Commands"
     echo ""
@@ -20,8 +19,6 @@ default:
     echo "  just restore <zip> Restore from archive"
     echo "  just logs         Follow log files"
 
-
-# Development commands
 dev:
     cargo run
 
@@ -37,7 +34,6 @@ watch:
 dev-nohup:
     mkdir -p logs && nohup cargo watch -x run > logs/dev.log 2>&1 & echo $! > .cargo-watch.pid
 
-# Debug commands
 debug:
     RUST_LOG=debug cargo run 2>&1 | tee logs/debug.log
 
@@ -47,7 +43,6 @@ debug-w:
 debug-nohup:
     mkdir -p logs && nohup sh -c 'RUST_LOG=debug cargo watch -x run' > logs/debug-nohup.log 2>&1 & echo $! > .cargo-watch.pid
 
-# Production commands
 prod:
     cargo run --release
 
@@ -57,7 +52,6 @@ prod-build:
 prod-nohup:
     mkdir -p logs && nohup cargo run --release > logs/production.log 2>&1 & echo $! > .cargo.pid
 
-# Process management
 kill:
     pkill -f 'cargo watch' || pkill -f 'cargo run' || echo 'No cargo processes found'
 
@@ -70,7 +64,6 @@ kill-all:
 kill-port:
     lsof -ti:8888 | xargs kill -9 2>/dev/null || echo 'No process found on port 8888'
 
-# Log management
 logs:
     tail -f logs/*.log
 
@@ -86,17 +79,14 @@ logs-prod:
 clean-logs:
     rm -rf logs/*.log
 
-# Archive and restore (using Rust scripts)
 archive:
     cargo run --bin archive_changes
 
 restore zip_file:
     cargo run --bin restore_changes -- {{zip_file}}
 
-# Database migrations
 migrate:
     cargo run -p migration --bin migrate -- up
 
-# Utility commands
 lsof:
     lsof -i :8888

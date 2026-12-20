@@ -32,7 +32,6 @@ interface Vector {
   readonly expected: never;
 }
 
-// The shared vector file; each op reads only its own fields.
 const vectors: readonly Vector[] = JSON.parse(JSON.stringify(rawVectors.vectors));
 
 const ROW_MERGES = new Map([
@@ -42,7 +41,6 @@ const ROW_MERGES = new Map([
   ["folder", mergeFolder],
   ["settings", mergeSettings],
   ["layout", mergeLayout],
-  // Reading goals are one whole document too: same rule as the home layout.
   ["goals", mergeLayout],
   ["event", mergeEvent],
 ]);
@@ -54,13 +52,9 @@ describe("shared vectors", () => {
       expect(canonicalJson(merge(v.a, v.b))).toBe(canonicalJson(v.expected));
     } else if (v.op === "threadSet" || v.op === "folderSet") {
       const domain = v.op === "threadSet" ? "thread" : "folder";
-      expect(canonicalJson(mergeRows(domain, v.a, v.b))).toBe(
-        canonicalJson(v.expected),
-      );
+      expect(canonicalJson(mergeRows(domain, v.a, v.b))).toBe(canonicalJson(v.expected));
     } else if (v.op === "converge") {
-      expect(canonicalJson(convergeBookmarks(v.rows, v.folders, v.defaultFolderId))).toBe(
-        canonicalJson(v.expected),
-      );
+      expect(canonicalJson(convergeBookmarks(v.rows, v.folders, v.defaultFolderId))).toBe(canonicalJson(v.expected));
     } else if (v.op === "stampValid") {
       expect(isValidStamp(v.input)).toBe(v.expected);
     } else if (v.op === "stampOrder") {
@@ -167,9 +161,7 @@ describe("merge laws", () => {
           },
         },
       }));
-      const folders: JsonObject[] = [
-        { id: "f", deleted: { stamp: formatStamp(3, 0, "d"), value: r.next(2) === 0 } },
-      ];
+      const folders: JsonObject[] = [{ id: "f", deleted: { stamp: formatStamp(3, 0, "d"), value: r.next(2) === 0 } }];
       const step = (left: readonly JsonObject[], right: readonly JsonObject[]): JsonObject[] =>
         convergeBookmarks(mergeRows("bookmark", left, right), folders, "dflt");
       let x: JsonObject[] = [];

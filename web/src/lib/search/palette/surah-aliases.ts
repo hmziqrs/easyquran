@@ -2,12 +2,6 @@ import { translitKey, type TranslitKey } from "#lib/quran/search/translit.js";
 
 export { JUZ_KEYWORDS, JUZ_KEYWORD_BY_KEY, juzKeywordFor } from "#lib/search/nav/juz-nicknames.js";
 
-/**
- * Curated surah nicknames that `translitKey` cannot derive from the catalogue's
- * name/transliteration/slug fields — circulation names like *tabarak* (Al-Mulk)
- * or *yaroiatak* (Al-Qiyamah). An alias earns a row only when folding cannot
- * produce it; everything fold-derivable stays out.
- */
 export const SURAH_KEYWORDS: readonly (readonly [alias: string, surahNum: number])[] = [
   ["tabarak", 67],
   ["tbarak", 67],
@@ -29,7 +23,6 @@ function buildSurahKeywordMap(): ReadonlyMap<string, number> {
   return map;
 }
 
-/** Surah keyword lookup by folded alias key. */
 export const SURAH_KEYWORD_BY_KEY: ReadonlyMap<string, number> = buildSurahKeywordMap();
 
 const NO_KEYS: readonly TranslitKey[] = [];
@@ -41,7 +34,6 @@ for (const [alias, surahNum] of SURAH_KEYWORDS) {
 }
 for (const keys of surahAliasesByNum.values()) Object.freeze(keys);
 
-/** Alias fold keys to append to a surah's field keys when scoring. */
 export function surahAliasKeys(surahNum: number): readonly TranslitKey[] {
   return surahAliasesByNum.get(surahNum) ?? NO_KEYS;
 }

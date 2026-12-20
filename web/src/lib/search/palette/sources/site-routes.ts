@@ -17,11 +17,6 @@ export interface SiteRoute {
   keywords?: readonly string[];
 }
 
-/**
- * `MARKETING_PAGES` is the source of truth for site nav but types hrefs as
- * plain strings; every entry is a real route, so this is the one place that
- * assumption is stated.
- */
 const STATIC_ROUTES: readonly SiteRoute[] = [
   {
     href: "/surah",
@@ -30,8 +25,6 @@ const STATIC_ROUTES: readonly SiteRoute[] = [
     keywords: ["reader", "read", "mushaf", "quran", "open app"],
   },
   ...MARKETING_PAGES.map((page) => ({
-    // SAFETY: MARKETING_PAGES hrefs are the literal marketing routes hardcoded
-    // in site-structure config; the cast only re-brands `string` as Path.
     href: page.href as Path,
     label: baseEnglishPageCopy(page.id).label,
     detail: "Page",
@@ -49,7 +42,6 @@ const accountRoute = (): SiteRoute =>
         keywords: ["login", "sign up", "account"],
       };
 
-/** Site navigation. Reads auth state so the row is "Account" or "Sign in". */
 export const siteRoutesSource: PaletteSource = {
   id: SOURCE_ID,
   groups: [PaletteGroups.Site],
@@ -60,9 +52,7 @@ export const siteRoutesSource: PaletteSource = {
     const entries: PaletteEntry[] = [];
 
     for (const route of routes) {
-      const score = parsed.isEmpty
-        ? 0
-        : scoreFields([route.label, route.href, ...(route.keywords ?? [])], parsed.text);
+      const score = parsed.isEmpty ? 0 : scoreFields([route.label, route.href, ...(route.keywords ?? [])], parsed.text);
       if (!parsed.isEmpty && score === 0) continue;
       entries.push({
         id: `${SOURCE_ID}:${route.href}`,

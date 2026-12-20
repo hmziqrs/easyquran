@@ -6,7 +6,7 @@
   import { readerHrefFor } from "#lib/i18n/reader.js";
   import type { ReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Tooltip, TooltipContent, TooltipTrigger } from "#lib/components/ui/tooltip/index.js";
+  import { Tooltip, TooltipContent, TooltipTrigger } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { cn } from "#lib/utils.js";
   import {
     PROVENANCE_DOT,
@@ -95,7 +95,7 @@
           {disabled}
           onchange={() => onToggle(entry.id)}
           aria-label={rowLabel(entry)}
-          class="peer size-4 flex-none cursor-pointer touch-manipulation appearance-none rounded border border-border-strong bg-transparent transition-colors checked:border-brand checked:bg-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed"
+          class="peer size-4 flex-none cursor-pointer touch-manipulation appearance-none rounded-control border border-border-strong bg-transparent transition-colors checked:border-brand checked:bg-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed"
         />
         <Icon
           name="check"
@@ -107,14 +107,14 @@
     <span class="flex min-w-0 flex-1 flex-col gap-1">
       <span
         class={cn(
-          "truncate text-sm font-medium leading-snug",
+          "truncate text-sm font-medium",
           checked ? "text-brand-ink" : "text-foreground",
           fontClass,
         )}
       >
         <bdi>{entry.name}</bdi>
       </span>
-      <span class="flex min-w-0 items-center gap-2 text-xs leading-tight text-muted-foreground">
+      <span class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
         {#if withLanguage}
           <Tag
             data-row-language
@@ -172,7 +172,7 @@
       {/snippet}
     </TooltipTrigger>
     <TooltipContent
-      class="flex w-64 max-w-64 flex-col items-start gap-2 whitespace-normal rounded-control px-3 py-2 text-start leading-snug"
+      class="flex w-64 max-w-64 flex-col items-start gap-2 whitespace-normal rounded-control px-3 py-2 text-start"
     >
       <span class={cn("text-xs font-medium", fontClass)}><bdi>{entry.name}</bdi></span>
       <span class="inline-flex items-center gap-2 rounded-pill bg-background/15 px-2 py-1 text-xs font-medium">

@@ -14,8 +14,6 @@
   onMount(() => {
     clearReturnTarget();
     const provider = page.params.provider;
-    // Popup flow: tell the opener the attempt failed, then close; the opener
-    // falls back to the full-page redirect flow.
     if (provider && isOAuthProvider(provider)) {
       notifyOAuthPopupOpener(provider, "failure");
     }

@@ -1,18 +1,12 @@
-//! Time seam: wall-clock milliseconds, injected so sync stamps, sessions
-//! and schedules test on a [`ManualClock`].
-
 use std::{
     cell::Cell,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-/// Wall-clock time source.
 pub trait Clock {
-    /// Milliseconds since the Unix epoch.
     fn unix_ms(&self) -> i64;
 }
 
-/// The system clock.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemClock;
 
@@ -24,7 +18,6 @@ impl Clock for SystemClock {
     }
 }
 
-/// A clock tests set and advance by hand.
 #[derive(Debug, Default)]
 pub struct ManualClock {
     now: Cell<i64>,

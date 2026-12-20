@@ -15,6 +15,6 @@ export function entries() {
 export const load: PageServerLoad = ({ params }) => {
   const surah = requireSurah(params.surah);
   const data = readSurahRouteData(surah, 1);
-  if (!data) throw error(404, `Unknown surah: ${params.surah}`);
+  if (!data) error(404, `Unknown surah: ${params.surah}`);
   return data;
 };

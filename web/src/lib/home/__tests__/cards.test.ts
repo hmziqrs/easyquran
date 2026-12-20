@@ -24,7 +24,6 @@ const VALID_TRANSLATION_ID = "en.sahih";
 const KNOWN_SLUG = "ayat-al-kursi";
 const STORAGE_KEY = "easyquran.home.cards";
 
-/** The raw pre-decode row shape a card envelope carries. */
 interface RawCardRow {
   id: string;
   kind: string;
@@ -55,13 +54,10 @@ function row(overrides: Partial<RawCardRow> = {}): RawCardRow {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- cards is the pre-decode envelope payload; decodeCards is its parse boundary.
 const envelope = (cards: unknown) => ({ v: 1, cards });
 
-/** Builds a typed card through the decoder so fixtures stay valid by construction. */
 function card(overrides: Partial<RawCardRow> = {}): HomeCard {
   const decoded = decodeCards(envelope([row(overrides)]));
-  // SAFETY: fixtures above are valid rows, so decode yields exactly one card.
   return decoded[0] as HomeCard;
 }
 
@@ -133,7 +129,6 @@ describe("decodeCards — bad rows drop, good rows survive", () => {
 });
 
 describe("decodeCards — collection items", () => {
-  /** Same SAFETY as card(): a known-good collection row, so decode yields it. */
   function collectionRow(items: unknown[]): RawCardRow {
     return row({ id: "col", kind: "collection", surah: undefined, sourceId: undefined, items });
   }
@@ -193,7 +188,6 @@ describe("decodeCards — collection items", () => {
 });
 
 describe("decodeCards — event ring and schedule", () => {
-  /** Epoch-ms upper bound the decoder accepts (year 2100); kept in sync with the store. */
   const EVENT_MS_MAX = 4_102_444_800_000;
 
   it("keeps a valid event ring, fractional stamps included", () => {
@@ -255,16 +249,12 @@ describe("decodeCards — event ring and schedule", () => {
   });
 
   it("omits the schedule when no slot survives", () => {
-    const first = decodeCards(
-      envelope([row({ schedule: [{ id: "s", label: "Fajr", time: "24:00" }] })]),
-    )[0];
+    const first = decodeCards(envelope([row({ schedule: [{ id: "s", label: "Fajr", time: "24:00" }] })]))[0];
     expect(first?.schedule).toBeUndefined();
   });
 });
 
 describe("homeCards store — hydrate, mutate, persist", () => {
-  // A fresh module instance per test: the store's hydrate() runs once per
-  // instance, so tests re-import instead of sharing singleton state.
   let store: (typeof import("../cards.svelte.js"))["homeCards"];
 
   beforeEach(async () => {
@@ -274,10 +264,7 @@ describe("homeCards store — hydrate, mutate, persist", () => {
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(
-        envelope([
-          row({ id: "card-1", count: 2 }),
-          card({ id: "card-2", kind: "zikr", text: "Alhamdulillah" }),
-        ]),
+        envelope([row({ id: "card-1", count: 2 }), card({ id: "card-2", kind: "zikr", text: "Alhamdulillah" })]),
       ),
     );
     ({ homeCards: store } = await import("../cards.svelte.js"));
@@ -285,7 +272,6 @@ describe("homeCards store — hydrate, mutate, persist", () => {
   });
 
   afterEach(() => {
-    // Fresh instances per test install their own cross-tab listener.
     store.dispose();
     vi.useRealTimers();
   });
@@ -296,7 +282,6 @@ describe("homeCards store — hydrate, mutate, persist", () => {
 
   function storedIds(): string[] {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    // SAFETY: the store only ever writes its own { v, cards } envelope under this key.
     const parsed = JSON.parse(raw ?? '{"cards":[]}') as { cards: Array<{ id: string }> };
     return parsed.cards.map((entry) => entry.id);
   }
@@ -310,7 +295,6 @@ describe("homeCards store — hydrate, mutate, persist", () => {
     store.increment("card-1");
     expect(store.list[0]?.count).toBe(3);
     flush();
-    // SAFETY: the store only ever writes its own { v, cards } envelope under this key.
     const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{"cards":[]}') as {
       cards: Array<{ count: number }>;
     };
@@ -333,12 +317,10 @@ describe("homeCards store — hydrate, mutate, persist", () => {
   it("setSource re-pins a translation and preserves the tally", () => {
     const before = store.list[0]?.count;
     store.setSource("card-1", VALID_TRANSLATION_ID);
-    // SAFETY: card-1 seeds as a surah card, which carries sourceId.
     const surah = store.list[0] as SurahCard;
     expect(surah.sourceId).toBe(VALID_TRANSLATION_ID);
     expect(surah.count).toBe(before);
     flush();
-    // SAFETY: the store only ever writes its own { v, cards } envelope under this key.
     const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{"cards":[]}') as {
       cards: Array<{ sourceId?: string | null }>;
     };
@@ -347,9 +329,7 @@ describe("homeCards store — hydrate, mutate, persist", () => {
 
   it("setSource degrades unknown ids to Arabic and tolerates zikr cards", () => {
     store.setSource("card-1", "xx.unknown");
-    // SAFETY: card-1 seeds as a surah card, which carries sourceId.
     expect((store.list[0] as SurahCard).sourceId).toBeNull();
-    // Zikr cards carry no sourceId — the call must be a silent no-op.
     expect(() => store.setSource("card-2", VALID_TRANSLATION_ID)).not.toThrow();
     expect(store.list[1]?.kind).toBe("zikr");
   });
@@ -364,7 +344,6 @@ describe("homeCards store — hydrate, mutate, persist", () => {
     expect(store.add(card({ id: "over" }))).toBe(false);
   });
 
-  /** Re-imports the store singleton against a custom seed (fresh instance). */
   async function reseed(rows: RawCardRow[]): Promise<void> {
     vi.resetModules();
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope(rows)));
@@ -396,7 +375,6 @@ describe("homeCards store — hydrate, mutate, persist", () => {
     expect(store.list[0]?.count).toBe(1_000_000);
     expect(store.list[0]?.events).toEqual([111, now]);
     flush();
-    // SAFETY: the store only ever writes its own { v, cards } envelope under this key.
     const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{"cards":[]}') as {
       cards: Array<{ count: number; events: number[] }>;
     };
@@ -405,8 +383,6 @@ describe("homeCards store — hydrate, mutate, persist", () => {
   });
 
   it("trims the event ring to EVENTS_CAP on increment", async () => {
-    // Seeded exactly at the cap (decode's own trim is covered above); the store
-    // must evict the OLDEST stamp to fit the new one.
     const events = Array.from({ length: EVENTS_CAP }, (_, i) => i + 1);
     await reseed([row({ id: "card-1", events })]);
     const now = Date.now();
@@ -425,17 +401,13 @@ describe("homeCards store — hydrate, mutate, persist", () => {
   });
 
   it("replace upserts by id and ignores unknown ids", async () => {
-    await reseed([
-      row({ id: "card-1", events: [111] }),
-      card({ id: "card-2", kind: "zikr", text: "Alhamdulillah" }),
-    ]);
+    await reseed([row({ id: "card-1", events: [111] }), card({ id: "card-2", kind: "zikr", text: "Alhamdulillah" })]);
     const edited = card({ id: "card-1", target: 33, schedule: SCHEDULE, events: [111] });
     store.replace(edited);
     expect(store.list[0]).toEqual(edited);
     store.replace(card({ id: "ghost" }));
     expect(store.list.map((entry) => entry.id)).toEqual(["card-1", "card-2"]);
     flush();
-    // SAFETY: the store only ever writes its own { v, cards } envelope under this key.
     const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{"cards":[]}') as {
       cards: Array<{ id: string; target?: number }>;
     };
@@ -503,7 +475,7 @@ describe("homeCards store — hydrate, mutate, persist", () => {
     expect(copy?.items[0]).not.toBe(original?.items[0]);
   });
 
-  it("duplicate refuses when the store is full or the id is unknown", async () => {
+  it("duplicate refuses when the store is full or the id is unknown", () => {
     store.remove("card-1");
     store.remove("card-2");
     for (let i = 0; i < MAX_CARDS; i += 1) {

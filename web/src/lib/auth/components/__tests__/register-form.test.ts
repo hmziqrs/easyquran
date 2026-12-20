@@ -18,8 +18,6 @@ const copy = getAuthValidationCopy("en");
 const PASSWORD = "correct-horse-battery";
 
 function mockClient(unsafeRequest: ReturnType<typeof vi.fn>) {
-  // SAFETY: hand-built AuthClient test double — the class's #private csrf members are never
-  // touched by the auth flows, and every member they invoke is stubbed as a vi.fn().
   return {
     unsafeRequest,
     refreshCsrf: vi.fn().mockResolvedValue(undefined),

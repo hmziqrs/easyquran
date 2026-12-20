@@ -64,18 +64,12 @@ export function createReaderSettings(core: ReaderCore, persistence: ReaderPersis
       return `${core.s.translationSize}px`;
     },
     growTranslation(): void {
-      core.s.translationSize = Math.min(
-        TRANSLATION_FONT_MAX,
-        core.s.translationSize + TRANSLATION_FONT_STEP,
-      );
+      core.s.translationSize = Math.min(TRANSLATION_FONT_MAX, core.s.translationSize + TRANSLATION_FONT_STEP);
       present();
       persistence.writeNow();
     },
     shrinkTranslation(): void {
-      core.s.translationSize = Math.max(
-        TRANSLATION_FONT_MIN,
-        core.s.translationSize - TRANSLATION_FONT_STEP,
-      );
+      core.s.translationSize = Math.max(TRANSLATION_FONT_MIN, core.s.translationSize - TRANSLATION_FONT_STEP);
       present();
       persistence.writeNow();
     },
@@ -86,7 +80,6 @@ export function createReaderSettings(core: ReaderCore, persistence: ReaderPersis
       if (core.s.translationFamily === family) return;
       core.s.translationFamily = family;
       present();
-      // v5: the family persists in the reader blob (TRX-10) — it was session-only before.
       persistence.writeNow();
     },
 

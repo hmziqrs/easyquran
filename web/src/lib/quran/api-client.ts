@@ -23,11 +23,7 @@ function requireBase(): string {
 }
 
 export const quranApi = {
-  async readSurah(
-    sourceId: QuranReaderSource,
-    num: number,
-    signal?: AbortSignal,
-  ): Promise<QuranSurahText> {
+  readSurah(sourceId: QuranReaderSource, num: number, signal?: AbortSignal): Promise<QuranSurahText> {
     return quranApiAvailability.run(async () => {
       const body = await fetchJsonWithTimeout(`${requireBase()}/sources/${sourceId}/surah/${num}`, {
         headers: { accept: "application/json" },
@@ -41,7 +37,7 @@ export const quranApi = {
     }, signal);
   },
 
-  async readRange(
+  readRange(
     sourceId: QuranReaderSource,
     from: number,
     to: number,
@@ -66,7 +62,7 @@ export const quranApi = {
     );
   },
 
-  async search(
+  search(
     query: string,
     opts: SearchOpts = {},
     signal?: AbortSignal,

@@ -36,6 +36,6 @@
 </script>
 
 <div class="flex flex-col gap-2">
-  <span class="text-xs text-fg-2">{label}</span>
+  <span class="text-xs text-foreground-secondary">{label}</span>
   <div bind:this={container}></div>
 </div>

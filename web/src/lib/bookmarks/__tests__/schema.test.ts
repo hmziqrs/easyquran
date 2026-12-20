@@ -17,7 +17,6 @@ const TS = "2026-10-14T00:00:00.000Z";
 
 describe("default folder ids", () => {
   it("match the server's UUIDv5 derivation byte for byte", () => {
-    // Same vectors as uuid.uuid5(NS, name) — and Rust `Uuid::new_v5`.
     expect(defaultFolderIdFor(1)).toBe("9c314774-c392-5a9a-b569-79b8e7e31226");
     expect(defaultFolderIdFor("local")).toBe("e520c7f8-36a1-5ef3-8a07-7a2c672d0d76");
   });
@@ -25,9 +24,7 @@ describe("default folder ids", () => {
 
 describe("decoders", () => {
   it("decodes a folder, flagging the default", () => {
-    expect(
-      decodeBookmarkFolder({ id: F, name: "Hifz", isDefault: true, createdAt: TS, updatedAt: TS }),
-    ).toMatchObject({
+    expect(decodeBookmarkFolder({ id: F, name: "Hifz", isDefault: true, createdAt: TS, updatedAt: TS })).toMatchObject({
       id: F,
       name: "Hifz",
       isDefault: true,
@@ -35,9 +32,7 @@ describe("decoders", () => {
       createdAt: TS,
       updatedAt: TS,
     });
-    expect(
-      decodeBookmarkFolder({ id: "short", name: "x", createdAt: TS, updatedAt: TS }),
-    ).toBeNull();
+    expect(decodeBookmarkFolder({ id: "short", name: "x", createdAt: TS, updatedAt: TS })).toBeNull();
     expect(decodeBookmarkFolder({ id: F, name: "", createdAt: TS, updatedAt: TS })).toBeNull();
   });
 
@@ -87,12 +82,7 @@ describe("keys and order", () => {
       dirty: false,
       rejected: false,
     });
-    const sorted = [
-      folder("b", null),
-      folder("z", 0),
-      folder("Bookmarks", null, true),
-      folder("a", null),
-    ]
+    const sorted = [folder("b", null), folder("z", 0), folder("Bookmarks", null, true), folder("a", null)]
       .sort((x, y) => compareFolders(x, y))
       .map((f) => f.name);
     expect(sorted).toEqual(["Bookmarks", "z", "a", "b"]);

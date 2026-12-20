@@ -4,18 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Evidence-safe audit_logs (A23). m000001 gave audit_logs a FK to users with
-// ON DELETE SET NULL, so an account delete erased who acted. This rebuilds the
-// table with no foreign keys (same shape as enforcement_notices) and adds the
-// evidence columns: expires_at (epoch seconds, sweeper key) and retention_class.
-//
-// Existing rows get a 12-month class, expiry = created_at + 365 days. A row
-// whose created_at does not parse falls back to migration time, so the NOT NULL
-// column never fails the rebuild. No row is deleted.
-//
-// Re-runnable: the rebuild runs on every call, and the copy reads only columns
-// that exist in both shapes, so a second run over the new shape loses nothing.
-// The whole rebuild is one transaction.
 const CREATE_REBUILT: &str = "CREATE TABLE IF NOT EXISTS audit_logs_rebuilt (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER,
@@ -39,8 +27,6 @@ const COPY_ROWS: &str = "INSERT OR IGNORE INTO audit_logs_rebuilt \
       'audit_12m' \
      FROM audit_logs";
 
-// Carry the id high-water mark across the rebuild so an audit id is never reused.
-// sqlite_sequence has no unique key on name, hence the NOT EXISTS guard.
 const SEQ_CARRY_INSERT: &str = "INSERT INTO sqlite_sequence (name, seq) \
      SELECT 'audit_logs_rebuilt', 0 \
      WHERE EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'audit_logs') \
@@ -72,8 +58,6 @@ impl MigrationTrait for Migration {
         txn.commit().await
     }
 
-    // Keeps the evidence-safe shape and every row. Rolling back does not
-    // restore the cascade.
     async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
         Ok(())
     }
@@ -131,8 +115,6 @@ mod tests {
     #[tokio::test]
     async fn rebuild_keeps_rows_backfills_expiry_and_drops_user_fk() {
         let db = connect().await;
-        // Everything up to m000032, then the old shape with a row and a user FK.
-        // Counted by name, so migrations appended after this one do not shift it.
         let upto = Migrator::migrations()
             .iter()
             .position(|m| m.name() == "m000032_user_bans_evidence_safe")
@@ -184,7 +166,6 @@ mod tests {
             1
         );
 
-        // Deleting the actor keeps the audit row; the actor id stays as evidence.
         db.execute_unprepared("DELETE FROM users WHERE id = 7")
             .await
             .unwrap();

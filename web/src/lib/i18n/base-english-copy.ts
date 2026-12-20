@@ -8,7 +8,6 @@ export interface BaseEnglishPageCopy {
   readonly description: string;
 }
 
-/** English-only adapter for legacy pages and text representations outside the published i18n matrix. */
 export function baseEnglishPageCopy(pageId: BaseEnglishPageId): BaseEnglishPageCopy {
   switch (pageId) {
     case "home":
@@ -53,6 +52,10 @@ export function baseEnglishPageCopy(pageId: BaseEnglishPageId): BaseEnglishPageC
         title: "DMCA · EasyQuran",
         description: "How to request removal of a source or submit a copyright takedown notice.",
       };
+    default: {
+      const unreachable: never = pageId;
+      throw new Error(`Unhandled page id: ${String(unreachable)}`);
+    }
   }
 }
 

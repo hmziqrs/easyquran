@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method */
 import { describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: "https://eq.test/api",
@@ -7,18 +6,13 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import {
-  createAccountClient,
-  decodeDeviceList,
-  decodeSessionList,
-} from "#lib/auth/account-client.js";
+import { createAccountClient, decodeDeviceList, decodeSessionList } from "#lib/auth/account-client.js";
 import type { AuthClient, AuthRequestResult } from "#lib/auth/auth-client.js";
 
 function mockClient(): AuthClient & {
   unsafeRequest: ReturnType<typeof vi.fn>;
   get: ReturnType<typeof vi.fn>;
 } {
-  // SAFETY: test double; AccountClient only calls unsafeRequest and get here.
   return {
     apiBase: "https://eq.test/api",
     unsafeRequest: vi.fn(),
@@ -100,12 +94,7 @@ describe("AccountClient device calls", () => {
   it("POSTs the rename with the owner, id, name and stamp, and reads renamed", async () => {
     const client = mockClient();
     client.unsafeRequest.mockResolvedValueOnce(ok({ renamed: false }));
-    const res = await createAccountClient(client).renameDevice(
-      7,
-      "dev-1",
-      "Pixel 8",
-      "1767225600000-0000-dev-web",
-    );
+    const res = await createAccountClient(client).renameDevice(7, "dev-1", "Pixel 8", "1767225600000-0000-dev-web");
     expect(res.data).toBe(false);
     expect(client.unsafeRequest).toHaveBeenCalledWith("/device/v1/rename", {
       method: "POST",

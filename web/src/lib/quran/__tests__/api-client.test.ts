@@ -112,9 +112,7 @@ describe("quranApi", () => {
       }),
     );
     const rejectAll = (): boolean => false;
-    await expect(quranApi.search("x", {}, undefined, rejectAll)).rejects.toBeInstanceOf(
-      MalformedDataError,
-    );
+    await expect(quranApi.search("x", {}, undefined, rejectAll)).rejects.toBeInstanceOf(MalformedDataError);
   });
 });
 
@@ -151,9 +149,7 @@ describe("quranApi.readRange", () => {
   });
 
   it("issues a single request for an in-cap range and stitches the result", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(okJson({ data: translationRange(1, 10) }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(okJson({ data: translationRange(1, 10) }));
     const range = await quranApi.readRange("en.x", 1, 10);
     expect(range.ayahs.map((a) => a.globalIndex)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -169,23 +165,19 @@ describe("quranApi.readRange", () => {
       .mockResolvedValueOnce(okJson({ data: translationRange(mid + 1, to) }));
     const range = await quranApi.readRange("en.x", from, to);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    // SAFETY: quranApi.readRange passes a template-string URL to fetch, so each spy call's first arg is a string
-    const firstUrl = fetchMock.mock.calls[0]![0] as string;
-    // SAFETY: same string-URL contract as the first chunk call above
-    const secondUrl = fetchMock.mock.calls[1]![0] as string;
+    const firstUrl = must(fetchMock.mock.calls[0])[0] as string;
+    const secondUrl = must(fetchMock.mock.calls[1])[0] as string;
     expect(firstUrl).toContain(`from=${from}&to=${mid}`);
     expect(secondUrl).toContain(`from=${mid + 1}&to=${to}`);
     expect(range.ayahs).toHaveLength(RESPONSE_CAP + 5);
-    expect(range.ayahs[0]!.globalIndex).toBe(from);
-    expect(range.ayahs.at(-1)!.globalIndex).toBe(to);
+    expect(must(range.ayahs[0]).globalIndex).toBe(from);
+    expect(must(range.ayahs.at(-1)).globalIndex).toBe(to);
   });
 
   it("threads the coordinate validator through the decode path", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(okJson({ data: translationRange(1, 5) }));
     const rejectAll = (): boolean => false;
-    await expect(quranApi.readRange("en.x", 1, 5, undefined, rejectAll)).rejects.toBeInstanceOf(
-      MalformedDataError,
-    );
+    await expect(quranApi.readRange("en.x", 1, 5, undefined, rejectAll)).rejects.toBeInstanceOf(MalformedDataError);
   });
 
   it("rejects with FetchHttpError when the api returns a non-ok status", async () => {
@@ -193,3 +185,8 @@ describe("quranApi.readRange", () => {
     await expect(quranApi.readRange("en.x", 1, 5)).rejects.toBeInstanceOf(FetchHttpError);
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

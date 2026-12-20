@@ -19,9 +19,9 @@ const { ensureTranslationMock, hasTranslationMock, searchTranslationMock } = vi.
 vi.mock("#lib/quran/worker-client.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("#lib/quran/worker-client.js")>()),
   quranWorker: {
-    hasTranslation: (...args: unknown[]) => hasTranslationMock(...args),
-    ensureTranslation: (...args: unknown[]) => ensureTranslationMock(...args),
-    searchTranslation: (...args: unknown[]) => searchTranslationMock(...args),
+    hasTranslation: (...args: unknown[]): unknown => hasTranslationMock(...args),
+    ensureTranslation: (...args: unknown[]): unknown => ensureTranslationMock(...args),
+    searchTranslation: (...args: unknown[]): unknown => searchTranslationMock(...args),
   },
 }));
 
@@ -59,7 +59,9 @@ const DATA_PATH = [
   path.resolve(process.cwd(), "web/static/quran-meta/quran-data.json"),
 ].find((candidate) => existsSync(candidate));
 if (!DATA_PATH) throw new Error("missing quran-data.json fixture");
-const QURAN: QuranData = createQuranData(JSON.parse(readFileSync(DATA_PATH, "utf8")));
+const QURAN: QuranData = createQuranData(
+  JSON.parse(readFileSync(DATA_PATH, "utf8")) as Parameters<typeof createQuranData>[0],
+);
 
 const ARABIC = surahRouteContext("uthmani");
 const TRANSLATED = surahRouteContext("ms.basmeih");
@@ -79,19 +81,14 @@ function run(source: PaletteSource, text: string, ctx: SurahRouteContext = ARABI
   return (source.entries?.(scoped) ?? []).slice(0, scoped.limit);
 }
 
-async function runAsync(
-  source: PaletteSource,
-  text: string,
-  ctx: SurahRouteContext = ARABIC,
-): Promise<PaletteEntry[]> {
+function runAsync(source: PaletteSource, text: string, ctx: SurahRouteContext = ARABIC): Promise<PaletteEntry[]> {
   const scoped = query(text, ctx, source.limit ?? DEFAULT_SOURCE_LIMIT);
-  if (!(source.enabled?.(scoped) ?? true)) return [];
-  return source.search?.(scoped, new AbortController().signal) ?? [];
+  if (!(source.enabled?.(scoped) ?? true)) return Promise.resolve([]);
+  return source.search?.(scoped, new AbortController().signal) ?? Promise.resolve([]);
 }
 
 const labels = (entries: readonly PaletteEntry[]): string[] => entries.map((e) => e.label);
-const hrefs = (entries: readonly PaletteEntry[]): (string | undefined)[] =>
-  entries.map((e) => e.href);
+const hrefs = (entries: readonly PaletteEntry[]): (string | undefined)[] => entries.map((e) => e.href);
 
 describe("quran.reference source", () => {
   it("resolves a surah:ayah reference to the surah holding that verse", () => {
@@ -199,7 +196,6 @@ describe("quran.surahs source", () => {
     expect(entries[0]?.groupId).toBe(PaletteGroups.JumpTo.id);
     expect(entries[0]?.label).toBe("Al-Baqarah 2:255");
     expect(entries[0]?.href).toBe("/al-baqarah#ayah-2-255");
-    // and still offers the surah itself
     expect(labels(entries)).toContain("2. Al-Baqarah");
   });
 
@@ -393,12 +389,7 @@ describe("translation.text source", () => {
 
   it("strips the translation keyword before searching", async () => {
     await runAsync(translationTextSource, "translation mercy", TRANSLATED);
-    expect(searchTranslationMock).toHaveBeenCalledWith(
-      "ms.basmeih",
-      "mercy",
-      { limit: 8 },
-      expect.any(Function),
-    );
+    expect(searchTranslationMock).toHaveBeenCalledWith("ms.basmeih", "mercy", { limit: 8 }, expect.any(Function));
   });
 
   it("sits out queries that are nothing but a keyword or coordinate", () => {
@@ -450,12 +441,8 @@ describe("translation.text source", () => {
     registerPaletteSource(translationTextSource);
     registerPaletteSource(quranSurahsSource);
     const order = paletteGroups().map((group) => group.id);
-    expect(order.indexOf(PaletteGroups.TranslationText.id)).toBeGreaterThan(
-      order.indexOf(PaletteGroups.QuranText.id),
-    );
-    expect(order.indexOf(PaletteGroups.TranslationText.id)).toBeLessThan(
-      order.indexOf(PaletteGroups.Surahs.id),
-    );
+    expect(order.indexOf(PaletteGroups.TranslationText.id)).toBeGreaterThan(order.indexOf(PaletteGroups.QuranText.id));
+    expect(order.indexOf(PaletteGroups.TranslationText.id)).toBeLessThan(order.indexOf(PaletteGroups.Surahs.id));
   });
 
   it("keeps the Arabic and translation hits on the same verse through cross-source dedupe", () => {
@@ -468,24 +455,14 @@ describe("translation.text source", () => {
       score: 1,
       dedupeKey,
     });
-    const deduped = dedupeEntries([
-      entry("arabic", "ayah:2:255"),
-      entry("translation", "tayah:en.sahih:2:255"),
-    ]);
+    const deduped = dedupeEntries([entry("arabic", "ayah:2:255"), entry("translation", "tayah:en.sahih:2:255")]);
     expect(deduped).toHaveLength(2);
   });
 });
 
 describe("quran.ranges source", () => {
   it("offers a browsable list for a bare juz or page keyword", () => {
-    expect(labels(run(quranRangesSource, "juz"))).toEqual([
-      "Juz 1",
-      "Juz 2",
-      "Juz 3",
-      "Juz 4",
-      "Juz 5",
-      "Juz 6",
-    ]);
+    expect(labels(run(quranRangesSource, "juz"))).toEqual(["Juz 1", "Juz 2", "Juz 3", "Juz 4", "Juz 5", "Juz 6"]);
     expect(labels(run(quranRangesSource, "page"))[0]).toBe("Page 1");
   });
 
@@ -523,10 +500,7 @@ describe("surah and juz nicknames", () => {
   it("still resolves juz 30 through the reference source and wins dedupe over the nickname", () => {
     expect(labels(run(quranReferenceSource, "juz 30"))).toEqual(["Juz 30"]);
     expect(quranRangesSource.enabled?.(query("juz 30"))).toBe(false);
-    const merged = dedupeEntries([
-      ...run(quranReferenceSource, "juz 30"),
-      ...run(quranRangesSource, "amma"),
-    ]);
+    const merged = dedupeEntries([...run(quranReferenceSource, "juz 30"), ...run(quranRangesSource, "amma")]);
     expect(merged).toHaveLength(1);
     expect(merged[0]?.sourceId).toBe(quranReferenceSource.id);
     expect(merged[0]?.label).toBe("Juz 30");
@@ -626,19 +600,15 @@ describe("registry", () => {
 
   it("rejects a group re-registered with a conflicting order", () => {
     registerPaletteSource(bukhari);
-    expect(() =>
-      registerPaletteSource({ ...bukhari, groups: [{ ...HADITH_GROUP, order: 5 }] }),
-    ).toThrow(/conflicting order/);
+    expect(() => registerPaletteSource({ ...bukhari, groups: [{ ...HADITH_GROUP, order: 5 }] })).toThrow(
+      /conflicting order/,
+    );
   });
 
   it("skips disabled sources and caps each source at its own limit", () => {
     registerPaletteSource(bukhari);
-    expect(labels(collectSyncEntries(query("kahf"))).some((l) => l.startsWith("Bukhari"))).toBe(
-      false,
-    );
-    const hits = collectSyncEntries(query("bukhari 12")).filter(
-      (entry) => entry.sourceId === bukhari.id,
-    );
+    expect(labels(collectSyncEntries(query("kahf"))).some((l) => l.startsWith("Bukhari"))).toBe(false);
+    const hits = collectSyncEntries(query("bukhari 12")).filter((entry) => entry.sourceId === bukhari.id);
     expect(hits).toHaveLength(2);
     expect(hits[0]?.label).toBe("Bukhari 12");
   });
@@ -717,7 +687,6 @@ describe("registry", () => {
         score,
       };
     };
-    // "weak" sits earlier by design, but only matched fuzzily.
     const weak = section("test-weak", 30, 0.3);
     const strong = section("test-strong", 90, 1);
     const ids = sectionsFor([weak, strong]).map((s) => s.group.id);

@@ -18,11 +18,9 @@ export interface SessionInfo {
   readonly createdAt?: string;
   readonly lastSeenAt?: string;
   readonly userAgent?: string;
-  /** The device this session is bound to. Absent for a session no device has claimed. */
   readonly deviceId?: string;
 }
 
-/** One account device (devices.md D4). Names are user text: render them as text only. */
 export interface DeviceInfo {
   readonly id: string;
   readonly displayName: string | null;
@@ -48,11 +46,7 @@ export interface ProfileUpdateInput {
 
 export type IdentityProvider = "github" | "discord" | "google";
 
-const IDENTITY_PROVIDERS: ReadonlySet<string> = new Set<IdentityProvider>([
-  "github",
-  "discord",
-  "google",
-]);
+const IDENTITY_PROVIDERS: ReadonlySet<string> = new Set<IdentityProvider>(["github", "discord", "google"]);
 
 export function isIdentityProvider(value: string): value is IdentityProvider {
   return IDENTITY_PROVIDERS.has(value);
@@ -82,9 +76,6 @@ export function identityProviderLabel(provider: IdentityProvider): string {
   return IDENTITY_PROVIDER_LABELS[provider];
 }
 
-// Sign-in method count: every linked identity + the password (if set) + the
-// passkey factor (if at least one exists). The server's can_unlink_any mirrors
-// this rule; the UI recomputes it so the disable state never lags the counts.
 export function countSignInMethods(summary: IdentitySummary): number {
   const passkey = summary.passkeyCount > 0 ? 1 : 0;
   return summary.identities.length + (summary.hasPassword ? 1 : 0) + passkey;
@@ -123,7 +114,6 @@ export interface TerminateResult {
   readonly isCurrent: boolean;
 }
 
-/** First key present as a string, in preference order. Wire rows spell fields snake_case or camelCase. */
 function firstString(source: WireObject, ...keys: string[]): string | undefined {
   for (const key of keys) {
     const value = source[key];
@@ -132,22 +122,17 @@ function firstString(source: WireObject, ...keys: string[]): string | undefined 
   return undefined;
 }
 
-// id is the numeric i32 audit-row id on the wire; tolerate a numeric string
-// (never require a string id — the backend sends a number).
 function decodeSessionId(value: JsonValue | undefined): string | null {
   if (isNumber(value)) return String(value);
   if (isString(value) && value.length > 0) return value;
   return null;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed row from the sessions JSON body; this function is its boundary parser
 function decodeSession(raw: unknown): SessionInfo | null {
   if (!isWireObject(raw)) return null;
   const o = raw;
   const id = decodeSessionId(o.id);
   if (id === null) return null;
-  // Backend row fields: device, last_seen (snake_case) + isCurrent (camelCase,
-  // server-derived). Tolerate optional camelCase variants for robustness.
   const lastSeenAt = firstString(o, "last_seen", "lastSeenAt");
   const userAgent = firstString(o, "device", "user_agent", "userAgent");
   const createdAt = firstString(o, "created_at", "createdAt");
@@ -186,8 +171,6 @@ function decodeDevice(raw: JsonValue | undefined): DeviceInfo | null {
   return lastSeenAt === undefined ? device : { ...device, lastSeenAt };
 }
 
-/** Decodes the `/device/v1/list` envelope `{ devices: [...] }`. Malformed rows drop out. */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed JSON body from fetch; this function is the I/O boundary parser for the device list
 export function decodeDeviceList(raw: unknown): DeviceInfo[] {
   if (!isWireObject(raw) || !Array.isArray(raw.devices)) return [];
   const out: DeviceInfo[] = [];
@@ -198,18 +181,15 @@ export function decodeDeviceList(raw: unknown): DeviceInfo[] {
   return out;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the still-unparsed sessions payload (may be a bare array); each row is parsed by decodeSession below
 function sessionRows(raw: unknown, envelope: WireObject): unknown[] {
   if (Array.isArray(envelope.data)) return envelope.data;
   if (Array.isArray(raw)) return raw;
   return [];
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed JSON body from fetch; this function is the I/O boundary parser for the sessions list
 export function decodeSessionList(raw: unknown): SessionInfo[] {
   if (!isWireObject(raw)) return [];
   const o = raw;
-  // Real envelope is { data: [...], total, page }. Accept a bare array too.
   const arr = sessionRows(raw, o);
   const out: SessionInfo[] = [];
   for (const entry of arr) {
@@ -243,7 +223,6 @@ function decodeLinkableProviders(raw: JsonValue | undefined): IdentityProvider[]
   return out;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed identities JSON body from fetch; this function is its boundary parser
 export function decodeIdentitySummary(raw: unknown): IdentitySummary | null {
   if (!isWireObject(raw)) return null;
   const o = raw;
@@ -290,10 +269,6 @@ export class AccountClient {
     return { status, httpStatus: res.status, data, error: res.error };
   }
 
-  /**
-   * One-time self-declared age (A34). The date goes to the server once and is not kept
-   * in client storage. A 409 means the age was already recorded.
-   */
   async declareAge(dateOfBirth: string): Promise<AccountResult<UserProfile>> {
     const res = await this.auth.unsafeRequest<UserProfile>("/user/v1/age/declare", {
       method: "POST",
@@ -312,10 +287,9 @@ export class AccountClient {
   }
 
   async terminateSession(id: string): Promise<TerminateResult> {
-    const res = await this.auth.unsafeRequest<unknown>(
-      `/auth/v1/sessions/terminate/${encodeURIComponent(id)}`,
-      { method: "DELETE" },
-    );
+    const res = await this.auth.unsafeRequest<unknown>(`/auth/v1/sessions/terminate/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
     const status = statusFor(res.status, res.error);
     return { status, httpStatus: res.status, isCurrent: false };
   }
@@ -327,7 +301,6 @@ export class AccountClient {
     return { status, httpStatus: res.status, data, error: res.error };
   }
 
-  /** Resolves to `renamed: false` when a newer name already won on the server. */
   async renameDevice(
     expectedUserId: number,
     deviceId: string,
@@ -348,7 +321,6 @@ export class AccountClient {
     return { status, httpStatus: res.status, data, error: res.error };
   }
 
-  /** Remote sign-out: ends every session on that device and retires its id. */
   async revokeDevice(expectedUserId: number, deviceId: string): Promise<AccountResult<boolean>> {
     const res = await this.auth.unsafeRequest<WireObject>("/device/v1/delete", {
       method: "POST",
@@ -395,7 +367,6 @@ export class AccountClient {
     return { status, httpStatus: res.status, data, error: res.error };
   }
 
-  /** Self-service erasure (F7). Needs a fresh-auth grant; the server ends the session on success. */
   async deleteAccount(confirmEmail: string): Promise<AccountResult<boolean>> {
     const res = await this.auth.unsafeRequest<WireObject>("/user/v1/delete", {
       method: "POST",

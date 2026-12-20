@@ -51,11 +51,7 @@ function conflict(message: string): AccountResult<never> {
   return { status: "error", httpStatus: 409, data: null, error: { message } };
 }
 
-function mockClient(
-  getIdentities: ReturnType<typeof vi.fn>,
-  unlinkIdentity: ReturnType<typeof vi.fn>,
-): AccountClient {
-  // SAFETY: test double — ConnectedAccounts only calls getIdentities/unlinkIdentity and reads client.auth.apiBase.
+function mockClient(getIdentities: ReturnType<typeof vi.fn>, unlinkIdentity: ReturnType<typeof vi.fn>): AccountClient {
   return {
     auth: { apiBase: API_BASE },
     getIdentities,
@@ -186,9 +182,7 @@ describe("ConnectedAccounts list + last-method protection", () => {
   });
 
   it("reloads the summary when refreshKey changes (passkey add/remove elsewhere)", async () => {
-    const getIdentities = vi
-      .fn()
-      .mockResolvedValue(ok(summary({ identities: [identity("github")] })));
+    const getIdentities = vi.fn().mockResolvedValue(ok(summary({ identities: [identity("github")] })));
     const unlinkIdentity = vi.fn();
     const client = mockClient(getIdentities, unlinkIdentity);
     const instance = mount(RefreshHarness, { target, props: { client } });
@@ -206,10 +200,7 @@ describe("ConnectedAccounts list + last-method protection", () => {
   it("drops a stale load response that resolves after a newer one", async () => {
     const older = deferred<AccountResult<IdentitySummary>>();
     const newer = deferred<AccountResult<IdentitySummary>>();
-    const getIdentities = vi
-      .fn()
-      .mockReturnValueOnce(older.promise)
-      .mockReturnValueOnce(newer.promise);
+    const getIdentities = vi.fn().mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
     const client = mockClient(getIdentities, vi.fn());
     const instance = mount(RefreshHarness, { target, props: { client } });
     unmountComponent = () => {
@@ -226,8 +217,6 @@ describe("ConnectedAccounts list + last-method protection", () => {
     await settle();
     expect(button("Unlink").disabled).toBe(false);
 
-    // The older response lands last and must not clobber the newer summary
-    // (which would wrongly re-disable Unlink and re-show the hint).
     older.resolve(ok(summary({ identities: [identity("github")] })));
     await settle();
     expect(button("Unlink").disabled).toBe(false);
@@ -262,10 +251,7 @@ describe("ConnectedAccounts unlink flow", () => {
     const stale = deferred<AccountResult<IdentitySummary>>();
     const preUnlink = summary({ identities: [identity("github"), identity("google")] });
     const postUnlink = summary({ identities: [identity("google")] });
-    const getIdentities = vi
-      .fn()
-      .mockResolvedValueOnce(ok(preUnlink))
-      .mockReturnValueOnce(stale.promise);
+    const getIdentities = vi.fn().mockResolvedValueOnce(ok(preUnlink)).mockReturnValueOnce(stale.promise);
     const unlinkIdentity = vi.fn().mockResolvedValue(ok(postUnlink));
     const client = mockClient(getIdentities, unlinkIdentity);
     const instance = mount(RefreshHarness, { target, props: { client } });
@@ -275,7 +261,6 @@ describe("ConnectedAccounts unlink flow", () => {
     await settle();
     expect(getIdentities).toHaveBeenCalledTimes(1);
 
-    // Refresh starts while the unlink is about to land; its response is stale.
     button("bump").click();
     await settle();
     expect(getIdentities).toHaveBeenCalledTimes(2);
@@ -298,10 +283,7 @@ describe("ConnectedAccounts unlink flow", () => {
     const unlinkResult = deferred<AccountResult<IdentitySummary>>();
     const preUnlink = summary({ identities: [identity("github"), identity("google")] });
     const postUnlink = summary({ identities: [identity("google")] });
-    const getIdentities = vi
-      .fn()
-      .mockResolvedValueOnce(ok(preUnlink))
-      .mockReturnValueOnce(failedLoad.promise);
+    const getIdentities = vi.fn().mockResolvedValueOnce(ok(preUnlink)).mockReturnValueOnce(failedLoad.promise);
     const unlinkIdentity = vi.fn().mockReturnValue(unlinkResult.promise);
     const client = mockClient(getIdentities, unlinkIdentity);
     const instance = mount(RefreshHarness, { target, props: { client } });
@@ -321,8 +303,6 @@ describe("ConnectedAccounts unlink flow", () => {
     await settle();
     expect(unlinkIdentity).toHaveBeenCalledWith("github");
 
-    // The refresh fails while the unlink is in flight; the error affordance must
-    // not outlive the newer unlink snapshot.
     failedLoad.resolve({ status: "error", httpStatus: 500, data: null, error: null });
     await settle();
     expect(errorTexts()).toContain(genericTryAgain());
@@ -352,9 +332,7 @@ describe("ConnectedAccounts unlink flow", () => {
   });
 
   it("cancelling the confirm step leaves the identity linked", async () => {
-    const { unlinkIdentity } = await mountComponent(
-      summary({ identities: [identity("github"), identity("google")] }),
-    );
+    const { unlinkIdentity } = await mountComponent(summary({ identities: [identity("github"), identity("google")] }));
     button("Unlink").click();
     await settle();
     button("Cancel").click();
@@ -363,7 +341,7 @@ describe("ConnectedAccounts unlink flow", () => {
     expect(button("Unlink").disabled).toBe(false);
   });
 
-  it("shows the server 409 message inline and restores focus to the row button", async () => {
+  it("shows the server 409 message and restores focus", async () => {
     const { unlinkIdentity } = await mountComponent(
       summary({ identities: [identity("github"), identity("google")] }),
       vi.fn(),
@@ -468,10 +446,7 @@ describe("ConnectedAccounts transport failures", () => {
   it("keeps the newer load's spinner when a stale load rejects", async () => {
     const stale = deferred<AccountResult<IdentitySummary>>();
     const fresh = deferred<AccountResult<IdentitySummary>>();
-    const getIdentities = vi
-      .fn()
-      .mockReturnValueOnce(stale.promise)
-      .mockReturnValueOnce(fresh.promise);
+    const getIdentities = vi.fn().mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise);
     const client = mockClient(getIdentities, vi.fn());
     const instance = mount(RefreshHarness, { target, props: { client } });
     unmountComponent = () => {
@@ -485,8 +460,6 @@ describe("ConnectedAccounts transport failures", () => {
     await settle();
     expect(getIdentities).toHaveBeenCalledTimes(2);
 
-    // Stale load rejects while the newer load is still pending: it must neither
-    // write an error nor clear the newer call's loading state.
     stale.reject(new Error("transport"));
     await settle();
     expect(errorTexts()).toEqual([]);

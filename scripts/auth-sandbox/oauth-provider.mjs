@@ -1,27 +1,4 @@
 #!/usr/bin/env node
-/**
- * Local OAuth sandbox provider for `scripts/auth-sandbox` flows.
- *
- * Serves THREE fake providers on one port:
- *   GitHub  — /login/oauth/authorize, /login/oauth/access_token, /user, /user/emails
- *   Discord — /oauth2/authorize, /api/oauth2/token, /api/users/@me, /api/oauth2/@me
- *   Google  — /o/oauth2/v2/auth, /token (RS256 id_token), /oauth2/v3/certs, /oauth2/v2/userinfo
- *
- * It validates PKCE (S256) for real, one-time codes, bearer tokens, and signs
- * Google id_tokens against a per-boot RSA key served via JWKS — so a green login
- * run proves our OAuth pipeline (state/CSRF + PKCE + nonce + exchange) actually
- * works, not just that the fake replies 200.
- *
- * Usage:
- *   node scripts/auth-sandbox/oauth-provider.mjs [--port 8090]
- *
- * Point the API at it (development only):
- *   GITHUB_OAUTH_BASE_URL=http://127.0.0.1:8090 GITHUB_API_BASE_URL=http://127.0.0.1:8090
- *   DISCORD_OAUTH_BASE_URL=http://127.0.0.1:8090 DISCORD_API_BASE_URL=http://127.0.0.1:8090/api
- *   GOOGLE_AUTH_BASE_URL=http://127.0.0.1:8090 GOOGLE_TOKEN_BASE_URL=http://127.0.0.1:8090
- *   GOOGLE_JWKS_URL=http://127.0.0.1:8090/oauth2/v3/certs
- *   GOOGLE_USERINFO_URL=http://127.0.0.1:8090/oauth2/v2/userinfo
- */
 
 import { createHash, createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 import http from "node:http";
@@ -30,16 +7,11 @@ const args = process.argv.slice(2);
 const portArg = args.indexOf("--port");
 const PORT = portArg >= 0 ? Number(args[portArg + 1]) : 8090;
 
-/** code -> { provider, clientId, redirectUri, codeChallenge, scope, nonce } */
 const pendingCodes = new Map();
-/** access token -> { provider, clientId, userId } */
 const accessTokens = new Map();
 
 const GOOGLE_ISSUER = "https://accounts.google.com";
 const GOOGLE_KID = "sandbox-google-key-1";
-// Per-boot RSA keypair: the JWKS endpoint serves the public half, id_tokens are
-// RS256-signed with the private half, so the server-side JWKS verification runs
-// for real against the sandbox.
 const GOOGLE_KEY_PAIR = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const GOOGLE_PUBLIC_JWK = GOOGLE_KEY_PAIR.publicKey.export({ format: "jwk" });
 

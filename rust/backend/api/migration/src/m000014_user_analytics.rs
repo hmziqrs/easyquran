@@ -3,13 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Reading insights, app SQLite only — the Quran
-// DBs are untouched. `reading_events` is the raw append-only stream, keyed by
-// the client-minted event id so a retried batch is idempotent; raw rows are
-// purged after 90 days by the ingest path. `reading_daily` (day × surah) and
-// `reading_ayah_totals` (surah × ayah) are the retention-proof rollups the
-// summary reads. `local_day` is client-supplied device-local YYYY-MM-DD: the
-// server never derives day boundaries. CASCADE on user deletion purges it all.
 const STMTS: &[&str] = &[
     "DROP TABLE IF EXISTS reading_events",
     "DROP TABLE IF EXISTS reading_daily",

@@ -2,68 +2,147 @@ import { mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
-  const entry = (
-    id: string,
-    language: string,
-    languageCode: string,
-    direction: "ltr" | "rtl",
-    name: string,
-    translator: string | null,
-  ) => ({
-    id,
-    language,
-    languageCode,
-    direction,
-    name,
-    translator,
+  const entry = (spec: {
+    id: string;
+    language: string;
+    languageCode: string;
+    direction: "ltr" | "rtl";
+    name: string;
+    translator: string | null;
+  }) => ({
+    ...spec,
     sizeBytes: 2048,
     downloadUrl: "",
   });
   return {
     catalogue: [
-      entry("ar.muyassar", "Arabic", "ar", "rtl", "Al-Muyassar", "Al-Muyassar"),
-      entry("en.sahih", "English", "en", "ltr", "Saheeh International", "Saheeh International"),
-      entry(
-        "qul.r20.en-sahih-international",
-        "English",
-        "en",
-        "ltr",
-        "Saheeh International",
-        "Saheeh International",
-      ),
-      entry("en.pickthall", "English", "en", "ltr", "Pickthall", "Marmaduke Pickthall"),
-      entry("qul.en.ahmed", "English", "en", "ltr", "Ahmed Ali", "Ahmed Ali"),
-      entry("en.wahiduddin", "English", "en", "ltr", "Wahiduddin Khan", "Wahiduddin Khan"),
-      entry("ur.jalandhry", "Urdu", "ur", "rtl", "Jalandhry", "Maulana Jalal ad-Din"),
-      entry("qul.ur.bayan", "Urdu", "ur", "rtl", "Bayan-ul-Quran", "Dr. Israr Ahmad"),
-      // Two CODES sharing one display name (the real catalogue's ber/zgh pair,
-      // both rendered "Amazigh"): the rail keys and selects by code, so this
-      // must never trip each_key_duplicate nor fuse the two panes.
-      entry("ber.mensur", "Amazigh", "ber", "ltr", "At Mensur", "Ramdane At Mansour"),
-      entry(
-        "qul.r236.zgh-ramdane",
-        "Amazigh",
-        "zgh",
-        "ltr",
-        "Ramdane At Mansour",
-        "Ramdane At Mansour",
-      ),
-      entry("ms.basmeih", "Malay", "ms", "ltr", "Basmeih", "Abdullah Muhammad Basmeih"),
-      entry("quranenc.fr.hamidullah", "French", "fr", "ltr", "Hamidullah", "Muhammad Hamidullah"),
-      entry("tr.diyanet", "Turkish", "tr", "ltr", "Diyanet", "Diyanet Isleri"),
-      entry("id.indonesian", "Indonesian", "id", "ltr", "Kemenag", "Kemenag"),
-      entry("es.cortes", "Spanish", "es", "ltr", "Cortés", "Hernán Cortés"),
+      entry({
+        id: "ar.muyassar",
+        language: "Arabic",
+        languageCode: "ar",
+        direction: "rtl",
+        name: "Al-Muyassar",
+        translator: "Al-Muyassar",
+      }),
+      entry({
+        id: "en.sahih",
+        language: "English",
+        languageCode: "en",
+        direction: "ltr",
+        name: "Saheeh International",
+        translator: "Saheeh International",
+      }),
+      entry({
+        id: "qul.r20.en-sahih-international",
+        language: "English",
+        languageCode: "en",
+        direction: "ltr",
+        name: "Saheeh International",
+        translator: "Saheeh International",
+      }),
+      entry({
+        id: "en.pickthall",
+        language: "English",
+        languageCode: "en",
+        direction: "ltr",
+        name: "Pickthall",
+        translator: "Marmaduke Pickthall",
+      }),
+      entry({
+        id: "qul.en.ahmed",
+        language: "English",
+        languageCode: "en",
+        direction: "ltr",
+        name: "Ahmed Ali",
+        translator: "Ahmed Ali",
+      }),
+      entry({
+        id: "en.wahiduddin",
+        language: "English",
+        languageCode: "en",
+        direction: "ltr",
+        name: "Wahiduddin Khan",
+        translator: "Wahiduddin Khan",
+      }),
+      entry({
+        id: "ur.jalandhry",
+        language: "Urdu",
+        languageCode: "ur",
+        direction: "rtl",
+        name: "Jalandhry",
+        translator: "Maulana Jalal ad-Din",
+      }),
+      entry({
+        id: "qul.ur.bayan",
+        language: "Urdu",
+        languageCode: "ur",
+        direction: "rtl",
+        name: "Bayan-ul-Quran",
+        translator: "Dr. Israr Ahmad",
+      }),
+      entry({
+        id: "ber.mensur",
+        language: "Amazigh",
+        languageCode: "ber",
+        direction: "ltr",
+        name: "At Mensur",
+        translator: "Ramdane At Mansour",
+      }),
+      entry({
+        id: "qul.r236.zgh-ramdane",
+        language: "Amazigh",
+        languageCode: "zgh",
+        direction: "ltr",
+        name: "Ramdane At Mansour",
+        translator: "Ramdane At Mansour",
+      }),
+      entry({
+        id: "ms.basmeih",
+        language: "Malay",
+        languageCode: "ms",
+        direction: "ltr",
+        name: "Basmeih",
+        translator: "Abdullah Muhammad Basmeih",
+      }),
+      entry({
+        id: "quranenc.fr.hamidullah",
+        language: "French",
+        languageCode: "fr",
+        direction: "ltr",
+        name: "Hamidullah",
+        translator: "Muhammad Hamidullah",
+      }),
+      entry({
+        id: "tr.diyanet",
+        language: "Turkish",
+        languageCode: "tr",
+        direction: "ltr",
+        name: "Diyanet",
+        translator: "Diyanet Isleri",
+      }),
+      entry({
+        id: "id.indonesian",
+        language: "Indonesian",
+        languageCode: "id",
+        direction: "ltr",
+        name: "Kemenag",
+        translator: "Kemenag",
+      }),
+      entry({
+        id: "es.cortes",
+        language: "Spanish",
+        languageCode: "es",
+        direction: "ltr",
+        name: "Cortés",
+        translator: "Hernán Cortés",
+      }),
     ],
     nav: {
       url: new URL("https://example.test/al-fatihah"),
-      // SAFETY: empty params literal widens to the page.params Record<string,string> contract; tests only ever assign string entries
-      params: {} as Record<string, string>,
+      params: {},
       state: {},
     },
     goto: vi.fn().mockResolvedValue(undefined),
-    // The reader's detected countries (timezone + language-tag regions). Mocked
-    // so rail order never depends on the test machine's timezone.
-    // SAFETY: the empty literal only widens to the string[] detectCountries returns; tests assign country codes.
     countries: [] as string[],
     readerStub: {
       isVerseMode: true,
@@ -72,11 +151,7 @@ const h = vi.hoisted(() => {
   };
 });
 
-// `dev` rides along for config/site.ts (in via the storage-report graph).
 vi.mock("$app/env", () => ({ browser: true, dev: false }));
-// The modal's offline line (TRX-16) reads the storage report, whose graph
-// reaches $app/env/public; the kit dev-client there needs this stub in jsdom
-// (same shape as translation-picker.test.ts).
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: undefined,
   PUBLIC_QURAN_API_BASE: undefined,
@@ -89,8 +164,6 @@ vi.mock("$app/navigation", () => ({ goto: h.goto }));
 vi.mock("#lib/stores/reader.svelte.js", () => ({ reader: h.readerStub }));
 vi.mock("#lib/paraglide/runtime.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/paraglide/runtime.js")>();
-  // Mirrors the real deLocalizeUrl contract (string | URL in, URL out) — the
-  // live-position helper passes window.location.href as a string.
   return { ...actual, deLocalizeUrl: (url: URL | string) => new URL(url) };
 });
 vi.mock("../translation-region", async (importOriginal) => {
@@ -107,8 +180,6 @@ vi.mock("#lib/quran/catalogue.js", () => {
     if (id.startsWith("quranenc.")) return "quranenc";
     return "tanzil";
   };
-  // Mirrors the real flagFor contract; the real map's catalogue coverage is
-  // pinned separately in language-flags.test.ts (unmocked).
   const flags = new Map([
     ["ar", { flag: "\u{1F1F8}\u{1F1E6}", country: "Saudi Arabia" }],
     ["en", { flag: "\u{1F1EC}\u{1F1E7}", country: "United Kingdom" }],
@@ -119,8 +190,6 @@ vi.mock("#lib/quran/catalogue.js", () => {
     ["id", { flag: "\u{1F1EE}\u{1F1E9}", country: "Indonesia" }],
     ["es", { flag: "\u{1F1EA}\u{1F1F8}", country: "Spain" }],
   ]);
-  // Mirrors the real nativeNameFor contract; the real map's catalogue coverage
-  // is pinned separately in language-autonyms.test.ts (unmocked).
   const autonyms = new Map([
     ["ar", "العربية"],
     ["ur", "اردو"],
@@ -143,24 +212,13 @@ import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js"
 import TranslationModal from "../TranslationModal.svelte";
 import TranslationModalHost from "./TranslationModalHost.svelte";
 
-const FILLER_IDS = [
-  "en.pickthall",
-  "ur.jalandhry",
-  "ms.basmeih",
-  "quranenc.fr.hamidullah",
-  "tr.diyanet",
-];
+const FILLER_IDS = ["en.pickthall", "ur.jalandhry", "ms.basmeih", "quranenc.fr.hamidullah", "tr.diyanet"];
 
 let target: HTMLElement;
 let instance: ReturnType<typeof mount> | null = null;
 
-// The translation-recents key; the modal reads that module singleton, which
-// only reloads on a storage event — localStorage.clear() below is invisible to
-// it, so the hook steers it back to empty explicitly.
 const TRANSLATION_RECENTS_KEY = "easyquran.translations.recent";
 
-// jsdom ships no scrollIntoView; patch it on the prototype so the rail's
-// keep-selected-visible effect can be observed in tests.
 const originalScrollIntoView: ((arg?: boolean | ScrollIntoViewOptions) => void) | undefined =
   Element.prototype.scrollIntoView?.bind(Element.prototype);
 let scrolledIntoView: Element[] = [];
@@ -172,8 +230,6 @@ beforeEach(() => {
   h.nav.url = new URL("https://example.test/al-fatihah");
   h.goto.mockClear();
   localStorage.clear();
-  // No Recent group unless a test records uses of its own: without this the
-  // singleton keeps the previous test's MRU and every later modal shows it.
   window.dispatchEvent(new StorageEvent("storage", { key: TRANSLATION_RECENTS_KEY }));
   stackedTranslations.clear();
   scrolledIntoView = [];
@@ -188,58 +244,41 @@ afterEach(() => {
   if (instance) void unmount(instance);
   instance = null;
   target.remove();
-  // SAFETY: jsdom omits scrollIntoView entirely, so the saved original can be undefined at runtime while the DOM types require it.
-  Element.prototype.scrollIntoView =
-    originalScrollIntoView as typeof Element.prototype.scrollIntoView;
-  // bits-ui portals can leave dialog shells behind across mounts; clear them so
-  // document-level queries only ever see the current modal under test.
+  Element.prototype.scrollIntoView = originalScrollIntoView;
   for (const el of document.querySelectorAll("[data-dialog-content], [data-dialog-overlay]")) {
     el.remove();
   }
 });
 
 const railOptions = (): HTMLButtonElement[] => {
-  // SAFETY: selector matches only the rail option buttons
   return [...document.querySelectorAll("[data-language-option]")] as HTMLButtonElement[];
 };
 const railOption = (language: string): HTMLButtonElement | undefined =>
   railOptions().find((b) => b.getAttribute("data-language-option") === language);
-const railNames = (): string[] =>
-  railOptions().map((b) => b.querySelector("[data-language-name]")?.textContent ?? "");
+const railNames = (): string[] => railOptions().map((b) => b.querySelector("[data-language-name]")?.textContent ?? "");
 const rail = (): HTMLElement => {
-  // SAFETY: the rail nav is present whenever the modal is open
   return document.querySelector("[data-language-rail]") as HTMLElement;
 };
 const pane = (): HTMLElement => {
-  // SAFETY: the pane section is present whenever the modal is open
   return document.querySelector("[data-language-pane]") as HTMLElement;
 };
 const checkboxes = (): HTMLInputElement[] => {
-  // SAFETY: selector matches only checkbox inputs, so every element is HTMLInputElement
   return [...document.querySelectorAll('input[type="checkbox"]')] as HTMLInputElement[];
 };
 const switchLinks = (): HTMLAnchorElement[] => {
-  // SAFETY: selector matches only anchor elements, so every element is HTMLAnchorElement
   return [...document.querySelectorAll("a[data-sveltekit-preload-data]")] as HTMLAnchorElement[];
 };
 const searchInput = (): HTMLInputElement => {
-  // SAFETY: selector matches only the modal's search input, which is an HTMLInputElement
   return document.querySelector('input[type="search"]') as HTMLInputElement;
 };
 const paneRowIds = (): string[] =>
-  [...pane().querySelectorAll("li[data-translation-row]")].map(
-    (li) => li.getAttribute("data-translation-row") ?? "",
-  );
+  [...pane().querySelectorAll("li[data-translation-row]")].map((li) => li.getAttribute("data-translation-row") ?? "");
 
-// The rail defaults to Arabic on open; tests reading English rows or switch
-// links first select the English rail option exactly like a user would.
 async function selectEnglish(): Promise<void> {
   railOption("English")?.click();
   await settle();
 }
 
-// bits-ui portals dialog content in after mount (presence transition) — let a
-// macrotask tick land before querying the portaled DOM.
 function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 40));
 }
@@ -262,8 +301,6 @@ async function open(): Promise<void> {
 describe("TranslationModal — master-detail layout", () => {
   it("renders the rail as the suggested head, a divider, then the alphabetical tail", async () => {
     await open();
-    // jsdom's default navigator.languages is ["en-US"] and no country is
-    // detected: the head is the preferred language (English) then Arabic.
     expect(railNames()).toEqual([
       "English",
       "Arabic",
@@ -278,32 +315,19 @@ describe("TranslationModal — master-detail layout", () => {
     ]);
     const english = railOption("English");
     expect(english?.textContent).toContain("\u{1F1EC}\u{1F1E7}");
-    // The count covers every catalogue row (the Saheeh author's two sources
-    // both count; the pane shows them as one grouped author row).
     expect(english?.textContent).toContain("5");
-    // One compact line per language (44px touch target, 36px on md+); flex-none
-    // keeps the rows from shrinking to min-content in the rail's flex column.
     expect(english?.className).toContain("h-11");
     expect(english?.className).toContain("md:h-9");
     expect(english?.className).toContain("flex-none");
-    // one hairline between the suggested head and the A–Z tail
     const dividers = [...document.querySelectorAll("[data-language-rail] [data-rail-divider]")];
     expect(dividers).toHaveLength(1);
-    expect(dividers[0]?.previousElementSibling?.getAttribute("data-language-option")).toBe(
-      "Arabic",
-    );
+    expect(dividers[0]?.previousElementSibling?.getAttribute("data-language-option")).toBe("Arabic");
     expect(dividers[0]?.nextElementSibling?.getAttribute("data-language-option")).toBe("Amazigh");
   });
 
   it("keeps same-named languages distinct: two Amazigh tabs, each opening its own pane", async () => {
-    // Regression: the rail once keyed its rows by the display name, so the
-    // catalogue's ber/zgh pair (both rendered "Amazigh") tripped
-    // each_key_duplicate and crashed the mobile sheet into the 404 boundary.
-    // Keys and selection now ride the language code.
     await open();
-    const amazighTabs = railOptions().filter(
-      (b) => b.querySelector("[data-language-name]")?.textContent === "Amazigh",
-    );
+    const amazighTabs = railOptions().filter((b) => b.querySelector("[data-language-name]")?.textContent === "Amazigh");
     expect(amazighTabs).toHaveLength(2);
     amazighTabs[1]?.click();
     await settle();
@@ -315,14 +339,11 @@ describe("TranslationModal — master-detail layout", () => {
   });
 
   it("ranks the preferred language, English, other browser languages, the country's, then Arabic", async () => {
-    // SAFETY: configurable in jsdom so the stub restores cleanly; the modal
-    // only reads navigator.languages inside onMount (client-only, SSR-safe).
     const originalLanguages = navigator.languages;
     Object.defineProperty(navigator, "languages", {
       value: ["tr", "ur-PK", "zz-XX"],
       configurable: true,
     });
-    // timezone says Malaysia: its languages follow the browser's own
     h.countries = ["MY"];
     try {
       await open();
@@ -338,7 +359,6 @@ describe("TranslationModal — master-detail layout", () => {
         "Indonesian",
         "Spanish",
       ]);
-      // and the modal opens on the preferred language
       expect(pane().querySelector("h3")?.textContent).toContain("Turkish");
     } finally {
       Object.defineProperty(navigator, "languages", {
@@ -354,21 +374,16 @@ describe("TranslationModal — master-detail layout", () => {
     const autonym = urdu?.querySelector("[data-language-autonym]");
     expect(autonym?.textContent).toBe("\u0627\u0631\u062F\u0648");
     expect(autonym?.getAttribute("dir")).toBe("auto");
-    // English has no distinct autonym: the documented fallback renders no
-    // secondary line instead of duplicating the English name.
     expect(railOption("English")?.querySelector("[data-language-autonym]")).toBeNull();
-    // RTL autonym still renders inside the rail row
     expect(railOption("Arabic")?.querySelector("[data-language-autonym]")?.textContent).toBe(
       "\u0627\u0644\u0639\u0631\u0628\u064A\u0629",
     );
   });
 
   it("opens on the reader's browser language, falling back to English", async () => {
-    // jsdom's navigator.languages is ["en-US"]: English, not the rail's first row.
     await open();
     const active = railOptions().find((b) => b.getAttribute("aria-current") === "true");
     expect(active?.getAttribute("data-language-option")).toBe("English");
-    // the pane header names the language with a quiet count
     expect(pane().querySelector("h3")?.textContent).toContain("English");
     expect(paneRowIds()).toEqual(["qul.en.ahmed", "en.pickthall", "en.sahih", "en.wahiduddin"]);
   });
@@ -382,9 +397,6 @@ describe("TranslationModal — master-detail layout", () => {
   });
 
   it("scrolls the selected rail row into view (open auto-select and keyboard moves)", async () => {
-    // The English default is already visible at the rail's top, so the
-    // auto-select scroll needs an anchor far down: Reading's picker anchors
-    // on the text it flows (Urdu), which sits last in the fixture rail.
     const onPick = vi.fn();
     instance = mount(TranslationModal, {
       target,
@@ -408,14 +420,10 @@ describe("TranslationModal — master-detail layout", () => {
   it("pluralizes the count line: 5 translations vs 1 translation", async () => {
     await open();
     await selectEnglish();
-    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe(
-      "5 translations",
-    );
+    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe("5 translations");
     railOption("Turkish")?.click();
     await settle();
-    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe(
-      "1 translation",
-    );
+    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe("1 translation");
   });
 
   it("selecting a rail language swaps the pane rows", async () => {
@@ -433,7 +441,6 @@ describe("TranslationModal — master-detail layout", () => {
     expect(document.activeElement).toBe(english);
     english?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
     await settle();
-    // the divider is not a stop: arrows move option to option
     const arabic = railOption("Arabic");
     expect(document.activeElement).toBe(arabic);
     expect(arabic?.getAttribute("aria-current")).toBe("true");
@@ -448,20 +455,14 @@ describe("TranslationModal — master-detail layout", () => {
     await selectEnglish();
     const pickthall = pane().querySelector('li[data-translation-row="en.pickthall"]');
     expect(pickthall?.textContent).toContain("Pickthall");
-    expect(pickthall?.querySelector("[data-author-line]")?.textContent).toContain(
-      "Marmaduke Pickthall",
-    );
-    // translator mirrors the name: no duplicated second line
+    expect(pickthall?.querySelector("[data-author-line]")?.textContent).toContain("Marmaduke Pickthall");
     const sahih = pane().querySelector('li[data-translation-row="en.sahih"]');
     expect(sahih?.querySelector("[data-author-line]")).toBeNull();
-    // every row carries an 18px theme-styled checkbox and is itself the
-    // metadata-tooltip trigger (hover anywhere / keyboard focus inside the row)
     const box = pickthall?.querySelector('input[type="checkbox"]');
     expect(box?.className).toContain("size-[18px]");
     expect(box?.className).toContain("appearance-none");
     expect(box?.className).toContain("checked:bg-primary");
     expect(pickthall?.hasAttribute("data-tooltip-trigger")).toBe(true);
-    // no colored source dot anywhere in the rows
     expect(document.querySelectorAll("li[data-translation-row] span.size-2")).toHaveLength(0);
   });
 
@@ -482,10 +483,7 @@ describe("TranslationModal — master-detail layout", () => {
     expect(input.className).not.toContain("focus-visible:outline-2");
     expect(document.querySelector('button[aria-label="Clear search"]')).toBeNull();
     await setSearch("urdu");
-    // SAFETY: selector matches only the search field's clear button element
-    const clear = document.querySelector(
-      'button[aria-label="Clear search"]',
-    ) as HTMLButtonElement | null;
+    const clear = document.querySelector<HTMLButtonElement>('button[aria-label="Clear search"]');
     expect(clear).toBeTruthy();
     clear?.click();
     await settle();
@@ -494,31 +492,21 @@ describe("TranslationModal — master-detail layout", () => {
   });
 
   it.each([
-    // [query, language, visible rows, total matches] — multi-source authors
-    // collapse to one visible row while the match total counts every variant.
     ["urdu", "Urdu", 2, 2],
     ["englsh", "English", 4, 5],
     ["israr", "Urdu", 1, 1],
     ["khan", "English", 1, 1],
     ["turkey", "Turkish", 1, 1],
     ["cortes", "Spanish", 1, 1],
-  ])(
-    "fuzzy search %s finds %i grouped row(s) from %i match(es)",
-    async (query, _language, rowCount, matchCount) => {
-      await open();
-      await setSearch(query);
-      const rows = document.querySelectorAll("li[data-translation-row]");
-      expect(rows).toHaveLength(rowCount);
-      // flat results are prefixed with flag + language
-      expect(rows[0]?.querySelector("[data-row-language]")?.textContent).toBeTruthy();
-      // the rail narrows to the matching languages
-      expect(railOptions().length).toBeLessThanOrEqual(rowCount);
-      // result count line reports the match total
-      expect(document.querySelector("[data-results-count]")?.textContent).toContain(
-        `${matchCount} translation`,
-      );
-    },
-  );
+  ])("fuzzy search %s finds %i grouped row(s) from %i match(es)", async (query, _language, rowCount, matchCount) => {
+    await open();
+    await setSearch(query);
+    const rows = document.querySelectorAll("li[data-translation-row]");
+    expect(rows).toHaveLength(rowCount);
+    expect(rows[0]?.querySelector("[data-row-language]")?.textContent).toBeTruthy();
+    expect(railOptions().length).toBeLessThanOrEqual(rowCount);
+    expect(document.querySelector("[data-results-count]")?.textContent).toContain(`${matchCount} translation`);
+  });
 
   it("reports no matches for an unmatched query and restores on clear", async () => {
     await open();
@@ -534,12 +522,8 @@ describe("TranslationModal — master-detail layout", () => {
   it("searches by native-script autonym (stress S2: اردو and mixed-script urdu اردو)", async () => {
     await open();
     await setSearch("\u0627\u0631\u062F\u0648");
-    // both Urdu rows via the autonym haystack, ordered name-first within the
-    // language (flat cross-language sort: language, then name)
     expect(paneRowIds()).toEqual(["qul.ur.bayan", "ur.jalandhry"]);
     expect(railOptions()).toHaveLength(1);
-    // mixed script narrows to the same rows: with the autonym in the haystack
-    // both tokens hit the SAME rows, so every-token AND yields them
     await setSearch("urdu \u0627\u0631\u062F\u0648");
     expect(paneRowIds()).toEqual(["qul.ur.bayan", "ur.jalandhry"]);
   });
@@ -555,7 +539,6 @@ describe("TranslationModal — master-detail layout", () => {
     box?.click();
     expect([...stackedTranslations.ids]).toEqual(["ur.jalandhry"]);
     expect(h.goto).toHaveBeenCalledTimes(1);
-    // SAFETY: the shallow goto is always called with a withMoreParam-built URL instance
     const url = h.goto.mock.calls[0]?.[0] as URL;
     expect(url.searchParams.get("more")).toBe("ur.jalandhry");
   });
@@ -568,7 +551,6 @@ describe("TranslationModal — master-detail layout", () => {
     expect(link?.getAttribute("href")).toContain("/t/en/pickthall/juz/30");
     link?.click();
     await settle();
-    // the link is pure navigation: it only closes the modal
     expect(document.querySelector("input[type='search']")).toBeNull();
   });
 
@@ -576,7 +558,6 @@ describe("TranslationModal — master-detail layout", () => {
     h.nav.url = new URL("https://example.test/t/en/sahih/juz/30");
     await open();
     await selectEnglish();
-    // Every row gets the trailing link now, including the route's own.
     const link = switchLinks().find((a) => a.getAttribute("aria-label")?.includes("Saheeh"));
     expect(link?.getAttribute("href")).toContain("/t/en/sahih/juz/30");
     link?.click();
@@ -588,10 +569,8 @@ describe("TranslationModal — master-detail layout", () => {
     await open();
     await selectEnglish();
     const row = pane().querySelector('li[data-translation-row="en.pickthall"]');
-    // The name sits inside the toggle label, never inside a link.
     const label = row?.querySelector("label[data-row-target]");
     expect(label?.querySelector("a")).toBeNull();
-    // SAFETY: the label's first text span is the translation name
     const name = label?.querySelector("span.truncate") as HTMLElement | null;
     expect(name?.textContent?.trim()).toBe("Pickthall");
     name?.click();
@@ -609,19 +588,13 @@ describe("TranslationModal — master-detail layout", () => {
     await settle();
     const extra = checkboxes().find((c) => c.getAttribute("aria-label") === "Kemenag");
     expect(extra?.disabled).toBe(true);
-    // footer explains the cap, and swaps to the full note at capacity
-    expect(document.querySelector("[data-cap-note]")?.textContent).toContain(
-      "Remove one to add another",
-    );
+    expect(document.querySelector("[data-cap-note]")?.textContent).toContain("Remove one to add another");
   });
 
   it("carries the quiet cap note and Done button in the footer; Done closes", async () => {
     await open();
-    expect(document.querySelector("[data-cap-note]")?.textContent).toContain(
-      "Up to 15 translations",
-    );
-    // SAFETY: selector matches only the footer Done button element
-    const done = document.querySelector("button[data-done]") as HTMLButtonElement | null;
+    expect(document.querySelector("[data-cap-note]")?.textContent).toContain("Up to 15 translations");
+    const done = document.querySelector<HTMLButtonElement>("button[data-done]");
     expect(done?.textContent?.trim()).toBe("Done");
     done?.click();
     await settle();
@@ -631,15 +604,10 @@ describe("TranslationModal — master-detail layout", () => {
 
 describe("TranslationModal — live reader position (stress S1)", () => {
   afterEach(() => {
-    // Tests within a file share the happy-dom window; restore the default
-    // non-reader location so the other describes stay on the fallback path.
     window.history.replaceState({}, "", "/");
   });
 
   it("derives the switch href from the live url over a stale page-store url", async () => {
-    // The path never moves while scrolling, so the divergence to guard is a
-    // STALE store: the live url names the surah actually being read while
-    // page.url still holds an earlier route (replaceState never updates it).
     h.nav.url = new URL("https://example.test/al-fatihah");
     window.history.replaceState({}, "", "/al-baqarah");
     await open();
@@ -649,8 +617,6 @@ describe("TranslationModal — live reader position (stress S1)", () => {
   });
 
   it("keeps deriving from the page-store url when the live url is not a reader route", async () => {
-    // window.location stays at the default "/": the page-store url carries
-    // the position (the juz kind never gets scroll-rewritten).
     h.nav.url = new URL("https://example.test/juz/2");
     await open();
     await selectEnglish();
@@ -661,8 +627,6 @@ describe("TranslationModal — live reader position (stress S1)", () => {
   it("re-derives the live position on every reopen, not just the first", async () => {
     h.nav.url = new URL("https://example.test/al-fatihah");
     window.history.replaceState({}, "", "/al-baqarah");
-    // Default no-op: TS cannot see the expose callback has run, so a null
-    // initializer would narrow the later calls to `never`.
     let setOpen: (open: boolean) => void = () => {};
     instance = mount(TranslationModalHost, {
       target,
@@ -680,9 +644,6 @@ describe("TranslationModal — live reader position (stress S1)", () => {
         ?.getAttribute("href");
     };
     expect(await pickthallHref()).toContain("/al-baqarah/t/en/pickthall");
-    // Close the SAME mounted instance (as the header button binding does),
-    // move the live url to another reader route, then reopen: the cached
-    // position from the previous open must not survive.
     setOpen(false);
     await settle();
     window.history.replaceState({}, "", "/ar-rum");
@@ -703,7 +664,6 @@ describe("TranslationModal — selected chips", () => {
       expect(chip.querySelector('button[aria-label="Move down"]')).toBeTruthy();
       expect(chip.querySelector('button[aria-label="Remove"]')).toBeTruthy();
     }
-    // right-aligned meta: cap indicator + clear-all
     const meta = document.querySelector("[data-selected-chips]");
     expect(meta?.textContent).toContain("2/5");
     expect(meta?.textContent).toContain("Clear all");
@@ -713,9 +673,7 @@ describe("TranslationModal — selected chips", () => {
     stackedTranslations.setIds(["ur.jalandhry", "ms.basmeih"]);
     await open();
     const chip = document.querySelector('[data-chip="ms.basmeih"]');
-    chip
-      ?.querySelector('button[aria-label="Move up"]')
-      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    chip?.querySelector('button[aria-label="Move up"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect([...stackedTranslations.ids]).toEqual(["ms.basmeih", "ur.jalandhry"]);
     document
       .querySelector('[data-chip="ur.jalandhry"] button[aria-label="Remove"]')
@@ -726,7 +684,6 @@ describe("TranslationModal — selected chips", () => {
     );
     clearAll?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect([...stackedTranslations.ids]).toEqual([]);
-    // SAFETY: every shallow goto call receives a withMoreParam-built URL instance
     const lastUrl = h.goto.mock.calls.at(-1)?.[0] as URL;
     expect(lastUrl.searchParams.get("more")).toBeNull();
   });
@@ -753,27 +710,19 @@ describe("TranslationModal — touch & tap targets (stress S8-S14)", () => {
     await open();
     await selectEnglish();
     const row = pane().querySelector('li[data-translation-row="en.pickthall"]');
-    // SAFETY: selector matches only the row's label cover element
     const label = row?.querySelector("label[data-row-target]") as HTMLLabelElement | null;
     const box = row?.querySelector('input[type="checkbox"]');
     expect(label).toBeTruthy();
-    // the label is associated with the row checkbox, so its whole surface toggles
     expect(label?.getAttribute("for")).toBe(box?.id);
     expect(box?.id).toBe("tmodal-rail-en.pickthall");
-    // >=44px cover + no double-tap-zoom window on it
     expect(label?.className).toContain("min-h-11");
     expect(label?.className).toContain("touch-manipulation");
-    // the trailing route link stretches to the full row height (>=44px
-    // target) and sits beside the label, never inside it
     const link = row?.querySelector("a[data-switch]");
     expect(link?.closest("label")).toBeNull();
     expect(link?.className).toContain("self-stretch");
-    // clicking the row cover (not the checkbox) toggles the selection
     label?.click();
     await settle();
     expect([...stackedTranslations.ids]).toEqual(["en.pickthall"]);
-    // uniform rows: the current route's own row is a toggle row like any
-    // other — checkbox + label, no static cover
     const routeRow = pane().querySelector('li[data-translation-row="en.sahih"]');
     expect(routeRow?.querySelector("label[data-row-target]")).toBeTruthy();
     expect(routeRow?.querySelector("div[data-row-cover]")).toBeNull();
@@ -782,30 +731,18 @@ describe("TranslationModal — touch & tap targets (stress S8-S14)", () => {
   it("keeps chip reorder arrows focusable and revealed without hover", async () => {
     stackedTranslations.setIds(["ur.jalandhry", "ms.basmeih"]);
     await open();
-    // SAFETY: selector matches only the named chip control button
-    const up = document.querySelector(
-      '[data-chip="ms.basmeih"] button[aria-label="Move up"]',
-    ) as HTMLButtonElement | null;
-    // SAFETY: selector matches only the named chip control button
-    const down = document.querySelector(
-      '[data-chip="ur.jalandhry"] button[aria-label="Move down"]',
-    ) as HTMLButtonElement | null;
-    // real focusable buttons with labels: keyboard users can reach them
+    const up = document.querySelector<HTMLButtonElement>('[data-chip="ms.basmeih"] button[aria-label="Move up"]');
+    const down = document.querySelector<HTMLButtonElement>('[data-chip="ur.jalandhry"] button[aria-label="Move down"]');
     expect(up?.tagName).toBe("BUTTON");
     expect(up?.tabIndex).toBe(0);
     expect(down?.tabIndex).toBe(0);
-    // class-level visibility contract (jsdom cannot match media queries): the
-    // hover-reveal variant compiles only under @media(hover:hover), so coarse
-    // pointers need the hover:none reveal and keyboard needs focus-within.
     expect(up?.className).toContain("[@media(hover:none)]:enabled:opacity-100");
     expect(up?.className).toContain("group-focus-within/chip:opacity-100");
     expect(down?.className).toContain("[@media(hover:none)]:enabled:opacity-100");
     expect(down?.className).toContain("group-focus-within/chip:opacity-100");
-    // disabled end arrows stay dimmed and unfocusable, not silent dead zones
-    // SAFETY: selector matches only the named chip control button
-    const disabledUp = document.querySelector(
+    const disabledUp = document.querySelector<HTMLButtonElement>(
       '[data-chip="ur.jalandhry"] button[aria-label="Move up"]',
-    ) as HTMLButtonElement | null;
+    );
     expect(disabledUp?.disabled).toBe(true);
     expect(disabledUp?.className).toContain("disabled:opacity-30");
   });
@@ -813,8 +750,7 @@ describe("TranslationModal — touch & tap targets (stress S8-S14)", () => {
   it("lays the chips out as a single horizontal scroll row, never a wall", async () => {
     stackedTranslations.setIds(["ur.jalandhry", "ms.basmeih"]);
     await open();
-    // SAFETY: the chips strip is the first div child of the chips row
-    const strip = document.querySelector("[data-selected-chips] > div") as HTMLElement | null;
+    const strip = document.querySelector<HTMLElement>("[data-selected-chips] > div");
     expect(strip?.className).toContain("overflow-x-auto");
     expect(strip?.className).not.toContain("flex-wrap");
     expect(strip?.className).toContain("overscroll-contain");
@@ -824,7 +760,6 @@ describe("TranslationModal — touch & tap targets (stress S8-S14)", () => {
       expect(chip.className).toContain("flex-none");
       expect(chip.className).toContain("h-11");
     }
-    // chip controls are 44px tall with a pseudo-widened hit area
     const remove = document.querySelector('[data-chip="ms.basmeih"] button[aria-label="Remove"]');
     expect(remove?.className).toContain("h-11");
     expect(remove?.className).toContain("before:-inset-x-2");
@@ -833,11 +768,8 @@ describe("TranslationModal — touch & tap targets (stress S8-S14)", () => {
   it("shows the source on every row's meta line, on every pointer", async () => {
     await open();
     await selectEnglish();
-    const source = pane().querySelector(
-      'li[data-translation-row="en.pickthall"] [data-row-source]',
-    );
+    const source = pane().querySelector('li[data-translation-row="en.pickthall"] [data-row-source]');
     expect(source?.textContent?.trim()).toBe("Tanzil");
-    // the full credit stays one hover away, the short name is always visible
     expect(source?.getAttribute("title")).toContain("tanzil.net");
     expect(source?.className).not.toContain("hidden");
   });
@@ -846,7 +778,6 @@ describe("TranslationModal — touch & tap targets (stress S8-S14)", () => {
     await open();
     expect(rail().className).toContain("overscroll-contain");
     expect(pane().className).toContain("overscroll-contain");
-    // SAFETY: bits-ui marks the portaled dialog content element
     const content = document.querySelector("[data-dialog-content]");
     expect(content?.className).toContain("env(safe-area-inset-left)");
     expect(content?.className).toContain("env(safe-area-inset-right)");
@@ -858,20 +789,15 @@ describe("TranslationModal — touch & tap targets (stress S8-S14)", () => {
     const clearAll = [...document.querySelectorAll("[data-selected-chips] button")].find(
       (b) => b.textContent?.trim() === "Clear all",
     );
-    // transparent button: real vertical padding + before-pseudo extension
-    expect(clearAll?.className).toContain("py-2.5");
-    expect(clearAll?.className).toContain("before:-inset-2");
+    expect(clearAll?.className).toContain("h-9");
+    expect(clearAll?.className).toContain("before:-inset-1");
     const done = document.querySelector("button[data-done]");
     expect(done?.className).toContain("h-11");
-    // SAFETY: selector matches only the header Close button element
-    const close = document.querySelector('button[aria-label="Close"]') as HTMLElement | null;
+    const close = document.querySelector<HTMLElement>('button[aria-label="Close"]');
     expect(close?.className).toContain("h-11");
     expect(close?.className).toContain("w-11");
     await setSearch("urdu");
-    // SAFETY: selector matches only the search field's clear button element
-    const searchClear = document.querySelector(
-      'button[aria-label="Clear search"]',
-    ) as HTMLElement | null;
+    const searchClear = document.querySelector<HTMLElement>('button[aria-label="Clear search"]');
     expect(searchClear?.className).toContain("before:-inset-2");
     const back = pane().querySelector('button[aria-label="Back"]');
     expect(back?.className).toContain("h-11");
@@ -944,8 +870,6 @@ describe("TranslationModal — mobile collapse", () => {
 });
 
 describe("TranslationModal — recently used translations (MRU)", () => {
-  // The modal reads the module singleton; steer it through the same storage
-  // event a cross-tab write fires, so each test starts from a known MRU.
   function setRecents(ids: string[]): void {
     window.localStorage.setItem(
       TRANSLATION_RECENTS_KEY,
@@ -960,10 +884,10 @@ describe("TranslationModal — recently used translations (MRU)", () => {
     window.localStorage.removeItem(TRANSLATION_RECENTS_KEY);
     window.dispatchEvent(new StorageEvent("storage", { key: TRANSLATION_RECENTS_KEY }));
   }
-  // SAFETY: tests only ever write valid envelopes under the key, so JSON.parse sees the v1 shape.
   const readRecents = (): { entries: { id: string; useCount: number }[] } | null =>
-    JSON.parse(window.localStorage.getItem(TRANSLATION_RECENTS_KEY) ?? "null");
-  // The pane's own list, excluding the pinned Recent group's rows.
+    JSON.parse(window.localStorage.getItem(TRANSLATION_RECENTS_KEY) ?? "null") as {
+      entries: { id: string; useCount: number }[];
+    } | null;
   const railRowIds = (): string[] =>
     [...pane().querySelectorAll("li[data-translation-row]")]
       .filter((li) => li.closest("[data-recent-group]") === null)
@@ -973,46 +897,30 @@ describe("TranslationModal — recently used translations (MRU)", () => {
     clearRecents();
     await open();
     await selectEnglish();
-    // untouched reader: today's behavior exactly — no group, alphabetical rail
     expect(document.querySelector("[data-recent-group]")).toBeNull();
     expect(railRowIds()).toEqual(["qul.en.ahmed", "en.pickthall", "en.sahih", "en.wahiduddin"]);
-    // a recorded use re-ranks the same open modal (storage event, like a cross-tab write)
     setRecents(["ur.jalandhry", "en.wahiduddin", "en.pickthall"]);
     await settle();
-    // SAFETY: the group renders whenever the MRU holds catalogue entries
-    const group = document.querySelector("[data-recent-group]") as HTMLElement | null;
-    expect(group?.querySelector("h4")?.textContent?.trim()).toBe("Recent");
+    const group = document.querySelector<HTMLElement>("[data-recent-group]");
+    expect(group).not.toBeNull();
+    if (!group) return;
+    expect(group.querySelector("h4")?.textContent?.trim()).toBe("Recent");
     expect(
-      [...(group?.querySelectorAll("li[data-translation-row]") ?? [])].map((li) =>
-        li.getAttribute("data-translation-row"),
-      ),
+      [...group.querySelectorAll("li[data-translation-row]")].map((li) => li.getAttribute("data-translation-row")),
     ).toEqual(["ur.jalandhry", "en.wahiduddin", "en.pickthall"]);
-    // global: rows from other languages carry their language line
-    expect(
-      group?.querySelector('[data-translation-row="ur.jalandhry"] [data-row-language]')
-        ?.textContent,
-    ).toContain("Urdu");
-    // the rail's own list: boosted head in MRU order, then the alphabetical tail
+    expect(group.querySelector('[data-translation-row="ur.jalandhry"] [data-row-language]')?.textContent).toContain(
+      "Urdu",
+    );
     expect(railRowIds()).toEqual(["en.wahiduddin", "en.pickthall", "qul.en.ahmed", "en.sahih"]);
-    // the same translation in the group and the rail is one row twice, so each
-    // copy's checkbox id is namespaced by its list and each label resolves to
-    // its own row's checkbox (a duplicate id would bind both labels to the
-    // first copy)
-    const groupBox = group?.querySelector(
-      '[data-translation-row="en.wahiduddin"] input[type="checkbox"]',
-    );
-    const groupLabel = group?.querySelector(
-      '[data-translation-row="en.wahiduddin"] label[data-row-target]',
-    );
+    const groupBox = group.querySelector('[data-translation-row="en.wahiduddin"] input[type="checkbox"]');
+    const groupLabel = group.querySelector('[data-translation-row="en.wahiduddin"] label[data-row-target]');
     const railRow = [...pane().querySelectorAll('li[data-translation-row="en.wahiduddin"]')].find(
       (li) => li.closest("[data-recent-group]") === null,
     );
     expect(groupBox?.id).toBe("tmodal-recent-en.wahiduddin");
     expect(groupLabel?.getAttribute("for")).toBe(groupBox?.id);
     expect(railRow?.querySelector('input[type="checkbox"]')?.id).toBe("tmodal-rail-en.wahiduddin");
-    expect(railRow?.querySelector("label[data-row-target]")?.getAttribute("for")).toBe(
-      "tmodal-rail-en.wahiduddin",
-    );
+    expect(railRow?.querySelector("label[data-row-target]")?.getAttribute("for")).toBe("tmodal-rail-en.wahiduddin");
   });
 
   it("stacking records a use and shows the group at once; unstacking records nothing", async () => {
@@ -1020,15 +928,10 @@ describe("TranslationModal — recently used translations (MRU)", () => {
     await open();
     await selectEnglish();
     expect(document.querySelector("[data-recent-group]")).toBeNull();
-    // SAFETY: selector matches only the row's label cover element
-    const cover = pane().querySelector(
-      'li[data-translation-row="en.pickthall"] label[data-row-target]',
-    ) as HTMLElement | null;
+    const cover = pane().querySelector<HTMLElement>('li[data-translation-row="en.pickthall"] label[data-row-target]');
     cover?.click();
     await settle();
-    expect(readRecents()?.entries).toEqual([
-      { id: "en.pickthall", lastUsedAt: expect.any(Number), useCount: 1 },
-    ]);
+    expect(readRecents()?.entries).toEqual([{ id: "en.pickthall", lastUsedAt: expect.any(Number), useCount: 1 }]);
     expect(document.querySelector("[data-recent-group]")).not.toBeNull();
     cover?.click();
     await settle();
@@ -1047,7 +950,6 @@ describe("TranslationModal — recently used translations (MRU)", () => {
       },
     });
     await settle();
-    // the picker anchors on the flowing text's rail (Urdu here): pick its first row
     const row = document.querySelector<HTMLButtonElement>("[data-row-pick]");
     expect(row).not.toBeNull();
     row?.click();
@@ -1057,8 +959,6 @@ describe("TranslationModal — recently used translations (MRU)", () => {
 
   it("offers tafsir only under the Commentary section — never in the list, search, or a reading pick (TRX-01)", async () => {
     await open();
-    // Arabic keeps its rail entry, but its pane lists no plain rows: the only
-    // offer is the Commentary section's stackable row.
     railOption("Arabic")?.click();
     await settle();
     const plainRows = [...pane().querySelectorAll("li[data-translation-row]")].filter(
@@ -1068,15 +968,10 @@ describe("TranslationModal — recently used translations (MRU)", () => {
     const section = document.querySelector("[data-commentary-group]");
     expect(section).not.toBeNull();
     expect(section?.querySelector('li[data-translation-row="ar.muyassar"]')).not.toBeNull();
-    // Commentary rows carry no go-to switch link (a tafsir URL 308s back).
     expect(section?.querySelectorAll("a[data-sveltekit-preload-data]").length ?? 0).toBe(0);
-    // Search never matches commentary.
     await setSearch("muyassar");
     expect(paneRowIds()).toEqual([]);
-    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe(
-      "0 translations",
-    );
-    // And the reading picker hides the section entirely.
+    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe("0 translations");
     await setSearch("");
     if (instance) void unmount(instance);
     instance = mount(TranslationModal, {
@@ -1091,8 +986,6 @@ describe("TranslationModal — recently used translations (MRU)", () => {
 });
 
 describe("TranslationModal — one author, multiple sources (Feature 8)", () => {
-  // Storage-event steering like the MRU describe: the modal reads the module
-  // singleton, which only reloads on a storage event.
   function setRecents(ids: string[]): void {
     window.localStorage.setItem(
       TRANSLATION_RECENTS_KEY,
@@ -1109,14 +1002,9 @@ describe("TranslationModal — one author, multiple sources (Feature 8)", () => 
   }
   const mainRowIds = (): string[] =>
     [...pane().querySelectorAll("li[data-translation-row]")]
-      .filter(
-        (li) =>
-          li.closest("[data-recent-group]") === null &&
-          li.closest("[data-commentary-group]") === null,
-      )
+      .filter((li) => li.closest("[data-recent-group]") === null && li.closest("[data-commentary-group]") === null)
       .map((li) => li.getAttribute("data-translation-row") ?? "");
-  const sourcesToggle = (): HTMLButtonElement | null =>
-    pane().querySelector("[data-sources-toggle]");
+  const sourcesToggle = (): HTMLButtonElement | null => pane().querySelector("[data-sources-toggle]");
   const variantRow = (): Element | null =>
     pane().querySelector('li[data-translation-row="qul.r20.en-sahih-international"]');
 
@@ -1124,8 +1012,6 @@ describe("TranslationModal — one author, multiple sources (Feature 8)", () => 
     clearRecents();
     await open();
     await selectEnglish();
-    // one row per author; the representative is the original publisher
-    // (tanzil) and the QUL mirror stays hidden until expanded
     expect(mainRowIds()).toEqual(["qul.en.ahmed", "en.pickthall", "en.sahih", "en.wahiduddin"]);
     const toggle = sourcesToggle();
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
@@ -1134,11 +1020,9 @@ describe("TranslationModal — one author, multiple sources (Feature 8)", () => 
     toggle?.click();
     await settle();
     expect(sourcesToggle()?.getAttribute("aria-expanded")).toBe("true");
-    // the variant's differentiators are its own size + source, indented under
-    // the author row (an author line would only repeat the row above)
     expect(variantRow()?.querySelector("[data-row-size]")?.textContent).toBe("2 KB");
     expect(variantRow()?.querySelector("[data-row-source]")?.textContent?.trim()).toBe("QUL");
-    expect(variantRow()?.className).toContain("ms-5");
+    expect(variantRow()?.className).toContain("ms-6");
     expect(variantRow()?.querySelector("[data-author-line]")).toBeNull();
   });
 
@@ -1149,10 +1033,9 @@ describe("TranslationModal — one author, multiple sources (Feature 8)", () => 
     await selectEnglish();
     expect(mainRowIds()).toContain("qul.r20.en-sahih-international");
     expect(mainRowIds()).not.toContain("en.sahih");
-    // SAFETY: selector matches only the representative row's checkbox input
-    const box = pane().querySelector(
+    const box = pane().querySelector<HTMLInputElement>(
       'li[data-translation-row="qul.r20.en-sahih-international"] input[type="checkbox"]',
-    ) as HTMLInputElement | null;
+    );
     expect(box?.checked).toBe(true);
   });
 
@@ -1160,20 +1043,13 @@ describe("TranslationModal — one author, multiple sources (Feature 8)", () => 
     setRecents(["qul.r20.en-sahih-international", "en.sahih", "en.wahiduddin"]);
     await open();
     await selectEnglish();
-    // Recent group: the author appears once, as its last-used variant
     const group = document.querySelector("[data-recent-group]");
     expect(
       [...(group?.querySelectorAll("li[data-translation-row]") ?? [])].map((li) =>
         li.getAttribute("data-translation-row"),
       ),
     ).toEqual(["qul.r20.en-sahih-international", "en.wahiduddin"]);
-    // the rail's grouped row also resolves to the last-used variant, ranked by author
-    expect(mainRowIds()).toEqual([
-      "qul.r20.en-sahih-international",
-      "en.wahiduddin",
-      "qul.en.ahmed",
-      "en.pickthall",
-    ]);
+    expect(mainRowIds()).toEqual(["qul.r20.en-sahih-international", "en.wahiduddin", "qul.en.ahmed", "en.pickthall"]);
   });
 
   it("groups search results by author too", async () => {
@@ -1181,8 +1057,6 @@ describe("TranslationModal — one author, multiple sources (Feature 8)", () => 
     await open();
     await setSearch("saheeh");
     expect(paneRowIds()).toEqual(["en.sahih"]);
-    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe(
-      "2 translations",
-    );
+    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe("2 translations");
   });
 });

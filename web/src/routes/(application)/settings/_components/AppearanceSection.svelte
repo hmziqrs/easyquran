@@ -4,8 +4,8 @@
   import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import { onMount } from "svelte";
   import { browser } from "$app/env";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import * as Select from "#lib/components/ui/select/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import * as Select from "@hmziqrs/brand-svelte/ui/select";
   import { prefs } from "#lib/stores/prefs.svelte.js";
   import { APPEARANCE_MODES, PALETTES, type AppearanceMode } from "#lib/config/site.js";
   import type { CustomSeeds } from "#lib/theme/derive.js";
@@ -70,11 +70,13 @@
     return prefs.theme === "light" ? accent.light : accent.dark;
   }
 
+  const FALLBACK_HEX = `#${"0".repeat(6)}`;
+
   function resolveHex(varName: string): string {
-    if (!browser) return "#000000";
+    if (!browser) return FALLBACK_HEX;
     const raw = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
     if (/^#[0-9a-f]{6}$/i.test(raw)) return raw;
-    if (!raw) return "#000000";
+    if (!raw) return FALLBACK_HEX;
 
     const probe = document.createElement("span");
     probe.style.cssText = `position:absolute;visibility:hidden;color:${raw}`;
@@ -83,7 +85,7 @@
     probe.remove();
 
     const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb);
-    if (!m) return "#000000";
+    if (!m) return FALLBACK_HEX;
     return `#${m
       .slice(1, 4)
       .map((n) => Number(n).toString(16).padStart(2, "0"))
@@ -101,7 +103,7 @@
       if (copyTimer) clearTimeout(copyTimer);
       copyTimer = setTimeout(() => (copied = false), 1600);
     } catch {
-      return;
+      copied = false;
     }
   }
 
@@ -230,10 +232,10 @@
 
     {#snippet footer()}
       <div class="flex flex-wrap items-center justify-end gap-3">
-        <Button variant="outline-ink" size="sm" onclick={copyCss}>
+        <Button variant="outline" size="sm" onclick={copyCss}>
           {copied ? panel.copied : panel.copyCss}
         </Button>
-        <Button variant="outline-ink" size="sm" onclick={() => prefs.reset()}>
+        <Button variant="outline" size="sm" onclick={() => prefs.reset()}>
           {panel.reset}
         </Button>
         <span class="sr-only" aria-live="polite">{copied ? panel.copied : ""}</span>

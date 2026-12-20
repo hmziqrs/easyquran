@@ -1,8 +1,3 @@
-//! Enforcement notice delivery (A21). The notice row exists before any send. The
-//! stored `delivery_state` is what the provider confirmed, never what we hoped:
-//! `sent` needs a provider that accepted the message, and an `Ok` that accepted
-//! nothing is `send_failed`.
-
 use chrono::{DateTime, Utc};
 use sea_orm::DatabaseConnection;
 use tracing::warn;
@@ -11,8 +6,6 @@ use crate::db::sea_models::enforcement_notice::{self, DeliveryState};
 use crate::error::DbResult;
 use crate::services::mail::{self, EnforcementNoticeMail, MailError, MailRouter, SendReceipt};
 
-/// English and Arabic labels for the closed reason codes (A19). Unknown codes map
-/// to "other", so a stored code can never render as raw text in a notice.
 pub fn reason_copy(code: &str) -> (&'static str, &'static str) {
     match code {
         "spam" => ("Spam", "رسائل مزعجة"),
@@ -23,8 +16,6 @@ pub fn reason_copy(code: &str) -> (&'static str, &'static str) {
     }
 }
 
-/// Maps one send attempt to the stored state. Only a provider that accepted the
-/// message (delivered or queued) counts as `sent`.
 pub fn delivery_state_for(result: &Result<SendReceipt, MailError>) -> DeliveryState {
     match result {
         Ok(receipt) if receipt.suppressed => DeliveryState::Suppressed,
@@ -42,8 +33,6 @@ fn format_expiry(epoch_secs: i64) -> String {
         .unwrap_or_else(|| "unknown".to_string())
 }
 
-/// Sends one notice and records the outcome on its row. `contact` is `None` when
-/// the account no longer exists: there is nowhere to send, so no mail is attempted.
 pub async fn deliver(
     db: &DatabaseConnection,
     mailer: &MailRouter,

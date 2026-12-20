@@ -9,13 +9,13 @@
   import { Icon, type IconName } from "#lib/components/icon/index.js";
   import { Brand } from "#lib/components/brand/index.js";
   import { SearchTrigger } from "#lib/components/search/index.js";
-  import { Sheet, SheetContent, SheetTitle } from "#lib/components/ui/sheet/index.js";
+  import { Sheet, SheetContent, SheetTitle } from "@hmziqrs/brand-svelte/ui/sheet";
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { stickyNav } from "#lib/stores/sticky-nav.svelte.js";
   import type {
     BrandResolvedCopy,

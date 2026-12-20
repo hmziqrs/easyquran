@@ -4,12 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Device token hygiene (A36). Push tokens that Firebase rejects with a non-terminal
-// error (INVALID_ARGUMENT, SENDER_ID_MISMATCH) count strikes and prune on the second
-// consecutive failure. `invalid_strikes` is a constant default 0; `invalid_at` is
-// NULL until the first strike. Both are additive and populated-table safe.
-//
-// SQLite has no ADD COLUMN IF NOT EXISTS, so each add is guarded by a column probe.
 const ADD_STRIKES: &str =
     "ALTER TABLE devices ADD COLUMN invalid_strikes INTEGER NOT NULL DEFAULT 0";
 const ADD_INVALID_AT: &str = "ALTER TABLE devices ADD COLUMN invalid_at TEXT";
@@ -42,8 +36,6 @@ impl MigrationTrait for Migration {
         txn.commit().await
     }
 
-    // Keeps the columns on rollback: strike counts are not evidence, and dropping
-    // columns on a live table would need a rebuild for no gain.
     async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
         Ok(())
     }
@@ -96,7 +88,6 @@ mod tests {
     async fn existing_rows_get_zero_strikes_and_no_invalid_at() {
         let db = Database::connect("sqlite::memory:").await.unwrap();
         Migrator::up(&db, None).await.unwrap();
-        // No users row here: the legacy row only needs the new columns' defaults.
         db.execute_unprepared("PRAGMA foreign_keys = OFF")
             .await
             .unwrap();

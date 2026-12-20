@@ -1,11 +1,3 @@
-//! The goal reminder on Android: an inexact daily alarm (`AlarmManager`)
-//! whose receiver shows it, the app's process running or not. The receiver is
-//! the app's own class (`native/android/reminders`, packaged and declared by
-//! `nsh.json` `android`), called over JNI; it keeps the schedule and sets its
-//! alarm again after a restart, an update and a clock or zone change.
-//!
-//! A press opens [`press_link`](super::press_link), the app's own link.
-
 use jni::objects::JValue;
 
 use crate::services::android_jni::{context, load_class, with_env};

@@ -300,7 +300,6 @@ pub async fn publishing_trends(
     let ValidatedJson(request) = payload;
     let resolved = request.envelope.resolve();
 
-    // Bespoke pagination: each bucket fans out one row per status, so paginate_query's COUNT(*)/LIMIT would miscount.
     let limit = resolved.per_page as i64;
     let offset = resolved.offset() as i64;
 
@@ -317,7 +316,6 @@ pub async fn publishing_trends(
     });
     let has_status_filter = status_filter.is_some();
 
-    // Empty status list matches nothing (AND 1 = 0, since IN () is invalid); distinct from None = no filter.
     let (status_clause, status_values): (String, Vec<Value>) = match &status_filter {
         None => (String::new(), Vec::new()),
         Some(statuses) if statuses.is_empty() => (" AND 1 = 0".to_string(), Vec::new()),

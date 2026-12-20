@@ -1,7 +1,3 @@
-// A5 abuse measurement, HTTP and scheduler level:
-// - GET /admin/abuse/v1/summary is session admin only (ROLE_ADMIN, same guard
-//   as /admin/bans) and answers with the ten figures.
-// - A periodic job with a real cadence writes one job_runs row per run.
 mod reading_common;
 
 use std::time::Duration;
@@ -83,7 +79,6 @@ async fn periodic_scheduler_tick_writes_a_job_runs_row() {
     let state = state().await;
     Migrator::up(&state.sea_db, None).await.expect("migrations");
 
-    // tokio's interval fires its first tick immediately; one run is enough.
     scheduler::start_scheduler(state.clone());
     tokio::time::sleep(Duration::from_millis(400)).await;
 

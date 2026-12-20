@@ -31,6 +31,30 @@ export interface NormalizedLatinMap {
   ends: Uint16Array;
 }
 
+function pushNormalizedUnit(
+  values: { value: string; start: number; end: number }[],
+  decomposed: string,
+  start: number,
+  utf16: number,
+): void {
+  if (MARK.test(decomposed)) {
+    const previous = values.at(-1);
+    if (previous) previous.end = utf16;
+    return;
+  }
+  let value = ASCII_FOLD.get(decomposed) ?? decomposed;
+  if (WHITESPACE.test(value)) {
+    const previous = values.at(-1);
+    if (!previous) return;
+    if (previous.value === " ") {
+      previous.end = utf16;
+      return;
+    }
+    value = " ";
+  }
+  values.push({ value, start, end: utf16 });
+}
+
 export function normalizeLatinWithMap(input: string): NormalizedLatinMap {
   const values: { value: string; start: number; end: number }[] = [];
   let utf16 = 0;
@@ -39,22 +63,7 @@ export function normalizeLatinWithMap(input: string): NormalizedLatinMap {
     utf16 += scalar.length;
     for (const lowered of scalar.toLowerCase()) {
       for (const decomposed of lowered.normalize("NFD")) {
-        if (MARK.test(decomposed)) {
-          const previous = values.at(-1);
-          if (previous) previous.end = utf16;
-          continue;
-        }
-
-        let value = ASCII_FOLD.get(decomposed) ?? decomposed;
-        if (WHITESPACE.test(value)) {
-          if (values.length === 0) continue;
-          if (values.at(-1)?.value === " ") {
-            values.at(-1)!.end = utf16;
-            continue;
-          }
-          value = " ";
-        }
-        values.push({ value, start, end: utf16 });
+        pushNormalizedUnit(values, decomposed, start, utf16);
       }
     }
   }
@@ -65,9 +74,7 @@ export function normalizeLatinWithMap(input: string): NormalizedLatinMap {
   const ends: number[] = [];
   for (const value of values) {
     if (value.end > MAX_LATIN_UNIT_OFFSET) {
-      throw new Error(
-        `[normalize-latin] unit exceeds the ${MAX_LATIN_UNIT_OFFSET} utf-16 offset map capacity`,
-      );
+      throw new Error(`[normalize-latin] unit exceeds the ${MAX_LATIN_UNIT_OFFSET} utf-16 offset map capacity`);
     }
     parts.push(value.value);
     for (let i = 0; i < value.value.length; i++) {

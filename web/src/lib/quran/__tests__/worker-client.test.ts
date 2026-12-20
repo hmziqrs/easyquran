@@ -1,12 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  OpenerKind,
-  OpenerPackaging,
-  QuranScript,
-  QuranSourceId,
-  type ArtifactSpec,
-} from "#lib/data/quran-types.js";
+import { OpenerKind, OpenerPackaging, QuranScript, QuranSourceId, type ArtifactSpec } from "#lib/data/quran-types.js";
 import type { WorkerOutbound, WorkerRequest } from "#lib/quran/protocol.js";
 import { SearchHitKind, SearchProvider } from "#lib/quran/search/types.js";
 import { quranWorker, StorageAdminError } from "#lib/quran/worker-client.js";
@@ -16,7 +10,6 @@ vi.mock("#lib/config/site.js", () => ({
   QURAN: { apiBase: "", dataEnvironment: "prod" },
 }));
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- mirrors the DOM Worker addEventListener callback contract; quranWorker registers its own opaque message listener, so the event shape stays unknown at this fake boundary
 type Listener = (e: unknown) => void;
 
 class FakeWorker {
@@ -46,9 +39,7 @@ class FakeWorker {
     this.terminated = true;
   }
   emit(type: "message", data: WorkerOutbound): void;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- error/messageerror payloads follow the DOM Worker event contract (opaque event data); no test emits them
   emit(type: "error" | "messageerror", payload: unknown): void;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- implementation signature must accept both the WorkerOutbound message payload and the opaque error payload above
   emit(type: string, payload: unknown): void {
     const evt = type === "message" ? { data: payload } : payload;
     this.listeners.get(type)?.forEach((fn) => fn(evt));
@@ -82,10 +73,8 @@ afterEach(() => {
 
 async function startReady(): Promise<FakeWorker> {
   const started = quranWorker.start(ARTIFACTS, QURAN_DATA.coordinates);
-  const fake = FakeWorker.last!;
-  const init = fake.posted.find(
-    (m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init",
-  )!;
+  const fake = must(FakeWorker.last);
+  const init = must(fake.posted.find((m): m is Extract<WorkerRequest, { type: "init" }> => m.type === "init"));
   fake.emit("message", { id: init.id, ok: true, result: null });
   await started;
   return fake;
@@ -94,15 +83,15 @@ async function startReady(): Promise<FakeWorker> {
 describe("quranWorker request settlement", () => {
   it("waits for worker boot before downloading a translation", async () => {
     const started = quranWorker.start(ARTIFACTS, QURAN_DATA.coordinates);
-    const fake = FakeWorker.last!;
+    const fake = must(FakeWorker.last);
     const download = quranWorker.ensureTranslation("en.sahih");
     await Promise.resolve();
     expect(fake.posted.map((message) => message.type)).toEqual(["init"]);
-    const init = fake.posted[0]!;
+    const init = must(fake.posted[0]);
     fake.emit("message", { id: init.id, ok: true, result: null });
     await started;
     await Promise.resolve();
-    const request = fake.posted.at(-1)!;
+    const request = must(fake.posted.at(-1));
     expect(request.type).toBe("ensureTranslation");
     fake.emit("message", { id: request.id, ok: true, result: null });
     await expect(download).resolves.toBeUndefined();
@@ -113,7 +102,7 @@ describe("quranWorker request settlement", () => {
     const bootFailure = expect(started).rejects.toThrow("boot failed");
     const download = quranWorker.ensureTranslation("en.sahih");
     const downloadFailure = expect(download).rejects.toThrow("boot failed");
-    const fake = FakeWorker.last!;
+    const fake = must(FakeWorker.last);
     fake.emit("error", { error: new Error("boot failed"), message: "boot failed" });
     await Promise.all([bootFailure, downloadFailure]);
     expect(fake.posted.map((message) => message.type)).toEqual(["init"]);
@@ -125,10 +114,10 @@ describe("quranWorker request settlement", () => {
     expect(second).toBe(first);
 
     const started = quranWorker.start(ARTIFACTS, QURAN_DATA.coordinates);
-    const fake = FakeWorker.last!;
-    const init = fake.posted.find(
-      (message): message is Extract<WorkerRequest, { type: "init" }> => message.type === "init",
-    )!;
+    const fake = must(FakeWorker.last);
+    const init = must(
+      fake.posted.find((message): message is Extract<WorkerRequest, { type: "init" }> => message.type === "init"),
+    );
     fake.emit("message", { id: init.id, ok: true, result: null });
     fake.emit("message", { type: "status", status: "ready" });
     await started;
@@ -139,21 +128,21 @@ describe("quranWorker request settlement", () => {
         message.type === "setPinnedTranslations",
     );
     expect(pinRequests).toHaveLength(1);
-    expect(pinRequests[0]!.ids).toEqual(["ur.jalandhry", "en.sahih"]);
-    fake.emit("message", { id: pinRequests[0]!.id, ok: true, result: null });
+    expect(must(pinRequests[0]).ids).toEqual(["ur.jalandhry", "en.sahih"]);
+    fake.emit("message", { id: must(pinRequests[0]).id, ok: true, result: null });
     await expect(first).resolves.toBeUndefined();
   });
 
   it("notifies page loaders when the worker reports ready", async () => {
     const ready = quranWorker.whenReady();
     const started = quranWorker.start(ARTIFACTS, QURAN_DATA.coordinates);
-    const fake = FakeWorker.last!;
+    const fake = must(FakeWorker.last);
     fake.emit("message", { type: "status", status: "ready" });
     await ready;
     expect(quranWorker.ready).toBe(true);
-    const init = fake.posted.find(
-      (message): message is Extract<WorkerRequest, { type: "init" }> => message.type === "init",
-    )!;
+    const init = must(
+      fake.posted.find((message): message is Extract<WorkerRequest, { type: "init" }> => message.type === "init"),
+    );
     fake.emit("message", { id: init.id, ok: true, result: null });
     await started;
   });
@@ -163,7 +152,7 @@ describe("quranWorker request settlement", () => {
     expect(quranWorker.ready).toBe(true);
 
     const p = quranWorker.readSurah(1);
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     const result = {
       sourceId: QuranSourceId.TanzilUthmani,
       script: QuranScript.Uthmani,
@@ -188,7 +177,7 @@ describe("quranWorker request settlement", () => {
   it("rejects readSurah on an error response", async () => {
     const fake = await startReady();
     const p = quranWorker.readSurah(1);
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     fake.emit("message", { id: req.id, ok: false, error: "no such surah" });
     await expect(p).rejects.toThrow("no such surah");
   });
@@ -200,7 +189,7 @@ describe("quranWorker request settlement", () => {
       9,
       (globalIndex, surah, ayah) => QURAN_DATA.globalIndexOf(surah, ayah) === globalIndex,
     );
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     expect(req).toMatchObject({ type: "readRange", from: 8, to: 9 });
     const normalization = {
       surah: 2,
@@ -234,7 +223,7 @@ describe("quranWorker request settlement", () => {
   it("decodes the canonical tagged search response", async () => {
     const fake = await startReady();
     const resultPromise = quranWorker.search("الم");
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     fake.emit("message", {
       id: req.id,
       ok: true,
@@ -270,7 +259,7 @@ describe("quranWorker request settlement", () => {
   it("rejects a legacy ayah-only search response", async () => {
     const fake = await startReady();
     const resultPromise = quranWorker.search("الم");
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     fake.emit("message", {
       id: req.id,
       ok: true,
@@ -288,8 +277,6 @@ describe("quranWorker request settlement", () => {
   it("rejects a request that never gets a response (timeout)", async () => {
     await startReady();
     const p = quranWorker.readSurah(1);
-    // Attach a no-op handler up front: the fake-timer advance flushes microtasks, so an
-    // unhandled rejection there would fail the test before the assertion re-observes it.
     const handled = p.catch(() => {});
     await vi.advanceTimersByTimeAsync(30_000);
     await expect(p).rejects.toThrow("timed out");
@@ -311,10 +298,10 @@ describe("quranWorker request settlement", () => {
     detach();
 
     const restarted = quranWorker.start(ARTIFACTS, QURAN_DATA.coordinates);
-    const next = FakeWorker.last!;
-    const init = next.posted.find(
-      (message): message is Extract<WorkerRequest, { type: "init" }> => message.type === "init",
-    )!;
+    const next = must(FakeWorker.last);
+    const init = must(
+      next.posted.find((message): message is Extract<WorkerRequest, { type: "init" }> => message.type === "init"),
+    );
     next.emit("message", { id: init.id, ok: true, result: null });
     await restarted;
     expect(next).not.toBe(fake);
@@ -338,10 +325,10 @@ describe("quranWorker production script gating", () => {
       { id: QuranSourceId.Indopak, sizeBytes: 1, downloadUrl: "https://x/indopak" },
     ];
     const started = quranWorker.start(artifacts, QURAN_DATA.coordinates);
-    const fake = FakeWorker.last!;
-    const init = fake.posted.find(
-      (message): message is Extract<WorkerRequest, { type: "init" }> => message.type === "init",
-    )!;
+    const fake = must(FakeWorker.last);
+    const init = must(
+      fake.posted.find((message): message is Extract<WorkerRequest, { type: "init" }> => message.type === "init"),
+    );
     expect(init.artifacts.map((artifact) => artifact.id)).toEqual([
       QuranSourceId.TanzilUthmani,
       QuranSourceId.TanzilSimpleClean,
@@ -355,7 +342,7 @@ describe("quranWorker production script gating", () => {
     quranWorker.setPreferredArabicSource(QuranSourceId.Indopak);
 
     const explicit = quranWorker.readSurah(1, QuranSourceId.Indopak);
-    const explicitReq = fake.posted.at(-1)!;
+    const explicitReq = must(fake.posted.at(-1));
     expect(explicitReq).toMatchObject({
       type: "readSurah",
       source: QuranSourceId.AnnotatedUthmani,
@@ -364,7 +351,7 @@ describe("quranWorker production script gating", () => {
     await expect(explicit).rejects.toThrow("stop");
 
     const fallback = quranWorker.readSurah(1);
-    const fallbackReq = fake.posted.at(-1)!;
+    const fallbackReq = must(fake.posted.at(-1));
     expect(fallbackReq).toMatchObject({
       type: "readSurah",
       source: QuranSourceId.AnnotatedUthmani,
@@ -378,7 +365,7 @@ describe("quranWorker storage admin wire contract", () => {
   it("maps the busy wire error to a StorageAdminError", async () => {
     const fake = await startReady();
     const p = quranWorker.deleteTranslation("en.sahih");
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     expect(req).toMatchObject({ type: "deleteArtifact", sourceId: "en.sahih" });
     fake.emit("message", { id: req.id, ok: false, error: "busy" });
     await expect(p).rejects.toMatchObject({
@@ -390,7 +377,7 @@ describe("quranWorker storage admin wire contract", () => {
   it("maps the arabic wire error to a StorageAdminError", async () => {
     const fake = await startReady();
     const p = quranWorker.deleteTranslation("uthmani");
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     fake.emit("message", { id: req.id, ok: false, error: "arabic" });
     await expect(p).rejects.toBeInstanceOf(StorageAdminError);
   });
@@ -398,12 +385,12 @@ describe("quranWorker storage admin wire contract", () => {
   it("passes an unrelated wire error through untouched", async () => {
     const fake = await startReady();
     const messageCase = quranWorker.deleteTranslation("en.sahih");
-    const messageReq = fake.posted.at(-1)!;
+    const messageReq = must(fake.posted.at(-1));
     fake.emit("message", { id: messageReq.id, ok: false, error: "engine not ready" });
     await expect(messageCase).rejects.toThrow("engine not ready");
 
     const instanceCase = quranWorker.deleteTranslation("ur.jalandhry");
-    const instanceReq = fake.posted.at(-1)!;
+    const instanceReq = must(fake.posted.at(-1));
     fake.emit("message", { id: instanceReq.id, ok: false, error: "engine not ready" });
     await expect(instanceCase).rejects.not.toBeInstanceOf(StorageAdminError);
   });
@@ -411,7 +398,7 @@ describe("quranWorker storage admin wire contract", () => {
   it("decodes a valid artifact list", async () => {
     const fake = await startReady();
     const p = quranWorker.listArtifacts();
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     expect(req).toMatchObject({ type: "listArtifacts" });
     fake.emit("message", {
       id: req.id,
@@ -432,13 +419,11 @@ describe("quranWorker storage admin wire contract", () => {
   it("rejects a malformed artifact list", async () => {
     const fake = await startReady();
     const p = quranWorker.listArtifacts();
-    const req = fake.posted.at(-1)!;
+    const req = must(fake.posted.at(-1));
     fake.emit("message", {
       id: req.id,
       ok: true,
-      result: [
-        { id: "en.sahih", store: "bogus", tag: "en.sahih", sizeBytes: 2048, lastUsed: null },
-      ],
+      result: [{ id: "en.sahih", store: "bogus", tag: "en.sahih", sizeBytes: 2048, lastUsed: null }],
     });
     await expect(p).rejects.toThrow("malformed artifact list");
   });
@@ -464,9 +449,14 @@ describe("quranWorker storage admin wire contract", () => {
     ];
     for (const result of cases) {
       const p = quranWorker.listArtifacts();
-      const req = fake.posted.at(-1)!;
+      const req = must(fake.posted.at(-1));
       fake.emit("message", { id: req.id, ok: true, result });
       await expect(p).rejects.toThrow("malformed artifact list");
     }
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

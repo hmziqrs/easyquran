@@ -17,23 +17,10 @@ import {
 } from "#lib/storage/index.js";
 import { newEntityId } from "#lib/sync/ids.js";
 
-/**
- * Reading insights — always on, personal only. The
- * read tracker reports each verse actually read with the active time it got;
- * events queue durably per owner under `easyquran.analytics.queue.{owner}`
- * and flush in idempotent batches (client event id) to
- * `POST /user/analytics/v1/events`. Signed out, events also roll up locally so
- * personal stats work without an account; on sign-in the device queue joins
- * the account's and uploads — the server summary then answers.
- * Google Analytics never sees any of this.
- */
-
 const ROLLUP_KEY = "easyquran.analytics.local";
 const QUEUE_KEY_PREFIX = "easyquran.analytics.queue.";
 const LOCAL_OWNER = "local";
-/** Server caps one batch at 100 events (user_analytics_v1 validator). */
 const BATCH_MAX = 100;
-/** Durable queue bound — the oldest events fall off past it. */
 const QUEUE_CAP = 2000;
 const ROLLUP_DAY_CAP = 60;
 const MS_MAX = 3_600_000;
@@ -50,7 +37,6 @@ export interface ReadingEvent {
   readonly at: string;
 }
 
-/** `easyquran.analytics.local` v2: days[localDay]["S:A"] = [reads, ms]. */
 export interface LocalRollup {
   readonly v: 2;
   readonly days: Record<string, Record<string, readonly [number, number]>>;
@@ -89,7 +75,6 @@ function emptyRollup(): LocalRollup {
   return { v: 2, days: {} };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed localStorage rollup; this decoder is its boundary parser.
 export function decodeLocalRollup(raw: unknown): LocalRollup {
   const stored = asObject(raw);
   if (!stored || stored.v !== 2) return emptyRollup();
@@ -108,7 +93,6 @@ export function decodeLocalRollup(raw: unknown): LocalRollup {
   return { v: 2, days };
 }
 
-/** Same shape as the server's `/summary`, computed from the local rollup. */
 export function summarizeRollup(rollup: LocalRollup): ReadingSummary {
   const perSurah = new Map<number, { reads: number; ms: number }>();
   const perAyah = new Map<string, { reads: number; ms: number }>();
@@ -148,7 +132,6 @@ export function summarizeRollup(rollup: LocalRollup): ReadingSummary {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed summary row; this decoder is its boundary parser.
 function decodeSurahRow(raw: unknown) {
   const o = asObject(raw);
   const surah = asNumber(o?.surah, 1, 114);
@@ -157,7 +140,6 @@ function decodeSurahRow(raw: unknown) {
   return { surah, reads, ms: asNumber(o?.ms, 0, Number.MAX_SAFE_INTEGER) ?? 0 };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed GET /user/analytics/v1/summary body; this decoder is its boundary parser.
 export function decodeSummary(raw: unknown): ReadingSummary | null {
   const o = asObject(raw);
   if (!o) return null;
@@ -187,7 +169,6 @@ export function decodeSummary(raw: unknown): ReadingSummary | null {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed queued event; this decoder is its boundary parser.
 function decodeEvent(raw: unknown): ReadingEvent | undefined {
   const o = asObject(raw);
   if (!o) return undefined;
@@ -230,7 +211,6 @@ function writeQueue(owner: string, events: readonly ReadingEvent[]): void {
     removeJSON(queueKeyFor(owner));
     return;
   }
-  // FIFO trim: when the cap is hit the OLDEST events fall off, never the new one.
   writeJSON(queueKeyFor(owner), { v: 2, events: events.slice(-QUEUE_CAP) });
 }
 
@@ -242,12 +222,10 @@ function recordLocal(event: ReadingEvent): void {
   const [reads, ms] = day[key] ?? [0, 0];
   day[key] = [reads + 1, ms + event.ms];
   days[event.localDay] = day;
-  // YYYY-MM-DD sorts lexicographically; keep the newest ROLLUP_DAY_CAP days.
   const kept = Object.keys(days).sort().slice(-ROLLUP_DAY_CAP);
   writeJSON(ROLLUP_KEY, { v: 2, days: Object.fromEntries(kept.map((d) => [d, days[d]])) });
 }
 
-/** Trailing debounce so bursts of verse reads flush as one batch. */
 const flush = trailingDebounce(() => void flushNow(), 4_000);
 
 async function flushNow(): Promise<void> {
@@ -264,21 +242,16 @@ async function flushNow(): Promise<void> {
       body: { expectedUserId: Number(owner), events: batch },
     });
     if (res.ok || res.status === 400) {
-      // A 400 rejects the whole batch (validated before any write): drop it so
-      // one poison batch cannot block the queue forever. Offline / 401 / 403
-      // keep the queue. Retries are safe — the server is idempotent by id.
-      if (!res.ok) console.warn("[analytics] dropped a rejected event batch");
       const sent = new Set(batch.map((e) => e.id));
       const rest = readQueue(owner).filter((e) => !sent.has(e.id));
       writeQueue(owner, rest);
       if (rest.length > 0) flush.schedule();
     }
   } catch {
-    // Network failure: the queue stays durable; the next emit retries.
+    void 0;
   }
 }
 
-/** Sign-in: the device's anonymous events join the account queue (once). */
 function absorbLocal(owner: string): void {
   const local = readQueue(LOCAL_OWNER);
   if (local.length === 0) return;
@@ -332,7 +305,6 @@ async function fetchSummary(): Promise<ReadingSummary | null> {
   }
 }
 
-/** Per-day totals for an inclusive local-day range, oldest first. Days with no reads are absent. */
 export function daysFromRollup(rollup: LocalRollup, from: string, to: string): ReadingDay[] {
   const out: ReadingDay[] = [];
   for (const [localDay, verses] of Object.entries(rollup.days)) {
@@ -348,7 +320,6 @@ export function daysFromRollup(rollup: LocalRollup, from: string, to: string): R
   return out.sort((a, b) => a.localDay.localeCompare(b.localDay));
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed GET /user/analytics/v1/days body; this decoder is its boundary parser.
 export function decodeDays(raw: unknown): ReadingDay[] {
   return asArray(asObject(raw)?.days, (row) => {
     const d = asObject(row);
@@ -362,21 +333,15 @@ export function decodeDays(raw: unknown): ReadingDay[] {
   });
 }
 
-/**
- * Days for goals and the streak calendar. Signed in: the server rollup, so reads
- * from every device count. Signed out: this device's rollup, which keeps 60 days.
- */
 async function fetchDays(from: string, to: string): Promise<ReadingDay[] | null> {
   if (!browser) return null;
   const owner = currentOwner();
-  if (owner === LOCAL_OWNER)
-    return daysFromRollup(decodeLocalRollup(readJSON(ROLLUP_KEY)), from, to);
+  if (owner === LOCAL_OWNER) return daysFromRollup(decodeLocalRollup(readJSON(ROLLUP_KEY)), from, to);
   await flushNow();
   try {
     const res = await authClient.get(`/user/analytics/v1/days?from=${from}&to=${to}`);
     return res.ok && res.data ? decodeDays(res.data) : null;
   } catch {
-    // Null means "unknown", not "no reads": the UI must not show a zero streak for a failed load.
     return null;
   }
 }

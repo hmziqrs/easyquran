@@ -1,10 +1,3 @@
-//! Passkeys (PARITY I5): the codec between the server's WebAuthn JSON
-//! (`passkey/v1/{register,login}/{begin,finish}`, webauthn-rs wire shapes)
-//! and the plain requests and answers a platform authenticator works with.
-//!
-//! Challenges, user handles, credential ids and signatures stay out of
-//! `Debug`, so a request or an answer can never reach a log through it.
-
 use std::fmt;
 
 use base64::{
@@ -14,16 +7,12 @@ use base64::{
 };
 use serde_json::{Map, Value, json};
 
-/// COSE algorithm ES256, the only one Apple's platform authenticator makes.
 pub const ES256: i64 = -7;
 
 const PUBLIC_KEY: &str = "public-key";
-/// WebAuthn §13.4.3: a challenge is at least 16 bytes.
 const MIN_CHALLENGE: usize = 16;
-/// WebAuthn §4: a user handle is 1 to 64 bytes.
 const MAX_USER_HANDLE: usize = 64;
 
-/// base64url, written without padding, read with or without.
 const B64URL: GeneralPurpose = GeneralPurpose::new(
     &URL_SAFE,
     GeneralPurposeConfig::new()
@@ -31,12 +20,10 @@ const B64URL: GeneralPurpose = GeneralPurpose::new(
         .with_decode_padding_mode(DecodePaddingMode::Indifferent),
 );
 
-/// What a message lacked or had wrong: the field's name, never its value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("passkey: bad `{0}`")]
 pub struct CodecError(pub &'static str);
 
-/// Bytes the wire carries as base64url.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Bytes(Vec<u8>);
 
@@ -49,7 +36,6 @@ impl Bytes {
         B64URL.encode(&self.0)
     }
 
-    /// Non-empty base64url text.
     fn decode(value: Option<&Value>, field: &'static str) -> Result<Self, CodecError> {
         value
             .and_then(Value::as_str)
@@ -72,14 +58,12 @@ impl fmt::Debug for Bytes {
     }
 }
 
-/// A credential the server names (`allowCredentials`, `excludeCredentials`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Descriptor {
     pub id: Bytes,
     pub transports: Vec<String>,
 }
 
-/// `userVerification`; the server always asks for `Required`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserVerification {
     Required,
@@ -88,8 +72,6 @@ pub enum UserVerification {
 }
 
 impl UserVerification {
-    /// Absent is WebAuthn's default; an unknown value is an error, so a
-    /// stricter demand is never read as a weaker one.
     fn decode(value: Option<&Value>) -> Result<Self, CodecError> {
         match value {
             None | Some(Value::Null) => Ok(Self::Preferred),
@@ -112,7 +94,6 @@ impl UserVerification {
     }
 }
 
-/// What a new passkey is made for (`register/begin`).
 #[derive(Clone, PartialEq, Eq)]
 pub struct CreationOptions {
     pub rp_id: String,
@@ -121,7 +102,6 @@ pub struct CreationOptions {
     pub user_name: String,
     pub user_display_name: String,
     pub challenge: Bytes,
-    /// COSE algorithms, the server's most wanted first.
     pub algorithms: Vec<i64>,
     pub exclude: Vec<Descriptor>,
     pub user_verification: UserVerification,
@@ -137,12 +117,10 @@ impl fmt::Debug for CreationOptions {
     }
 }
 
-/// What a sign-in asks the authenticator to sign (`login/begin`).
 #[derive(Clone, PartialEq, Eq)]
 pub struct RequestOptions {
     pub rp_id: String,
     pub challenge: Bytes,
-    /// Empty: any passkey of the site (the server's discoverable sign-in).
     pub allow: Vec<Descriptor>,
     pub user_verification: UserVerification,
     pub timeout_ms: Option<u32>,
@@ -156,7 +134,6 @@ impl fmt::Debug for RequestOptions {
     }
 }
 
-/// `challenge.publicKey` of a begin reply.
 fn public_key(challenge: &Value) -> Result<&Map<String, Value>, CodecError> {
     challenge
         .get("publicKey")
@@ -187,8 +164,6 @@ fn timeout(options: &Map<String, Value>) -> Option<u32> {
         .and_then(|ms| u32::try_from(ms).ok())
 }
 
-/// A descriptor list. A malformed entry is an error: dropping one would
-/// widen what the server allowed, or make a passkey it excluded.
 fn descriptors(value: Option<&Value>, field: &'static str) -> Result<Vec<Descriptor>, CodecError> {
     let items = match value {
         None | Some(Value::Null) => return Ok(Vec::new()),
@@ -209,7 +184,6 @@ fn descriptors(value: Option<&Value>, field: &'static str) -> Result<Vec<Descrip
         .collect()
 }
 
-/// Transport names; they are hints, so anything else is left out.
 fn transports_of(value: Option<&Value>) -> Vec<String> {
     value
         .and_then(Value::as_array)
@@ -233,7 +207,6 @@ fn descriptors_json(list: &[Descriptor]) -> Value {
 }
 
 impl CreationOptions {
-    /// The `challenge` of a `register/begin` reply.
     pub fn decode(challenge: &Value) -> Result<Self, CodecError> {
         let options = public_key(challenge)?;
         let rp = options.get("rp");
@@ -278,9 +251,6 @@ impl CreationOptions {
         })
     }
 
-    /// `PublicKeyCredentialCreationOptionsJSON`, for authenticators that
-    /// take the request as JSON. The server signs in without a username, so
-    /// it wants a discoverable passkey.
     pub fn to_json(&self) -> String {
         let params: Value = self
             .algorithms
@@ -314,8 +284,6 @@ impl CreationOptions {
 }
 
 impl RequestOptions {
-    /// The `challenge` of a `login/begin` reply. Its `mediation` is a
-    /// browser autofill hint and is not read (the web drops it too).
     pub fn decode(challenge: &Value) -> Result<Self, CodecError> {
         let options = public_key(challenge)?;
         Ok(Self {
@@ -327,7 +295,6 @@ impl RequestOptions {
         })
     }
 
-    /// `PublicKeyCredentialRequestOptionsJSON`.
     pub fn to_json(&self) -> String {
         let mut options = json!({
             "rpId": self.rp_id,
@@ -342,17 +309,14 @@ impl RequestOptions {
     }
 }
 
-/// A passkey the authenticator made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Attestation {
     pub credential_id: Bytes,
     pub client_data_json: Bytes,
     pub attestation_object: Bytes,
-    /// What the platform reports, empty when it reports none.
     pub transports: Vec<String>,
 }
 
-/// A sign-in the authenticator signed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assertion {
     pub credential_id: Bytes,
@@ -362,8 +326,6 @@ pub struct Assertion {
     pub user_handle: Option<Bytes>,
 }
 
-/// The credential id and `response` of a credential an authenticator
-/// answered as JSON (`RegistrationResponseJSON`, `AuthenticationResponseJSON`).
 fn credential_json(text: &str) -> Result<(Bytes, Value), CodecError> {
     let mut value: Value = serde_json::from_str(text).map_err(|_| CodecError("credential"))?;
     if value.get("type").and_then(Value::as_str) != Some(PUBLIC_KEY) {
@@ -400,7 +362,6 @@ impl Attestation {
         validate_client_data(&self.client_data_json, "webauthn.create", challenge)
     }
 
-    /// A `RegistrationResponseJSON`.
     pub fn from_json(text: &str) -> Result<Self, CodecError> {
         let (credential_id, response) = credential_json(text)?;
         Ok(Self {
@@ -414,7 +375,6 @@ impl Attestation {
         })
     }
 
-    /// The `credential` of `register/finish`.
     pub fn credential(&self) -> Value {
         let id = self.credential_id.encode();
         let mut credential = json!({
@@ -432,7 +392,6 @@ impl Attestation {
         credential
     }
 
-    /// The `transports` of `register/finish`, when the platform has any.
     pub fn transports(&self) -> Option<Value> {
         if self.transports.is_empty() {
             return None;
@@ -443,7 +402,6 @@ impl Attestation {
 
 impl Assertion {
     pub fn validate(&self, challenge: &Bytes) -> Result<(), CodecError> {
-        // The discoverable login identifies the account by a UUID user handle.
         if !self.user_handle.as_ref().is_some_and(|id| id.0.len() == 16) {
             return Err(CodecError("userHandle"));
         }
@@ -456,7 +414,6 @@ impl Assertion {
         validate_client_data(&self.client_data_json, "webauthn.get", challenge)
     }
 
-    /// An `AuthenticationResponseJSON`.
     pub fn from_json(text: &str) -> Result<Self, CodecError> {
         let (credential_id, response) = credential_json(text)?;
         let user_handle = match response.get("userHandle") {
@@ -475,7 +432,6 @@ impl Assertion {
         })
     }
 
-    /// The `credential` of `login/finish`.
     pub fn credential(&self) -> Value {
         let id = self.credential_id.encode();
         let mut credential = json!({
@@ -499,7 +455,6 @@ impl Assertion {
 mod tests {
     use super::*;
 
-    /// 16 bytes that need both url-safe characters and padding.
     const CHALLENGE: &str = "-_-_-_-_-_-_-_-_-_-_-w";
 
     fn creation() -> Value {

@@ -59,8 +59,6 @@ where
         Box::pin(async move {
             let path = req.uri().path().to_string();
 
-            // /healthz is the compose healthcheck target: exempt so a DB hiccup
-            // cannot trigger a restart loop. Health shares no route-blocker state.
             if path == "/healthz" {
                 return inner.call(req).await;
             }
@@ -71,8 +69,6 @@ where
                 .map(|matched| matched.as_str().to_string());
             let pattern = matched_pattern.clone().unwrap_or_else(|| path.clone());
 
-            // ONE production gate (APP_ENV). The blocker
-            // is enabled in production; fail-closed on an unset/unknown env.
             let is_prod = crate::config::settings::is_production().unwrap_or(true);
             if !is_prod {
                 debug!(path, "Route blocker disabled in non-production mode");
@@ -81,8 +77,6 @@ where
 
             debug!(path = %path, pattern = %pattern, "Route blocker evaluating request");
 
-            // Route-pattern recording stays best-effort (snapshot-gated in the
-            // service: one DB write per pattern, not per request).
             if matched_pattern.is_some() {
                 if let Err(err) =
                     RouteBlockerService::record_route_pattern(&state.sea_db, &pattern).await
@@ -95,8 +89,6 @@ where
                 }
             }
 
-            // Fail-closed for matched private routes: only Ok(false) proceeds.
-            // Answered from the in-memory snapshot (5s TTL refresh).
             match RouteBlockerService::is_route_blocked(&state.sea_db, &pattern).await {
                 Ok(true) => {
                     warn!(path = %path, pattern = %pattern, "Route blocked by dynamic route_blocker middleware");
@@ -166,8 +158,6 @@ mod tests {
                 .await
                 .expect("quran store loads"),
         );
-        // In-memory DB with NO route_status table → is_route_blocked errors →
-        // fail-closed CheckFailed for every non-health private route.
         let sea_db = sea_orm::Database::connect("sqlite::memory:")
             .await
             .expect("in-memory db");
@@ -304,15 +294,12 @@ mod tests {
     #[tokio::test]
     async fn healthz_exempt_while_db_errors_fail_closed() {
         let _g = env_lock();
-        // APP_ENV=production so the blocker is ENABLED, then prove /healthz
-        // still succeeds while a non-health private route fails closed (503).
         let prev = std::env::var("APP_ENV").ok();
         std::env::set_var("APP_ENV", "production");
 
         let state = state_with_broken_db().await;
         let app = app(state);
 
-        // Non-health private route: no route_status table → CheckFailed → 503.
         let resp = app
             .clone()
             .oneshot(
@@ -329,7 +316,6 @@ mod tests {
             "non-health private route must fail closed on DB error"
         );
 
-        // /healthz on the SAME broken DB: exempt → handler reached → 200.
         let resp = app
             .oneshot(
                 Request::builder()
@@ -359,7 +345,6 @@ mod tests {
 
         let state = state_with_broken_db().await;
         let app = app(state);
-        // Blocker disabled → non-health route reaches handler despite broken DB.
         let resp = app
             .oneshot(
                 Request::builder()

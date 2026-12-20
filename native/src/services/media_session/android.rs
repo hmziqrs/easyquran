@@ -1,7 +1,3 @@
-//! `MediaSession` and the playback service, through `Playback.java`
-//! (`android/playback/playback.jar`, packaged by `[package.metadata.nsh.android]`):
-//! the session callback and service are classes, which `nsh::proxy` cannot make.
-
 use std::sync::OnceLock;
 
 use nsh::{
@@ -17,7 +13,6 @@ const CLASS: &str = "fyi.easyquran.media.Playback";
 
 struct Bridge {
     class: GlobalRef,
-    /// Kept: dropping it would silence the commands.
     _commands: Proxy,
 }
 

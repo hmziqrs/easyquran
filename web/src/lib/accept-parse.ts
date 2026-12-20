@@ -21,15 +21,9 @@ const MD_SIBLING_PATHS: ReadonlyMap<string, string> = new Map(
 
 const SURAH_SEGMENT = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
 const CONTENT_LANGUAGE_SEGMENT = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
-// Keep in lockstep with the TRANSLATOR_SEGMENT copies in src/lib/i18n/reader.ts, src/hooks.ts,
-// and src/lib/server/reader-route.ts (baked ids include underscore translator segments,
-// e.g. quranenc.en.hilali_khan).
 const TRANSLATOR_SEGMENT = "[a-z0-9]+(?:[._-][a-z0-9]+)*";
 const NUMBER = "[1-9][0-9]*";
 const RANGE_SEGMENT = "(?:page|juz|hizb)";
-// Scheme A: reader content paths are prefix-less; only `ar` requests carry a
-// locale prefix. The same four families serve both the html→md sibling lookup
-// (optionally /ar-prefixed) and the raw .md request gate (isReaderMdPath).
 const READER_MD_PATH_FAMILIES = [
   `/${SURAH_SEGMENT}`,
   `/${RANGE_SEGMENT}/${NUMBER}`,
@@ -43,9 +37,6 @@ const READER_MD_REQUEST_PATTERNS: readonly RegExp[] = READER_MD_PATH_FAMILIES.ma
   (family) => new RegExp(`^(?:/ar)?${family}\\.md$`, "u"),
 );
 
-/** True when the pathname is a prerendered reader .md artifact under scheme A
- * (`/al-baqarah.md`, `/ar/al-baqarah.md`, `/t/en/sahih/page/7.md`, …). Shared
- * with web/server.ts so the pattern list has exactly one copy. */
 export function isReaderMdPath(pathname: string): boolean {
   return READER_MD_REQUEST_PATTERNS.some((pattern) => pattern.test(pathname));
 }
@@ -53,18 +44,11 @@ export function isReaderMdPath(pathname: string): boolean {
 function readerMdSibling(pathname: string): string | null {
   const hasPrefix = pathname.startsWith("/ar/");
   const bare = hasPrefix ? pathname.slice(3) : pathname;
-  // The bare locale spellings are the marketing home, not a reader route —
-  // without this guard the broad surah family would claim "/ar" itself.
   if (bare === "/juz" || bare === "/ar" || bare === "/en" || bare === "" || bare === "/") {
     return null;
   }
-  // Marketing pages own their .md twins (MD_SIBLING_PATHS); the broad
-  // single-segment reader family must never claim them, including the
-  // /ar-prefixed spellings that have no published marketing twin.
   if (MD_SIBLING_PATHS.has(bare)) return null;
-  return READER_MD_SIBLING_PATTERNS.some((pattern) => pattern.test(pathname))
-    ? `${pathname}.md`
-    : null;
+  return READER_MD_SIBLING_PATTERNS.some((pattern) => pattern.test(pathname)) ? `${pathname}.md` : null;
 }
 
 function specificityOf(type: string): number {
@@ -103,7 +87,8 @@ function bestMatch(entries: AcceptEntry[], candidate: string): AcceptMatch | nul
   const major = candidateType.split("/")[0] ?? "";
   let best: AcceptMatch | null = null;
   for (let position = 0; position < entries.length; position += 1) {
-    const entry = entries[position]!;
+    const entry = entries[position];
+    if (!entry) continue;
     const matches =
       entry.type === candidateType ||
       entry.type === "*/*" ||
@@ -117,10 +102,11 @@ function bestMatch(entries: AcceptEntry[], candidate: string): AcceptMatch | nul
 }
 
 export function preferredType(header: string | null, produces: readonly string[]): string | null {
-  if (produces.length === 0) return null;
-  if (header === null) return produces[0]!;
+  const first = produces[0];
+  if (first === undefined) return null;
+  if (header === null) return first;
   const entries = parseAccept(header);
-  if (entries.length === 0) return produces[0]!;
+  if (entries.length === 0) return first;
   let chosen: string | null = null;
   let chosenQ = 0;
   let chosenPosition = -1;

@@ -1,12 +1,7 @@
-//! The app's own scroll bar: a rail beside a `scroll` view, its thumb
-//! styled here.
-
 use nsh_base::{ScrollbarEntrance, ScrollbarMode, ScrollbarMotion, scrollbar, theme};
 use nsh_core::geometry::Axis;
 use nsh_core::prelude::*;
 
-/// A vertical scroll bar over the `scroll` view `target` points at; the
-/// scroll hides its own, and this sits at its trailing edge.
 pub fn scrollbar_for(
     target: nsh_core::element::ElementRef,
     name: &'static str,

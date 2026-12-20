@@ -4,7 +4,6 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** "5 minutes ago" / "yesterday" in the UI locale; "" for an unparsable stamp. */
 export function timeAgo(iso: string, locale: UiLocale, nowMs: number = Date.now()): string {
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return "";

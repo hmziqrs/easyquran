@@ -20,16 +20,11 @@ STEM = "indopak-reader-compat-v4"
 FAMILY = "IndoPak Reader Compat"
 VERSION = "4.000"
 
-# Construction geometry in base-font units (Lateef, 2048/em), tuned against browser ink
-# measurements. Spacing pause signs keep their outline and gain side bearings; signs the base
-# draws at baseline height (qif/waqfa) are lifted to the shared pause-sign lane.
 SIGN_SIDEBEARING = 123
 PAUSE_LANE_BOTTOM = 1000
 E004_OFFSET = (239, -353)
 E021_SCALE = 0.5
 E021_OFFSET = (-800, 1390)
-# Ayah ring: Lateef's "Simplified A" enclosure geometry with a heavier stroke, closer to the
-# circular markers of printed IndoPak mushafs (and Quran.com's reference reader).
 AYAH_RING_STROKE = 110
 AYAH_ENCLOSURES = ("uni06DD", "uni06DD.2", "uni06DD.3")
 AYAH_DIGIT_SCALES = {"medium": 0.8, "small": 0.75}
@@ -225,7 +220,7 @@ def add_mappings(font, mappings):
 
 
 def rename(font):
-    """Our own names; the base's Reserved Font Names stay out of every name record we set."""
+    # why: base font's Reserved Font Names under SIL OFL must stay out of every name record we set.
     values = {1: FAMILY, 2: "Regular", 3: f"{STEM};Regular;{VERSION}",
               4: f"{FAMILY} Regular", 5: f"Version {VERSION}; private encoding compatibility",
               6: "IndoPakReaderCompat-Regular", 10: "IndoPak Quran reader font with compatibility mappings",

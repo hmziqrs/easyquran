@@ -292,7 +292,7 @@ pub async fn verify_apple_id_token(
 
     if let Some(expected) = expected_nonce {
         match &token_data.claims.nonce {
-            Some(actual) if actual == expected => { /* bound */ }
+            Some(actual) if actual == expected => {}
             other => {
                 warn!(
                     ?other,

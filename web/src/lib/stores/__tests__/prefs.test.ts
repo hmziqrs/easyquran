@@ -12,8 +12,6 @@ import { prefs } from "../prefs.svelte";
 
 const KEY = "easyquran.prefs";
 
-// happy-dom reports `prefers-color-scheme: dark` as false, so a "system" appearance resolves
-// to light inside these tests — asserted explicitly below so the resolution stays documented.
 describe("prefs cross-tab wiring", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -43,7 +41,6 @@ describe("prefs cross-tab wiring", () => {
     expect(prefs.instantResume).toBe(true);
     expect(document.documentElement.dataset.palette).toBe("sepia");
     expect(document.documentElement.dataset.mode).toBe("light");
-    // Retired attribute names must not come back.
     expect(document.documentElement.dataset.theme).toBe(undefined);
     expect(document.documentElement.dataset.surface).toBe(undefined);
     expect(document.documentElement.dataset.accent).toBe(undefined);
@@ -66,7 +63,6 @@ describe("prefs cross-tab wiring", () => {
     window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
     expect(prefs.palette).toBe("sapphire");
     expect(prefs.mode).toBe("dark");
-    // Legacy surface mirrors the palette for the frozen settings-document decoder.
     expect(prefs.surface).toBe("slate");
     expect(document.documentElement.dataset.palette).toBe("sapphire");
     expect(document.documentElement.dataset.mode).toBe("dark");
@@ -120,7 +116,6 @@ describe("prefs setters", () => {
     expect(document.documentElement.dataset.mode).toBe("dark");
     prefs.setMode("system");
     expect(prefs.mode).toBe("system");
-    // happy-dom resolves prefers-color-scheme: dark to false → light.
     expect(document.documentElement.dataset.mode).toBe("light");
     expect(prefs.theme).toBe("light");
   });

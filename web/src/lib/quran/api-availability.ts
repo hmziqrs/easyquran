@@ -18,22 +18,16 @@ interface QuranApiAvailabilityOptions {
 
 type AvailabilityState = "closed" | "open" | "half-open";
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- catches receive opaque rejection reasons; this classifier narrows only known DOM abort errors
 function isCallerAbort(error: unknown, signal?: AbortSignal): boolean {
   if (signal?.aborted) return true;
   return error instanceof DOMException && error.name === "AbortError";
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- catches receive opaque rejection reasons; this classifier recognizes validated fetch-domain errors
 function isNeutralFailure(error: unknown): boolean {
   if (error instanceof MalformedDataError || error instanceof SyntaxError) return true;
   return error instanceof FetchHttpError && error.status < 500;
 }
 
-/**
- * Passive browser-side availability memory. Real read/search requests are probes;
- * no separate health request is generated.
- */
 export class QuranApiAvailability {
   readonly #cooldownMs: number;
   readonly #serverFailureThreshold: number;
@@ -44,8 +38,7 @@ export class QuranApiAvailability {
 
   constructor(options: QuranApiAvailabilityOptions = {}) {
     this.#cooldownMs = options.cooldownMs ?? QURAN_API_COOLDOWN_MS;
-    this.#serverFailureThreshold =
-      options.serverFailureThreshold ?? QURAN_API_SERVER_FAILURE_THRESHOLD;
+    this.#serverFailureThreshold = options.serverFailureThreshold ?? QURAN_API_SERVER_FAILURE_THRESHOLD;
     this.#now = options.now ?? Date.now;
   }
 
@@ -75,7 +68,6 @@ export class QuranApiAvailability {
     return true;
   }
 
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- run() catches opaque operation failures and parses them through domain error classes here
   #recordFailure(error: unknown, signal: AbortSignal | undefined, halfOpenProbe: boolean): void {
     if (isCallerAbort(error, signal) || isNeutralFailure(error)) {
       this.reset();

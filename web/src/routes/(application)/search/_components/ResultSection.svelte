@@ -6,7 +6,7 @@
   import type { SearchCopy } from "#lib/i18n/search-copy.js";
   import { peekTranslationName } from "#lib/quran/catalogue.js";
   import { MAX_OFFSET } from "#lib/quran/search/normalize.js";
-  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
+  import { Skeleton } from "@hmziqrs/brand-svelte/ui/skeleton";
 
   import AyahResult from "./AyahResult.svelte";
   import type { SectionHit, SectionState } from "#lib/search/page/types.js";

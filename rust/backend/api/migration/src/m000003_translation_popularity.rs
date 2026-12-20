@@ -16,9 +16,6 @@ impl MigrationTrait for Migration {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let conn = manager.get_connection();
         if manager.has_table("translation_popularity").await? {
-            // Idempotent: a prior partial run may have created the table. No column
-            // drift is possible (the shape is fixed at introduction), so a no-op is
-            // correct here.
             Ok(())
         } else {
             conn.execute_unprepared(CREATE_TABLE).await?;
@@ -76,8 +73,6 @@ mod tests {
             );
         }
 
-        // Defaults: a row inserted with only an id takes score=0, hits_total=0,
-        // updated_at=0 (NOT NULL with no default would have rejected this).
         db.execute_unprepared(
             "INSERT INTO translation_popularity (id, updated_at) VALUES ('en.sahih', 0)",
         )

@@ -81,7 +81,6 @@ pub async fn facebook_login(
         .add_scope(Scope::new("public_profile".to_string()))
         .url();
 
-    // Empty PKCE verifier: Facebook has no PKCE; "" round-trips as `None` at consume time.
     oauth::oauth_session_id(&session)?;
     oauth::store_oauth_state(&session, csrf_token.secret(), "", None, None).await?;
 
@@ -101,7 +100,6 @@ pub async fn facebook_callback(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     info!("Processing Facebook OAuth callback");
 
-    // Provider cancellation/error (?error_reason=user_denied, ?error_code=…, …) — no exchange.
     if query.is_error() {
         tracing::Span::current().record("result", "cancelled");
         let url = oauth::redirect::build_failure_redirect(
@@ -140,7 +138,6 @@ pub async fn facebook_callback(
     }
 }
 
-/// Inner callback body surfaced to the caller, which redirects failures to the opaque failure path.
 async fn run_facebook_callback(
     state: &AppState,
     auth: &mut AuthSession,
@@ -275,8 +272,6 @@ pub async fn facebook_token(
     ))
 }
 
-/// `POST /auth/facebook/v1/token/link`: links Facebook to the signed-in native session
-/// after fresh-auth confirmation. CSRF-protected (not on the token sign-in exempt list).
 #[debug_handler]
 #[instrument(skip(state, auth, payload, headers), fields(result))]
 pub async fn facebook_token_link(
@@ -353,7 +348,6 @@ async fn verify_facebook_access_token_from_url(
         .send()
         .await
         .map_err(|_| {
-            // Keep request details out of logs because this call carries app credentials and user token.
             error!("Failed to inspect Facebook access token");
             ErrorResponse::new(ErrorCode::ExternalServiceError)
                 .with_message("Failed to verify Facebook access token")
@@ -506,9 +500,6 @@ async fn finish_facebook_login(
         &user_info.id,
         email,
         name,
-        // email_verified: the Graph API /me response carries no verified flag, so a
-        // Facebook email must stay unverified — find_or_create_user_for_oauth then
-        // refuses to link it onto (or create an account from) an existing email.
         false,
         CreationSite {
             store: &state.gate_store,
@@ -528,9 +519,6 @@ mod tests {
     use wiremock::matchers::{body_string_contains, header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    // Each #[tokio::test] owns a short-lived runtime. The shared static client would park
-    // idle connections whose dispatch tasks die with that runtime, so a later request that
-    // reuses one fails instantly (hyper DispatchGone). Build a fresh client per test.
     fn test_http_client() -> reqwest::Client {
         facebook_graph_http_client_builder().build().unwrap()
     }

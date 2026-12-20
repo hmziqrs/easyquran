@@ -33,19 +33,14 @@ use super::validator::{
 const NEWSLETTER_PACE: std::time::Duration = std::time::Duration::from_millis(1300);
 const NEWSLETTER_MAX_THROTTLE_RETRIES: u8 = 2;
 
-// PII: logs carry the recipient domain only, never the full address (matches the mail service's domain-only policy).
 fn email_domain(email: &str) -> &str {
     email.split('@').nth(1).unwrap_or("unknown")
 }
 
-/// Stored form of a confirm/unsubscribe token: an HMAC under the server key, so a
-/// database read never yields a token that works (A29).
 fn token_hash(secret: &[u8], token: &str) -> String {
     crate::utils::code_hash::hash_code(secret, &format!("newsletter-token:{token}"))
 }
 
-/// One-click unsubscribe token for a subscriber row (A29). It derives from the row
-/// id and the server key, so List-Unsubscribe links need no stored plaintext.
 fn one_click_token(secret: &[u8], subscriber_id: i32) -> String {
     crate::utils::code_hash::hash_code(secret, &format!("newsletter-unsubscribe:{subscriber_id}"))
 }
@@ -92,7 +87,6 @@ pub async fn subscribe(
     };
     limiter(&state.gate_store, &key, config).await?;
 
-    // Per-IP bucket: the per-email limiter is beaten by rotating email; without it one source floods inserts.
     limiter(
         &state.gate_store,
         &format!("newsletter:subscribe:ip:{client_ip}"),
@@ -118,7 +112,6 @@ pub async fn subscribe(
             info!(email_domain = %email_domain(&email), "Newsletter subscription created");
             let site_url = state.settings.site.url.clone();
 
-            // Fragment, not ?token=: fragments aren't sent to servers, so the secret stays out of logs/Referer.
             let confirm_url = format!(
                 "{}/newsletter/confirm#email={}&token={}",
                 site_url.trim_end_matches('/'),
@@ -133,7 +126,6 @@ pub async fn subscribe(
             );
             let _ = send_mail(&state.mailer, &email, subject, Some(&html), None, None).await;
 
-            // Never echo token/confirm_url here, even in debug — leaks to client logs.
             let body = json!({ "message": "Please check your email to confirm your subscription" });
             Ok((StatusCode::CREATED, Json(body)))
         }
@@ -182,14 +174,11 @@ pub async fn send(
     let text = payload.text.clone();
     let html = payload.html.clone();
     let state_cloned = state.clone();
-    // Public API origin for List-Unsubscribe (RFC 8058). Unset: no unsubscribe header.
     let api_base = std::env::var("API_PUBLIC_URL")
         .ok()
         .map(|v| v.trim().trim_end_matches('/').to_string())
         .filter(|v| !v.is_empty());
     let secret = state.secret_key.clone();
-    // Audit before the 202: the send runs in the background and its row must
-    // exist even if the task later fails.
     audit::record(
         &state.sea_db,
         AuditEvent {
@@ -263,7 +252,6 @@ pub async fn send(
                             }
                         }
                     }
-                    // Pace under the provider per-minute quota or the next send trips the temp block.
                     tokio::time::sleep(NEWSLETTER_PACE).await;
                 }
 
@@ -342,8 +330,6 @@ pub async fn confirm(
     }
 }
 
-/// RFC 8058 one-click unsubscribe. Public, no session, and always 200: a caller
-/// cannot tell a live id from a dead one or a right token from a wrong one (A29).
 #[debug_handler]
 #[instrument(skip(state, token))]
 pub async fn one_click_unsubscribe(

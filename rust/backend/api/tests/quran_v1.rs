@@ -20,10 +20,6 @@ use ruxlog::services::mail::{router::MailRouterLimits, MailRouter};
 use ruxlog::services::session_store::SqliteSessionStore;
 use ruxlog::state::{build_http_client, AppState, QuranRuntimeMetrics, StorageState};
 
-// ruxlog is compiled without cfg(test) when linked as a dependency of this
-// integration-test binary, so is_production() cannot use cfg(test) to default an
-// unset env. These tests exercise the public Quran API on the ConnectInfo
-// (non-CF) path, so pin the env to development once for the whole process.
 static DEV_ENV: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 fn ensure_dev_env() {
     DEV_ENV.get_or_init(|| std::env::set_var("APP_ENV", "development"));
@@ -214,10 +210,6 @@ async fn full_app() -> axum::Router {
         .layer(middleware::from_fn(client_ip::resolve_client_ip))
         .layer(ip_source.clone().into_extension())
         .layer(tower_http::compression::CompressionLayer::new())
-        // Extension(state) MUST be layered outer to origin_guard (mirrors main.rs):
-        // axum runs last-added-first, so this order makes the Extension insert visible
-        // to origin_guard's req.extensions().get::<AppState>(). Inner (as before) left
-        // the guard with no AppState -> it rejected every Origin header.
         .layer(middleware::from_fn(ruxlog::middlewares::cors::origin_guard))
         .layer(axum::Extension(state.clone()))
         .layer(middleware::from_fn(
@@ -286,7 +278,6 @@ async fn get(uri: &str) -> (StatusCode, Value, reqwest::header::HeaderMap) {
     req(Method::GET, uri).await
 }
 
-/// Raw response (extensions intact) for W3a classification assertions.
 async fn get_resp(uri: &str) -> axum::response::Response {
     ensure_dev_env();
     app()
@@ -417,7 +408,6 @@ async fn script_param_accepts_variant_scripts_with_distinct_etags() {
         assert_eq!(st, StatusCode::OK, "{uri}");
         let text = data(&body)["text"].as_str().unwrap();
         assert!(!text.is_empty(), "{uri}");
-        // Verbatim: the served text equals the store's resident corpus bytes.
         assert_eq!(
             text.as_bytes(),
             state().await.quran.verse(script, 1).unwrap().as_bytes(),
@@ -425,7 +415,6 @@ async fn script_param_accepts_variant_scripts_with_distinct_etags() {
         );
         assert!(headers.contains_key(header::ETAG), "{uri}");
     }
-    // Every script ETag is distinct (cache keys carry the script).
     let mut etags = Vec::new();
     for s in ["uthmani", "simple-clean", "indopak", "tajweed"] {
         let (_, _, h) = get(&format!("/quran/ayahs/1/1?script={s}")).await;
@@ -434,7 +423,6 @@ async fn script_param_accepts_variant_scripts_with_distinct_etags() {
     let uniq: std::collections::HashSet<&str> = etags.iter().map(String::as_str).collect();
     assert_eq!(uniq.len(), 4, "4 distinct script ETags, got {etags:?}");
 
-    // Garbage still rejected on every script-taking route.
     for uri in [
         "/quran/ayahs/1/1?script=indopakk",
         "/quran/surahs/1/ayahs?script=indo-pak",
@@ -448,7 +436,6 @@ async fn script_param_accepts_variant_scripts_with_distinct_etags() {
             "garbage script must 400: {uri}"
         );
     }
-    // Exact ids accepted on the multi-ayah path too.
     assert_eq!(
         get("/quran/surahs/1/ayahs?script=tajweed").await.0,
         StatusCode::OK
@@ -595,9 +582,6 @@ async fn health_ready_endpoint() {
     assert_eq!(body["ready"], true);
     assert_eq!(body["verseCount"], 6236);
     assert_eq!(body["surahCount"], 114);
-    // The public readiness body is readiness booleans/counts only: internal
-    // memory footprints, pool telemetry and boot timings are an info leak on an
-    // unauthenticated endpoint and must stay off the wire.
     assert!(
         body.get("arabicResidentBytes").is_none(),
         "health must not expose the arabic store's resident byte count"
@@ -610,10 +594,6 @@ async fn health_ready_endpoint() {
         body.get("loading").is_none(),
         "health must not expose boot/load timings or catalogue sizes"
     );
-    // W8F-002: exercise the auth readiness surface (enabled + providers[]) so the
-    // readiness privacy contract (provider names + ready/not-ready, NO secrets) is
-    // asserted end-to-end. The test harness builds a literal Settings (never
-    // Settings::from_env), so web_auth() holds its disabled default.
     assert_eq!(
         body["auth"]["enabled"], false,
         "auth.enabled must be false in the test harness (WEB_AUTH off)"
@@ -687,7 +667,6 @@ async fn search_results_ordered_with_highlights_and_limits() {
     assert!(!results.is_empty());
     let mut prev: u64 = 0;
     for r in results {
-        // Web decodeSearchHit rejects any hit whose kind is not "ayah" | "opener" and nulls the whole payload.
         assert_eq!(
             r["kind"], "ayah",
             "every ayah hit carries the kind discriminator"
@@ -713,10 +692,7 @@ async fn search_results_ordered_with_highlights_and_limits() {
 
 #[tokio::test]
 async fn search_finds_ornament_bearing_query() {
-    // The Uthmani index retains Quranic ornaments. A query carrying
-    // U+06E5 (small waw ۥ) — absent from simple-clean and stripped by the old normalizer —
-    // now matches. 2:17 holds "حَوْلَهُۥ"; both sides normalize to "حولهۥ".
-    let q = "%D8%AD%D9%88%D9%84%D9%87%DB%A5"; // حولهۥ
+    let q = "%D8%AD%D9%88%D9%84%D9%87%DB%A5";
     let (st, body, _headers) = get(&format!("/quran/search?q={q}")).await;
     assert_eq!(st, StatusCode::OK);
     let d = data(&body);
@@ -739,9 +715,7 @@ async fn search_finds_ornament_bearing_query() {
 
 #[tokio::test]
 async fn search_allows_lone_ornament_query() {
-    // A lone Quranic ornament (rub-el-hizb ۞ U+06DE) is below the 3-char floor but is allowed
-    // (۞→199). A lone base letter is still rejected.
-    let ornament = "%DB%9E"; // ۞
+    let ornament = "%DB%9E";
     let (st, body, _h) = get(&format!("/quran/search?q={ornament}")).await;
     assert_eq!(st, StatusCode::OK, "lone ornament query allowed");
     let d = data(&body);
@@ -751,7 +725,7 @@ async fn search_allows_lone_ornament_query() {
         "۞ matches the 199 Uthmani hizb verses"
     );
 
-    let letter = "%D8%A7"; // ا
+    let letter = "%D8%A7";
     assert_eq!(
         get(&format!("/quran/search?q={letter}")).await.0,
         StatusCode::BAD_REQUEST,
@@ -975,7 +949,6 @@ async fn phase_1a_auth_regression_on_merged_router() {
             Request::builder()
                 .method(Method::POST)
                 .uri("/csrf/v1/generate")
-                // Anonymous CSRF sessions are capped per client IP (A9); ClientIp needs a peer.
                 .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from((
                     [203, 0, 113, 60],
                     443,
@@ -1031,11 +1004,6 @@ async fn phase_1a_auth_regression_on_merged_router() {
     );
 }
 
-// Regression: origin_guard reads AppState via req.extensions().get::<AppState>(),
-// so Extension(state) must be layered OUTER to it (see full_app + main.rs). When the
-// ordering was broken the guard saw no AppState and rejected EVERY Origin header —
-// including allowed dev origins. The off-origin rejection test above cannot catch
-// this (rejection happens either way); this asserts an ALLOWED origin traverses.
 #[tokio::test]
 async fn origin_guard_accepts_allowed_origin_on_private_router() {
     std::env::set_var(
@@ -1044,7 +1012,6 @@ async fn origin_guard_accepts_allowed_origin_on_private_router() {
     );
     let app = full_app().await;
 
-    // http://localhost:8080 is a dev-default origin (build_allowed_origins(false, ..)).
     let resp = app
         .oneshot(
             Request::builder()
@@ -1070,8 +1037,6 @@ async fn origin_guard_accepts_allowed_origin_on_private_router() {
     );
 }
 
-// --- W8a: private API no-store + public Quran cache isolation ----------------
-
 #[tokio::test]
 async fn w8a_private_api_responses_are_private_no_store() {
     std::env::set_var(
@@ -1080,16 +1045,11 @@ async fn w8a_private_api_responses_are_private_no_store() {
     );
     let app = full_app().await;
 
-    // /csrf/v1/generate is on the PRIVATE router. With no Origin header,
-    // origin_guard early-returns, so the handler runs and private_no_store stamps
-    // the response. This must hold for EVERY private response — authenticated or
-    // not — because CSRF generation mints `ruxlog.sid` for anonymous sessions too.
     let resp = app
         .oneshot(
             Request::builder()
                 .method(Method::POST)
                 .uri("/csrf/v1/generate")
-                // Anonymous CSRF sessions are capped per client IP (A9); ClientIp needs a peer.
                 .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from((
                     [203, 0, 113, 60],
                     443,
@@ -1115,9 +1075,6 @@ async fn w8a_private_api_responses_are_private_no_store() {
 async fn w8a_anonymous_quran_headers_remain_public_with_csrf_cookie() {
     let app = app().await;
 
-    // An anonymous ruxlog.sid cookie (CSRF generation mints one for anon sessions)
-    // must NOT flip the public Quran cache policy to private/no-store. The public
-    // router never enters private_no_store and ignores the cookie entirely.
     let resp = app
         .oneshot(
             Request::builder()
@@ -1446,9 +1403,6 @@ async fn web_compatible_read_endpoints() {
 
 #[tokio::test]
 async fn variant_sources_surah_separate_row_normalization() {
-    // indopak/tajweed: packaging SeparateRow for every surah except 1 (numbered) and
-    // 9 (absent); the trusted opener text is the corpus's OWN 1:1, and verse 1 of
-    // e.g. surah 2 is pure body (no embedded basmala prefix).
     for (id, profile) in [
         ("indopak", "indopak-naveed-7d3c21e0"),
         ("tajweed", "tajweed-daralislam-5b9f48d2"),
@@ -1466,7 +1420,6 @@ async fn variant_sources_surah_separate_row_normalization() {
         assert_eq!(n["sourceProfile"], profile);
         assert_eq!(n["openerEndScalar"], 0);
         assert_eq!(n["bodyStartScalar"], 0);
-        // The opener is the corpus's own 1:1 (bismillah), verbatim.
         let opener = n["openerText"].as_str().unwrap();
         let (_, b1, _) = get(&format!("/quran/sources/{id}/surah/1")).await;
         assert_eq!(
@@ -1474,12 +1427,10 @@ async fn variant_sources_surah_separate_row_normalization() {
             data(&b1)["verses"][0].as_str().unwrap().as_bytes(),
             "separate-row opener must equal the corpus 1:1"
         );
-        // Surah 1 is a numbered ayah (its 1:1 IS the content).
         let (_, bs1, _) = get(&format!("/quran/sources/{id}/surah/1")).await;
         let n1 = &data(&bs1)["normalization"];
         assert_eq!(n1["packaging"], "numbered-ayah");
         assert_eq!(n1["openerKind"], "verse");
-        // Surah 9 has no opener at all.
         let (_, bs9, _) = get(&format!("/quran/sources/{id}/surah/9")).await;
         let n9 = &data(&bs9)["normalization"];
         assert_eq!(n9["packaging"], "absent");
@@ -1489,7 +1440,6 @@ async fn variant_sources_surah_separate_row_normalization() {
 
 #[tokio::test]
 async fn tajweed_serves_markup_verbatim_and_quranenc_translation_loads() {
-    // Tajweed text carries inline markup segments — served verbatim, never stripped.
     let (st, body, _) = get("/quran/ayahs/1/1?script=tajweed").await;
     assert_eq!(st, StatusCode::OK);
     assert!(
@@ -1497,9 +1447,6 @@ async fn tajweed_serves_markup_verbatim_and_quranenc_translation_loads() {
         "tajweed markup must survive to the wire"
     );
 
-    // QuranEnc catalogue rows flow through the pool: id whitelisted, DB loads on
-    // demand from <translations_dir>/quranenc/sqlite/<id>.sqlite, serves body-only
-    // translation shape, and is a distinct source from the tanzil namespace.
     let (st, body, _) = get("/quran/sources/quranenc.en.saheeh/surah/1").await;
     assert_eq!(st, StatusCode::OK);
     let d = data(&body);
@@ -1512,7 +1459,6 @@ async fn tajweed_serves_markup_verbatim_and_quranenc_translation_loads() {
         "quranenc verse 1 non-empty"
     );
 
-    // Unknown-namespace garbage still rejected.
     assert_eq!(
         get("/quran/sources/quranenc.no.pe/surah/1").await.0,
         StatusCode::BAD_REQUEST
@@ -1526,7 +1472,6 @@ async fn translation_surah_serves_text_with_absent_packaging() {
     let d = data(&body);
     let verses = d["verses"].as_array().expect("verses");
     assert!(!verses.is_empty(), "translation carries verses");
-    // Body-only: a translation verse 1 is content, not a basmala opener.
     assert_eq!(d["normalization"]["packaging"], "absent");
     assert_eq!(d["normalization"]["openerKind"], "none");
     assert_eq!(d["normalization"]["openerEndScalar"], 0);
@@ -1550,13 +1495,10 @@ async fn translation_range_serves_lean_ayahs_and_absent_normalization() {
 
 #[tokio::test]
 async fn translation_source_rejects_unknown_and_traversal() {
-    // Unknown id -> 400.
     assert_eq!(
         get("/quran/sources/nope/surah/2").await.0,
         StatusCode::BAD_REQUEST
     );
-    // Path-traversal payloads must never resolve to a real translation or a 200
-    // (the catalogue-whitelist membership check is the traversal guard).
     let trav = get("/quran/sources/..%2Fquran-uthmani/surah/1").await.0;
     assert!(
         trav.is_client_error() || trav == StatusCode::NOT_FOUND,
@@ -1646,7 +1588,6 @@ async fn sources_lists_all_sources_with_verified_download_urls() {
         .iter()
         .map(|s| (s["id"].as_str().unwrap(), s))
         .collect();
-    // Arabic entry shape + URL (guards the §1 tanzil/arabic layout).
     let u = by_id["uthmani"];
     assert_eq!(u["kind"], "arabic");
     assert_eq!(u["languageCode"], "ar");
@@ -1656,7 +1597,6 @@ async fn sources_lists_all_sources_with_verified_download_urls() {
         .as_str()
         .unwrap()
         .ends_with("/tanzil/arabic/quran-uthmani.sqlite"));
-    // Translation entry shape + URL (R2 layout tanzil/translations/sqlite/<id>.sqlite).
     let t = by_id["en.sahih"];
     assert_eq!(t["kind"], "translation");
     assert_eq!(t["languageCode"], "en");
@@ -1665,8 +1605,6 @@ async fn sources_lists_all_sources_with_verified_download_urls() {
         .as_str()
         .unwrap()
         .ends_with("/tanzil/translations/sqlite/en.sahih.sqlite"));
-    // QuranEnc namespace: merged-catalogue rows serve under their own file namespace
-    // behind the same publisher prefix.
     let q = by_id
         .get("quranenc.en.saheeh")
         .expect("quranenc row advertised");
@@ -1718,7 +1656,6 @@ async fn sources_partial_upstream_is_no_store_not_cached_truncation() {
     use wiremock::{Mock, MockServer, ResponseTemplate};
     let server = MockServer::start().await;
     let state = state_with_public_url(&server.uri()).await;
-    // Green for every Arabic script + all translations EXCEPT one (wrong content-length).
     for script in ruxlog::quran::Script::ALL {
         let filename = ruxlog::quran::QuranStore::artifact_filename(script);
         let cl = state.quran.artifact(script).size_bytes.to_string();
@@ -1743,7 +1680,6 @@ async fn sources_partial_upstream_is_no_store_not_cached_truncation() {
             .mount(&server)
             .await;
     }
-    // Every arabic script green + every translation green except one (wrong size).
     let expected_sources =
         ruxlog::quran::Script::ALL.len() + state.translation_pool.catalogue().len() - 1;
 
@@ -1792,7 +1728,6 @@ async fn w3a_unknown_source_is_classified() {
 #[tokio::test]
 async fn w3a_invalid_range_bounds_are_classified() {
     use ruxlog::modules::quran_v1::error::QuranErrorClass;
-    // from > to is an impossible bound, not a mere over-cap request.
     let resp = get_resp("/quran/sources/uthmani/range?from=5&to=2").await;
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
@@ -1802,8 +1737,6 @@ async fn w3a_invalid_range_bounds_are_classified() {
     );
 }
 
-// A17: readiness reflects the database. A closed pool must report not ready, not a
-// hard-coded `true`, so uptime monitoring sees a dead database.
 #[tokio::test]
 async fn health_ready_reports_closed_database_as_not_ready() {
     use tower::ServiceExt;
@@ -1832,7 +1765,6 @@ async fn health_ready_reports_closed_database_as_not_ready() {
     assert_eq!(body["ready"], false);
 }
 
-// A17: one URL per answer. Other spellings of the same query get a 308.
 #[tokio::test]
 async fn query_permutations_redirect_to_the_canonical_url() {
     for (raw, want) in [
@@ -1860,7 +1792,6 @@ async fn query_permutations_redirect_to_the_canonical_url() {
     );
 }
 
-// A17: a verified artifact is asked once, even when the list as a whole never verifies.
 #[tokio::test]
 async fn second_scripts_request_only_rechecks_what_failed() {
     use wiremock::matchers::{method, path_regex};

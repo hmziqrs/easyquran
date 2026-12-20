@@ -1,14 +1,3 @@
-//! App (PARITY J5, K4; web `AppSection.svelte`, `update.svelte.ts`,
-//! `UpdateToast.svelte`): installed and latest version, the update status,
-//! "Check for updates", and the update-available toast.
-//!
-//! Updates come from `nsh-updater`: the packaged app carries its updater
-//! config (`nsh-updater.json`, written by `nsh package` from `nsh.json`'s
-//! `"updater"`); the manifest is fetched over the app's transport and
-//! `Config::check` decides. Without that config (a development build, or a
-//! package made with no `"updater"`) the status stays unknown. Applying
-//! opens the release asset; installing in place is not wired.
-
 use eq_core::{
     i18n::keys,
     net::{Request, Transport},
@@ -36,17 +25,11 @@ use crate::{
 #[derive(Clone, Default)]
 struct Update {
     checking: bool,
-    /// The packaged version, once the updater config is read.
     packaged: Option<String>,
-    /// The newest version the manifest offers (this one when up to date).
     latest: Option<String>,
-    /// A newer build for this machine: `(version, url)`.
     available: Option<(String, String)>,
-    /// The version the toast was dismissed for.
     dismissed: Option<String>,
-    /// The last check found no answer (a bad config, the network or the feed).
     failed: bool,
-    /// The package carries no updater config.
     unconfigured: bool,
 }
 
@@ -59,7 +42,6 @@ fn state() -> Signal<Update> {
     global::<Update>()
 }
 
-/// The running version (tracked).
 pub fn installed_version() -> impl Fn() -> SharedString + Copy + 'static {
     || {
         state()
@@ -69,8 +51,6 @@ pub fn installed_version() -> impl Fn() -> SharedString + Copy + 'static {
     }
 }
 
-/// The latest known version, empty before a check answered (tracked);
-/// the page hides its row until then.
 pub fn latest_version() -> SharedString {
     state()
         .with(|u| u.latest.clone())
@@ -78,8 +58,6 @@ pub fn latest_version() -> SharedString {
         .into()
 }
 
-/// Whether an update check has answered with the latest version
-/// (tracked); before then there is no latest version row to show.
 pub fn latest_known() -> bool {
     state().with(|u| u.latest.is_some())
 }
@@ -98,7 +76,6 @@ async fn fetch(url: String) -> Option<Vec<u8>> {
     }
 }
 
-/// `update.checkNow()`.
 pub fn check_now() {
     if state().with_untracked(|u| u.checking) {
         return;
@@ -163,7 +140,6 @@ async fn run_check() -> Result<CheckOutcome, Failure> {
     }
 }
 
-/// `update.apply()`: opens the new build's download.
 fn apply() {
     let Some((_, url)) = state().with_untracked(|u| u.available.clone()) else {
         return;
@@ -204,8 +180,6 @@ pub fn section() -> AnyElement {
         }
         tokens::foreground_secondary()
     };
-    // The latest version shows once a check answered (no placeholder
-    // dash before then).
     let latest_known = computed(latest_known);
     let versions = dynamic(move || {
         let mut rows = vec![label_value(
@@ -217,8 +191,6 @@ pub fn section() -> AnyElement {
         }
         group(None, rows, None)
     });
-    // Desktops: one row, the status leading and the push buttons
-    // trailing (a card of bare buttons reads as an empty panel).
     if is_desktop() {
         let commands = row_frame()
             .flex_row()
@@ -263,8 +235,6 @@ pub fn section() -> AnyElement {
             groups(vec![versions, group(None, vec![commands], None)]),
         );
     }
-    // Phones: the status sits under the commands as the group's
-    // footnote; the update itself is a command once one is ready.
     let status = group_note(status_text).text_color(status_ink);
     let commands = view()
         .w_full()
@@ -296,10 +266,6 @@ pub fn section() -> AnyElement {
     )
 }
 
-/// The update-available toast (web `UpdateToast.svelte`): shown while a
-/// newer build is available and not dismissed for that version. Checks
-/// once when mounted, on the desktops. The shell mounts it once, over the
-/// pages, at the top of the window.
 pub fn update_toast() -> impl IntoElement {
     if is_desktop() {
         check_now();
@@ -317,7 +283,6 @@ pub fn update_toast() -> impl IntoElement {
         .right_0()
         .top_0()
         .items_center()
-        // Phones: under the status bar and the notch, not behind them.
         .when(is_desktop(), |v| v.pt_4())
         .when(!is_desktop(), |v| v.pt_safe_area_plus(px(16.0)))
         .px_3()

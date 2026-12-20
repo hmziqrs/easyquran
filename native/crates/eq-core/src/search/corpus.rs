@@ -1,9 +1,3 @@
-//! The Arabic search corpus (`quran/search/corpus.ts`): one unit per
-//! surah opener (bismillah header) and per verse, in mushaf order, each a
-//! normalised match surface aligned onto the verbatim display text.
-//! Matching is a contiguous find over the normalised copy; hits carry the
-//! display text verbatim plus byte-offset highlight ranges into it.
-
 use crate::quran::{OpenerKind, RangeText, SurahNormalization, view};
 
 use super::{
@@ -11,37 +5,29 @@ use super::{
     normalize::{char_occurrences, clamp_page, is_eligible_query, normalize_arabic},
 };
 
-/// A highlighted byte range `start..end` of a hit's verbatim text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Highlight {
     pub start: usize,
     pub end: usize,
 }
 
-/// What a hit is (`SearchHitKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HitKind {
-    /// A verse.
     Ayah,
-    /// A surah's bismillah header; anchors at its first verse.
     Opener,
 }
 
-/// One search hit: a verse (or opener) and its verbatim text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchHit {
     pub kind: HitKind,
     pub surah: u16,
-    /// The verse it opens at (1 for an opener).
     pub ayah: u16,
     pub global_index: u32,
-    /// Verbatim from the database.
     pub text: String,
     pub highlights: Vec<Highlight>,
 }
 
 impl SearchHit {
-    /// Unique key: `S:A`, or `opener:S`.
     pub fn key(&self) -> String {
         match self.kind {
             HitKind::Ayah => format!("{}:{}", self.surah, self.ayah),
@@ -50,7 +36,6 @@ impl SearchHit {
     }
 }
 
-/// One page of hits (`CanonicalCorpusSearchResult`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SearchPage {
     pub total: usize,
@@ -59,7 +44,6 @@ pub struct SearchPage {
     pub results: Vec<SearchHit>,
 }
 
-/// A corpus that cannot be built from the rows it was given.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("[quran-search] {0}")]
 pub struct CorpusError(pub String);
@@ -77,7 +61,6 @@ struct Unit {
     display_base: u32,
 }
 
-/// The Arabic corpus of one match/display source pair.
 #[derive(Debug, Clone, Default)]
 pub struct ArabicCorpus {
     units: Vec<Unit>,
@@ -88,8 +71,6 @@ fn normalization(rows: &RangeText, surah: u16) -> Option<&SurahNormalization> {
 }
 
 impl ArabicCorpus {
-    /// `buildCanonicalSearchCorpus`: `matching` and `display` are full
-    /// reads (`1..=6236`) of the match and display sources.
     pub fn build(matching: &RangeText, display: &RangeText) -> Result<Self, CorpusError> {
         if matching.ayahs.len() != display.ayahs.len() {
             return Err(CorpusError("source row counts differ".into()));
@@ -131,8 +112,6 @@ impl ArabicCorpus {
             let match_body = view::body_text(&m.text, m.ayah, mn);
             let display_body = view::body_text(&d.text, d.ayah, dn);
             let a = align_search_text(match_body, display_body);
-            // The body is a suffix of the verbatim row: its spans shift by
-            // the bytes cut before it.
             let display_base = (d.text.len() - display_body.len()) as u32;
             units.push(Unit {
                 kind: HitKind::Ayah,
@@ -149,17 +128,14 @@ impl ArabicCorpus {
         Ok(Self { units })
     }
 
-    /// Units (openers and verses).
     pub fn len(&self) -> usize {
         self.units.len()
     }
 
-    /// No units.
     pub fn is_empty(&self) -> bool {
         self.units.is_empty()
     }
 
-    /// `searchCanonicalCorpus`: mushaf order, paged.
     pub fn search(&self, query: &str, limit: usize, offset: usize) -> SearchPage {
         let normalized = normalize_arabic(query);
         let (limit, offset) = clamp_page(limit, offset);

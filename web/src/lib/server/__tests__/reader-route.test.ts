@@ -37,7 +37,6 @@ describe("prefix-less reader semantic route parser", () => {
       cacheKind: "hizb",
       index: 60,
     });
-    // Rubʿ (hizb-quarter) URLs are retired: they 308 to their first ayah, never parse.
     expect(parseReaderPath("/rub/240")).toBeNull();
   });
 
@@ -78,11 +77,9 @@ describe("prefix-less reader semantic route parser", () => {
   });
 
   it("rejects the deleted hub, unknown sources, removed surah-local shapes, malformed segments, and bad bounds", () => {
-    // The /app hub is gone; neither spelling parses as a reader route.
     expect(parseReaderPath("/")).toBeNull();
     expect(parseReaderPath("/app")).toBeNull();
     expect(parseReaderPath("/al-fatihah/t/en/not-in-catalogue")).toBeNull();
-    // The surah-local page scheme is removed; every /page/ shape under a slug is gone.
     expect(parseReaderPath("/al-baqarah/page/2")).toBeNull();
     expect(parseReaderPath("/al-fatihah/page/1")).toBeNull();
     expect(parseReaderPath("/al-fatihah/t/en/sahih/page/1")).toBeNull();
@@ -94,7 +91,6 @@ describe("prefix-less reader semantic route parser", () => {
     expect(parseReaderPath("/al-fatihah/page/0")).toBeNull();
     expect(parseReaderPath("//al-fatihah")).toBeNull();
     expect(parseReaderPath("/al-fatihah%2fpage%2f2")).toBeNull();
-    // Numeric paths are redirect-only (D14): never a parsed reader route.
     expect(parseReaderPath("/2")).toBeNull();
   });
 
@@ -110,14 +106,13 @@ describe("prefix-less reader semantic route parser", () => {
       contentDirection: "ltr",
       slug: "ayat-al-kursi",
     });
-    // Unknown slugs and tafsir sources never parse (tafsir 308s instead).
     expect(parseReaderPath("/azkar/not-a-snippet")).toBeNull();
     expect(parseReaderPath("/t/en/sahih/azkar/not-a-snippet")).toBeNull();
     expect(parseReaderPath("/t/ar/muyassar/azkar/ayat-al-kursi")).toBeNull();
-    // The resolved route ids validate through the same parser.
-    expect(
-      parseReaderRoute("/(application)/azkar/[slug]", { slug: "ayat-al-kursi" }),
-    ).toMatchObject({ type: "snippet", slug: "ayat-al-kursi" });
+    expect(parseReaderRoute("/(application)/azkar/[slug]", { slug: "ayat-al-kursi" })).toMatchObject({
+      type: "snippet",
+      slug: "ayat-al-kursi",
+    });
     expect(
       parseReaderRoute("/(application)/t/[lang]/[translator]/azkar/[slug]", {
         lang: "en",
@@ -135,9 +130,11 @@ describe("prefix-less reader semantic route parser", () => {
         translator: "sahih",
       }),
     ).toMatchObject({ type: "translation", sourceId: "en.sahih", index: 1 });
-    expect(
-      parseReaderRoute("/(application)/[surah=surahSlug]", { surah: "al-fatihah" }),
-    ).toMatchObject({ type: "arabic", cacheKind: "surah", index: 1 });
+    expect(parseReaderRoute("/(application)/[surah=surahSlug]", { surah: "al-fatihah" })).toMatchObject({
+      type: "arabic",
+      cacheKind: "surah",
+      index: 1,
+    });
     expect(
       parseReaderRoute("/(application)/[surah]/t/[lang]/[translator]", {
         surah: "missing",
@@ -164,12 +161,12 @@ describe("prefix-less reader semantic route parser", () => {
         n: "240",
       }),
     ).toBeNull();
-    // .md twins resolve through the same parser after the twin suffix is dropped.
-    expect(
-      parseReaderRoute("/(application)/[surah=surahSlug].md", { surah: "al-fatihah" }),
-    ).toMatchObject({ type: "arabic", cacheKind: "surah", index: 1 });
+    expect(parseReaderRoute("/(application)/[surah=surahSlug].md", { surah: "al-fatihah" })).toMatchObject({
+      type: "arabic",
+      cacheKind: "surah",
+      index: 1,
+    });
     expect(parseReaderRoute("/(marketing)", {})).toBeNull();
-    // Bounded product pages are live localized routes, not reader routes.
     expect(parseReaderRoute("/(application)/settings", {})).toBeNull();
     expect(parseReaderRoute("/(application)/search", {})).toBeNull();
     expect(parseReaderRoute("/(application)/bookmarks", {})).toBeNull();
@@ -178,21 +175,19 @@ describe("prefix-less reader semantic route parser", () => {
 });
 
 describe("reroute table (scheme A)", () => {
-  const route = async (pathname: string): Promise<string | void> =>
-    reroute({ url: new URL(pathname, "https://easyquran.fyi"), fetch });
+  const route = (pathname: string): Promise<string | void> =>
+    Promise.resolve(reroute({ url: new URL(pathname, "https://easyquran.fyi"), fetch }));
 
   it("reroutes /ar/** onto the unprefixed tree for reader and product routes", async () => {
     expect(await route("/ar/al-fatihah")).toBe("/al-fatihah");
     expect(await route("/ar/t/en/sahih/page/42")).toBe("/t/en/sahih/page/42");
     expect(await route("/ar/juz")).toBe("/juz");
     expect(await route("/ar/hizb/12.md")).toBe("/hizb/12.md");
-    // retired rubʿ URLs are not rerouted onto a route: the server hook 308s them to their ayah
     expect(await route("/ar/rub/12.md")).toBe("/ar/rub/12.md");
     expect(await route("/ar/search")).toBe("/search");
     expect(await route("/ar/settings")).toBe("/settings");
     expect(await route("/ar/bookmarks")).toBe("/bookmarks");
     expect(await route("/ar/yours")).toBe("/yours");
-    // The per-card detail joins the bounded app pages (hooks.ts 3-segment pattern).
     expect(await route("/ar/yours/cards/abc")).toBe("/yours/cards/abc");
   });
 
@@ -201,7 +196,6 @@ describe("reroute table (scheme A)", () => {
     expect(await route("/en/al-fatihah")).toBe("/en/al-fatihah");
     expect(await route("/de/al-fatihah")).toBe("/de/al-fatihah");
     expect(await route("/en/app/page/0")).toBe("/en/app/page/0");
-    // Removed shapes no longer reroute into the app route tree; hooks 308 them.
     expect(await route("/app/al-fatihah/page/2")).toBe("/app/al-fatihah/page/2");
     expect(await route("/al-fatihah%2Fpage%2F2")).toBe("/al-fatihah%2Fpage%2F2");
   });
@@ -224,7 +218,8 @@ describe("rubRedirectTarget (retired rubʿ URLs 308 to the quarter's first ayah)
     const quarter = QURAN_DATA.rangeByIndex(RangeKind.HizbQuarter, 19);
     if (!quarter) throw new Error("missing hizb quarter 19");
     const [surah, ayah] = quarter.first.split(":").map(Number);
-    const slug = QURAN_DATA.surahByNum(surah!)?.slug;
+    if (surah === undefined || ayah === undefined) throw new Error("invalid quarter.first");
+    const slug = QURAN_DATA.surahByNum(surah)?.slug;
     expect(rubRedirectTarget("/rub/19")).toEqual({
       path: `/${slug}`,
       fragment: `#ayah-${surah}-${ayah}`,
@@ -277,7 +272,6 @@ describe("surahLocalRedirectTarget (removed surah-local shapes 308 with an ayah 
     expect(surahLocalRedirectTarget("/al-fatihah/page/99")).toBeNull();
     expect(surahLocalRedirectTarget("/al-fatihah")).toBeNull();
     expect(surahLocalRedirectTarget("/page/2")).toBeNull();
-    // Legacy /app spellings belong to the hooks 308 map, never this parser.
     expect(surahLocalRedirectTarget("/app/al-baqarah/page/2")).toBeNull();
   });
 });
@@ -324,7 +318,6 @@ describe("tafsirRedirectTarget (tafsir routes 308 to the Arabic reader, tafsir s
       moreId: "ar.muyassar",
       fragment: `#ayah-2-${spread.startAyah}`,
     });
-    // Local page 1 collapses to the bare root with no fragment, like the D1 twin.
     expect(tafsirRedirectTarget("/al-fatihah/t/ar/jalalayn/page/1")).toEqual({
       path: "/al-fatihah",
       moreId: "ar.jalalayn",
@@ -337,7 +330,6 @@ describe("tafsirRedirectTarget (tafsir routes 308 to the Arabic reader, tafsir s
     expect(tafsirRedirectTarget("/not-a-surah/t/ar/muyassar")).toBeNull();
     expect(tafsirRedirectTarget("/t/ar/muyassar/juz/31")).toBeNull();
     expect(tafsirRedirectTarget("/juz/1")).toBeNull();
-    // Snippet and surah-local-page twins refuse the same inputs.
     expect(tafsirRedirectTarget("/t/en/sahih/azkar/ayat-al-kursi")).toBeNull();
     expect(tafsirRedirectTarget("/t/ar/muyassar/azkar/not-a-snippet")).toBeNull();
     expect(tafsirRedirectTarget("/al-fatihah/t/en/sahih/page/2")).toBeNull();

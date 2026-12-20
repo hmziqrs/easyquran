@@ -1,19 +1,3 @@
-/**
- * quran.com ↔ local DB parity audit (report tool, never a gate).
- *
- * Usage: bun run quran:audit [--out <path>]
- *
- * Runner: tsx (package.json "quran:audit"). node:sqlite is available under tsx on this
- * toolchain — `node -e "import('node:sqlite').then(m => console.log(typeof m.DatabaseSync))"`
- * prints "function" (Node 24) — so no bun:sqlite fallback is needed.
- *
- * Reads the committed mirror (web/static/qurancom/scripts/*.json) and the provisioned,
- * gitignored DBs (db/quran/arabic/*.sqlite, read-only, immutable). Writes a markdown report
- * to .zflow/evidence/qurancom-parity-report.md by default (gitignored session material).
- * Identity is id + byte size; this script never hashes and never touches db/.
- * Exit 0 always — except a missing mirror exits 1 with the bun run quran:mirror instruction.
- */
-
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -31,7 +15,7 @@ import {
   type ParityBucket,
   type QurancomOurDb,
   type QurancomPair,
-} from "../../web/src/routes/design/qurancom/compare.ts";
+} from "./qurancom-compare.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MIRROR_SCRIPTS = path.join(REPO_ROOT, "web", "static", "qurancom", "scripts");

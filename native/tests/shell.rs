@@ -1,14 +1,5 @@
-//! The shell's headless tests: the deep-link table, the back order and
-//! the palette on a manual clock, undo and redo, the two layouts and the
-//! lifecycle watch. Pure tables first, then the real engine.
-//!
-//! Settings opens on its Storage section, whose description line
-//! ([`SETTINGS_MARK`]) is what these tests look for to tell the page apart
-//! from Home.
-
 use std::time::{Duration, SystemTime};
 
-/// The Storage section's description: on screen only while Settings is.
 const SETTINGS_MARK: &str = "text:Downloads and cached content on this device.";
 
 use easyquran::shell::{
@@ -25,15 +16,12 @@ use nsh_core::{
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::{DialogAnswer, Headless};
 
-/// A phone-sized app on a manual clock, as a headless run behaves (the
-/// engine reports its build's mobile OS).
 fn phone() -> Headless {
     let mut config = EngineConfig::new(Root::of::<easyquran::App>());
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
     Headless::start(config).unwrap()
 }
 
-/// A desktop-width app on a manual clock: the sidebar shell.
 fn desktop() -> Headless {
     let mut config = EngineConfig::new(Root::of::<easyquran::App>());
     config.viewport = Size::new(Points(1280.0), Points(800.0));
@@ -65,7 +53,6 @@ fn deep_links_parse_into_routes() {
             translation: None
         })
     );
-    // An unknown zikr is the web's 404.
     assert_eq!(
         route_from_deep_link(&["azkar", "morning"]),
         Some(Route::NotFound("/azkar/morning".into()))
@@ -80,13 +67,10 @@ fn deep_links_parse_into_routes() {
 
 #[test]
 fn the_back_order_is_overlays_pages_then_the_exit_ask() {
-    // The engine asks the newest modal before this listener runs; what
-    // this table fixes is what the listener itself decides.
     assert_eq!(back_step(2, false), BackStep::PopPage);
     assert_eq!(back_step(1, false), BackStep::PopPage);
     assert_eq!(back_step(0, false), BackStep::AskExit);
     assert_eq!(back_step(0, true), BackStep::Exit);
-    // A page popped disarms the exit ask: it is asked for again.
     assert_eq!(back_step(1, true), BackStep::PopPage);
 }
 
@@ -108,12 +92,10 @@ fn the_lifecycle_machine_follows_the_engine_events() {
         transition(AppPhase::Backgrounded, AppEvent::BecameActive),
         AppPhase::Active
     );
-    // A phase reported before any other is still the truth.
     assert_eq!(
         transition(AppPhase::Starting, AppEvent::EnteredBackground),
         AppPhase::Backgrounded
     );
-    // The engine phases map onto the events.
     assert_eq!(
         AppEvent::of(Lifecycle::Background),
         AppEvent::EnteredBackground
@@ -127,7 +109,6 @@ fn undo_history_is_bounded() {
     for depth in 0..60 {
         history.record(vec![Route::YoursCard(depth.to_string())]);
     }
-    // The oldest snapshots went; the limit is the newest fifty.
     assert_eq!(
         history.undo(vec![Route::Home]),
         Some(vec![Route::YoursCard("59".into())])
@@ -140,12 +121,9 @@ fn undo_history_is_bounded() {
     );
 }
 
-/// Opens Settings from the palette and waits for its page.
 fn open_settings(app: &mut Headless) {
     app.press_key("mod+k").unwrap();
     app.wait_for("text:Go to").unwrap();
-    // The headless keyboard does not focus the palette's search field, so
-    // the run chooses the row as a tap does.
     app.press("role:option[Settings]").unwrap();
     app.wait_until(
         "Settings opened and the palette closed",
@@ -161,8 +139,6 @@ fn back_pops_a_page_then_asks_to_exit() {
     app.wait_for("text:Home").unwrap();
     open_settings(&mut app);
 
-    // The palette goes up over the page: back closes it first and the
-    // page beneath stays.
     app.press_key("mod+k").unwrap();
     app.wait_for("text:Go to").unwrap();
     app.back().unwrap();
@@ -173,15 +149,12 @@ fn back_pops_a_page_then_asks_to_exit() {
     )
     .unwrap();
 
-    // The next back pops the page.
     app.back().unwrap();
     app.wait_until("Settings popped", Duration::from_secs(5), |screen| {
         screen.count(SETTINGS_MARK) == Ok(0)
     })
     .unwrap();
 
-    // Back at Home asks before the platform could exit the app; the ask is
-    // the system's alert, so the test answers it.
     app.answer_dialogs_myself();
     app.back().unwrap();
     assert_eq!(
@@ -192,7 +165,6 @@ fn back_pops_a_page_then_asks_to_exit() {
         .unwrap();
     assert!(app.pending_dialog().is_none());
 
-    // The ask comes again: canceling did not arm the exit.
     app.back().unwrap();
     assert_eq!(
         app.pending_dialog().and_then(|ask| ask.title.as_deref()),
@@ -225,10 +197,8 @@ fn undo_and_redo_retrace_navigation() {
 fn the_desktop_width_takes_the_sidebar() {
     let mut app = desktop();
     app.wait_for("label:Hide sidebar").unwrap();
-    // The pane beside it still shows Home.
     app.wait_for("text:Home").unwrap();
 
-    // A sidebar row opens its page into the pane.
     app.press("id:nav-settings").unwrap();
     app.wait_for(SETTINGS_MARK).unwrap();
 
@@ -248,10 +218,8 @@ fn the_sidebar_collapses_and_comes_back() {
     app.press("label:Hide sidebar").unwrap();
     app.wait_for_gone("id:nav-settings", Duration::from_secs(1))
         .unwrap();
-    // The toolbar takes the toggle while the sidebar is away.
     app.press("label:Show sidebar").unwrap();
     app.wait_for("id:nav-settings").unwrap();
-    // The platform shortcut does the same.
     app.press_key("mod+alt+s").unwrap();
     app.wait_for_gone("id:nav-settings", Duration::from_secs(1))
         .unwrap();

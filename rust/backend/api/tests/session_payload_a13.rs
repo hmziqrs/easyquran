@@ -1,6 +1,3 @@
-//! A13: challenge and grant state lives in the session payload. Covers restart survival,
-//! per-session quota refusal, and legacy payloads reading as absent instead of a 500.
-
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -51,7 +48,6 @@ fn backend(db: &DatabaseConnection, store: Arc<SqliteSessionStore>) -> AuthBacke
     AuthBackend::new(db, store, Arc::new(Mutex::new(HashSet::new())))
 }
 
-/// Anonymous session plus the store behind it, so a test can rebuild the same session later.
 async fn anonymous(db: &DatabaseConnection) -> (AuthSession, Arc<SqliteSessionStore>) {
     let store = Arc::new(SqliteSessionStore::new(db.clone()).await);
     let auth = AuthSession::new(
@@ -77,7 +73,6 @@ async fn pending_login_survives_restart_and_stays_single_use() {
     let token = pending_login::issue(&auth, &owner).await.unwrap();
     auth.session().save().await.unwrap();
 
-    // Post-restart view: a new AuthSession over the same store and session id.
     let restarted = AuthSession::new(
         backend(&db, store.clone()),
         Session::new(auth.session().id(), store, None),
@@ -99,7 +94,6 @@ async fn legacy_pending_payload_reads_as_absent_not_error() {
     let db = database().await;
     let owner = account(&db, true).await;
     let (auth, _store) = anonymous(&db).await;
-    // Payload written before the grant became a struct: a bare token string.
     auth.session()
         .insert("rux_auth_pending_totp", "legacy-token")
         .await
@@ -111,7 +105,6 @@ async fn legacy_pending_payload_reads_as_absent_not_error() {
         .await
         .unwrap()
         .is_none());
-    // A fresh issue still works over the legacy slot.
     let token = pending_login::issue(&auth, &owner).await.unwrap();
     assert!(pending_login::take(&auth, &token).await.unwrap().is_some());
 }
@@ -146,7 +139,6 @@ async fn link_grants_refuse_past_per_session_quota() {
         .unwrap_err();
     assert!(matches!(refused.code, ErrorCode::RateLimited));
 
-    // Refusal evicts nothing: an earlier link grant still confirms.
     let confirmed = fresh_auth::consume_link(&auth, &db, "link-state-0")
         .await
         .unwrap();

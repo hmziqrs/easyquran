@@ -16,7 +16,6 @@ import {
   type VoiceFailure,
 } from "../recognition";
 
-/** A fake engine that records calls and lets a test fire the browser's events. */
 class FakeRecognition implements SpeechRecognitionLike {
   static instances: FakeRecognition[] = [];
   lang = "";
@@ -85,9 +84,7 @@ describe("speech constructor lookup", () => {
         webkitSpeechRecognition: PrefixedEngine,
       }),
     ).toBe(PlainEngine);
-    expect(resolveSpeechConstructor({ webkitSpeechRecognition: PrefixedEngine })).toBe(
-      PrefixedEngine,
-    );
+    expect(resolveSpeechConstructor({ webkitSpeechRecognition: PrefixedEngine })).toBe(PrefixedEngine);
   });
 
   it("returns null where the browser has no speech recognition", () => {

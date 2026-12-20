@@ -1,27 +1,12 @@
 import { browser } from "$app/env";
 
-import {
-  asArray,
-  asObject,
-  asString,
-  isFutureSchema,
-  onStorageKey,
-  readJSON,
-  writeJSON,
-} from "#lib/storage/index.js";
+import { asArray, asObject, asString, isFutureSchema, onStorageKey, readJSON, writeJSON } from "#lib/storage/index.js";
 import { translationRecents } from "#lib/stores/translation-recents.svelte.js";
 
-/**
- * What Reading mode flows: the Arabic, or one translation. Ayah-by-Ayah always shows the
- * Arabic plus every stacked translation; Reading shows exactly one text, and this store is
- * the reader's standing choice of which. It is a setting, never a route: switching it does
- * not navigate (quran.com's model), and Reading flows exactly one text at a time.
- */
 export type ReadingText = "arabic" | "translation";
 
 const READING_TEXT_STORAGE_KEY = "easyquran.reader.reading-text";
 const READING_TEXT_SCHEMA_VERSION = 1;
-/** How many recent Reading picks the picker offers as one-tap chips. */
 export const READING_RECENT_MAX = 8;
 
 interface PersistedReadingText {
@@ -31,7 +16,6 @@ interface PersistedReadingText {
   recent: string[];
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON -> JSON.parse); isFutureSchema/asObject/asString validate
 function decodeReadingText(raw: unknown): PersistedReadingText {
   const fallback: PersistedReadingText = {
     v: READING_TEXT_SCHEMA_VERSION,
@@ -88,18 +72,10 @@ export class ReadingTextStore {
     return this.#text;
   }
 
-  /** The translation last chosen for Reading; null until the reader picks one. */
   get translationId(): string | null {
     return this.#translationId;
   }
 
-  /**
-   * Translations picked for Reading, most recently used first. The persisted
-   * list (cap 8, the picker's chips) is kept as-is; only its ordering is
-   * delegated to the translation-recents MRU, so chips follow global usage
-   * order while staying Reading picks. Until real usage exists the MRU is
-   * empty and this returns the stored order unchanged.
-   */
   get recent(): readonly string[] {
     return translationRecents.rankIds(this.#recent);
   }
@@ -110,16 +86,13 @@ export class ReadingTextStore {
     this.#commit();
   }
 
-  /** Read a translation; `id` null keeps the last pick (or the first stacked one). */
   readTranslation(id: string | null = null): void {
     const nextId = id ?? this.#translationId;
     const nextRecent =
       nextId === null
         ? this.#recent
         : [nextId, ...this.#recent.filter((x) => x !== nextId)].slice(0, READING_RECENT_MAX);
-    const recentSame =
-      nextRecent.length === this.#recent.length &&
-      nextRecent.every((x, i) => x === this.#recent[i]);
+    const recentSame = nextRecent.length === this.#recent.length && nextRecent.every((x, i) => x === this.#recent[i]);
     if (this.#text === "translation" && nextId === this.#translationId && recentSame) return;
     this.#text = "translation";
     this.#translationId = nextId;

@@ -32,85 +32,148 @@ export interface CreateStackedTranslationsOptions {
   readonly routeSourceId: () => string | null;
   readonly catalogue: () => readonly TranslationCatalogueEntry[];
   readonly routeKey: () => string;
-  /** Ids to fetch; defaults to the reader's stacked list. Reading uses its own one-id list. */
   readonly ids?: () => readonly string[];
 }
 
-export function createStackedTranslations(
-  opts: CreateStackedTranslationsOptions,
-): StackedController {
-  let byVerse = $state<Map<VerseKey, StackedTranslation[]>>(new Map());
-  let order = $state<string[]>([]);
-  let status = $state<Map<string, StackedSourceState>>(new Map());
+const ERROR_RETRY_DELAYS_MS: readonly number[] = [1200, 4000, 9000];
+const WARM_RETRY_CAP = 3;
 
-  let gen = 0;
-  let disposed = false;
-  let prevRoute = "";
-  let lastFrom = -1;
-  let lastTo = -1;
-  const metaCache = new Map<string, TranslationCatalogueEntry>();
-  const ERROR_RETRY_DELAYS_MS: readonly number[] = [1200, 4000, 9000];
-  const WARM_RETRY_CAP = 3;
-  const retryAttempts = new Map<string, number>();
-  const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const warmRetries = new Map<string, number>();
-  const requestSeq = new Map<string, number>();
-  const inFlight = new Map<string, AbortController>();
-  let stopWorkerStatus: (() => void) | null = null;
+function mergeTranslationRange(
+  current: Map<VerseKey, StackedTranslation[]>,
+  id: string,
+  meta: TranslationCatalogueEntry,
+  ayahs: readonly { readonly key: VerseKey; readonly text: string }[],
+): Map<VerseKey, StackedTranslation[]> {
+  const next = new Map(current);
+  for (const ayah of ayahs) {
+    const existing = next.get(ayah.key) ?? [];
+    const filtered = existing.filter((t) => t.sourceId !== id);
+    filtered.push({
+      sourceId: id,
+      name: meta.name,
+      translator: meta.translator,
+      language: meta.language,
+      languageCode: meta.languageCode,
+      direction: meta.direction,
+      text: ayah.text,
+    });
+    next.set(ayah.key, filtered);
+  }
+  return next;
+}
 
-  function metaFor(id: string): TranslationCatalogueEntry | undefined {
-    const cached = metaCache.get(id);
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+function pruneStatus(
+  current: Map<string, StackedSourceState>,
+  extras: readonly string[],
+): { next: Map<string, StackedSourceState>; dropped: string[] } {
+  const next = new Map(current);
+  const dropped: string[] = [];
+  for (const id of next.keys()) {
+    if (!extras.includes(id)) {
+      next.delete(id);
+      dropped.push(id);
+    }
+  }
+  return { next, dropped };
+}
+
+class StackedTranslationsRunner implements StackedController {
+  byVerse = $state<Map<VerseKey, StackedTranslation[]>>(new Map());
+  order = $state<string[]>([]);
+  status = $state<Map<string, StackedSourceState>>(new Map());
+  readonly state: StackedControllerState;
+
+  private readonly opts: CreateStackedTranslationsOptions;
+  private gen = 0;
+  private disposed = false;
+  private prevRoute = "";
+  private lastFrom = -1;
+  private lastTo = -1;
+  private readonly metaCache = new Map<string, TranslationCatalogueEntry>();
+  private readonly retryAttempts = new Map<string, number>();
+  private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly warmRetries = new Map<string, number>();
+  private readonly requestSeq = new Map<string, number>();
+  private readonly inFlight = new Map<string, AbortController>();
+  private stopWorkerStatus: (() => void) | null = null;
+
+  constructor(opts: CreateStackedTranslationsOptions) {
+    this.opts = opts;
+    const runner = {
+      getByVerse: () => this.byVerse,
+      getOrder: () => this.order,
+      getStatus: () => this.status,
+    };
+    this.state = {
+      get byVerse() {
+        return runner.getByVerse();
+      },
+      get order() {
+        return runner.getOrder();
+      },
+      get status() {
+        return runner.getStatus();
+      },
+    };
+  }
+
+  private metaFor(id: string): TranslationCatalogueEntry | undefined {
+    const cached = this.metaCache.get(id);
     if (cached) return cached;
-    const found = opts.catalogue().find((entry) => entry.id === id);
-    if (found) metaCache.set(id, found);
+    const found = this.opts.catalogue().find((entry) => entry.id === id);
+    if (found) this.metaCache.set(id, found);
     return found;
   }
 
-  function setStatus(id: string, value: StackedSourceState): void {
-    const next = new Map(status);
+  private setStatus(id: string, value: StackedSourceState): void {
+    const next = new Map(this.status);
     next.set(id, value);
-    status = next;
+    this.status = next;
   }
 
-  function mergeRange(
-    id: string,
-    ayahs: readonly { readonly key: VerseKey; readonly text: string }[],
-  ): void {
-    const meta = metaFor(id);
-    if (!meta) return;
-    const next = new Map(byVerse);
-    for (const ayah of ayahs) {
-      const existing = next.get(ayah.key) ?? [];
-      const filtered = existing.filter((t) => t.sourceId !== id);
-      filtered.push({
-        sourceId: id,
-        name: meta.name,
-        translator: meta.translator,
-        language: meta.language,
-        languageCode: meta.languageCode,
-        direction: meta.direction,
-        text: ayah.text,
-      });
-      next.set(ayah.key, filtered);
-    }
-    byVerse = next;
+  private clearErrorRetry(id: string): void {
+    const timer = this.retryTimers.get(id);
+    if (timer !== undefined) clearTimeout(timer);
+    this.retryTimers.delete(id);
+    this.retryAttempts.delete(id);
   }
 
-  function fetchExtra(
-    id: string,
-    fromVal: number,
-    toVal: number,
-    validator: AyahCoordinateValidator,
-  ): void {
-    const startGen = gen;
-    const token = (requestSeq.get(id) ?? 0) + 1;
-    requestSeq.set(id, token);
-    inFlight.get(id)?.abort();
+  private abortInFlight(id: string): void {
+    const controller = this.inFlight.get(id);
+    if (!controller) return;
+    controller.abort();
+    this.inFlight.delete(id);
+  }
+
+  private scheduleErrorRetry(id: string, fromVal: number, toVal: number, validator: AyahCoordinateValidator): void {
+    const attempt = this.retryAttempts.get(id) ?? 0;
+    const delay = ERROR_RETRY_DELAYS_MS[attempt];
+    if (delay === undefined) return;
+    this.retryAttempts.set(id, attempt + 1);
+    const startGen = this.gen;
+    const timer = setTimeout(() => {
+      this.retryTimers.delete(id);
+      if (this.disposed || startGen !== this.gen) return;
+      if (untrack(() => this.status.get(id)) !== "error") return;
+      this.fetchExtra(id, fromVal, toVal, validator);
+    }, delay);
+    this.retryTimers.set(id, timer);
+  }
+
+  private fetchExtra(id: string, fromVal: number, toVal: number, validator: AyahCoordinateValidator): void {
+    const startGen = this.gen;
+    const token = (this.requestSeq.get(id) ?? 0) + 1;
+    this.requestSeq.set(id, token);
+    this.inFlight.get(id)?.abort();
     const controller = new AbortController();
-    inFlight.set(id, controller);
-    const stale = (): boolean => disposed || startGen !== gen || requestSeq.get(id) !== token;
+    this.inFlight.set(id, controller);
+    const stale = (): boolean => this.disposed || startGen !== this.gen || this.requestSeq.get(id) !== token;
     const settle = (): void => {
-      if (inFlight.get(id) === controller) inFlight.delete(id);
+      if (this.inFlight.get(id) === controller) this.inFlight.delete(id);
     };
     quranWorker
       .readRange(fromVal, toVal, validator, id, undefined, {
@@ -120,197 +183,131 @@ export function createStackedTranslations(
       .then((range) => {
         settle();
         if (stale()) return;
-        if (!metaFor(id)) {
-          setStatus(id, "error");
-          scheduleErrorRetry(id, fromVal, toVal, validator);
+        const meta = this.metaFor(id);
+        if (!meta) {
+          this.setStatus(id, "error");
+          this.scheduleErrorRetry(id, fromVal, toVal, validator);
           return;
         }
-        mergeRange(id, range.ayahs);
-        setStatus(id, "ready");
-        clearErrorRetry(id);
-        warmRetries.delete(id);
+        this.byVerse = mergeTranslationRange(this.byVerse, id, meta, range.ayahs);
+        this.setStatus(id, "ready");
+        this.clearErrorRetry(id);
+        this.warmRetries.delete(id);
       })
       .catch(() => {
         settle();
         if (stale()) return;
-        setStatus(id, "error");
-        scheduleErrorRetry(id, fromVal, toVal, validator);
+        this.setStatus(id, "error");
+        this.scheduleErrorRetry(id, fromVal, toVal, validator);
       });
   }
 
-  function scheduleErrorRetry(
-    id: string,
-    fromVal: number,
-    toVal: number,
-    validator: AyahCoordinateValidator,
-  ): void {
-    const attempt = retryAttempts.get(id) ?? 0;
-    const delay = ERROR_RETRY_DELAYS_MS[attempt];
-    if (delay === undefined) return;
-    retryAttempts.set(id, attempt + 1);
-    const startGen = gen;
-    const timer = setTimeout(() => {
-      retryTimers.delete(id);
-      if (disposed || startGen !== gen) return;
-      if (untrack(() => status.get(id)) !== "error") return;
-      fetchExtra(id, fromVal, toVal, validator);
-    }, delay);
-    retryTimers.set(id, timer);
-  }
-
-  function clearErrorRetry(id: string): void {
-    const timer = retryTimers.get(id);
-    if (timer !== undefined) clearTimeout(timer);
-    retryTimers.delete(id);
-    retryAttempts.delete(id);
-  }
-
-  /**
-   * The worker goes back to "ready" when the last artifact download settles, so a source that
-   * exhausted its timed retries while its DB was still landing gets one more chance per warm-up.
-   * Status is deliberately left at "error" (never re-flipped to "loading"): VerseRow renders
-   * skeleton and text rows additively, so a re-flip would double-render a source that has text.
-   */
-  function retryColdExtras(): void {
-    const validator = opts.validator();
-    if (!validator) return;
-    if (lastFrom < 1 || lastTo < lastFrom) return;
-    for (const id of untrack(() => order)) {
-      if (untrack(() => status.get(id)) !== "error") continue;
-      if (inFlight.has(id)) continue;
-      const attempts = warmRetries.get(id) ?? 0;
+  private retryColdExtras(): void {
+    const validator = this.opts.validator();
+    if (!validator || this.lastFrom < 1 || this.lastTo < this.lastFrom) return;
+    for (const id of untrack(() => this.order)) {
+      if (untrack(() => this.status.get(id)) !== "error") continue;
+      if (this.inFlight.has(id)) continue;
+      const attempts = this.warmRetries.get(id) ?? 0;
       if (attempts >= WARM_RETRY_CAP) continue;
-      warmRetries.set(id, attempts + 1);
-      clearErrorRetry(id);
-      fetchExtra(id, lastFrom, lastTo, validator);
+      this.warmRetries.set(id, attempts + 1);
+      this.clearErrorRetry(id);
+      this.fetchExtra(id, this.lastFrom, this.lastTo, validator);
     }
   }
 
-  function handleWorkerStatus(workerStatus: WorkerStatus, detail?: string): void {
-    if (disposed) return;
+  private readonly handleWorkerStatus = (workerStatus: WorkerStatus, detail?: string): void => {
+    if (this.disposed) return;
     if (workerStatus === "translation-fetch-failed") {
-      // A failed download is followed by "ready"; hand that source a fresh timed budget.
-      if (detail !== undefined) retryAttempts.delete(detail);
+      if (detail !== undefined) this.retryAttempts.delete(detail);
       return;
     }
     if (workerStatus !== "ready") return;
-    retryColdExtras();
+    this.retryColdExtras();
+  };
+
+  private ensureWorkerStatusSubscription(): void {
+    if (this.stopWorkerStatus || this.disposed) return;
+    this.stopWorkerStatus = quranWorker.onStatus?.(this.handleWorkerStatus) ?? null;
   }
 
-  function abortInFlight(id: string): void {
-    const controller = inFlight.get(id);
-    if (!controller) return;
-    controller.abort();
-    inFlight.delete(id);
-  }
+  sync(): void {
+    this.ensureWorkerStatusSubscription();
+    const route = this.opts.routeKey();
+    const fromVal = this.opts.from();
+    const toVal = this.opts.to();
+    const routeSourceId = this.opts.routeSourceId();
+    const extras = (this.opts.ids?.() ?? stackedTranslations.activeIds).filter((id) => id !== routeSourceId);
 
-  function ensureWorkerStatusSubscription(): void {
-    if (stopWorkerStatus || disposed) return;
-    stopWorkerStatus = quranWorker.onStatus?.(handleWorkerStatus) ?? null;
-  }
-
-  function sync(): void {
-    ensureWorkerStatusSubscription();
-    const route = opts.routeKey();
-    const fromVal = opts.from();
-    const toVal = opts.to();
-    const routeSourceId = opts.routeSourceId();
-    // activeIds (not ids): a paused stack keeps its selections but fetches nothing.
-    const extras = (opts.ids?.() ?? stackedTranslations.activeIds).filter(
-      (id) => id !== routeSourceId,
-    );
-
-    const prevOrder = untrack(() => order);
-    const sameOrder =
-      prevOrder.length === extras.length && prevOrder.every((id, i) => id === extras[i]);
-    if (!sameOrder) {
-      order = extras;
-      const pruned = untrack(() => {
-        const next = new Map(status);
-        const dropped: string[] = [];
-        for (const id of next.keys()) {
-          if (!extras.includes(id)) {
-            next.delete(id);
-            dropped.push(id);
-          }
-        }
-        return { next, dropped };
-      });
-      status = pruned.next;
+    if (
+      !sameStringList(
+        untrack(() => this.order),
+        extras,
+      )
+    ) {
+      this.order = extras;
+      const pruned = untrack(() => pruneStatus(this.status, extras));
+      this.status = pruned.next;
       for (const id of pruned.dropped) {
-        clearErrorRetry(id);
-        abortInFlight(id);
-        warmRetries.delete(id);
+        this.clearErrorRetry(id);
+        this.abortInFlight(id);
+        this.warmRetries.delete(id);
       }
     }
 
-    if (route !== prevRoute) {
-      prevRoute = route;
-      gen++;
-      byVerse = new Map();
-      status = new Map();
-      for (const id of retryTimers.keys()) clearErrorRetry(id);
-      warmRetries.clear();
+    if (route !== this.prevRoute) {
+      this.prevRoute = route;
+      this.gen++;
+      this.byVerse = new Map();
+      this.status = new Map();
+      for (const id of this.retryTimers.keys()) this.clearErrorRetry(id);
+      this.warmRetries.clear();
     }
 
-    const validator = opts.validator();
+    const validator = this.opts.validator();
     if (!validator) return;
 
-    const rangeChanged = fromVal !== lastFrom || toVal !== lastTo;
-    lastFrom = fromVal;
-    lastTo = toVal;
+    const rangeChanged = fromVal !== this.lastFrom || toVal !== this.lastTo;
+    this.lastFrom = fromVal;
+    this.lastTo = toVal;
 
     for (const id of extras) {
-      const cur = untrack(() => status.get(id));
+      const cur = untrack(() => this.status.get(id));
       if (cur === undefined) {
-        setStatus(id, "loading");
-        fetchExtra(id, fromVal, toVal, validator);
+        this.setStatus(id, "loading");
+        this.fetchExtra(id, fromVal, toVal, validator);
       } else if ((cur === "ready" || cur === "loading") && rangeChanged) {
-        fetchExtra(id, fromVal, toVal, validator);
+        this.fetchExtra(id, fromVal, toVal, validator);
       }
     }
   }
 
-  return {
-    state: {
-      get byVerse() {
-        return byVerse;
-      },
-      get order() {
-        return order;
-      },
-      get status() {
-        return status;
-      },
-    },
-    sync,
-    dispose(): void {
-      disposed = true;
-      gen++;
-      for (const id of retryTimers.keys()) clearErrorRetry(id);
-      for (const controller of inFlight.values()) controller.abort();
-      inFlight.clear();
-      requestSeq.clear();
-      warmRetries.clear();
-      stopWorkerStatus?.();
-      stopWorkerStatus = null;
-    },
-  };
+  dispose(): void {
+    this.disposed = true;
+    this.gen++;
+    for (const id of this.retryTimers.keys()) this.clearErrorRetry(id);
+    for (const controller of this.inFlight.values()) controller.abort();
+    this.inFlight.clear();
+    this.requestSeq.clear();
+    this.warmRetries.clear();
+    this.stopWorkerStatus?.();
+    this.stopWorkerStatus = null;
+  }
 }
 
-export function stackedFor(
-  state: StackedControllerState,
-  key: VerseKey,
-): readonly StackedTranslation[] {
+export function createStackedTranslations(opts: CreateStackedTranslationsOptions): StackedController {
+  return new StackedTranslationsRunner(opts);
+}
+
+export function stackedFor(state: StackedControllerState, key: VerseKey): readonly StackedTranslation[] {
   const list = state.byVerse.get(key);
   if (!list || list.length === 0) return [];
   const ord = state.order;
-  return list
-    .filter((t) => ord.includes(t.sourceId))
-    .sort((a, b) => ord.indexOf(a.sourceId) - ord.indexOf(b.sourceId));
+  return list.filter((t) => ord.includes(t.sourceId)).sort((a, b) => ord.indexOf(a.sourceId) - ord.indexOf(b.sourceId));
 }
 
 export function loadingFor(state: StackedControllerState, _key: VerseKey): readonly string[] {
+  void _key;
   return state.order.filter((id) => state.status.get(id) === "loading");
 }
 

@@ -1,16 +1,3 @@
-//! Account page (PARITY I3 settings side, I4 unlink, I6, I7, I9, I13).
-//! Contract: `pub fn page() -> impl IntoElement`.
-//!
-//! Mirrors `web/src/routes/(account)/account/+page.svelte` and the
-//! controls it mounts (`lib/auth/components/{AgeDeclaration,
-//! TwoFactorControls,FreshAuthControls,ConnectedAccounts,
-//! DeleteAccountControls}.svelte`): loading, signed-out and signed-in
-//! views; profile; age declaration; devices and sessions; two-factor;
-//! security confirmation; connected accounts; delete account.
-//!
-//! Passkeys (I5) work where the platform has them for the app
-//! (`services::passkeys`); elsewhere the card says so, as on web.
-
 mod connected;
 mod delete;
 mod devices;
@@ -43,7 +30,6 @@ use crate::{
     },
 };
 
-/// Which of the page's three views shows (`resolveAccountView`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AccountView {
     Loading,
@@ -64,22 +50,18 @@ fn resolve_view(ready: bool, phase: &AuthPhase) -> AccountView {
     }
 }
 
-/// The reply means the session is gone (the web's `status === "anonymous"`).
 pub(super) fn is_anonymous(err: &ApiError) -> bool {
     err.status() == 401 || err.is_session_lost()
 }
 
-/// The fresh-auth refusal (`isFreshAuthenticationRequired`).
 pub(super) fn needs_fresh_auth(err: &ApiError) -> bool {
     err.http().is_some_and(|h| h.is_fresh_auth_required())
 }
 
-/// `goto(ANONYMOUS_CTA_HREF)`: the sign-in page in this one's place.
 pub(super) fn go_sign_in() {
     replace_top(Route::Login);
 }
 
-/// `createLogoutFlow().run()` then `goto("/login")`; one flow per page.
 pub(super) fn sign_out(pending: Signal<bool>) {
     if pending.get_untracked() {
         return;
@@ -94,25 +76,20 @@ pub(super) fn sign_out(pending: Signal<bool>) {
     });
 }
 
-/// The generic failure line (`copy.genericError`).
 pub(super) fn generic() -> Msg {
     Msg::Key(keys::ACCOUNT_GENERIC_ERROR)
 }
 
-/// A labeled form section heading (`h2 text-lg`).
 pub(super) fn section_heading(label: impl IntoReactive<SharedString>) -> nsh_core::element::Text {
     crate::features::downloads::rows::heading(label)
 }
 
-/// A card's heading inside a section (`h3 text-base font-medium`).
 pub(super) fn section_sub_heading(
     label: impl IntoReactive<SharedString>,
 ) -> nsh_core::element::Text {
     role(label, TextRole::Body).font_weight(FontWeight::MEDIUM)
 }
 
-/// One section of the page: its heading and optional description tight
-/// together, then (the caller's children) its content 12 points below.
 pub(super) fn section(title: Key, description: Option<Key>) -> View {
     view().w_full().flex_col().gap_3().child(
         view()
@@ -123,8 +100,6 @@ pub(super) fn section(title: Key, description: Option<Key>) -> View {
     )
 }
 
-/// A form's button: at the column's leading edge on the desktops, the
-/// full width on phones (a phone form's commitment spans the column).
 pub(super) fn start(button: ButtonElement) -> AnyElement {
     if !is_desktop() {
         return button.w_full().into_element();
@@ -132,7 +107,6 @@ pub(super) fn start(button: ButtonElement) -> AnyElement {
     view().flex_row().child(button).into_element()
 }
 
-/// A label that reads `busy` while `pending` holds.
 pub(super) fn busy_label(
     pending: impl Fn() -> bool + Clone + 'static,
     busy: impl Fn() -> SharedString + Clone + 'static,
@@ -183,7 +157,6 @@ fn anonymous_view() -> AnyElement {
         .max_w(px(420.0))
         .flex_col()
         .gap_6()
-        // Phones: the navigation bar already titles the page.
         .child(
             view()
                 .flex_col()
@@ -231,9 +204,6 @@ fn sign_out_button(logout: Signal<bool>) -> ButtonElement {
     )
 }
 
-/// Desktops: the page's heading and what it is, Sign out at the trailing
-/// edge. Phones: the navigation bar already titles the page, so only the
-/// line of what it is shows (Sign out ends the page there).
 fn header(logout: Signal<bool>) -> AnyElement {
     if !is_desktop() {
         return muted(t(keys::ACCOUNT_SIGNED_IN_BODY)).into_element();
@@ -257,7 +227,6 @@ fn header(logout: Signal<bool>) -> AnyElement {
         .into_element()
 }
 
-/// Phones: Sign out as the page's last row, in the danger ink.
 fn sign_out_group(logout: Signal<bool>) -> Option<AnyElement> {
     if is_desktop() {
         return None;
@@ -304,9 +273,6 @@ fn signed_in_view(account_id: i32) -> AnyElement {
 pub fn page() -> impl IntoElement {
     let auth = auth_store();
     let current = computed(move || resolve_view(auth.ready(), &auth.phase()));
-    // Forms on the page: a drag or a tap on the ground puts the keyboard
-    // away (controls take their own presses first). Phones set the page on
-    // the grouped ground, as the settings pages.
     scroll()
         .flex_1()
         .when(!is_desktop(), |s| s.bg(grouped_ground))

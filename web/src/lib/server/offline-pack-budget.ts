@@ -1,9 +1,3 @@
-// Per-IP budget for offline pack downloads (A16). Process-local: the app runs as
-// a single instance, and a restart only resets a daily allowance.
-//
-// Values are the A16 spec: 20 downloads a day, a burst of 5 per minute, and
-// 100 MB a day per address. A GET of the pack counts; HEAD does not.
-
 export const PACK_DOWNLOADS_PER_DAY = 20;
 export const PACK_BURST = 5;
 export const PACK_BURST_WINDOW_MS = 60_000;
@@ -28,14 +22,12 @@ export interface PackBudgetDecision {
 export class OfflinePackBudget {
   readonly #accounts = new Map<string, Account>();
 
-  /** Charges one download of `bytes` to `ip`. Returns null when allowed. */
   charge(ip: string, bytes: number, now: number): PackBudgetDecision | null {
     const day = Math.floor(now / DAY_MS);
     const secsToMidnight = Math.ceil((day * DAY_MS + DAY_MS - now) / 1000);
     let account = this.#accounts.get(ip);
     if (account === undefined || account.day !== day) {
       if (this.#accounts.size >= MAX_TRACKED_IPS) this.#sweep(day);
-      // Still full of today's addresses: evict the oldest so memory stays bounded.
       if (this.#accounts.size >= MAX_TRACKED_IPS) {
         const oldest = this.#accounts.keys().next();
         if (oldest.done !== true) this.#accounts.delete(oldest.value);

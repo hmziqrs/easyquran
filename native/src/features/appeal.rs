@@ -1,11 +1,3 @@
-//! Ban appeal flow (PARITY I10). Contract:
-//! `pub fn page(token: Option<String>) -> impl IntoElement`.
-//!
-//! Mirrors `web/src/routes/appeal/+page.svelte` (`None`: paste the link or
-//! code from the notice email) and `appeal/[token]/+page.svelte` (the
-//! statement form), with `lib/appeal/route.ts`. The token goes in the JSON
-//! body only, never in a URL or a log.
-
 use eq_core::{api::Secret, i18n::keys};
 use nsh_core::{element::AnyElement, prelude::*};
 use nsh_form::{BindField, SubmitError, field as form_field, use_form};
@@ -23,10 +15,8 @@ use crate::{
     },
 };
 
-/// The API cap (`appeal_v1` `MAX_STATEMENT_CHARS`), in code points.
 const MAX_STATEMENT_CHARS: usize = 2_000;
 
-/// `APPEAL_TOKEN_PATTERN`: 32 random bytes in lowercase hex.
 fn is_token(token: &str) -> bool {
     token.len() == 64
         && token
@@ -34,7 +24,6 @@ fn is_token(token: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// `appealTokenFromInput`: the bare token, or the link from the email.
 fn token_from_input(input: &str) -> Option<String> {
     let trimmed = input.trim();
     let candidate = match trimmed.rfind("/appeal/") {
@@ -54,8 +43,6 @@ pub fn page(token: Option<String>) -> impl IntoElement {
         Some(token) => statement_form(token),
         None => entry_form(),
     };
-    // A tap outside the field puts the keyboard away (the screen's
-    // scroll already does on a drag); the controls take their own presses.
     auth_screen(
         view()
             .flex_col()
@@ -77,8 +64,6 @@ fn entry_form() -> AnyElement {
         }
         None => invalid.set(true),
     };
-    // The hint under the field turns into the error while the entry is
-    // not a link or code: one line, not a hint and an alert stacked.
     let message = move || {
         if invalid.get() {
             return t(keys::APPEAL_INVALID_LINK)();

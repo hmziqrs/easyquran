@@ -48,8 +48,6 @@ fn totp_limiter_key(user_id: i32) -> String {
     format!("totp:{user_id}")
 }
 
-// Failure-only settle for credential-keyed buckets (login, totp, reauth). A
-// rejection counts; a success clears the bucket (A8).
 async fn settle_credential(gate: &rux_request_gate::InMemoryStore, key: &str, attempt: Attempt) {
     abuse_limiter::settle(
         gate,
@@ -65,7 +63,6 @@ fn totp_setup_limiter_key(user_id: i32) -> String {
     format!("totp_setup:{user_id}")
 }
 
-/// Accepts a body-less setup request; optional invalid bodies become `None`.
 pub struct OptionalValidatedJson<T>(pub Option<T>);
 
 impl<T, S> FromRequest<S> for OptionalValidatedJson<T>
@@ -99,22 +96,13 @@ pub async fn log_out(
         info!(user_id = user.id, "User logging out");
     }
 
-    // Capture the opaque tower session id BEFORE logout deletes the session record.
     let tower_sid = auth.session().id().map(|id| id.to_string());
 
     match auth.logout().await {
         Ok(_) => {
-            // logout() deletes the store row, but the in-memory record still holds the
-            // user. The end-of-request save would write it back and the old id would
-            // stay signed in. flush() clears the data and the id, so the response
-            // carries no session (native: empty x-eq-session; web: cookie removed).
             if let Err(e) = auth.session().flush().await {
                 warn!(error = ?e, "log_out: failed to flush session record");
             }
-            // W8e: revoke the audit row AND clear the durable binding so the session
-            // does not keep listing as active; logout alone only deletes the tower
-            // session record. Best-effort — the tower session is already gone, so the
-            // cookie no longer authenticates; reconcile reaps any lingerers at boot.
             if let Some(tower_sid) = tower_sid {
                 if let Some(audit_id) = auth
                     .backend()
@@ -148,14 +136,11 @@ pub async fn log_out(
     }
 }
 
-/// Banned response (AUTH_006). Carries the reason code only: expiry, reason text
-/// and evidence stay server-side. Web shows the code and, once A35 exists, appeal.
 fn banned_error(status: &rux_auth::BanStatus) -> ErrorResponse {
     let reason_code = match status {
         rux_auth::BanStatus::Banned { reason, .. } => reason.clone(),
         rux_auth::BanStatus::NotBanned => None,
     };
-    // /appeal is the intake page (A35). It takes the token from the notice email.
     ErrorResponse::new(ErrorCode::AccountLocked)
         .with_message("This account has been banned")
         .with_context(json!({ "reasonCode": reason_code, "appealPath": "/appeal" }))
@@ -174,7 +159,6 @@ pub async fn log_in(
 
     let payload = payload.0;
 
-    // AUTH-BF-1: per-account throttle on the password step; the per-IP cap can't stop an attacker rotating IPs to grind one account. Keyed on normalized email; fail-closed.
     let login_key = format!("login:{}", payload.email.trim().to_lowercase());
     abuse_limiter::gate(
         &state.gate_store,
@@ -200,13 +184,10 @@ pub async fn log_in(
             tracing::Span::current().record("user_id", user.id);
             tracing::Span::current().record("user_role", user.role.to_string());
 
-            // Fail closed: a ban-lookup error must not grant access to a banned user.
             match auth.backend().check_ban(&user.id).await {
                 Ok(ban_status) if ban_status.is_banned() => {
                     warn!(user_id = user.id, "Banned user attempted login");
                     tracing::Span::current().record("result", "banned");
-                    // Password was correct, so the failure bucket was already cleared
-                    // by the success settle above: a banned login is never a 429 after it.
                     return Err(banned_error(&ban_status));
                 }
                 Ok(_) => {}
@@ -249,15 +230,8 @@ pub async fn log_in(
                         "Login successful"
                     );
 
-                    // W8e: create the audit row, persist the tower session, and record the
-                    // durable binding. Fail-closed — any failure destroys the tower session
-                    // and revokes the audit row so neither lingers unbound.
                     create_bound_session(&state.sea_db, &mut auth, user.id, device, ip).await?;
 
-                    // W8B-001: login_with_metadata already cycled the session id
-                    // (anti session-fixation), so the per-session CSRF token rebinds.
-                    // Emit the header so the web client refreshes its in-memory token;
-                    // reaching this branch means cycle_id succeeded (else Err above).
                     tracing::Span::current().record("result", "success");
                     Ok((
                         StatusCode::OK,
@@ -549,11 +523,6 @@ pub async fn register(
 
     info!("User registration attempt");
 
-    // Turnstile gate for browsers (no-op unless TURNSTILE_SECRET_KEY is
-    // configured). Runs before user creation so bot traffic never reaches the
-    // DB or the mailer. Native apps (x-eq-session, no Origin/Sec-Fetch) have no
-    // widget to solve, so they skip it; the per-IP route budget and the
-    // creation caps below still apply to them (devices.md D6).
     if native.is_none() {
         turnstile::verify_registration(
             payload.turnstile_token.as_deref(),
@@ -564,8 +533,6 @@ pub async fn register(
 
     let email = crate::utils::email::normalize_email(&payload.email);
 
-    // Self-declared age (A34). Validated before admission so a bad date does not
-    // spend a creation slot. Only the derived flag is stored, never the date.
     let today = chrono::Utc::now().date_naive();
     let dob =
         crate::modules::auth_v1::validator::parse_date_of_birth(&payload.date_of_birth, today)
@@ -580,8 +547,6 @@ pub async fn register(
             .with_message("Use a permanent email address"));
     }
 
-    // Creation caps (A9): one counter per IP shared with every OAuth door, plus
-    // the global daily ceiling. Charged before the write so a burst cannot race past.
     registration_admission::admit_creation(
         &state.gate_store,
         &secure_ip.to_string(),
@@ -590,7 +555,6 @@ pub async fn register(
     )
     .await?;
 
-    // Store only the keyed hash; the plaintext code is emailed, never persisted.
     let code = email_verification::Entity::generate_code();
     let code_hash = crate::utils::code_hash::hash_code(&state.secret_key, &code);
 
@@ -603,11 +567,6 @@ pub async fn register(
             tracing::Span::current().record("user_id", user.id);
             tracing::Span::current().record("result", "success");
 
-            // ── DELIVERY: verification-code hand-off ──────────────────────────
-            // Same contract as the other auth DELIVERY blocks: the single place
-            // the plaintext code leaves the request. Non-production logs the code
-            // and skips the (usually absent) SMTP transport; production emails it
-            // in a background task. NEVER log the code on the production branch.
             if matches!(crate::config::settings::is_production(), Ok(false)) {
                 info!(
                     user_id = user.id,
@@ -633,16 +592,12 @@ pub async fn register(
             }
         }
         RegisterOutcome::DuplicateEmail => {
-            // M3: a unique-violation must be answered with the exact success status
-            // and body — any distinguishable status/shape is an account-existence
-            // oracle. No verification email is sent for the existing address.
             warn!("Registration on an existing email answered with the generic success envelope");
             tracing::Span::current().record("result", "duplicate_masked");
         }
         RegisterOutcome::Failed(err) => {
             warn!(error = ?err, "Registration failed");
             tracing::Span::current().record("result", "failure");
-            // Do not echo the raw SeaORM error: a unique-violation would leak that the email is already registered (enumeration oracle).
             return Err(registration_failure(err));
         }
     }
@@ -650,9 +605,6 @@ pub async fn register(
     Ok((StatusCode::CREATED, Json(register_accepted_body())))
 }
 
-/// How the register DB write ended. `DuplicateEmail` is kept distinct from
-/// `Failed` so the handler can mask it as success (M3) without special-casing
-/// the error text at the call site.
 enum RegisterOutcome {
     Created(user::Model),
     DuplicateEmail,
@@ -675,10 +627,6 @@ fn classify_register_outcome(outcome: Result<user::Model, ErrorResponse>) -> Reg
     }
 }
 
-/// M3: the single source of the register response body. Fresh registrations and
-/// masked duplicates MUST serialize to the exact same value (byte-identical), so
-/// both handler arms return this — never a per-path body. The web client
-/// discards the body and immediately logs in, so it carries no account data.
 fn register_accepted_body() -> serde_json::Value {
     json!({ "message": "Registration accepted" })
 }
@@ -805,7 +753,6 @@ async fn verify_current_second_factor(
     existing: &user::Model,
     code: &str,
 ) -> Result<(), ErrorResponse> {
-    // CRYP-2FA-002: decrypt failure → empty secret (falls through to backup code); never grant without a valid second factor.
     let secret = match existing.two_fa_secret_plain() {
         Ok(Some(s)) => s,
         Ok(None) => String::new(),
@@ -926,8 +873,6 @@ pub async fn twofa_verify(
     let user_id = auth.user_required()?.id;
     let payload = payload.0;
 
-    // Fail-closed per-account TOTP throttle. Failures only: a wrong code counts,
-    // a success clears the bucket (A8).
     let totp_key = totp_limiter_key(user_id);
     abuse_limiter::gate(
         &state.gate_store,
@@ -958,7 +903,6 @@ async fn twofa_verify_inner(
     {
         return Err(crate::services::fresh_auth::required());
     }
-    // CRYP-2FA-002: decrypt the at-rest secret via the accessor; fail closed on error.
     let secret = match existing.two_fa_secret_plain() {
         Ok(Some(s)) => s,
         Ok(None) => {
@@ -972,7 +916,6 @@ async fn twofa_verify_inner(
         }
     };
 
-    // V-MED-6: keep both checks — is_fresh_counter (fast-path reject) and advance_totp_counter_if_higher (authoritative atomic gate closing the TOCTOU race); removing either reopens replay.
     let totp_counter = twofa::verify_totp_code_now(&secret, &payload.code);
 
     if let Some(matched) = totp_counter {
@@ -989,7 +932,6 @@ async fn twofa_verify_inner(
                     ErrorResponse::new(ErrorCode::InvalidToken).with_message("Invalid 2FA code")
                 );
             }
-            // Counter already persisted by the atomic gate above; keep Unchanged — a Set here could clobber a concurrent advance and reopen replay.
             if !existing.two_fa_enabled {
                 crate::services::fresh_auth::consume_setup(auth, &state.sea_db).await?;
             }
@@ -1053,8 +995,6 @@ pub async fn twofa_disable(
     let user_id = auth.user_required()?.id;
     let payload = payload.0;
 
-    // Fail-closed per-account TOTP throttle. Failures only: a wrong code counts,
-    // a success clears the bucket (A8).
     let totp_key = totp_limiter_key(user_id);
     abuse_limiter::gate(
         &state.gate_store,
@@ -1081,7 +1021,6 @@ async fn twofa_disable_inner(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let existing = user::Entity::find_by_id_with_404(&state.sea_db, user_id).await?;
 
-    // V-MED-6 (via verify_current_second_factor): advance_totp_counter_if_higher is the authoritative replay gate; the final UPDATE below leaves the counter Unchanged (no racy re-write); backup-code path skips it.
     if existing.two_fa_enabled {
         let Some(code) = payload.code.clone() else {
             return Err(ErrorResponse::new(ErrorCode::MissingRequiredField)
@@ -1142,8 +1081,6 @@ pub async fn sessions_list(
     let user = auth.user_required()?;
     let page = 1;
 
-    // W8e: compute isCurrent server-side by resolving the current tower session id
-    // to its audit row via the durable binding, without exposing the opaque tower id.
     let current_audit_id = match auth.session().id() {
         Some(id) => {
             auth.backend()
@@ -1169,12 +1106,6 @@ pub async fn sessions_list(
     }
 }
 
-/// Build the `sessions_list` response payload: drop any revoked row, then attach
-/// the server-computed `isCurrent` flag. W8E-001 — `list_by_user` already filters
-/// `revoked_at IS NULL` (so pagination/total stay honest), but this guard ensures
-/// a terminated session can never reach the "devices currently signed in" UI even
-/// if a future change alters the fetch path. The opaque tower session id never
-/// enters the response — only the audit row id and the derived boolean.
 fn sessions_list_payload(
     rows: Vec<user_session::Model>,
     current_audit_id: Option<i32>,
@@ -1188,9 +1119,6 @@ fn sessions_list_payload(
         .collect()
 }
 
-/// Attach a server-computed `isCurrent` flag to a session row for `sessions_list`.
-/// The opaque tower session id never enters the response — only the audit row id
-/// (already the public terminator id) and the derived boolean.
 fn annotate_session_row(row: user_session::Model, is_current: bool) -> serde_json::Value {
     let mut v = serde_json::to_value(&row).unwrap_or(serde_json::Value::Null);
     if let Some(obj) = v.as_object_mut() {
@@ -1207,7 +1135,6 @@ pub async fn sessions_terminate(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let user_id = auth.user.as_ref().map(|u| u.id).unwrap_or(0);
 
-    // V-LOW-IDOR: ownership check must precede any write (earlier revoke-first mutated the victim row before the 401); resolve, reject on mismatch, then revoke.
     let _existing = match user_session::Entity::find_by_id(id)
         .one(&state.sea_db)
         .await
@@ -1224,8 +1151,6 @@ pub async fn sessions_terminate(
     ))
 }
 
-/// The one session-kill path: `sessions_terminate` and device delete both call it.
-/// Stamps the audit row, deletes the live tower record and clears the binding.
 pub(crate) async fn terminate_session(
     state: &AppState,
     auth: &AuthSession,
@@ -1234,10 +1159,6 @@ pub(crate) async fn terminate_session(
     user_session::Entity::revoke(&state.sea_db, id).await?;
 
     {
-        // V-HIGH-2: revoke only stamps revoked_at (audit-only); the live tower-session
-        // record must also be deleted or the cookie authenticates until its 14-day
-        // expiry. Resolve the bound tower id via the durable binding, then terminate
-        // the live record and clear the binding row.
         if let Some(tower_sid) = auth
             .backend()
             .lookup_tower_by_audit_id(&state.sea_db, id)
@@ -1265,10 +1186,6 @@ pub(crate) async fn terminate_session(
     }
 }
 
-/// W8b: sent on every response whose handler called `cycle_id()` successfully, so
-/// the web client knows to refresh its in-memory CSRF token (which rebinds to the
-/// new session id). The header is CORS-exposed (see main.rs) and carries no value
-/// beyond presence.
 pub(crate) const SESSION_ROTATED: HeaderName = HeaderName::from_static("x-eq-session-rotated");
 
 pub(crate) fn session_rotated_headers(rotated: bool) -> HeaderMap {
@@ -1279,12 +1196,6 @@ pub(crate) fn session_rotated_headers(rotated: bool) -> HeaderMap {
     h
 }
 
-/// W8e durable binding at session creation (login / login-totp / passkey / OAuth).
-/// Creates the `user_session` audit row, persists the tower session, then records
-/// the 1:1 binding. FAIL-CLOSED: on any step's failure, revoke the audit row and
-/// destroy the tower session so neither lingers unbound, then surface an
-/// ErrorResponse. Shared by every session-issuing handler so the fail-closed
-/// teardown stays in one place.
 pub(crate) async fn create_bound_session(
     db: &DatabaseConnection,
     auth: &mut AuthSession,
@@ -1343,28 +1254,16 @@ pub(crate) async fn create_bound_session(
         let _ = auth.logout().await;
         return Err(err);
     }
-    // Stage the `ruxlog.auth` marker; the auth-nest layer writes it onto the response.
     if let Err(err) = crate::middlewares::auth_marker::stage_login(auth.session()).await {
         warn!(error = %err, user_id, "login marker not staged; reader cache falls back to the no-marker path");
     }
     Ok(())
 }
 
-/// F#16 + W8e: rotate the session id at trust transitions (2FA on/off) so the
-/// per-session CSRF token rebinds, AND rebind the durable audit↔tower mapping to
-/// the new tower id. Returns whether the id was cycled AND persisted, so callers
-/// can emit [`SESSION_ROTATED`].
-///
-/// A `cycle_id`/save store failure is non-fatal (returns `Ok(false)`) — surfacing
-/// a 500 would mislead the client since the trust change already succeeded. A
-/// binding-replace failure is FAIL-CLOSED per W8e: the freshly-rotated session is
-/// destroyed and the audit row revoked so neither lingers, returning `Err`.
 async fn rotate_session_after_trust_change(
     db: &DatabaseConnection,
     auth: &mut AuthSession,
 ) -> Result<bool, ErrorResponse> {
-    // The binding still points at the pre-rotation tower id; capture it first so we
-    // can move the binding after cycle_id rotates the opaque id.
     let old_tower = auth.session().id().map(|id| id.to_string());
 
     if let Err(err) = auth.session().cycle_id().await {
@@ -1382,7 +1281,6 @@ async fn rotate_session_after_trust_change(
     };
 
     let Some(old) = old_tower else {
-        // No prior tower id — nothing bound to rebind. Rotation still succeeded.
         return Ok(true);
     };
 
@@ -1424,8 +1322,6 @@ mod tests {
 
     use crate::error::{ErrorCode, ErrorResponse};
     use crate::utils::twofa;
-
-    // --- W8e sessions_list isCurrent -----------------------------------------
 
     fn sample_row(id: i32) -> crate::db::sea_models::user_session::Model {
         crate::db::sea_models::user_session::Model {
@@ -1471,8 +1367,6 @@ mod tests {
 
     #[test]
     fn sessions_iscurrent_marks_exactly_the_current_row() {
-        // Mirrors the sessions_list computation: resolve current_audit_id once,
-        // then mark each row by comparing its audit id.
         let rows = vec![sample_row(1), sample_row(2), sample_row(3)];
         let current_audit_id: Option<i32> = Some(2);
         let annotated: Vec<serde_json::Value> = rows
@@ -1489,8 +1383,6 @@ mod tests {
         assert_eq!(currents.len(), 1, "exactly one row must be current");
         assert_eq!(currents[0]["id"], 2);
 
-        // No row is current when the binding lookup misses (e.g. pre-binding-era
-        // session, or tower id absent).
         let rows = vec![sample_row(10), sample_row(11)];
         let annotated: Vec<serde_json::Value> = rows
             .into_iter()
@@ -1504,12 +1396,8 @@ mod tests {
         );
     }
 
-    // --- W8E-001 sessions_list active-only filter ----------------------------
-
     #[test]
     fn sessions_list_payload_excludes_revoked_sessions() {
-        // A terminated session must never appear in the "devices currently signed
-        // in" list, even if one slipped past the query layer.
         let rows = vec![
             sample_row(1),
             sample_revoked_row(2),
@@ -1545,8 +1433,6 @@ mod tests {
         let payload = sessions_list_payload(rows, Some(1));
         assert!(payload.is_empty(), "no active rows means no payload");
     }
-
-    // --- M3: register anti-enumeration ---------------------------------------
 
     fn registered_user_model() -> crate::db::sea_models::user::Model {
         crate::db::sea_models::user::Model {
@@ -1614,9 +1500,6 @@ mod tests {
 
     #[test]
     fn register_duplicate_and_fresh_produce_identical_status_and_body() {
-        // Mirrors the handler's response mapping: Created and DuplicateEmail both
-        // fall through to the single CREATED + register_accepted_body() return;
-        // only Failed diverges.
         let respond = |outcome: RegisterOutcome| match outcome {
             RegisterOutcome::Created(_) | RegisterOutcome::DuplicateEmail => {
                 (StatusCode::CREATED, register_accepted_body())
@@ -1655,8 +1538,6 @@ mod tests {
             serde_json::to_string(&register_accepted_body()).unwrap()
         );
     }
-
-    // --- M2: second-factor gate on secret rotation ----------------------------
 
     fn enrolled_user(
         hashed_backup_codes: Option<Vec<String>>,
@@ -1726,8 +1607,6 @@ mod tests {
         assert_eq!(err.code, ErrorCode::InvalidToken);
     }
 
-    // --- N4: setup limiter budget isolation ----------------------------------
-
     #[test]
     fn setup_limiter_key_is_distinct_from_shared_totp_key() {
         assert_eq!(totp_limiter_key(42), "totp:42");
@@ -1744,8 +1623,6 @@ mod tests {
         let store = rux_request_gate::InMemoryStore::default();
         let user_id = 42;
 
-        // Exhaust the setup budget past both thresholds (temp 3/6min, long 5/15min):
-        // each failed re-arm attempt runs the setup-key limiter before its gate.
         let attempts = ABUSE_LIMITER_CONFIG.block_retry_limit + 1;
         let mut saw_block = false;
         for _ in 0..attempts {
@@ -1760,8 +1637,6 @@ mod tests {
         }
         assert!(saw_block, "setup attempts must trip their own limiter");
 
-        // The shared login/verify/disable budget must still admit a fresh attempt:
-        // a fumbled re-arm must never lock the account out of LOGIN for 24h.
         crate::services::abuse_limiter::limiter(
             &store,
             &totp_limiter_key(user_id),

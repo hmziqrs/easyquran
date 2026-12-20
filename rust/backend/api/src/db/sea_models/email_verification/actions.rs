@@ -119,11 +119,6 @@ impl Entity {
     ) -> DbResult<Model> {
         let now = Utc::now().fixed_offset();
 
-        // Find-then-update-or-insert (mirrors forgot_password::regenerate): the
-        // INSERT .. ON CONFLICT ("user_id") DO UPDATE upsert compiles on SQLite
-        // only with the UNIQUE index (m000006) AND its exec_with_returning cannot
-        // fetch the row on the update path ("Failed to find inserted item"). The
-        // unique index from m000006 guards the insert race this shape would have.
         let existing = Self::find()
             .filter(Column::UserId.eq(user_id))
             .one(conn)

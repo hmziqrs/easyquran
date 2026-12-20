@@ -217,9 +217,6 @@ pub struct HealthReady {
     pub auth: AuthHealth,
 }
 
-// Auth readiness surface (W8f). Reports the gate flag + per-provider ready state
-// computed at boot from credential PRESENCE — never the credential values or
-// provider names; the public body is readiness booleans only.
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -268,7 +265,6 @@ pub enum SearchHitKind {
 pub struct SearchHit {
     pub kind: SearchHitKind,
     pub ayah: Ayah,
-    /// Offsets are UTF-16 code units for JS consumers — not byte or char indices.
     pub highlights: Vec<Highlight>,
 }
 

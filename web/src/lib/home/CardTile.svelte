@@ -1,5 +1,5 @@
 <script lang="ts">
-  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import * as DropdownMenu from "@hmziqrs/brand-svelte/ui/dropdown-menu";
   import { goto } from "$app/navigation";
 
   import { appLocale } from "#lib/i18n/app-locale.js";
@@ -24,7 +24,7 @@
   import { slotStateFor } from "#lib/home/schedule.js";
   import type { QuranData } from "#lib/data/quran-data.js";
   import { Icon } from "#lib/components/index.js";
-  import { iconButtonVariants } from "#lib/components/ui/icon-button/icon-button-variants.js";
+  import { buttonVariants } from "@hmziqrs/brand-svelte/ui/button";
 
   interface Props {
     card: HomeCard;
@@ -108,7 +108,8 @@
           <span
             lang="ar"
             dir="rtl"
-            class="block truncate font-arabic text-[21px] leading-[2.1] text-foreground"
+            class="block truncate text-xl text-foreground"
+            style="font-family:var(--font-arabic);line-height:2.1"
             >{view.title}</span
           >
         {:else}
@@ -120,7 +121,7 @@
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
             aria-label={reader_cards_menu(undefined, msgOptions)}
-            class="-me-2 -mt-1 {iconButtonVariants({ variant: "ghost", size: "sm" })}"
+            class="-me-2 -mt-1 {buttonVariants({ variant: "ghost", size: "icon-sm" })}"
           >
             <Icon name="dots" size={18} />
           </DropdownMenu.Trigger>

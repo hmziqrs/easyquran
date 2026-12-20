@@ -4,11 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Self-declared age (A34). Set once, when the account records its age: at sign-up
-// with a date of birth, or later from the account page for accounts created without
-// one (OAuth, pre-A34 email). The timestamp is the only thing stored; the date of
-// birth never is. NULL means never declared. Nullable, so ADD COLUMN is valid on a
-// populated table and existing rows read NULL.
 const COLUMNS: &[(&str, &str, &str)] = &[("users", "age_declared_at", "TEXT")];
 
 async fn has_column<C: ConnectionTrait>(

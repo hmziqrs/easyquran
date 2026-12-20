@@ -1,11 +1,3 @@
-//! Ayah of the day (PARITY H2; web `(marketing)/daily-ayah`,
-//! `lib/server/daily-ayah.ts`, the Yours `daily-ayah` widget). Contract:
-//! `pub fn page() -> impl IntoElement`.
-//!
-//! The verse is `eq_core::home::daily_ayah::daily_verse` of today's UTC
-//! date (the web's permutation, so both name the same verse); its Uthmani
-//! text comes from the app's Quran source, verbatim.
-
 use eq_core::{
     home::daily_ayah::{daily_verse, utc_date_key},
     i18n::keys,
@@ -44,7 +36,6 @@ pub(crate) enum Daily {
     },
 }
 
-/// Today's verse, loaded once per call.
 pub(crate) fn daily() -> Signal<Daily> {
     let out = signal(Daily::Loading);
     let store = quran_store();
@@ -77,7 +68,6 @@ pub(crate) fn daily() -> Signal<Daily> {
     out
 }
 
-/// The reader at the day's verse (Arabic).
 pub(crate) fn open_in_reader(surah: u16, ayah: u16) {
     nav::push(Route::Reader(ReaderLink::new(ReaderTarget {
         scope: ReaderScope::Surah(surah),
@@ -94,7 +84,6 @@ fn arabic(verse: String, size: f32) -> impl IntoElement {
     .text_color(tokens::quran_foreground)
 }
 
-/// The Yours / home widget body: name and key, the verse, Open.
 pub(crate) fn daily_widget() -> impl IntoElement {
     let state = daily();
     dynamic(move || match state.get() {
@@ -114,8 +103,6 @@ pub(crate) fn daily_widget() -> impl IntoElement {
             .border_1()
             .border_color(move || theme().border)
             .bg(tokens::surface)
-            // The verse settles in when it arrives instead of replacing the
-            // placeholder in one frame.
             .bind_motion(&motion().entering(MotionPreset::FadeIn))
             .child(
                 view()
@@ -175,8 +162,6 @@ pub fn page() -> impl IntoElement {
     )
 }
 
-/// The day's verse: the Arabic, then one footer line with the reference
-/// over the date at the start and the way into the reader at the end.
 fn verse_card(date: String, surah: u16, ayah: u16, verse: String) -> AnyElement {
     let name = meta()
         .surah(surah)

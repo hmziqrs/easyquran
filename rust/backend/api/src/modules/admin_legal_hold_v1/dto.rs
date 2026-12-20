@@ -8,7 +8,6 @@ use crate::db::sea_models::legal_hold::actions::{
 pub const MAX_SUBJECTS: usize = 50;
 pub const MAX_TEXT_CHARS: usize = 200;
 pub const MAX_SUBJECT_ID_CHARS: usize = 128;
-/// Subject kinds the sweeper and erasure read from `legal_hold_subjects`.
 pub const SUBJECT_KINDS: &[&str] = &["user", "media", "comment", "post", "translation"];
 
 #[derive(Debug, Deserialize)]
@@ -21,7 +20,6 @@ pub struct HoldSubjectPayload {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaceHoldPayload {
-    /// Retention class name: `csam_hold_1y`, `law_enforcement_90d` or `enforcement_12m`.
     pub rule: String,
     pub authority: String,
     pub reason: String,
@@ -31,7 +29,6 @@ pub struct PlaceHoldPayload {
     pub subjects: Vec<HoldSubjectPayload>,
 }
 
-/// The hold rule for a retention class name. None for anything else.
 pub fn parse_rule(raw: &str) -> Option<HoldRule> {
     match raw {
         CLASS_CSAM_HOLD_1Y => Some(HoldRule::CsamHold1y),
@@ -50,7 +47,6 @@ fn numeric_kind(kind: &str) -> bool {
     matches!(kind, "media" | "comment" | "post")
 }
 
-/// Checks the payload and builds the hold. The error names the first bad field.
 pub fn validate_place(payload: PlaceHoldPayload) -> Result<NewHold, &'static str> {
     let rule = parse_rule(payload.rule.trim()).ok_or("rule is not a known hold class")?;
     if !text_ok(&payload.authority, MAX_TEXT_CHARS) {

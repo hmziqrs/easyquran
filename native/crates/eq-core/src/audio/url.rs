@@ -1,34 +1,24 @@
-//! Ayah -> file URL and offsets (web `lib/audio/url.ts`).
-
 use super::catalogue::{AudioRecording, VerseTiming};
 
 const SURAH_COUNT: u16 = 114;
 
-/// `AyahRef`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AyahRef {
     pub surah: u16,
     pub ayah: u16,
 }
 
-/// `ResolvedAyahAudio`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedAyahAudio {
-    /// Absolute `https://` URL of the file to play.
     pub url: String,
-    /// Offset in seconds where this ayah starts inside `url`.
     pub start_sec: f64,
-    /// Where it ends; `None` plays to the end of the file.
     pub end_sec: Option<f64>,
 }
 
-/// `isSurahNumber`.
 pub fn is_surah_number(n: u16) -> bool {
     (1..=SURAH_COUNT).contains(&n)
 }
 
-/// `isValidAyahRef`: surah in 1..=114, ayah >= 1, bounded by `ayah_count`
-/// when given.
 pub fn is_valid_ayah_ref(r: AyahRef, ayah_count: Option<u16>) -> bool {
     if !is_surah_number(r.surah) || r.ayah < 1 {
         return false;
@@ -36,15 +26,12 @@ pub fn is_valid_ayah_ref(r: AyahRef, ayah_count: Option<u16>) -> bool {
     ayah_count.is_none_or(|count| r.ayah <= count)
 }
 
-/// `expandTemplate`: fills `{surah}` and `{ayah}` with 3-digit numbers.
 pub fn expand_template(template: &str, r: AyahRef) -> String {
     template
         .replace("{surah}", &format!("{:03}", r.surah))
         .replace("{ayah}", &format!("{:03}", r.ayah))
 }
 
-/// `resolveAyahAudio`: playable file and offsets for one ayah, `None` when
-/// the ref or timing cannot resolve.
 pub fn resolve_ayah_audio(
     recording: &AudioRecording,
     r: AyahRef,
@@ -72,7 +59,6 @@ pub fn resolve_ayah_audio(
     }
 }
 
-/// `isAllowedAudioUrl`: only `https:` audio with a host is ever loaded.
 pub fn is_allowed_audio_url(url: &str) -> bool {
     let Some(scheme_end) = url.find("://") else {
         return false;

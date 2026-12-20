@@ -5,11 +5,7 @@ import { asString, type JsonRecord, type JsonValue } from "#lib/storage/decoders
 import type { RegisteredSyncDomain } from "#lib/sync/index.js";
 import { SyncPausedError } from "#lib/sync/index.js";
 
-import {
-  currentReadingBookmark,
-  restoreReadingBookmark,
-  setReadingBookmark,
-} from "../reading-bookmark.svelte";
+import { currentReadingBookmark, restoreReadingBookmark, setReadingBookmark } from "../reading-bookmark.svelte";
 import { PreferencesStore, READING_BOOKMARK_KEY } from "../store.svelte";
 
 vi.mock("$app/env", () => ({ browser: true }));
@@ -20,7 +16,6 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-/** One server: one register per key, highest stamp wins. */
 class FakeServer {
   rev = 0;
   rows = new Map<string, { value: JsonValue; stamp: string; rev: number }>();
@@ -53,7 +48,7 @@ class FakeServer {
         latestRev: this.rev,
         more: false,
       }),
-    );
+    ) as JsonValue;
   }
 }
 
@@ -76,14 +71,18 @@ function device(server: FakeServer, userId: number | null = 7) {
     user: userId === null ? null : { id: userId },
   };
   const store = new PreferencesStore({
-    engine: { flush: async () => undefined, start: () => () => undefined },
+    engine: { flush: () => Promise.resolve(), start: () => () => undefined },
     auth: {
-      unsafeRequest: async <T>(_path: string, init: UnsafeRequestInit) => {
+      unsafeRequest: <T>(_path: string, init: UnsafeRequestInit) => {
         const failed = server.status !== 200;
-        // SAFETY: test double — the domain always sends an object body.
         const data = failed ? null : server.handle(init.body as JsonRecord);
-        // SAFETY: test double — the store decodes this body itself.
-        return { ok: !failed, status: server.status, data: data as T, error: null, rotated: false } as AuthRequestResult<T>;
+        return Promise.resolve({
+          ok: !failed,
+          status: server.status,
+          data: data as T,
+          error: null,
+          rotated: false,
+        } as AuthRequestResult<T>);
       },
     },
     state: auth,
@@ -103,7 +102,7 @@ function device(server: FakeServer, userId: number | null = 7) {
     },
   });
   store.hydrate();
-  const sync = async () => {
+  const sync = () => {
     swap();
     const domain = registered.at(-1);
     if (domain?.round === undefined) throw new Error("no row domain");
@@ -208,7 +207,7 @@ describe("preference sync", () => {
 describe("reading bookmark", () => {
   beforeEach(() => vi.unstubAllGlobals());
 
-  it("set, replace and undo", async () => {
+  it("set, replace and undo", () => {
     const server = new FakeServer();
     const a = device(server);
     expect(currentReadingBookmark(a.store)).toBeNull();

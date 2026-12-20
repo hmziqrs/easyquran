@@ -24,9 +24,9 @@ vi.mock("$app/env/public", () => ({
 import AyahResult from "../_components/AyahResult.svelte";
 
 const quranData = createQuranData(
-  JSON.parse(
-    readFileSync(path.resolve(process.cwd(), "static/quran-meta/quran-data.json"), "utf8"),
-  ),
+  JSON.parse(readFileSync(path.resolve(process.cwd(), "static/quran-meta/quran-data.json"), "utf8")) as Parameters<
+    typeof createQuranData
+  >[0],
 );
 
 let component: ReturnType<typeof mount> | undefined;
@@ -43,7 +43,7 @@ describe("search result navigation", () => {
   it.each([
     { id: "arabic", kind: "arabic" as const },
     { id: "en.sahih", kind: "translation" as const },
-  ])("opens the $id verse as a new reading thread", async ({ id, kind }) => {
+  ])("opens the $id verse as a new reading thread", ({ id, kind }) => {
     h.opened.mockClear();
     h.factory.mockClear();
     target = document.createElement("div");

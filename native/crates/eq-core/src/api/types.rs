@@ -1,14 +1,8 @@
-//! Wire types of the endpoints the web app calls. Field names are the
-//! backend's exactly (snake_case unless the backend says camelCase). Every
-//! secret field is a [`Secret`], so `Debug` of any type here prints none.
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{ApiError, Secret};
 
-/// The signed-in account (`decodeUserProfile`). Built from the backend's
-/// user JSON, which may grow fields: unknown ones are ignored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserProfile {
     pub id: i32,
@@ -16,9 +10,7 @@ pub struct UserProfile {
     pub email: String,
     pub avatar_id: Option<i32>,
     pub is_verified: bool,
-    /// Self-declared under 18 (A34).
     pub is_minor: bool,
-    /// The account recorded its age (`age_declared_at` is set).
     pub age_declared: bool,
     pub role: String,
     pub two_fa_enabled: bool,
@@ -26,8 +18,6 @@ pub struct UserProfile {
 }
 
 impl UserProfile {
-    /// Decodes the backend user JSON. `None` without a numeric `id` and a
-    /// string `email`, as on web.
     pub fn decode(raw: &Value) -> Option<Self> {
         let o = raw.as_object()?;
         let id = i32::try_from(o.get("id")?.as_i64()?).ok()?;
@@ -61,19 +51,13 @@ impl UserProfile {
     }
 }
 
-/// How a sign-in answered. Every sign-in path (password, TOTP, passkey,
-/// provider token) may answer `pending_login`: a TOTP step comes first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignInOutcome {
-    /// Signed in; the session was rotated.
     SignedIn(UserProfile),
-    /// 2FA is on: send the code with this token (`/auth/v1/login/totp`).
     TotpRequired(Secret),
 }
 
 impl SignInOutcome {
-    /// `{"status":"totp_required","totp_token"}`, else the user from
-    /// `body.user` (passkey, providers) or the body itself (password).
     pub fn decode(body: &Value) -> Result<Self, ApiError> {
         if let Some(token) = pending_totp_token(body) {
             return Ok(Self::TotpRequired(token));
@@ -83,7 +67,6 @@ impl SignInOutcome {
     }
 }
 
-/// The TOTP token of a `totp_required` body.
 pub fn pending_totp_token(body: &Value) -> Option<Secret> {
     if body.get("status").and_then(Value::as_str) != Some("totp_required") {
         return None;
@@ -94,19 +77,16 @@ pub fn pending_totp_token(body: &Value) -> Option<Secret> {
         .map(Secret::from)
 }
 
-/// `POST /auth/v1/register`.
 #[derive(Debug, Clone, Serialize)]
 pub struct RegisterRequest {
     pub name: String,
     pub email: String,
     pub password: Secret,
-    /// `YYYY-MM-DD`.
     pub date_of_birth: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turnstile_token: Option<Secret>,
 }
 
-/// `POST /auth/v1/2fa/setup`: show once, never store.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct TwoFaSetup {
     pub secret: Secret,
@@ -114,7 +94,6 @@ pub struct TwoFaSetup {
     pub backup_codes: Vec<Secret>,
 }
 
-/// `GET /auth/v1/reauth/status`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct FreshAuthStatus {
     pub ready: bool,
@@ -122,14 +101,11 @@ pub struct FreshAuthStatus {
     pub two_fa_enabled: bool,
 }
 
-/// One row of `GET /auth/v1/sessions/list`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct SessionInfo {
-    /// The audit row id, the terminate id.
     pub id: i64,
     #[serde(rename = "isCurrent", default)]
     pub is_current: bool,
-    /// The user agent the session signed in with.
     #[serde(default)]
     pub device: Option<String>,
     #[serde(default)]
@@ -138,12 +114,10 @@ pub struct SessionInfo {
     pub last_seen: Option<String>,
     #[serde(default)]
     pub created_at: Option<String>,
-    /// The registered device this session belongs to, if any.
     #[serde(default)]
     pub device_id: Option<String>,
 }
 
-/// `POST /user/v1/update`.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ProfileUpdateRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -154,15 +128,12 @@ pub struct ProfileUpdateRequest {
     pub password: Option<Secret>,
 }
 
-/// The reply of `POST /user/v1/update`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileUpdate {
     pub user: UserProfile,
-    /// An email change waits for its confirmation code.
     pub email_change_pending: bool,
 }
 
-/// The reply of `POST /user/v1/delete` (erasure receipt).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct AccountDeletion {
     pub receipt_id: Value,
@@ -170,7 +141,6 @@ pub struct AccountDeletion {
     pub user_row_erased: bool,
 }
 
-/// One linked sign-in provider.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct LinkedIdentity {
     pub provider: String,
@@ -179,7 +149,6 @@ pub struct LinkedIdentity {
     pub created_at: Option<String>,
 }
 
-/// `GET /user/v1/identities`, also the reply of `identities/unlink`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct IdentitySummary {
     pub identities: Vec<LinkedIdentity>,
@@ -190,9 +159,6 @@ pub struct IdentitySummary {
     pub linkable_providers: Vec<String>,
 }
 
-/// `POST /passkey/v1/{login,register}/begin`: the WebAuthn options for the
-/// platform authenticator (`eq_core::passkey` reads them) and the handle to
-/// finish with.
 #[derive(Clone, PartialEq, Deserialize)]
 pub struct PasskeyChallenge {
     pub challenge: Value,
@@ -205,7 +171,6 @@ impl std::fmt::Debug for PasskeyChallenge {
     }
 }
 
-/// One passkey of `POST /passkey/v1/list`.
 #[derive(Clone, PartialEq, Deserialize)]
 pub struct PasskeyView {
     pub id: Value,
@@ -220,7 +185,6 @@ pub struct PasskeyView {
     pub last_used_at: Option<String>,
 }
 
-/// The credential id stays out of logs.
 impl std::fmt::Debug for PasskeyView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PasskeyView")
@@ -229,7 +193,6 @@ impl std::fmt::Debug for PasskeyView {
     }
 }
 
-/// Sign-in providers with a native token endpoint (`/auth/{p}/v1/token`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OAuthProvider {
     Google,
@@ -240,7 +203,6 @@ pub enum OAuthProvider {
 }
 
 impl OAuthProvider {
-    /// The path segment.
     pub fn as_str(self) -> &'static str {
         match self {
             OAuthProvider::Google => "google",
@@ -251,24 +213,20 @@ impl OAuthProvider {
         }
     }
 
-    /// Google and Apple id tokens carry a server nonce
-    /// (`/auth/{p}/v1/token/nonce`) first.
     pub fn has_token_nonce(self) -> bool {
         matches!(self, OAuthProvider::Google | OAuthProvider::Apple)
     }
 }
 
-/// What a provider SDK (or the desktop PKCE flow) hands back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProviderToken {
-    /// Google: the id token, and an access token when the SDK gives one.
     Google {
         id_token: Secret,
         access_token: Option<Secret>,
     },
-    /// Apple: the identity token.
-    Apple { identity_token: Secret },
-    /// Facebook, GitHub, Discord: the access token.
+    Apple {
+        identity_token: Secret,
+    },
     Access(Secret),
 }
 
@@ -293,8 +251,6 @@ impl ProviderToken {
     }
 }
 
-/// `POST /auth/{google,apple}/v1/token/nonce`: `provider_nonce` goes into
-/// the provider request; the id token carries it back.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct NativeTokenNonce {
     pub nonce: String,
@@ -304,16 +260,12 @@ pub struct NativeTokenNonce {
     pub expires_in: u64,
 }
 
-/// `POST /device/v1/challenge`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct DeviceChallenge {
-    /// Single use, bound to this session, five minutes.
     pub nonce: String,
-    /// Per account, never rotated: the continuity hint key.
     pub salt: Secret,
 }
 
-/// Public half of a device key: exactly `kty`, `crv`, `x`, `y`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublicJwk {
@@ -323,7 +275,6 @@ pub struct PublicJwk {
     pub y: String,
 }
 
-/// `POST /device/v1/register` (`V1RegisterDevicePayload`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DeviceRegistration {
     pub expected_user_id: i32,
@@ -350,14 +301,12 @@ pub struct DeviceRegistration {
     pub continuity_hint: Option<String>,
 }
 
-/// The register reply: keep `device_id`, which may differ from the one sent.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct DeviceRegistered {
     pub registered: bool,
     pub device_id: String,
 }
 
-/// One device of `POST /device/v1/list`. Names are user text.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceView {
@@ -373,7 +322,6 @@ pub struct DeviceView {
     pub is_current: bool,
 }
 
-/// A stored goal reminder (`notification/v1/reminder/*`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReminderSchedule {
     pub kind: String,
@@ -386,17 +334,12 @@ pub struct ReminderSchedule {
     pub updated_at: Option<String>,
 }
 
-/// The only reminder kind (`ReminderKind::Goal`).
 pub const REMINDER_KIND_GOAL: &str = "goal";
 
-/// `POST /report/v1/submit` (`buildReportPayload` output).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReportBody {
-    /// `post`, `comment` or `translation`.
     pub target_kind: String,
     pub target_id: String,
-    /// `spam`, `harassment`, `hate`, `sexual`, `violence`, `copyright`,
-    /// `csam`, `threat` or `other`.
     pub reason: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub details: Option<String>,
@@ -404,7 +347,6 @@ pub struct ReportBody {
     pub contact_email: Option<String>,
 }
 
-/// One reading event of `POST /user/analytics/v1/events`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadingEvent {
@@ -416,13 +358,10 @@ pub struct ReadingEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source_id: Option<String>,
     pub ms: i64,
-    /// `YYYY-MM-DD` in the reader's zone.
     pub local_day: String,
-    /// RFC 3339 with offset.
     pub at: String,
 }
 
-/// One day of reading totals.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DayTotal {
@@ -431,7 +370,6 @@ pub struct DayTotal {
     pub ms: i64,
 }
 
-/// `GET /user/analytics/v1/summary` totals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct AnalyticsTotals {
     pub ayahs: i64,
@@ -439,7 +377,6 @@ pub struct AnalyticsTotals {
     pub days: i64,
 }
 
-/// A most-read surah.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct SurahTotal {
     pub surah: i64,
@@ -447,7 +384,6 @@ pub struct SurahTotal {
     pub ms: i64,
 }
 
-/// A most-read ayah.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct AyahTotal {
     pub surah: i64,
@@ -456,7 +392,6 @@ pub struct AyahTotal {
     pub ms: i64,
 }
 
-/// `GET /user/analytics/v1/summary`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnalyticsSummary {

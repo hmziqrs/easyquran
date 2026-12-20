@@ -428,51 +428,57 @@ export interface ReaderUiCopy {
   };
 }
 
-function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
-  const options = { locale };
-  const noArgs = <Inputs>(
-    message: (inputs?: Inputs, options?: { locale?: UiLocale }) => string,
-  ): string => message(undefined, options);
+type ReaderNoArgs = <Inputs>(message: (inputs?: Inputs, options?: { locale?: UiLocale }) => string) => string;
 
-  const mode = (value: BrowseMode): string => {
-    switch (value) {
-      case "surah":
-        return noArgs(reader_browse_surah);
-      case "ayah":
-        return noArgs(reader_browse_ayah);
-      case "juz":
-        return noArgs(reader_browse_juz);
-      case "page":
-        return noArgs(reader_browse_page);
-      case "ruku":
-        return noArgs(reader_browse_ruku);
-      case "manzil":
-        return noArgs(reader_browse_manzil);
-      case "sajda":
-        return noArgs(reader_browse_sajda);
+function readerModeLabel(value: BrowseMode, noArgs: ReaderNoArgs): string {
+  switch (value) {
+    case "surah":
+      return noArgs(reader_browse_surah);
+    case "ayah":
+      return noArgs(reader_browse_ayah);
+    case "juz":
+      return noArgs(reader_browse_juz);
+    case "page":
+      return noArgs(reader_browse_page);
+    case "ruku":
+      return noArgs(reader_browse_ruku);
+    case "manzil":
+      return noArgs(reader_browse_manzil);
+    case "sajda":
+      return noArgs(reader_browse_sajda);
+    default: {
+      const unreachable: never = value;
+      throw new Error(`Unhandled browse mode: ${String(unreachable)}`);
     }
-  };
+  }
+}
 
-  const rangeItem = (kind: RangeKind, index: number): string => {
-    switch (kind) {
-      case "juz":
-        return reader_juz_item({ index }, options);
-      case "page":
-        return reader_page_item({ index }, options);
-      case "hizb":
-        return reader_hizb_item({ index }, options);
-      case "ruku":
-        return reader_ruku_item({ index }, options);
-      case "manzil":
-        return reader_manzil_item({ index }, options);
+function readerRangeItem(kind: RangeKind, index: number, options: { locale: UiLocale }): string {
+  switch (kind) {
+    case "juz":
+      return reader_juz_item({ index }, options);
+    case "page":
+      return reader_page_item({ index }, options);
+    case "hizb":
+      return reader_hizb_item({ index }, options);
+    case "ruku":
+      return reader_ruku_item({ index }, options);
+    case "manzil":
+      return reader_manzil_item({ index }, options);
+    default: {
+      const unreachable: never = kind;
+      throw new Error(`Unhandled range kind: ${String(unreachable)}`);
     }
-  };
+  }
+}
 
+function buildReaderShellAndNav(
+  options: { locale: UiLocale },
+  noArgs: ReaderNoArgs,
+): Pick<ReaderUiCopy, "shell" | "sidebar" | "range" | "index" | "sources"> {
+  const mode = (value: BrowseMode): string => readerModeLabel(value, noArgs);
+  const rangeItem = (kind: RangeKind, index: number): string => readerRangeItem(kind, index, options);
   return {
-    locale,
-    direction: uiDirection(locale),
-    skipToContent: noArgs(skip_to_content),
-    appearanceTrigger: noArgs(reader_customize_appearance),
     shell: {
       opening: noArgs(reader_opening),
       indopakFontLoading: noArgs(reader_indopak_font_loading),
@@ -522,8 +528,7 @@ function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
       sortLabel: noArgs(reader_sort_label),
       sortMushaf: noArgs(reader_sort_mushaf),
       sortRevelation: noArgs(reader_sort_revelation),
-      sajdaKind: (kind) =>
-        kind === "obligatory" ? noArgs(reader_sajda_obligatory) : noArgs(reader_sajda_recommended),
+      sajdaKind: (kind) => (kind === "obligatory" ? noArgs(reader_sajda_obligatory) : noArgs(reader_sajda_recommended)),
     },
     range: {
       juz: noArgs(reader_juz),
@@ -556,6 +561,14 @@ function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
       default: noArgs(reader_default),
       noTranslations: noArgs(reader_no_translations),
     },
+  };
+}
+
+function buildReaderChromeAndOffline(
+  options: { locale: UiLocale },
+  noArgs: ReaderNoArgs,
+): Pick<ReaderUiCopy, "verse" | "nav" | "footer" | "footerLinks" | "offline" | "update"> {
+  return {
     verse: {
       bookmark: noArgs(reader_bookmark),
       removeBookmark: noArgs(reader_remove_bookmark),
@@ -645,6 +658,29 @@ function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
       reloadOpenTabs: noArgs(reader_reload_open_tabs),
       dismiss: noArgs(reader_dismiss_update),
     },
+  };
+}
+
+function sourceProvenanceLabel(provenance: TranslationProvenance, noArgs: ReaderNoArgs): string {
+  switch (provenance) {
+    case "qul":
+      return noArgs(reader_source_qul);
+    case "quranenc":
+      return noArgs(reader_source_quranenc);
+    case "tanzil":
+      return noArgs(reader_source_tanzil);
+    default: {
+      const unreachable: never = provenance;
+      throw new Error(`Unhandled provenance: ${String(unreachable)}`);
+    }
+  }
+}
+
+function buildReaderSeoAndTranslations(
+  options: { locale: UiLocale },
+  noArgs: ReaderNoArgs,
+): Pick<ReaderUiCopy, "seo" | "stacked" | "translations"> {
+  return {
     seo: {
       home: noArgs(reader_seo_home),
       quran: noArgs(reader_seo_quran),
@@ -657,23 +693,19 @@ function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
       yoursTitle: noArgs(reader_seo_yours_title),
       yoursDescription: noArgs(reader_seo_yours_description),
       juzTitle: (index, first, last) => reader_seo_juz_title({ index, first, last }, options),
-      juzDescription: (index, first, last) =>
-        reader_seo_juz_description({ index, first, last }, options),
+      juzDescription: (index, first, last) => reader_seo_juz_description({ index, first, last }, options),
       pageTitle: (index, first, last) => reader_seo_page_title({ index, first, last }, options),
-      pageDescription: (index, first, last) =>
-        reader_seo_page_description({ index, first, last }, options),
+      pageDescription: (index, first, last) => reader_seo_page_description({ index, first, last }, options),
       translationJuzDescription: (index, first, last) =>
         reader_seo_translation_juz_description({ index, first, last }, options),
       translationPageDescription: (index, first, last) =>
         reader_seo_translation_page_description({ index, first, last }, options),
       surahTitle: (surah, name) => reader_seo_surah_title({ surah, name }, options),
       hizbTitle: (index, first, last) => reader_seo_hizb_title({ index, first, last }, options),
-      hizbDescription: (index, first, last) =>
-        reader_seo_hizb_description({ index, first, last }, options),
+      hizbDescription: (index, first, last) => reader_seo_hizb_description({ index, first, last }, options),
       translationHizbDescription: (index, first, last) =>
         reader_seo_translation_hizb_description({ index, first, last }, options),
-      surahDescriptionUthmani: (name, arabic) =>
-        reader_seo_surah_description_uthmani({ name, arabic }, options),
+      surahDescriptionUthmani: (name, arabic) => reader_seo_surah_description_uthmani({ name, arabic }, options),
       surahDescriptionTranslation: (name, arabic) =>
         reader_seo_surah_description_translation({ name, arabic }, options),
       breadcrumbSurah: (name) => reader_seo_breadcrumb_surah({ name }, options),
@@ -708,31 +740,32 @@ function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
       goTo: noArgs(reader_translations_go_to),
       noMatches: noArgs(reader_translations_no_matches),
       results: (count) =>
-        count === 1
-          ? reader_translations_results_one(options)
-          : reader_translations_results({ count }, options),
+        count === 1 ? reader_translations_results_one(options) : reader_translations_results({ count }, options),
       capNote: (max) => reader_translations_cap_note({ max }, options),
       tooltipTranslator: noArgs(reader_tooltip_translator),
       tooltipLanguage: noArgs(reader_tooltip_language),
       tooltipSize: noArgs(reader_tooltip_size),
       tooltipDirection: noArgs(reader_tooltip_direction),
-      sourceLabel: (provenance) => {
-        switch (provenance) {
-          case "qul":
-            return noArgs(reader_source_qul);
-          case "quranenc":
-            return noArgs(reader_source_quranenc);
-          case "tanzil":
-            return noArgs(reader_source_tanzil);
-        }
-      },
-      dirLabel: (direction) =>
-        direction === "ltr" ? noArgs(reader_dir_ltr) : noArgs(reader_dir_rtl),
+      sourceLabel: (provenance) => sourceProvenanceLabel(provenance, noArgs),
+      dirLabel: (direction) => (direction === "ltr" ? noArgs(reader_dir_ltr) : noArgs(reader_dir_rtl)),
     },
   };
 }
 
-// SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
-export function getReaderUiCopy(locale: UiLocale = getLocale() as UiLocale): ReaderUiCopy {
+function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
+  const options = { locale };
+  const noArgs: ReaderNoArgs = (message) => message(undefined, options);
+  return {
+    locale,
+    direction: uiDirection(locale),
+    skipToContent: noArgs(skip_to_content),
+    appearanceTrigger: noArgs(reader_customize_appearance),
+    ...buildReaderShellAndNav(options, noArgs),
+    ...buildReaderChromeAndOffline(options, noArgs),
+    ...buildReaderSeoAndTranslations(options, noArgs),
+  };
+}
+
+export function getReaderUiCopy(locale: UiLocale = getLocale()): ReaderUiCopy {
   return createReaderUiCopy(locale);
 }

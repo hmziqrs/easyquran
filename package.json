@@ -11,12 +11,18 @@
     "font:indopak:audit": "python3 scripts/fonts/indopak/audit.py --font web/static/fonts/indopak-reader-compat-v4.ttf --font web/static/fonts/indopak-reader-compat-v4.woff2",
     "font:indopak:test": "python3 -m unittest discover -s scripts/fonts/indopak -p 'test_*.py'",
     "font:indopak:browser": "node scripts/fonts/indopak/browser-check.mjs",
-    "quran:audit": "tsx scripts/quran/audit-qurancom-parity.ts",
+    "quran:audit": "bun scripts/quran/audit-qurancom-parity.ts",
     "quran:check": "bun run quran:typecheck && bun run quran:test",
-    "quran:mirror": "tsx scripts/quran/mirror-qurancom.ts",
-    "quran:test": "tsx --test scripts/quran/upload.test.ts scripts/quran/qurancom-mirror.test.ts scripts/quran/qurancom-parity.test.ts scripts/quran/import-quranenc-tafsir.test.ts",
-    "quran:upload": "tsx scripts/quran/upload.ts",
+    "quran:mirror": "bun scripts/quran/mirror-qurancom.ts",
+    "quran:test": "bun test scripts/quran/upload.test.ts scripts/quran/qurancom-mirror.test.ts scripts/quran/qurancom-parity.test.ts scripts/quran/import-quranenc-tafsir.test.ts",
+    "quran:upload": "bun scripts/quran/upload.ts",
     "quran:typecheck": "tsc --noEmit -p scripts/quran/tsconfig.json",
+    "lint": "bun --cwd web run lint",
+    "fmt": "bun --cwd web run fmt",
+    "fmt:check": "bun --cwd web run fmt:check",
+    "brand:check": "bun --cwd web run brand:check",
+    "doctor": "bun --cwd web run doctor",
+    "check": "bun --cwd web run check",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
@@ -25,7 +31,6 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "playwright": "1.63.0",
-    "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   },
   "overrides": {
@@ -39,8 +44,7 @@
   },
   "trustedDependencies": [
     "@tailwindcss/oxide",
-    "esbuild",
-    "puppeteer"
+    "esbuild"
   ],
   "devEngines": {
     "packageManager": {

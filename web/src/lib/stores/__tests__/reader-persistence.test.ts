@@ -32,7 +32,6 @@ interface FakeAuthState {
   user: { id: number } | null;
 }
 
-/** Mutable auth stand-in: persistence resolves the notes owner from it. */
 function fakeAuth(initial: AuthStatus = "anonymous") {
   const source: FakeAuthState = {
     status: initial,
@@ -49,19 +48,13 @@ function fakeAuth(initial: AuthStatus = "anonymous") {
   return { source, stub };
 }
 
-/** Text-only view of the stored notes envelope; per-note meta is asserted separately. */
-function readNotes(owner: string = "local") {
-  const envelope = decodeNotes(
-    JSON.parse(window.localStorage.getItem(`easyquran.notes.${owner}`) ?? "null"),
-  );
+function readNotes(owner = "local") {
+  const envelope = decodeNotes(JSON.parse(window.localStorage.getItem(`easyquran.notes.${owner}`) ?? "null"));
   return envelope === undefined ? null : { v: envelope.v, notes: envelope.notes };
 }
 
-function readMeta(owner: string = "local") {
-  return (
-    decodeNotes(JSON.parse(window.localStorage.getItem(`easyquran.notes.${owner}`) ?? "null"))
-      ?.meta ?? {}
-  );
+function readMeta(owner = "local") {
+  return decodeNotes(JSON.parse(window.localStorage.getItem(`easyquran.notes.${owner}`) ?? "null"))?.meta ?? {};
 }
 
 describe("decodeReader", () => {
@@ -112,12 +105,8 @@ describe("decodeReader", () => {
   });
 
   it("decodes v3 arabicFont from the allowlist and drops unknown ids", () => {
-    expect(decodeReader({ v: 3, arabicFont: "scheherazade-new" }).arabicFont).toBe(
-      "scheherazade-new",
-    );
-    expect(decodeReader({ v: 3, arabicFont: "noto-naskh-arabic" }).arabicFont).toBe(
-      "noto-naskh-arabic",
-    );
+    expect(decodeReader({ v: 3, arabicFont: "scheherazade-new" }).arabicFont).toBe("scheherazade-new");
+    expect(decodeReader({ v: 3, arabicFont: "noto-naskh-arabic" }).arabicFont).toBe("noto-naskh-arabic");
     expect(decodeReader({ v: 3, arabicFont: "amiri" }).arabicFont).toBe("amiri");
     expect(decodeReader({ v: 3, arabicFont: "kufi" }).arabicFont).toBeUndefined();
     expect(decodeReader({ v: 3, arabicFont: 7 }).arabicFont).toBeUndefined();
@@ -126,7 +115,6 @@ describe("decodeReader", () => {
   it("decodes the v4 arabicScript field with allowlist + v3 default", () => {
     expect(decodeReader({ arabicScript: "tajweed" }).arabicScript).toBe("tajweed");
     expect(decodeReader({ arabicScript: "indopak" }).arabicScript).toBe("indopak");
-    // v3 blobs predate the field: decode stays silent, defaults apply downstream.
     expect(decodeReader({ v: 3 }).arabicScript).toBeUndefined();
     expect(decodeReader({ arabicScript: "coptic" }).arabicScript).toBeUndefined();
   });
@@ -134,12 +122,10 @@ describe("decodeReader", () => {
   it("decodes the v5 translationFamily with an allowlist", () => {
     expect(decodeReader({ translationFamily: "serif" }).translationFamily).toBe("serif");
     expect(decodeReader({ translationFamily: "mono" }).translationFamily).toBeUndefined();
-    // v4 blobs predate the field: decode stays silent, defaults apply downstream.
     expect(decodeReader({ v: 4 }).translationFamily).toBeUndefined();
   });
 
   it("decodeNotes accepts the v1 envelope and rejects everything else", () => {
-    // A v1 envelope written before per-note meta existed decodes to empty meta.
     expect(decodeNotes({ v: 1, notes: { "1:1": "hi" } })).toEqual({
       v: 1,
       notes: { "1:1": "hi" },
@@ -169,9 +155,10 @@ describe("decodeReader", () => {
       current: 2,
       translationSize: 18,
     });
-    expect(
-      decodeReader({ v: READER_SCHEMA_VERSION + 1, current: 3, arabicFont: "noto-naskh-arabic" }),
-    ).toMatchObject({ current: 3, arabicFont: "noto-naskh-arabic" });
+    expect(decodeReader({ v: READER_SCHEMA_VERSION + 1, current: 3, arabicFont: "noto-naskh-arabic" })).toMatchObject({
+      current: 3,
+      arabicFont: "noto-naskh-arabic",
+    });
     expect(decodeReader({ v: "2", current: 2 })).toEqual({});
     expect(decodeReader({ v: 0, current: 2 })).toEqual({});
   });
@@ -185,7 +172,10 @@ describe("createReaderPersistence scheduling", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  const read = (): Persisted | null => JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+  const read = (): Persisted | null => {
+    const parsed: Persisted | null = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+    return parsed;
+  };
 
   it("writeNow() persists the durable blob immediately", () => {
     const core = createReaderCore();
@@ -205,12 +195,10 @@ describe("createReaderPersistence scheduling", () => {
     core.s.translationSize = 21;
     core.s.translationFamily = "serif";
     persistence.writeNow();
-    // SAFETY: blob was just written by writeNow() from core.s, whose serialized shape is Persisted.
     const stored = JSON.parse(window.localStorage.getItem(KEY) ?? "null") as Persisted;
     expect(stored.arabicFont).toBe("scheherazade-new");
     expect(stored.translationSize).toBe(21);
     expect(stored.translationFamily).toBe("serif");
-    // v5: notes never live in the blob — only under easyquran.notes.{owner}.
     expect(stored).not.toHaveProperty("notes");
     const decoded = decodeReader(stored);
     expect(decoded.arabicFont).toBe("scheherazade-new");
@@ -235,7 +223,6 @@ describe("createReaderPersistence scheduling", () => {
     expect(read()).toMatchObject({
       v: 6,
       arabicFont: "kfgqpc-hafs",
-      // Untouched blob carries the v4 default script (annotated Uthmani).
       arabicScript: "uthmani-annotated",
       translationSize: 17,
       translationFamily: "sans",
@@ -290,10 +277,7 @@ describe("createReaderPersistence scheduling", () => {
   });
 
   it("hydrate() re-applies validated fields from localStorage", () => {
-    window.localStorage.setItem(
-      KEY,
-      JSON.stringify({ v: 1, current: 5, mode: "reading", fontSize: 44 }),
-    );
+    window.localStorage.setItem(KEY, JSON.stringify({ v: 1, current: 5, mode: "reading", fontSize: 44 }));
     const core = createReaderCore();
     const persistence = createReaderPersistence(core);
     persistence.hydrate();
@@ -312,13 +296,13 @@ describe("createReaderPersistence hydration race", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  const read = (): Persisted | null => JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+  const read = (): Persisted | null => {
+    const parsed: Persisted | null = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+    return parsed;
+  };
 
   it("writeNow() before hydrate() defers and never wipes stored notes", () => {
-    window.localStorage.setItem(
-      KEY,
-      JSON.stringify({ v: 1, current: 2, notes: { "2:255": "kursi" } }),
-    );
+    window.localStorage.setItem(KEY, JSON.stringify({ v: 1, current: 2, notes: { "2:255": "kursi" } }));
     const { stub } = fakeAuth();
     const core = createReaderCore();
     const persistence = createReaderPersistence(core, stub);
@@ -329,8 +313,6 @@ describe("createReaderPersistence hydration race", () => {
     expect(core.s.notes).toEqual({ "2:255": "kursi" });
     expect(core.s.current).toBe(5);
     expect(read()).toMatchObject({ current: 5 });
-    // The rewritten blob drops the notes field; the legacy data was seeded
-    // into the per-owner notes key instead.
     expect(read()).not.toHaveProperty("notes");
     expect(readNotes()).toEqual({ v: 1, notes: { "2:255": "kursi" } });
     persistence.dispose();
@@ -398,17 +380,12 @@ describe("createReaderPersistence cross-tab re-apply", () => {
     persistence.hydrate();
     core.s.translationFamily = "serif";
     persistence.writeNow();
-    // A tab still running the v4 build rewrites the blob with the v4 shape:
-    // no translationFamily, notes back inside the blob.
     window.localStorage.setItem(
       KEY,
       JSON.stringify({ v: 4, bookmarks: { "2:255": true }, notes: { "2:255": "kursi" } }),
     );
     window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
-    // Absent fields decode as undefined and applyPersisted skips them, so the
-    // in-memory state survives the stale write.
     expect(core.s.translationFamily).toBe("serif");
-    // Legacy blob notes are migration input only — never re-applied to memory (EC-17).
     expect(core.s.notes).toEqual({});
     persistence.dispose();
   });
@@ -434,7 +411,6 @@ describe("createReaderPersistence per-owner notes (v5, EC-17)", () => {
     expect(core.s.notes).toEqual({ "2:255": "kursi" });
     expect(readNotes()).toEqual({ v: 1, notes: { "2:255": "kursi" } });
 
-    // The user clears their notes; the never-deleted legacy blob must not re-seed.
     window.localStorage.setItem(NOTES_KEY_LOCAL, JSON.stringify({ v: 1, notes: {} }));
     const second = createReaderCore();
     const secondPersistence = createReaderPersistence(second, stub);
@@ -451,7 +427,6 @@ describe("createReaderPersistence per-owner notes (v5, EC-17)", () => {
     persistence.hydrate();
     expect(core.s.notes).toEqual({});
     expect(window.localStorage.getItem(NOTES_KEY_LOCAL)).toBeNull();
-    // Resolving to anonymous loads the (empty) local owner state.
     source.status = "anonymous";
     persistence.syncNotesOwner();
     expect(core.s.notes).toEqual({});
@@ -469,8 +444,6 @@ describe("createReaderPersistence per-owner notes (v5, EC-17)", () => {
     persistence.writeNow();
     expect(readNotes()).toEqual({ v: 1, notes: { "1:1": "anon note" } });
 
-    // Sign in as user 7: local notes stay parked on the local key, the account
-    // key loads (empty), and nothing from `local` leaks into it.
     source.status = "authenticated";
     source.user = { id: 7 };
     persistence.syncNotesOwner();
@@ -480,7 +453,6 @@ describe("createReaderPersistence per-owner notes (v5, EC-17)", () => {
     expect(readNotes("7")).toEqual({ v: 1, notes: { "2:2": "account note" } });
     expect(readNotes()).toEqual({ v: 1, notes: { "1:1": "anon note" } });
 
-    // Sign out: account notes hidden, local notes return unchanged.
     source.status = "anonymous";
     source.user = null;
     persistence.syncNotesOwner();
@@ -489,14 +461,8 @@ describe("createReaderPersistence per-owner notes (v5, EC-17)", () => {
   });
 
   it("getNote() surfaces the current owner's notes after a transition (read path, EC-17)", () => {
-    window.localStorage.setItem(
-      "easyquran.notes.7",
-      JSON.stringify({ v: 1, notes: { "3:3": "account" } }),
-    );
-    window.localStorage.setItem(
-      NOTES_KEY_LOCAL,
-      JSON.stringify({ v: 1, notes: { "3:3": "local" } }),
-    );
+    window.localStorage.setItem("easyquran.notes.7", JSON.stringify({ v: 1, notes: { "3:3": "account" } }));
+    window.localStorage.setItem(NOTES_KEY_LOCAL, JSON.stringify({ v: 1, notes: { "3:3": "local" } }));
     const { source, stub } = fakeAuth();
     const core = createReaderCore();
     const persistence = createReaderPersistence(core, stub);
@@ -505,17 +471,13 @@ describe("createReaderPersistence per-owner notes (v5, EC-17)", () => {
     expect(annotations.getNote("3:3")).toBe("local");
     source.status = "authenticated";
     source.user = { id: 7 };
-    // Owner sync is the auth-transition effect's job (reader.syncNotes), not the read's.
     persistence.syncNotesOwner();
     expect(annotations.getNote("3:3")).toBe("account");
     persistence.dispose();
   });
 
   it("getNote() is a pure read: an auth change alone writes no notes state or storage (bug A)", () => {
-    window.localStorage.setItem(
-      "easyquran.notes.7",
-      JSON.stringify({ v: 1, notes: { "3:3": "account" } }),
-    );
+    window.localStorage.setItem("easyquran.notes.7", JSON.stringify({ v: 1, notes: { "3:3": "account" } }));
     const { source, stub } = fakeAuth();
     const core = createReaderCore();
     const persistence = createReaderPersistence(core, stub);
@@ -538,10 +500,7 @@ describe("createReaderPersistence per-owner notes (v5, EC-17)", () => {
     const core = createReaderCore();
     const persistence = createReaderPersistence(core, stub);
     persistence.hydrate();
-    window.localStorage.setItem(
-      NOTES_KEY_LOCAL,
-      JSON.stringify({ v: 1, notes: { "9:9": "tab2" } }),
-    );
+    window.localStorage.setItem(NOTES_KEY_LOCAL, JSON.stringify({ v: 1, notes: { "9:9": "tab2" } }));
     window.dispatchEvent(new StorageEvent("storage", { key: NOTES_KEY_LOCAL }));
     expect(core.s.notes).toEqual({ "9:9": "tab2" });
     persistence.dispose();

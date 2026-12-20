@@ -4,19 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Comment moderation hardening (A27).
-//
-// 1. post_comments.flags_cleared_at: flags created at or before this instant are
-//    no longer counted in flags_count. Rows stay (they are case evidence).
-// 2. enforcement_notices gains a subject. A comment notice has no ban, so ban_id
-//    becomes nullable, and subject_kind + comment_id say what the notice is about.
-//    SQLite cannot drop NOT NULL in place, so the table is rebuilt, the same way
-//    m000032 rebuilt user_bans. Every existing row keeps its id and values.
-//    `automated` records whether a machine made the decision (false for admin actions).
-//
-// Re-runnable: the notices rebuild is skipped once subject_kind exists, and the
-// column add is guarded by a probe. The whole migration is one transaction.
-
 const ADD_FLAGS_CLEARED: &str = "ALTER TABLE post_comments ADD COLUMN flags_cleared_at TEXT";
 
 const CREATE_REBUILT: &str = "CREATE TABLE IF NOT EXISTS enforcement_notices_rebuilt (
@@ -55,7 +42,6 @@ const COPY_ROWS: &str = "INSERT INTO enforcement_notices_rebuilt \
       retention_class, notice_channel, shared_device_checked \
      FROM enforcement_notices";
 
-// The id high-water mark carries over so a notice id is never reused.
 const SEQ_CARRY_INSERT: &str = "INSERT INTO sqlite_sequence (name, seq) \
      SELECT 'enforcement_notices_rebuilt', 0 \
      WHERE EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'enforcement_notices') \
@@ -108,7 +94,6 @@ impl MigrationTrait for Migration {
         txn.commit().await
     }
 
-    // Keeps every column and row. Rolling back does not restore the ban-only shape.
     async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
         Ok(())
     }
@@ -156,7 +141,6 @@ mod tests {
             .await,
             1
         );
-        // A comment notice with no ban is accepted; a ban notice with no ban is not.
         assert!(
             exec_ok(
                 &db,
@@ -182,7 +166,6 @@ mod tests {
     #[tokio::test]
     async fn rebuild_keeps_existing_notice_rows_and_ids() {
         let db = Database::connect("sqlite::memory:").await.unwrap();
-        // Run the schema up to the migration before this one, then seed a ban-shaped notice.
         Migrator::up(&db, Some(Migrator::migrations().len() as u32 - 1))
             .await
             .unwrap();

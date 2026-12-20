@@ -1,13 +1,6 @@
 import type { QuranData } from "#lib/data/quran-data.js";
 
-import {
-  JUZ_ALIASES,
-  PAGE_ALIASES,
-  QURAN_ALIASES,
-  SAJDA_ALIASES,
-  SURAH_ALIASES,
-  placeForAlias,
-} from "./aliases";
+import { JUZ_ALIASES, PAGE_ALIASES, QURAN_ALIASES, SAJDA_ALIASES, SURAH_ALIASES, placeForAlias } from "./aliases";
 import { juzKeywordFor } from "./juz-nicknames";
 import {
   hasKeyword,
@@ -30,11 +23,6 @@ function pushAyah(out: NavMatch[], data: QuranData, surah: number, ayah: number)
   out.push({ id: `ayah:${surah}:${ayah}`, score: 1, target: { kind: "ayah", surah, ayah } });
 }
 
-/**
- * A range ref (`2:255-286`) resolves to its first verse, but only when both
- * endpoints sit inside their surah's ayah count — a bad end drops the range,
- * never silently truncating it.
- */
 function pushAyahRange(out: NavMatch[], data: QuranData, range: AyahRange): void {
   const end = data.surahByNum(range.endSurah);
   if (!end || range.endAyah < 1 || range.endAyah > end.ayahCount) return;
@@ -56,11 +44,6 @@ function pushPage(out: NavMatch[], page: number, score: number): void {
   out.push({ id: `page:${page}`, score, target: { kind: "page", page } });
 }
 
-/**
- * Sajda matches for a query carrying the sajda keyword: the whole table
- * (score 0.5, index order), one surah's sajda(s) when a single number is
- * present (score 1), or the exact ayah for an `S:A` ref (score 1).
- */
 export function matchSajdas(data: QuranData, parsed: ParsedQuery): NavMatch[] {
   const ref = referenceNumbers(parsed);
   const all = data.sajdas();
@@ -88,11 +71,6 @@ export function matchSajdas(data: QuranData, parsed: ParsedQuery): NavMatch[] {
   return out;
 }
 
-/**
- * Splits a place filter token out of a raw query wherever the word sits:
- * `"meccan kahf"` → `{ place: "meccan", text: "kahf" }`, `"مكية"` →
- * `{ place: "meccan", text: "" }`. Only the first place word is honored.
- */
 export interface SplitPlace {
   readonly place: "meccan" | "medinan" | null;
   readonly text: string;
@@ -114,10 +92,6 @@ export function splitPlaceToken(raw: string): SplitPlace {
   return { place, text: kept.join(" ") };
 }
 
-/**
- * True when a query too short for full-text still deserves nav chips — at
- * least two characters AND a trailing number or a recognized Quran keyword.
- */
 export function isNavCandidate(raw: string): boolean {
   const parsed = parseQuery(raw);
   if (parsed.text.length < 2) return false;
@@ -130,15 +104,34 @@ function rankAndCap(matches: readonly NavMatch[], limit: number): NavMatch[] {
   return indexed.slice(0, limit).map(({ match }) => match);
 }
 
-/**
- * Structured-coordinate matcher shared by the palette and the /app/search
- * page: ayah refs (`2:255`, ranges `2:255-286` / `2:255-2:286`,
- * Arabic-Indic digits included), keyword-guarded
- * juz/page/surah/sajda targets, juz nicknames, bare-number surah/juz/page
- * ambiguity and the revelation-place facet. Out-of-range coordinates emit
- * nothing; a keyword that owns the query (juz/page/sajda) consumes its number
- * so domains never fight over the same digits.
- */
+function matchKeywordNav(
+  data: QuranData,
+  parsed: ReturnType<typeof parseQuery>,
+  ref: ReturnType<typeof referenceNumbers>,
+  range: ReturnType<typeof rangeNumbers>,
+  out: NavMatch[],
+): boolean {
+  if (hasKeyword(parsed, SAJDA_ALIASES)) {
+    out.push(...matchSajdas(data, parsed));
+    return true;
+  }
+  if (hasKeyword(parsed, JUZ_ALIASES)) {
+    if (ref?.primary !== undefined) pushJuz(out, ref.primary, 1);
+    const nickname = juzKeywordFor(residualText(parsed, QURAN_ALIASES));
+    if (nickname) pushJuz(out, nickname[1], 0.8);
+    return true;
+  }
+  if (hasKeyword(parsed, PAGE_ALIASES)) {
+    if (ref?.primary !== undefined) pushPage(out, ref.primary, 1);
+    return true;
+  }
+  if (!hasKeyword(parsed, SURAH_ALIASES)) return false;
+  if (range) pushAyahRange(out, data, range);
+  else if (ref?.secondary !== undefined) pushAyah(out, data, ref.primary, ref.secondary);
+  else if (ref?.primary !== undefined) pushSurah(out, data, ref.primary, 1);
+  return true;
+}
+
 export function matchNav(data: QuranData, rawQuery: string, limit = 12): NavMatch[] {
   const parsed = parseQuery(rawQuery);
   if (parsed.isEmpty) return [];
@@ -146,42 +139,16 @@ export function matchNav(data: QuranData, rawQuery: string, limit = 12): NavMatc
   const range = rangeNumbers(parsed);
   const out: NavMatch[] = [];
 
-  if (hasKeyword(parsed, SAJDA_ALIASES)) {
-    out.push(...matchSajdas(data, parsed));
-    return rankAndCap(out, limit);
-  }
-
-  if (hasKeyword(parsed, JUZ_ALIASES)) {
-    const juz = ref?.primary;
-    if (juz !== undefined) pushJuz(out, juz, 1);
-    const nickname = juzKeywordFor(residualText(parsed, QURAN_ALIASES));
-    if (nickname) pushJuz(out, nickname[1], 0.8);
-    return rankAndCap(out, limit);
-  }
-
-  if (hasKeyword(parsed, PAGE_ALIASES)) {
-    const page = ref?.primary;
-    if (page !== undefined) pushPage(out, page, 1);
-    return rankAndCap(out, limit);
-  }
-
-  if (hasKeyword(parsed, SURAH_ALIASES)) {
-    if (range) pushAyahRange(out, data, range);
-    else if (ref?.secondary !== undefined) pushAyah(out, data, ref.primary, ref.secondary);
-    else if (ref?.primary !== undefined) pushSurah(out, data, ref.primary, 1);
-    return rankAndCap(out, limit);
-  }
+  if (matchKeywordNav(data, parsed, ref, range, out)) return rankAndCap(out, limit);
 
   if (range) {
     pushAyahRange(out, data, range);
     return rankAndCap(out, limit);
   }
-
   if (ref?.secondary !== undefined) {
     pushAyah(out, data, ref.primary, ref.secondary);
     return rankAndCap(out, limit);
   }
-
   if (ref?.primary !== undefined && isBareNumber(parsed)) {
     pushSurah(out, data, ref.primary, 1);
     pushJuz(out, ref.primary, 0.9);

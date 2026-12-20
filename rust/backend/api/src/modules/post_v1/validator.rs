@@ -356,7 +356,6 @@ pub struct V1PostQueryParams {
 impl V1PostQueryParams {
     pub fn into_post_query(self) -> PostQuery {
         PostQuery {
-            // Clamp is a DOS guard: unbounded page → huge OFFSET on the public join.
             page_no: self.page.map(|p| p.clamp(1, 500)),
             author_id: self.author_id,
             category_id: self.category_id,

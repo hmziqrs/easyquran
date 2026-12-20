@@ -5,7 +5,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { TranslationModal } from "#lib/components/translation/index.js";
@@ -69,8 +69,8 @@
               aria-hidden="true"
               class="flex-none"
             >
-              <rect width="24" height="24" rx="5.5" fill="#1a73e8" />
-              <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="24" height="24" rx="5.5" fill="var(--brand)" />
+              <g fill="none" stroke="var(--on-brand)" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5.9 6.8h7.4" stroke-width="1.5" />
                 <path d="M9.6 6.8v4.7" stroke-width="1.5" />
                 <path d="m9.6 9.3-3 4.1M9.6 9.3l3 4.1" stroke-width="1.5" />

@@ -14,13 +14,10 @@ const PENDING_KEY: &str = "rux_auth_pending_totp";
 const BOOTSTRAP_KEY: &str = "rux_auth_pending_totp_bootstrap";
 const TTL_SECS: i64 = 300;
 
-/// Second-factor step after a verified first factor (A13). Lives in the session payload:
-/// one pending login per session, bound to that session's cookie, secrets fingerprinted.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PendingGrant {
     pub user_id: i32,
     token: String,
-    /// Session id at issue. A rotation keeps the payload but not the id, so the grant dies.
     session_id: String,
     issued_at: i64,
     credential: String,
@@ -89,7 +86,6 @@ pub async fn issue(auth: &AuthSession, user: &user::Model) -> Result<String, Err
     };
     {
         let _guard = session_challenges::lock().await;
-        // Replaces any pending login this session already holds.
         auth.session()
             .insert(PENDING_KEY, &grant)
             .await
@@ -103,7 +99,6 @@ pub async fn issue(auth: &AuthSession, user: &user::Model) -> Result<String, Err
     Ok(token)
 }
 
-/// Removes the pending login and returns it only when the token matches and the window is open.
 pub async fn take(auth: &AuthSession, token: &str) -> Result<Option<PendingGrant>, ErrorResponse> {
     let _guard = session_challenges::lock().await;
     let Some(grant) =

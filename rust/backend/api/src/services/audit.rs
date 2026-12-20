@@ -1,12 +1,3 @@
-//! Audit writer (A23). Every destructive or enforcement action writes exactly one
-//! `audit_logs` row through [`record`]. Call sites pass an [`AuditAction`], never a
-//! raw action string, so the source-scan guard in `tests/audit_writer.rs` can
-//! check that every action has a call site.
-//!
-//! Rows are evidence: no FK to users, 12-month retention class, `expires_at` set
-//! at write time. Metadata must never carry device identity (device id, key or
-//! continuity hint); call sites pass only what the action needs.
-
 use chrono::Utc;
 use sea_orm::{ActiveModelTrait, ConnectionTrait, DbErr, Set};
 use serde_json::Value;
@@ -16,7 +7,6 @@ use crate::db::sea_models::audit_log;
 pub const RETENTION_CLASS: &str = "audit_12m";
 const RETENTION_SECS: i64 = 365 * 24 * 60 * 60;
 
-/// Every audited action. Adding a variant needs a call site, or the guard fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuditAction {
     RouteBlock,
@@ -184,7 +174,6 @@ impl AuditAction {
     }
 }
 
-/// One audited action. `actor_id` is `None` for system or CLI/TUI actions.
 pub struct AuditEvent {
     pub actor_id: Option<i32>,
     pub action: AuditAction,
@@ -192,8 +181,6 @@ pub struct AuditEvent {
     pub metadata: Value,
 }
 
-/// Insert the audit row. Pass the transaction connection when the action runs in
-/// one, so the action and its row commit or roll back together.
 pub async fn record<C: ConnectionTrait>(conn: &C, event: AuditEvent) -> Result<(), DbErr> {
     let now = Utc::now();
     audit_log::model::ActiveModel {

@@ -1,5 +1,3 @@
-//! Old clients talk to new servers for years. These frozen v1 requests must keep
-//! passing against every later build; change a fixture only with a new protocol.
 mod reading_common;
 
 use axum::http::StatusCode;
@@ -34,7 +32,6 @@ async fn frozen_v1_session_request_still_lands() {
     assert_eq!(status, StatusCode::OK, "{res}");
     assert_eq!(res["applied"], 2);
     assert_eq!(res["results"][0]["id"], THREAD);
-    // The frozen stamps age past staleness, so the row reads back from the archive.
     let (_, page) = send(&h.app, "GET", "/archive", Some(&h.cookie_a), None).await;
     assert_eq!(page["sessions"][0]["id"], THREAD);
     assert_eq!(page["sessions"][0]["ratio"], 0.25);
@@ -53,7 +50,6 @@ async fn frozen_v1_bookmark_request_still_lands() {
 async fn a_client_that_omits_a_register_loses_nothing() {
     let h = harness(reading_session_v1::routes()).await;
     post(&h, serde_json::from_str(SESSIONS).unwrap()).await;
-    // An older build knows only the lifecycle: the cursor it never sent stays.
     let write = json!({
         "mutations": [{
             "kind": "session.upsert", "id": THREAD,
@@ -104,7 +100,6 @@ async fn a_scrubbed_tombstone_ignores_writes_and_undo_works_before_it() {
     });
     post(&h, json!({ "mutations": [delete] })).await;
 
-    // Within the window: nothing to scrub.
     let n = ruxlog::services::sync_sweep::scrub_tombstones(&h.state.sea_db)
         .await
         .unwrap();

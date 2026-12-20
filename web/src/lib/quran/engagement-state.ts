@@ -38,12 +38,6 @@ export interface ViewBump {
   sessionViews: number;
 }
 
-/**
- * Device-local calendar day as `YYYY-MM-DD`. Exported for session kind:"daily"
- * day buckets: buckets stay derived per device-local
- * day, never computed server-side (EC-36).
- */
-/** The user's zone decides the day; `nowMs` lets a caller pass a corrected clock. */
 export function todayLocal(nowMs: number = Date.now()): string {
   const d = new Date(nowMs);
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -66,7 +60,6 @@ function blankState(): EngagementState {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is localStorage JSON via readJSON(); the as* guards below are the boundary parse
 export function decodeEngagement(raw: unknown): EngagementState | undefined {
   if (isFutureSchema(raw, SCHEMA_VERSION)) return undefined;
   const obj = asObject(raw);
@@ -121,14 +114,22 @@ function seedFromReaderEvidence(s: EngagementState): void {
     if (r) {
       const bm = asObject(r.bookmarks);
       const notes = asObject(r.notes);
-      if (
-        (bm !== undefined && Object.keys(bm).length > 0) ||
-        (notes !== undefined && Object.keys(notes).length > 0)
-      ) {
+      if ((bm !== undefined && Object.keys(bm).length > 0) || (notes !== undefined && Object.keys(notes).length > 0)) {
         s.qualified = true;
       }
     }
   }
+}
+
+function applyLegacySeed(durable: EngagementState, legacyVal: number, sessionViews: number): number {
+  if (durable.legacySeeded) return sessionViews;
+  let nextSession = sessionViews;
+  if (legacyVal > 0) {
+    durable.totalViews += legacyVal;
+    if (nextSession < legacyVal) nextSession = legacyVal;
+  }
+  seedFromReaderEvidence(durable);
+  return nextSession;
 }
 
 export function bumpReaderView(sourceId: QuranReaderSource | null | undefined): ViewBump {
@@ -139,21 +140,12 @@ export function bumpReaderView(sourceId: QuranReaderSource | null | undefined): 
   const preBumpSourceViews = translationId ? (durable.sourceViews[translationId] ?? 0) : 0;
 
   const legacyVal = Number(readRaw("session", LEGACY_KEY) ?? 0);
-  let sessionViews = Number(readRaw("session", SESSION_KEY) ?? 0);
-
-  if (!durable.legacySeeded) {
-    if (legacyVal > 0) {
-      durable.totalViews += legacyVal;
-      if (sessionViews < legacyVal) sessionViews = legacyVal;
-    }
-    seedFromReaderEvidence(durable);
-  }
+  const sessionViews = applyLegacySeed(durable, legacyVal, Number(readRaw("session", SESSION_KEY) ?? 0)) + 1;
 
   durable.totalViews += 1;
   if (translationId) {
-    durable.sourceViews[translationId] = (durable.sourceViews[translationId] ?? 0) + 1;
+    durable.sourceViews[translationId] = preBumpSourceViews + 1;
   }
-  sessionViews += 1;
 
   const today = todayLocal();
   if (today > durable.lastDay) {
@@ -166,7 +158,7 @@ export function bumpReaderView(sourceId: QuranReaderSource | null | undefined): 
   writeJSON(KEY, durable);
   const confirmed = decodeEngagement(readJSON(KEY));
   writeRaw("session", SESSION_KEY, String(sessionViews));
-  if (confirmed && confirmed.legacySeeded === true) {
+  if (confirmed?.legacySeeded) {
     removeRaw("session", LEGACY_KEY);
   }
 

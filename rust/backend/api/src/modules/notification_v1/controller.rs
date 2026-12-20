@@ -23,7 +23,7 @@ pub async fn list(
     auth: AuthSession,
     payload: ValidatedJson<V1ListNotificationsPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    let user = auth.user.unwrap(); // safe: route is behind auth_guard::authenticated
+    let user = auth.user.unwrap();
     let page = payload.page.unwrap_or(1);
     let per_page = payload.per_page.unwrap_or(notification::Entity::PER_PAGE);
     let result =
@@ -86,7 +86,7 @@ pub async fn admin_create(
     auth: AuthSession,
     payload: ValidatedJson<V1AdminCreateNotificationPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    let _admin = auth.user.unwrap(); // safe: route is behind ROLE_ADMIN guard
+    let _admin = auth.user.unwrap();
 
     let svc = NotificationService::new(state.sea_db.clone(), state.fcm.clone());
 
@@ -120,7 +120,6 @@ fn reminder_view(row: &reminder_schedule::Model) -> serde_json::Value {
     })
 }
 
-/// The caller's schedule, or `null` when none is stored.
 #[debug_handler]
 #[instrument(skip(state, auth, payload), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn reminder_get(
@@ -128,7 +127,7 @@ pub async fn reminder_get(
     auth: AuthSession,
     payload: ValidatedJson<V1ReminderKindPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    let user = auth.user.unwrap(); // safe: route is behind auth_guard::authenticated
+    let user = auth.user.unwrap();
     let row =
         reminder_schedule::Entity::find_for(&state.sea_db, user.id, payload.kind.as_str()).await?;
     Ok((
@@ -137,8 +136,6 @@ pub async fn reminder_get(
     ))
 }
 
-/// Stores the caller's schedule. `enabled: false` is the unsubscribe: the row stays
-/// so the choice of times is kept, and the scheduler skips it.
 #[debug_handler]
 #[instrument(skip(state, auth, payload), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn reminder_set(
@@ -146,7 +143,7 @@ pub async fn reminder_set(
     auth: AuthSession,
     payload: ValidatedJson<V1ReminderSetPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    let user = auth.user.unwrap(); // safe: route is behind auth_guard::authenticated
+    let user = auth.user.unwrap();
     if let Some(problem) = reminders::schedule_problem(
         &payload.time_zone,
         payload.reminder_minute,

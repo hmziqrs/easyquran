@@ -24,6 +24,15 @@ import {
 } from "#lib/auth/auth-copy.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
 import type { AuthTransitionContext } from "#lib/auth/auth-state.svelte.js";
+import { freshAuthRequired, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
+import {
+  createOAuthFlow,
+  type OAuthFlow,
+  type OAuthFlowDeps,
+  type OAuthProvider,
+} from "#lib/auth/oauth-flow.svelte.js";
+import { createPasskeyFlow, type PasskeyFlow, type PasskeyFlowDeps } from "#lib/auth/passkey-flow.svelte.js";
+import { armSignOutNotice } from "#lib/auth/sign-out-notice.svelte.js";
 import {
   auth_confirm_mismatch_server,
   auth_invalid_totp,
@@ -33,19 +42,6 @@ import {
   auth_sign_out_failed,
   auth_two_fa_confirmation_expired,
 } from "#lib/i18n/m/auth.js";
-import { freshAuthRequired, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
-import {
-  createOAuthFlow,
-  type OAuthFlow,
-  type OAuthFlowDeps,
-  type OAuthProvider,
-} from "#lib/auth/oauth-flow.svelte.js";
-import {
-  createPasskeyFlow,
-  type PasskeyFlow,
-  type PasskeyFlowDeps,
-} from "#lib/auth/passkey-flow.svelte.js";
-import { armSignOutNotice } from "#lib/auth/sign-out-notice.svelte.js";
 import { notifications } from "#lib/stores/notifications.svelte.js";
 
 export interface FlowStateLike {
@@ -54,7 +50,6 @@ export interface FlowStateLike {
   setTwoFaPending(pending: boolean): void;
   reset(): void;
   probe(): Promise<SessionProbeResult>;
-  /** Present on the real authState; read at sign-out to attribute pending sync work. */
   readonly user?: { readonly id: number } | null;
 }
 
@@ -81,7 +76,6 @@ const RESET_FIELDS = ["password", "confirm_password"] as const;
 const TWO_FA_VERIFY_FIELDS = ["code"] as const;
 const TWO_FA_DISABLE_FIELDS = ["code"] as const;
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- data is an opaque HTTP response body (res.data from unsafeRequest<unknown>); decodeUserProfile parses/validates it inside.
 function decodeUser(data: unknown): UserProfile | null {
   return decodeUserProfile(data);
 }
@@ -91,16 +85,12 @@ interface TotpRequiredPayload {
   readonly totp_token?: unknown;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- data is an opaque HTTP response body (res.data from unsafeRequest<unknown>); this fn is the parser for the totp_required shape.
 function isTotpRequired(data: unknown): { totpToken: string } | null {
   if (!data) return null;
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- narrowing an opaque HTTP body to "object" before reading fields; genuine runtime discrimination at the I/O boundary.
   if (typeof data !== "object") return null;
-  // SAFETY: data is a non-null object (narrowed above); reading known totp-response fields, each validated before use.
   const o = data as TotpRequiredPayload;
   if (o.status !== "totp_required") return null;
   const totpToken = o.totp_token;
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- narrowing an opaque JSON field to string; the value is then truthiness-checked.
   if (typeof totpToken !== "string" || !totpToken) return null;
   return { totpToken };
 }
@@ -111,11 +101,6 @@ interface CredentialFailure {
   readonly banned: BanNotice | null;
 }
 
-// The unauthenticated-guarded endpoints (/auth/v1/log_in, /register, …) answer
-// 409 AUTH_ALREADY_AUTHENTICATED when the browser still holds a valid session —
-// e.g. a stale form after signing in elsewhere. Rather than surfacing a broken
-// form, adopt that session: probe it, run the login transition, and let the
-// caller complete the logged-in path.
 async function adoptAlreadyAuthenticatedSession(
   state: FlowStateLike,
   status: number,
@@ -129,7 +114,6 @@ async function adoptAlreadyAuthenticatedSession(
   return true;
 }
 
-// Shared by LoginFlow/RegisterFlow: same credential-error->form-state mapping in both.
 function credentialFailure(
   status: number,
   error: AuthErrorEnvelope | null,
@@ -158,7 +142,6 @@ export class LoginFlow {
   pending = $state(false);
   genericError = $state<string | null>(null);
   fieldErrors = $state<Readonly<Record<string, string>>>({});
-  /** Set when the server refuses the account as banned; the form shows the banned screen instead. */
   banned = $state<BanNotice | null>(null);
   step = $state<"credentials" | "totp" | "done">("credentials");
   #totpToken: string | null = null;
@@ -204,7 +187,6 @@ export class LoginFlow {
     this.banned = f.banned;
   }
 
-  /** Leaves the banned screen so another account can sign in. */
   dismissBanned(): void {
     this.banned = null;
   }
@@ -283,12 +265,7 @@ export class LoginFlow {
         this.fail(res.status, res.error);
         if (this.fieldErrors.code) {
           this.genericError = null;
-        } else if (
-          res.status === 400 ||
-          res.status === 401 ||
-          res.status === 403 ||
-          res.status === 422
-        ) {
+        } else if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 422) {
           this.fieldErrors = { code: auth_invalid_totp() };
           this.genericError = null;
         }
@@ -329,7 +306,6 @@ export class RegisterFlow {
   email = $state("");
   password = $state("");
   confirmPassword = $state("");
-  /** Self-declared YYYY-MM-DD. The API keeps only the under-18 flag, never this value. */
   dateOfBirth = $state("");
   turnstileToken = $state<string | null>(null);
   pending = $state(false);
@@ -345,7 +321,6 @@ export class RegisterFlow {
 
   private fail(status: number, error: AuthErrorEnvelope | null): void {
     const f = credentialFailure(status, error, REGISTER_FIELDS);
-    // Registration never reaches the banned branch; keep a visible error if it ever does.
     this.genericError = f.banned ? genericTryAgain() : f.genericError;
     this.fieldErrors = f.fieldErrors;
   }
@@ -393,7 +368,6 @@ export class RegisterFlow {
       this.fail(0, null);
       return false;
     } finally {
-      // Turnstile tokens are single-use: a retry always needs a fresh one.
       this.turnstileToken = null;
       this.pending = false;
     }
@@ -503,23 +477,7 @@ export class VerifyEmailFlow {
         body: { code: this.code },
       });
       if (!res.ok) {
-        if (res.status === 0) {
-          this.genericError = networkError();
-        } else if (res.status === 401) {
-          this.genericError = auth_session_expired();
-          this.fieldErrors = {};
-        } else if (res.status === 403 || isVerifiedOnlyError(res.error)) {
-          this.alreadyVerified = true;
-          this.genericError = null;
-        } else {
-          const c = classifyAuthError(res.status, res.error, VERIFY_EMAIL_FIELDS);
-          if (c.kind === "field") {
-            this.fieldErrors = c.fieldErrors;
-          } else {
-            this.genericError = c.message;
-            this.fieldErrors = {};
-          }
-        }
+        this.#handleVerifyEmailError(res);
         return false;
       }
       this.verified = true;
@@ -532,6 +490,30 @@ export class VerifyEmailFlow {
     } finally {
       this.pending = false;
     }
+  }
+
+  #handleVerifyEmailError(res: { status: number; error: AuthErrorEnvelope | null }): void {
+    if (res.status === 0) {
+      this.genericError = networkError();
+      return;
+    }
+    if (res.status === 401) {
+      this.genericError = auth_session_expired();
+      this.fieldErrors = {};
+      return;
+    }
+    if (res.status === 403 || isVerifiedOnlyError(res.error)) {
+      this.alreadyVerified = true;
+      this.genericError = null;
+      return;
+    }
+    const c = classifyAuthError(res.status, res.error, VERIFY_EMAIL_FIELDS);
+    if (c.kind === "field") {
+      this.fieldErrors = c.fieldErrors;
+      return;
+    }
+    this.genericError = c.message;
+    this.fieldErrors = {};
   }
 }
 
@@ -582,9 +564,6 @@ export class ForgotPasswordFlow {
           this.genericError = networkError();
           return false;
         }
-        // Password reset is meaningless with a live session — the API's
-        // unauthenticated guard answers 409; tell the user instead of a code
-        // step that can never verify.
         if (res.status === 409 && res.error?.type === "AUTH_ALREADY_AUTHENTICATED") {
           this.genericError = alreadySignedInReset();
           return false;
@@ -633,9 +612,7 @@ export class ForgotPasswordFlow {
         }
         return false;
       }
-      // SAFETY: res.data is the verify endpoint JSON body; narrowing to read reset_token, which is validated as a string below before use.
       const data = res.data as ForgotPasswordVerifyPayload | null;
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- narrowing an opaque JSON field to string at the I/O boundary.
       const token = data && typeof data.reset_token === "string" ? data.reset_token : null;
       if (!token) {
         this.genericError = genericTryAgain();
@@ -735,6 +712,72 @@ export class TwoFactorFlow {
     this.#setup = null;
   }
 
+  #handleSetupError(res: { status: number; error: AuthErrorEnvelope | null }): void {
+    if (res.status === 0) {
+      this.genericError = networkError();
+      return;
+    }
+    if (isFreshAuthenticationRequired(res.error)) {
+      this.genericError = freshAuthRequired();
+      return;
+    }
+    if (res.status === 403 || isVerifiedOnlyError(res.error)) {
+      this.genericError = verifyEmailNext();
+      return;
+    }
+    this.genericError = classifyAuthError(res.status, res.error, []).message;
+  }
+
+  #handleTotpActionError(
+    res: { status: number; error: AuthErrorEnvelope | null },
+    fields: readonly string[],
+    resetOnReauth: boolean,
+  ): void {
+    if (res.status === 0) {
+      this.genericError = networkError();
+      return;
+    }
+    if (isFreshAuthenticationRequired(res.error)) {
+      if (resetOnReauth) {
+        this.#setup = null;
+        this.step = "idle";
+        this.verifyCode = "";
+        this.genericError = auth_two_fa_confirmation_expired();
+      } else {
+        this.genericError = freshAuthRequired();
+      }
+      return;
+    }
+    if (res.status === 403 || isVerifiedOnlyError(res.error)) {
+      this.genericError = verifyEmailNext();
+      return;
+    }
+    const c = classifyAuthError(res.status, res.error, fields);
+    if (c.kind === "field") {
+      this.fieldErrors = c.fieldErrors;
+      return;
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      this.fieldErrors = { code: auth_invalid_totp() };
+      if (!resetOnReauth) this.genericError = null;
+      return;
+    }
+    this.genericError = c.message;
+  }
+
+  #parseSetupPayload(raw: unknown): TwoFactorSetupData | null {
+    const data = raw as TwoFactorSetupPayload | null;
+    const secret = data && typeof data.secret === "string" ? data.secret : null;
+    const otpauthUrl = data && typeof data.otpauth_url === "string" ? data.otpauth_url : null;
+    if (!secret || !otpauthUrl) return null;
+    const rawCodes = data && Array.isArray(data.backup_codes) ? (data.backup_codes as unknown[]) : [];
+    return {
+      secret,
+      otpauthUrl,
+      backupCodes: rawCodes.filter((c): c is string => typeof c === "string"),
+    };
+  }
+
   async setup(currentCode?: string): Promise<boolean> {
     if (this.pending) return false;
     this.pending = true;
@@ -745,37 +788,15 @@ export class TwoFactorFlow {
     try {
       const res = await this.client.unsafeRequest<unknown>("/auth/v1/2fa/setup", init);
       if (!res.ok) {
-        if (res.status === 0) {
-          this.genericError = networkError();
-        } else if (isFreshAuthenticationRequired(res.error)) {
-          this.genericError = freshAuthRequired();
-        } else if (res.status === 403 || isVerifiedOnlyError(res.error)) {
-          this.genericError = verifyEmailNext();
-        } else {
-          const c = classifyAuthError(res.status, res.error, []);
-          this.genericError = c.message;
-        }
+        this.#handleSetupError(res);
         return false;
       }
-      // SAFETY: res.data is the 2fa/setup JSON body; narrowing to read secret/otpauth_url/backup_codes, each validated before use (secret/otpauth_url as strings, backup_codes via Array.isArray + string filter).
-      const data = res.data as TwoFactorSetupPayload | null;
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- narrowing an opaque JSON field to string at the I/O boundary.
-      const secret = data && typeof data.secret === "string" ? data.secret : null;
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- narrowing an opaque JSON field to string at the I/O boundary.
-      const otpauthUrl = data && typeof data.otpauth_url === "string" ? data.otpauth_url : null;
-      // SAFETY: Array.isArray confirmed data.backup_codes is an array; element type cast to unknown because each element is validated as a string by the filter below.
-      const backupCodes =
-        data && Array.isArray(data.backup_codes) ? (data.backup_codes as unknown[]) : [];
-      if (!secret || !otpauthUrl) {
+      const parsed = this.#parseSetupPayload(res.data);
+      if (!parsed) {
         this.genericError = genericTryAgain();
         return false;
       }
-      this.#setup = {
-        secret,
-        otpauthUrl,
-        // eslint-disable-next-line anti-slop/no-runtime-typeof -- type-guard predicate over opaque backup-code array elements; each element validated before inclusion.
-        backupCodes: backupCodes.filter((c): c is string => typeof c === "string"),
-      };
+      this.#setup = parsed;
       this.step = "verify";
       return true;
     } catch {
@@ -797,26 +818,7 @@ export class TwoFactorFlow {
         body: { code: this.verifyCode },
       });
       if (!res.ok) {
-        if (res.status === 0) {
-          this.genericError = networkError();
-        } else if (isFreshAuthenticationRequired(res.error)) {
-          this.#setup = null;
-          this.step = "idle";
-          this.verifyCode = "";
-          this.genericError =
-            auth_two_fa_confirmation_expired();
-        } else if (res.status === 403 || isVerifiedOnlyError(res.error)) {
-          this.genericError = verifyEmailNext();
-        } else {
-          const c = classifyAuthError(res.status, res.error, TWO_FA_VERIFY_FIELDS);
-          if (c.kind === "field") {
-            this.fieldErrors = c.fieldErrors;
-          } else if (res.status === 400 || res.status === 401 || res.status === 403) {
-            this.fieldErrors = { code: auth_invalid_totp() };
-          } else {
-            this.genericError = c.message;
-          }
-        }
+        this.#handleTotpActionError(res, TWO_FA_VERIFY_FIELDS, true);
         return false;
       }
       const user = decodeUser(res.data);
@@ -849,23 +851,7 @@ export class TwoFactorFlow {
         body: { code: this.disableCode.trim() },
       });
       if (!res.ok) {
-        if (res.status === 0) {
-          this.genericError = networkError();
-        } else if (isFreshAuthenticationRequired(res.error)) {
-          this.genericError = freshAuthRequired();
-        } else if (res.status === 403 || isVerifiedOnlyError(res.error)) {
-          this.genericError = verifyEmailNext();
-        } else {
-          const c = classifyAuthError(res.status, res.error, TWO_FA_DISABLE_FIELDS);
-          if (c.kind === "field") {
-            this.fieldErrors = c.fieldErrors;
-          } else if (res.status === 400 || res.status === 401 || res.status === 403) {
-            this.fieldErrors = { code: auth_invalid_totp() };
-            this.genericError = null;
-          } else {
-            this.genericError = c.message;
-          }
-        }
+        this.#handleTotpActionError(res, TWO_FA_DISABLE_FIELDS, false);
         return false;
       }
       const user = decodeUser(res.data);
@@ -913,9 +899,6 @@ export class LogoutFlow {
         return false;
       }
       this.client.clearCsrf();
-      // §9.5 (EC-14): read the account's unsynced-partition counts while the
-      // owner is still current — the purge hook's suspendAuth() follows and the
-      // stores would report 0 afterwards.
       armSignOutNotice(this.state.user?.id ?? null);
       await this.state.transition({ kind: "logout" });
       this.state.reset();
@@ -978,7 +961,6 @@ export function createLogoutFlow(deps: FlowDeps = {}): LogoutFlow {
 const OAUTH_PROVIDERS: ReadonlyArray<OAuthProvider> = ["google", "github", "discord"];
 
 export function createOAuthFlows(deps: OAuthFlowDeps = {}) {
-  // SAFETY: {} starts empty but the loop below assigns an OAuthFlow for every provider in OAUTH_PROVIDERS before return, so the record is complete at every key.
   const out = {} as Record<OAuthProvider, OAuthFlow>;
   for (const provider of OAUTH_PROVIDERS) {
     out[provider] = createOAuthFlow(provider, deps);

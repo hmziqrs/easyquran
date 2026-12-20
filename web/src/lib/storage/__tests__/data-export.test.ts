@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { verseKeyOf, type Bookmark, type BookmarkFolder } from "#lib/bookmarks/schema.js";
-import {
-  BookmarksStore,
-  type SyncEngineLike as BookmarksEngineLike,
-} from "#lib/bookmarks/store.svelte.js";
+import { BookmarksStore, type SyncEngineLike as BookmarksEngineLike } from "#lib/bookmarks/store.svelte.js";
 import { DEFAULTS } from "#lib/config/site.js";
 import type { SurahCard } from "#lib/home/cards.svelte.js";
 import type { ReadingThread } from "#lib/sessions/schema.js";
@@ -146,18 +143,15 @@ function sources(over: Partial<Parameters<typeof buildExportBundle>[0]> = {}) {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is parsed JSON from an export file; this helper is its boundary check.
 function jsonRecord(raw: unknown) {
   return asObject(raw) ?? {};
 }
 
-/** A bundle as a file would carry it: built, serialized, parsed back. Callers spread patches over it. */
 function exportRecord(over: Partial<Parameters<typeof buildExportBundle>[0]> = {}) {
   const text = JSON.stringify(buildExportBundle(sources(over), new Date(NOW)));
   return jsonRecord(JSON.parse(text));
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is a file's parsed JSON, possibly malformed; parseExportBundle is the boundary.
 function parsed(raw: unknown): ParsedImport {
   const outcome = parseExportBundle(raw);
   if (!outcome.ok) throw new Error(`expected a readable export, got ${outcome.reason}`);
@@ -246,7 +240,6 @@ interface FakeState {
   cards: SurahCard[];
 }
 
-/** Ports that record what an import wrote, with the same absent-id rules as the live stores. */
 function fakePorts(existing: Partial<FakeState> = {}) {
   const state: FakeState = {
     folders: existing.folders ?? new Set(),
@@ -327,7 +320,6 @@ describe("applyImport", () => {
     expect(written.bookmarks).toEqual([]);
     expect(written.threads).toEqual([ID.thread]);
     expect(written.settings).toBe(1);
-    // Folder, thread and note are new here; the bookmark already exists and is skipped.
     expect(summary).toEqual({ added: 3, skipped: 1, invalid: 0 });
   });
 
@@ -344,7 +336,6 @@ describe("applyImport", () => {
     const { ports } = fakePorts();
     const summary = applyImport(value, ports);
     expect(ports.cards.list.map((c) => c.id)).toEqual(["c1", "c2"]);
-    // Only the third card is skipped; everything else in the file is new and was added.
     expect(summary.skipped).toBe(1);
   });
 });
@@ -394,7 +385,7 @@ describe("local stores", () => {
 
   function bookmarkStore(): BookmarksStore {
     const engine: BookmarksEngineLike = {
-      flush: async () => undefined,
+      flush: () => Promise.resolve(undefined),
       start: () => () => undefined,
       status: STATUS,
     };
@@ -411,7 +402,7 @@ describe("local stores", () => {
 
   function sessionStore(): SessionsStore {
     const engine: SessionsEngineLike = {
-      flush: async () => undefined,
+      flush: () => Promise.resolve(undefined),
       start: () => () => undefined,
     };
     return new SessionsStore({
@@ -443,9 +434,7 @@ describe("local stores", () => {
 
   it("sessions: imports absent threads, skips existing ids, uses this device's id", () => {
     const store = sessionStore();
-    expect(
-      store.importThreads([thread(), thread({ id: ID.deletedThread, state: "deleted" })]),
-    ).toBe(1);
+    expect(store.importThreads([thread(), thread({ id: ID.deletedThread, state: "deleted" })])).toBe(1);
     expect(store.importThreads([thread()])).toBe(0);
     expect(store.all.map((t) => t.id)).toEqual([ID.thread]);
     expect(store.all[0]?.deviceId).toBeNull();

@@ -8,15 +8,8 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import {
-  IDLE_MS,
-  MIN_DWELL_MS,
-  ReadTracker,
-  arabicLetterCount,
-  dwellFloorMs,
-} from "../read-tracker";
+import { IDLE_MS, MIN_DWELL_MS, ReadTracker, arabicLetterCount, dwellFloorMs } from "../read-tracker";
 
-/** A tracker on a hand-driven clock; every verse is `letters` long. */
 function rig(letters = 50) {
   let now = 1_000_000;
   const reads: Array<{ surah: number; ayah: number; ms: number }> = [];
@@ -57,7 +50,6 @@ describe("dwell floor (hafiz-aware)", () => {
   it("is 10 ms per letter with a 150 ms floor — far below the fastest recitation", () => {
     expect(dwellFloorMs(5)).toBe(MIN_DWELL_MS);
     expect(dwellFloorMs(56)).toBe(560);
-    // Ayat al-Kursi is ~ 230 letters: 2.3 s still counts a very fast hafiz.
     expect(dwellFloorMs(230)).toBe(2300);
   });
 
@@ -84,7 +76,7 @@ describe("ReadTracker", () => {
     const r = rig(40);
     for (let ayah = 1; ayah <= 20; ayah += 1) {
       r.show(`36:${ayah}`);
-      r.advance(450); // 40 letters in 450 ms ≈ 18 words/s
+      r.advance(450);
       r.tracker.interaction();
       r.scrollPast(`36:${ayah}`);
     }
@@ -138,8 +130,6 @@ describe("ReadTracker", () => {
     expect(r.reads[0]?.ms).toBeGreaterThan(3000);
     expect(r.reads[0]?.ms).toBeLessThanOrEqual(4000);
 
-    // An idle reader stops accruing: a verse left on screen far past IDLE_MS
-    // gets at most the idle allowance.
     r.show("2:256");
     r.advance(IDLE_MS * 3);
     r.scrollPast("2:256");
@@ -157,7 +147,6 @@ describe("ReadTracker", () => {
     r.advance(900);
     r.scrollPast("18:1");
     r.tracker.flushWindow();
-    // 200 + 900 ms ≥ the 1000 ms floor; the hidden minute never counted.
     expect(r.reads).toHaveLength(1);
     expect(r.reads[0]?.ms).toBeLessThan(5000);
   });

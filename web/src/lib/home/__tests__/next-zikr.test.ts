@@ -10,14 +10,14 @@ vi.mock("$app/env/public", () => ({
 
 import { cardEntryAttrs, tileCopyFor } from "#lib/home/card-copy.js";
 import { QURAN_DATA } from "#lib/server/quran-data.js";
+import type { ReadingThread } from "#lib/sessions/schema.js";
+
 import { decodeCards, MAX_CARDS, type HomeCard, type SnippetCard } from "../cards.svelte.js";
 import { boundCardFor, isTargetDone, nextZikrCard } from "../next-zikr.js";
-import type { ReadingThread } from "#lib/sessions/schema.js";
 
 const VALID_TRANSLATION_ID = "en.sahih";
 const STORAGE_KEY = "easyquran.home.cards";
 
-/** The raw pre-decode row shape a card envelope carries. */
 interface RawCardRow {
   id: string;
   kind: string;
@@ -48,20 +48,16 @@ function row(overrides: Partial<RawCardRow> = {}): RawCardRow {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- cards is the pre-decode envelope payload; decodeCards is its parse boundary.
 const envelope = (cards: unknown) => ({ v: 1, cards });
 
-/** Builds a typed card through the decoder so fixtures stay valid by construction. */
 function card(overrides: Partial<RawCardRow> = {}): HomeCard {
   const decoded = decodeCards(envelope([row(overrides)]));
-  // SAFETY: fixtures above are valid rows, so decode yields exactly one card.
   return decoded[0] as HomeCard;
 }
 
 const snippet = (id: string, slug: string, extra: Partial<RawCardRow> = {}): HomeCard =>
   card({ id, kind: "snippet", slug, sourceId: null, ...extra });
 
-/** A full ReadingThread literal — every field explicit, no casts. */
 function thread(overrides: Partial<ReadingThread> = {}): ReadingThread {
   return {
     id: "0123456789abcdef0123456789abcdef",
@@ -107,11 +103,7 @@ describe("boundCardFor — card-origin binding", () => {
       snippet("card-a", "ayat-al-kursi", { count: 2, target: 10 }),
       snippet("card-b", "ayat-al-kursi", { count: 7, target: 10 }),
     ];
-    const bound = boundCardFor(
-      thread({ originRef: "card-b", scope: "snippet:ayat-al-kursi" }),
-      cards,
-      "ayat-al-kursi",
-    );
+    const bound = boundCardFor(thread({ originRef: "card-b", scope: "snippet:ayat-al-kursi" }), cards, "ayat-al-kursi");
     expect(bound?.id).toBe("card-b");
     expect(bound?.count).toBe(7);
   });
@@ -119,51 +111,30 @@ describe("boundCardFor — card-origin binding", () => {
   it("ignores a null thread, a non-card origin and a null originRef", () => {
     const cards = [snippet("card-a", "ayat-al-kursi")];
     expect(boundCardFor(null, cards, "ayat-al-kursi")).toBeNull();
-    expect(
-      boundCardFor(thread({ origin: "search", originRef: "card-a" }), cards, "ayat-al-kursi"),
-    ).toBeNull();
+    expect(boundCardFor(thread({ origin: "search", originRef: "card-a" }), cards, "ayat-al-kursi")).toBeNull();
     expect(boundCardFor(thread({ originRef: null }), cards, "ayat-al-kursi")).toBeNull();
   });
 
   it("ignores a card-origin thread scoped to another page", () => {
     const cards = [snippet("card-a", "ayat-al-kursi")];
     expect(
-      boundCardFor(
-        thread({ originRef: "card-a", scope: "snippet:al-ikhlas" }),
-        cards,
-        "ayat-al-kursi",
-      ),
+      boundCardFor(thread({ originRef: "card-a", scope: "snippet:al-ikhlas" }), cards, "ayat-al-kursi"),
     ).toBeNull();
   });
 
   it("ignores an originRef that resolves to another slug or a non-snippet card", () => {
-    const cards = [
-      card({ id: "card-s", kind: "surah", surah: 114 }),
-      snippet("card-x", "al-ikhlas"),
-    ];
+    const cards = [card({ id: "card-s", kind: "surah", surah: 114 }), snippet("card-x", "al-ikhlas")];
     expect(
-      boundCardFor(
-        thread({ originRef: "card-s", scope: "snippet:ayat-al-kursi" }),
-        cards,
-        "ayat-al-kursi",
-      ),
+      boundCardFor(thread({ originRef: "card-s", scope: "snippet:ayat-al-kursi" }), cards, "ayat-al-kursi"),
     ).toBeNull();
     expect(
-      boundCardFor(
-        thread({ originRef: "card-x", scope: "snippet:ayat-al-kursi" }),
-        cards,
-        "ayat-al-kursi",
-      ),
+      boundCardFor(thread({ originRef: "card-x", scope: "snippet:ayat-al-kursi" }), cards, "ayat-al-kursi"),
     ).toBeNull();
   });
 
   it("returns null when the originRef card no longer exists (cross-tab removal)", () => {
     expect(
-      boundCardFor(
-        thread({ originRef: "card-gone" }),
-        [snippet("card-a", "ayat-al-kursi")],
-        "ayat-al-kursi",
-      ),
+      boundCardFor(thread({ originRef: "card-gone" }), [snippet("card-a", "ayat-al-kursi")], "ayat-al-kursi"),
     ).toBeNull();
   });
 
@@ -180,11 +151,7 @@ describe("boundCardFor — card-origin binding", () => {
 
 describe("nextZikrCard — the pick rule", () => {
   it("returns the card after the current one in store list order", () => {
-    const cards = [
-      snippet("a", "al-ikhlas"),
-      snippet("b", "baqarah-last-two"),
-      snippet("c", "al-muawwidhatayn"),
-    ];
+    const cards = [snippet("a", "al-ikhlas"), snippet("b", "baqarah-last-two"), snippet("c", "al-muawwidhatayn")];
     expect(nextZikrCard(cards, { id: "a", slug: "al-ikhlas" })?.id).toBe("b");
   });
 
@@ -214,34 +181,21 @@ describe("nextZikrCard — the pick rule", () => {
       snippet("c", "al-muawwidhatayn", done),
     ];
     expect(nextZikrCard(cards, { id: "a", slug: "al-ikhlas" })).toBeNull();
-    // The gap mid-list: the done card between two others blocks nothing —
-    // the open card after it is still the pick.
     expect(
       nextZikrCard(
-        [
-          snippet("a", "al-ikhlas"),
-          snippet("b", "baqarah-last-two", done),
-          snippet("c", "al-muawwidhatayn"),
-        ],
+        [snippet("a", "al-ikhlas"), snippet("b", "baqarah-last-two", done), snippet("c", "al-muawwidhatayn")],
         { id: "a", slug: "al-ikhlas" },
       )?.id,
     ).toBe("c");
   });
 
   it("never returns the current card itself", () => {
-    const cards = [
-      snippet("a", "al-ikhlas"),
-      snippet("b", "baqarah-last-two", { count: 1, target: 1 }),
-    ];
+    const cards = [snippet("a", "al-ikhlas"), snippet("b", "baqarah-last-two", { count: 1, target: 1 })];
     expect(nextZikrCard(cards, { id: "a", slug: "al-ikhlas" })).toBeNull();
   });
 
   it("excludes same-slug snippet cards — navigating would reload this page", () => {
-    const cards = [
-      snippet("a", "al-ikhlas"),
-      snippet("b", "al-ikhlas"),
-      snippet("c", "baqarah-last-two"),
-    ];
+    const cards = [snippet("a", "al-ikhlas"), snippet("b", "al-ikhlas"), snippet("c", "baqarah-last-two")];
     expect(nextZikrCard(cards, { id: "a", slug: "al-ikhlas" })?.id).toBe("c");
     expect(
       nextZikrCard([snippet("a", "al-ikhlas"), snippet("b", "al-ikhlas")], {
@@ -264,7 +218,7 @@ describe("nextZikrCard — the pick rule", () => {
 
   it("prefers a schedule-due card over an earlier not-due one", () => {
     const nowMs = Date.parse("2026-10-27T10:00:00Z");
-    const at = new Date(nowMs + 10 * 60_000); // inside the ±30-minute due window
+    const at = new Date(nowMs + 10 * 60_000);
     const dueTime = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
     const cards = [
       snippet("a", "al-ikhlas"),
@@ -282,18 +236,12 @@ describe("nextZikrCard — the pick rule", () => {
 });
 
 describe("next-zikr navigation — guarded builders and entry attrs", () => {
-  // Real catalog data (the quran.test.ts precedent): the surah slug and name
-  // tileCopyFor renders must be the shipped ones.
   const quranData = QURAN_DATA;
 
   it("snippet href is /azkar/{slug} for the mushaf and /t/** when pinned", () => {
     const arabic = tileCopyFor(snippet("n", "al-ikhlas"), undefined, "en");
     expect(arabic.href).toBe("/azkar/al-ikhlas");
-    const pinned = tileCopyFor(
-      snippet("n", "al-ikhlas", { sourceId: VALID_TRANSLATION_ID }),
-      undefined,
-      "en",
-    );
+    const pinned = tileCopyFor(snippet("n", "al-ikhlas", { sourceId: VALID_TRANSLATION_ID }), undefined, "en");
     expect(pinned.href).toBe("/t/en/sahih/azkar/al-ikhlas");
   });
 
@@ -326,8 +274,6 @@ describe("next-zikr navigation — guarded builders and entry attrs", () => {
 });
 
 describe("inline add — snippet card lands in the envelope", () => {
-  // Mirrors the azkar page's AddCardInline submit: build a SnippetCard, call
-  // homeCards.add, flush the 400ms persist debounce, read the envelope back.
   let store: (typeof import("../cards.svelte.js"))["homeCards"];
 
   beforeEach(async () => {
@@ -339,7 +285,6 @@ describe("inline add — snippet card lands in the envelope", () => {
   });
 
   afterEach(() => {
-    // Fresh instances per test install their own cross-tab listener.
     store.dispose();
     vi.useRealTimers();
   });
@@ -348,7 +293,6 @@ describe("inline add — snippet card lands in the envelope", () => {
     vi.advanceTimersByTime(500);
   }
 
-  /** The exact card shape AddCardInline builds on submit (id varies per row). */
   function inlineCard(id = "inline-1", target?: number): SnippetCard {
     return {
       id,
@@ -361,7 +305,6 @@ describe("inline add — snippet card lands in the envelope", () => {
     };
   }
 
-  /** One persisted card row, the fields the inline-add assertions read. */
   interface StoredRow {
     id: string;
     kind: string;
@@ -372,7 +315,6 @@ describe("inline add — snippet card lands in the envelope", () => {
   }
 
   function storedRows(): StoredRow[] {
-    // SAFETY: the store only ever writes its own { v, cards } envelope under this key.
     const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{"cards":[]}') as {
       cards: StoredRow[];
     };
@@ -403,12 +345,8 @@ describe("inline add — snippet card lands in the envelope", () => {
   });
 
   it("never persists an out-of-bounds target — decode drops it on read-back", () => {
-    // The stepper clamps before add(); the envelope decoder is the second gate:
-    // 0, 10_001 and non-numeric targets cannot survive a round trip.
     for (const target of [0, 10_001, Number.NaN]) {
-      const roundTrip = decodeCards(
-        envelope([row({ id: "t", kind: "snippet", slug: "al-ikhlas", target })]),
-      );
+      const roundTrip = decodeCards(envelope([row({ id: "t", kind: "snippet", slug: "al-ikhlas", target })]));
       expect(roundTrip[0]?.target).toBeUndefined();
     }
   });

@@ -7,14 +7,8 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import {
-  AuthTransportError,
-  createAuthClient,
-  decodeErrorEnvelope,
-  decodeUserProfile,
-} from "#lib/auth/auth-client.js";
+import { AuthTransportError, createAuthClient, decodeErrorEnvelope, decodeUserProfile } from "#lib/auth/auth-client.js";
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- body is an arbitrary mocked JSON payload; jsonRes only serializes it via JSON.stringify, so there is no boundary contract to parse here.
 function jsonRes(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), {
     status: 200,
@@ -40,14 +34,11 @@ afterEach(() => {
 
 describe("authClient.fetchCsrf", () => {
   it("POSTs /api/csrf/v1/generate with credentials and returns the token", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(jsonRes({ message: "ok", token: "tok-1" }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ message: "ok", token: "tok-1" }));
     const c = createAuthClient();
     const token = await c.fetchCsrf();
     expect(token).toBe("tok-1");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    // SAFETY: the fetch spy records (url, init); fetchCsrf calls fetch with a string URL plus a RequestInit.
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://eq.test/api/csrf/v1/generate");
     expect(init.method).toBe("POST");
@@ -75,22 +66,17 @@ describe("authClient.getUser session probe semantics", () => {
     const c = createAuthClient();
     const result = await c.getUser();
     expect(result).toEqual({ kind: "authenticated", user: decodeUserProfile(PROFILE) });
-    // SAFETY: the expect above pinned result to { kind: "authenticated" } with the decoded PROFILE (id 7).
     expect((result as { user: { id: number } }).user.id).toBe(7);
   });
 
   it("401 resolves to anonymous (not throw)", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      jsonRes({ type: "unauthorized", status: 401 }, { status: 401 }),
-    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ type: "unauthorized", status: 401 }, { status: 401 }));
     const c = createAuthClient();
     await expect(Promise.resolve(c.getUser())).resolves.toEqual({ kind: "anonymous" });
   });
 
   it("403 resolves to anonymous (not throw)", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      jsonRes({ type: "forbidden", status: 403 }, { status: 403 }),
-    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonRes({ type: "forbidden", status: 403 }, { status: 403 }));
     const c = createAuthClient();
     await expect(Promise.resolve(c.getUser())).resolves.toEqual({ kind: "anonymous" });
   });
@@ -172,13 +158,10 @@ describe("authClient.unsafeRequest CSRF bootstrap ordering", () => {
       body: { email: "a@b.c", password: "x" },
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    // SAFETY: the fetch spy records (url, init); call 0 is the CSRF generate, call 1 the login POST.
     const firstUrl = (fetchMock.mock.calls[0] as [string, RequestInit])[0];
-    // SAFETY: same (url, init) recording — call 1 is the login POST URL.
     const secondUrl = (fetchMock.mock.calls[1] as [string, RequestInit])[0];
     expect(firstUrl).toBe("https://eq.test/api/csrf/v1/generate");
     expect(secondUrl).toBe("https://eq.test/api/auth/v1/log_in");
-    // SAFETY: same (url, init) recording — call 1's second element is the login RequestInit.
     const secondInit = (fetchMock.mock.calls[1] as [string, RequestInit])[1];
     expect(secondInit.headers).toMatchObject({ "csrf-token": "anon-1" });
     expect(secondInit.credentials).toBe("include");
@@ -190,10 +173,7 @@ describe("authClient.unsafeRequest CSRF bootstrap ordering", () => {
     const c = createAuthClient();
     await c.unsafeRequest("/auth/google/v1/login", { method: "POST", exempt: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    // SAFETY: the fetch spy records (url, init); the exempt login POST is the only call.
-    expect((fetchMock.mock.calls[0] as [string, RequestInit])[0]).toBe(
-      "https://eq.test/api/auth/google/v1/login",
-    );
+    expect((fetchMock.mock.calls[0] as [string, RequestInit])[0]).toBe("https://eq.test/api/auth/google/v1/login");
   });
 
   it("reuses an established session across multiple unsafe requests", async () => {
@@ -230,10 +210,8 @@ describe("X-EQ-Session-Rotated header refreshes CSRF", () => {
     const res = await c.unsafeRequest("/auth/v1/log_in", { method: "POST", body: {} });
     expect(res.rotated).toBe(true);
     expect(c.getCsrfToken()).toBe("rotated-2");
-    // SAFETY: the fetch spy records (url, init); call 2 is the post-rotation CSRF re-fetch.
     const rotatedRequestInit = (fetchMock.mock.calls[2] as [string, RequestInit])[1];
     expect(rotatedRequestInit.method).toBe("POST");
-    // SAFETY: same (url, init) recording — call 2's URL is the CSRF generate endpoint.
     const rotatedUrl = (fetchMock.mock.calls[2] as [string, RequestInit])[0];
     expect(rotatedUrl).toBe("https://eq.test/api/csrf/v1/generate");
   });
@@ -258,9 +236,7 @@ describe("X-EQ-Session-Rotated header refreshes CSRF", () => {
           headers: { "content-type": "application/json", "X-EQ-Session-Rotated": "1" },
         }),
       )
-      .mockResolvedValueOnce(
-        jsonRes({ type: "internal_server_error", status: 500 }, { status: 500 }),
-      );
+      .mockResolvedValueOnce(jsonRes({ type: "internal_server_error", status: 500 }, { status: 500 }));
     const c = createAuthClient();
     await c.ensureAnonymousSession();
     const res = await c.unsafeRequest("/auth/v1/log_in", { method: "POST", body: {} });
@@ -279,9 +255,7 @@ describe("X-EQ-Session-Rotated header refreshes CSRF", () => {
           headers: { "content-type": "application/json", "X-EQ-Session-Rotated": "1" },
         }),
       )
-      .mockResolvedValueOnce(
-        jsonRes({ type: "internal_server_error", status: 500 }, { status: 500 }),
-      )
+      .mockResolvedValueOnce(jsonRes({ type: "internal_server_error", status: 500 }, { status: 500 }))
       .mockResolvedValueOnce(jsonRes({ token: "anon-2" }))
       .mockResolvedValue(jsonRes({ ok: true }));
     const c = createAuthClient();
@@ -301,7 +275,6 @@ describe("X-EQ-Session-Rotated header refreshes CSRF", () => {
       "https://eq.test/api/csrf/v1/generate",
       "https://eq.test/api/auth/v1/log_out",
     ]);
-    // SAFETY: the fetch spy records (url, init); call 3 is the post-failure re-bootstrap generate POST.
     const rebootstrapInit = (fetchMock.mock.calls[3] as [string, RequestInit])[1];
     expect(rebootstrapInit.method).toBe("POST");
   });
@@ -318,10 +291,7 @@ describe("authClient.refreshCsrf", () => {
     expect(c.getCsrfToken()).toBe("anon-1");
     await c.refreshCsrf();
     expect(c.getCsrfToken()).toBe("refreshed-2");
-    // SAFETY: the fetch spy records (url, init); call 1 is refreshCsrf's generate POST.
-    expect((fetchMock.mock.calls[1] as [string, RequestInit])[0]).toBe(
-      "https://eq.test/api/csrf/v1/generate",
-    );
+    expect((fetchMock.mock.calls[1] as [string, RequestInit])[0]).toBe("https://eq.test/api/csrf/v1/generate");
   });
 });
 
@@ -337,10 +307,7 @@ describe("authClient.clearCsrf", () => {
     c.clearCsrf();
     expect(c.getCsrfToken()).toBeNull();
     await c.unsafeRequest("/auth/v1/log_out", { method: "POST" });
-    // SAFETY: the fetch spy records (url, init); after clearCsrf, call 1 is the re-bootstrap generate POST.
-    expect((fetchMock.mock.calls[1] as [string, RequestInit])[0]).toBe(
-      "https://eq.test/api/csrf/v1/generate",
-    );
+    expect((fetchMock.mock.calls[1] as [string, RequestInit])[0]).toBe("https://eq.test/api/csrf/v1/generate");
   });
 });
 
@@ -430,21 +397,18 @@ describe("stale-CSRF clear + single retry (EC-15)", () => {
   it("a 401 AUTH_009 on a token-carrying unsafe request refreshes CSRF and retries once", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(jsonRes({ token: "stale-1" })) // bootstrap
-      .mockResolvedValueOnce(csrfRejected()) // original unsafe request
-      .mockResolvedValueOnce(jsonRes({ token: "fresh-2" })) // refresh
-      .mockResolvedValueOnce(jsonRes({ ok: true })); // retried request
+      .mockResolvedValueOnce(jsonRes({ token: "stale-1" }))
+      .mockResolvedValueOnce(csrfRejected())
+      .mockResolvedValueOnce(jsonRes({ token: "fresh-2" }))
+      .mockResolvedValueOnce(jsonRes({ ok: true }));
     const c = createAuthClient();
     await c.ensureAnonymousSession();
     const res = await c.unsafeRequest("/bookmark/v1/sync", { method: "POST", body: {} });
     expect(res.ok).toBe(true);
     expect(c.getCsrfToken()).toBe("fresh-2");
     expect(fetchMock).toHaveBeenCalledTimes(4);
-    // SAFETY: fetch spy records (url, init); call 3 is the retried original with the fresh token.
     const [retryUrl, retryInit] = fetchMock.mock.calls[3] as [string, RequestInit];
     expect(retryUrl).toBe("https://eq.test/api/bookmark/v1/sync");
-    // SAFETY: unsafeRequest builds headers as a flat Record<string, string> (never Headers or
-    // a tuple array), so the recorded init.headers carries the csrf-token key directly.
     expect((retryInit.headers as Record<string, string>)["csrf-token"]).toBe("fresh-2");
   });
 

@@ -1,10 +1,6 @@
-//! Pagination: the pages of a set, its items drawn here so the row reads
-//! as one control.
-
 use nsh_base::{PaginationItemState, pagination, theme};
 use nsh_core::prelude::*;
 
-/// A pagination row over `total_pages`; the chosen page is in `page`.
 pub fn pagination_of(page: Signal<u32>, total_pages: u32) -> impl IntoElement {
     pagination()
         .page(page)

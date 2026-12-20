@@ -2,16 +2,17 @@ import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
-  createFolder: vi.fn((_name: string) => ({ id: "folder-1" })),
-  setInFolder: vi.fn(
-    (
-      _surah: number,
-      _ayah: number,
-      _folderId: string,
-      _on: boolean,
-      _sourceId: string | null,
-    ) => {},
-  ),
+  createFolder: vi.fn((name: string) => {
+    void name;
+    return { id: "folder-1" };
+  }),
+  setInFolder: vi.fn((surah: number, ayah: number, folderId: string, on: boolean, sourceId: string | null) => {
+    void surah;
+    void ayah;
+    void folderId;
+    void on;
+    void sourceId;
+  }),
 }));
 
 vi.mock("$app/env", () => ({ browser: true, dev: false }));
@@ -44,8 +45,7 @@ async function render(): Promise<void> {
   await tick();
 }
 
-const trigger = (): HTMLButtonElement | null =>
-  document.querySelector<HTMLButtonElement>("[data-pins-trigger]");
+const trigger = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>("[data-pins-trigger]");
 
 async function openDrawer(): Promise<void> {
   trigger()?.click();
@@ -54,9 +54,7 @@ async function openDrawer(): Promise<void> {
 }
 
 const listKeys = (): string[] =>
-  Array.from(document.querySelectorAll("[data-pins-list] li .truncate")).map(
-    (el) => el.textContent?.trim() ?? "",
-  );
+  Array.from(document.querySelectorAll("[data-pins-list] li .truncate")).map((el) => el.textContent?.trim() ?? "");
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -64,7 +62,6 @@ beforeEach(() => {
   h.setInFolder.mockClear();
   target = document.createElement("div");
   document.body.append(target);
-  // Clear pins left by an earlier test in this file.
   pins.clear();
 });
 
@@ -120,7 +117,6 @@ describe("PinsDrawer", () => {
     expect(select).not.toBeNull();
     if (select) {
       select.value = "en.sahih";
-      // Svelte delegates change; a real change event bubbles, so the test event must too.
       select.dispatchEvent(new Event("change", { bubbles: true }));
     }
     await tick();

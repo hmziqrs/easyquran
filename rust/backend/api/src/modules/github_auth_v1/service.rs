@@ -37,10 +37,6 @@ pub fn load_github_credentials() -> Result<GitHubCredentials, ErrorResponse> {
     })
 }
 
-/// The OAuth app the native broker exchanges codes for: `GITHUB_NATIVE_CLIENT_ID` +
-/// `GITHUB_NATIVE_CLIENT_SECRET` (a GitHub OAuth app allows one callback URL, so the
-/// native relay usually needs its own app), else the web app's credentials when
-/// neither is set. One without the other is a configuration error.
 pub fn load_github_native_credentials() -> Result<GitHubCredentials, ErrorResponse> {
     let id = std::env::var("GITHUB_NATIVE_CLIENT_ID")
         .ok()
@@ -62,9 +58,6 @@ pub fn load_github_native_credentials() -> Result<GitHubCredentials, ErrorRespon
     }
 }
 
-/// The native redirect URIs the broker accepts (exact strings):
-/// `GITHUB_NATIVE_REDIRECT_URIS` (comma-separated), else
-/// `{FRONTEND_URL origin}/api/auth/github/v1/native/relay`.
 pub fn github_native_redirect_uris() -> Vec<String> {
     let raw = std::env::var("GITHUB_NATIVE_REDIRECT_URIS").ok();
     let origin = crate::config::settings::frontend_origin().ok();

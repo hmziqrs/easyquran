@@ -3,22 +3,14 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-const SECTION_PATH = join(
-  process.cwd(),
-  "src/routes/(application)/settings/_components/AppSection.svelte",
-);
-const PRIVACY_PATH = join(
-  process.cwd(),
-  "src/routes/(application)/settings/_components/PrivacySection.svelte",
-);
+const SECTION_PATH = join(process.cwd(), "src/routes/(application)/settings/_components/AppSection.svelte");
+const PRIVACY_PATH = join(process.cwd(), "src/routes/(application)/settings/_components/PrivacySection.svelte");
 const EN_PATH = join(process.cwd(), "messages/en.json");
 const AR_PATH = join(process.cwd(), "messages/ar.json");
 
 const sectionSource = readFileSync(SECTION_PATH, "utf-8");
 const privacySource = readFileSync(PRIVACY_PATH, "utf-8");
-// SAFETY: the message catalogs are repo-owned flat JSON string maps validated by check-i18n.mjs; every leaf is a string, so the cast only names that shape.
 const en = JSON.parse(readFileSync(EN_PATH, "utf-8")) as Record<string, string>;
-// SAFETY: same flat-catalog contract as messages/en.json above; every leaf is a string.
 const ar = JSON.parse(readFileSync(AR_PATH, "utf-8")) as Record<string, string>;
 
 const APP_KEYS = [
@@ -39,12 +31,8 @@ const APP_KEYS = [
 ] as const;
 
 function appKeyNames(): string[] {
-  const isAppKey = (key: string): boolean =>
-    key === "settings_section_app" || key.startsWith("settings_app_");
-  return [
-    ...Object.keys(en).filter((key) => isAppKey(key)),
-    ...Object.keys(ar).filter((key) => isAppKey(key)),
-  ];
+  const isAppKey = (key: string): boolean => key === "settings_section_app" || key.startsWith("settings_app_");
+  return [...Object.keys(en).filter((key) => isAppKey(key)), ...Object.keys(ar).filter((key) => isAppKey(key))];
 }
 
 describe("settings App section copy", () => {
@@ -80,9 +68,7 @@ describe("settings App section update wiring", () => {
 
   it("browser install surfaces are client-guarded inside $effect blocks", () => {
     expect(sectionSource).toContain('window.matchMedia("(display-mode: standalone)")');
-    expect(sectionSource).toContain(
-      'window.addEventListener("beforeinstallprompt", onInstallPrompt)',
-    );
+    expect(sectionSource).toContain('window.addEventListener("beforeinstallprompt", onInstallPrompt)');
     expect(sectionSource).toContain("event.preventDefault()");
     expect(sectionSource).toContain("await event.prompt()");
   });

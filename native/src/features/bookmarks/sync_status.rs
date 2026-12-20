@@ -1,6 +1,3 @@
-//! The sync line (web `SyncIndicator.svelte`) and the app-wide sync notices
-//! (web `SyncNotices.svelte`, PARITY F4).
-
 use std::time::Duration;
 
 use eq_core::{api::AuthPhase, i18n::keys, sync::engine::Phase};
@@ -18,9 +15,6 @@ use crate::{
     },
 };
 
-/// The status line's words, truth order (ACCT-03): offline, error,
-/// pending, then the in-flight and never-synced windows; "Synced" only
-/// once a round landed.
 fn label(online: bool, phase: Phase, pending: usize, synced_once: bool) -> String {
     if !online {
         return tr(keys::READER_BOOKMARKS_OFFLINE).to_owned();
@@ -40,7 +34,6 @@ fn label(online: bool, phase: Phase, pending: usize, synced_once: bool) -> Strin
     tr(keys::READER_BOOKMARKS_SYNCED).to_owned()
 }
 
-/// Error: danger; offline or anything not yet true: muted; synced: primary.
 fn dot(online: bool, phase: Phase, pending: usize, synced_once: bool) -> AdaptiveColor {
     if phase == Phase::Error {
         return tokens::danger();
@@ -51,7 +44,6 @@ fn dot(online: bool, phase: Phase, pending: usize, synced_once: bool) -> Adaptiv
     theme().primary
 }
 
-/// The bookmarks sync line with its save, refused and capped lines.
 pub(crate) fn sync_indicator(shelf: Signal<Shelf>) -> impl IntoElement {
     let sync = crate::features::bookmarks::store();
     let parts = move || {
@@ -66,8 +58,6 @@ pub(crate) fn sync_indicator(shelf: Signal<Shelf>) -> impl IntoElement {
     };
     let rejected = move || shelf.with(|s| s.rejected);
     let capped = move || shelf.with(|s| s.capped);
-    // Trailing the heading on the desktops; on phones the line leads the
-    // page alone (the system bar holds the title), so it keeps to the start.
     view()
         .flex_col()
         .when(is_desktop(), |v| v.items_end())
@@ -126,7 +116,6 @@ pub(crate) fn sync_indicator(shelf: Signal<Shelf>) -> impl IntoElement {
         ))
 }
 
-/// How long the sign-out note stays.
 const SIGN_OUT_NOTE: Duration = Duration::from_secs(8);
 
 fn notice_card() -> nsh_core::element::View {
@@ -145,10 +134,6 @@ fn notice_card() -> nsh_core::element::View {
         .bg(tokens::surface)
 }
 
-/// The app-wide sync notices: "Session expired — sign in to resume sync"
-/// (stays until the next sign-in; covers a session lost mid-use), and,
-/// for 8 s after a sign-out, the note that unsynced changes stay on this
-/// device. Mount once per surface, at the top of the content.
 pub fn sync_notices() -> impl IntoElement {
     let auth = auth_store();
     let expired = move || {
@@ -179,8 +164,6 @@ pub fn sync_notices() -> impl IntoElement {
             });
         }
     });
-    // Nothing at all while there is no notice: an empty box would still
-    // take a section gap at the top of the page.
     when(
         move || expired() || show_note.get(),
         move || {

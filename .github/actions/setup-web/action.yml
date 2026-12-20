@@ -1,0 +1,38 @@
+name: Setup web toolchain
+description: Bun matching deploy/Dockerfile.web, Bun install cache, and frozen install.
+
+inputs:
+  bun-version:
+    description: Bun version to install (kept in sync with deploy/Dockerfile.web)
+    required: false
+    default: "1.4.4"
+  save-cache:
+    description: Save caches on miss (enable on a single job to avoid concurrent cache races)
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: ${{ inputs.bun-version }}
+        no-cache: true
+    - id: key
+      shell: bash
+      run: |
+        echo "bun=bun-install-$RUNNER_OS-$RUNNER_ARCH-$(sha256sum bun.lock | cut -c1-40)" >> "$GITHUB_OUTPUT"
+    - id: bun-cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.bun/install/cache
+        key: ${{ steps.key.outputs.bun }}
+        restore-keys: |
+          bun-install-${{ runner.os }}-${{ runner.arch }}-
+    - shell: bash
+      run: bun install --frozen-lockfile
+    - if: inputs.save-cache == 'true' && steps.bun-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ~/.bun/install/cache
+        key: ${{ steps.key.outputs.bun }}

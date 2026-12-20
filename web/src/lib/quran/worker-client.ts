@@ -24,21 +24,10 @@ import {
   type ReadFailure,
   type ReadTierStatus,
 } from "./fetch";
-import type {
-  StorageArtifactInfo,
-  WorkerEvent,
-  WorkerOutbound,
-  WorkerRequest,
-  WorkerStatus,
-} from "./protocol";
+import type { StorageArtifactInfo, WorkerEvent, WorkerOutbound, WorkerRequest, WorkerStatus } from "./protocol";
 import { isScriptEnabled } from "./script-availability";
 import { DEFAULT_LIMIT, DEFAULT_OFFSET } from "./search/normalize";
-import {
-  SearchProvider,
-  type SearchOpts,
-  type SearchResponse,
-  type TranslationSearchResponse,
-} from "./search/types";
+import { SearchProvider, type SearchOpts, type SearchResponse, type TranslationSearchResponse } from "./search/types";
 import { DEFAULT_QURAN_SOURCE_PLAN } from "./source-plan";
 import {
   decodeQuranRangeText,
@@ -51,7 +40,6 @@ import {
 } from "./wire";
 
 interface Pending {
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- stores Promise resolvers for request<T> across every T; the worker reply is validated by each caller's decode() fn
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -145,15 +133,10 @@ function handle(msg: WorkerOutbound): void {
     else p.reject(new Error(msg.error));
     return;
   }
-  // SAFETY: eventHandlers is keyed by every WorkerEvent["type"] via the satisfies contract,
-  // so msg.type selects the handler that accepts exactly this msg variant.
   (eventHandlers[msg.type] as (m: WorkerEvent) => void)(msg);
 }
 
-function request<T>(
-  build: (id: number) => WorkerRequest,
-  timeoutMs = DEFAULT_TIMEOUT_MS,
-): Promise<T> {
+function request<T>(build: (id: number) => WorkerRequest, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
   const activeWorker = worker;
   if (!activeWorker) return Promise.reject(new Error("quran worker not started"));
   const id = ++seq;
@@ -161,9 +144,6 @@ function request<T>(
     const timer = setTimeout(() => {
       if (pending.delete(id)) reject(new Error("quran worker request timed out"));
     }, timeoutMs);
-    // SAFETY: Pending stores resolvers for request<T> calls of every T at once; the worker
-    // reply is untyped here and each caller's decode() fn is the boundary parse.
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- promise resolve value is the raw worker reply; callers decode it
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
     activeWorker.postMessage(build(id));
   });
@@ -190,10 +170,6 @@ function waitForBootBudget(): Promise<void> {
 }
 
 export interface ReadOptions {
-  /**
-   * Race the read API against the local worker once the worker has been silent this long.
-   * Left unset the read stays strictly sequential (local, then API).
-   */
   readonly hedgeAfterMs?: number;
   readonly signal?: AbortSignal;
 }
@@ -209,30 +185,19 @@ export class StorageAdminError extends Error {
   }
 }
 
-// Worker-wire boundary: Number.isFinite rejects non-numbers without coercion, so this doubles
-// as the type guard for the stamped numeric artifact fields below.
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- boundary guard: wire fields arrive as unknown; Number.isFinite is the parser that validates them
 function isFiniteNumber(value: unknown): value is number {
   return Number.isFinite(value);
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- boundary decoder: raw is the untyped worker reply; this function IS the parser that validates each artifact field
 function decodeStorageArtifacts(raw: unknown): StorageArtifactInfo[] | null {
   if (!Array.isArray(raw)) return null;
   const out: StorageArtifactInfo[] = [];
   for (const item of raw) {
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- worker-message boundary: typeof-object discriminates a non-null object before per-field validation
     if (!item || typeof item !== "object" || Array.isArray(item)) return null;
-    // SAFETY: item is narrowed to a non-null object by the guard above; the cast only exposes fields for the checks below.
-    // eslint-disable-next-line anti-slop/no-unsafe-dictionary-type -- structured-clone reply bag; each field is validated by name before use
     const obj = item as Record<string, unknown>;
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- worker-message boundary field check: id must be a non-empty string
     if (typeof obj.id !== "string" || obj.id === "") return null;
     if (obj.store !== "opfs" && obj.store !== "idb" && obj.store !== "session") return null;
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- worker-message boundary field check: tag must be a string
     if (typeof obj.tag !== "string") return null;
-    // Worker-message boundary field checks: sizeBytes must be a finite number; lastUsed a stamped
-    // finite number or null.
     if (!isFiniteNumber(obj.sizeBytes)) return null;
     if (obj.lastUsed !== null && !isFiniteNumber(obj.lastUsed)) return null;
     out.push({
@@ -250,7 +215,6 @@ interface SourceFallbackArgs<T> {
   hasLocal: () => boolean | Promise<boolean>;
   onMiss?: () => void;
   workerReq: (id: number) => WorkerRequest;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- raw worker reply is opaque wire data; the decode* fn passed here (wire.ts) is the boundary parser
   decode: (raw: unknown) => T | null;
   apiFetch: (signal?: AbortSignal) => Promise<T>;
   errorMessage: string;
@@ -263,7 +227,6 @@ interface SourceFallbackArgs<T> {
 interface FallbackState {
   workerFailure?: ReadFailure;
   apiFailure?: ReadFailure;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- opaque rejection reason kept for the error message; narrowed with instanceof at use
   workerError?: unknown;
 }
 
@@ -275,38 +238,17 @@ async function attemptLocal<T>(
   if (force) {
     if (!isReady && startPromise) await quranWorker.whenReady().catch(() => undefined);
   } else {
-    let local: boolean;
-    const probe = args.hasLocal();
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- hasLocal() returns boolean | Promise<boolean>; typeof picks the sync branch without forcing an await microtask
-    if (typeof probe === "boolean") {
-      local = probe;
-    } else {
-      try {
-        local = await probe;
-      } catch (e) {
-        if (!state.workerFailure) {
-          state.workerFailure = classifyWorkerFailure(e);
-          state.workerError = e;
-        }
-        return null;
-      }
-    }
+    const local = await resolveHasLocal(args, state);
     if (!local) return null;
   }
   try {
     const decoded = args.decode(
-      await request<unknown>(
-        args.workerReq,
-        force ? COLD_TRANSLATION_READ_TIMEOUT_MS : DEFAULT_TIMEOUT_MS,
-      ),
+      await request<unknown>(args.workerReq, force ? COLD_TRANSLATION_READ_TIMEOUT_MS : DEFAULT_TIMEOUT_MS),
     );
     if (decoded) return { value: decoded };
-    if (!state.workerFailure) state.workerFailure = { kind: "malformed" };
+    state.workerFailure ??= { kind: "malformed" };
   } catch (e) {
-    if (!state.workerFailure) {
-      state.workerFailure = classifyWorkerFailure(e);
-      state.workerError = e;
-    }
+    recordWorkerFailure(state, e);
   }
   return null;
 }
@@ -321,11 +263,8 @@ function failChain<T>(args: SourceFallbackArgs<T>, state: FallbackState): never 
   throw new ReadChainError(`${args.errorMessage}${detail}`, state.workerFailure, state.apiFailure);
 }
 
-type ReadLeg<T> =
-  | { readonly ok: true; readonly value: T; readonly servedBy: "local" | "api" }
-  | { readonly ok: false };
+type ReadLeg<T> = { readonly ok: true; readonly value: T; readonly servedBy: "local" | "api" } | { readonly ok: false };
 
-/** Resolves with the first leg that produced a value, or `{ ok: false }` once every leg missed. */
 function firstSuccessfulLeg<T>(legs: readonly Promise<ReadLeg<T>>[]): Promise<ReadLeg<T>> {
   return new Promise<ReadLeg<T>>((resolve) => {
     let remaining = legs.length;
@@ -361,15 +300,7 @@ function createGate(): Gate {
   return { passed, open };
 }
 
-/**
- * Local-first, but the API leg starts as soon as the worker either reports a miss or stays
- * silent past the hedge budget — the worker message loop blocks while an artifact downloads,
- * so waiting on its reply would strand the reader behind a multi-MB download.
- */
-async function hedgedSourceFallback<T>(
-  args: SourceFallbackArgs<T>,
-  hedgeAfterMs: number,
-): Promise<T> {
+async function hedgedSourceFallback<T>(args: SourceFallbackArgs<T>, hedgeAfterMs: number): Promise<T> {
   const state: FallbackState = {};
   const gate = createGate();
   const apiAbort = new AbortController();
@@ -419,7 +350,6 @@ async function hedgedSourceFallback<T>(
     return winner.value;
   }
   if (winner.ok) {
-    // The local leg keeps running on purpose: its miss is what starts the OPFS download.
     args.onStatus?.({ servedBy: "api", workerFailure: state.workerFailure });
     return winner.value;
   }
@@ -431,6 +361,22 @@ async function hedgedSourceFallback<T>(
     }
   }
   return failChain(args, state);
+}
+
+async function tryApiWithRecheck<T>(args: SourceFallbackArgs<T>, state: FallbackState): Promise<T | null> {
+  try {
+    const result = await args.apiFetch(args.signal);
+    args.onStatus?.({ servedBy: "api", workerFailure: state.workerFailure });
+    return result;
+  } catch (e) {
+    state.apiFailure = classifyApiFailure(e);
+  }
+  const recheck = await attemptLocal(args, state, args.coldLocalRead === true);
+  if (recheck) {
+    args.onStatus?.({ servedBy: "local", apiFailure: state.apiFailure });
+    return recheck.value;
+  }
+  return null;
 }
 
 async function withSourceFallback<T>(args: SourceFallbackArgs<T>): Promise<T> {
@@ -452,18 +398,8 @@ async function withSourceFallback<T>(args: SourceFallbackArgs<T>): Promise<T> {
   args.onMiss?.();
 
   if (QURAN.apiBase) {
-    try {
-      const result = await args.apiFetch(args.signal);
-      args.onStatus?.({ servedBy: "api", workerFailure: state.workerFailure });
-      return result;
-    } catch (e) {
-      state.apiFailure = classifyApiFailure(e);
-    }
-    const recheck = await attemptLocal(args, state, args.coldLocalRead === true);
-    if (recheck) {
-      args.onStatus?.({ servedBy: "local", apiFailure: state.apiFailure });
-      return recheck.value;
-    }
+    const fromApi = await tryApiWithRecheck(args, state);
+    if (fromApi !== null) return fromApi;
   } else if (args.coldLocalRead) {
     const forced = await attemptLocal(args, state, true);
     if (forced) {
@@ -475,21 +411,29 @@ async function withSourceFallback<T>(args: SourceFallbackArgs<T>): Promise<T> {
   return failChain(args, state);
 }
 
-// Preferred mushaf script for Arabic reads where the caller does not pin a
-// source (reader routes, verse cache refresh). Set from the persisted reader
-// preference; the boot default stays the pinned plan source, `uthmani-annotated`
-// (worker boot degrades that seat to plain Uthmani when the artifact is
-// unavailable — documentation/quran-system.md Part 1).
+function recordWorkerFailure(state: FallbackState, error: unknown): void {
+  if (!state.workerFailure) {
+    state.workerFailure = classifyWorkerFailure(error);
+    state.workerError = error;
+  }
+}
+
+async function resolveHasLocal<T>(args: SourceFallbackArgs<T>, state: FallbackState): Promise<boolean> {
+  const probe = args.hasLocal();
+  if (typeof probe === "boolean") return probe;
+  try {
+    return await probe;
+  } catch (e) {
+    recordWorkerFailure(state, e);
+    return false;
+  }
+}
 let preferredArabicSource: QuranSourceId = DEFAULT_QURAN_SOURCE_PLAN.reader;
 
 function defaultArabicSource(): QuranSourceId {
   return preferredArabicSource;
 }
 
-// The rust API cannot serve `uthmani-annotated` yet (Script::parse does not know it;
-// documentation/quran-system.md, Rollout limits). Its API tier therefore serves the plain
-// Uthmani seat, the same fail-soft fallback the worker and SSR reader seat use. The served
-// source id on the response is the plain one, so nothing is labelled as annotated.
 function apiArabicSource(reader: QuranReaderSource): QuranReaderSource {
   return reader === QuranSourceId.AnnotatedUthmani ? QuranSourceId.TanzilUthmani : reader;
 }
@@ -498,8 +442,6 @@ function scriptEnabled(sourceId: QuranSourceId): boolean {
   return isScriptEnabled(sourceId, QURAN.dataEnvironment);
 }
 
-// A production-disabled script never reaches the worker or the API ladder: reads
-// fall back to the preferred enabled source.
 function readableArabicSource(source: QuranReaderSource): QuranReaderSource {
   if (!isArabicSourceId(source)) return source;
   if (scriptEnabled(source)) return source;
@@ -519,7 +461,6 @@ export const quranWorker = {
     return () => progressListeners.delete(cb);
   },
 
-  /** Reader preference: which Arabic mushaf variant reads serve when no source is pinned. */
   setPreferredArabicSource(sourceId: QuranSourceId): void {
     if (!isArabicSourceId(sourceId)) return;
     if (!scriptEnabled(sourceId)) return;
@@ -531,9 +472,7 @@ export const quranWorker = {
   },
   ensureTranslation(source: QuranReaderSource): Promise<void> {
     function download(): Promise<void> {
-      return request<null>((id) => ({ id, type: "ensureTranslation", source })).then(
-        () => undefined,
-      );
+      return request<null>((id) => ({ id, type: "ensureTranslation", source })).then(() => undefined);
     }
     if (isReady) return download();
     return quranWorker.whenReady().then(download);
@@ -586,7 +525,6 @@ export const quranWorker = {
     catalogue?: readonly TranslationCatalogueEntry[],
   ): Promise<void> {
     if (startPromise) return startPromise;
-    // Production-disabled scripts never reach the worker: no spec means no staging path.
     const enabledArtifacts = artifacts.filter((artifact) => scriptEnabled(artifact.id));
     const attempt = (async () => {
       worker = new Worker(new URL("../workers/quran.worker.ts", import.meta.url), {
@@ -596,9 +534,7 @@ export const quranWorker = {
       worker.addEventListener("message", (e: MessageEvent<WorkerOutbound>) => handle(e.data));
       worker.addEventListener("error", (e: ErrorEvent) => {
         reportWorkerFailure(
-          e.error instanceof Error
-            ? e.error
-            : new Error(`quran worker failed to load: ${e.message}`),
+          e.error instanceof Error ? e.error : new Error(`quran worker failed to load: ${e.message}`),
         );
       });
       worker.addEventListener("messageerror", () => {
@@ -615,7 +551,6 @@ export const quranWorker = {
       isReady = true;
     })();
     startPromise = attempt;
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- rejection reason is any thrown value (opaque boundary); instanceof Error narrows it at first use
     void attempt.catch((error: unknown) => {
       if (startPromise === attempt) {
         resetWorker(error instanceof Error ? error : new Error(String(error)));
@@ -631,7 +566,7 @@ export const quranWorker = {
     resetWorker(new Error("quran worker disposed"));
   },
 
-  async readSurah(
+  readSurah(
     num: number,
     source?: QuranReaderSource,
     onStatus?: (status: ReadTierStatus) => void,
@@ -666,22 +601,21 @@ export const quranWorker = {
     });
   },
 
-  async readRange(
+  readRange(
     from: number,
     to: number,
     validateCoordinate?: AyahCoordinateValidator,
     source?: QuranReaderSource,
-    onStatus?: (status: ReadTierStatus) => void,
-    options?: ReadOptions,
+    ...rest: [onStatus?: (status: ReadTierStatus) => void, options?: ReadOptions]
   ): Promise<QuranRangeText> {
+    const [onStatus, options] = rest;
     const reader = readableArabicSource(source ?? defaultArabicSource());
     if (isArabicSourceId(reader)) {
       return withSourceFallback({
         hasLocal: () => quranWorker.ready,
         workerReq: (id) => ({ id, type: "readRange", from, to, source: reader }),
         decode: (raw) => decodeQuranRangeText(raw, validateCoordinate),
-        apiFetch: (signal) =>
-          quranApi.readRange(apiArabicSource(reader), from, to, signal, validateCoordinate),
+        apiFetch: (signal) => quranApi.readRange(apiArabicSource(reader), from, to, signal, validateCoordinate),
         errorMessage: `arabic range unavailable: ${reader} ${from}-${to}`,
         onStatus,
         hedgeAfterMs: options?.hedgeAfterMs,
@@ -704,11 +638,7 @@ export const quranWorker = {
     });
   },
 
-  search(
-    query: string,
-    opts?: SearchOpts,
-    validateCoordinate?: AyahCoordinateValidator,
-  ): Promise<SearchResponse> {
+  search(query: string, opts?: SearchOpts, validateCoordinate?: AyahCoordinateValidator): Promise<SearchResponse> {
     return request<SearchResponse>((id) => ({ id, type: "search", query, opts })).then((r) => {
       const limit = opts?.limit ?? DEFAULT_LIMIT;
       const offset = opts?.offset ?? DEFAULT_OFFSET;
@@ -788,11 +718,7 @@ export interface RangeReaderCoordinator {
   lastFailure(): ReadFailure | undefined;
 }
 
-export function rangeRouteKey(
-  sourceId: string | null,
-  kind: RangeRouteKind,
-  index: number,
-): RangeRouteKey {
+export function rangeRouteKey(sourceId: string | null, kind: RangeRouteKind, index: number): RangeRouteKey {
   return { sourceId, kind, index };
 }
 

@@ -8,18 +8,9 @@ export interface SearchUrlState {
 }
 
 function searchableTranslationIds(rawIds: readonly string[]): string[] {
-  return uniq(
-    rawIds
-      .map((id) => id.trim())
-      .filter((id) => TRANSLATION_CATALOGUE_BY_ID.get(id)?.direction === "ltr"),
-  );
+  return uniq(rawIds.map((id) => id.trim()).filter((id) => TRANSLATION_CATALOGUE_BY_ID.get(id)?.direction === "ltr"));
 }
 
-/**
- * Reads the shareable search state from a URL. `q` is trimmed as typed; `t` is a
- * comma-split translation list filtered to known, LTR catalogue entries — deep
- * links with stale, RTL or junk ids degrade to the ids that remain.
- */
 export function parseSearchUrl(url: { search: string } | URL): SearchUrlState {
   const params = new URLSearchParams(url.search);
   return {
@@ -28,10 +19,6 @@ export function parseSearchUrl(url: { search: string } | URL): SearchUrlState {
   };
 }
 
-/**
- * Serializes search state to a query string with empty parts omitted: both empty
- * yields "", so the page can shallow-write the URL without leaving a bare `?` behind.
- */
 export function serializeSearchState(q: string, ids: readonly string[]): string {
   const parts: string[] = [];
   const query = q.trim();

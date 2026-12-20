@@ -1,10 +1,5 @@
 import { SITE } from "#lib/config/site.js";
-import type {
-  RangePageData,
-  SurahLocalPageData,
-  SurahLink,
-  SurahNormalization,
-} from "#lib/data/quran-types.js";
+import type { RangePageData, SurahLocalPageData, SurahLink, SurahNormalization } from "#lib/data/quran-types.js";
 import { surahMeta, QuranScript } from "#lib/data/quran.js";
 import { TRANSLATION_BY_ID } from "#lib/data/translations.js";
 import { groupRangeAyahs, headerText } from "#lib/quran/view/presentation.js";
@@ -14,8 +9,7 @@ function attributionLines(sourceId: string): string[] {
   const lines = [`Source: Tanzil — ${SITE.tanzilUrl}`];
   if (sourceId !== "uthmani") {
     const metadata = TRANSLATION_BY_ID.get(sourceId);
-    if (metadata)
-      lines.unshift(`Translation: ${metadata.name} (${metadata.language}) — ${sourceId}`);
+    if (metadata) lines.unshift(`Translation: ${metadata.name} (${metadata.language}) — ${sourceId}`);
   }
   return lines;
 }
@@ -28,10 +22,7 @@ function pendingTranslation(normalization: SurahNormalization): boolean {
   return normalization.script === QuranScript.Translation && normalization.sourceProfile === "";
 }
 
-export function renderSurahPageMarkdown(
-  pageData: SurahLocalPageData,
-  canonicalPublicPath: string,
-): string {
+export function renderSurahPageMarkdown(pageData: SurahLocalPageData, canonicalPublicPath: string): string {
   const { surah, page, pageCount, ayahs, normalization } = pageData;
   const lines: string[] = [
     `# ${surah.name} (${surah.num})`,
@@ -58,7 +49,6 @@ export function renderRangePageMarkdown(
   fallbackSourceId?: string,
 ): string {
   const sourceId = range.normalizations[0]?.sourceId ?? fallbackSourceId ?? "uthmani";
-  // The markdown H1 drops the index — the label line right below carries it.
   const family = range.label.slice(0, range.label.lastIndexOf(" "));
   const lines: string[] = [
     `# ${family} ${range.index}`,
@@ -67,8 +57,8 @@ export function renderRangePageMarkdown(
     "",
   ];
   const surahByNum = new Map<number, SurahLink>(range.surahs.map((surah) => [surah.num, surah]));
-  const sourceProfilePending =
-    range.normalizations.length === 0 || pendingTranslation(range.normalizations[0]!);
+  const firstNormalization = range.normalizations[0];
+  const sourceProfilePending = firstNormalization === undefined || pendingTranslation(firstNormalization);
   if (range.ayahs.length === 0) {
     lines.push(sourceProfilePending ? "(translation temporarily unavailable)" : "(no verses)", "");
   }

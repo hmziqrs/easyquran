@@ -1,7 +1,3 @@
-//! Media sweep (A30). Lists `media/` objects that no `media` or `media_variants` row
-//! references, and prints them. Dry run by default. `--apply` deletes orphans older than
-//! 24 h and writes one `media.sweep` audit row. Run through `just media-sweep`.
-
 use ruxlog::config::ObjectStorageConfig;
 use ruxlog::db::sea_connect::try_connect;
 use ruxlog::services::media_takedown;

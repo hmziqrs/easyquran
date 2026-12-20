@@ -1,6 +1,3 @@
-//! Comment moderation hardening (A27): notices and appeal tokens for hide and removal,
-//! edit lock on hidden or flagged comments, flag clearing that holds, self-flag refusal
-//! and the flag rate limit.
 mod reading_common;
 
 use axum::http::StatusCode;
@@ -13,7 +10,6 @@ use ruxlog::services::audit::AuditAction;
 use sea_orm::{ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, Set};
 use serde_json::json;
 
-/// uid_a becomes Admin (moderator actions); uid_b is the comment author.
 async fn admin_harness() -> Harness {
     let h = harness(post_comment_v1::routes()).await;
     let current = user::Entity::find_by_id(h.uid_a)
@@ -136,8 +132,6 @@ async fn edit_as(app: &axum::Router, comment_id: i32, cookie: &str, text: &str) 
     status
 }
 
-// ---------- notices and appeal tokens ----------
-
 #[tokio::test]
 async fn hiding_a_comment_creates_a_notice_and_an_appeal_token() {
     let h = admin_harness().await;
@@ -178,7 +172,6 @@ async fn hiding_a_comment_creates_a_notice_and_an_appeal_token() {
         .unwrap();
     assert_eq!(rows.len(), 1, "notice writes one audit row");
 
-    // Hiding an already hidden comment opens no second case.
     let (again, _) = send(
         &h.app,
         "POST",
@@ -237,8 +230,6 @@ async fn unknown_notice_reason_is_refused_before_any_write() {
     assert!(notices_for_comment(db, c).await.is_empty());
 }
 
-// ---------- edit lock ----------
-
 #[tokio::test]
 async fn author_cannot_edit_a_hidden_comment() {
     let h = admin_harness().await;
@@ -287,8 +278,6 @@ async fn author_edit_locks_at_three_flags_and_not_before() {
     assert_eq!(comment(db, c).await.content, "two flags");
 }
 
-// ---------- flag clearing ----------
-
 #[tokio::test]
 async fn cleared_flags_stay_cleared_after_a_new_flag() {
     let h = admin_harness().await;
@@ -325,17 +314,13 @@ async fn cleared_flags_stay_cleared_after_a_new_flag() {
         "flag rows stay as evidence"
     );
 
-    // One new flag counts as one. The two cleared flags do not come back.
     assert_eq!(flag_as(&h.app, c, k3.as_str()).await, StatusCode::OK);
     assert_eq!(comment(db, c).await.flags_count, 1, "new flag only");
     assert_eq!(comment_flag_count(db, c).await, 3);
 
-    // A cleared flagger who flags again counts again, as one new flag.
     assert_eq!(flag_as(&h.app, c, k1.as_str()).await, StatusCode::OK);
     assert_eq!(comment(db, c).await.flags_count, 2);
 }
-
-// ---------- self-flag and rate limit ----------
 
 #[tokio::test]
 async fn author_cannot_flag_their_own_comment() {
@@ -350,9 +335,6 @@ async fn author_cannot_flag_their_own_comment() {
     assert_eq!(comment_flag_count(db, c).await, 0);
 }
 
-// The HTTP wrapper skips the limiter outside production (integration tests run as
-// development), so this drives the same config through the gate directly, as
-// report_intake does.
 #[tokio::test]
 async fn flag_limit_allows_twenty_an_hour_and_refuses_the_twenty_first() {
     let h = admin_harness().await;

@@ -8,7 +8,7 @@
   import { browser } from "$app/env";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { OfflinePack } from "#lib/components/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { isArabicSourceId, QuranSourceId } from "#lib/data/quran-types.js";
   import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
   import { sourceProfile } from "#lib/quran/view/source-profiles.js";
@@ -40,7 +40,6 @@
     copy: SettingsCopy["storage"];
   } = $props();
 
-  // SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
   const locale = getLocale() as UiLocale;
 
   const report = storageReport;
@@ -61,7 +60,7 @@
   const inUseIds = $derived(new Set(stackedTranslations.ids));
 
   function opfsSupported(): boolean {
-    return browser && !!navigator.storage?.getDirectory;
+    return browser && Boolean(navigator.storage?.getDirectory);
   }
 
   let opfsAbsent = $state(false);
@@ -94,7 +93,7 @@
     opfsAbsent = !opfsSupported();
     const sw = navigator.serviceWorker;
     const sync = () => {
-      hasController = !!sw?.controller;
+      hasController = Boolean(sw?.controller);
     };
     sync();
     sw?.addEventListener("controllerchange", sync);
@@ -237,7 +236,7 @@
       <div class="flex flex-col gap-4 px-4 py-4 sm:px-6">
         <Notice tone="destructive" title={copy.error} />
         <div>
-          <Button variant="outline-ink" size="sm" onclick={() => report.refresh()}>
+          <Button variant="outline" size="sm" onclick={() => report.refresh()}>
             {copy.retry}
           </Button>
         </div>
@@ -290,7 +289,7 @@
         {/snippet}
         {#if report.persisted === false && !persistDeclined}
           <Button
-            variant="outline-ink"
+            variant="outline"
             size="sm"
             disabled={persistBusy}
             onclick={requestPersist}
@@ -359,7 +358,7 @@
               {copy.removeConfirmAction}
             </Button>
             <Button
-              variant="outline-ink"
+              variant="outline"
               size="sm"
               onclick={cancelConfirmAll}
               onkeydown={onKeydown}
@@ -397,7 +396,7 @@
         orientation="horizontal"
       >
         <Button
-          variant="outline-ink"
+          variant="outline"
           size="sm"
           disabled={!hasController || clearingPages}
           title={hasController ? undefined : copy.clearPagesUnavailable}

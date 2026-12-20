@@ -23,7 +23,7 @@ impl BanStatus {
                 if let Some(expires) = expires_at {
                     chrono::Utc::now().fixed_offset() < *expires
                 } else {
-                    true // Permanent ban
+                    true
                 }
             }
         }
@@ -35,14 +35,12 @@ pub trait AuthUser: Clone + Debug + Send + Sync + 'static {
 
     fn id(&self) -> Self::Id;
 
-    /// Session-invalidation hash: password-hash bytes (password users) or email bytes (OAuth users); changing it invalidates existing sessions.
     fn session_auth_hash(&self) -> &[u8];
 
     fn email_verified(&self) -> bool;
 
     fn totp_enabled(&self) -> bool;
 
-    /// Higher = more permissions (e.g. User=0, Admin=3); drives hierarchical authz.
     fn role_level(&self) -> i32;
 }
 

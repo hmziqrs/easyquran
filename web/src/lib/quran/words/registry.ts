@@ -16,7 +16,7 @@ export const TRANSLITERATION_SOURCE: WordSource = Object.freeze({
   licence: "CC0-1.0",
   attribution: "EasyQuran deterministic Arabic transliteration",
   delivery: "bundled",
-  load: async () => NO_TABLE,
+  load: () => Promise.resolve(NO_TABLE),
   resolveWord: resolveTransliteration,
 });
 

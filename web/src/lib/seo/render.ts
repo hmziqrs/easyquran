@@ -19,9 +19,7 @@ turndown.addRule("stripSvg", {
   replacement: () => "",
 });
 turndown.addRule("stripAriaHidden", {
-  filter: (node) =>
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- turndown types filter nodes as HTMLElement but walks every DOM node at runtime (text/comment nodes have no getAttribute); this probe is the only boundary check
-    typeof node.getAttribute === "function" && node.getAttribute("aria-hidden") === "true",
+  filter: (node) => typeof node.getAttribute === "function" && node.getAttribute("aria-hidden") === "true",
   replacement: () => "",
 });
 turndown.addRule("cleanHeading", {
@@ -128,11 +126,6 @@ export function mdToPlain(md: string): string {
 
 export const pagePath = (slug: string): string => (slug === "index" ? "/" : `/${slug}`);
 
-/**
- * Source page for a text variant. The Arabic twin serves when the page is published
- * in ar and the request locale is ar; otherwise the en canonical (en-only pages
- * have no Arabic copy to serve).
- */
 export interface TextVariantSource {
   readonly path: string;
   readonly lang: UiLocale;

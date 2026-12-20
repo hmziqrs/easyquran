@@ -1,14 +1,9 @@
-//! Tables: the small static table with a table's semantics, and the data
-//! table over any number of rows, both styled here.
-
 use nsh_base::{
     DataTableClasses, DataTableColumn, DataTableRows, table, table_body, table_cell, table_head,
     table_header, table_row, theme,
 };
 use nsh_core::prelude::*;
 
-/// A small static table: `header` titles over rows of cells. Put it in a
-/// horizontal `scroll` when it can overflow.
 pub fn table_of(header: &[&'static str], rows: &[Vec<SharedString>]) -> impl IntoElement {
     table()
         .accessibility_label("Table")
@@ -47,7 +42,6 @@ pub fn table_of(header: &[&'static str], rows: &[Vec<SharedString>]) -> impl Int
         })))
 }
 
-/// A column of a [`data_table_of`]: its key joins it to the rows' field.
 pub fn column(key: &'static str, title: &'static str, width: f32) -> DataTableColumn {
     let mut column = DataTableColumn::default();
     column.key = key.into();
@@ -57,7 +51,6 @@ pub fn column(key: &'static str, title: &'static str, width: f32) -> DataTableCo
     column
 }
 
-/// The app's data table look: the box, its header, its rows and cells.
 fn table_classes() -> DataTableClasses {
     let mut classes = DataTableClasses::default();
     classes.root = Some("rounded-lg border border-border bg-card overflow-hidden".into());
@@ -76,8 +69,6 @@ fn table_classes() -> DataTableClasses {
     classes
 }
 
-/// A virtual data table over `rows` (by column key) and `columns`, in the
-/// app's look. Give it a bounded height, or it fills its box.
 pub fn data_table_of(
     columns: Vec<DataTableColumn>,
     rows: DataTableRows,

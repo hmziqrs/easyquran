@@ -6,7 +6,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { Icon } from "#lib/components/icon/index.js";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";

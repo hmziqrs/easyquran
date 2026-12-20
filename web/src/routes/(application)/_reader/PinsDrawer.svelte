@@ -6,7 +6,7 @@
   import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
   import { ARABIC_SELECTION, compareCell, compareSelections, pins } from "#lib/stores/pins.svelte.js";
   import { Icon } from "#lib/components/icon/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import {
     Sheet,
     SheetContent,
@@ -14,13 +14,13 @@
     SheetFooter,
     SheetHeader,
     SheetTitle,
-  } from "#lib/components/ui/sheet/index.js";
+  } from "@hmziqrs/brand-svelte/ui/sheet";
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { appLocale } from "#lib/i18n/app-locale.js";
   import {
     reader_pins_arabic_option,
@@ -58,7 +58,6 @@
   );
 
   function onSelectionChange(event: Event): void {
-    // SAFETY: onchange is bound only to the compare <select>, so currentTarget is that element.
     selection = (event.currentTarget as HTMLSelectElement).value;
   }
 
@@ -214,7 +213,7 @@
               <article class="flex min-w-0 flex-col gap-2 rounded-card border border-border p-3" data-pin-cell={pin.key}>
                 <span class="text-xs font-medium tabular-nums text-foreground-secondary">{pin.key}</span>
                 {#if cell.arabic !== null}
-                  <p dir="rtl" lang="ar" class="font-arabic text-lg leading-[2.1] text-quran-foreground">
+                  <p dir="rtl" lang="ar" class="text-lg text-quran-foreground" style="font-family: var(--font-arabic)">
                     {cell.arabic}
                   </p>
                 {:else if activeSelection === ARABIC_SELECTION}
@@ -246,7 +245,7 @@
           </p>
         {/if}
         {#if pins.count > 0}
-          <Button variant="outline-ink" onclick={saveAsFolder} data-pins-save>
+          <Button variant="outline" onclick={saveAsFolder} data-pins-save>
             {reader_pins_save_folder(undefined, locale)}
           </Button>
         {/if}

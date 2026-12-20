@@ -1,7 +1,6 @@
 export interface IconDef {
   viewBox: string;
   d: string;
-  /** Stroke glyph (lucide-style outline paths); default renders as a fill. */
   stroke?: true;
 }
 
@@ -44,7 +43,6 @@ export const ICONS = {
   mic: {
     viewBox: "0 0 24 24",
     stroke: true,
-    // lucide `mic`: capsule microphone on a stand, for voice search.
     d: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
   },
   sun: {
@@ -75,7 +73,6 @@ export const ICONS = {
     viewBox: "0 0 256 256",
     d: "M184 32H72a16 16 0 0 0-16 16v176a8 8 0 0 0 12.24 6.78L128 193.43l59.77 37.35A8 8 0 0 0 200 224V48a16 16 0 0 0-16-16m0 177.57-51.77-32.35a8 8 0 0 0-8.48 0L72 209.57V48h112Z",
   },
-  // The bookmark outline without its inner cut-out: the saved state.
   "bookmark-fill": {
     viewBox: "0 0 256 256",
     d: "M184 32H72a16 16 0 0 0-16 16v176a8 8 0 0 0 12.24 6.78L128 193.43l59.77 37.35A8 8 0 0 0 200 224V48a16 16 0 0 0-16-16Z",
@@ -119,13 +116,11 @@ export const ICONS = {
   image: {
     viewBox: "0 0 24 24",
     stroke: true,
-    // lucide `image`: framed picture with a sun and a hill, for the share-card action.
     d: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 7.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM21 15l-4.09-4.09a2 2 0 0 0-2.82 0L5 21",
   },
   share: {
     viewBox: "0 0 24 24",
     stroke: true,
-    // lucide `share-2`: three nodes joined by lines — the canonical web share glyph.
     d: "M18 2a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM6 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM18 16a3 3 0 1 0 0 6 3 3 0 1 0 0-6zM8.59 13.51l6.83 3.98M15.41 6.51 8.59 10.49",
   },
   rows: {
@@ -156,34 +151,28 @@ export const ICONS = {
     viewBox: "0 0 256 256",
     d: "M242.79,149.32,223.7,97.11A20,20,0,0,0,198.12,85.2l-61.31,22.22L147.7,45.18A20,20,0,0,0,131.55,22L76.87,12.31A19.94,19.94,0,0,0,53.76,28.55l-25,143.13A48,48,0,0,0,67.4,227.26a51.19,51.19,0,0,0,8.7.74H224a20,20,0,0,0,20-20V156.19A21.74,21.74,0,0,0,242.79,149.32ZM99,184.18a23.84,23.84,0,0,1-9.86,15.56,23.28,23.28,0,0,1-17.56,3.89,24,24,0,0,1-19.23-27.82L76.71,36.66,123.37,45,99,184.18Zm23.64,4.13,9.39-53.64,70.49-25.54,16.3,44.59-96.23,34.87C122.62,188.5,122.65,188.41,122.66,188.31ZM220,204H150.52L220,178.82ZM89.22,174.07l-1.4,8A12,12,0,0,1,76,192a12.35,12.35,0,0,1-2.08-.18,12,12,0,0,1-9.75-13.89l1.4-8a12,12,0,0,1,23.64,4.14Z",
   },
-  // Phosphor arrows-clockwise (fill): the settings app/updates section trigger.
   "arrows-clockwise": {
     viewBox: "0 0 256 256",
     d: "M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1-5.66-13.66L180.65,72a79.48,79.48,0,0,0-54.72-22.09h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27,96,96,0,0,1,192,60.7l18.36-18.36A8,8,0,0,1,224,48ZM186.41,183.29A80,80,0,0,1,75.35,184l18.31-18.31A8,8,0,0,0,88,152H40a8,8,0,0,0-8,8v48a8,8,0,0,0,13.66,5.66L64,195.3a95.42,95.42,0,0,0,66,26.76h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z",
   },
-  // Phosphor dots-three-vertical: the per-card actions trigger.
   dots: {
     viewBox: "0 0 256 256",
     d: "M140 48a12 12 0 1 1-24 0 12 12 0 0 1 24 0Zm0 80a12 12 0 1 1-24 0 12 12 0 0 1 24 0Zm0 80a12 12 0 1 1-24 0 12 12 0 0 1 24 0Z",
   },
-  // Push-pin outline: the verse pin toggle (pinned verses, compare).
   pin: {
     viewBox: "0 0 256 256",
     d: "M168 24H88a8 8 0 0 0 0 16h8v64l-24 32a8 8 0 0 0 6.4 12.8H128v56a8 8 0 0 0 16 0v-56h49.6a8 8 0 0 0 6.4-12.8L176 104V40h8a8 8 0 0 0 0-16Z",
   },
-  // Lucide flag (outline): report a problem with a verse.
   flag: {
     viewBox: "0 0 24 24",
     stroke: true,
     d: "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7",
   },
-  // Lucide smartphone (outline): a device row on iOS or Android.
   "device-phone": {
     viewBox: "0 0 24 24",
     stroke: true,
     d: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM12 18h.01",
   },
-  // Lucide monitor (outline): a device row on the web or a desktop app.
   "device-monitor": {
     viewBox: "0 0 24 24",
     stroke: true,

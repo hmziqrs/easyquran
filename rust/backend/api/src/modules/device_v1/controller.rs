@@ -37,12 +37,8 @@ use super::{
     },
 };
 
-/// Stamps further ahead of the server than this are rewritten to server + 60 s,
-/// so one bad clock cannot pin a name forever.
 const CLOCK_SKEW_ALLOWANCE_MS: i64 = 60_000;
 
-/// What the client sees of one device. No push token, no UA, no IP, and no
-/// session ids: the list is for the account owner only.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceView {
@@ -76,7 +72,6 @@ fn bounded_name_stamp(stamp: &str, server_ms: i64) -> Option<String> {
     Some(stamp.to_string())
 }
 
-/// The session the caller is using, as an audit row id. None without a binding.
 async fn current_session_id(state: &AppState, auth: &AuthSession) -> Option<i32> {
     let id = auth.session().id()?;
     auth.backend()
@@ -84,7 +79,6 @@ async fn current_session_id(state: &AppState, auth: &AuthSession) -> Option<i32>
         .await
 }
 
-/// The device the caller is signed in on, from its session's binding.
 async fn current_device_id(state: &AppState, auth: &AuthSession) -> Option<String> {
     let session_id = current_session_id(state, auth).await?;
     let row = <user_session::Entity as sea_orm::EntityTrait>::find_by_id(session_id)
@@ -94,9 +88,6 @@ async fn current_device_id(state: &AppState, auth: &AuthSession) -> Option<Strin
     row.device_id
 }
 
-/// Remove a device's access: push tokens first (a signed-out device must not
-/// keep getting notifications), then each live session through the one
-/// session-kill path. Idempotent, so a failed call can be retried.
 async fn drop_device_access(
     state: &AppState,
     auth: &AuthSession,
@@ -110,7 +101,6 @@ async fn drop_device_access(
     Ok(())
 }
 
-/// Retire a device that lost its place under the cap: no access, no listing.
 async fn retire_device(
     state: &AppState,
     auth: &AuthSession,
@@ -124,8 +114,6 @@ async fn retire_device(
     Ok(())
 }
 
-/// Best-effort, like the old push-token eviction: a failure here must not fail
-/// the registration that triggered it.
 async fn enforce_cap(state: &AppState, auth: &AuthSession, user_id: i32, caller: &str) {
     let live = match user_device::Entity::live_for_user(&state.sea_db, user_id).await {
         Ok(rows) => rows,
@@ -152,14 +140,11 @@ fn ensure_expected_owner(user_id: i32, expected_user_id: i32) -> Result<(), Erro
     Ok(())
 }
 
-/// What a verified register brings to recognition. Empty for `key_store: none`.
 struct KeyProof {
     key: Option<NewDeviceKey>,
     hint: Option<String>,
 }
 
-/// One refusal for every proof failure, so the reply says nothing about which check
-/// failed.
 fn proof_refused() -> ErrorResponse {
     invalid("Device key proof failed")
 }
@@ -168,9 +153,6 @@ fn session_key(auth: &AuthSession) -> Option<String> {
     auth.session().id().map(|id| id.to_string())
 }
 
-/// Verify the key proof: the nonce is this session's and unused, the signature
-/// verifies over the proof message, then the key and hint go on. The nonce is
-/// spent on every attempt.
 async fn verify_key_proof(
     auth: &AuthSession,
     user_id: i32,
@@ -205,10 +187,6 @@ async fn verify_key_proof(
     })
 }
 
-/// Recognise the device (devices.md D3, rules 6 to 8), then upsert the optional push
-/// token and bind the current session to the canonical row. The reply carries the
-/// id the client must keep, which can differ from the one it sent. The key and hint
-/// are never logged or returned.
 #[debug_handler]
 #[instrument(skip(state, auth, payload), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn register(
@@ -219,9 +197,6 @@ pub async fn register(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let user = auth.user_required()?;
     ensure_expected_owner(user.id, payload.expected_user_id)?;
-    // Minors (A34): no device record, no push token, no session binding. The reply
-    // is a fresh random id that is never stored, so the client keeps working
-    // without anything to correlate. Nothing is logged for this path.
     if user.is_minor {
         return Ok((
             StatusCode::OK,
@@ -268,8 +243,6 @@ pub async fn register(
             },
         )
         .await?;
-        // A token that was held by another account moved here. Record the move;
-        // the account id is evidence, the token and device id are not.
         if let Some(from_user_id) = prior_owner.filter(|&owner| owner != user.id) {
             audit::record(
                 db,
@@ -291,8 +264,6 @@ pub async fn register(
         user_session::Entity::bind_device(db, session_id, user.id, &canonical).await?;
     }
 
-    // A native session registered with a verified device key gets the 180-day
-    // idle lifetime (devices.md D6). Web sessions keep the 14-day default.
     if keyed && native.is_some() {
         mark_native_session(auth.session())
             .await
@@ -306,8 +277,6 @@ pub async fn register(
     ))
 }
 
-/// Issue this session's nonce and the account's continuity salt (devices.md D3,
-/// step 5). Both are random per request and per account; the salt is stored once.
 #[debug_handler]
 #[instrument(skip(state, auth), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn issue_challenge(
@@ -315,7 +284,6 @@ pub async fn issue_challenge(
     auth: AuthSession,
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let user = auth.user_required()?;
-    // Minors (A34): no device challenge and no per-account device salt is written.
     if user.is_minor {
         return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
             .with_message("Device features are not available for this account"));
@@ -334,8 +302,6 @@ pub async fn issue_challenge(
     ))
 }
 
-/// The caller's devices that still have a live session. Retired and revoked rows
-/// are hidden. Newest first.
 #[debug_handler]
 #[instrument(skip(state, auth), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn list(
@@ -368,7 +334,6 @@ pub async fn list(
     Ok((StatusCode::OK, Json(json!({ "devices": devices }))))
 }
 
-/// Highest stamp wins. A stale rename returns `renamed: false` and changes nothing.
 #[debug_handler]
 #[instrument(skip(state, auth, payload), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn rename(
@@ -395,8 +360,6 @@ pub async fn rename(
     Ok((StatusCode::OK, Json(json!({ "renamed": true }))))
 }
 
-/// Revoke a device: kill its sessions through the sessions_terminate path, delete
-/// its push tokens, then stamp `revoked_at`. Its id can never register again.
 #[debug_handler]
 #[instrument(skip(state, auth, payload), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn delete(
@@ -411,8 +374,6 @@ pub async fn delete(
         .ok_or_else(|| ErrorResponse::new(ErrorCode::RecordNotFound))?;
     if row.revoked_at.is_none() {
         drop_device_access(&state, &auth, user.id, &row.id).await?;
-        // Audit carries the account and the device class only. The device id,
-        // key and hint never enter an audit row.
         let class = json!({
             "platform": row.platform,
             "client": row.client,
@@ -433,8 +394,6 @@ pub async fn delete(
     Ok((StatusCode::OK, Json(json!({ "revoked": true }))))
 }
 
-/// Sign-out on a device: drop that device's push token only. The device row and
-/// its sessions are left for the sign-out path to end.
 #[debug_handler]
 #[instrument(skip(state, auth, payload), fields(user_id = auth.user.as_ref().map(|u| u.id)))]
 pub async fn delete_token(

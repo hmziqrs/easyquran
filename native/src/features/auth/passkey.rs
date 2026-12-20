@@ -1,9 +1,3 @@
-//! The passkey flow (PARITY I5), `web/src/lib/auth/passkey-flow.svelte.ts`:
-//! the server's challenge, the platform's sheet (`services::passkeys`), the
-//! finish call. A sign-in ends in the machine every other one uses
-//! (`AuthStore::complete_sign_in`), so a ban, a TOTP step and the rotated
-//! session are handled the same way.
-
 use eq_core::{
     api::{ApiError, SignInStep, TransitionKind, types::PasskeyView},
     i18n::keys,
@@ -16,13 +10,9 @@ use crate::{
     services::passkeys::{self, PasskeyError},
 };
 
-/// Why a passkey flow did not finish.
 pub(crate) enum PasskeyFailure {
-    /// The user closed the sheet: nothing is shown (`flow.cancelled`).
     Cancelled,
-    /// The device or the app cannot use passkeys (`PASSKEY_UNAVAILABLE`).
     Unavailable,
-    /// The platform failed, or an answer was malformed.
     Broken,
     Api(ApiError),
 }
@@ -38,7 +28,6 @@ impl From<PasskeyError> for PasskeyFailure {
 }
 
 impl From<CodecError> for PasskeyFailure {
-    /// The error names the field, never its value.
     fn from(error: CodecError) -> Self {
         log::warn!("passkeys: malformed options or response: {error}");
         Self::Broken
@@ -52,7 +41,6 @@ impl From<ApiError> for PasskeyFailure {
 }
 
 impl PasskeyFailure {
-    /// The line shown for it (`genericError`); a cancellation shows none.
     pub(crate) fn message(&self) -> Option<Msg> {
         match self {
             Self::Cancelled => None,
@@ -66,13 +54,11 @@ impl PasskeyFailure {
     }
 }
 
-/// `PasskeyFlow.login`.
 pub(crate) async fn sign_in() -> Result<SignInStep, PasskeyFailure> {
     let store = auth_store();
     let client = store.client().ok_or(PasskeyFailure::Broken)?;
     let begin = match client.passkey_login_begin().await {
         Ok(begin) => begin,
-        // Already signed in, or banned: the machine's to settle.
         Err(error) => {
             return Ok(store
                 .complete_sign_in(Err(error), TransitionKind::Passkey)
@@ -92,7 +78,6 @@ pub(crate) async fn sign_in() -> Result<SignInStep, PasskeyFailure> {
         .await?)
 }
 
-/// `PasskeyFlow.register`, without a label (the account page passes none).
 pub(crate) async fn register() -> Result<PasskeyView, PasskeyFailure> {
     let client = auth_store().client().ok_or(PasskeyFailure::Broken)?;
     let begin = client.passkey_register_begin().await?;

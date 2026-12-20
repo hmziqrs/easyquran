@@ -7,8 +7,6 @@ import { registeredSourceProfiles } from "#lib/quran/view/source-profiles.js";
 import type { RequestHandler } from "./$types";
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
-// Arabic artifact keys follow the baked source profiles (uthmani, simple-clean,
-// indopak, tajweed); translation keys follow the baked catalogue.
 const ALLOWED_ARTIFACTS = new Set<string>([
   ...registeredSourceProfiles().map((profile) => profile.artifact.r2Path),
   ...TRANSLATION_BY_ARTIFACT_PATH.keys(),
@@ -22,7 +20,7 @@ async function proxyArtifact(
   head: boolean,
 ): Promise<Response> {
   if (!artifact || !ALLOWED_ARTIFACTS.has(artifact)) {
-    throw error(404, "Unknown Quran artifact");
+    error(404, "Unknown Quran artifact");
   }
   const etag = `W/"quran-artifact:${artifact}"`;
   if (
@@ -44,7 +42,7 @@ async function proxyArtifact(
     headers,
   });
   if (!upstream.ok && upstream.status !== 206) {
-    throw error(502, `Quran artifact upstream returned ${upstream.status}`);
+    error(502, `Quran artifact upstream returned ${upstream.status}`);
   }
   const responseHeaders = new Headers({
     "cache-control": IMMUTABLE,
@@ -62,19 +60,7 @@ async function proxyArtifact(
 }
 
 export const GET: RequestHandler = ({ params, request, fetch }) =>
-  proxyArtifact(
-    params.artifact,
-    request.headers.get("range"),
-    request.headers.get("if-none-match"),
-    fetch,
-    false,
-  );
+  proxyArtifact(params.artifact, request.headers.get("range"), request.headers.get("if-none-match"), fetch, false);
 
 export const HEAD: RequestHandler = ({ params, request, fetch }) =>
-  proxyArtifact(
-    params.artifact,
-    request.headers.get("range"),
-    request.headers.get("if-none-match"),
-    fetch,
-    true,
-  );
+  proxyArtifact(params.artifact, request.headers.get("range"), request.headers.get("if-none-match"), fetch, true);

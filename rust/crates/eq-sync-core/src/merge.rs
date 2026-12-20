@@ -1,7 +1,3 @@
-//! Row merges. Each register is `{ "stamp": string|null, "value": any }` and
-//! merges alone, so every function here is commutative, associative and
-//! idempotent. A register absent from an input means no change, never a clear.
-
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -12,9 +8,7 @@ use crate::stamp::compare_stamps;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rule {
-    /// Highest stamp wins.
     Highest,
-    /// Set once: lowest stamp wins.
     Lowest,
 }
 
@@ -54,8 +48,6 @@ fn is_register(value: &Value) -> bool {
     value.as_object().is_some_and(|o| o.contains_key("stamp"))
 }
 
-/// Field by field. Unknown fields keep: a register by the highest-stamp rule,
-/// anything else by the higher canonical bytes.
 fn merge_fields(a: &Value, b: &Value, rule_for: impl Fn(&str) -> Rule) -> Value {
     let empty = Map::new();
     let left = a.as_object().unwrap_or(&empty);
@@ -78,7 +70,6 @@ fn merge_fields(a: &Value, b: &Value, rule_for: impl Fn(&str) -> Rule) -> Value 
     Value::Object(out)
 }
 
-/// Identity is set once; cursor, lifecycle and anything newer take the highest stamp.
 pub fn merge_thread(a: &Value, b: &Value) -> Value {
     merge_fields(a, b, |key| {
         if key == "identity" {
@@ -89,7 +80,6 @@ pub fn merge_thread(a: &Value, b: &Value) -> Value {
     })
 }
 
-/// MAX of `furthestAyah`: progress never regresses.
 pub fn merge_progress(a: &Value, b: &Value) -> Value {
     let ayah = |row: &Value| row.get("furthestAyah").and_then(Value::as_i64).unwrap_or(0);
     match ayah(a).cmp(&ayah(b)) {
@@ -99,7 +89,6 @@ pub fn merge_progress(a: &Value, b: &Value) -> Value {
     }
 }
 
-/// Whole-row register: folder, key, context and deleted move together.
 pub fn merge_bookmark(a: &Value, b: &Value) -> Value {
     merge_fields(a, b, |_| Rule::Highest)
 }
@@ -116,8 +105,6 @@ fn force_alive(row: &Value) -> Value {
     out
 }
 
-/// Name, position and deleted each merge alone. The default folder cannot be
-/// deleted, and either side knowing a folder is the default is enough.
 pub fn merge_folder(a: &Value, b: &Value) -> Value {
     if is_default_folder(a) || is_default_folder(b) {
         return merge_fields(&force_alive(a), &force_alive(b), |_| Rule::Highest);
@@ -125,17 +112,14 @@ pub fn merge_folder(a: &Value, b: &Value) -> Value {
     merge_fields(a, b, |_| Rule::Highest)
 }
 
-/// One register per setting key, so two settings changed apart both survive.
 pub fn merge_settings(a: &Value, b: &Value) -> Value {
     merge_fields(a, b, |_| Rule::Highest)
 }
 
-/// The home layout is one document.
 pub fn merge_layout(a: &Value, b: &Value) -> Value {
     merge_register(a, b, Rule::Highest)
 }
 
-/// Reading events are insert-once by id, so both inputs are the same event.
 pub fn merge_event(a: &Value, b: &Value) -> Value {
     tie_break(a, b).clone()
 }
@@ -153,8 +137,6 @@ fn row_id(domain: Domain, row: &Value) -> String {
     }
 }
 
-/// Union by id, sorted by id. Rows with different ids are never merged, so two
-/// threads on one scope and two folders with one name both stay.
 pub fn merge_rows(domain: Domain, a: &[Value], b: &[Value]) -> Vec<Value> {
     let mut by_id: BTreeMap<String, Value> = BTreeMap::new();
     for row in a.iter().chain(b.iter()) {
@@ -204,11 +186,6 @@ fn outranks(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Set-level rules, run after merging rows. Writes keep their stamp: at equal
-/// stamps `deleted: true` has the higher canonical bytes, so a tombstone made
-/// here beats the live copy on every replica. Older bookmarks die with a deleted
-/// folder and newer ones move to the default folder; then two live ids on one
-/// key leave only the highest stamp.
 pub fn converge_bookmarks(
     rows: &[Value],
     folders: &[Value],
@@ -278,7 +255,6 @@ pub fn converge_bookmarks(
     out
 }
 
-/// Applied before a ratio is stamped so every replica stores the same value.
 pub fn round_ratio(ratio: f64) -> f64 {
     (ratio * 10_000.0).round() / 10_000.0
 }

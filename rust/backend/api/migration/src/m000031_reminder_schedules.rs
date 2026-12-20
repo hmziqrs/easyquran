@@ -4,10 +4,6 @@ use sea_orm_migration::sea_orm::TransactionTrait;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// One reminder schedule per account and kind (F9). Times are minutes after local
-// midnight in `time_zone` (an IANA name). `last_fired_day` is the local day the
-// reminder last went out, which makes a reminder fire at most once a day. Lives as
-// long as the account: the sweeper skips it and erasure deletes it.
 const STMTS: &[&str] = &["CREATE TABLE IF NOT EXISTS reminder_schedules (
         user_id INTEGER NOT NULL,
         kind TEXT NOT NULL,

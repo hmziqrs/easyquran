@@ -4,7 +4,7 @@
   import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { onMount } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { createLogoutFlow } from "#lib/auth/flows.svelte.js";
   import { installPurgeHook } from "#lib/auth/purge-hook.js";
@@ -66,7 +66,7 @@
             <Notice tone="destructive" title={copy.signOutError} role="alert" aria-live="assertive" />
           {/if}
           <Button
-            variant="outline-ink"
+            variant="outline"
             size="sm"
             disabled={logout.pending}
             onclick={onSignOut}

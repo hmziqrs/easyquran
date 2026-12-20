@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-# Comprehensive smoke test for post_v1 features and common flows (create/autosave/revisions/schedule/series/query/sitemap); requires bash, curl, jq, base64; assumes server running at BASE_URL + DB migrated; uses CSRF header. Usage: bash tests/api_smoke.sh
 set -euo pipefail
 
-# --- Config
 BASE_URL="${BASE_URL:-http://127.0.0.1:8888}"
 EMAIL="${EMAIL:-laurie40@yahoo.com}"
 PASSWORD="${PASSWORD:-laurie40@yahoo.com}"
-# Per-session CSRF token (Phase 5): HMAC-bound to the live session, bootstrapped via /csrf/v1/generate — see bootstrap_csrf(); old static shared-secret removed.
 CSRF_TOKEN=""
 COOKIES_FILE="${COOKIES_FILE:-$(dirname "$0")/cookies.txt}"
 TMP_DIR="$(mktemp -d)"
@@ -15,7 +12,6 @@ RETRY_SLEEP_SECS="${RETRY_SLEEP_SECS:-1}"
 SERVER_WAIT_TIMEOUT_SECS="${SERVER_WAIT_TIMEOUT_SECS:-180}"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-# --- Helpers (wait_for_server + json http helpers)
 wait_for_server() {
   local deadline=$(( $(date +%s) + SERVER_WAIT_TIMEOUT_SECS ))
   local code=""
@@ -45,7 +41,6 @@ require_cmd() {
   command -v "$1" >/dev/null 2>&1 || { echo "Missing required command: $1"; exit 1; }
 }
 
-# bootstrap_csrf(): fetches a per-session CSRF token from /csrf/v1/generate (also materializes the session via Set-Cookie into $COOKIES_FILE); MUST be re-called after login since login rotates the session id, invalidating the prior token.
 bootstrap_csrf() {
   local out curl_status
   set +e
@@ -67,7 +62,6 @@ bootstrap_csrf() {
 }
 
 post_json() {
-  # post_json <path> <json_data> <expected_http_code> [--quiet]
   local path="$1"; shift
   local data="$1"; shift
   local expect="${1:-200}"; shift || true
@@ -90,17 +84,14 @@ post_json() {
     local curl_status=$?
     set -e
 
-    # Print attempt info if verbose
     if [[ -z "$quiet" ]]; then
       echo "POST $path (attempt $attempt/$RETRY_ATTEMPTS) -> ${code:-curl_status:$curl_status}" >&2
     fi
 
-    # Break on successful transport (non-zero curl means transport error)
     if [[ $curl_status -eq 0 && "$code" != "000" ]]; then
       break
     fi
 
-    # Retry on transport failure or http_code 000
     sleep "$RETRY_SLEEP_SECS"
     attempt=$((attempt + 1))
   done
@@ -119,7 +110,6 @@ post_json() {
 }
 
 get_json() {
-  # get_json <path> <expected_http_code> [--quiet]
   local path="$1"; shift
   local expect="${1:-200}"; shift || true
   local quiet="${1:-}"; shift || true
@@ -169,12 +159,10 @@ now_rfc3339() {
 }
 
 future_rfc3339() {
-  # +10 minutes
   date -u -v+10M +"%Y-%m-%dT%H:%M:%S+00:00" 2>/dev/null || \
   date -u -d "+10 minutes" +"%Y-%m-%dT%H:%M:%S+00:00"
 }
 
-# --- Preconditions
 require_cmd curl
 require_cmd jq
 require_cmd base64
@@ -187,14 +175,11 @@ echo "==> Waiting for server readiness (cargo watch -x run may be rebuilding)...
 wait_for_server
 echo
 
-# Bootstrap a per-session CSRF token so the login POST (CSRF-protected) passes.
 bootstrap_csrf
 
-# --- Log in (establish session)
 echo "==> Log in"
 login_payload="$(jq -nc --arg e "$EMAIL" --arg p "$PASSWORD" '{email:$e, password:$p}')"
 login_out="$TMP_DIR/login.json"
-# Small delay to avoid race right after readiness
 sleep 2
 attempt=1
 login_code=""
@@ -226,19 +211,15 @@ if [[ "$login_code" != "200" ]]; then
   echo "ERROR: login failed"
   exit 1
 fi
-# login rotated the session id (session-fixation defense); re-bootstrap a token bound to the new session.
 bootstrap_csrf
 
-# --- Seed baseline data (tags, categories, posts, comments)
 echo "==> Ensure baseline data (categories/tags)"
-# Ensure categories exist; seed only if empty
 cats_probe_path="$(get_json "/category/v1/list" 200 --quiet)"
 have_categories="$(jq -r 'length > 0' "$cats_probe_path" 2>/dev/null || echo false)"
 if [[ "${have_categories}" != "true" ]]; then
   echo "No categories found. Seeding categories..."
   post_json "/admin/seed/v1/seed_categories" "{}" 200
 fi
-# Ensure tags exist; seed only if empty
 tags_probe_path="$(get_json "/tag/v1/list" 200 --quiet)"
 have_tags="$(jq -r 'length > 0' "$tags_probe_path" 2>/dev/null || echo false)"
 if [[ "${have_tags}" != "true" ]]; then
@@ -246,7 +227,6 @@ if [[ "${have_tags}" != "true" ]]; then
   post_json "/admin/seed/v1/seed_tags" "{}" 200
 fi
 
-# --- Fetch base refs: category_id, tag_ids
 echo "==> Get categories"
 cats_path="$(get_json "/category/v1/list" 200)"
 category_id="$(jq -r '.[0].id // empty' "$cats_path")"
@@ -263,7 +243,6 @@ tag_ids="$(jq -c '[.[0].id, .[1].id] | map(select(. != null))' "$tags_path" 2>/d
 echo "Selected tag_ids: $tag_ids"
 echo
 
-# --- Create a new post (draft)
 echo "==> Create post"
 slug="smoke-$(date +%s)"
 title="Smoke Test $(date -u +%Y-%m-%dT%H:%M:%S)"
@@ -296,7 +275,6 @@ post_id="$(jq -r '.id' "$post_file")"
 echo "Created post_id: $post_id, slug: $slug"
 echo
 
-# --- Autosave the post (creates a revision)
 echo "==> Autosave"
 autosave_payload="$(jq -nc \
   --argjson post_id "$post_id" \
@@ -318,14 +296,12 @@ revision_id_created="$(jq -r '.id' "$auto_file")"
 echo "Autosave created revision_id: $revision_id_created"
 echo
 
-# --- List revisions for the post
 echo "==> Revisions list"
 rev_list_file="$(post_json "/post/v1/revisions/$post_id/list" "{}" 200)"
 first_rev_id="$(jq -r '.data[0].id // empty' "$rev_list_file")"
 echo "First revision id (if any): ${first_rev_id:-<none>}"
 echo
 
-# --- Restore from a revision (if exists)
 if [[ -n "${first_rev_id:-}" ]]; then
   echo "==> Restore revision $first_rev_id"
   post_json "/post/v1/revisions/$post_id/restore/$first_rev_id" "{}" 200
@@ -334,7 +310,6 @@ else
 fi
 echo
 
-# --- Schedule the post for future publishing
 echo "==> Schedule post"
 schedule_payload="$(jq -nc \
   --argjson post_id "$post_id" \
@@ -344,7 +319,6 @@ schedule_payload="$(jq -nc \
 post_json "/post/v1/schedule" "$schedule_payload" 200
 echo
 
-# --- Series operations: create, update, list, add/remove, delete
 echo "==> Series create"
 series_slug="series-$(date +%s)"
 series_payload="$(jq -nc --arg name "My Series" --arg slug "$series_slug" --arg desc "Series created by smoke test" '{name:$name, slug:$slug, description:$desc}')"
@@ -374,38 +348,31 @@ echo "==> Series delete"
 post_json "/post/v1/series/delete/$series_id" "{}" 200
 echo
 
-# --- Query/search (author-protected)
 echo "==> Post query (author-protected)"
 post_json "/post/v1/query" "$(jq -nc --arg title "$title" '{page:1, title:$title}')" 200
 echo
 
-# --- Find by slug (public)
 echo "==> View by slug"
 post_json "/post/v1/view/$slug" "{}" 200
 echo
 
-# --- List published posts (public)
 echo "==> List published posts"
 post_json "/post/v1/list/published" "$(jq -nc '{page:1}')" 200
 echo
 
-# --- Sitemap (public)
 echo "==> Sitemap"
 post_json "/post/v1/sitemap" "{}" 200
 echo
 
-# --- Track view (auth optional; we have session)
 echo "==> Track view"
 post_json "/post/v1/track_view/$post_id" "{}" 200
 echo
 
-# --- Update post (author-protected)
 echo "==> Update post"
 update_payload="$(jq -nc --arg title "$title (Updated)" '{title:$title}')"
 post_json "/post/v1/update/$post_id" "$update_payload" 200
 echo
 
-# --- Delete post (author-protected)
 echo "==> Delete post"
 post_json "/post/v1/delete/$post_id" "{}" 200
 echo

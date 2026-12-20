@@ -15,9 +15,9 @@
   import { pins, PINS_MAX, type PinnedLane } from "#lib/stores/pins.svelte.js";
   import type { StackedTranslation } from "#lib/data/quran-types.js";
   import { Icon, type IconName } from "#lib/components/icon/index.js";
-  import { Tooltip, TooltipTrigger, TooltipContent } from "#lib/components/ui/tooltip/index.js";
-  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { Tooltip, TooltipTrigger, TooltipContent } from "@hmziqrs/brand-svelte/ui/tooltip";
+  import * as DropdownMenu from "@hmziqrs/brand-svelte/ui/dropdown-menu";
+  import { Textarea } from "@hmziqrs/brand-svelte/ui/textarea";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import {
     reader_share_options,
@@ -64,7 +64,6 @@
   const copy = getReaderUiCopy();
   const noteMsg = { locale: appLocale() };
   const audioActions = AUDIO_ENABLED ? import("#lib/components/audio/AudioVerseActions.svelte") : null;
-  // SAFETY: vKey is the `surah:ayah` key of the rendered verse row, built from numeric surah and ayah.
   const verseKeyValue = $derived(vKey as VerseKey);
   const bookmarked = $derived(bookmarks.isMarkedKey(vKey));
   const pinned = $derived(pins.has(vKey));
@@ -123,7 +122,6 @@
   }
 
   function onNote(event: Event): void {
-    // SAFETY: onNote is bound only to the Textarea oninput below; currentTarget is that textarea element.
     const value = (event.currentTarget as HTMLTextAreaElement).value;
     reader.setNote(verseKeyValue, value, currentSourceId());
   }

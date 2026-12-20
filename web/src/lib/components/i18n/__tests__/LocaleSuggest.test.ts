@@ -4,14 +4,8 @@ const trackMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("#lib/firebase/analytics.js", () => ({ track: trackMock }));
 vi.mock("$app/env", () => ({ browser: true }));
 
-// Every test re-imports the full module graph (svelte runtime included) through
-// freshHarness(); under a parallel full-suite run that cold import alone can
-// exceed the 5s default. Headroom here is file-scoped only.
 vi.setConfig({ testTimeout: 15_000 });
 
-// Each test re-imports the whole graph (svelte runtime included, so the component
-// and mount() share one runtime): the component binds the localeSuggest singleton,
-// and the shown-latch can only be reset by re-instantiating the world.
 async function freshHarness() {
   vi.resetModules();
   trackMock.mockClear();
@@ -103,7 +97,6 @@ describe("LocaleSuggest component (plan §8.3)", () => {
     expect(dialog()?.textContent ?? "").toContain("EasyQuran is also available in");
     expect(dialog()?.textContent ?? "").toContain("العربية");
     expect(findButton("Not now")).not.toBeNull();
-    // The message ships the endonym pre-wrapped in Unicode isolates (plan §5.2).
     const linkText = acceptLink()?.textContent ?? "";
     expect(linkText).toContain("Switch to");
     expect(linkText).toContain("العربية");
@@ -207,10 +200,7 @@ describe("LocaleSuggest component (plan §8.3)", () => {
     harness.localeSuggest.hydrate();
     harness.localeSuggest.evaluate("/", "", "");
     await settle();
-    localStorage.setItem(
-      "easyquran.localeSuggest",
-      JSON.stringify({ v: 1, resolved: { ar: "dismissed" } }),
-    );
+    localStorage.setItem("easyquran.localeSuggest", JSON.stringify({ v: 1, resolved: { ar: "dismissed" } }));
     const setItem = vi.spyOn(localStorage, "setItem");
     window.dispatchEvent(new StorageEvent("storage", { key: "easyquran.localeSuggest" }));
     await settle();

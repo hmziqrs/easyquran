@@ -1,8 +1,3 @@
-//! Incident capture (A25). `incident_capture <report-id>` copies the comment behind
-//! an intake report into `case_evidence` and writes one `incident.capture` audit
-//! row. It writes the live database, so run it through `just incident capture`,
-//! which uses the same connection settings as `seed_now`.
-
 use chrono::Utc;
 use ruxlog::db::sea_connect::try_connect;
 use ruxlog::services::incident_capture;

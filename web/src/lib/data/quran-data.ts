@@ -95,7 +95,6 @@ function fail(message: string): never {
 }
 
 function integer(value: QuranDataJson | undefined, label: string, min = 0): number {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- Quran JSON number discriminator at this boundary parser
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min) {
     fail(`${label} must be an integer >= ${min}`);
   }
@@ -103,7 +102,6 @@ function integer(value: QuranDataJson | undefined, label: string, min = 0): numb
 }
 
 function nonemptyString(value: QuranDataJson | undefined, label: string): string {
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- boundary-parser body: typeof string is the runtime test that distinguishes a string primitive from other JSON value kinds
   if (typeof value !== "string" || value.length === 0) fail(`${label} must be a non-empty string`);
   return value;
 }

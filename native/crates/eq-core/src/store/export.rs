@@ -1,14 +1,3 @@
-//! Personal data export and import (PARITY F6 data layer; web
-//! `lib/storage/data-export.ts`). One versioned JSON file.
-//!
-//! Export leaves out device ids, sync stamps and `dirty`/`rejected` flags
-//! (contracts/devices.md D5): those belong to this install. Import never
-//! overwrites a row by id; it adds only ids this device lacks, through the
-//! normal write paths, so the added rows get stamps and `dirty` like any
-//! other write. Settings are a document applied whole by the app, which
-//! keeps consent off. Notes live in the reader's store, so the caller hands
-//! them in and takes them back.
-
 use serde_json::{Value, json};
 
 use super::{
@@ -20,7 +9,6 @@ use super::{
 use crate::sync::clock::iso_from_ms;
 
 pub const EXPORT_FORMAT: &str = "easyquran.export";
-/// Highest export version this build reads. A newer file is refused.
 pub const EXPORT_VERSION: i64 = 1;
 const NOTE_TEXT_MAX: usize = 20_000;
 
@@ -42,8 +30,6 @@ impl ExportNote {
     }
 }
 
-/// Builds the export file of everything this device holds for the current
-/// owner. `settings` is the app's settings document; `notes` the reader's notes.
 pub fn build_export(
     store: &AppStore,
     settings: &Value,
@@ -76,7 +62,6 @@ pub fn build_export(
     }))
 }
 
-/// Why a file was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParseFailure {
     NotExport,
@@ -92,7 +77,6 @@ pub struct ParsedImport {
     pub threads: Vec<sessions::ReadingThread>,
     pub notes: Vec<ExportNote>,
     pub cards: Vec<Value>,
-    /// Rows that failed their decoder and were dropped.
     pub invalid: usize,
 }
 
@@ -110,8 +94,6 @@ fn decode_note(v: &Value) -> Option<ExportNote> {
     })
 }
 
-/// Structure first (format, version, arrays), then each row. Bad rows drop;
-/// a bad file is refused.
 pub fn parse_export(
     raw: &Value,
     catalog: &dyn CardCatalog,
@@ -172,7 +154,6 @@ pub fn parse_export(
     })
 }
 
-/// Totals for the toast.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ImportSummary {
     pub added: usize,
@@ -180,15 +161,11 @@ pub struct ImportSummary {
     pub invalid: usize,
 }
 
-/// The reader's notes, which the import writes through.
 pub trait NotesPort {
-    /// The note on a verse, empty when none.
     fn note(&self, surah: i64, ayah: i64) -> String;
     fn set_note(&mut self, surah: i64, ayah: i64, text: &str, source_id: Option<&str>);
 }
 
-/// Adds what this device lacks. The caller applies `parsed.settings` itself
-/// (consent forced off) before or after this call.
 pub fn apply_import(
     store: &mut AppStore,
     parsed: &ParsedImport,
@@ -302,7 +279,6 @@ mod tests {
         let thread = sessions::all(&b).unwrap().remove(0);
         assert_eq!(thread.device_id.as_deref(), Some("device-b"));
         assert!(thread.dirty);
-        // A second import adds nothing.
         let again = apply_import(&mut b, &parsed, &mut sink, &All).unwrap();
         assert_eq!(again.added, 0);
         assert_eq!(

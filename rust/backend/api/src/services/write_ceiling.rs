@@ -1,18 +1,3 @@
-//! Daily cross-domain write ceiling (A7, contracts/sync.md).
-//!
-//! One fixed-window counter per user, `writes:user:{id}`, lives in the shared
-//! gate store. The window ends at the next midnight UTC, so the count resets
-//! once a day, and the L2 flush persists it, so a restart keeps the day's count.
-//! Every accepted mutation across reading-session sync, bookmark sync and
-//! analytics events charges one unit. Pull-only rounds charge nothing.
-//!
-//! A charge past the ceiling is refused. Sync rows that partly fit come back
-//! `capped` (kept dirty by the client). A round with no room at all answers 429
-//! with `Retry-After` to midnight UTC. The first refusal of a user-day writes one
-//! `rate_limit_events` row (event `daily_ceiling`), after the round's transaction
-//! ends: the DB pool holds one connection, so the row is never written inside a
-//! transaction.
-
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -23,20 +8,15 @@ use tracing::warn;
 use crate::error::{ErrorCode, ErrorResponse};
 use crate::services::rate_limit_store::{key_class, LEDGER_RETENTION_CLASS, LEDGER_RETENTION_SECS};
 
-/// Accepted mutations per user per UTC day, across the three write route classes.
 pub const DAILY_WRITE_CEILING: u64 = 5_000;
-/// `rate_limit_events.event` for the day's first refusal.
 pub const CEILING_EVENT: &str = "daily_ceiling";
-/// `rate_limit_events.scope` for this ledger row (a day, not a block scope).
 const CEILING_SCOPE: &str = "day";
 const DAY_FALLBACK_SECS: u64 = 86_400;
 
-/// Gate-store key for one user's day counter.
 pub fn writes_key(user_id: i32) -> String {
     format!("writes:user:{user_id}")
 }
 
-/// Seconds from `now` to the next UTC midnight, never zero.
 pub fn secs_until_midnight_utc(now: DateTime<Utc>) -> u64 {
     let Some(next) = now
         .date_naive()
@@ -48,19 +28,13 @@ pub fn secs_until_midnight_utc(now: DateTime<Utc>) -> u64 {
     (next.and_utc() - now).num_seconds().max(1) as u64
 }
 
-/// Outcome of one charge against the day's counter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Charge {
-    /// The mutation fits under the ceiling and may apply.
     pub accepted: bool,
-    /// Seconds until the counter resets (midnight UTC). Always at least 1.
     pub retry_after: u64,
-    /// This refusal is the day's first. The caller writes the ledger row once.
     pub transition: bool,
 }
 
-/// Charge one accepted mutation. The counter moves on every attempt, so the
-/// refusal that crosses the ceiling is the single transition of the day.
 pub async fn charge(
     store: &InMemoryStore,
     user_id: i32,
@@ -76,15 +50,12 @@ pub async fn charge(
     })
 }
 
-/// Per-request ceiling state. Collects the transition flag across charges, so a
-/// request writes at most one ledger row, after its transaction ends.
 #[derive(Debug, Default)]
 pub struct CeilingLedger {
     transitioned: bool,
 }
 
 impl CeilingLedger {
-    /// Charge one mutation. A store error fails closed as 503.
     pub async fn charge(
         &mut self,
         store: &InMemoryStore,
@@ -98,9 +69,6 @@ impl CeilingLedger {
         Ok(charge)
     }
 
-    /// Write the day's ledger row if this request crossed the ceiling. Call only
-    /// after the request's transaction has ended. A failed write is logged, not
-    /// surfaced: the ledger is measurement, and the refusal already happened.
     pub async fn settle(self, db: &DatabaseConnection, user_id: i32, now: DateTime<Utc>) {
         if !self.transitioned {
             return;
@@ -111,15 +79,12 @@ impl CeilingLedger {
     }
 }
 
-/// The 429 for a round with no room left. `Retry-After` runs to midnight UTC.
 pub fn ceiling_error(retry_after: u64) -> ErrorResponse {
     ErrorResponse::new(ErrorCode::RateLimited)
         .with_message("Daily sync limit reached. Changes resume after midnight UTC.")
         .with_retry_after(retry_after)
 }
 
-/// Insert the day's `daily_ceiling` ledger row unless one already exists for this
-/// user and UTC day (a restart inside the 10 s flush gap could cross twice).
 pub async fn record_transition(
     db: &DatabaseConnection,
     user_id: i32,

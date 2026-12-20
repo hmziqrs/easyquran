@@ -11,13 +11,9 @@ use tracing::instrument;
 use super::super::{bookmark_folder, sync_counter};
 use super::{Column, Entity, Model};
 
-/// Per-user live-bookmark quota. A new live row past the cap comes back `capped`
-/// and the client keeps it dirty; updating an already-live id is always allowed.
 pub const LIVE_BOOKMARK_QUOTA: u64 = 10_000;
 pub const BOOKMARKS_DOMAIN: &str = "bookmarks";
 
-/// One bookmark write: the live key is (folder, surah, ayah, end_surah,
-/// end_ayah); `source_id` is context metadata, never a key part.
 pub struct BookmarkWrite<'a> {
     pub id: &'a str,
     pub stamp: &'a str,
@@ -54,7 +50,6 @@ fn parse_key(key: &str) -> Option<(i32, i32, i32, i32)> {
     ))
 }
 
-/// The stored row as a merge register (contracts/sync.md).
 pub fn registers_of(row: &Model) -> Value {
     json!({
         "id": row.id,
@@ -79,7 +74,6 @@ fn registers_of_write(w: &BookmarkWrite<'_>) -> Value {
     })
 }
 
-/// Later row outranks by stamp, then canonical bytes.
 fn outranks(a: &Value, b: &Value) -> bool {
     let stamp = |row: &Value| row["register"]["stamp"].as_str().map(str::to_string);
     let (x, y) = (stamp(a), stamp(b));
@@ -104,7 +98,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Keeps its stamp: at equal stamps a tombstone beats the live copy everywhere.
     pub(crate) async fn tombstone_keeping_stamp(
         conn: &DatabaseTransaction,
         user_id: i32,
@@ -126,8 +119,6 @@ impl Entity {
         Ok(())
     }
 
-    /// Read, merge, resolve the folder and key rules, write. Runs inside the sync
-    /// transaction, and rows move only up the lattice, so replay changes nothing.
     #[instrument(skip(conn, w), fields(user_id = user_id, bookmark_id = w.id))]
     pub async fn merge_write(
         conn: &DatabaseTransaction,
@@ -173,8 +164,6 @@ impl Entity {
         let (surah, ayah, end_surah, end_ayah) =
             parse_key(&key).unwrap_or((w.surah, w.ayah, w.end_surah, w.end_ayah));
 
-        // Folder rules: an unknown or foreign id files in the default folder. A
-        // deleted folder kills older bookmarks and re-homes newer ones.
         let default_id = bookmark_folder::default_folder_id(user_id);
         match bookmark_folder::Entity::load(conn, user_id, &folder_id).await? {
             None => folder_id = default_id.clone(),
@@ -191,7 +180,6 @@ impl Entity {
         merged["register"]["value"]["folderId"] = json!(folder_id);
         merged["register"]["value"]["deleted"] = json!(deleted);
 
-        // Two ids on one key: the lower stamp becomes a tombstone.
         if !deleted {
             let rivals = Self::find()
                 .filter(Column::UserId.eq(user_id))
@@ -251,8 +239,6 @@ impl Entity {
             .ok_or_else(|| crate::error::ErrorResponse::new(crate::error::ErrorCode::QueryError))
     }
 
-    /// Bookmarks in a folder that just got deleted: older die, newer move to the
-    /// default folder, where the key rule still applies.
     pub async fn apply_folder_delete(
         conn: &DatabaseTransaction,
         user_id: i32,
@@ -307,7 +293,6 @@ impl Entity {
         Ok(())
     }
 
-    /// One pull page by `rev`. A full pull sends live rows only.
     pub async fn page_since(
         conn: &DatabaseTransaction,
         user_id: i32,
@@ -327,7 +312,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Live (not tombstoned) rows for one account. Full-pull snapshot guard (A7).
     pub async fn count_live_for_user(conn: &DatabaseTransaction, user_id: i32) -> DbResult<u64> {
         Self::find()
             .filter(Column::UserId.eq(user_id))

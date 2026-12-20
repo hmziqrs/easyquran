@@ -1,17 +1,11 @@
 import type { CatalogEntry } from "#lib/data/quran-types.js";
 import { normalizeArabic } from "#lib/quran/search/normalize.js";
-import {
-  makeTranslitScorer,
-  surahTranslitKeys,
-  translitKey,
-  type TranslitKey,
-} from "#lib/quran/search/translit.js";
+import { makeTranslitScorer, surahTranslitKeys, translitKey, type TranslitKey } from "#lib/quran/search/translit.js";
 
 import type { SurahSuggestion } from "./types";
 
 export const MAX_SUGGESTIONS = 5;
 
-/** Circulation nicknames translit folding cannot derive from catalogue fields. */
 const SURAH_KEYWORDS: readonly (readonly [alias: string, surahNum: number])[] = [
   ["tabarak", 67],
   ["tbarak", 67],
@@ -32,7 +26,7 @@ function scoreText(haystack: string, needle: string): number {
   if (hay === q) return 1;
   if (hay.startsWith(q)) return 0.9;
   const at = hay.indexOf(q);
-  if (at > 0) return /[\s\-'’.]/u.test(hay[at - 1]!) ? 0.8 : 0.6;
+  if (at > 0) return /[\s\-'’.]/u.test(hay[at - 1] ?? "") ? 0.8 : 0.6;
   return hay.includes(q) ? 0.6 : 0;
 }
 
@@ -45,10 +39,6 @@ function scoreArabic(haystack: string, normalizedNeedle: string): number {
   return hay.includes(normalizedNeedle) ? 0.6 : 0;
 }
 
-/**
- * Ranks surahs for the committed query by translit fold, raw Latin fields and
- * normalized Arabic name; only score > 0 matches are returned, best first, capped.
- */
 export function suggestSurahs(
   surahs: readonly CatalogEntry[],
   rawQuery: string,

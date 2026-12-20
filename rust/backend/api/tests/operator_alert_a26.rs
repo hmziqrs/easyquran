@@ -1,7 +1,3 @@
-//! Operator alerts (A26): a P0 dispatch sends mail to the operator, tries push, and
-//! writes one `alert.dispatch` audit row with each channel's result. The daily digest
-//! counts open rows and writes one `operator_digest` job row. Live FCM is not
-//! exercised here: the test passes no FCM client.
 mod reading_common;
 
 use std::collections::HashMap;
@@ -21,7 +17,6 @@ use sea_orm::{
     Statement,
 };
 
-/// Accepts every message and keeps a copy for assertions.
 #[derive(Default)]
 struct AcceptingMail {
     sent: Mutex<Vec<OutboundEmail>>,

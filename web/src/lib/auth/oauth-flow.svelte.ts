@@ -4,11 +4,10 @@ import {
   authClient,
   decodeUserProfile,
   type AuthClient,
+  type SessionProbeResult,
   type UserProfile,
 } from "#lib/auth/auth-client.js";
-import type { SessionProbeResult } from "#lib/auth/auth-client.js";
-import { authState } from "#lib/auth/auth-state.svelte.js";
-import type { AuthTransitionContext } from "#lib/auth/auth-state.svelte.js";
+import { authState, type AuthTransitionContext } from "#lib/auth/auth-state.svelte.js";
 import {
   awaitOAuthPopup,
   clearOAuthPopupPending,
@@ -111,20 +110,11 @@ export class OAuthFlow {
     }
   }
 
-  /**
-   * Popup variant of begin(): the popup opens synchronously (about:blank) while
-   * the click's user gesture is still active, then receives the authorize URL
-   * once the session bootstrap settles. Resolves with the popup outcome;
-   * callers fall back to begin() on any outcome except completed/in_flight.
-   */
   async beginPopup(returnTarget?: string): Promise<OAuthPopupOutcome> {
     if (this.pending) return "in_flight";
     if (!browser) return "unavailable";
     this.pending = true;
     this.lastErrorCode = null;
-    // The marker lives in this tab's sessionStorage (shared with the popup) and
-    // tells the landing page it is our popup; it never outlives the last live
-    // attempt. Storage-blocked browsers can never carry it, so fall back immediately.
     if (!markOAuthPopupPending()) {
       this.pending = false;
       return "unavailable";
@@ -147,15 +137,10 @@ export class OAuthFlow {
         navigateOAuthPopup(popup, this.loginUrl);
         return await awaitOAuthPopup({ provider: this.provider, url: this.loginUrl, popup });
       } catch {
-        // Bootstrap failure: record the start failure so the auth surface's
-        // alert renders — beginPopup resolves "unavailable" (never rejects),
-        // and without this the rejected begin would be completely silent.
         this.lastErrorCode = OAUTH_START_FAILED;
         try {
           popup.close();
-        } catch {
-          // A throwing close must not turn "unavailable" into a rejection.
-        }
+        } catch {}
         return "unavailable";
       }
     } finally {
@@ -174,17 +159,14 @@ export class OAuthFlow {
       let user: UserProfile | null = null;
       let rotated = false;
       try {
-        const ex = await this.client.unsafeRequest<UserProfile>(
-          `/auth/${this.provider}/v1/exchange`,
-          { method: "POST" },
-        );
+        const ex = await this.client.unsafeRequest<UserProfile>(`/auth/${this.provider}/v1/exchange`, {
+          method: "POST",
+        });
         if (ex.ok) {
           user = decodeUserProfile(ex.data);
           rotated = ex.rotated;
         }
-      } catch {
-        // exchange unavailable (callback may have already established session)
-      }
+      } catch {}
       if (!rotated) {
         try {
           await this.client.refreshCsrf();
@@ -222,11 +204,5 @@ export class OAuthFlow {
 }
 
 export function createOAuthFlow(provider: OAuthProvider, deps: OAuthFlowDeps = {}): OAuthFlow {
-  return new OAuthFlow(
-    provider,
-    deps.client ?? authClient,
-    deps.state ?? authState,
-    deps.navigate,
-    deps.openPopup,
-  );
+  return new OAuthFlow(provider, deps.client ?? authClient, deps.state ?? authState, deps.navigate, deps.openPopup);
 }

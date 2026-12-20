@@ -1,18 +1,3 @@
-//! Auth ↔ sync ↔ device, after the web's `purge-hook.ts` and
-//! `account-purge.ts`:
-//!
-//! - Sync posts go through the auth store's `ApiClient` (D6 session
-//!   transport: `x-eq-session`, CSRF, rotation, 401 → session lost).
-//! - Signed in (sign-in edge, account switch, or a restored session):
-//!   `SyncStore::sign_in` folds the signed-out rows into the account and
-//!   kicks a round. Device registration runs from the auth store itself.
-//! - Signed out (log out, session expired / revoked / lost, banned): sync
-//!   `sign_out`, which quarantines the account's rows (dirty ones wait in
-//!   its file for the next sign-in, never destroyed).
-//! - Account deleted: sign out, then `purge` its file, dirty rows included.
-//! - The server says the session is another account (sync 403 mismatch):
-//!   auth re-probes the session, then sync clears the flag.
-
 use std::rc::Rc;
 
 use eq_core::{device::identity::device_id_for, kv::KeyValue};
@@ -20,9 +5,7 @@ use nsh_core::prelude::*;
 
 use crate::stores::{auth::AuthStore, sync::SyncStore};
 
-/// Connects `auth` and `sync`. Call once, under the root's owner.
 pub fn connect(auth: AuthStore, sync: SyncStore, kv: Rc<dyn KeyValue>) {
-    // The sync transport, once the API client exists.
     effect(move || {
         if !auth.ready() {
             return;
@@ -32,7 +15,6 @@ pub fn connect(auth: AuthStore, sync: SyncStore, kv: Rc<dyn KeyValue>) {
         }
     });
 
-    // The account on screen drives the sync store's account.
     let applied: Stored<Option<i32>> = stored(None);
     effect(move || {
         let user = auth.user();
@@ -59,7 +41,6 @@ pub fn connect(auth: AuthStore, sync: SyncStore, kv: Rc<dyn KeyValue>) {
         });
     });
 
-    // Account deletion: its local file goes, dirty rows included.
     effect(move || {
         let Some(user_id) = auth.deleted_account() else {
             return;
@@ -71,7 +52,6 @@ pub fn connect(auth: AuthStore, sync: SyncStore, kv: Rc<dyn KeyValue>) {
         });
     });
 
-    // A sync round found the session belongs to another account.
     let probing: Stored<bool> = stored(false);
     effect(move || {
         if !sync.status().session_lost || probing.get() {

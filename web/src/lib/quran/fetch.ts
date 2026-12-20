@@ -1,16 +1,10 @@
 export const FETCH_TIMEOUT_MS = 3000;
 export const RANGE_CHUNK_TIMEOUT_MS = 10_000;
 export const LOCAL_BOOT_BUDGET_MS = 1500;
-// How long a translation read waits for the local worker before racing the read API in
-// parallel. The worker message loop blocks while an artifact is staged/opened, so a cold
-// or downloading source must not hold the reader hostage.
 export const LOCAL_HEDGE_BUDGET_MS = 400;
 export const RESPONSE_CAP = 300;
 
-export async function fetchWithTimeout(
-  url: string,
-  init?: RequestInit & { timeout?: number },
-): Promise<Response> {
+export async function fetchWithTimeout(url: string, init?: RequestInit & { timeout?: number }): Promise<Response> {
   const timeout = init?.timeout ?? FETCH_TIMEOUT_MS;
   const external = init?.signal;
   const ctrl = new AbortController();
@@ -79,7 +73,8 @@ export async function fetchJsonWithTimeout(
   try {
     const res = await fetch(url, { ...init, signal: ctrl.signal });
     if (!res.ok) throw new FetchHttpError(res.status);
-    return await res.json();
+    const data: unknown = await res.json();
+    return data as JsonDocument;
   } catch (e) {
     if (timedOut) throw new FetchTimeoutError();
     throw e;
@@ -113,7 +108,6 @@ export class ReadChainError extends Error {
   }
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- rejection reason is any thrown value (opaque boundary); instanceof narrowing below is the parse
 export function classifyApiFailure(e: unknown): ReadFailure {
   if (e instanceof FetchTimeoutError) return { kind: "timeout" };
   if (e instanceof FetchHttpError) return { kind: "http", status: e.status };
@@ -121,7 +115,7 @@ export function classifyApiFailure(e: unknown): ReadFailure {
   return { kind: "transport" };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- rejection reason is any thrown value (opaque boundary); classification is kind-level only
-export function classifyWorkerFailure(_e: unknown): ReadFailure {
+export function classifyWorkerFailure(_e?: unknown): ReadFailure {
+  void _e;
   return { kind: "worker" };
 }

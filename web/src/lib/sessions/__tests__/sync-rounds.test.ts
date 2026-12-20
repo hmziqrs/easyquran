@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthRequestResult, UnsafeRequestInit } from "#lib/auth/auth-client.js";
 import type { JsonRecord } from "#lib/storage/decoders.js";
+import { isUuidV7 } from "#lib/sync/ids.js";
 import type { RegisteredSyncDomain } from "#lib/sync/index.js";
 import { SyncPausedError, SyncRetryAfterError } from "#lib/sync/index.js";
-import { isUuidV7 } from "#lib/sync/ids.js";
 
 import { noteLeaving } from "../entry";
 import type { ReaderTarget } from "../store.svelte";
@@ -29,7 +29,6 @@ interface FakeResponse {
   readonly status?: number;
   readonly retryAfter?: number;
   readonly body?: Row;
-  /** Runs while the request is in the air. */
   readonly during?: () => void;
 }
 
@@ -48,7 +47,6 @@ function roundBody(over: Row = {}) {
   };
 }
 
-/** Echoes every sent row as applied, unless a test queues its own answers. */
 function harness(userId = 7, archive: Row[] = []) {
   const bodies: Row[] = [];
   const answers: Array<FakeResponse | "throw"> = [];
@@ -73,7 +71,6 @@ function harness(userId = 7, archive: Row[] = []) {
     const result: AuthRequestResult<never> = {
       ok: status < 400,
       status,
-      // SAFETY: test double — the domain decodes this body as unknown.
       data: (status < 400 ? data : null) as never,
       error: null,
       rotated: false,
@@ -83,20 +80,16 @@ function harness(userId = 7, archive: Row[] = []) {
   const registered: RegisteredSyncDomain[] = [];
   const auth = { authenticated: true, user: { id: userId } };
   const store = new SessionsStore({
-    engine: { flush: async () => undefined, start: () => () => undefined },
+    engine: { flush: () => Promise.resolve(undefined), start: () => () => undefined },
     auth: {
-      unsafeRequest: async <T>(_path: string, init: UnsafeRequestInit) => {
-        // SAFETY: test double — the domain always sends an object body.
+      unsafeRequest: <T>(_path: string, init: UnsafeRequestInit) => {
         const body = init.body as Row;
         bodies.push(body);
-        // SAFETY: test double — `never` data is assignable to whatever the domain asks for.
-        return respond(body) as AuthRequestResult<T>;
+        return Promise.resolve<AuthRequestResult<T>>(respond(body));
       },
-      // Archive pages, in order. Past the last page the server is unreachable.
-      get: async <T>(): Promise<{ ok: boolean; data?: T | null }> => {
+      get: <T>(): Promise<{ ok: boolean; data?: T | null }> => {
         const page = archive.shift();
-        // SAFETY: test double — the store decodes the page as unknown; any shape is valid input.
-        return page === undefined ? { ok: false } : { ok: true, data: page as T };
+        return Promise.resolve(page === undefined ? { ok: false } : { ok: true, data: page as T });
       },
     },
     state: auth,
@@ -104,18 +97,17 @@ function harness(userId = 7, archive: Row[] = []) {
     unregister: () => undefined,
   });
   store.onAuthTransition();
-  const round = async () => {
+  const round = () => {
     const domain = registered.at(-1);
-    if (domain?.round === undefined) throw new Error("no row domain");
+    if (domain?.round === undefined) return Promise.reject(new Error("no row domain"));
     return domain.round();
   };
   return { store, bodies, answers, round, auth };
 }
 
-/** Plain JSON: undefined fields gone, shape left to the row decoders. */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- test helper over arbitrary fixtures; JSON round-trip is the point.
 function plain<T>(value: unknown): T {
-  return JSON.parse(JSON.stringify(value));
+  const parsed: T = JSON.parse(JSON.stringify(value));
+  return parsed;
 }
 
 function signedOut(): FakeAuth {
@@ -137,8 +129,10 @@ function read(store: SessionsStore, num: number, ayah: number): string {
 }
 
 function storedRow(id: string, owner = "7"): Row | undefined {
-  const raw = JSON.parse(localStorage.getItem(`easyquran.sessions.${owner}`) ?? "{}");
-  return (raw.threads ?? []).find((t: Row) => t.id === id);
+  const raw = JSON.parse(localStorage.getItem(`easyquran.sessions.${owner}`) ?? "{}") as {
+    threads?: Row[];
+  };
+  return (raw.threads ?? []).find((t) => t.id === id);
 }
 
 beforeEach(() => {
@@ -153,7 +147,6 @@ describe("the row is the queue", () => {
     const id = read(store, 2, 30);
     expect(store.dirtyRows().length).toBeGreaterThan(0);
     await round();
-    // SAFETY: test double — the store always sends an array of rows.
     const sent = bodies[0]?.mutations as Row[];
     expect(sent.find((m) => m.id === id)).toMatchObject({
       kind: "session.upsert",
@@ -187,18 +180,14 @@ describe("the row is the queue", () => {
     expect(row).toMatchObject({ id, ayah: 11 });
   });
 
-  it("a kill at any step loses nothing: a dirty row is on disk before any request", async () => {
+  it("a kill at any step loses nothing: a dirty row is on disk before any request", () => {
     const first = harness();
     const id = read(first.store, 2, 10);
     first.store.dismiss(id);
-    // Lifecycle writes persist at once, with the flag on the row.
     expect(storedRow(id)).toMatchObject({ state: "ended", dirty: true });
 
-    // New process, before any ack: the row is still queued.
     const second = harness();
-    expect(second.store.dirtyRows().some((r) => r.kind === "session.upsert" && r.id === id)).toBe(
-      true,
-    );
+    expect(second.store.dirtyRows().some((r) => r.kind === "session.upsert" && r.id === id)).toBe(true);
   });
 
   it("a lost response keeps rows dirty, and the replay is harmless", async () => {
@@ -242,7 +231,7 @@ describe("the row is the queue", () => {
     }
   });
 
-  it("a dirty row survives the local cap", async () => {
+  it("a dirty row survives the local cap", () => {
     const { store } = harness();
     const ids: string[] = [];
     for (let i = 1; i <= 80; i += 1) {
@@ -454,7 +443,13 @@ describe("delta pull", () => {
     store.dismiss(id);
     await round();
     const later = `${Date.now() + 5000}-0000-other`;
-    const row = remote(id, { surah: 2, ayah: 99, cursorStamp: later, state: "open", lifecycleStamp: "0000000000001-0000-x" });
+    const row = remote(id, {
+      surah: 2,
+      ayah: 99,
+      cursorStamp: later,
+      state: "open",
+      lifecycleStamp: "0000000000001-0000-x",
+    });
     answers.push({ body: roundBody({ sessions: [row], rev: 7, latestRev: 7 }) });
     await round();
     expect(store.open).toEqual([]);
@@ -501,12 +496,11 @@ describe("clear-all history", () => {
     expect(cleared?.threads.map((t) => t.id).sort()).toEqual([done, ARCHIVED].sort());
     expect(store.archive).toMatchObject({ items: [], next: null, loaded: true });
     expect(store.open.map((t) => t.id)).toEqual([open]);
-    expect(
-      store.dirtyRows().find((r) => r.kind === "session.upsert" && r.id === done),
-    ).toMatchObject({ state: "deleted" });
+    expect(store.dirtyRows().find((r) => r.kind === "session.upsert" && r.id === done)).toMatchObject({
+      state: "deleted",
+    });
 
     await round();
-    // SAFETY: test double — the store always sends an array of rows.
     const sent = bodies.at(-1)?.mutations as Row[];
     expect(sent.find((m) => m.id === done)).toMatchObject({ state: "deleted" });
     expect(sent.find((m) => m.id === ARCHIVED)).toMatchObject({ state: "deleted" });
@@ -526,11 +520,8 @@ describe("clear-all history", () => {
     expect(store.archive.items.map((t) => t.id)).toEqual([done]);
     const back = store.dirtyRows().find((r) => r.kind === "session.upsert" && r.id === done);
     expect(back).toMatchObject({ state: "ended", endReason: "dismissed" });
-    expect(back?.kind === "session.upsert" && back.lifecycleStamp).not.toBe(
-      cleared.threads[0]?.lifecycleStamp,
-    );
+    expect(back?.kind === "session.upsert" && back.lifecycleStamp).not.toBe(cleared.threads[0]?.lifecycleStamp);
     await round();
-    // SAFETY: test double — the store always sends an array of rows.
     const sent = bodies.at(-1)?.mutations as Row[];
     expect(sent.find((m) => m.id === done)).toMatchObject({ state: "ended" });
   });
@@ -547,14 +538,14 @@ describe("clear-all history", () => {
 });
 
 describe("accounts", () => {
-  it("signing in folds the device's threads in with their own time", async () => {
+  it("signing in folds the device's threads in with their own time", () => {
     const auth = signedOut();
     const registered: RegisteredSyncDomain[] = [];
     const store = new SessionsStore({
-      engine: { flush: async () => undefined, start: () => () => undefined },
+      engine: { flush: () => Promise.resolve(undefined), start: () => () => undefined },
       auth: {
-        unsafeRequest: async () => ({ ok: false, status: 500, data: null, error: null, rotated: false }),
-        get: async <T>(): Promise<{ ok: boolean; data?: T | null }> => ({ ok: false }),
+        unsafeRequest: () => Promise.resolve({ ok: false, status: 500, data: null, error: null, rotated: false }),
+        get: <T>(): Promise<{ ok: boolean; data?: T | null }> => Promise.resolve({ ok: false }),
       },
       state: auth,
       register: (domain) => registered.push(domain),
@@ -584,9 +575,7 @@ describe("accounts", () => {
     first.store.dismiss(first.store.open[0]?.id ?? "");
     const second = harness(9);
     expect(second.store.dirtyRows()).toEqual([]);
-    expect(localStorage.getItem("easyquran.device.id.7")).not.toBe(
-      localStorage.getItem("easyquran.device.id.9"),
-    );
+    expect(localStorage.getItem("easyquran.device.id.7")).not.toBe(localStorage.getItem("easyquran.device.id.9"));
   });
 
   it("a store newer than this build is left alone and sync pauses", () => {
@@ -626,9 +615,7 @@ describe("legacy thread ids", () => {
     const row = store.dirtyRows().find((r) => r.kind === "session.upsert");
     const id = row?.kind === "session.upsert" ? row.id : "";
     expect(isUuidV7(id)).toBe(true);
-    expect(id.replaceAll("-", "").slice(0, 12)).toBe(
-      Date.parse(startedAt).toString(16).padStart(12, "0"),
-    );
+    expect(id.replaceAll("-", "").slice(0, 12)).toBe(Date.parse(startedAt).toString(16).padStart(12, "0"));
     expect(store.dirtyRows().some((r) => r.kind === "session.upsert" && r.id === LEGACY)).toBe(false);
   });
 });

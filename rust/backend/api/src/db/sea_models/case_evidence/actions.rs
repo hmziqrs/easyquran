@@ -6,11 +6,9 @@ use crate::error::DbResult;
 use super::model::ActiveModel;
 use super::*;
 
-/// Retention class for captured case evidence (A32 sweeper reads it): 12 months.
 pub const RETENTION_CASE_12M: &str = "enforcement_12m";
 const RETENTION_SECS: i64 = 365 * 24 * 60 * 60;
 
-/// One snapshot object to append to a case.
 pub struct NewEvidence {
     pub case_ref: String,
     pub kind: &'static str,
@@ -19,8 +17,6 @@ pub struct NewEvidence {
 }
 
 impl Entity {
-    /// Append the rows inside the caller's transaction, so the evidence and the
-    /// action it precedes commit or roll back together.
     pub async fn append<C: ConnectionTrait>(
         conn: &C,
         rows: Vec<NewEvidence>,

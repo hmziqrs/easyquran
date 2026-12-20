@@ -20,7 +20,6 @@ const ROW: BookmarksWireRow = {
   updatedAt: "2026-11-06T00:00:00.000Z",
 };
 
-/** A valid empty round as the server sends it. */
 const ROUND_JSON = {
   serverTime: 0,
   syncEpoch: "1",
@@ -57,8 +56,7 @@ function fakeAuth(respond: (body: SentBody) => Partial<AuthRequestResult<unknown
   const bodies: SentBody[] = [];
   return {
     bodies,
-    unsafeRequest: async <T>(_path: string, init: UnsafeRequestInit) => {
-      // SAFETY: the domain always sends an object body with a `mutations` array.
+    unsafeRequest: <T>(_path: string, init: UnsafeRequestInit) => {
       const body = init.body as SentBody;
       bodies.push(body);
       const result: AuthRequestResult<unknown> = {
@@ -69,8 +67,7 @@ function fakeAuth(respond: (body: SentBody) => Partial<AuthRequestResult<unknown
         rotated: false,
         ...respond(body),
       };
-      // SAFETY: test double; the domain decodes `data` itself and never trusts T.
-      return result as AuthRequestResult<T>;
+      return Promise.resolve(result as AuthRequestResult<T>);
     },
   };
 }
@@ -104,8 +101,6 @@ describe("bookmarks round", () => {
     const { port } = fakePort();
     const domain = createBookmarksDomain(auth, account, 1, port);
 
-    await expect(domain.round?.(undefined, { pullOnly: true })).rejects.toBeInstanceOf(
-      SyncSnapshotTooLargeError,
-    );
+    await expect(domain.round?.(undefined, { pullOnly: true })).rejects.toBeInstanceOf(SyncSnapshotTooLargeError);
   });
 });

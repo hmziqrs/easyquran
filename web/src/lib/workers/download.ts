@@ -13,32 +13,74 @@ export type ProgressFn = (p: Progress) => void;
 
 export const DOWNLOAD_BUDGET_MS = 120_000;
 
-export function unsafeDownloadSpec(spec: {
-  url: string;
-  sizeBytes?: number;
-  label?: string;
-}): DownloadSpec {
-  // SAFETY: trusted-caller escape hatch by design (see fn name); every DownloadSpec
-  // consumer re-guards `spec.sizeBytes !== undefined`, so an absent sizeBytes only
-  // disables size enforcement.
+export function unsafeDownloadSpec(spec: { url: string; sizeBytes?: number; label?: string }): DownloadSpec {
   return spec as DownloadSpec;
 }
 
-export async function verifyBytes<B extends Uint8Array<ArrayBuffer>>(
-  buf: B,
-  spec: DownloadSpec,
-): Promise<B> {
+export function verifyBytes<B extends Uint8Array<ArrayBuffer>>(buf: B, spec: DownloadSpec): Promise<B> {
   const name = spec.label ?? spec.url;
   if (spec.sizeBytes !== undefined && buf.byteLength !== spec.sizeBytes) {
-    throw new Error(`${name}: size ${buf.byteLength} ≠ expected ${spec.sizeBytes}`);
+    return Promise.reject(new Error(`${name}: size ${buf.byteLength} ≠ expected ${spec.sizeBytes}`));
   }
-  return buf;
+  return Promise.resolve(buf);
 }
 
-export async function downloadBytes(
+function assertWithinDeclaredSize(bytes: number, spec: DownloadSpec, controller: AbortController, kind: string): void {
+  if (spec.sizeBytes !== undefined && spec.sizeBytes > 0 && bytes > spec.sizeBytes) {
+    controller.abort();
+    throw new Error(`${spec.label ?? spec.url}: ${kind} ${bytes} exceeds declared ${spec.sizeBytes} bytes`);
+  }
+}
+
+async function readStreamBytes(
+  body: ReadableStream<Uint8Array<ArrayBuffer>>,
   spec: DownloadSpec,
+  controller: AbortController,
   onProgress?: ProgressFn,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  const total = spec.sizeBytes ?? 0;
+  const reader = body.getReader();
+  try {
+    const chunks: Uint8Array[] = [];
+    let loaded = 0;
+    onProgress?.({ loaded: 0, total });
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      assertWithinDeclaredSize(loaded + value.byteLength, spec, controller, "stream");
+      chunks.push(value);
+      loaded += value.byteLength;
+      onProgress?.({ loaded, total });
+    }
+    const bytes = new Uint8Array(loaded);
+    let off = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, off);
+      off += chunk.byteLength;
+    }
+    return bytes;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+async function readBufferedBytes(
+  res: Response,
+  spec: DownloadSpec,
+  controller: AbortController,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const declared = res.headers ? res.headers.get("content-length") : null;
+  if (declared !== null) {
+    const cl = Number.parseInt(declared, 10);
+    if (Number.isFinite(cl)) assertWithinDeclaredSize(cl, spec, controller, "Content-Length");
+  }
+  const buf = await res.arrayBuffer();
+  assertWithinDeclaredSize(buf.byteLength, spec, controller, "body");
+  return new Uint8Array(buf);
+}
+
+export async function downloadBytes(spec: DownloadSpec, onProgress?: ProgressFn): Promise<Uint8Array<ArrayBuffer>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), DOWNLOAD_BUDGET_MS);
   try {
@@ -48,74 +90,9 @@ export async function downloadBytes(
     });
     if (!res.ok) throw new Error(`fetch ${spec.label ?? spec.url}: HTTP ${res.status}`);
 
-    const total = spec.sizeBytes ?? 0;
-    let bytes: Uint8Array<ArrayBuffer>;
-
-    if (res.body) {
-      const reader = res.body.getReader();
-      try {
-        const chunks: Uint8Array[] = [];
-        let loaded = 0;
-        onProgress?.({ loaded: 0, total });
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            if (
-              spec.sizeBytes !== undefined &&
-              spec.sizeBytes > 0 &&
-              loaded + value.byteLength > spec.sizeBytes
-            ) {
-              controller.abort();
-              throw new Error(
-                `${spec.label ?? spec.url}: stream exceeded declared ${spec.sizeBytes} bytes`,
-              );
-            }
-            chunks.push(value);
-            loaded += value.byteLength;
-            onProgress?.({ loaded, total });
-          }
-        }
-        bytes = new Uint8Array(loaded);
-        let off = 0;
-        for (const c of chunks) {
-          bytes.set(c, off);
-          off += c.byteLength;
-        }
-      } finally {
-        await reader.cancel().catch(() => {});
-      }
-    } else {
-      // No streaming body (some test fixtures, or an env without ReadableStream
-      // bodies). res.arrayBuffer() materializes the FULL response in one
-      // allocation, so enforce the ceiling before that allocation when the server
-      // reports Content-Length honestly, and cap the result afterward — both with
-      // the same `> spec.sizeBytes` semantics as the streaming path, and before
-      // verifyBytes would otherwise accept the buffer.
-      const declared = res.headers ? res.headers.get("content-length") : null;
-      if (declared !== null) {
-        const cl = Number.parseInt(declared, 10);
-        if (
-          spec.sizeBytes !== undefined &&
-          spec.sizeBytes > 0 &&
-          Number.isFinite(cl) &&
-          cl > spec.sizeBytes
-        ) {
-          controller.abort();
-          throw new Error(
-            `${spec.label ?? spec.url}: Content-Length ${cl} exceeds declared ${spec.sizeBytes} bytes`,
-          );
-        }
-      }
-      const buf = await res.arrayBuffer();
-      if (spec.sizeBytes !== undefined && spec.sizeBytes > 0 && buf.byteLength > spec.sizeBytes) {
-        controller.abort();
-        throw new Error(
-          `${spec.label ?? spec.url}: body ${buf.byteLength} exceeds declared ${spec.sizeBytes} bytes`,
-        );
-      }
-      bytes = new Uint8Array(buf);
-    }
+    const bytes = res.body
+      ? await readStreamBytes(res.body, spec, controller, onProgress)
+      : await readBufferedBytes(res, spec, controller);
 
     await verifyBytes(bytes, spec);
     return bytes;

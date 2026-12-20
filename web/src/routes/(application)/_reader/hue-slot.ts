@@ -1,8 +1,3 @@
-/**
- * Card hue grammar (boards cycle the eight hue slots by position): soft fill +
- * legible numeral for the older index tiles; accent stroke + dim wash for the
- * surah cards. Shared by the surah, juz, and pages indexes.
- */
 export const HUE_SOFT = {
   1: "var(--hue-1-soft)",
   2: "var(--hue-2-soft)",
@@ -25,7 +20,6 @@ export const HUE_LEGIBLE = {
   8: "var(--hue-8-legible)",
 } as const;
 
-/** Accent hue stroke for the round number medallion on surah cards. */
 export const HUE_EDGE = {
   1: "var(--hue-1)",
   2: "var(--hue-2)",
@@ -37,7 +31,6 @@ export const HUE_EDGE = {
   8: "var(--hue-8)",
 } as const;
 
-/** Dim transparent hue wash behind the medallion numeral. */
 export const HUE_DIM = {
   1: "color-mix(in oklab, var(--hue-1) 30%, transparent)",
   2: "color-mix(in oklab, var(--hue-2) 30%, transparent)",
@@ -52,6 +45,5 @@ export const HUE_DIM = {
 export type HueSlot = keyof typeof HUE_SOFT;
 
 export function hueSlotFor(index: number): HueSlot {
-  // SAFETY: ((index-1) % 8) is 0–7 for any positive integer, so +1 is exactly 1–8.
   return (((index - 1) % 8) + 1) as HueSlot;
 }

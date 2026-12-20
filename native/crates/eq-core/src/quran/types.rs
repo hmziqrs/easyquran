@@ -1,11 +1,5 @@
-//! Shared Quran value types (mirror of `web/src/lib/data/quran-types.ts`).
-//! Wire names are the web's (`serde` renames), so the same JSON the read API
-//! and the web worker speak decodes here unchanged.
-
 use serde::{Deserialize, Serialize};
 
-/// The five Arabic sources (`QuranSourceId`). The string form is the id the
-/// web, the read API and thread rows use; it never changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum ArabicSource {
     #[serde(rename = "uthmani")]
@@ -21,7 +15,6 @@ pub enum ArabicSource {
 }
 
 impl ArabicSource {
-    /// Every Arabic source, in the web's registry order.
     pub const ALL: [ArabicSource; 5] = [
         ArabicSource::Uthmani,
         ArabicSource::AnnotatedUthmani,
@@ -30,7 +23,6 @@ impl ArabicSource {
         ArabicSource::Tajweed,
     ];
 
-    /// The source id (`"uthmani"`, `"uthmani-annotated"`, ...).
     pub fn id(self) -> &'static str {
         match self {
             ArabicSource::Uthmani => "uthmani",
@@ -41,12 +33,10 @@ impl ArabicSource {
         }
     }
 
-    /// The source a source id names, `None` for a translation id.
     pub fn from_id(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|s| s.id() == id)
     }
 
-    /// Its script.
     pub fn script(self) -> QuranScript {
         match self {
             ArabicSource::Uthmani | ArabicSource::AnnotatedUthmani => QuranScript::Uthmani,
@@ -57,7 +47,6 @@ impl ArabicSource {
     }
 }
 
-/// Any reader source: one Arabic script or one translation, by id.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SourceRef {
     Arabic(ArabicSource),
@@ -65,7 +54,6 @@ pub enum SourceRef {
 }
 
 impl SourceRef {
-    /// Classifies a source id the way `isArabicSourceId` does.
     pub fn from_id(id: &str) -> Self {
         match ArabicSource::from_id(id) {
             Some(source) => SourceRef::Arabic(source),
@@ -73,7 +61,6 @@ impl SourceRef {
         }
     }
 
-    /// The id.
     pub fn id(&self) -> &str {
         match self {
             SourceRef::Arabic(source) => source.id(),
@@ -82,7 +69,6 @@ impl SourceRef {
     }
 }
 
-/// `QuranScript`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum QuranScript {
@@ -94,19 +80,14 @@ pub enum QuranScript {
     Translation,
 }
 
-/// What opens a surah (`OpenerKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum OpenerKind {
-    /// Surah 1: the bismillah is verse 1.
     Verse,
-    /// Every other surah but 9: a bismillah header above verse 1.
     Header,
-    /// Surah 9: none.
     None,
 }
 
-/// How a source stores a surah's opener (`OpenerPackaging`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum OpenerPackaging {
@@ -117,9 +98,6 @@ pub enum OpenerPackaging {
     Absent,
 }
 
-/// One surah's opener partition for one source (`SurahNormalization`).
-/// Scalar indexes count Unicode scalar values (Rust `char`s), as the web's
-/// `Array.from(text)` does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SurahNormalization {
@@ -135,8 +113,6 @@ pub struct SurahNormalization {
 }
 
 impl SurahNormalization {
-    /// The normalization every translation surah carries
-    /// (`translationNormalization` in the web worker).
     pub fn translation(source_id: &str, surah: u16) -> Self {
         Self {
             surah,
@@ -152,11 +128,9 @@ impl SurahNormalization {
     }
 }
 
-/// One verse row, text verbatim from the database (`Ayah`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ayah {
-    /// `"{surah}:{ayah}"`.
     pub key: String,
     pub surah: u16,
     pub ayah: u16,
@@ -164,15 +138,12 @@ pub struct Ayah {
     pub text: String,
 }
 
-/// A contiguous run of verses plus the normalization of every surah in it
-/// (`QuranRangeText`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct RangeText {
     pub ayahs: Vec<Ayah>,
     pub normalizations: Vec<SurahNormalization>,
 }
 
-/// One whole surah of one source (`QuranSurahText`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SurahText {
@@ -182,13 +153,10 @@ pub struct SurahText {
     pub normalization: SurahNormalization,
 }
 
-/// `"{surah}:{ayah}"` (`verseKey`).
 pub fn verse_key(surah: u16, ayah: u16) -> String {
     format!("{surah}:{ayah}")
 }
 
-/// Parses `"{surah}:{ayah}"`; `None` for anything else (the web's
-/// `parseKey` returns a `{1,1}` sentinel instead; callers here decide).
 pub fn parse_verse_key(key: &str) -> Option<(u16, u16)> {
     let (s, a) = key.split_once(':')?;
     if s.is_empty() || a.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
@@ -200,13 +168,10 @@ pub fn parse_verse_key(key: &str) -> Option<(u16, u16)> {
     Some((s.parse().ok()?, a.parse().ok()?))
 }
 
-/// Arabic-Indic digits (`toArabicDigits`).
 pub fn to_arabic_digits(n: impl ToString) -> String {
     map_digits(&n.to_string(), '\u{0660}')
 }
 
-/// Extended Arabic-Indic digits, as IndoPak mushafs print them
-/// (`toEasternDigits`).
 pub fn to_eastern_digits(n: impl ToString) -> String {
     map_digits(&n.to_string(), '\u{06F0}')
 }

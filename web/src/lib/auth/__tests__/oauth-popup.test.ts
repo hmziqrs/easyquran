@@ -35,7 +35,6 @@ interface OpenerStub {
   readonly sessionStorage?: { getItem(key: string): string | null };
 }
 
-/* eslint-disable anti-slop/no-unknown-parameters -- test helper deliberately forwards malformed payloads into the parser boundary */
 function dispatchMessage(
   data: unknown,
   source: OAuthPopupHandle | null = null,
@@ -45,7 +44,6 @@ function dispatchMessage(
   Object.defineProperty(event, "source", { value: source });
   window.dispatchEvent(event);
 }
-/* eslint-enable anti-slop/no-unknown-parameters */
 
 function setOpener(value: OpenerStub | null): void {
   Object.defineProperty(window, "opener", { value, configurable: true });
@@ -68,16 +66,10 @@ describe("isOAuthPopupMessage", () => {
   it("rejects foreign or malformed payloads", () => {
     expect(isOAuthPopupMessage(null)).toBe(false);
     expect(isOAuthPopupMessage("eq:oauth-popup")).toBe(false);
-    expect(isOAuthPopupMessage({ source: "other", provider: "google", outcome: "success" })).toBe(
-      false,
-    );
-    expect(
-      isOAuthPopupMessage({ source: OAUTH_POPUP_SOURCE, provider: 7, outcome: "success" }),
-    ).toBe(false);
+    expect(isOAuthPopupMessage({ source: "other", provider: "google", outcome: "success" })).toBe(false);
+    expect(isOAuthPopupMessage({ source: OAUTH_POPUP_SOURCE, provider: 7, outcome: "success" })).toBe(false);
     expect(isOAuthPopupMessage({ source: OAUTH_POPUP_SOURCE, provider: "google" })).toBe(false);
-    expect(
-      isOAuthPopupMessage({ source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "maybe" }),
-    ).toBe(false);
+    expect(isOAuthPopupMessage({ source: OAUTH_POPUP_SOURCE, provider: "google", outcome: "maybe" })).toBe(false);
   });
 });
 
@@ -420,8 +412,6 @@ describe("pending marker refcount", () => {
     expect(markOAuthPopupPending()).toBe(false);
     setItem.mockRestore();
 
-    // A failed mark must not bump the refcount: one clear after a successful
-    // mark still removes the key.
     expect(markOAuthPopupPending()).toBe(true);
     clearOAuthPopupPending();
     expect(sessionStorage.getItem(OAUTH_POPUP_PENDING_KEY)).toBeNull();
@@ -431,8 +421,6 @@ describe("pending marker refcount", () => {
     clearOAuthPopupPending();
     expect(sessionStorage.getItem(OAUTH_POPUP_PENDING_KEY)).toBeNull();
 
-    // With a negative count, one of these clears would remove the key while the
-    // other attempt is still live.
     expect(markOAuthPopupPending()).toBe(true);
     expect(markOAuthPopupPending()).toBe(true);
     clearOAuthPopupPending();

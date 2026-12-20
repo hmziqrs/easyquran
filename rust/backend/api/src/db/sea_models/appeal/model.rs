@@ -1,9 +1,6 @@
 use sea_orm::entity::prelude::*;
 use serde::{Deserialize, Serialize};
 
-// Appeal against one enforcement notice (A35). No FK to users or notices: the
-// appeal outlives the account. Timestamps are epoch seconds. Retention follows
-// the notice it answers (enforcement_12m).
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "appeals")]
 pub struct Model {

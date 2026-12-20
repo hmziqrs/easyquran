@@ -1,9 +1,3 @@
-//! F20 memorization repeat engine (web `lib/audio/repeat.ts`).
-//! Source-agnostic: it schedules ayah plays and knows nothing about audio.
-//! The web's `runRepeat` is an async loop over injected `play`/`wait`; here
-//! it is [`RepeatRun`], a step machine the app's player drives, with the
-//! same order: no wait after the last step, nothing more once cancelled.
-
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -12,7 +6,6 @@ use super::{
 };
 use crate::kv::KeyValue;
 
-/// `RepeatPlanInput` (numbers as typed; clamped by [`normalize_plan`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RepeatPlanInput {
     pub surah: u16,
@@ -23,30 +16,24 @@ pub struct RepeatPlanInput {
     pub delay_ms: f64,
 }
 
-/// `RepeatPlan`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RepeatPlan {
     pub surah: u16,
     pub from: u16,
-    /// Inclusive; never beyond the surah.
     pub to: u16,
     pub ayah_repeat: u32,
     pub set_repeat: u32,
     pub delay_ms: u64,
 }
 
-/// `RepeatStep`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RepeatStep {
     pub surah: u16,
     pub ayah: u16,
-    /// Set pass, 1-based.
     pub pass: u32,
     pub passes: u32,
-    /// Repeat of this ayah within the pass, 1-based.
     pub ayah_pass: u32,
     pub ayah_passes: u32,
-    /// Zero-based position in the whole run.
     pub ordinal: usize,
     pub total: usize,
 }
@@ -55,9 +42,6 @@ fn clamp_u(value: f64, limit: Limit) -> u64 {
     clamp_int(value, limit).max(0) as u64
 }
 
-/// `normalizePlan`: `None` when the surah is invalid, the range empty or
-/// inverted, or the run exceeds [`MAX_REPEAT_STEPS`]. `to` is clamped down
-/// to `ayah_count`; `from` must already fit.
 pub fn normalize_plan(input: RepeatPlanInput, ayah_count: u16) -> Option<RepeatPlan> {
     if !is_surah_number(input.surah) || ayah_count < 1 {
         return None;
@@ -81,12 +65,10 @@ pub fn normalize_plan(input: RepeatPlanInput, ayah_count: u16) -> Option<RepeatP
     (plan_length(&plan) as u64 <= MAX_REPEAT_STEPS).then_some(plan)
 }
 
-/// `planLength`.
 pub fn plan_length(plan: &RepeatPlan) -> usize {
     plan.set_repeat as usize * usize::from(plan.to - plan.from + 1) * plan.ayah_repeat as usize
 }
 
-/// `planSteps`: set passes outer, ayahs in order, per-ayah repeats inner.
 pub fn plan_steps(plan: &RepeatPlan) -> Vec<RepeatStep> {
     let total = plan_length(plan);
     let mut steps = Vec::with_capacity(total);
@@ -109,27 +91,19 @@ pub fn plan_steps(plan: &RepeatPlan) -> Vec<RepeatStep> {
     steps
 }
 
-/// What a [`RepeatRun`] asks for next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RepeatAction {
-    /// Play this step (the web's `onStep` then `play`).
     Play(RepeatStep),
-    /// Stay silent this long.
     Wait(u64),
-    /// The run finished (`"done"`).
     Done,
-    /// The run was cancelled (`"cancelled"`).
     Cancelled,
 }
 
-/// `runRepeat` as a step machine: call [`RepeatRun::next_action`] after each
-/// play ends and after each wait.
 #[derive(Debug, Clone)]
 pub struct RepeatRun {
     steps: Vec<RepeatStep>,
     delay_ms: u64,
     next: usize,
-    /// The last action was a play (a wait may come before the next one).
     played: bool,
     cancelled: bool,
 }
@@ -145,7 +119,6 @@ impl RepeatRun {
         }
     }
 
-    /// Stops the run: every later action is [`RepeatAction::Cancelled`].
     pub fn cancel(&mut self) {
         self.cancelled = true;
     }
@@ -168,11 +141,6 @@ impl RepeatRun {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Saved presets (device-local).
-// ---------------------------------------------------------------------------
-
-/// `RepeatPreset`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RepeatPreset {
     pub id: String,
@@ -180,9 +148,7 @@ pub struct RepeatPreset {
     pub input: RepeatPlanInput,
 }
 
-/// `REPEAT_PRESETS_KEY`.
 pub const REPEAT_PRESETS_KEY: &str = "easyquran.audio.repeatPresets.v1";
-/// `MAX_REPEAT_PRESETS`.
 pub const MAX_REPEAT_PRESETS: usize = 20;
 const MAX_PRESET_NAME: usize = 60;
 
@@ -196,7 +162,6 @@ fn limit_in(obj: &Map<String, Value>, key: &str, limit: Limit) -> Option<f64> {
     num_in(obj, key, limit.min as f64, limit.max as f64)
 }
 
-/// `decodePreset`.
 fn decode_preset(v: &Value) -> Option<RepeatPreset> {
     let obj = v.as_object()?;
     let id = obj.get("id")?.as_str()?.to_owned();
@@ -223,7 +188,6 @@ fn decode_preset(v: &Value) -> Option<RepeatPreset> {
     })
 }
 
-/// `parsePresets`: well-formed presets only, capped.
 pub fn parse_presets(raw: &str) -> Vec<RepeatPreset> {
     let Ok(Value::Array(items)) = serde_json::from_str::<Value>(raw) else {
         return Vec::new();
@@ -235,7 +199,6 @@ pub fn parse_presets(raw: &str) -> Vec<RepeatPreset> {
         .collect()
 }
 
-/// A JSON number, integral when the value is (as JS writes it).
 fn number(v: f64) -> Value {
     if v.fract() == 0.0 && v.abs() < 9.0e15 {
         return json!(v as i64);
@@ -262,19 +225,16 @@ pub fn encode_presets(presets: &[RepeatPreset]) -> String {
     Value::Array(items).to_string()
 }
 
-/// `loadRepeatPresets`.
 pub fn load_presets(kv: &dyn KeyValue) -> Vec<RepeatPreset> {
     kv.get(REPEAT_PRESETS_KEY)
         .map(|raw| parse_presets(&raw))
         .unwrap_or_default()
 }
 
-/// `saveRepeatPresets`: `false` when storage refuses the write.
 pub fn save_presets(kv: &dyn KeyValue, presets: &[RepeatPreset]) -> bool {
     kv.set(REPEAT_PRESETS_KEY, &encode_presets(presets)).is_ok()
 }
 
-/// `addPreset`: at the front; past the cap the oldest drops off.
 pub fn add_preset(presets: &[RepeatPreset], preset: RepeatPreset) -> Vec<RepeatPreset> {
     let mut out = vec![preset.clone()];
     out.extend(presets.iter().filter(|p| p.id != preset.id).cloned());
@@ -282,12 +242,10 @@ pub fn add_preset(presets: &[RepeatPreset], preset: RepeatPreset) -> Vec<RepeatP
     out
 }
 
-/// `removePreset`.
 pub fn remove_preset(presets: &[RepeatPreset], id: &str) -> Vec<RepeatPreset> {
     presets.iter().filter(|p| p.id != id).cloned().collect()
 }
 
-/// A fresh preset id (the web's `newEntityId`, UUID v7).
 pub fn new_preset_id() -> String {
     uuid::Uuid::now_v7().to_string()
 }
@@ -317,7 +275,6 @@ mod tests {
         assert!(normalize_plan(input(4.0, 3.0, 1.0, 1.0, 0.0), 7).is_none());
         assert!(normalize_plan(input(8.0, 9.0, 1.0, 1.0, 0.0), 7).is_none());
         assert!(normalize_plan(input(f64::NAN, 3.0, 1.0, 1.0, 0.0), 7).is_none());
-        // 286 ayahs * 20 * 100 is far past MAX_REPEAT_STEPS.
         let mut big = input(1.0, 286.0, 20.0, 100.0, 0.0);
         big.surah = 2;
         assert!(normalize_plan(big, 286).is_none());

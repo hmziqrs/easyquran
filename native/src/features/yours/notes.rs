@@ -1,8 +1,3 @@
-//! The notes library (web `NotesLibrary.svelte` + `lib/home/notes-library.ts`,
-//! PARITY F2): search (note text, `S:A`, surah name), sort (verse order,
-//! recently / least recently edited), open, edit, delete with Undo. Notes
-//! stay on this device. Also the Overview's notes preview.
-
 use eq_core::i18n::keys;
 use nsh_base::theme;
 use nsh_core::prelude::*;
@@ -41,7 +36,6 @@ fn note_sort(value: Option<SharedString>) -> NoteSort {
     }
 }
 
-/// `filterNotes`: case-insensitive match on text, `S:A`, or surah name.
 fn filter_notes(entries: Vec<NoteEntry>, query: &str) -> Vec<NoteEntry> {
     let needle = query.trim().to_lowercase();
     if needle.is_empty() {
@@ -57,8 +51,6 @@ fn filter_notes(entries: Vec<NoteEntry>, query: &str) -> Vec<NoteEntry> {
         .collect()
 }
 
-/// `sortNotes`: mushaf order, or by last edit (undated count as oldest;
-/// the sort is stable, so ties keep mushaf order).
 fn sort_notes(mut entries: Vec<NoteEntry>, sort: NoteSort) -> Vec<NoteEntry> {
     entries.sort_by_key(|a| (a.surah, a.ayah));
     match sort {
@@ -77,7 +69,6 @@ fn heading(e: &NoteEntry) -> String {
     )
 }
 
-/// Optimistic delete with one Undo (restores text and timestamp).
 fn remove_note(entry: &NoteEntry) {
     let (surah, ayah) = (entry.surah, entry.ayah);
     let Some(snapshot) = notes_store().remove_note(surah, ayah) else {
@@ -211,8 +202,6 @@ fn note_row(
                     }),
                 ),
         )
-        // The note's commands behind one "more" button: the system's menu
-        // on phones, a drawn one on the desktops.
         .child(when(
             move || !is_editing(),
             move || {
@@ -230,9 +219,6 @@ fn note_row(
         ))
 }
 
-/// The Notes tab's state: the search, the sort, the note being edited and
-/// its draft, and the notes they show. Owned by the Yours page, so the
-/// rows (cells of its list) keep none.
 #[derive(Clone, Copy)]
 pub(crate) struct NotesLibrary {
     query: Signal<String>,
@@ -261,27 +247,22 @@ impl NotesLibrary {
         }
     }
 
-    /// How many rows the list shows.
     pub(crate) fn count(self) -> usize {
         self.visible.with(Vec::len)
     }
 
-    /// The rows' identities.
     pub(crate) fn keys(self) -> Vec<String> {
         self.visible
             .with(|v| v.iter().map(|e| e.key.clone()).collect())
     }
 }
 
-/// The note orders, by the value `sort` holds, and their labels.
 const SORTS: [(&str, eq_core::i18n::Key); 3] = [
     ("verse", keys::READER_NOTES_SORT_VERSE),
     ("newest", keys::READER_NOTES_SORT_NEWEST),
     ("oldest", keys::READER_NOTES_SORT_OLDEST),
 ];
 
-/// The sort: a menu of the orders, the current one checked (the system's
-/// menu on phones); the trigger says the current order.
 fn sort_menu(sort: Signal<Option<SharedString>>) -> AnyElement {
     let current = move || sort.get().unwrap_or_else(|| SharedString::from("verse"));
     action_menu(
@@ -307,8 +288,6 @@ fn sort_menu(sort: Signal<Option<SharedString>>) -> AnyElement {
     )
 }
 
-/// The Notes tab above its rows: search and sort, then why there are no
-/// rows when there are none.
 pub(crate) fn notes_controls(lib: NotesLibrary) -> impl IntoElement {
     let all_count = move || notes_store().count();
     view()
@@ -342,8 +321,6 @@ pub(crate) fn notes_controls(lib: NotesLibrary) -> impl IntoElement {
         }))
 }
 
-/// One note of the Notes tab, a cell of the Yours page's list: it reads its
-/// note by position, so a recycled cell rebinds to its new row.
 pub(crate) fn note_cell(lib: NotesLibrary, at: Position) -> impl IntoElement {
     let entry = computed(move || lib.visible.with(|v| v.get(at.index()).cloned()));
     let shown = computed(move || entry.with(Option::is_some));
@@ -355,8 +332,6 @@ pub(crate) fn note_cell(lib: NotesLibrary, at: Position) -> impl IntoElement {
             if !shown.get() {
                 return None;
             }
-            // Made once per cell while it shows a note; the note stands in
-            // for the moment the list empties, before the cell goes.
             let initial = untracked(|| entry.get())?;
             let item = computed(move || entry.get().unwrap_or_else(|| initial.clone()));
             Some(
@@ -367,15 +342,12 @@ pub(crate) fn note_cell(lib: NotesLibrary, at: Position) -> impl IntoElement {
         }))
 }
 
-/// Below the Notes tab's rows: notes stay on this device.
 pub(crate) fn notes_footer() -> impl IntoElement {
     text(t(keys::READER_NOTES_DEVICE))
         .text_xs()
         .text_color(tokens::muted_text)
 }
 
-/// The Overview's notes preview: the count, "View all" (and the widget's
-/// edit controls), then the first five, first line each.
 pub(crate) fn notes_preview(
     on_view_all: impl Fn() + Copy + 'static,
     controls: Option<AnyElement>,
@@ -430,7 +402,6 @@ pub(crate) fn notes_preview(
                                 })
                             };
                             let link = pressable_card("", move || {
-                                // The web opens notes from the overview in the Arabic reader.
                                 item.with_untracked(|e| open_verse(e.surah, e.ayah, None));
                             })
                             .transition()

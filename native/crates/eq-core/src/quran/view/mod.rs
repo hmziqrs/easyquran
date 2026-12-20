@@ -1,9 +1,3 @@
-//! View rules over verbatim text (PARITY B6): canonical openers, tajweed
-//! segments, IndoPak word boxes, text marks, and the reader's verse view
-//! model (mirror of `web/src/lib/quran/view/*`, `text-marks.ts`). Nothing
-//! here changes stored text: every display string is the row itself or a
-//! verbatim slice of it.
-
 pub mod indopak;
 pub mod source_view;
 pub mod tajweed;
@@ -17,9 +11,6 @@ use crate::quran::{
 
 pub use source_view::{SourceView, ViewError, body_text, canonical_opener_kind};
 
-/// The bismillah header text above a surah's first verse, plain-text form
-/// (tajweed markup stripped; a no-op elsewhere). `None` when the surah has
-/// no header (`headerText`).
 pub fn header_text(normalization: &SurahNormalization) -> Option<String> {
     if normalization.opener_kind != OpenerKind::Header {
         return None;
@@ -30,7 +21,6 @@ pub fn header_text(normalization: &SurahNormalization) -> Option<String> {
         .map(tajweed::strip_tajweed_markup)
 }
 
-/// The header's verbatim text (markup kept, for a tajweed-coloured header).
 pub fn header_raw(normalization: &SurahNormalization) -> Option<&str> {
     if normalization.opener_kind != OpenerKind::Header {
         return None;
@@ -38,25 +28,19 @@ pub fn header_raw(normalization: &SurahNormalization) -> Option<&str> {
     normalization.opener_text.as_deref()
 }
 
-/// One verse as the reader draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerseView {
-    /// `"{surah}:{ayah}"`.
     pub key: String,
     pub surah: u16,
     pub ayah: u16,
     pub global_index: u32,
-    /// The row, verbatim.
     pub raw: String,
-    /// What is displayed: `raw`, or for 1:1 of an embedded-opener source
-    /// the slice after the opener.
     pub body: String,
     pub script: QuranScript,
     pub sajda: Option<SajdaKind>,
 }
 
 impl VerseView {
-    /// Tajweed runs of the body (one plain run for other scripts).
     pub fn tajweed_segments(&self) -> Vec<tajweed::TajweedSegment> {
         if tajweed::is_tajweed_script(self.script) {
             return tajweed::parse_tajweed_segments(&self.body);
@@ -67,12 +51,10 @@ impl VerseView {
         }]
     }
 
-    /// IndoPak word boxes of the body; `None` for other scripts.
     pub fn indopak(&self) -> Option<indopak::IndoPakEnding> {
         (self.script == QuranScript::IndoPak).then(|| indopak::indopak_ending(&self.body))
     }
 
-    /// Plain text for copy and share: markup stripped.
     pub fn plain_text(&self) -> String {
         if tajweed::is_tajweed_script(self.script) {
             return tajweed::strip_tajweed_markup(&self.body);
@@ -81,20 +63,14 @@ impl VerseView {
     }
 }
 
-/// One surah's run inside a range, with the header to draw above it when
-/// the run starts at verse 1 (`QuranRangeGroup`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RangeGroup {
     pub surah: u16,
     pub verses: Vec<VerseView>,
     pub normalization: SurahNormalization,
-    /// Plain header text (`headerText`) when the run opens the surah.
     pub opener: Option<String>,
 }
 
-/// Groups a range's verses by surah, cutting embedded openers off 1:1 and
-/// marking sajdas (`groupRangeAyahs` + `displayVerses`). A verse whose
-/// surah has no normalization is an error, never a silent default.
 pub fn group_range(
     ayahs: &[Ayah],
     normalizations: &[SurahNormalization],

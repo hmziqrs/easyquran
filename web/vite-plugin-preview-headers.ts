@@ -9,7 +9,7 @@ import {
   pageCandidates,
   parseStaticCsp,
   scriptHashTokens,
-} from "./src/lib/server/preview-headers";
+} from "./src/lib/server/preview-headers.ts";
 
 const WEB_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PAGES_DIR = path.join(WEB_ROOT, ".svelte-kit/output/prerendered/pages");
@@ -46,12 +46,7 @@ function scriptTokensFor(pathname: string): string[] {
   return tokens;
 }
 
-// SvelteKit's preview stack serves prerendered pages and client assets ahead of
-// the SSR handler, so hooks' applyHeaders never runs for them (web/server.ts
-// covers the same gap in production with its outer pass). This middleware fills
-// the security set from the generated static/_headers policy plus per-page
-// inline-script hashes; later writers (hooks CSP on SSR, sirv cache-control)
-// still win where they set their own values.
+// why: SvelteKit preview serves prerendered pages ahead of SSR, so hooks never add their security headers.
 export function previewSecurityHeaders(): Plugin {
   return {
     name: "easyquran:preview-security-headers",
@@ -75,10 +70,7 @@ export function previewSecurityHeaders(): Plugin {
         }
         const csp = staticCsp;
         if (csp !== undefined) {
-          res.setHeader(
-            "Content-Security-Policy",
-            cspWithScriptTokens(csp, scriptTokensFor(pathname)),
-          );
+          res.setHeader("Content-Security-Policy", cspWithScriptTokens(csp, scriptTokensFor(pathname)));
         }
         const immutablePath =
           pathname.startsWith("/_app/immutable/") ||

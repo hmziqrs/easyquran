@@ -18,13 +18,17 @@ async function seed(outbox: Outbox, domain: string, count: number): Promise<Sync
   return queued;
 }
 
+function must<T>(value: T | null | undefined, label = "expected value"): T {
+  if (value === null || value === undefined) throw new Error(label);
+  return value;
+}
+
 describe("Outbox (memory backend)", () => {
   it("walks FIFO order across take batches as entries are removed", async () => {
     const outbox = createOutbox(memoryQueueStorage());
     const queued = await seed(outbox, "bookmarks", 5);
 
     expect((await outbox.take("bookmarks", 2)).map((m) => m.payload)).toEqual(["p0", "p1"]);
-    // take is a peek: without removal the same head comes back (failed rounds re-take it).
     expect((await outbox.take("bookmarks", 2)).map((m) => m.payload)).toEqual(["p0", "p1"]);
 
     await outbox.remove(
@@ -39,14 +43,14 @@ describe("Outbox (memory backend)", () => {
     );
     expect((await outbox.take("bookmarks", 2)).map((m) => m.payload)).toEqual(["p4"]);
 
-    await outbox.remove("bookmarks", [queued[4]!.id]);
+    await outbox.remove("bookmarks", [must(queued[4]).id]);
     expect(await outbox.take("bookmarks", 2)).toEqual([]);
   });
 
   it("keeps order when removing mid-queue entries", async () => {
     const outbox = createOutbox(memoryQueueStorage());
     const queued = await seed(outbox, "bookmarks", 3);
-    const middle = queued[1]!;
+    const middle = must(queued[1]);
 
     await outbox.remove("bookmarks", [middle.id]);
 
@@ -76,12 +80,10 @@ describe("Outbox (memory backend)", () => {
     const first = await seed(outbox, "bookmarks", 2);
     const notesFirst = await outbox.enqueue("notes", "n0");
 
-    // Keys come from one storage-scoped generator (like IDB autoincrement), so
-    // they are unique across domains and never reused.
     expect(first.map((m) => m.seq)).toEqual([1, 2]);
     expect(notesFirst.seq).toBe(3);
 
-    await outbox.remove("bookmarks", [first[0]!.id]);
+    await outbox.remove("bookmarks", [must(first[0]).id]);
     const next = await outbox.enqueue("bookmarks", "p2");
     expect(next.seq).toBe(4);
   });
@@ -115,15 +117,11 @@ describe("Outbox (memory backend)", () => {
 
   it("serializes concurrent enqueues into unique keys in FIFO order", async () => {
     const outbox = createOutbox(memoryQueueStorage());
-    const mutations = await Promise.all(
-      Array.from({ length: 20 }, (_, i) => outbox.enqueue("bookmarks", i)),
-    );
+    const mutations = await Promise.all(Array.from({ length: 20 }, (_, i) => outbox.enqueue("bookmarks", i)));
 
     const seqs = mutations.map((m) => m.seq).sort((a, b) => a - b);
     expect(seqs).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
-    expect((await outbox.take("bookmarks", 20)).map((m) => m.payload)).toEqual(
-      Array.from({ length: 20 }, (_, i) => i),
-    );
+    expect((await outbox.take("bookmarks", 20)).map((m) => m.payload)).toEqual(Array.from({ length: 20 }, (_, i) => i));
   });
 
   it("clear(domain) empties only that domain and reports the removed count", async () => {
@@ -148,15 +146,13 @@ describe("Outbox (memory backend)", () => {
     const outbox = createOutbox(memoryQueueStorage());
     const [first] = await seed(outbox, "bookmarks", 2);
 
-    await outbox.deadLetter("bookmarks", first!);
+    await outbox.deadLetter("bookmarks", must(first));
 
     expect((await outbox.take("bookmarks", 10)).map((m) => m.payload)).toEqual(["p1"]);
   });
 
   it("engages the memory fallback when the durable backend fails at runtime (EC-25)", async () => {
-    const fail = async (): Promise<never> => {
-      throw new Error("idb blocked");
-    };
+    const fail = (): Promise<never> => Promise.reject(new Error("idb blocked"));
     const broken: QueueStorage = {
       kind: "idb",
       read: fail,
@@ -168,22 +164,16 @@ describe("Outbox (memory backend)", () => {
     };
     const outbox = createOutbox(resilientQueueStorage(broken));
 
-    // The retried enqueue succeeds in memory instead of rejecting forever.
     const mutation = await outbox.enqueue("bookmarks", "x");
     expect(mutation.payload).toBe("x");
     expect(outbox.degraded).toBe(true);
     expect(outbox.storage.kind).toBe("memory");
     expect((await outbox.take("bookmarks", 10)).map((m) => m.payload)).toEqual(["x"]);
 
-    // The engine surfaces the degradation so UI can warn about reload loss.
     const engine = createSyncEngine({ outbox, online: () => true });
     expect(engine.status.degraded).toBe(true);
   });
 });
-
-// --- Minimal indexedDB fake: exactly the IDBFactory subset the outbox uses
-// --- (open with version + upgrade, tx, autoincrement put, index cursors,
-// --- delete, store introspection for the shape assertions below).
 
 interface FakeReq<T> {
   result: T;
@@ -199,10 +189,7 @@ interface FakeCursor {
 }
 
 interface FakeIndex {
-  openCursor(range?: {
-    readonly lower: string;
-    readonly upper: string;
-  }): FakeReq<FakeCursor | null>;
+  openCursor(range?: { readonly lower: string; readonly upper: string }): FakeReq<FakeCursor | null>;
 }
 
 interface FakeStore {
@@ -226,7 +213,6 @@ interface FakeTx {
 interface FakeDB {
   version: number;
   stores: Map<string, FakeStore>;
-  /** One entry per transaction, in open order: the mode the caller requested. */
   readonly txLog: string[];
   objectStoreNames: { contains(name: string): boolean };
   createObjectStore(name: string, options?: { autoIncrement?: boolean }): FakeStore;
@@ -237,7 +223,6 @@ interface FakeDB {
 interface FakeOpenRequest {
   result: FakeDB;
   error: DOMException | null;
-  /** Version-change transaction the prod upgrade handler inspects stores through. */
   transaction: { objectStore(name: string): FakeStore };
   onsuccess: ((ev: FakeOpenRequest) => void) | null;
   onerror: ((ev: FakeOpenRequest) => void) | null;
@@ -274,7 +259,7 @@ function installFakeIndexedDB(): Map<string, FakeDB> {
         if (index >= rows.length) {
           req.result = null;
         } else {
-          const [key, record] = rows[index]!;
+          const [key, record] = must(rows[index]);
           req.result = {
             key: keyOf(key, record),
             primaryKey: key,
@@ -324,6 +309,7 @@ function installFakeIndexedDB(): Map<string, FakeDB> {
         return existing;
       },
       createIndex: (name, _keyPath) => {
+        void _keyPath;
         const created = makeIndex();
         indexes.set(name, created);
         return created;
@@ -358,9 +344,6 @@ function installFakeIndexedDB(): Map<string, FakeDB> {
           onerror: null,
           onabort: null,
         };
-        // Macrotask, not microtask: cursor-walk requests schedule microtask
-        // onsuccess chains; oncomplete must land after the whole walk so a
-        // clear() counting deletions via the cursor resolves with the count.
         setTimeout(() => tx.oncomplete?.(), 0);
         return tx;
       },
@@ -396,7 +379,6 @@ function installFakeIndexedDB(): Map<string, FakeDB> {
     },
   };
 
-  // SAFETY: test seam — globalThis is widened to plain indexedDB/IDBKeyRange slots so this in-file fake (exactly the IDBFactory subset the outbox reads) can replace the real globals for the test run.
   const globals = globalThis as { indexedDB: unknown; IDBKeyRange: unknown };
   globals.indexedDB = idb;
   globals.IDBKeyRange = {
@@ -413,7 +395,6 @@ describe("Outbox (idb backend)", () => {
   });
 
   afterEach(() => {
-    // SAFETY: teardown of the test seam — globalThis is widened to the optional indexedDB/IDBKeyRange slots; delete is a no-op when no fake was installed.
     const globals = globalThis as { indexedDB?: unknown; IDBKeyRange?: unknown };
     delete globals.indexedDB;
     delete globals.IDBKeyRange;
@@ -423,19 +404,16 @@ describe("Outbox (idb backend)", () => {
     const outbox = createOutbox(idbQueueStorage());
     await outbox.enqueue("bookmarks", "x");
 
-    const db = dbs.get("easyquran-sync");
-    expect(db).toBeDefined();
-    expect(db!.version).toBe(3);
-    const store = db!.stores.get("outbox")!;
+    const db = must(dbs.get("easyquran-sync"));
+    expect(db.version).toBe(3);
+    const store = must(db.stores.get("outbox"));
     expect(store.autoIncrement).toBe(true);
     expect(store.indexNames).toContain("by_domain");
-    expect(db!.stores.get("dead")!.autoIncrement).toBe(true);
+    expect(must(db.stores.get("dead")).autoIncrement).toBe(true);
   });
 
   it("upgrades v2 -> v3 without dropping queued rows and adds the dead store (EC-55)", async () => {
-    // SAFETY: test seam — the installed fake is widened to its open() subset so a shipped-v2 database can be hand-built before the v3 open.
     const fakeIdbUnknown = (globalThis as { indexedDB: unknown }).indexedDB;
-    // SAFETY: same test seam — the unknown global is narrowed back to the fake's open() subset.
     const fakeIdb = fakeIdbUnknown as {
       open(dbName: string, version: number): FakeOpenRequest;
     };
@@ -470,7 +448,7 @@ describe("Outbox (idb backend)", () => {
     expect(await tabB.count("notes")).toBe(1);
 
     const firstBatch = await tabA.take("bookmarks", 1);
-    await tabA.remove("bookmarks", [firstBatch[0]!.id]);
+    await tabA.remove("bookmarks", [must(firstBatch[0]).id]);
     expect((await tabB.take("bookmarks", 10)).map((m) => m.seq)).toEqual([2, 4]);
     expect((await tabA.all()).length).toBe(3);
   });
@@ -490,13 +468,11 @@ describe("Outbox (idb backend)", () => {
     const outbox = createOutbox(idbQueueStorage());
     await seed(outbox, "bookmarks", 2);
     await seed(outbox, "notes", 1);
-    const db = dbs.get("easyquran-sync")!;
+    const db = must(dbs.get("easyquran-sync"));
 
     db.txLog.length = 0;
     const removed = await outbox.clear("bookmarks");
 
-    // Exactly one transaction, and it is the write itself: a cross-tab enqueue
-    // between a separate read and delete (the old shape) cannot reappear.
     expect(removed).toBe(2);
     expect(db.txLog).toEqual(["readwrite"]);
     expect(await outbox.count("bookmarks")).toBe(0);
@@ -507,16 +483,14 @@ describe("Outbox (idb backend)", () => {
     const outbox = createOutbox(idbQueueStorage());
     await outbox.enqueue("bookmarks", "x");
     await outbox.enqueue("bookmarks", "y");
-    const db = dbs.get("easyquran-sync")!;
-    // A row the decoder must reject: domain present (so the index matches it)
-    // but no id/queuedAt — e.g. a partially written record.
-    // SAFETY: test seam — this row is intentionally malformed (missing id/payload/queuedAt) to prove the read path purges undecodable rows (EC-26).
-    db.stores.get("outbox")!.data.set(99, { domain: "bookmarks" } as SyncMutationDraft);
+    const db = must(dbs.get("easyquran-sync"));
+    const outboxStore = must(db.stores.get("outbox"));
+    outboxStore.data.set(99, { domain: "bookmarks" } as SyncMutationDraft);
 
     const rows = await outbox.take("bookmarks", 10);
 
     expect(rows.map((m) => m.payload)).toEqual(["x", "y"]);
-    expect(db.stores.get("outbox")!.data.has(99)).toBe(false);
+    expect(outboxStore.data.has(99)).toBe(false);
     expect(await outbox.count("bookmarks")).toBe(2);
   });
 
@@ -525,17 +499,15 @@ describe("Outbox (idb backend)", () => {
     const states: string[] = [];
     const domain: RegisteredSyncDomain = {
       name: "bookmarks",
-      async sync(mutations: SyncMutation[]): Promise<{ applied: number; state: string }> {
+      sync(mutations: SyncMutation[]): Promise<{ applied: number; state: string }> {
         batches.push(mutations);
-        return { applied: mutations.length, state: `s${mutations.length}` };
+        return Promise.resolve({ applied: mutations.length, state: `s${mutations.length}` });
       },
       applyServer(state: string): void {
         states.push(state);
       },
     };
 
-    // Tab 1: toggle → engine.enqueue. The await proves the write is durable in
-    // IndexedDB before the promise resolves; the tab dies before any flush.
     const tab1 = createSyncEngine({
       outbox: createOutbox(idbQueueStorage()),
       domains: [domain],
@@ -544,7 +516,6 @@ describe("Outbox (idb backend)", () => {
     const mutation = await tab1.enqueue("bookmarks", "m1");
     expect(batches).toHaveLength(0);
 
-    // Tab 2 (hard reload): fresh engine + outbox instances, same fake IDB.
     const tab2 = createSyncEngine({
       outbox: createOutbox(idbQueueStorage()),
       domains: [domain],
@@ -556,8 +527,8 @@ describe("Outbox (idb backend)", () => {
     await tab2.flush();
 
     expect(batches).toHaveLength(1);
-    expect(batches[0]!.map((m) => m.id)).toEqual([mutation.id]);
-    expect(batches[0]!.map((m) => m.payload)).toEqual(["m1"]);
+    expect(batches[0]?.map((m) => m.id)).toEqual([mutation.id]);
+    expect(batches[0]?.map((m) => m.payload)).toEqual(["m1"]);
     expect(tab2.pending).toBe(0);
     expect(states).toEqual(["s1"]);
   });

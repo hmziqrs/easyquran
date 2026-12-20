@@ -1,12 +1,7 @@
-//! Long-form text: the code editor, the diff of two texts, and the
-//! markdown document, all with their parts styled here.
-
 use nsh_base::rich_editor::view::{RichEditorClasses, rich_editor};
 use nsh_base::{DiffLayout, TextViewClasses, diff_view, editor, text_view, theme};
 use nsh_core::prelude::*;
 
-/// A code editor for `value`, with line numbers and the app's surface.
-/// It scrolls itself; give it a bounded height.
 pub fn editor_of(
     name: &'static str,
     value: Signal<SharedString>,
@@ -28,10 +23,7 @@ pub fn editor_of(
         .text_color(move || theme().card_foreground)
 }
 
-/// The changes between two texts, unified, with the app's line colors.
 pub fn diff_view_of(old_value: SharedString, new_value: SharedString) -> impl IntoElement {
-    // The classes struct is `#[non_exhaustive]`, so fields are assigned
-    // after `default()` instead of a literal.
     #[allow(clippy::field_reassign_with_default)]
     let mut classes = nsh_base::DiffViewClasses::default();
     classes.side = Some("bg-card rounded-lg border border-border overflow-hidden".into());
@@ -48,8 +40,6 @@ pub fn diff_view_of(old_value: SharedString, new_value: SharedString) -> impl In
         .text_color(move || theme().card_foreground)
 }
 
-/// A markdown document, selectable, in the body type; links stay
-/// reported, not opened, until the screen decides.
 pub fn markdown_of(markdown: impl IntoReactive<SharedString> + 'static) -> impl IntoElement {
     let markdown = markdown.into_reactive();
     text_view()
@@ -69,12 +59,7 @@ pub fn markdown_of(markdown: impl IntoReactive<SharedString> + 'static) -> impl 
         })
 }
 
-/// A rich text document editor (headings, lists, marks, Markdown
-/// shortcuts) over `content`, ProseMirror's JSON. Its surface is the
-/// app's; reading the document back goes through the session, so edits
-/// live in the editor until the screen asks for it.
 pub fn rich_editor_of(content: serde_json::Value, placeholder: &'static str) -> impl IntoElement {
-    // `#[non_exhaustive]`: assign fields on `default()` (see above).
     #[allow(clippy::field_reassign_with_default)]
     let mut classes = RichEditorClasses::default();
     classes.root = Some("bg-card text-card-foreground".into());

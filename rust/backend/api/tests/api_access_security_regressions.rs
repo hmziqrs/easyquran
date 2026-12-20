@@ -437,7 +437,6 @@ async fn hidden_post_comments_visible_to_author_and_admin_not_moderator() {
             json!({"post_id": post.id, "content": "Allowed discussion"}),
         )
         .await;
-        // A28: a Moderator can neither comment on nor read hidden-post comments.
         if user.id == moderator.id {
             assert_eq!(
                 status,
@@ -531,7 +530,6 @@ async fn owned_media_and_admin_media_assignment_remain_allowed() {
     let category = seed_category(&state).await;
     let media = seed_media(&state, Some(author.id)).await;
     let app = router_with_state(state.clone());
-    // A28: a Moderator cannot attach another user's media; an Admin still can.
     let moderator_cookie = login_cookie(&state, &moderator).await;
     let (status, body) = post_json(
         &app,
@@ -596,7 +594,6 @@ async fn bookmark_sync_rejects_account_mismatch_before_mutation_or_snapshot() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    // The server-seeded default folder and the private folder, in rev order.
     assert_eq!(body["folders"].as_array().unwrap().len(), 2);
     assert_eq!(body["folders"][1]["id"], private_folder);
     let (status, body) = post_json(

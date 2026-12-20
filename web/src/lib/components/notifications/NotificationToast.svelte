@@ -5,7 +5,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import type { Attachment } from "svelte/attachments";
 
   function dismiss(): void {
@@ -48,19 +48,19 @@
       aria-live="polite"
       class="fixed left-1/2 top-4 z-[1001] flex w-[min(92vw,380px)] -translate-x-1/2 items-start gap-3 rounded-card border border-border-strong bg-popover/95 p-4 backdrop-blur-md"
     >
-      <div class="flex size-8 shrink-0 items-center justify-center rounded-sm bg-primary-soft text-primary">
+      <div class="flex size-8 shrink-0 items-center justify-center rounded-control bg-primary-soft text-primary">
         <span class="text-base leading-none" aria-hidden="true">✦</span>
       </div>
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium text-foreground">{title}</p>
         {#if body}
-          <p class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-foreground-secondary">{body}</p>
+          <p class="mt-1 line-clamp-2 text-xs text-foreground-secondary">{body}</p>
         {/if}
         {#if url}
           <a
             href={url}
             onclick={dismiss}
-            class="mt-1.5 inline-block text-xs text-primary underline underline-offset-2 hover:text-primary/80"
+            class="mt-2 inline-block text-xs text-primary underline underline-offset-2 hover:text-primary/80"
           >
             Open
           </a>

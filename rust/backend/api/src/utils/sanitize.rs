@@ -74,7 +74,6 @@ where
     }
 }
 
-/// Sitemap (router.rs) interpolates author-controlled slugs raw into XML; without this, a slug like `</loc></url>` injects into /sitemap.xml. No test pins it.
 pub fn xml_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
@@ -198,8 +197,8 @@ mod tests {
         let cases = [
             serde_json::json!({}),
             serde_json::json!({ "blocks": "not-an-array" }),
-            serde_json::json!({ "blocks": [/* empty */] }),
-            serde_json::json!({ "blocks": [{ "type": "paragraph" /* no data */ }] }),
+            serde_json::json!({ "blocks": [] }),
+            serde_json::json!({ "blocks": [{ "type": "paragraph"  }] }),
         ];
         for mut c in cases {
             sanitize_editorjs_content(&mut c);

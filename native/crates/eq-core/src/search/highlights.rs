@@ -1,10 +1,5 @@
-//! Highlight presentation (`quran/search/highlights.ts`): untrusted
-//! ranges sorted, clamped, merged, and the text cut into plain and
-//! highlighted segments that join back to the verbatim text.
-
 use super::corpus::Highlight;
 
-/// One run of a hit's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     pub start: usize,
@@ -13,15 +8,11 @@ pub struct Segment {
 }
 
 impl Segment {
-    /// The run's text.
     pub fn text<'a>(&self, text: &'a str) -> &'a str {
         &text[self.start..self.end]
     }
 }
 
-/// `highlightSegments`, over byte offsets: ranges off a char boundary or
-/// outside the text are dropped, ends past the text clamped, overlaps
-/// merged.
 pub fn highlight_segments(text: &str, highlights: &[Highlight]) -> Vec<Segment> {
     let len = text.len();
     let mut ranges: Vec<(usize, usize)> = highlights

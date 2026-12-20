@@ -1,12 +1,7 @@
-//! The avatar: a person's picture with initials as the fallback, and the
-//! group that stacks them.
-
 use nsh_base::{avatar, avatar_group, theme};
 use nsh_core::element::ImageSrc;
 use nsh_core::prelude::*;
 
-/// A round avatar for `src`, falling back to the name's initials while it
-/// loads, when it fails, or without one.
 pub fn avatar_image(
     src: impl Fn() -> Option<String> + 'static,
     name: impl Into<SharedString>,
@@ -32,7 +27,6 @@ pub fn avatar_image(
         })
 }
 
-/// A group of overlapping avatars, showing `+n` past `limit`.
 pub fn avatar_group_of(
     avatars: impl IntoIterator<Item = impl IntoElement>,
     limit: u32,

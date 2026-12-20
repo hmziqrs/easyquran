@@ -23,7 +23,6 @@ import {
 import type { MarketingLocale, MarketingSeoCopy } from "#lib/i18n/marketing-copy.js";
 
 export interface FaqEntry {
-  /** Stable across locales: DOM keys and structured-data order must not depend on translation. */
   id: string;
   q: string;
   a: string;
@@ -38,7 +37,6 @@ export interface FaqResolvedCopy {
   missingLink: string;
 }
 
-/** FAQ page copy. Also feeds the FAQPage structured data, so it is localized with the page. */
 export function resolveFaqCopy(locale: MarketingLocale): FaqResolvedCopy {
   return {
     seo: {

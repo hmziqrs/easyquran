@@ -26,7 +26,6 @@ pub fn set_key(key: &[u8]) -> Result<(), String> {
     let mut arr = [0u8; 32];
     arr.copy_from_slice(key);
     let wrapped = Zeroizing::new(arr);
-    // Reject a conflicting key so rotation can't silently half-overwrite the slot.
     FIELD_ENC_KEY.get_or_init(|| wrapped);
     if FIELD_ENC_KEY.get().map(|w| &**w) != Some(&arr) {
         return Err(
@@ -50,7 +49,6 @@ pub fn set_previous_key(key: Option<&[u8]>) -> Result<(), String> {
     }
     let mut arr = [0u8; 32];
     arr.copy_from_slice(key);
-    // Reject a conflicting mid-process change — surface it, don't silently reset.
     if let Some(existing) = FIELD_ENC_KEY_PREV.get() {
         if **existing != arr {
             return Err(
@@ -109,7 +107,6 @@ fn strip_version_prefix(blob: &str) -> (&str, bool) {
 }
 
 pub fn encrypt_with(plaintext: &str, key: &[u8; 32]) -> Result<String, FieldCryptoError> {
-    // The getrandom error must propagate: falling back to the zeroed buffer would reuse an all-zero nonce, catastrophic for GCM.
     let mut nonce_bytes = Zeroizing::new([0u8; NONCE_LEN]);
     getrandom(nonce_bytes.as_mut()).map_err(|_| FieldCryptoError::Rng)?;
     let nonce = Nonce::from_slice(&*nonce_bytes);
@@ -246,7 +243,6 @@ fn compute_siv(subkey: &[u8; 32], plaintext: &[u8]) -> Zeroizing<[u8; SHA256_LEN
     Zeroizing::new(arr)
 }
 
-/// Errors deliberately conflate wrong-key and tampered-ciphertext to avoid a decryption oracle.
 #[derive(Debug, thiserror::Error)]
 pub enum FieldCryptoError {
     #[error("field-encryption key is not installed (set FIELD_ENC_KEY at boot)")]

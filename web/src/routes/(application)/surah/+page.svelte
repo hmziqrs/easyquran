@@ -68,7 +68,8 @@
             <span
               dir="rtl"
               lang="ar"
-              class="shrink-0 font-arabic text-[22px] leading-[1.8] text-muted-foreground transition-colors group-hover:text-foreground"
+              class="shrink-0 text-xl text-muted-foreground transition-colors group-hover:text-foreground"
+              style="font-family: var(--font-arabic)"
             >
               {surah.arabic}
             </span>

@@ -2,7 +2,7 @@
   import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
   import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import { toast } from "svelte-sonner";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import {
     applyImport,
@@ -56,7 +56,7 @@
 <div {id} tabindex="-1" class="scroll-mt-24 outline-none">
   <SettingsSection title={heading} description={copy.intro}>
     <SettingRow label={copy.exportLabel} description={copy.exportNote} orientation="horizontal">
-      <Button variant="outline-ink" size="sm" onclick={() => downloadExportFile()}>
+      <Button variant="outline" size="sm" onclick={() => downloadExportFile()}>
         {copy.exportLabel}
       </Button>
     </SettingRow>
@@ -71,7 +71,7 @@
         aria-hidden="true"
         onchange={onPick}
       />
-      <Button variant="outline-ink" size="sm" onclick={() => fileInput?.click()}>
+      <Button variant="outline" size="sm" onclick={() => fileInput?.click()}>
         {copy.importLabel}
       </Button>
     </SettingRow>

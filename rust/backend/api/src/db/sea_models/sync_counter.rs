@@ -1,7 +1,3 @@
-//! Per-user, per-domain sync counters: `rev` orders delta pulls, the floor bounds
-//! how far back a client may stand. A write takes its `rev` here inside its own
-//! transaction, so a pull can never see a row whose `rev` was not yet committed.
-
 use eq_sync_core::{canonical_json, parse_stamp};
 use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
 use serde_json::Value;
@@ -61,9 +57,6 @@ pub async fn floor_ms<C: ConnectionTrait>(conn: &C, user_id: i32, domain: &str) 
     read_i64(conn, user_id, domain, "floor_ms").await
 }
 
-/// A stamp rewritten to `server + 60 s` rises with the server's clock, so the same
-/// bytes sent twice would look newer the second time. A register holding the same
-/// value from the same device and counter is that replay: keep the stored one.
 pub fn absorb_rewritten_replays(current: &Value, incoming: &mut Value) {
     let Some(fields) = incoming.as_object_mut() else {
         return;
@@ -86,7 +79,6 @@ pub fn absorb_rewritten_replays(current: &Value, incoming: &mut Value) {
     }
 }
 
-/// `table` is a fixed name from this crate, never input.
 pub async fn is_scrubbed<C: ConnectionTrait>(
     conn: &C,
     table: &str,
@@ -111,8 +103,6 @@ pub async fn is_scrubbed<C: ConnectionTrait>(
     }
 }
 
-/// The epoch a restore bumps (`app_constants.sync_epoch`). A client that sees it
-/// change does a full pull and marks every local row dirty.
 pub async fn sync_epoch<C: ConnectionTrait>(conn: &C) -> DbResult<String> {
     let row = conn
         .query_one(Statement::from_string(

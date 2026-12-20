@@ -1,8 +1,3 @@
-//! Pure merge rules for every synced domain: no IO, no clock, no database.
-//! `contracts/sync.md` is the spec; `contracts/sync-vectors.json` pins this crate
-//! and `web/src/lib/sync/merge.ts` to the same results. Rows are JSON objects so
-//! a register this build does not know about survives a merge untouched.
-
 mod canonical;
 mod merge;
 mod stamp;

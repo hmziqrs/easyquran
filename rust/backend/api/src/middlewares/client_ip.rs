@@ -9,8 +9,6 @@ use rux_request_gate::{InternalServiceId, RequestIdentity};
 
 use crate::utils::telemetry::{record_ingress_rejection, IngressRejection};
 
-/// Server-only shared secret used to recognize trusted Docker-internal SSR.
-/// Layered as an extension by main.rs; never logged or surfaced publicly.
 #[derive(Clone)]
 pub struct InternalApiToken(pub std::sync::Arc<str>);
 
@@ -21,8 +19,6 @@ impl std::fmt::Debug for InternalApiToken {
     }
 }
 
-// Docker/localhost healthchecks carry no CF header and no internal token; they
-// must never enter identity, rate-limit, or route-blocker state.
 fn is_health_route(path: &str) -> bool {
     path == "/healthz" || path.ends_with("/health/ready")
 }
@@ -47,15 +43,9 @@ fn reject_untrusted_proxy_peer() -> Response {
     (StatusCode::BAD_REQUEST, body).into_response()
 }
 
-/// CIDR allowlist gating forwarded client-IP headers (e.g. CF-Connecting-IP):
-/// when non-empty, the TCP peer (`ConnectInfo`) must fall inside a listed
-/// network before the header is believed. Empty/unset keeps the header
-/// presence-only check. Layered as an extension by main.rs from HttpSettings.
 #[derive(Clone, Default)]
 pub struct TrustedProxyCidrs(pub std::sync::Arc<Vec<ipnet::IpNet>>);
 
-// ConnectInfo (peer-as-identity) has nothing to validate — the gate only
-// guards header-based sources, where a spoofable value is trusted.
 fn uses_forwarded_header_source(req: &Request) -> bool {
     !matches!(
         req.extensions().get::<axum_client_ip::ClientIpSource>(),
@@ -75,8 +65,6 @@ fn forwarded_header_from_untrusted_peer(req: &Request, trusted: &TrustedProxyCid
         && !peer_within_trusted_cidrs(req, &trusted.0)
 }
 
-/// Edge marker Cloudflare stamps on every origin request (`INGRESS_EDGE_MARKER`).
-/// Layered as an extension by main.rs; never logged or surfaced publicly.
 #[derive(Clone, Default)]
 pub struct IngressMarker(pub std::sync::Arc<str>);
 
@@ -90,8 +78,6 @@ impl std::fmt::Debug for IngressMarker {
 const MARKER_HEADER: &str = "x-eq-ingress-marker";
 const CF_HEADER: &str = "cf-connecting-ip";
 const INTERNAL_TOKEN_HEADER: &str = "x-easyquran-internal-token";
-/// Nothing past the resolver may read these: the verified identity is the only
-/// client address downstream code can see.
 const SCRUBBED_HEADERS: [&str; 5] = [
     "x-forwarded-for",
     "x-real-ip",
@@ -115,8 +101,6 @@ fn scrub_forwarding_headers(req: &mut Request) {
     }
 }
 
-/// The TCP peer may act as trusted ingress. An empty list only reaches this in
-/// development: production refuses to boot on one, and fails closed if it does.
 fn peer_is_trusted(req: &Request, is_prod: bool) -> bool {
     let cidrs = req
         .extensions()
@@ -129,8 +113,6 @@ fn peer_is_trusted(req: &Request, is_prod: bool) -> bool {
     peer_within_trusted_cidrs(req, &cidrs)
 }
 
-/// In production every external request must carry the edge marker, compared
-/// constant-time, before any forwarded header is considered.
 fn check_edge_marker(req: &Request, path: &str) -> Result<(), Response> {
     let expected = req
         .extensions()
@@ -169,11 +151,6 @@ pub async fn resolve_client_ip(mut req: Request, next: Next) -> Response {
         .unwrap_or_else(|| std::sync::Arc::<str>::from(""));
     let is_prod = crate::config::settings::is_production().unwrap_or(true);
 
-    // Trusted internal SSR (Bun): constant-time match on the server-only token,
-    // from a peer inside the same gate external traffic passes. SSR reaches the
-    // api over the Docker network, so it carries no edge marker. A token that
-    // fails either check NEVER grants internal treatment: it falls through to
-    // external resolution, which rejects in production.
     if let Some(provided) = req.headers().get(INTERNAL_TOKEN_HEADER) {
         let token_ok = secret_matches(provided.as_bytes(), internal_token.as_bytes());
         if token_ok && peer_is_trusted(&req, is_prod) {
@@ -194,10 +171,6 @@ pub async fn resolve_client_ip(mut req: Request, next: Next) -> Response {
         }
     }
 
-    // External identity via the layered ClientIpSource (CfConnectingIp in prod).
-    // Header trust is peer-gated: a forwarded header is only believed when the
-    // TCP peer falls inside TRUSTED_PROXY_CIDRS; anything else presenting that
-    // header is rejected outright rather than keyed by a spoofed IP.
     let trusted = req.extensions().get::<TrustedProxyCidrs>().cloned();
     let peer_rejected = match &trusted {
         Some(cidrs) if !cidrs.0.is_empty() => forwarded_header_from_untrusted_peer(&req, cidrs),
@@ -212,7 +185,6 @@ pub async fn resolve_client_ip(mut req: Request, next: Next) -> Response {
         return reject_untrusted_proxy_peer();
     }
 
-    // Two values would let an appended header choose its own identity.
     if req.headers().get_all(CF_HEADER).iter().count() > 1 {
         tracing::warn!(path = %path, "duplicate CF-Connecting-IP headers; rejecting");
         return reject("ambiguous_client_identity", "Duplicate client-IP headers.");
@@ -368,8 +340,6 @@ mod tests {
     #[tokio::test]
     async fn forged_token_alone_is_not_trusted_as_internal() {
         let _g = env_lock();
-        // No InternalApiToken extension wired → empty expected token → the
-        // forged header must not grant internal treatment; resolves as external.
         let app = echo_identity_router();
         let resp = app
             .oneshot(
@@ -439,7 +409,6 @@ mod tests {
 
     #[tokio::test]
     async fn internal_token_compared_constant_time_rejects_close_value() {
-        // Same-length wrong token must not match (timing/specificity guard).
         let _g = env_lock();
         let app = router_with_token("abcdef0123456789");
         let resp = app
@@ -463,8 +432,6 @@ mod tests {
 
     #[tokio::test]
     async fn production_rejects_external_request_missing_cf_header() {
-        // APP_ENV=production flips the gate: an external request without
-        // CF-Connecting-IP is rejected (400), never collapsed into 'unknown'.
         let _g = env_lock();
         let prev = std::env::var("APP_ENV").ok();
         std::env::set_var("APP_ENV", "production");
@@ -476,7 +443,6 @@ mod tests {
             .layer(Extension(trusted_cidrs(&["10.0.0.0/8"])))
             .layer(Extension(peer("10.1.2.3")));
 
-        // Missing CF header → rejected.
         let missing = app
             .clone()
             .oneshot(
@@ -493,7 +459,6 @@ mod tests {
             "production must reject an external request missing CF-Connecting-IP"
         );
 
-        // With CF header → resolved as External (not rejected).
         let with_cf = app
             .oneshot(
                 Request::builder()
@@ -514,8 +479,6 @@ mod tests {
 
     #[tokio::test]
     async fn production_invalid_token_without_cf_is_rejected() {
-        // An invalid token must not buy internal treatment; without a CF header
-        // the request is treated as external and rejected in production.
         let _g = env_lock();
         let prev = std::env::var("APP_ENV").ok();
         std::env::set_var("APP_ENV", "production");
@@ -540,8 +503,6 @@ mod tests {
 
     #[tokio::test]
     async fn health_route_exemption_holds_in_production() {
-        // /healthz and /quran/health/ready stay exempt even in production: the
-        // Docker healthcheck carries no CF header and must not be rejected.
         let _g = env_lock();
         let prev = std::env::var("APP_ENV").ok();
         std::env::set_var("APP_ENV", "production");
@@ -575,8 +536,6 @@ mod tests {
             None => std::env::remove_var("APP_ENV"),
         }
     }
-
-    // --- M11: forwarded-header trust is peer-gated by TRUSTED_PROXY_CIDRS ------
 
     fn trusted_cidrs(cidrs: &[&str]) -> TrustedProxyCidrs {
         TrustedProxyCidrs(std::sync::Arc::new(
@@ -661,8 +620,6 @@ mod tests {
 
     #[tokio::test]
     async fn connect_info_source_is_exempt_from_the_peer_gate() {
-        // IP_SOURCE=ConnectInfo trusts the peer itself — no spoofable header is
-        // consulted, so a configured CIDR list must not 400 the request.
         let _g = env_lock();
         let app: Router = Router::new()
             .route(

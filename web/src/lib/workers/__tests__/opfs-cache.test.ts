@@ -44,34 +44,37 @@ class FakeFileHandle {
     public name: string,
   ) {}
   get bytes(): Uint8Array {
-    return this.parent.files.get(this.name)!;
+    return must(this.parent.files.get(this.name));
   }
-  async getFile() {
-    return {
+  getFile() {
+    return Promise.resolve({
       size: this.bytes.byteLength,
-      arrayBuffer: async () => {
+      arrayBuffer: () => {
         this.parent.arrayBufferReads += 1;
-        return this.bytes.buffer.slice(0);
+        return Promise.resolve(this.bytes.buffer.slice(0));
       },
-    };
+    });
   }
-  async createWritable() {
+  createWritable() {
     let buf = new Uint8Array(0);
-    return {
-      write: async (chunk: Uint8Array) => {
+    return Promise.resolve({
+      write: (chunk: Uint8Array) => {
         buf = chunk.slice(0);
+        return Promise.resolve();
       },
-      close: async () => {
+      close: () => {
         this.parent.files.set(this.name, buf);
+        return Promise.resolve();
       },
-    };
+    });
   }
-  async move(name: string) {
+  move(name: string) {
     const b = this.parent.files.get(this.name);
-    if (!b) throw new DOMException(this.name, "NotFoundError");
+    if (!b) return Promise.reject(new DOMException(this.name, "NotFoundError"));
     this.parent.files.delete(this.name);
     this.parent.files.set(name, b);
     this.name = name;
+    return Promise.resolve();
   }
 }
 
@@ -81,36 +84,36 @@ class FakeDirHandle {
   arrayBufferReads = 0;
   keyScans = 0;
   constructor(public name = "") {}
-  async getDirectoryHandle(name: string, opts: { create?: boolean } = {}): Promise<FakeDirHandle> {
-    if (this.files.has(name)) throw new DOMException(name, "TypeMismatchError");
+  getDirectoryHandle(name: string, opts: { create?: boolean } = {}): Promise<FakeDirHandle> {
+    if (this.files.has(name)) return Promise.reject(new DOMException(name, "TypeMismatchError"));
     const existing = this.dirs.get(name);
-    if (existing) return existing;
-    if (!opts.create) throw new DOMException(name, "NotFoundError");
+    if (existing) return Promise.resolve(existing);
+    if (!opts.create) return Promise.reject(new DOMException(name, "NotFoundError"));
     const d = new FakeDirHandle(name);
     this.dirs.set(name, d);
-    return d;
+    return Promise.resolve(d);
   }
-  async getFileHandle(name: string, opts: { create?: boolean } = {}): Promise<FakeFileHandle> {
-    if (this.dirs.has(name)) throw new DOMException(name, "TypeMismatchError");
-    if (this.files.has(name)) return new FakeFileHandle(this, name);
-    if (!opts.create) throw new DOMException(name, "NotFoundError");
+  getFileHandle(name: string, opts: { create?: boolean } = {}): Promise<FakeFileHandle> {
+    if (this.dirs.has(name)) return Promise.reject(new DOMException(name, "TypeMismatchError"));
+    if (this.files.has(name)) return Promise.resolve(new FakeFileHandle(this, name));
+    if (!opts.create) return Promise.reject(new DOMException(name, "NotFoundError"));
     this.files.set(name, new Uint8Array(0));
-    return new FakeFileHandle(this, name);
+    return Promise.resolve(new FakeFileHandle(this, name));
   }
   async *keys(): AsyncIterable<string> {
     this.keyScans += 1;
     for (const n of [...this.dirs.keys(), ...this.files.keys()]) yield n;
   }
-  async removeEntry(name: string): Promise<void> {
+  removeEntry(name: string): Promise<void> {
     if (this.dirs.has(name)) {
       this.dirs.delete(name);
-      return;
+      return Promise.resolve();
     }
     if (this.files.has(name)) {
       this.files.delete(name);
-      return;
+      return Promise.resolve();
     }
-    throw new DOMException(name, "NotFoundError");
+    return Promise.reject(new DOMException(name, "NotFoundError"));
   }
 }
 
@@ -139,11 +142,8 @@ interface FakeCursor {
 }
 interface FakeStoreHandle {
   data: Map<unknown, unknown>;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes IDBObjectStore.get; key is an opaque IDB valid key and the real callers live in production opfs-cache.ts
   get(key: unknown): FakeReq;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes IDBObjectStore.put; value/key are opaque structured-clone data and the real callers live in production opfs-cache.ts
   put(value: unknown, key?: unknown): FakeReq;
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- fakes IDBObjectStore.delete; key is an opaque IDB valid key
   delete(key: unknown): FakeReq;
   openCursor(): FakeReq;
   openKeyCursor(): FakeReq;
@@ -245,7 +245,7 @@ function buildFakes(): FakeEnv {
             }
             return;
           }
-          const key = keys[i]!;
+          const key = must(keys[i]);
           const cursor: FakeCursor = {
             key,
             value: store.data.get(key),
@@ -284,7 +284,7 @@ function buildFakes(): FakeEnv {
             return;
           }
           const cursor: FakeCursor = {
-            key: keys[i]!,
+            key: must(keys[i]),
             value: undefined,
             continue: () => {
               i += 1;
@@ -312,10 +312,10 @@ function buildFakes(): FakeEnv {
         });
       }
     }
-    function track(_req: FakeReq) {
+    function track() {
       pending += 1;
     }
-    function release(_req: FakeReq) {
+    function release() {
       pending -= 1;
       maybeComplete();
     }
@@ -348,7 +348,7 @@ function buildFakes(): FakeEnv {
   }
 
   const idb: FakeIdbFactory = {
-    open(name: string, _version: number): FakeReq {
+    open(name: string): FakeReq {
       let db = dbByName.get(name);
       const isNew = !db;
       if (!db) {
@@ -390,41 +390,37 @@ function buildFakes(): FakeEnv {
 }
 
 function installFakes(): FakeEnv {
-  if (!fakeSingleton.env) fakeSingleton.env = buildFakes();
+  fakeSingleton.env ??= buildFakes();
   const env = fakeSingleton.env;
-  // SAFETY: globalThis.indexedDB is a real runtime global in the test env; cast exposes the slot to install the fake IDB factory.
   (globalThis as { indexedDB: unknown }).indexedDB = env.idb;
   Object.defineProperty(globalThis.navigator, "storage", {
-    value: { getDirectory: async () => env.root },
+    value: { getDirectory: () => Promise.resolve(env.root) },
     configurable: true,
     writable: true,
   });
-  // SAFETY: globalThis.fetch is a real runtime global; cast exposes the slot to install the default test stub.
-  (globalThis as { fetch: unknown }).fetch = async () => ({
-    ok: true,
-    status: 200,
-    body: null,
-    arrayBuffer: async () => new ArrayBuffer(0),
-  });
+  (globalThis as { fetch: unknown }).fetch = () =>
+    Promise.resolve({
+      ok: true,
+      status: 200,
+      body: null,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    });
   env.reset();
   return env;
 }
 
 function setFetchPayload(bytes: Uint8Array): void {
-  // SAFETY: globalThis.fetch is a real runtime global; cast exposes the slot to install the payload stub.
-  (globalThis as { fetch: unknown }).fetch = async () => ({
-    ok: true,
-    status: 200,
-    body: null,
-    arrayBuffer: async () => bytes.buffer.slice(0),
-  });
+  (globalThis as { fetch: unknown }).fetch = () =>
+    Promise.resolve({
+      ok: true,
+      status: 200,
+      body: null,
+      arrayBuffer: () => Promise.resolve(bytes.buffer.slice(0)),
+    });
 }
 
 function setFetchError(message: string): void {
-  // SAFETY: globalThis.fetch is a real runtime global; cast exposes the slot to install the throwing stub.
-  (globalThis as { fetch: unknown }).fetch = async () => {
-    throw new Error(message);
-  };
+  (globalThis as { fetch: unknown }).fetch = () => Promise.reject(new Error(message));
 }
 
 async function seedFile(tag: string, name: string, bytes: Uint8Array, root: FakeDirHandle) {
@@ -436,11 +432,7 @@ async function seedFile(tag: string, name: string, bytes: Uint8Array, root: Fake
   await w.close();
 }
 
-async function readSeed(
-  tag: string,
-  name: string,
-  root: FakeDirHandle,
-): Promise<Uint8Array | null> {
+async function readSeed(tag: string, name: string, root: FakeDirHandle): Promise<Uint8Array | null> {
   try {
     const top = await root.getDirectoryHandle("easyquran", { create: false });
     const dir = await top.getDirectoryHandle(tag, { create: false });
@@ -452,23 +444,15 @@ async function readSeed(
   }
 }
 
-async function readPointerViaExport(sourceId: string): Promise<ActivePointer | null> {
+function readPointerViaExport(sourceId: string): Promise<ActivePointer | null> {
   return readPointer(sourceId);
 }
 
-// Test-only reinterpreter: openIdb() runs against the faked globalThis.indexedDB,
-// so the typed IDBDatabase it returns is actually a FakeDB at runtime. One
-// SAFETY-justified assertion (no chain, no intermediate widening).
 function reinterpretAs<T>(value: Awaited<ReturnType<typeof openIdb>>): T {
-  // SAFETY: the faked indexedDB.open returns a FakeDB; openIdb's IDBDatabase
-  // return type hides that fake shape. T is always FakeDB at the call site.
   return value as T;
 }
 
 async function breakNextPointerPut(): Promise<() => void> {
-  // Wrap the pointer store so the next readwrite `put` (the commit-phase
-  // writePointer) throws synchronously inside runTxVoid's executor, rejecting
-  // the commit. `get` (readPointer) stays intact, and other DBs are untouched.
   const pointerDb = reinterpretAs<FakeDB>(await openIdb(POINTER_DB, POINTER_STORE));
   const origTransaction = pointerDb.transaction.bind(pointerDb);
   pointerDb.transaction = (store: string, mode: IDBTransactionMode): FakeTx => {
@@ -477,11 +461,9 @@ async function breakNextPointerPut(): Promise<() => void> {
     const origObjectStore = tx.objectStore.bind(tx);
     tx.objectStore = (): FakeStoreHandle => {
       const handle = origObjectStore(store);
-      // SAFETY: the override only needs to throw on the next put call; the
-      // arrow's never-returning body is assignable to FakeStoreHandle["put"].
-      handle.put = ((..._args: unknown[]) => {
+      handle.put = () => {
         throw new Error("commit writePointer boom");
-      }) as FakeStoreHandle["put"];
+      };
       return handle;
     };
     return tx;
@@ -499,10 +481,9 @@ async function breakMetadataPuts(): Promise<() => void> {
     const origObjectStore = tx.objectStore.bind(tx);
     tx.objectStore = (): FakeStoreHandle => {
       const handle = origObjectStore(store);
-      // SAFETY: test override intentionally replaces FakeStoreHandle.put with a never-returning failure stub.
-      handle.put = ((..._args: unknown[]) => {
+      handle.put = () => {
         throw new Error("metadata interrupted");
-      }) as FakeStoreHandle["put"];
+      };
       return handle;
     };
     return tx;
@@ -666,19 +647,15 @@ describe("filterSourceFiles", () => {
 
 describe("ensureArtifact crash-safe OPFS flow", () => {
   let env: ReturnType<typeof installFakes>;
-  // SAFETY: globalThis.fetch is a real runtime global; cast snapshots it for afterEach restore.
   const realFetch = (globalThis as { fetch?: unknown }).fetch;
 
   beforeEach(() => {
     env = installFakes();
   });
   afterEach(() => {
-    // SAFETY: globalThis.fetch is a real runtime global; cast restores the snapshot.
     (globalThis as { fetch?: unknown }).fetch = realFetch;
-    // SAFETY: navigator.storage is optional at runtime; cast exposes it for conditional teardown.
     const nav = globalThis.navigator as { storage?: unknown } | undefined;
     if (nav) delete nav.storage;
-    // SAFETY: globalThis.indexedDB is set by installFakes; cast exposes it for teardown.
     delete (globalThis as { indexedDB?: unknown }).indexedDB;
   });
 
@@ -692,13 +669,11 @@ describe("ensureArtifact crash-safe OPFS flow", () => {
 
     const top = await env.root.getDirectoryHandle("easyquran", { create: false });
     const sourceDir = await top.getDirectoryHandle(spec.id, { create: false });
-    // Persisted temp validation reads bytes once. Promotion verifies File.size;
-    // it must not materialize the complete active SQLite file again.
     expect(sourceDir.arrayBufferReads).toBe(1);
 
     const active = await readSeed(spec.id, activeFileName(spec.id), env.root);
     expect(active).not.toBeNull();
-    expect(active!.byteLength).toBe(16);
+    expect(must(active).byteLength).toBe(16);
 
     const temp = await readSeed(spec.id, tempFileName(spec.id), env.root);
     expect(temp).toBeNull();
@@ -713,10 +688,14 @@ describe("ensureArtifact crash-safe OPFS flow", () => {
     await writePointer({ sourceId: spec.id, activeFile: activeFileName(spec.id) });
 
     let fetched = 0;
-    // SAFETY: globalThis.fetch is a real runtime global; cast exposes the slot to install the counting stub.
-    (globalThis as { fetch: unknown }).fetch = async () => {
+    (globalThis as { fetch: unknown }).fetch = () => {
       fetched += 1;
-      return { ok: true, status: 200, body: null, arrayBuffer: async () => new ArrayBuffer(0) };
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        body: null,
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+      });
     };
 
     const art = await ensureArtifact(spec);
@@ -732,19 +711,13 @@ describe("ensureArtifact crash-safe OPFS flow", () => {
     const failValidate = () => {
       throw new Error("content reject");
     };
-    await expect(ensureArtifact(spec, undefined, { validate: failValidate })).rejects.toThrow(
-      /content reject/,
-    );
+    await expect(ensureArtifact(spec, undefined, { validate: failValidate })).rejects.toThrow(/content reject/);
     expect(await readSeed(spec.id, tempFileName(spec.id), env.root)).toBeNull();
     expect(await readSeed(spec.id, activeFileName(spec.id), env.root)).toBeNull();
     expect(await readPointerViaExport(spec.id)).toBeNull();
   });
 
   it("cleans the staged temp and leaves the existing pointer stable when a redownload's validation rejects", async () => {
-    // Not a corpus-preservation claim: a same-spec valid corpus is served from
-    // cache and never redownloaded, so this asserts only temp-cleanup,
-    // active-file immutability, and pointer stability (cross-spec preservation
-    // is covered in the W10c block below).
     const spec = makeSpec(16);
     const activeBefore = new Uint8Array(4).fill(1);
     await seedFile(spec.id, activeFileName(spec.id), activeBefore, env.root);
@@ -754,14 +727,12 @@ describe("ensureArtifact crash-safe OPFS flow", () => {
     const failValidate = () => {
       throw new Error("content reject");
     };
-    await expect(ensureArtifact(spec, undefined, { validate: failValidate })).rejects.toThrow(
-      /content reject/,
-    );
+    await expect(ensureArtifact(spec, undefined, { validate: failValidate })).rejects.toThrow(/content reject/);
 
     expect(await readSeed(spec.id, tempFileName(spec.id), env.root)).toBeNull();
     const activeAfter = await readSeed(spec.id, activeFileName(spec.id), env.root);
     expect(activeAfter).not.toBeNull();
-    expect(Array.from(activeAfter!)).toEqual(Array.from(activeBefore));
+    expect(Array.from(must(activeAfter))).toEqual(Array.from(activeBefore));
     const pointer = await readPointerViaExport(spec.id);
     expect(pointer?.activeFile).toBe(activeFileName(spec.id));
   });
@@ -806,7 +777,7 @@ describe("ensureArtifact crash-safe OPFS flow", () => {
     expect(art.downloaded).toBe(true);
     expect(art.bytes.byteLength).toBe(16);
     const active = await readSeed(spec.id, activeFileName(spec.id), env.root);
-    expect(active!.byteLength).toBe(16);
+    expect(must(active).byteLength).toBe(16);
     expect(await readPointerViaExport(spec.id)).toEqual({
       sourceId: spec.id,
       activeFile: activeFileName(spec.id),
@@ -858,8 +829,6 @@ describe("ensureArtifact crash-safe OPFS flow", () => {
     await deleteCachedArtifact(spec.id, spec.id);
     expect(await readSeed(spec.id, activeFileName(spec.id), env.root)).toBeNull();
     expect(await readPointerViaExport(spec.id)).toBeNull();
-    // Eviction must not touch a staging temp (would race an in-flight stage of
-    // the same id during runPrune); the boot sweep reclaims it instead.
     expect(await readSeed(spec.id, tempFileName(spec.id), env.root)).not.toBeNull();
     await sweepAbandonedTemps();
     expect(await readSeed(spec.id, tempFileName(spec.id), env.root)).toBeNull();
@@ -867,7 +836,6 @@ describe("ensureArtifact crash-safe OPFS flow", () => {
 });
 
 describe("ensureArtifact session fallback", () => {
-  // SAFETY: globalThis.fetch is a real runtime global; cast snapshots it for afterEach restore.
   const realFetch = (globalThis as { fetch?: unknown }).fetch;
 
   function stripOpfs(): void {
@@ -878,9 +846,6 @@ describe("ensureArtifact session fallback", () => {
     });
   }
 
-  // Wrap the quran artifact store so every `put` (the persist attempt in
-  // ensureIdbArtifact) throws synchronously inside runTxVoid's executor,
-  // rejecting the persist. `get` stays intact, and other DBs are untouched.
   async function breakQuranPuts(): Promise<() => void> {
     const quranDb = reinterpretAs<FakeDB>(await openIdb(QURAN_DB, QURAN_STORE));
     const origTransaction = quranDb.transaction.bind(quranDb);
@@ -890,11 +855,9 @@ describe("ensureArtifact session fallback", () => {
       const origObjectStore = tx.objectStore.bind(tx);
       tx.objectStore = (): FakeStoreHandle => {
         const handle = origObjectStore(store);
-        // SAFETY: the override only needs to throw on every put call; the
-        // arrow's never-returning body is assignable to FakeStoreHandle["put"].
-        handle.put = ((..._args: unknown[]) => {
+        handle.put = () => {
           throw new Error("quran put refused");
-        }) as FakeStoreHandle["put"];
+        };
         return handle;
       };
       return tx;
@@ -908,12 +871,9 @@ describe("ensureArtifact session fallback", () => {
     installFakes();
   });
   afterEach(() => {
-    // SAFETY: globalThis.fetch is a real runtime global; cast restores the snapshot.
     (globalThis as { fetch?: unknown }).fetch = realFetch;
-    // SAFETY: navigator.storage is optional at runtime; cast exposes it for conditional teardown.
     const nav = globalThis.navigator as { storage?: unknown } | undefined;
     if (nav) delete nav.storage;
-    // SAFETY: globalThis.indexedDB is set by installFakes; cast exposes the slot for teardown.
     delete (globalThis as { indexedDB?: unknown }).indexedDB;
   });
 
@@ -928,9 +888,7 @@ describe("ensureArtifact session fallback", () => {
     expect(art.store).toBe("session");
     expect(art.downloaded).toBe(true);
 
-    expect(await listCachedArtifacts()).toEqual([
-      { id: spec.id, store: "session", tag: spec.id, sizeBytes: 16 },
-    ]);
+    expect(await listCachedArtifacts()).toEqual([{ id: spec.id, store: "session", tag: spec.id, sizeBytes: 16 }]);
 
     await deleteCachedArtifact(spec.id, spec.id);
     expect(await listCachedArtifacts()).toEqual([]);
@@ -947,9 +905,7 @@ describe("ensureArtifact session fallback", () => {
     const second = await ensureArtifact(spec);
     expect(second.store).toBe("idb");
 
-    expect(await listCachedArtifacts()).toEqual([
-      { id: spec.id, store: "idb", tag: spec.id, sizeBytes: 16 },
-    ]);
+    expect(await listCachedArtifacts()).toEqual([{ id: spec.id, store: "idb", tag: spec.id, sizeBytes: 16 }]);
     await deleteCachedArtifact(spec.id, spec.id);
     expect(await listCachedArtifacts()).toEqual([]);
   });
@@ -970,18 +926,14 @@ describe("ensureArtifact session fallback", () => {
 
 describe("IDB inventory metadata", () => {
   let env: ReturnType<typeof installFakes>;
-  // SAFETY: test snapshots optional global fetch before stubbing it and restores same value in afterEach.
   const realFetch = (globalThis as { fetch?: unknown }).fetch;
 
   beforeEach(() => {
     env = installFakes();
-    // SAFETY: test removes optional mocked storage property to force IDB fallback.
     delete (globalThis.navigator as { storage?: unknown }).storage;
   });
   afterEach(() => {
-    // SAFETY: restores optional fetch snapshot captured above.
     (globalThis as { fetch?: unknown }).fetch = realFetch;
-    // SAFETY: test removes optional mocked indexedDB property during teardown.
     delete (globalThis as { indexedDB?: unknown }).indexedDB;
   });
 
@@ -992,9 +944,7 @@ describe("IDB inventory metadata", () => {
     expect(artifact.store).toBe("idb");
 
     const inspection = await inspectCachedArtifacts();
-    expect(inspection.artifacts).toEqual([
-      { id: spec.id, store: "idb", tag: spec.id, sizeBytes: spec.sizeBytes },
-    ]);
+    expect(inspection.artifacts).toEqual([{ id: spec.id, store: "idb", tag: spec.id, sizeBytes: spec.sizeBytes }]);
 
     const quranDb = reinterpretAs<FakeDB>(await openIdb(QURAN_DB, QURAN_STORE));
     expect(quranDb.stores.get(QURAN_STORE)?.valueCursorReads).toBe(0);
@@ -1004,12 +954,10 @@ describe("IDB inventory metadata", () => {
   it("keeps legacy bytes discoverable with unknown size when metadata is absent", async () => {
     const spec = makeSpec(16);
     const quranDb = reinterpretAs<FakeDB>(await openIdb(QURAN_DB, QURAN_STORE));
-    quranDb.stores.get(QURAN_STORE)!.data.set(`${spec.id}:${spec.id}`, PAYLOAD(16).buffer);
+    must(quranDb.stores.get(QURAN_STORE)).data.set(`${spec.id}:${spec.id}`, PAYLOAD(16).buffer);
 
     const inspection = await inspectCachedArtifacts();
-    expect(inspection.artifacts).toEqual([
-      { id: spec.id, store: "idb", tag: spec.id, sizeBytes: 0 },
-    ]);
+    expect(inspection.artifacts).toEqual([{ id: spec.id, store: "idb", tag: spec.id, sizeBytes: 0 }]);
     expect(quranDb.stores.get(QURAN_STORE)?.valueCursorReads).toBe(0);
   });
 
@@ -1024,31 +972,21 @@ describe("IDB inventory metadata", () => {
     }
 
     const inspection = await inspectCachedArtifacts();
-    expect(inspection.artifacts).toEqual([
-      { id: spec.id, store: "idb", tag: spec.id, sizeBytes: 0 },
-    ]);
+    expect(inspection.artifacts).toEqual([{ id: spec.id, store: "idb", tag: spec.id, sizeBytes: 0 }]);
   });
 });
 
 describe("W10c a valid corpus stays byte-identical and re-readable through each failure point", () => {
-  // The crash-safe contract: a validated corpus on disk must never be mutated
-  // or destroyed by any failure path. These cases seed a VALID corpus (never
-  // pre-corrupting it in setup) and assert the bytes come back unchanged after
-  // each failure, and that a follow-up read still serves it.
   let env: ReturnType<typeof installFakes>;
-  // SAFETY: globalThis.fetch is a real runtime global; cast snapshots it for afterEach restore.
   const realFetch = (globalThis as { fetch?: unknown }).fetch;
 
   beforeEach(() => {
     env = installFakes();
   });
   afterEach(() => {
-    // SAFETY: globalThis.fetch is a real runtime global; cast restores the snapshot.
     (globalThis as { fetch?: unknown }).fetch = realFetch;
-    // SAFETY: navigator.storage is optional at runtime; cast exposes it for conditional teardown.
     const nav = globalThis.navigator as { storage?: unknown } | undefined;
     if (nav) delete nav.storage;
-    // SAFETY: globalThis.indexedDB is set by installFakes; cast exposes it for teardown.
     delete (globalThis as { indexedDB?: unknown }).indexedDB;
   });
 
@@ -1059,53 +997,46 @@ describe("W10c a valid corpus stays byte-identical and re-readable through each 
     await writePointer({ sourceId: spec.id, activeFile: activeFileName(spec.id) });
 
     let fetched = 0;
-    // SAFETY: globalThis.fetch is a real runtime global; cast exposes the slot to install the counting stub.
-    (globalThis as { fetch: unknown }).fetch = async () => {
+    (globalThis as { fetch: unknown }).fetch = () => {
       fetched += 1;
-      return { ok: true, status: 200, body: null, arrayBuffer: async () => new ArrayBuffer(0) };
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        body: null,
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+      });
     };
 
     for (let i = 0; i < 3; i++) {
       const art = await ensureArtifact(spec);
       expect(art.downloaded).toBe(false);
-      // Bytes are byte-identical to the seeded corpus — no in-place mutation.
       expect(Array.from(art.bytes)).toEqual(Array.from(original));
     }
     expect(fetched).toBe(0);
 
-    // The on-disk file itself is unchanged.
     const onDisk = await readSeed(spec.id, activeFileName(spec.id), env.root);
-    expect(Array.from(onDisk!)).toEqual(Array.from(original));
+    expect(Array.from(must(onDisk))).toEqual(Array.from(original));
   });
 
   it("keeps the valid corpus byte-identical when a separate redownload's validation rejects", async () => {
-    // Seed a valid corpus for spec A. Force the redownload path by dropping the
-    // pointer AND leaving an INVALID legacy file, so adoption fails verifyBytes
-    // and ensureArtifact falls through to a fresh download whose staging is
-    // rejected by the validator. The on-disk file (invalid legacy) is untouched
-    // by the failure; a separately-seeded valid second corpus stays readable.
     const a = makeSpec(16, "en.sahih");
     const valid = PAYLOAD(16);
     await seedFile(a.id, activeFileName(a.id), valid, env.root);
     await writePointer({ sourceId: a.id, activeFile: activeFileName(a.id) });
 
     const b = makeSpec(8, "fr.hamidullah");
-    // Legacy file for B is wrong-sized so it will not be adopted.
     await seedFile(b.id, activeFileName(b.id), new Uint8Array(4).fill(9), env.root);
     setFetchPayload(PAYLOAD(8));
     const rejectValidate = () => {
       throw new Error("content reject");
     };
-    await expect(ensureArtifact(b, undefined, { validate: rejectValidate })).rejects.toThrow(
-      /content reject/,
-    );
+    await expect(ensureArtifact(b, undefined, { validate: rejectValidate })).rejects.toThrow(/content reject/);
 
-    // Spec A's valid corpus is byte-identical and still readable.
     const art = await ensureArtifact(a);
     expect(art.downloaded).toBe(false);
     expect(Array.from(art.bytes)).toEqual(Array.from(valid));
     const onDisk = await readSeed(a.id, activeFileName(a.id), env.root);
-    expect(Array.from(onDisk!)).toEqual(Array.from(valid));
+    expect(Array.from(must(onDisk))).toEqual(Array.from(valid));
   });
 
   it("keeps the valid corpus readable when another artifact's download is interrupted", async () => {
@@ -1118,7 +1049,6 @@ describe("W10c a valid corpus stays byte-identical and re-readable through each 
     setFetchError("network down");
     await expect(ensureArtifact(b)).rejects.toThrow(/network down/);
 
-    // A's corpus survives B's interrupted download byte-identically.
     const art = await ensureArtifact(a);
     expect(art.downloaded).toBe(false);
     expect(Array.from(art.bytes)).toEqual(Array.from(valid));
@@ -1128,12 +1058,10 @@ describe("W10c a valid corpus stays byte-identical and re-readable through each 
     const spec = makeSpec(16);
     const original = PAYLOAD(16);
     await seedFile(spec.id, activeFileName(spec.id), original, env.root);
-    // No pointer yet -> first call adopts the valid legacy file once.
 
     let validates = 0;
     const validate = (bytes: Uint8Array) => {
       validates += 1;
-      // The validator sees the real staged/legacy bytes, not a stub.
       expect(Array.from(bytes)).toEqual(Array.from(original));
     };
 
@@ -1146,7 +1074,6 @@ describe("W10c a valid corpus stays byte-identical and re-readable through each 
       activeFile: activeFileName(spec.id),
     });
 
-    // Second call serves via pointer (no re-validation, no re-adoption).
     const second = await ensureArtifact(spec, undefined, { validate });
     expect(second.downloaded).toBe(false);
     expect(validates).toBe(1);
@@ -1154,17 +1081,11 @@ describe("W10c a valid corpus stays byte-identical and re-readable through each 
   });
 
   it("preserves the valid corpus, cleans the staged temp, and leaves the pointer unchanged when a redownload's commit-phase pointer write fails", async () => {
-    // A is the old validated corpus that must survive B's commit failure.
     const a = makeSpec(16, "en.sahih");
     const valid = PAYLOAD(16);
     await seedFile(a.id, activeFileName(a.id), valid, env.root);
     await writePointer({ sourceId: a.id, activeFile: activeFileName(a.id) });
 
-    // B reaches the commit phase on a fresh redownload; moveOpfsFile promotes
-    // temp -> active (consuming the temp), then writePointer throws. This is
-    // the commit-phase failure point at which the temp is already cleaned and
-    // the pointer is not yet updated. ensureArtifact swallows the OPFS failure
-    // and falls back to IDB, so the call still resolves.
     const b = makeSpec(24, "fr.hamidullah");
     setFetchPayload(PAYLOAD(24));
     const restore = await breakNextPointerPut();
@@ -1175,19 +1096,13 @@ describe("W10c a valid corpus stays byte-identical and re-readable through each 
       restore();
     }
 
-    // OPFS commit failed, so B was served via the IDB fallback.
     expect(result.store).toBe("idb");
-    // The commit move succeeded before the pointer write threw, so B's staged
-    // temp was consumed and cleaned.
     expect(await readSeed(b.id, tempFileName(b.id), env.root)).toBeNull();
-    // The pointer write threw, so B's pointer stays unchanged (none).
     expect(await readPointerViaExport(b.id)).toBeNull();
 
-    // A's valid corpus is untouched by B's commit failure: byte-identical on
-    // disk and still served from cache.
     const onDisk = await readSeed(a.id, activeFileName(a.id), env.root);
     expect(onDisk).not.toBeNull();
-    expect(Array.from(onDisk!)).toEqual(Array.from(valid));
+    expect(Array.from(must(onDisk))).toEqual(Array.from(valid));
     const art = await ensureArtifact(a);
     expect(art.downloaded).toBe(false);
     expect(Array.from(art.bytes)).toEqual(Array.from(valid));
@@ -1197,10 +1112,8 @@ describe("W10c a valid corpus stays byte-identical and re-readable through each 
 describe("pointer round-trip through the pointer store", () => {
   beforeEach(() => installFakes());
   afterEach(() => {
-    // SAFETY: navigator.storage is optional at runtime; cast exposes it for conditional teardown.
     const nav = globalThis.navigator as { storage?: unknown } | undefined;
     if (nav) delete nav.storage;
-    // SAFETY: globalThis.indexedDB is set by installFakes; cast exposes it for teardown.
     delete (globalThis as { indexedDB?: unknown }).indexedDB;
   });
 
@@ -1219,3 +1132,8 @@ describe("pointer round-trip through the pointer store", () => {
     expect(QURAN_ROW_COUNT).toBe(6236);
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

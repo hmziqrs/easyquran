@@ -24,14 +24,11 @@ enum Purpose {
     OAuthLink,
 }
 
-/// Grant held in the caller's session payload (A13). Secret material is stored as
-/// fingerprints, never as the password hash or TOTP seed. The session cookie is the binding.
 #[derive(Clone, Serialize, Deserialize)]
 struct Grant {
     purpose: Purpose,
     user_id: i32,
     issued_at: i64,
-    /// Session id at issue. A rotation keeps the payload but not the id, so the grant dies.
     session_id: String,
     credential: String,
     password: Option<String>,
@@ -95,7 +92,6 @@ pub fn required() -> ErrorResponse {
         .with_context(json!({ "reason": "fresh_auth_required" }))
 }
 
-/// Issues one five-minute security-action grant after complete authentication.
 pub async fn issue(auth: &AuthSession, user: &user::Model) -> Result<(), ErrorResponse> {
     issue_for(auth, user, Purpose::SecurityAction, SESSION_KEY).await
 }
@@ -157,7 +153,6 @@ async fn issue_for(
         return Err(required());
     }
     let sid = auth.session().id().ok_or_else(required)?.to_string();
-    // Replaces any grant of this purpose the session already holds.
     auth.session()
         .insert(key, &Grant::new(purpose, user, sid))
         .await
@@ -166,8 +161,6 @@ async fn issue_for(
     Ok(())
 }
 
-/// Reads the grant under `key` for the signed-in owner. Missing, undecodable (legacy), or
-/// stale-credential grants read as absent.
 async fn current_grant(
     auth: &AuthSession,
     db: &sea_orm::DatabaseConnection,
@@ -216,7 +209,6 @@ async fn available_for(
     Ok(grant.purpose == purpose && grant.is_fresh() && grant.matches(&user))
 }
 
-/// Atomically consumes a session-bound grant, rejecting expiry and credential/factor changes.
 pub async fn consume(
     auth: &AuthSession,
     db: &sea_orm::DatabaseConnection,
@@ -237,8 +229,6 @@ async fn consume_for(
     purpose: Purpose,
     key: &str,
 ) -> Result<(), ErrorResponse> {
-    // Process-local lock: the read-check-remove below must not interleave with another
-    // consume on the same session, or one fresh auth could authorise two actions.
     let _guard = session_challenges::lock().await;
     let Some((grant, user)) = current_grant(auth, db, key).await? else {
         return Err(required());

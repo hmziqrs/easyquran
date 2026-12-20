@@ -31,17 +31,15 @@ export function getFirebaseApp(): FirebaseApp | null {
 
 export function initApp(): Promise<FirebaseApp | null> {
   if (!browser || !isConfigured) return Promise.resolve(null);
-  if (!appPromise) {
-    appPromise = (async () => {
-      try {
-        const { getApps, getApp, initializeApp } = await import("firebase/app");
-        const core = getApps().length ? getApp() : initializeApp(firebaseConfig);
-        app = core;
-      } catch (err) {
-        console.warn("[firebase] app failed to initialize:", err);
-      }
+  appPromise ??= (async () => {
+    try {
+      const { getApps, getApp, initializeApp } = await import("firebase/app");
+      const core = getApps().length ? getApp() : initializeApp(firebaseConfig);
+      app = core;
+    } catch {
       return app;
-    })();
-  }
+    }
+    return app;
+  })();
   return appPromise;
 }

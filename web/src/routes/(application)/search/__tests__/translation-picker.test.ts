@@ -15,7 +15,10 @@ const h = vi.hoisted(() => {
   const artifacts: { id: string }[] = [];
   return {
     artifacts,
-    ensureTranslation: vi.fn((_source: string) => Promise.resolve()),
+    ensureTranslation: vi.fn((source: string) => {
+      void source;
+      return Promise.resolve();
+    }),
     subscribe: (cb: (p: ProgressEvent) => void): (() => void) => {
       listeners.add(cb);
       return () => listeners.delete(cb);
@@ -123,7 +126,7 @@ describe("TranslationPicker rows", () => {
 
     const button = downloadButton(UNCACHED);
     expect(button, `expected a ${copy.download} button on the uncached row`).toBeDefined();
-    button!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settle();
 
     expect(h.ensureTranslation).toHaveBeenCalledTimes(1);
@@ -152,14 +155,11 @@ describe("TranslationPicker rows", () => {
     h.emit({ script: UNCACHED, loaded: 50, total: 200 });
     await settle();
 
-    // Selector tracks the plan-06 token sweep: the fill is bg-primary (was the bg-accent alias).
     const bar = row(UNCACHED).querySelector("div.bg-primary");
     expect(bar?.getAttribute("style")).toContain("25%");
     const button = downloadButton(UNCACHED);
     expect(button).toBeUndefined();
-    const downloading = rowButtons(UNCACHED).find(
-      (btn) => btn.textContent?.trim() === copy.downloading,
-    );
+    const downloading = rowButtons(UNCACHED).find((btn) => btn.textContent?.trim() === copy.downloading);
     expect(downloading).toBeDefined();
     expect(downloading?.disabled).toBe(true);
   });

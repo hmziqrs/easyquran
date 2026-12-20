@@ -1,7 +1,4 @@
 #!/bin/sh
-# Builds playback.jar (`[package.metadata.nsh.android]` in native/Cargo.toml)
-# after a change to Playback.java. Needs an Android SDK and a JDK:
-#   JAVA_HOME=... ANDROID_HOME=... sh build.sh
 set -eu
 cd "$(dirname "$0")"
 out=$(mktemp -d)

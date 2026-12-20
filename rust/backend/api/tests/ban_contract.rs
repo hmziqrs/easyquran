@@ -1,5 +1,3 @@
-//! Ban contract core (A19): one active ban per account, admin create/revoke/renew,
-//! session kill on ban, notice survives the account, self-ban and equal-role refusal.
 mod reading_common;
 
 use std::collections::HashMap;
@@ -78,17 +76,12 @@ fn create_body(user_id: i32, days: i64) -> Value {
     })
 }
 
-/// Harness with reader A promoted to Admin. The role is read per request, so
-/// the existing cookie stays valid.
 async fn admin_harness() -> Harness {
     let h = harness(admin_user_bans_v1::routes()).await;
     promote(&h, h.uid_a, UserRole::Admin).await;
     h
 }
 
-/// Set a role through the ORM. The user before-save hook regenerates
-/// session_auth_secret whenever it is unset, so carry the current value through
-/// to keep existing sessions valid.
 async fn promote(h: &Harness, user_id: i32, role: UserRole) {
     let current = user::Entity::find_by_id(user_id)
         .one(&h.state.sea_db)
@@ -179,8 +172,6 @@ async fn active_ban_lookup_plan_uses_partial_index() {
         .iter()
         .map(|row| row.try_get_by_index::<String>(3).unwrap())
         .collect();
-    // Either the A30/A32 partial index or the A32 (user_id, revoked_at) index is a seek.
-    // The planner may pick the latter; the guard is that no full table scan happens.
     assert!(
         plan.iter().any(|d| d.contains("SEARCH user_bans")),
         "plan does not seek user_bans: {plan:?}"
@@ -216,7 +207,6 @@ async fn notice_survives_account_deletion() {
     assert_eq!(notices[0].user_id, h.uid_b);
     assert_eq!(notices[0].corroborator, "credential_reuse");
     assert_eq!(notices[0].retention_class, "enforcement_12m");
-    // No mail backend in this harness: the attempt is recorded, never as sent.
     assert_eq!(notices[0].delivery_state.as_deref(), Some("send_failed"));
 }
 
@@ -317,8 +307,6 @@ async fn ban_decision_records_the_shared_device_check() {
     );
 }
 
-/// A device signal is advisory: the precedence rule resolves it to a challenge,
-/// never to an account ban. The admin route is the only path that writes a ban.
 #[test]
 fn device_signal_alone_resolves_to_challenge_not_ban() {
     use ruxlog::modules::admin_user_bans_v1::precedence::{resolve, Outcome, Signals};
@@ -329,8 +317,6 @@ fn device_signal_alone_resolves_to_challenge_not_ban() {
     assert_eq!(outcome, Outcome::Challenge);
 }
 
-/// The SOP is the operator's checklist for the multi-account decision (A22). The
-/// guard keeps each required step in the committed file.
 #[test]
 fn moderation_sop_lists_the_multi_account_checklist() {
     let sop = include_str!("../../../../deploy/moderation-sop.md").to_lowercase();
@@ -359,7 +345,6 @@ async fn corroborator_is_required() {
 #[tokio::test]
 async fn live_session_is_rejected_after_ban() {
     let h = admin_harness().await;
-    // A guard-protected route that only needs a signed-in, non-banned session.
     let probe = Router::new()
         .route("/me", get(|| async { "ok" }))
         .route_layer(middleware::from_fn(auth_guard::authenticated));
@@ -374,7 +359,6 @@ async fn live_session_is_rejected_after_ban() {
     )
     .await;
     let ban_id = body["banId"].as_i64().unwrap();
-    // Lift the ban, then check the old session: only the secret rotation can reject it.
     let (status, _) = send(
         &h.app,
         req("POST", &format!("/{ban_id}/revoke"), &h.cookie_a, None),
@@ -460,12 +444,8 @@ async fn renew_needs_self_review_and_extends_only() {
     );
 }
 
-/// Body of the last message the recording provider was handed. Tests read the
-/// appeal token from it, the only place the raw token exists.
 static LAST_HTML: Mutex<Option<String>> = Mutex::new(None);
 
-/// Provider double for notice delivery (A21). Counts sends and reports either an
-/// accepted message or an `Ok` that accepted nothing.
 struct RecordingProvider {
     accept: bool,
     calls: Arc<AtomicUsize>,
@@ -487,8 +467,6 @@ impl MailProvider for RecordingProvider {
     }
 }
 
-/// Admin harness whose mailer routes to a recording provider. Same DB and session
-/// store, so the existing admin cookie still works.
 async fn admin_with_provider(accept: bool) -> (Harness, Arc<AtomicUsize>) {
     let h = admin_harness().await;
     let calls = Arc::new(AtomicUsize::new(0));
@@ -733,7 +711,6 @@ async fn complaint_suppression_sends_enforcement_but_drops_verification() {
 #[tokio::test]
 async fn lookup_error_fails_closed_for_enforcement_only() {
     let (h, calls) = admin_with_provider(true).await;
-    // Dropping the suppression table makes the lookup fail with a DB error.
     h.state
         .sea_db
         .execute_unprepared("DROP TABLE email_suppression")
@@ -753,9 +730,6 @@ async fn lookup_error_fails_closed_for_enforcement_only() {
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
-// ---- Appeal intake (A35) -------------------------------------------------
-
-/// Raw token from the last notice mail. The mail is the only place it exists.
 fn token_from_last_mail() -> String {
     let html = LAST_HTML
         .lock()
@@ -912,8 +886,6 @@ async fn appeal_clock_alert_fires_only_past_the_decision_clock() {
     assert_eq!(after, 1, "past the clock: alert counts the open appeal");
 }
 
-// Source-scan guards (house pattern): the ban contract writes no DELETE and
-// adds no ON DELETE CASCADE from users.
 #[test]
 fn ban_contract_source_has_no_delete_or_user_cascade() {
     let sources = [
@@ -934,7 +906,6 @@ fn ban_contract_source_has_no_delete_or_user_cascade() {
             "no ON DELETE CASCADE in ban contract source"
         );
     }
-    // The gate itself defaults off.
     assert_eq!(admin_user_bans_v1::controller::MAX_BAN_DAYS, 365);
 }
 
@@ -963,8 +934,6 @@ async fn ban_history_survives_account_deletion() {
     );
 }
 
-// A19b source guard: the rebuilt user_bans migration (non-test part) and the
-// entity carry no ON DELETE CASCADE / Cascade relation from users.
 #[test]
 fn user_bans_has_no_user_cascade() {
     let migration = include_str!("../migration/src/m000032_user_bans_evidence_safe.rs");
@@ -982,8 +951,6 @@ fn user_bans_has_no_user_cascade() {
     );
 }
 
-/// Insert an active ban row directly. Unlike the admin route this leaves the
-/// session secret alone, so only the ban check can reject a live session.
 async fn ban_directly(h: &Harness, user_id: i32) {
     user_ban::ActiveModel {
         user_id: Set(user_id),
@@ -1017,8 +984,6 @@ async fn unverify(h: &Harness, user_id: i32) {
     .expect("unverify");
 }
 
-/// One probe router per guard class. The flag marks the guard that only admits
-/// unverified accounts, so its probe needs an unverified session.
 fn guard_probes() -> Vec<(&'static str, Router<AppState>, bool)> {
     fn ok_route() -> Router<AppState> {
         Router::new().route("/me", get(|| async { "ok" }))
@@ -1049,10 +1014,6 @@ fn guard_probes() -> Vec<(&'static str, Router<AppState>, bool)> {
     ]
 }
 
-// A20: every guard class rejects a banned session. Each probe gets a fresh
-// session that has not been checked for bans yet (the guard caches a clean
-// ban check for 5 minutes), and the ban is inserted without rotating the
-// secret, so the ban check itself must reject.
 #[tokio::test]
 async fn banned_session_is_rejected_by_every_guard() {
     let h = admin_harness().await;
@@ -1064,7 +1025,6 @@ async fn banned_session_is_rejected_by_every_guard() {
         .unwrap()
         .unwrap();
 
-    // Baseline: every probe admits a healthy session.
     for (name, probe, needs_unverified) in guard_probes() {
         let app = router_with_state(h.state.clone(), probe);
         let cookie = if needs_unverified {
@@ -1095,7 +1055,6 @@ async fn banned_session_is_rejected_by_every_guard() {
     }
 }
 
-// Same thresholds as the auth controller's ABUSE_LIMITER_CONFIG.
 const LOGIN_CFG: AbuseLimiterConfig = AbuseLimiterConfig {
     temp_block_attempts: 3,
     temp_block_range: 360,
@@ -1105,8 +1064,6 @@ const LOGIN_CFG: AbuseLimiterConfig = AbuseLimiterConfig {
     block_duration: 86400,
 };
 
-// The limiter is a no-op outside production (dev_bypass), so this test turns
-// enforcement on the same way login_limiter.rs does.
 fn enforce_limiter() {
     std::env::set_var("APP_ENV", "production");
     std::env::set_var(
@@ -1115,8 +1072,6 @@ fn enforce_limiter() {
     );
 }
 
-// A20: a new ban lifts the account's login throttle, so the next attempt gets
-// the banned response rather than a stale delay.
 #[tokio::test]
 async fn creating_a_ban_lifts_the_login_throttle() {
     enforce_limiter();

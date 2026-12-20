@@ -28,6 +28,41 @@ function wordRanges(text: string): TextRange[] {
   return ranges;
 }
 
+function costAt(costs: Uint16Array, index: number): number {
+  return costs[index] ?? 0;
+}
+
+interface BacktrackContext {
+  match: string;
+  matchRange: TextRange;
+  display: string;
+  displayRange: TextRange;
+  alignedDisplay: (number | undefined)[];
+}
+
+function backtrackRange(costs: Uint16Array, width: number, ctx: BacktrackContext): void {
+  const { match, matchRange, display, displayRange, alignedDisplay } = ctx;
+  let i = matchRange.end - matchRange.start;
+  let j = displayRange.end - displayRange.start;
+  while (i > 0 || j > 0) {
+    const current = costAt(costs, i * width + j);
+    const equal = i > 0 && j > 0 && match[matchRange.start + i - 1] === display[displayRange.start + j - 1];
+    if (equal && current === costAt(costs, (i - 1) * width + j - 1)) {
+      alignedDisplay[matchRange.start + i - 1] = displayRange.start + j - 1;
+      i--;
+      j--;
+    } else if (i > 0 && current === costAt(costs, (i - 1) * width + j) + 1) {
+      i--;
+    } else if (j > 0 && current === costAt(costs, i * width + j - 1) + 1) {
+      j--;
+    } else {
+      alignedDisplay[matchRange.start + i - 1] = displayRange.start + j - 1;
+      i--;
+      j--;
+    }
+  }
+}
+
 function alignRange(
   match: string,
   matchRange: TextRange,
@@ -45,67 +80,20 @@ function alignRange(
   for (let i = 1; i <= matchLength; i++) {
     for (let j = 1; j <= displayLength; j++) {
       const equal = match[matchRange.start + i - 1] === display[displayRange.start + j - 1];
-      // Every index below is inside the (matchLength+1)*width grid by loop invariant.
-      const diagonal = costs[(i - 1) * width + j - 1]! + (equal ? 0 : 1);
-      const deleted = costs[(i - 1) * width + j]! + 1;
-      const inserted = costs[i * width + j - 1]! + 1;
+      const diagonal = costAt(costs, (i - 1) * width + j - 1) + (equal ? 0 : 1);
+      const deleted = costAt(costs, (i - 1) * width + j) + 1;
+      const inserted = costAt(costs, i * width + j - 1) + 1;
       costs[i * width + j] = Math.min(diagonal, deleted, inserted);
     }
   }
 
-  let i = matchLength;
-  let j = displayLength;
-  while (i > 0 || j > 0) {
-    const current = costs[i * width + j];
-    const equal =
-      i > 0 && j > 0 && match[matchRange.start + i - 1] === display[displayRange.start + j - 1];
-    if (equal && current === costs[(i - 1) * width + j - 1]) {
-      alignedDisplay[matchRange.start + i - 1] = displayRange.start + j - 1;
-      i--;
-      j--;
-    } else if (i > 0 && current === costs[(i - 1) * width + j]! + 1) {
-      i--;
-    } else if (j > 0 && current === costs[i * width + j - 1]! + 1) {
-      j--;
-    } else {
-      alignedDisplay[matchRange.start + i - 1] = displayRange.start + j - 1;
-      i--;
-      j--;
-    }
-  }
+  backtrackRange(costs, width, { match, matchRange, display, displayRange, alignedDisplay });
 }
 
-function alignMatchToDisplay(
-  match: NormalizedArabicMap,
+function buildDisplaySpanArrays(
+  alignedDisplay: readonly (number | undefined)[],
   display: NormalizedArabicMap,
 ): DisplayWordAlignment {
-  const alignedDisplay: (number | undefined)[] = Array(match.normalized.length);
-  const matchWords = wordRanges(match.normalized);
-  const displayWords = wordRanges(display.normalized);
-
-  if (matchWords.length === displayWords.length) {
-    for (let word = 0; word < matchWords.length; word++) {
-      alignRange(
-        match.normalized,
-        matchWords[word]!,
-        display.normalized,
-        displayWords[word]!,
-        alignedDisplay,
-      );
-      if (word < matchWords.length - 1) {
-        alignedDisplay[matchWords[word]!.end] = displayWords[word]!.end;
-      }
-    }
-  } else {
-    alignRange(
-      match.normalized,
-      { start: 0, end: match.normalized.length },
-      display.normalized,
-      { start: 0, end: display.normalized.length },
-      alignedDisplay,
-    );
-  }
-
   const previous: (number | undefined)[] = Array(alignedDisplay.length);
   const next: (number | undefined)[] = Array(alignedDisplay.length);
   let nearest: number | undefined;
@@ -124,22 +112,48 @@ function alignMatchToDisplay(
   for (let index = 0; index < alignedDisplay.length; index++) {
     const displayIndex = alignedDisplay[index];
     if (displayIndex !== undefined) {
-      starts.push(display.starts[displayIndex]!);
-      ends.push(display.ends[displayIndex]!);
+      starts.push(display.starts[displayIndex] ?? 0);
+      ends.push(display.ends[displayIndex] ?? 0);
       continue;
     }
 
     const before = previous[index];
     const after = next[index];
-    // Collapse to the nearest surviving neighbour: the next word's start, else the previous
-    // word's end, else the very beginning.
     let boundary = 0;
-    if (after !== undefined) boundary = display.starts[after]!;
-    else if (before !== undefined) boundary = display.ends[before]!;
+    if (after !== undefined) boundary = display.starts[after] ?? 0;
+    else if (before !== undefined) boundary = display.ends[before] ?? 0;
     starts.push(boundary);
     ends.push(boundary);
   }
   return { starts, ends };
+}
+
+function alignMatchToDisplay(match: NormalizedArabicMap, display: NormalizedArabicMap): DisplayWordAlignment {
+  const alignedDisplay: (number | undefined)[] = Array(match.normalized.length);
+  const matchWords = wordRanges(match.normalized);
+  const displayWords = wordRanges(display.normalized);
+
+  if (matchWords.length === displayWords.length) {
+    for (let word = 0; word < matchWords.length; word++) {
+      const mw = matchWords[word];
+      const dw = displayWords[word];
+      if (!mw || !dw) continue;
+      alignRange(match.normalized, mw, display.normalized, dw, alignedDisplay);
+      if (word < matchWords.length - 1) {
+        alignedDisplay[mw.end] = dw.end;
+      }
+    }
+  } else {
+    alignRange(
+      match.normalized,
+      { start: 0, end: match.normalized.length },
+      display.normalized,
+      { start: 0, end: display.normalized.length },
+      alignedDisplay,
+    );
+  }
+
+  return buildDisplaySpanArrays(alignedDisplay, display);
 }
 
 export function alignSearchText(matchText: string, displayText: string): SearchTextAlignment {

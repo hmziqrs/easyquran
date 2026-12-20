@@ -38,9 +38,7 @@ export type WorkerRequest =
   | { id: number; type: "listArtifacts" }
   | { id: number; type: "deleteArtifact"; sourceId: string };
 
-export type WorkerResponse =
-  | { id: number; ok: true; result: unknown }
-  | { id: number; ok: false; error: string };
+export type WorkerResponse = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };
 
 export type WorkerEvent =
   | { type: "status"; status: WorkerStatus; detail?: string }

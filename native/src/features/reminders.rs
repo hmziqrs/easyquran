@@ -1,17 +1,3 @@
-//! Goal reminders (PARITY G7, M1 local part; web
-//! `settings/_components/GoalReminders.svelte`, `lib/reminders/*`).
-//!
-//! The schedule lives on the server (`notification/v1/reminder/{get,set}`),
-//! one per account: on/off, a minute of the day in the device's zone, and
-//! optional quiet hours. Signed out the row says to sign in.
-//!
-//! Delivery: the web's reminder is a server push. The server sends it to the
-//! account's most recently seen device with a push token, once a day, so an
-//! install that registered a token shows none of its own
-//! (`reminder_delivery`). Any other install tells the user itself: the system
-//! shows it, the app closed or not, where `services::notifications` can hand
-//! it over; elsewhere an in-app timer shows it while the app runs.
-
 use eq_core::{
     api::{AuthPhase, types::ReminderSchedule},
     home::schedule::{
@@ -49,7 +35,6 @@ use crate::{
 
 const NOTIFICATION_ID: &str = "goal-reminder";
 
-/// The device's zone name (`deviceTimeZone`).
 pub fn device_time_zone() -> String {
     let zone = locale_settings().time_zone.as_str().to_owned();
     if zone.is_empty() { "UTC".into() } else { zone }
@@ -95,7 +80,6 @@ async fn fire_at_next(reminder: DailyReminder, armed: u64) {
     }
 }
 
-/// Who shows `schedule`'s reminder, as this install's push token stands.
 fn delivery(schedule: &ReminderSchedule) -> ReminderDelivery {
     reminder_delivery(schedule, push::current_token().is_some())
 }
@@ -146,9 +130,6 @@ fn schedule_delivery(schedule: Option<ReminderSchedule>) {
     }
 }
 
-/// This install's push token came or went (`stores::push`): the server now
-/// shows the reminder here, or no longer does. With a token and no schedule
-/// loaded yet, the one the system keeps from the last run goes.
 pub fn push_token_changed() {
     let schedule = global::<Armed>().with_untracked(|a| a.schedule.clone());
     if schedule.is_some() || push::current_token().is_some() {
@@ -156,16 +137,12 @@ pub fn push_token_changed() {
     }
 }
 
-/// Loads the account's schedule, hands it to the system or the in-app timer,
-/// and opens the account page for a press (the web's `data.url`). Call once
-/// from the root (the timer lives with the caller's owner).
 pub fn start() {
     local::listen_for_presses(|| nav::open(Route::Account));
     let auth = auth_store();
     let owner = Owner::current();
     global::<Armed>().update(|a| a.owner = Some(owner));
     effect(move || {
-        // Not known yet (boot): the system keeps the schedule of the last run.
         if auth.phase() == AuthPhase::Unknown {
             return;
         }
@@ -195,9 +172,6 @@ pub fn start() {
     });
 }
 
-/// Windows shows scheduled toasts of a registered app id only, and NSH
-/// registers it when the app first asks about notifications. This asks for
-/// the state alone: nothing prompts.
 async fn register_app() {
     if cfg!(target_os = "windows") {
         let _ = notification_permission().await;
@@ -217,8 +191,6 @@ fn minutes(current: &str) -> Vec<String> {
     steps
 }
 
-/// One half of the time picker: a select at the pointer, the platform's
-/// menu on phones (a drawn popover lands as a strip under the tab bar).
 fn time_part(
     name: &'static str,
     steps: Vec<String>,
@@ -250,9 +222,6 @@ fn time_part(
     )
 }
 
-/// An `HH:MM` picker (web `TimeSelect.svelte`): hour 00-23 and minute in
-/// steps of 5 (an off-grid stored minute stays selectable). Writes `value`
-/// on every change and calls `on_change` after.
 pub(crate) fn time_select(
     value: Signal<String>,
     hour_name: &'static str,
@@ -310,7 +279,6 @@ pub(crate) fn time_select(
         }))
 }
 
-/// The settings row (`GoalReminders.svelte`).
 pub fn goal_reminders() -> AnyElement {
     let auth = auth_store();
     let saved = signal::<Option<ReminderSchedule>>(None);
@@ -434,8 +402,6 @@ pub fn goal_reminders() -> AnyElement {
         });
     };
 
-    // Turning on asks for the notification permission first (the web's
-    // push subscription step).
     let toggle_enabled = move || {
         if busy.get_untracked() {
             return;
@@ -520,8 +486,6 @@ pub fn goal_reminders() -> AnyElement {
                                 .into_element()
                         },
                     ))
-                    // One setting per line: the time, the quiet-hours
-                    // toggle, then its two times side by side.
                     .child(
                         view()
                             .w_full()

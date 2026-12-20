@@ -1,26 +1,16 @@
-//! Client-minted ids shared by every synced domain (web `lib/sync/ids.ts`):
-//! time-ordered UUID v7 entity ids, pinned by `contracts/uuid-v7.json`, and
-//! deterministic UUID v5 ids (default bookmark folders) the server derives
-//! the same way. An id's timestamp comes from the device clock and only sets
-//! sort order: never read it as `startedAt` or trust it for security.
-
 use std::{
     collections::hash_map::RandomState,
     hash::{BuildHasher, Hasher},
 };
 
 const COUNTER_MAX: u16 = 0xfff;
-/// A new millisecond starts below this, leaving room for the counter to climb.
 const COUNTER_START_LIMIT: u16 = 2048;
 const TAIL_BYTES: usize = 8;
 
-/// Randomness for ids. Injected so tests replay exact ids.
 pub trait Randomness {
     fn fill(&mut self, bytes: &mut [u8]);
 }
 
-/// OS-seeded randomness from std's `RandomState` keys. Ids need uniqueness,
-/// not secrecy: never use this for keys or tokens.
 #[derive(Debug, Default)]
 pub struct OsRandom {
     counter: u64,
@@ -38,7 +28,6 @@ impl Randomness for OsRandom {
     }
 }
 
-/// Deterministic randomness for tests: a xorshift stream from a seed.
 #[derive(Debug, Clone)]
 pub struct SeededRandom(u64);
 
@@ -63,8 +52,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// RFC 9562 layout: 48-bit Unix ms, version 7, 12-bit `rand_a` counter,
-/// variant `10`, then 62 bits from `tail`. Pure; pinned by `contracts/uuid-v7.json`.
 pub fn encode_uuid_v7(ms: u64, counter: u16, tail: [u8; 8]) -> String {
     let time = format!("{:012x}", ms & 0xffff_ffff_ffff);
     let rand_a = format!("{:03x}", counter & COUNTER_MAX);
@@ -81,7 +68,6 @@ pub fn encode_uuid_v7(ms: u64, counter: u16, tail: [u8; 8]) -> String {
     )
 }
 
-/// Dashed lowercase or uppercase hex, version 7, variant `10xx`.
 pub fn is_uuid_v7(id: &str) -> bool {
     let bytes = id.as_bytes();
     if bytes.len() != 36 {
@@ -98,9 +84,6 @@ fn counter_start(bytes: [u8; 2]) -> u16 {
     ((u16::from(bytes[0]) << 8) | u16::from(bytes[1])) % COUNTER_START_LIMIT
 }
 
-/// Monotonic minter: ids from one generator never go down, even when the
-/// clock moves backwards (the last ms is kept) or a ms runs out of counter
-/// (overflow moves to the next ms).
 #[derive(Debug, Clone)]
 pub struct UuidV7Generator {
     last_ms: i64,
@@ -121,7 +104,6 @@ impl UuidV7Generator {
         Self::default()
     }
 
-    /// The next id at `now_ms` (device clock).
     pub fn next(&mut self, now_ms: i64, random: &mut dyn Randomness) -> String {
         let mut start = [0u8; 2];
         if now_ms > self.last_ms {
@@ -141,8 +123,6 @@ impl UuidV7Generator {
     }
 }
 
-/// Stable v7 for a stored non-v7 id: time from `ms`, the rest from the old
-/// id's own bytes, so every device re-keying one row lands on one id.
 pub fn uuid_v7_from_legacy(legacy_id: &str, ms: i64) -> String {
     let mut hex_digits: String = legacy_id.chars().filter(|c| *c != '-').collect();
     while hex_digits.len() < 32 {
@@ -158,7 +138,6 @@ pub fn uuid_v7_from_legacy(legacy_id: &str, ms: i64) -> String {
     encode_uuid_v7(ms.max(0) as u64, counter, tail)
 }
 
-/// A random RFC 4122 v4 id (home card ids, as the web's `crypto.randomUUID`).
 pub fn uuid_v4(random: &mut dyn Randomness) -> String {
     let mut bytes = [0u8; 16];
     random.fill(&mut bytes);
@@ -179,7 +158,6 @@ fn dashed(bytes: &[u8; 16]) -> String {
     )
 }
 
-/// SHA-1, for UUID v5 name-based ids only (never over Quran data).
 fn sha1(input: &[u8]) -> [u8; 20] {
     let mut h: [u32; 5] = [
         0x6745_2301,
@@ -233,8 +211,6 @@ fn sha1(input: &[u8]) -> [u8; 20] {
     out
 }
 
-/// RFC 4122 UUID v5 (SHA-1 name-based): ids every device derives alike,
-/// mirrored by the server (`uuid::Uuid::new_v5`).
 pub fn uuid_v5(namespace: &str, name: &str) -> String {
     let ns: String = namespace.chars().filter(|c| *c != '-').collect();
     let mut input: Vec<u8> = (0..16)
@@ -292,7 +268,6 @@ mod tests {
             assert!(id > last, "{id} after {last}");
             last = id;
         }
-        // Run a ms out of counter: the next id moves to the next ms and still rises.
         let mut generator = UuidV7Generator::new();
         let mut prev = generator.next(5_000, &mut random);
         for _ in 0..5_000 {
@@ -312,7 +287,6 @@ mod tests {
 
     #[test]
     fn uuid_v5_matches_rfc_example() {
-        // RFC 4122 DNS namespace, "www.example.com" (Python uuid.uuid5).
         assert_eq!(
             uuid_v5("6ba7b810-9dad-11d1-80b4-00c04fd430c8", "www.example.com"),
             "2ed6657d-e927-568b-95e1-2665a8aea6a2"

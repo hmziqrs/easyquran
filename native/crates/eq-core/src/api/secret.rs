@@ -1,30 +1,19 @@
-//! [`Secret`]: a string that never prints. The session value, the CSRF
-//! token, passwords, one-time codes, TOTP and reset tokens, 2FA secrets and
-//! the device private key travel in it, so a stray `{:?}` in a log, a trace
-//! or an error report shows `Secret(***)` and nothing else.
-
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// A secret string. `Debug` is redacted; there is no `Display`. Read the
-/// value with [`Secret::expose`] only where it goes on the wire or into the
-/// secret store.
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct Secret(String);
 
 impl Secret {
-    /// Wraps `value`.
     pub fn new(value: impl Into<String>) -> Self {
         Self(value.into())
     }
 
-    /// The value. Never log it.
     pub fn expose(&self) -> &str {
         &self.0
     }
 
-    /// Whether the value is empty.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

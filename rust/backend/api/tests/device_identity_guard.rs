@@ -1,6 +1,3 @@
-// Source-scan guard (devices.md D2 rule 9; D3 adds the key and hint fields): device identity never reaches
-// analytics, rate-limit keys, ban tables, the reader's quran routes, or logs.
-// Sync tables are the one allowed carrier of a device id, so they are not scanned.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -19,8 +16,6 @@ const FORBIDDEN: &[&str] = &[
     "device_v1::challenge",
 ];
 
-/// Files whose job is analytics, rate limiting, abuse or bans, plus the reader
-/// routes. Matched by path fragment against `src/`-relative paths.
 const GUARDED_PATH_FRAGMENTS: &[&str] = &[
     "analytic",
     "rate_limit",

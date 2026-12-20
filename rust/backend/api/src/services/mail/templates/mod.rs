@@ -173,7 +173,6 @@ mod tests {
         assert!(html.contains("Spam"));
         assert!(html.contains("تم تعليق حسابك"));
         assert!(html.contains("dir=\"rtl\""));
-        // No appeal block without an appeal URL: nothing is promised that does not exist.
         assert!(!html.contains("contest this decision"));
     }
 

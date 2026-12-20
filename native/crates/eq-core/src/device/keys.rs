@@ -1,7 +1,3 @@
-//! Device key wire rules (contracts/devices.md D3), the native side of
-//! `rust/backend/api/src/modules/device_v1/keys.rs` and
-//! `web/src/lib/device/keys.ts`. Passed against `contracts/device-vectors.json`.
-
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, Mac};
 use p256::ecdsa::{
@@ -12,45 +8,33 @@ use sha2::{Digest, Sha256};
 
 use crate::api::{Secret, types::PublicJwk};
 
-/// First line of the proof message.
 pub const PROOF_DOMAIN: &str = "easyquran-device-v1";
-/// Raw `r || s`.
 pub const RAW_SIGNATURE_BYTES: usize = 64;
 
-/// base64url without padding.
 pub fn b64u_encode(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-/// base64url without padding; `None` when malformed.
 pub fn b64u_decode(text: &str) -> Option<Vec<u8>> {
     URL_SAFE_NO_PAD.decode(text).ok()
 }
 
-/// base64url text that decodes to exactly `len` bytes.
 pub fn decode_exact(text: &str, len: usize) -> Option<Vec<u8>> {
     b64u_decode(text).filter(|bytes| bytes.len() == len)
 }
 
-/// RFC 7638 canonical text of a P-256 key: `crv, kty, x, y`, no whitespace.
 pub fn canonical_jwk(x: &str, y: &str) -> String {
     format!(r#"{{"crv":"P-256","kty":"EC","x":"{x}","y":"{y}"}}"#)
 }
 
-/// RFC 7638 thumbprint: SHA-256 of the canonical text, base64url.
 pub fn thumbprint(jwk: &PublicJwk) -> String {
     b64u_encode(&Sha256::digest(canonical_jwk(&jwk.x, &jwk.y).as_bytes()))
 }
 
-/// The signed bytes: four UTF-8 lines joined by LF, no trailing newline.
 pub fn proof_message(nonce: &str, device_id: &str, user_id: i32) -> Vec<u8> {
     format!("{PROOF_DOMAIN}\n{nonce}\n{device_id}\n{user_id}").into_bytes()
 }
 
-/// DER `SEQUENCE { INTEGER r, INTEGER s }` to raw `r || s`, minimal
-/// encodings only (the backend's rule: one signature, one raw form). For
-/// signatures from platform keystores (Secure Enclave, Android Keystore),
-/// which produce DER.
 pub fn der_to_raw(der: &[u8]) -> Option<[u8; RAW_SIGNATURE_BYTES]> {
     if *der.first()? != 0x30 {
         return None;
@@ -70,7 +54,6 @@ pub fn der_to_raw(der: &[u8]) -> Option<[u8; RAW_SIGNATURE_BYTES]> {
     Some(out)
 }
 
-/// Short form, or one-byte long form for 128 to 255.
 fn der_length(bytes: &[u8]) -> Option<(usize, &[u8])> {
     let first = *bytes.first()?;
     if first < 0x80 {
@@ -115,21 +98,17 @@ fn left_pad(dst: &mut [u8], value: &[u8]) -> Option<()> {
     Some(())
 }
 
-/// Trim ASCII whitespace (space, tab, CR, LF), then ASCII lower-case.
 pub fn normalise_os_id(raw: &str) -> String {
     raw.trim_matches([' ', '\t', '\r', '\n'])
         .to_ascii_lowercase()
 }
 
-/// `base64url(HMAC-SHA256(key = salt, message = normalised OS id))`.
 pub fn continuity_hint(salt: &[u8], os_id: &str) -> String {
-    // HMAC takes a key of any length.
     let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(salt).expect("hmac accepts any key");
     mac.update(normalise_os_id(os_id).as_bytes());
     b64u_encode(&mac.finalize().into_bytes())
 }
 
-/// Whether `raw` (64 bytes) verifies over `message` under `jwk`.
 pub fn verify_raw(jwk: &PublicJwk, message: &[u8], raw: &[u8]) -> bool {
     if jwk.kty != "EC" || jwk.crv != "P-256" || raw.len() != RAW_SIGNATURE_BYTES {
         return false;
@@ -150,9 +129,6 @@ pub fn verify_raw(jwk: &PublicJwk, message: &[u8], raw: &[u8]) -> bool {
     key.verify(message, &signature).is_ok()
 }
 
-/// A P-256 device key pair held in software. `Debug` never shows the
-/// private half; [`DeviceKey::to_secret`] is the only way out, for the
-/// secret store.
 #[derive(Clone)]
 pub struct DeviceKey {
     signing: SigningKey,
@@ -167,26 +143,22 @@ impl std::fmt::Debug for DeviceKey {
 }
 
 impl DeviceKey {
-    /// A fresh key from the OS random source.
     pub fn generate() -> Self {
         Self {
             signing: SigningKey::random(&mut rand_core::OsRng),
         }
     }
 
-    /// The key from [`DeviceKey::to_secret`] text; `None` when malformed.
     pub fn from_secret(secret: &Secret) -> Option<Self> {
         let bytes = decode_exact(secret.expose(), 32)?;
         let signing = SigningKey::from_slice(&bytes).ok()?;
         Some(Self { signing })
     }
 
-    /// The private scalar as base64url, for the secret store only.
     pub fn to_secret(&self) -> Secret {
         Secret::new(b64u_encode(&self.signing.to_bytes()))
     }
 
-    /// The public JWK: exactly `kty`, `crv`, `x`, `y`.
     pub fn public_jwk(&self) -> PublicJwk {
         let point = self.signing.verifying_key().to_encoded_point(false);
         let bytes = point.as_bytes();
@@ -198,7 +170,6 @@ impl DeviceKey {
         }
     }
 
-    /// ECDSA P-256 / SHA-256 over `message`, raw `r || s`, base64url.
     pub fn sign(&self, message: &[u8]) -> String {
         let signature: Signature = self.signing.sign(message);
         b64u_encode(&signature.to_bytes())
@@ -207,8 +178,6 @@ impl DeviceKey {
 
 #[cfg(test)]
 mod tests {
-    //! `contracts/device-vectors.json`, the same file the backend
-    //! (`tests/device_vectors.rs`) and web (`keys.test.ts`) pass.
 
     use serde::Deserialize;
 

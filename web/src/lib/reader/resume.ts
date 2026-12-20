@@ -2,7 +2,6 @@ import { goto } from "$app/navigation";
 
 import { loadQuranData } from "#lib/data/quran-data-client.js";
 import { resumeCtxFor, surahAyahPathFor, type SurahRouteContext } from "#lib/data/quran.js";
-import type { UiLocale } from "#lib/i18n/locales.js";
 import { publicHref } from "#lib/i18n/public-href.js";
 import { readerHrefFor } from "#lib/i18n/reader.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
@@ -18,16 +17,12 @@ export { threadPath } from "./thread-path";
 export type ResumeOptions = { replaceState?: boolean };
 
 async function go(path: `/${string}`, options: ResumeOptions): Promise<void> {
-  // kit 3 merged keepFocus/noScroll into `reset`: it stays true so the reader's
-  // own anchor scroll runs; only `replace` varies.
-  // SAFETY: paraglide getLocale() returns the active locale, and this app defines exactly the UI_LOCALE_IDS union (en/ar); readerHrefFor re-validates via assertUiLocale.
-  await goto(publicHref(readerHrefFor(getLocale() as UiLocale, path)), {
+  await goto(publicHref(readerHrefFor(getLocale(), path)), {
     reset: true,
     replace: options.replaceState,
   });
 }
 
-/** Continue a reading thread exactly where it was left (Continue cards, handoff, hotkey). */
 export async function resumeThread(
   thread: ReadingThread,
   currentCtx: SurahRouteContext,
@@ -35,10 +30,7 @@ export async function resumeThread(
 ): Promise<boolean> {
   try {
     const quranData = await loadQuranData();
-    const ctx = resumeCtxFor(
-      thread.sourceId !== null ? { sourceId: thread.sourceId } : null,
-      currentCtx,
-    );
+    const ctx = resumeCtxFor(thread.sourceId !== null ? { sourceId: thread.sourceId } : null, currentCtx);
     const path = threadPath(thread, ctx, quranData);
     if (path === null) return false;
     sessions.markResume(thread.id);
@@ -57,21 +49,23 @@ export async function resumeThread(
   }
 }
 
-/** Open one verse as a new thread (notes, bookmarks, search hits). */
+export type OpenVerseOptions = ResumeOptions & {
+  origin?: Exclude<EntryOrigin, "resume">;
+};
+
 export async function openVerseAt(
   num: number,
   n: number,
   sourceId: string | undefined,
   currentCtx: SurahRouteContext,
-  origin: Exclude<EntryOrigin, "resume"> = "bookmark",
-  options: ResumeOptions = {},
+  options: OpenVerseOptions = {},
 ): Promise<boolean> {
   try {
     const quranData = await loadQuranData();
     const surah = quranData.surahByNum(num);
     if (!surah || !quranData.surahLocalPageForAyah(num, n)) return false;
     const ctx = resumeCtxFor(sourceId !== undefined ? { sourceId } : null, currentCtx);
-    markEntry({ origin, exact: true });
+    markEntry({ origin: options.origin ?? "bookmark", exact: true });
     reader.openVerse(num);
     await go(surahAyahPathFor(ctx, surah, n), options);
     return true;
@@ -80,12 +74,8 @@ export async function openVerseAt(
   }
 }
 
-/** "Continue reading": this tab's thread, else the newest open one. */
-export async function resumeToLastRead(
-  currentCtx: SurahRouteContext,
-  options: ResumeOptions = {},
-): Promise<boolean> {
+export function resumeToLastRead(currentCtx: SurahRouteContext, options: ResumeOptions = {}): Promise<boolean> {
   const thread = sessions.current ?? sessions.latest;
-  if (thread === null) return false;
+  if (thread === null) return Promise.resolve(false);
   return resumeThread(thread, currentCtx, options);
 }

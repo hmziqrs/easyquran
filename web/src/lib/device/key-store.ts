@@ -2,13 +2,6 @@ import { idbDelete, idbGet, idbPut, openIdb } from "#lib/workers/idb.js";
 
 import type { PublicJwk } from "./keys";
 
-/**
- * The browser's device key (devices.md D3, row "Web browser tab"): one non-extractable
- * P-256 private key per account per browser profile, in IndexedDB. The id lives in
- * `localStorage` (see `identity.ts`). A record pairs the two, so a mismatch is a lost
- * key or a lost id, never a silent pairing.
- */
-
 const DB_NAME = "easyquran-device";
 const STORE = "keys";
 
@@ -20,12 +13,10 @@ export interface StoredDeviceKey {
 
 export interface DeviceKeyStore {
   get(owner: string): Promise<StoredDeviceKey | undefined>;
-  /** Write only if the owner has no record. Returns whatever record ends up stored. */
   putIfAbsent(owner: string, record: StoredDeviceKey): Promise<StoredDeviceKey>;
   put(owner: string, record: StoredDeviceKey): Promise<void>;
 }
 
-/** IndexedDB transactions serialise across tabs, so the read and the write sit in one. */
 export function idbKeyStore(): DeviceKeyStore {
   return {
     async get(owner) {
@@ -39,7 +30,6 @@ export function idbKeyStore(): DeviceKeyStore {
         let winner: StoredDeviceKey = record;
         const probe = store.get(owner);
         probe.onsuccess = () => {
-          // IDB hands back `any`; the store only ever holds records written by this module.
           const existing: StoredDeviceKey | undefined = probe.result;
           if (existing === undefined) store.put(record, owner);
           else winner = existing;
@@ -55,37 +45,29 @@ export function idbKeyStore(): DeviceKeyStore {
   };
 }
 
-/** Same contract as the IndexedDB store, for tests and for environments without it. */
 export function memoryKeyStore(): DeviceKeyStore {
   const records = new Map<string, StoredDeviceKey>();
   return {
-    get: async (owner) => records.get(owner),
-    putIfAbsent: async (owner, record) => {
+    get: (owner) => Promise.resolve(records.get(owner)),
+    putIfAbsent: (owner, record) => {
       const existing = records.get(owner);
-      if (existing !== undefined) return existing;
+      if (existing !== undefined) return Promise.resolve(existing);
       records.set(owner, record);
-      return record;
+      return Promise.resolve(record);
     },
-    put: async (owner, record) => {
+    put: (owner, record) => {
       records.set(owner, record);
+      return Promise.resolve();
     },
   };
 }
 
-/**
- * Account deletion (F7): removes this owner's device key. Nothing in the browser can sign for
- * the deleted account afterwards.
- */
 export async function deleteDeviceKey(owner: string): Promise<void> {
   await idbDelete(await openIdb(DB_NAME, STORE), STORE, owner);
 }
 
-/** A new P-256 key. The private half never leaves the browser; the public half is exportable. */
 export async function generateDeviceKey(deviceId: string): Promise<StoredDeviceKey> {
-  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
-    "sign",
-    "verify",
-  ]);
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
   const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
   if (jwk.x === undefined || jwk.y === undefined) throw new Error("device key export has no point");
   return {
@@ -95,11 +77,6 @@ export async function generateDeviceKey(deviceId: string): Promise<StoredDeviceK
   };
 }
 
-/**
- * The stored key for this owner and id, or a fresh one. A record for another id
- * counts as lost and is replaced. When two tabs race a first sign-in, both come back
- * with the record that won the add-if-absent.
- */
 export async function ensureDeviceKey(
   store: DeviceKeyStore,
   owner: string,
@@ -113,7 +90,6 @@ export async function ensureDeviceKey(
   return fresh;
 }
 
-/** Re-pair a stored key with the id the server gave back (rung 2 or 3). */
 export async function repairDeviceKey(
   store: DeviceKeyStore,
   owner: string,

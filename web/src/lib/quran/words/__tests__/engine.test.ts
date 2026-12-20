@@ -3,11 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QuranScript } from "#lib/data/quran-types.js";
 import { clearWordTables, loadWordTable, lookupWord } from "#lib/quran/words/engine.js";
 import { wordSourceFor } from "#lib/quran/words/gate.js";
-import {
-  TRANSLITERATION_SOURCE,
-  validateWordSources,
-  WORD_SOURCES,
-} from "#lib/quran/words/registry.js";
+import { TRANSLITERATION_SOURCE, validateWordSources, WORD_SOURCES } from "#lib/quran/words/registry.js";
 import { wordKey, type WordEntry, type WordKey, type WordSource } from "#lib/quran/words/types.js";
 
 const FAKE_ENTRY: WordEntry = { meaning: "in", transliteration: "bi" };
@@ -16,7 +12,7 @@ function fakeTable(surah: number): ReadonlyMap<WordKey, WordEntry> {
   return new Map<WordKey, WordEntry>([[wordKey({ surah, ayah: 1, word: 1 }), FAKE_ENTRY]]);
 }
 
-function fakeSource(load: WordSource["load"] = async (surah) => fakeTable(surah)): WordSource {
+function fakeSource(load: WordSource["load"] = (surah) => Promise.resolve(fakeTable(surah))): WordSource {
   return {
     id: "test.fake",
     meaningLanguage: "en",
@@ -59,9 +55,7 @@ describe("word registry", () => {
   it("validates credit, licence and id on every source", () => {
     expect(() => validateWordSources([fakeSource()])).not.toThrow();
     expect(() => validateWordSources([{ ...fakeSource(), licence: " " }])).toThrow(/no licence/);
-    expect(() => validateWordSources([{ ...fakeSource(), attribution: "" }])).toThrow(
-      /no attribution/,
-    );
+    expect(() => validateWordSources([{ ...fakeSource(), attribution: "" }])).toThrow(/no attribution/);
     expect(() => validateWordSources([fakeSource(), fakeSource()])).toThrow(/duplicate/);
   });
 });
@@ -86,7 +80,7 @@ describe("word engine", () => {
   });
 
   it("loads one table per surah and shares it", async () => {
-    const load = vi.fn<WordSource["load"]>(async (surah) => fakeTable(surah));
+    const load = vi.fn<WordSource["load"]>((surah) => Promise.resolve(fakeTable(surah)));
     const source = fakeSource(load);
     const [first, second] = await Promise.all([loadWordTable(source, 1), loadWordTable(source, 1)]);
     expect(first).toBe(second);
@@ -97,7 +91,7 @@ describe("word engine", () => {
     const load = vi
       .fn<WordSource["load"]>()
       .mockRejectedValueOnce(new Error("network"))
-      .mockImplementation(async (surah) => fakeTable(surah));
+      .mockImplementation((surah) => Promise.resolve(fakeTable(surah)));
     const source = fakeSource(load);
     await expect(loadWordTable(source, 1)).rejects.toThrow("network");
     const table = await loadWordTable(source, 1);

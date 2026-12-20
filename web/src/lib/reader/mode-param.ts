@@ -8,7 +8,6 @@ const VALID_MODES: ReadonlySet<string> = new Set(READER_MODE_VALUES);
 
 export function parseModeParam(url: URL | ReadonlyURL): ReaderMode | null {
   const value = url.searchParams.get(READER_MODE_PARAM);
-  // SAFETY: VALID_MODES.has(value) proved value is one of READER_MODE_VALUES, the ReaderMode union.
   return value && VALID_MODES.has(value) ? (value as ReaderMode) : null;
 }
 

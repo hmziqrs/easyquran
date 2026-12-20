@@ -32,20 +32,12 @@ const ACTIONS: readonly ActionDef[] = [
 
 const CONTINUE_KEYWORDS = ["continue reading", "resume", "last read", "where i left off"] as const;
 
-/**
- * Resume where the reader left off. Lives in "Jump to" rather than "Actions"
- * because it is a coordinate, and it is offered unscored on an empty query so
- * opening the palette always has somewhere useful to go.
- */
 function continueReading(query: PaletteQuery): PaletteEntry | null {
   const thread = sessions.current ?? sessions.latest;
   if (thread === null) return null;
   const surah = query.quranData.surahByNum(thread.surah);
   if (!surah) return null;
-  const ctx = resumeCtxFor(
-    thread.sourceId !== null ? { sourceId: thread.sourceId } : null,
-    query.routeContext,
-  );
+  const ctx = resumeCtxFor(thread.sourceId !== null ? { sourceId: thread.sourceId } : null, query.routeContext);
   const href = threadPath(thread, ctx, query.quranData);
   if (!href) return null;
 
@@ -69,7 +61,6 @@ function continueReading(query: PaletteQuery): PaletteEntry | null {
   };
 }
 
-/** App-level commands and the resume-reading shortcut. */
 export const appActionsSource: PaletteSource = {
   id: SOURCE_ID,
   groups: [PaletteGroups.Actions, PaletteGroups.JumpTo],
@@ -83,9 +74,7 @@ export const appActionsSource: PaletteSource = {
     if (resume) entries.push(resume);
 
     for (const action of ACTIONS) {
-      const score = parsed.isEmpty
-        ? 0
-        : scoreFields([action.label, ...action.keywords], parsed.text);
+      const score = parsed.isEmpty ? 0 : scoreFields([action.label, ...action.keywords], parsed.text);
       if (!parsed.isEmpty && score === 0) continue;
       entries.push({
         id: `${SOURCE_ID}:${action.key}`,

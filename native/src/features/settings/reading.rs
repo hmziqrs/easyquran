@@ -1,11 +1,3 @@
-//! Reading (PARITY J3; web `ReadingSection.svelte`): mode, Arabic script
-//! (production gates IndoPak and Tajweed), Arabic font, Arabic size,
-//! translation font and size, instant resume. UI over `ReaderStore` (and
-//! `AppearanceStore` for instant resume, which the web keeps in prefs).
-//!
-//! Not here: the web's live preview, which sets fixed specimen verses;
-//! Quran text on native only comes from the databases.
-
 use eq_core::{
     i18n::{Key, keys},
     quran::{read::is_script_enabled, types::ArabicSource},
@@ -64,22 +56,15 @@ fn family_key(family: TranslationFamily) -> Key {
     }
 }
 
-/// A Mac settings row: label (and note) leading, the control trailing,
-/// as System Settings lays them out; elsewhere the label over the control.
 fn mac_rows() -> bool {
     crate::ui::native_kit::on_macos() && is_desktop()
 }
 
-/// A phone settings row with one small control (a switch, a stepper):
-/// label leading, the control trailing, as iOS and Android settings lists
-/// lay them out. A row of choices keeps the label over its control.
 fn inline_rows() -> bool {
     mac_rows() || !is_desktop()
 }
 
 fn choices(title: Key, items: Vec<AnyElement>, note: Option<AnyElement>) -> AnyElement {
-    // A Mac row and a phone's two-value segmented control: label leading,
-    // the control trailing.
     if inline_rows() {
         return row_frame()
             .flex_row()
@@ -173,9 +158,6 @@ fn resume_row() -> AnyElement {
     )
 }
 
-/// Phones: a longer list (scripts, fonts) as one row whose trailing
-/// button names the current choice and opens the system's menu of them
-/// (UIMenu on iOS, the list dialog on Android).
 fn menu_row(
     title: Key,
     current: impl Fn() -> SharedString + 'static,
@@ -220,9 +202,6 @@ fn font_menu(reader: ReaderStore) -> AnyElement {
 pub fn section() -> AnyElement {
     let reader = ReaderStore::get();
     let env = data_environment();
-    // The gated scripts are simply not offered: no note about the gate
-    // (release builds would show a developer's note to every reader, and
-    // development builds gate nothing).
     let phone = !is_desktop();
     let (modes, scripts, fonts, families) = controls_for_platform(reader, env);
     let arabic_size = stepper(
@@ -290,10 +269,6 @@ type Controls = (
     Vec<AnyElement>,
 );
 
-/// The reading choices' controls for this platform: the Mac's (see
-/// [`mac_controls`]); on phones the two-value choices become segmented
-/// controls (UIKit's on iOS, Material's on Android); the other desktops
-/// keep the web's pills ([`pill_controls`]).
 fn controls_for_platform(
     reader: ReaderStore,
     env: eq_core::quran::read::DataEnvironment,
@@ -304,8 +279,6 @@ fn controls_for_platform(
     if is_desktop() {
         return pill_controls(reader, env);
     }
-    // Phones: scripts and fonts are menu rows ([`script_menu`],
-    // [`font_menu`]), built by the section itself.
     (
         vec![mode_control(reader)],
         Vec::new(),
@@ -314,8 +287,6 @@ fn controls_for_platform(
     )
 }
 
-/// The web's pills for every reading choice (the desktops other than the
-/// Mac).
 fn pill_controls(reader: ReaderStore, env: eq_core::quran::read::DataEnvironment) -> Controls {
     let modes = [
         (ReaderMode::Verse, keys::READER_AYAH_BY_AYAH),
@@ -369,8 +340,6 @@ fn pill_controls(reader: ReaderStore, env: eq_core::quran::read::DataEnvironment
     (modes, scripts, fonts, families)
 }
 
-/// The Mac's controls for the reading choices: segmented for two values,
-/// pop-up buttons for the longer lists (unavailable scripts greyed).
 fn mac_controls(reader: ReaderStore, env: eq_core::quran::read::DataEnvironment) -> Controls {
     use crate::ui::native_kit::popup_choice;
     let mode = mode_control(reader);
@@ -419,7 +388,6 @@ fn mac_controls(reader: ReaderStore, env: eq_core::quran::read::DataEnvironment)
     (vec![mode], vec![script], vec![font], vec![family])
 }
 
-/// Verse or reading mode, as a segmented control.
 fn mode_control(reader: ReaderStore) -> AnyElement {
     crate::ui::native::segmented(
         vec![
@@ -444,7 +412,6 @@ fn mode_control(reader: ReaderStore) -> AnyElement {
     )
 }
 
-/// The translation's font family, as a segmented control.
 fn family_control(reader: ReaderStore) -> AnyElement {
     crate::ui::native::segmented(
         vec![

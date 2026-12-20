@@ -9,9 +9,6 @@
   const labelled = $derived(title !== undefined);
 </script>
 
-<!-- Bismillah calligraphy (bismillah-1 glyph, 176×36). Single path, fill follows
-     text color via currentColor. Decorative by default; pass `title` to expose it
-     as an accessible image. -->
 <svg
   class={cn("h-auto w-44", className)}
   viewBox="0 0 176 36"

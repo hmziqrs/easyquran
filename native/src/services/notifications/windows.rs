@@ -1,16 +1,3 @@
-//! The goal reminder on Windows: one scheduled toast a day for the next
-//! [`DAYS`] days, which the system shows while the app is closed. Windows
-//! repeats no scheduled toast, so each start of the app schedules the days
-//! ahead again; an app not opened for that long stops reminding.
-//!
-//! Toasts need an identity of the app's: an MSIX package's, or the
-//! AppUserModelID NSH gave the process and registered (NSH does that when the
-//! app first asks about notifications). Without one this answers `false`.
-//!
-//! An unpackaged app's toast opens [`press_link`](super::press_link), a link
-//! of the scheme NSH's release runner registers. A package's manifest
-//! declares no scheme, so its toast only starts the app.
-
 use std::sync::{
     Mutex, PoisonError,
     atomic::{AtomicU64, Ordering},
@@ -42,17 +29,12 @@ use futures_channel::oneshot;
 
 use super::{DailyReminder, press_link};
 
-/// How many days ahead are scheduled.
 const DAYS: i32 = 30;
 const GROUP: &str = "reminders";
 
-/// The last schedule or cancel asked for: an older one still waiting for the
-/// system leaves the newer alone.
 static LATEST: AtomicU64 = AtomicU64::new(0);
-/// One caller changes the schedule at a time.
 static SCHEDULE: Mutex<()> = Mutex::new(());
 
-/// Who the system knows the app as.
 #[derive(Clone)]
 enum Identity {
     Package,
@@ -87,7 +69,6 @@ impl Identity {
     }
 }
 
-/// Whether the id has the registration unpackaged toasts need.
 fn registered(id: &HSTRING) -> bool {
     let key = HSTRING::from(format!(
         "Software\\Classes\\AppUserModelId\\{}",
@@ -108,7 +89,6 @@ fn registered(id: &HSTRING) -> bool {
     found == ERROR_SUCCESS
 }
 
-/// `text` as XML content or an attribute's, without what XML cannot hold.
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -175,8 +155,6 @@ fn schedule(notifier: &ToastNotifier, reminder: &DailyReminder, identity: &Ident
     Ok(())
 }
 
-/// Runs `change` off the engine's thread (each toast is a call to the
-/// system), unless a later change was asked for before its turn.
 fn later(change: impl FnOnce() -> Result<()> + Send + 'static) -> oneshot::Receiver<bool> {
     let turn = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
     let (answer, done) = oneshot::channel();

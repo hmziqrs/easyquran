@@ -8,7 +8,6 @@ vi.mock("$app/env", () => ({
 }));
 
 vi.mock("$app/manifest", () => ({
-  // SAFETY: $app/manifest mock; assets/immutable are typed { path }[] but stay empty because no test enumerates them.
   assets: [],
   immutable: [],
   prerendered: [],
@@ -16,43 +15,42 @@ vi.mock("$app/manifest", () => ({
 }));
 
 vi.mock("$app/paths", () => ({
-  // base is "" in every deployment, so resolve()/asset() mock as a plain "/" prefix.
   resolve: (id: string) => `/${id}`,
   asset: (id: string) => `/${id}`,
-  match: async () => null,
+  match: () => Promise.resolve(null),
 }));
 
 const { memIdb } = vi.hoisted(() => ({ memIdb: new Map<string, Map<string, unknown>>() }));
 
 vi.mock("../../../lib/workers/idb", () => ({
   IDB_VERSION: 1,
-  openIdb: async (db: string, store: string) => ({ db, store }),
-  idbGet: async (h: { db: string; store: string }, store: string, key: string) =>
-    memIdb.get(`${h.db} ${store}`)?.get(key),
-  idbPut: async (
-    h: { db: string; store: string },
-    store: string,
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- mock mirrors the real idbPut opaque value boundary; values are heterogeneous service-worker metadata never inspected by this mock.
-    value: unknown,
-    key?: string,
-  ) => {
+  openIdb: (db: string, store: string) => Promise.resolve({ db, store }),
+  idbGet: (h: { db: string; store: string }, store: string, key: string) =>
+    Promise.resolve(memIdb.get(`${h.db} ${store}`)?.get(key)),
+  idbPut: (h: { db: string; store: string }, store: string, value: unknown, key?: string) => {
     const k = `${h.db} ${store}`;
-    if (!memIdb.has(k)) memIdb.set(k, new Map());
-    if (key !== undefined) memIdb.get(k)!.set(key, value);
+    let map = memIdb.get(k);
+    if (!map) {
+      map = new Map();
+      memIdb.set(k, map);
+    }
+    if (key !== undefined) map.set(key, value);
+    return Promise.resolve();
   },
-  idbDelete: async (h: { db: string; store: string }, store: string, key: string) => {
+  idbDelete: (h: { db: string; store: string }, store: string, key: string) => {
     memIdb.get(`${h.db} ${store}`)?.delete(key);
+    return Promise.resolve();
   },
-  idbScan: async (h: { db: string; store: string }, store: string, prefix: string) => {
+  idbScan: (h: { db: string; store: string }, store: string, prefix: string) => {
     const storeMap = memIdb.get(`${h.db} ${store}`);
-    if (!storeMap) return {};
+    if (!storeMap) return Promise.resolve({});
     const entries: Array<[string, unknown]> = [];
     for (const [k, v] of storeMap) {
       if (k.startsWith(prefix)) entries.push([k.slice(prefix.length), v]);
     }
-    return Object.fromEntries(entries);
+    return Promise.resolve(Object.fromEntries(entries));
   },
-  runTxVoid: async () => {},
+  runTxVoid: () => Promise.resolve(),
 }));
 
 import { VERSION_QUERY, VERSION_RESULT } from "../../../lib/offline/messages";
@@ -67,7 +65,6 @@ import {
 
 const ORIGIN = "https://easyquran.fyi";
 const SW_META_MAP_KEY = "easyquran-sw-meta meta";
-// Frozen epoch all deadline arithmetic is measured against.
 const T0 = Date.parse("2026-01-01T00:00:00.000Z");
 
 function metaMap(): Map<string, unknown> {
@@ -83,61 +80,59 @@ function setAck(clientId: string, ackedVersion: string): void {
   metaMap().set(`ack:${clientId}`, ackedVersion);
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- stubs the WorkerGlobalScope clients holder; the SUT reads it via the real Clients type at call time, not this local annotation.
 function setClients(ids: string[]): void {
   const live = ids.map((id) => ({ id }));
-  // SAFETY: the SW module captured `self` (happy-dom window) at import; assigning a one-method Clients double in place is the only seam, and the SUT consumes just matchAll -> Array<{id}>.
-  // eslint-disable-next-line anti-slop/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- the DOM Clients interface cannot be replicated by a one-method fake; collapse-to-one assertion does not compile
   (self as unknown as { clients: unknown }).clients = {
-    matchAll: async (): Promise<typeof live> => live,
+    matchAll: (): Promise<typeof live> => Promise.resolve(live),
   };
 }
 
 class FakeCache {
   readonly entries = new Map<string, Response>();
 
-  async match(req: Request | string): Promise<Response | undefined> {
+  match(req: Request | string): Promise<Response | undefined> {
     const key = req instanceof Request ? req.url : req;
-    return this.entries.get(key);
+    return Promise.resolve(this.entries.get(key));
   }
 
-  async put(req: Request | string, res: Response): Promise<void> {
+  put(req: Request | string, res: Response): Promise<void> {
     const key = req instanceof Request ? req.url : req;
     this.entries.set(key, res);
+    return Promise.resolve();
   }
 
-  async delete(req: Request | string): Promise<boolean> {
+  delete(req: Request | string): Promise<boolean> {
     const key = req instanceof Request ? req.url : req;
-    return this.entries.delete(key);
+    return Promise.resolve(this.entries.delete(key));
   }
 
-  async keys(): Promise<Request[]> {
-    return [...this.entries.keys()].map((k) => new Request(k));
+  keys(): Promise<Request[]> {
+    return Promise.resolve([...this.entries.keys()].map((k) => new Request(k)));
   }
 }
 
 class FakeCacheStorage {
   readonly caches = new Map<string, FakeCache>();
 
-  async open(name: string): Promise<FakeCache> {
+  open(name: string): Promise<FakeCache> {
     let c = this.caches.get(name);
     if (!c) {
       c = new FakeCache();
       this.caches.set(name, c);
     }
-    return c;
+    return Promise.resolve(c);
   }
 
-  async has(name: string): Promise<boolean> {
-    return this.caches.has(name);
+  has(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.has(name));
   }
 
-  async delete(name: string): Promise<boolean> {
-    return this.caches.delete(name);
+  delete(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.delete(name));
   }
 
-  async keys(): Promise<string[]> {
-    return [...this.caches.keys()];
+  keys(): Promise<string[]> {
+    return Promise.resolve([...this.caches.keys()]);
   }
 }
 
@@ -158,8 +153,6 @@ function fakePort() {
     onmessage: null,
     start: () => {},
   };
-  // SAFETY: FakePort implements the MessagePort surface this SUT exercises (postMessage/close/onmessage/start); widened through unknown because MessagePort is a DOM interface with ~15 members/overloads the fake deliberately omits, so no single assertion compiles.
-  // eslint-disable-next-line anti-slop/no-chained-type-assertions -- MessagePort's full DOM member/overload set cannot be structurally replicated by the fake double; collapse-to-one assertion does not compile, and widening versionQueryHandler's signature is out of this file's scope.
   return { port: port as unknown as MessagePort, messages };
 }
 
@@ -213,7 +206,6 @@ describe("VERSION_QUERY handshake", () => {
     const { port, messages } = fakePort();
     versionQueryHandler(port);
     expect(messages).toHaveLength(1);
-    // SAFETY: messages has length 1 (asserted above); messages[0] is the VERSION_RESULT the handler posted, which always carries type and version.
     expect(messages[0]).toEqual({ type: VERSION_RESULT, version: "test-v1" });
   });
 
@@ -223,12 +215,9 @@ describe("VERSION_QUERY handshake", () => {
 
   it("dispatching VERSION_QUERY on the worker scope answers on the transferred port", async () => {
     const { port, messages } = fakePort();
-    self.dispatchEvent(
-      new MessageEvent("message", { data: { type: VERSION_QUERY }, ports: [port] }),
-    );
+    self.dispatchEvent(new MessageEvent("message", { data: { type: VERSION_QUERY }, ports: [port] }));
     await flush(10);
     expect(messages).toHaveLength(1);
-    // SAFETY: messages has length 1 (asserted above); messages[0] is the VERSION_RESULT the handler posted, which always carries type and version.
     expect(messages[0]).toEqual({ type: VERSION_RESULT, version: "test-v1" });
   });
 });
@@ -265,7 +254,6 @@ describe("I7 grace prune (persisted deadline, event-driven)", () => {
   it("wake after the deadline with a stale ack (inherited from a prior worker) does NOT prune", async () => {
     await seedAppCaches(fakeCaches);
     setClients(["c1"]);
-    // Ack written by the previous worker carries the OLD version string.
     setAck("c1", "old-v9");
     metaMap().set(PRUNE_DEADLINE_KEY, T0 - 1000);
 

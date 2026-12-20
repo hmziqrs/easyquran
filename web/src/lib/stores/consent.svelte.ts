@@ -18,7 +18,6 @@ const DEFAULT_FLAGS: ConsentFlags = {
   advertising: false,
 };
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped localStorage JSON boundary (readJSON → JSON.parse); this function is the parser (asObject + strict field comparisons)
 export function decodeConsent(raw: unknown): ConsentFlags {
   const stored = asObject(raw);
   if (!stored) return { ...DEFAULT_FLAGS };
@@ -32,17 +31,11 @@ export interface Consent {
   readonly current: Readonly<ConsentFlags>;
   readonly analytics: boolean;
   readonly advertising: boolean;
-  /** Analytics may leave the device now: preference on, not a minor, auth status resolved. */
   readonly analyticsAllowed: boolean;
   readonly consentSettings: ConsentSettings;
   set(patch: ConsentPatch): void;
   hydrate(): void;
-  /** Signed-in account is a declared minor (A34): analytics and ads stay off, whatever is stored. */
   setMinorAccount(on: boolean): void;
-  /**
-   * Auth status has left "unknown" (A34). Until then analytics and ads are held off, so a
-   * signed-in minor's first page view cannot leave before the flag is known. Latches once set.
-   */
   markAuthResolved(): void;
 }
 
@@ -60,7 +53,6 @@ export function createConsent(): Consent {
     }
   };
 
-  /** Analytics and ads are held while the account is a minor or its status is still unknown. */
   const held = (): boolean => minorAccount || !authResolved;
 
   return {

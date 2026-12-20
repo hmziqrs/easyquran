@@ -14,12 +14,7 @@ import {
 import { createReaderPersistence } from "./reader-persistence.svelte";
 import { createReaderSession } from "./reader-session.svelte";
 import { createReaderSettings } from "./reader-settings.svelte";
-import {
-  createReaderShare,
-  type ShareOptions,
-  type ShareResult,
-  type ShareVerse,
-} from "./reader-share.svelte";
+import { createReaderShare, type ShareOptions, type ShareResult, type ShareVerse } from "./reader-share.svelte";
 import { createVerseCache } from "./verse-cache.svelte";
 
 export { BrowseMode } from "./reader-core.svelte";
@@ -38,7 +33,6 @@ export interface ReaderApi {
   readonly openNote: VerseKey | null;
   toggleNote(key: VerseKey): void;
   setCurrent(num: number): void;
-  /** Jump to a verse: the reader route resolves the reading thread. */
   openVerse(num: number): void;
   markRead(num: number, n: number, sourceId?: string): void;
   readonly arabicSizePx: string;
@@ -57,18 +51,14 @@ export interface ReaderApi {
   readonly isVerseMode: boolean;
   readonly isReadingMode: boolean;
   setMode(mode: ReaderMode): void;
-  /** Live mushaf position (sticky indicator). Transient — null until a reader view writes it. */
   readonly position: ReaderPositionState | null;
   setPosition(position: ReaderPositionState | null): void;
   getNote(key: VerseKey): string;
-  /** Saves note text; empty text deletes the note. `sourceId` = translation being read (null = Arabic). */
   setNote(key: VerseKey, v: string, sourceId?: string | null): void;
   getNoteMeta(key: VerseKey): NoteMeta | null;
-  /** Every saved note in mushaf order (reactive). */
   readonly noteEntries: readonly NoteEntry[];
   removeNote(key: VerseKey): NoteSnapshot | null;
   restoreNote(key: VerseKey, snapshot: NoteSnapshot): void;
-  /** Re-resolves the notes owner after auth changes. Call from an effect. */
   syncNotes(): void;
   readonly lastRead: { num: number; n: number; sourceId?: string } | null;
   readonly hasLastRead: boolean;
@@ -84,36 +74,14 @@ export interface ReaderApi {
   refreshFromWorker(num: number): Promise<void>;
   copyVerse(key: VerseKey, text: string): Promise<boolean>;
   shareVerse(key: VerseKey, text: string): Promise<ShareResult>;
-  /** FLOW-05 range variant: joined verse texts + the canonical `?ayah=` permalink. */
-  shareRange(
-    from: VerseKey,
-    to: VerseKey,
-    verses: readonly ShareVerse[],
-    options?: ShareOptions,
-  ): Promise<ShareResult>;
+  shareRange(from: VerseKey, to: VerseKey, verses: readonly ShareVerse[], options?: ShareOptions): Promise<ShareResult>;
   rangeLink(from: VerseKey, to: VerseKey): string;
-  copyRange(
-    from: VerseKey,
-    to: VerseKey,
-    verses: readonly ShareVerse[],
-    options?: ShareOptions,
-  ): Promise<boolean>;
+  copyRange(from: VerseKey, to: VerseKey, verses: readonly ShareVerse[], options?: ShareOptions): Promise<boolean>;
   copyLink(link: string): Promise<boolean>;
 }
 
-export function createReader(): ReaderApi {
-  const core = createReaderCore();
-  const persistence = createReaderPersistence(core);
-  const session = createReaderSession(core, persistence);
-  const settings = createReaderSettings(core, persistence);
-  const annotations = createAnnotations(core, persistence);
-  const verseCache = createVerseCache(core);
-  const share = createReaderShare();
-
+function sessionMembers(session: ReturnType<typeof createReaderSession>) {
   return {
-    hydrate: (modeOverride?: ReaderMode) => persistence.hydrate(modeOverride),
-    dispose: () => persistence.dispose(),
-
     get browseMode() {
       return session.browseMode;
     },
@@ -130,20 +98,31 @@ export function createReader(): ReaderApi {
       return session.browsePage;
     },
     setBrowse: (browse: BrowseMode) => session.setBrowse(browse),
-
     get current() {
       return session.current;
     },
-
     get openNote() {
       return session.openNote;
     },
     toggleNote: (key: VerseKey) => session.toggleNote(key),
-
     setCurrent: (num: number) => session.setCurrent(num),
     openVerse: (num: number) => session.openVerse(num),
     markRead: (num: number, n: number, sourceId?: string) => session.markRead(num, n, sourceId),
+    get position() {
+      return session.position;
+    },
+    setPosition: (position: ReaderPositionState | null) => session.setPosition(position),
+    setLastReadAnchor: (anchor: LastReadAnchor) => session.setLastReadAnchor(anchor),
+    get pendingAnchor() {
+      return session.pendingAnchor;
+    },
+    setPendingAnchor: (anchor: LastReadAnchor | null) => session.setPendingAnchor(anchor),
+    consumePendingAnchor: () => session.consumePendingAnchor(),
+  };
+}
 
+function settingsMembers(settings: ReturnType<typeof createReaderSettings>) {
+  return {
     get arabicSizePx() {
       return settings.arabicSizePx;
     },
@@ -176,15 +155,25 @@ export function createReader(): ReaderApi {
       return settings.isReadingMode;
     },
     setMode: (mode: ReaderMode) => settings.setMode(mode),
+  };
+}
 
-    get position() {
-      return session.position;
-    },
-    setPosition: (position: ReaderPositionState | null) => session.setPosition(position),
+export function createReader(): ReaderApi {
+  const core = createReaderCore();
+  const persistence = createReaderPersistence(core);
+  const session = createReaderSession(core, persistence);
+  const settings = createReaderSettings(core, persistence);
+  const annotations = createAnnotations(core, persistence);
+  const verseCache = createVerseCache(core);
+  const share = createReaderShare();
 
+  return {
+    hydrate: (modeOverride?: ReaderMode) => persistence.hydrate(modeOverride),
+    dispose: () => persistence.dispose(),
+    ...sessionMembers(session),
+    ...settingsMembers(settings),
     getNote: (key: VerseKey) => annotations.getNote(key),
-    setNote: (key: VerseKey, v: string, sourceId: string | null = null) =>
-      annotations.setNote(key, v, sourceId),
+    setNote: (key: VerseKey, v: string, sourceId: string | null = null) => annotations.setNote(key, v, sourceId),
     getNoteMeta: (key: VerseKey) => annotations.getNoteMeta(key),
     get noteEntries() {
       return annotations.noteEntries;
@@ -204,33 +193,17 @@ export function createReader(): ReaderApi {
     get lastReadAnchor() {
       return annotations.lastReadAnchor;
     },
-    setLastReadAnchor: (anchor: LastReadAnchor) => session.setLastReadAnchor(anchor),
-    get pendingAnchor() {
-      return session.pendingAnchor;
-    },
-    setPendingAnchor: (anchor: LastReadAnchor | null) => session.setPendingAnchor(anchor),
-    consumePendingAnchor: () => session.consumePendingAnchor(),
     progressFor: (num: number) => annotations.progressFor(num),
-
     versesFor: (num: number) => verseCache.versesFor(num),
     seedAyahs: (ayahs) => verseCache.seedAyahs(ayahs),
     refreshFromWorker: (num: number) => verseCache.refreshFromWorker(num),
-
     copyVerse: (key: VerseKey, text: string) => share.copyVerse(key, text),
     shareVerse: (key: VerseKey, text: string) => share.shareVerse(key, text),
-    shareRange: (
-      from: VerseKey,
-      to: VerseKey,
-      verses: readonly ShareVerse[],
-      options?: ShareOptions,
-    ) => share.shareRange(from, to, verses, options),
+    shareRange: (from: VerseKey, to: VerseKey, verses: readonly ShareVerse[], options?: ShareOptions) =>
+      share.shareRange(from, to, verses, options),
     rangeLink: (from: VerseKey, to: VerseKey) => share.rangeLink(from, to),
-    copyRange: (
-      from: VerseKey,
-      to: VerseKey,
-      verses: readonly ShareVerse[],
-      options?: ShareOptions,
-    ) => share.copyRange(from, to, verses, options),
+    copyRange: (from: VerseKey, to: VerseKey, verses: readonly ShareVerse[], options?: ShareOptions) =>
+      share.copyRange(from, to, verses, options),
     copyLink: (link: string) => share.copyLink(link),
   };
 }

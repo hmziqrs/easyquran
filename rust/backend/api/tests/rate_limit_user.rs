@@ -1,7 +1,3 @@
-// Subject-keyed write limiters over the real router layers: the per-user
-// budget and the IP ceiling both bind, the user bucket is keyed by the verified
-// session's user id (never an IP), Retry-After is present and capped, and
-// unauthenticated traffic keeps the IP-only layer.
 mod reading_common;
 
 use std::net::IpAddr;
@@ -24,9 +20,6 @@ use ruxlog::middlewares::rate_limit::{
 use ruxlog::modules::bookmark_v1;
 use ruxlog::state::AppState;
 
-/// Test-only ingress: production `resolve_client_ip` stamps `RequestIdentity`
-/// from the proxy chain. Here the client IP comes from `x-test-ip` so one test
-/// can make the same user appear on several addresses.
 async fn stamp_ip(mut req: Request<Body>, next: Next) -> Response {
     if let Some(ip) = req
         .headers()
@@ -58,7 +51,6 @@ struct Env {
 async fn env(budget: Budget) -> Env {
     let mut st: AppState = state().await;
     Migrator::up(&st.sea_db, None).await.expect("migrations");
-    // Own store so the bucket keys are observable.
     let mem = Arc::new(InMemoryStore::default());
     st.gate_store = mem.clone();
     let a = seed_user(&st, "limita").await;
@@ -134,7 +126,6 @@ async fn user_on_two_ips_cannot_exceed_the_user_bucket() {
         let (s, _, _) = post_sync(&e.app, "198.51.100.1", Some(&e.cookie_a), e.uid_a).await;
         assert_eq!(s, StatusCode::OK);
     }
-    // Same user, fresh address: the IP bucket is empty but the user bucket is not.
     let (s, retry, _) = post_sync(&e.app, "198.51.100.2", Some(&e.cookie_a), e.uid_a).await;
     assert_eq!(
         s,
@@ -143,14 +134,12 @@ async fn user_on_two_ips_cannot_exceed_the_user_bucket() {
     );
     assert!(retry.is_some(), "429 carries Retry-After");
 
-    // Still blocked on the original address too: the user bucket is shared.
     let (s, _, _) = post_sync(&e.app, "198.51.100.1", Some(&e.cookie_a), e.uid_a).await;
     assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[tokio::test]
 async fn blocked_user_gets_retry_after_capped_at_900() {
-    // Window longer than the cap: the emitted Retry-After must be clamped.
     let e = env(Budget {
         class: "bookmark:sync",
         user_max: 1,
@@ -191,7 +180,6 @@ async fn subject_keys_hold_the_user_id_and_never_an_ip() {
         "subject key must not carry the IP: {}",
         subject[0]
     );
-    // The address appears only in the IP ceiling's own key (matched route path).
     let ip_keys: Vec<&String> = all.iter().filter(|k| k.contains("203.0.113")).collect();
     assert_eq!(ip_keys.len(), 1, "IP ceiling key: {ip_keys:?}");
     assert!(
@@ -209,12 +197,10 @@ async fn unauthenticated_requests_keep_only_the_ip_layer() {
         window_secs: 60,
     })
     .await;
-    // No session: the route guard answers 401 and the user bucket never runs.
     let (s1, _, _) = post_sync(&e.app, "198.51.100.4", None, e.uid_a).await;
     let (s2, _, _) = post_sync(&e.app, "198.51.100.4", None, e.uid_a).await;
     assert_eq!(s1, StatusCode::UNAUTHORIZED);
     assert_eq!(s2, StatusCode::UNAUTHORIZED);
-    // Third anonymous request from the same IP hits the IP ceiling.
     let (s3, retry, _) = post_sync(&e.app, "198.51.100.4", None, e.uid_a).await;
     assert_eq!(s3, StatusCode::TOO_MANY_REQUESTS);
     assert!(retry.is_some());
@@ -239,7 +225,6 @@ async fn distinct_users_on_one_ip_have_separate_budgets() {
     assert_eq!(s, StatusCode::OK);
     let (s, _, _) = post_sync(&e.app, "198.51.100.5", Some(&e.cookie_a), e.uid_a).await;
     assert_eq!(s, StatusCode::TOO_MANY_REQUESTS);
-    // Carrier NAT: user B shares the address but not A's budget.
     let (s, _, _) = post_sync(&e.app, "198.51.100.5", Some(&e.cookie_b), e.uid_b).await;
     assert_eq!(
         s,
@@ -269,7 +254,5 @@ async fn ip_ceiling_binds_even_with_user_budget_left() {
     );
 }
 
-// Compile-time: the IP ceiling beside each authenticated budget is at least 10x
-// the user budget. A regression fails the build, not a runtime assert.
 const _: () = assert!(SYNC_IP_MAX >= 10 * SYNC_USER_MAX);
 const _: () = assert!(ANALYTICS_IP_MAX >= 10 * ANALYTICS_USER_MAX);

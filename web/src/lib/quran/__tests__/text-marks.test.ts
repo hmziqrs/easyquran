@@ -29,7 +29,6 @@ describe("isTafsirTranslation (TRX-01 frozen allow-list)", () => {
     expect(isTafsirTranslation("qul.r151.tafsir-e-usmani")).toBe(false);
     expect(isTafsirTranslation("ru.kuliev-alsaadi")).toBe(false);
     expect(isTafsirTranslation("en.sahih")).toBe(false);
-    // Lookalikes and prefixes must not leak commentary into the kind test.
     expect(isTafsirTranslation("ar")).toBe(false);
     expect(isTafsirTranslation("qul.ar.muyassar")).toBe(false);
     expect(isTafsirTranslation("ar.muyassar.v2")).toBe(false);
@@ -56,17 +55,13 @@ describe("parseTransliterationSegments (TRX-02)", () => {
   });
 
   it("passes a stray < through verbatim instead of dropping it", () => {
-    expect(parseTransliterationSegments("a < b")).toEqual([
-      { text: "a < b", underline: false, strong: false },
-    ]);
+    expect(parseTransliterationSegments("a < b")).toEqual([{ text: "a < b", underline: false, strong: false }]);
   });
 });
 
 describe("stripTransliterationMarkup (TRX-02 copy path)", () => {
   it("removes the tags and keeps every letter", () => {
-    expect(stripTransliterationMarkup("Bismi All<u>a</U>hi a<b>l</B>rra<u>h</U>m")).toBe(
-      "Bismi Allahi alrrahm",
-    );
+    expect(stripTransliterationMarkup("Bismi All<u>a</U>hi a<b>l</B>rra<u>h</U>m")).toBe("Bismi Allahi alrrahm");
   });
 
   it("leaves plain text untouched", () => {

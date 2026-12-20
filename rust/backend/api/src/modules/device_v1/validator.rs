@@ -4,13 +4,10 @@ use validator::{Validate, ValidationError};
 
 use super::keys::{decode_exact, valid_hint, PublicJwk, RAW_SIGNATURE_BYTES};
 
-/// Closed enums. Clients send these exact strings; anything else is refused.
 pub const PLATFORMS: &[&str] = &["web", "ios", "android", "macos", "windows", "linux"];
 pub const CLIENTS: &[&str] = &["web", "react_native", "gpui", "nsh"];
-/// Same values as `reading_sessions.device`.
 pub const FORM_FACTORS: &[&str] = &["phone", "tablet", "desktop"];
 pub const BROWSERS: &[&str] = &["chrome", "firefox", "safari", "edge", "other"];
-/// Where the key lives. Self-reported, a display label only (devices.md D3, rule 13).
 pub const KEY_STORES: &[&str] = &["browser", "secure_hardware", "os_keystore", "file", "none"];
 
 pub const NAME_MAX_CHARS: usize = 40;
@@ -34,20 +31,15 @@ pub struct V1RegisterDevicePayload {
     pub os_major: Option<i32>,
     #[validate(length(min = 1, max = 32))]
     pub app_version: Option<String>,
-    /// Push token, when the device has notification permission. Optional.
     #[validate(length(min = 1, max = 4096), custom(function = "valid_push_token"))]
     pub token: Option<String>,
     #[validate(custom(function = "valid_key_store"))]
     pub key_store: String,
-    /// Public half of the device key. Present exactly when `key_store` is not `none`.
     pub public_key: Option<PublicJwk>,
-    /// The session nonce the key signed (`POST /device/v1/challenge`).
     #[validate(length(equal = 43))]
     pub nonce: Option<String>,
-    /// Raw `r||s` signature over the proof message, base64url.
     #[validate(length(equal = 86))]
     pub signature: Option<String>,
-    /// Per-account continuity hint. Sent only with a key, and compared, never trusted.
     #[validate(length(equal = 43))]
     pub continuity_hint: Option<String>,
 }
@@ -61,7 +53,6 @@ pub struct V1RenameDevicePayload {
     pub device_id: String,
     #[validate(length(min = 1, max = 400))]
     pub name: String,
-    /// S2 stamp. Highest stamp wins.
     #[validate(length(min = 20, max = 100))]
     pub name_stamp: String,
 }
@@ -84,8 +75,6 @@ pub struct V1DeleteTokenPayload {
     pub token: String,
 }
 
-/// Client-minted device id: 1 to 64 of `[A-Za-z0-9._-]`, the same rule as the
-/// device part of an S2 stamp.
 pub fn valid_device_id(id: &str) -> Result<(), ValidationError> {
     let ok = !id.is_empty()
         && id.len() <= 64
@@ -100,9 +89,6 @@ pub fn valid_device_id(id: &str) -> Result<(), ValidationError> {
     }
 }
 
-/// Push token shape (A36). FCM registration tokens are ASCII letters, digits, `:`,
-/// `_` and `-`. Whitespace, control bytes, quotes and non-ASCII are refused before
-/// the token reaches the device table or the FCM call.
 pub fn valid_push_token(token: &str) -> Result<(), ValidationError> {
     let ok = token
         .bytes()
@@ -160,8 +146,6 @@ fn one_of(value: &str, allowed: &[&str], code: &'static str) -> Result<(), Valid
     }
 }
 
-/// Cross-field rules a per-field validator cannot see. The client decides the
-/// platform family, and only a web client carries a browser.
 pub fn check_registration_shape(p: &V1RegisterDevicePayload) -> Result<(), &'static str> {
     let platform_ok = match p.client.as_str() {
         "web" => p.platform == "web",
@@ -183,7 +167,6 @@ pub fn check_registration_shape(p: &V1RegisterDevicePayload) -> Result<(), &'sta
     check_key_shape(p)
 }
 
-/// Store label per client, and the key fields that must travel together.
 fn check_key_shape(p: &V1RegisterDevicePayload) -> Result<(), &'static str> {
     let store_ok = match p.client.as_str() {
         "web" => matches!(p.key_store.as_str(), "browser" | "none"),
@@ -203,7 +186,6 @@ fn check_key_shape(p: &V1RegisterDevicePayload) -> Result<(), &'static str> {
         return Err("key_store and public_key disagree");
     }
     if !has_key {
-        // Without a key nothing is proven, so no proof fields may ride along.
         return if p.nonce.is_none() && p.signature.is_none() {
             Ok(())
         } else {
@@ -219,17 +201,12 @@ fn check_key_shape(p: &V1RegisterDevicePayload) -> Result<(), &'static str> {
     if decode_exact(signature, RAW_SIGNATURE_BYTES).is_none() {
         return Err("signature must be 64 raw bytes of base64url");
     }
-    // A hint without a key is ignored, so a client with a broken keystore still
-    // registers. A hint with a key must be well formed.
     match p.continuity_hint.as_deref() {
         Some(hint) if !valid_hint(hint) => Err("continuity_hint must be 32 bytes of base64url"),
         _ => Ok(()),
     }
 }
 
-/// Display name: NFC, trimmed, 1 to 40 characters. No control characters, no
-/// line or paragraph separators, no bidi controls, so the name renders as the
-/// plain text it is.
 pub fn normalise_device_name(raw: &str) -> Result<String, &'static str> {
     let name: String = raw.nfc().collect::<String>().trim().to_string();
     let len = name.chars().count();
@@ -384,7 +361,6 @@ mod tests {
             normalise_device_name("  Ali's phone  ").unwrap(),
             "Ali's phone"
         );
-        // e + combining acute composes to a single char under NFC.
         assert_eq!(normalise_device_name("e\u{0301}").unwrap(), "\u{00E9}");
         assert!(normalise_device_name("   ").is_err());
         assert!(normalise_device_name(&"x".repeat(41)).is_err());

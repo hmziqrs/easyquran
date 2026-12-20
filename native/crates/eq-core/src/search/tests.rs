@@ -1,8 +1,3 @@
-//! Ports of the web's search tests that guard costly behaviour: Arabic
-//! and Latin normalisation (shared parity corpus), highlight byte ranges
-//! into verbatim text, go-to-verse parsing (`2:255`, ranges, Arabic-Indic
-//! digits, keyword aliases, juz nicknames), surah folding, ranking.
-
 use crate::quran::{
     Ayah, RangeText, SurahNormalization,
     meta::{Place, meta},
@@ -33,8 +28,6 @@ fn ids_n(q: &str, n: usize) -> Vec<String> {
     match_nav(meta(), q, n).into_iter().map(|m| m.id).collect()
 }
 
-// ---- Arabic normalisation (parity.json) ----------------------------------
-
 #[test]
 fn arabic_normalisation_parity_corpus() {
     let cases = [
@@ -63,7 +56,6 @@ fn arabic_map_spans_cover_dropped_marks_and_stay_on_boundaries() {
         assert!(s < e);
         assert!(text.is_char_boundary(*s as usize) && text.is_char_boundary(*e as usize));
     }
-    // The first letter's span swallows its harakat.
     assert_eq!(&text[map.starts[0] as usize..map.ends[0] as usize], "بِ");
 }
 
@@ -75,8 +67,6 @@ fn eligible_query_floor_and_ornaments() {
     assert!(is_eligible_query(&normalize_arabic("۞")));
     assert!(is_eligible_query(&normalize_arabic("۩")));
 }
-
-// ---- Latin normalisation ---------------------------------------------------
 
 #[test]
 fn latin_normalisation() {
@@ -106,8 +96,6 @@ fn latin_map_keeps_combining_marks_inside_the_span() {
     let first = &original[map.starts[0] as usize..map.ends[4] as usize];
     assert_eq!(first, "Me\u{0301}rcy");
 }
-
-// ---- Highlights ------------------------------------------------------------
 
 #[test]
 fn highlight_segments_partition_without_rewriting() {
@@ -145,7 +133,6 @@ fn highlight_segments_sort_clamp_merge_and_drop_bad_ranges() {
         .map(|s| (s.start, s.end, s.highlighted))
         .collect();
     assert_eq!(parts, [(0, 1, false), (1, 6, true)]);
-    // A range inside a multi-byte char is dropped, never split.
     let text = "بسم";
     assert!(
         highlight_segments(text, &[Highlight { start: 1, end: 3 }])
@@ -153,8 +140,6 @@ fn highlight_segments_sort_clamp_merge_and_drop_bad_ranges() {
             .all(|s| !s.highlighted)
     );
 }
-
-// ---- Alignment -------------------------------------------------------------
 
 #[test]
 fn alignment_maps_every_match_char_inside_the_display_text() {
@@ -172,8 +157,6 @@ fn alignment_maps_every_match_char_inside_the_display_text() {
             .all(|o| display.is_char_boundary(*o as usize))
     );
 }
-
-// ---- Corpora ---------------------------------------------------------------
 
 fn translation_rows(texts: &[(u16, u16, &str)]) -> RangeText {
     RangeText {
@@ -195,7 +178,6 @@ fn translation_rows(texts: &[(u16, u16, &str)]) -> RangeText {
 #[test]
 fn translation_ranking_and_highlights_point_into_verbatim_text() {
     let rows = translation_rows(&[
-        // Substring match (web): "merciful" does not contain "mercy".
         (1, 1, "In the name of God, the Lord of Mercy"),
         (1, 2, "Mercy, Mercy and mercy"),
         (1, 3, "the merciless show no mercy"),
@@ -204,7 +186,6 @@ fn translation_ranking_and_highlights_point_into_verbatim_text() {
     let corpus = TranslationCorpus::build("en.test", &rows).unwrap();
     let page = corpus.search("MERCY", 20, 0);
     assert_eq!(page.total, 3);
-    // Term frequency wins over mushaf order.
     assert_eq!(page.results[0].ayah, 2);
     let hit = &page.results[0];
     assert_eq!(hit.text, "Mercy, Mercy and mercy");
@@ -214,7 +195,6 @@ fn translation_ranking_and_highlights_point_into_verbatim_text() {
         .map(|h| &hit.text[h.start..h.end])
         .collect();
     assert_eq!(lit, ["Mercy", "Mercy", "mercy"]);
-    // Too short: nothing.
     assert_eq!(corpus.search("me", 20, 0).total, 0);
 }
 
@@ -224,8 +204,6 @@ fn translation_corpus_rejects_gaps() {
     rows.ayahs[1].global_index = 5;
     assert!(TranslationCorpus::build("en.test", &rows).is_err());
 }
-
-// ---- Go-to-verse -----------------------------------------------------------
 
 #[test]
 fn verse_refs_in_every_shape() {
@@ -280,7 +258,6 @@ fn juz_nicknames_anywhere() {
     assert_eq!(ids("tabarak"), ["juz:29"]);
     assert_eq!(ids("mubarak"), ["juz:29"]);
     assert_eq!(ids("qad sama"), ["juz:28"]);
-    // No two nicknames fold onto different juz.
     for (a, ja) in JUZ_KEYWORDS {
         for (b, jb) in JUZ_KEYWORDS {
             if translit_key(a) == translit_key(b) {
@@ -347,8 +324,6 @@ fn places_and_plain_text() {
     assert_eq!(strip_trailing_ref("البقرة ٢٥٥"), "البقرة");
 }
 
-// ---- Surah names -------------------------------------------------------------
-
 #[test]
 fn surah_names_fold_across_spellings_and_scripts() {
     for q in [
@@ -388,7 +363,6 @@ fn palette_named_verse_and_dedupe() {
     let secs = sections(entries);
     assert_eq!(secs[0].group, Group::JumpTo);
 
-    // A bare `2`: jump-to surah wins, the catalogue row for it is deduped.
     let ctx = Context {
         parsed: parse_query("2"),
         ..ctx
@@ -400,8 +374,6 @@ fn palette_named_verse_and_dedupe() {
         .count();
     assert_eq!(surah2, 1);
 }
-
-// ---- Recents ---------------------------------------------------------------
 
 #[test]
 fn recents_record_cap_pause_and_decode() {

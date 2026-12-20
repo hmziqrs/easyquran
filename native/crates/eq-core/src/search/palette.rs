@@ -1,12 +1,3 @@
-//! The command palette's sources, scoring, dedupe and grouping
-//! (`search/palette/**`). Pure: the app passes the parsed query and its
-//! context in, runs the two text sources (Quran text, translation text)
-//! off the engine thread through the corpora, and maps their hits through
-//! [`quran_text_entries`] / [`translation_text_entries`].
-//!
-//! Source order is the web's `BUILTIN_PALETTE_SOURCES`: earlier sources win
-//! dedupe ties, so exact references outrank fuzzy and full-text hits.
-
 use crate::{
     i18n::{Key, keys},
     quran::meta::{JUZ_COUNT, PAGE_COUNT, Place, QuranMeta, SURAH_COUNT, SajdaKind, Surah},
@@ -26,7 +17,6 @@ use super::{
     suggest::{rank_surahs, score_fields},
 };
 
-/// A row heading (`PaletteGroups`), ordered by [`Group::order`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Group {
     JumpTo,
@@ -39,15 +29,11 @@ pub enum Group {
     Settings,
     AppPages,
     Site,
-    /// Native: the shell's own destinations (sidebar pages the web reaches
-    /// through its navigation instead), so the palette still reaches every
-    /// page. Not a web group.
     Destinations,
     Actions,
 }
 
 impl Group {
-    /// Every group, in order.
     pub const ALL: [Group; 12] = [
         Group::JumpTo,
         Group::RecentQueries,
@@ -63,7 +49,6 @@ impl Group {
         Group::Actions,
     ];
 
-    /// The web's group id.
     pub fn id(self) -> &'static str {
         match self {
             Group::JumpTo => "jump-to",
@@ -81,7 +66,6 @@ impl Group {
         }
     }
 
-    /// Ascending: lower sorts nearer the top.
     pub fn order(self) -> u16 {
         match self {
             Group::JumpTo => 10,
@@ -99,7 +83,6 @@ impl Group {
         }
     }
 
-    /// The heading's message; `None` for the native-only group.
     pub fn label_key(self) -> Option<Key> {
         Some(match self {
             Group::JumpTo => keys::PALETTE_GROUP_JUMP_TO,
@@ -118,7 +101,6 @@ impl Group {
     }
 }
 
-/// A row's icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     Book,
@@ -130,86 +112,63 @@ pub enum Icon {
     Continuous,
 }
 
-/// What choosing a row does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
-    /// Opens a page.
     Link(Link),
-    /// Opens a verse: the reader marks a search entry first (`openVerse`).
     Verse { link: ReaderLink, surah: u16 },
-    /// Resumes reading thread `thread` at `link`.
     Resume { link: ReaderLink, thread: String },
-    /// Fills the palette's query and keeps it open (a recent search).
     FillQuery(String),
-    /// Flips dark and light.
     ToggleTheme,
 }
 
-/// A full-text hit's body preview.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preview {
-    /// Verbatim.
     pub text: String,
     pub highlights: Vec<Highlight>,
-    /// Arabic (right to left) or a translation's direction.
     pub rtl: bool,
-    /// Arabic Quran text (drawn with the Quran face).
     pub quran: bool,
 }
 
-/// One palette row (`PaletteEntry`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
-    /// Unique across the list.
     pub id: String,
     pub source: &'static str,
     pub group: Group,
     pub label: String,
     pub detail: Option<String>,
-    /// Right-aligned Arabic label (a surah's name).
     pub arabic: Option<String>,
     pub preview: Option<Preview>,
     pub icon: Icon,
-    /// `[0, 1]`.
     pub score: f64,
     pub target: Target,
-    /// Cross-source identity: only the first entry per key renders.
     pub dedupe_key: Option<String>,
 }
 
 impl Entry {
-    /// The palette stays open after choosing it.
     pub fn keep_open(&self) -> bool {
         matches!(self.target, Target::FillQuery(_))
     }
 }
 
-/// Where "Continue reading" resumes (`sessions.current ?? latest`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resume {
     pub thread: String,
     pub surah: u16,
     pub ayah: u16,
-    /// The thread's own source when it is a translation, else `None`.
     pub source_id: Option<String>,
 }
 
-/// What every source reads (`PaletteQuery` plus the stores they consult).
 #[derive(Debug, Clone)]
 pub struct Context<'a> {
     pub meta: &'a QuranMeta,
     pub parsed: ParsedQuery,
-    /// The reader's translation context, kept across jumps.
     pub route: Option<TranslationRef>,
-    /// Recent searches, newest first.
     pub recents: Vec<String>,
     pub resume: Option<Resume>,
     pub authenticated: bool,
 }
 
-/// `surahDetail`.
 pub fn surah_detail(s: &Surah) -> String {
-    // i18n: palette surah detail (English on the web too).
     format!(
         "{} · {} · {} verses",
         s.transliteration, s.meaning, s.ayah_count
@@ -224,12 +183,10 @@ fn reader(scope: ReaderScope, route: &Option<TranslationRef>, ayah: Option<u16>)
     })
 }
 
-/// `surahHref`.
 pub fn surah_link(route: &Option<TranslationRef>, surah: u16) -> ReaderLink {
     reader(ReaderScope::Surah(surah), route, None)
 }
 
-/// `ayahHref`: `None` when the verse has no reachable page.
 pub fn ayah_link(
     meta: &QuranMeta,
     route: &Option<TranslationRef>,
@@ -240,12 +197,10 @@ pub fn ayah_link(
     Some(reader(ReaderScope::Surah(surah), route, Some(ayah)))
 }
 
-/// `juzHref`.
 pub fn juz_link(route: &Option<TranslationRef>, juz: u8) -> ReaderLink {
     reader(ReaderScope::Juz(juz), route, None)
 }
 
-/// `pageHref`.
 pub fn page_link(route: &Option<TranslationRef>, page: u16) -> ReaderLink {
     reader(ReaderScope::Page(page), route, None)
 }
@@ -279,8 +234,6 @@ fn reader_entry(
         dedupe_key: Some(dedupe),
     }
 }
-
-// ---- quran.reference ----------------------------------------------------
 
 const REFERENCE: &str = "quran.reference";
 
@@ -341,7 +294,7 @@ fn reference_ayah(ctx: &Context<'_>, num: u32, ayah: u32) -> Option<Entry> {
         s,
         ayah,
         format!("{} {num}:{ayah}", s.name),
-        "Verse", // i18n: palette (English on the web)
+        "Verse",
         format!("ayah:{num}:{ayah}"),
     )
 }
@@ -374,7 +327,7 @@ fn reference_range(ctx: &Context<'_>, r: AyahRange) -> Option<Entry> {
         start,
         sa,
         format!("{} {span}", start.name),
-        "Verse range", // i18n: palette (English on the web)
+        "Verse range",
         format!("range:{span}"),
     )
 }
@@ -384,7 +337,7 @@ fn juz_entry(source: &'static str, id: String, ctx: &Context<'_>, n: u8, score: 
         id,
         source,
         Group::JumpTo,
-        format!("Juz {n}"), // i18n: palette (English on the web)
+        format!("Juz {n}"),
         "Juz",
         juz_link(&ctx.route, n),
         score,
@@ -397,7 +350,7 @@ fn page_entry(source: &'static str, id: String, ctx: &Context<'_>, n: u16, score
         id,
         source,
         Group::JumpTo,
-        format!("Page {n}"), // i18n: palette (English on the web)
+        format!("Page {n}"),
         "Mushaf page",
         page_link(&ctx.route, n),
         score,
@@ -405,8 +358,6 @@ fn page_entry(source: &'static str, id: String, ctx: &Context<'_>, n: u16, score
     )
 }
 
-/// `quranReferenceSource`: `2:255`, `2 255`, `surah 18`, `juz 5`, `p 100`,
-/// ranges, and a bare number offering surah, juz and page at once.
 fn reference_entries(ctx: &Context<'_>) -> Vec<Entry> {
     let p = &ctx.parsed;
     let Some((primary, secondary)) = reference_numbers(p) else {
@@ -476,8 +427,6 @@ fn reference_entries(ctx: &Context<'_>) -> Vec<Entry> {
     out
 }
 
-// ---- quran.surahs ---------------------------------------------------------
-
 const SURAHS: &str = "quran.surahs";
 const IDLE_SUGGESTIONS: usize = 5;
 const SURAHS_LIMIT: usize = 7;
@@ -498,8 +447,6 @@ fn surah_row(ctx: &Context<'_>, s: &Surah, score: f64) -> Entry {
     }
 }
 
-/// `quranSurahsSource`: names in any script, a place filter, and a name
-/// plus a verse number promoted into "Jump to".
 fn surah_entries(ctx: &Context<'_>) -> Vec<Entry> {
     let p = &ctx.parsed;
     if p.is_empty {
@@ -534,7 +481,6 @@ fn surah_entries(ctx: &Context<'_>) -> Vec<Entry> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    // A name plus one trailing number pins an exact verse in the best match.
     if placed.text != needle
         && let Some((ayah, None)) = reference_numbers(p)
         && ayah <= u32::from(best.ayah_count)
@@ -547,7 +493,7 @@ fn surah_entries(ctx: &Context<'_>) -> Vec<Entry> {
             best,
             ayah,
             format!("{} {}:{ayah}", best.name, best.num),
-            "Verse", // i18n: palette (English on the web)
+            "Verse",
             format!("ayah:{}:{ayah}", best.num),
         ));
     }
@@ -559,12 +505,9 @@ fn in_place(meta: &QuranMeta, place: Place) -> impl Iterator<Item = &Surah> {
     meta.surahs().iter().filter(move |s| s.place == place)
 }
 
-// ---- search.recents -------------------------------------------------------
-
 const RECENTS: &str = "search.recents";
 const RECENTS_LIMIT: usize = 5;
 
-/// `searchRecentsSource`: on an empty query only; choosing one fills it.
 fn recent_entries(ctx: &Context<'_>) -> Vec<Entry> {
     if !ctx.parsed.is_empty {
         return Vec::new();
@@ -587,8 +530,6 @@ fn recent_entries(ctx: &Context<'_>) -> Vec<Entry> {
         .collect()
 }
 
-// ---- quran.ranges ---------------------------------------------------------
-
 const RANGES: &str = "quran.ranges";
 const RANGES_LIMIT: usize = 6;
 
@@ -606,8 +547,6 @@ fn title_case(alias: &str) -> String {
         .join(" ")
 }
 
-/// `quranRangesSource`: browsable juz/page lists for a bare keyword, and a
-/// juz nickname ahead of everything.
 fn range_entries(ctx: &Context<'_>) -> Vec<Entry> {
     let p = &ctx.parsed;
     let wants_juz = has_keyword(p, JUZ_ALIASES);
@@ -623,7 +562,7 @@ fn range_entries(ctx: &Context<'_>) -> Vec<Entry> {
             format!("{RANGES}:juz:nickname:{n}"),
             RANGES,
             Group::Ranges,
-            format!("Juz {n} ({})", title_case(alias)), // i18n: palette
+            format!("Juz {n} ({})", title_case(alias)),
             "Juz",
             juz_link(&ctx.route, n),
             0.8,
@@ -638,7 +577,7 @@ fn range_entries(ctx: &Context<'_>) -> Vec<Entry> {
                 format!("{RANGES}:juz:{n}"),
                 RANGES,
                 Group::Ranges,
-                format!("Juz {n}"), // i18n: palette
+                format!("Juz {n}"),
                 "Juz",
                 juz_link(&ctx.route, n),
                 0.5,
@@ -651,7 +590,7 @@ fn range_entries(ctx: &Context<'_>) -> Vec<Entry> {
                 format!("{RANGES}:page:{n}"),
                 RANGES,
                 Group::Ranges,
-                format!("Page {n}"), // i18n: palette
+                format!("Page {n}"),
                 "Mushaf page",
                 page_link(&ctx.route, n),
                 0.5,
@@ -662,11 +601,8 @@ fn range_entries(ctx: &Context<'_>) -> Vec<Entry> {
     out
 }
 
-// ---- quran.sajdas ---------------------------------------------------------
-
 const SAJDAS: &str = "quran.sajdas";
 
-/// "Recommended prostration" / "Obligatory prostration".
 pub fn sajda_detail(kind: SajdaKind) -> &'static str {
     match kind {
         SajdaKind::Obligatory => "Obligatory prostration",
@@ -674,7 +610,6 @@ pub fn sajda_detail(kind: SajdaKind) -> &'static str {
     }
 }
 
-/// `quranSajdasSource`: behind the sajda keyword.
 fn sajda_entries(ctx: &Context<'_>) -> Vec<Entry> {
     if !has_keyword(&ctx.parsed, SAJDA_ALIASES) {
         return Vec::new();
@@ -706,8 +641,6 @@ fn sajda_entries(ctx: &Context<'_>) -> Vec<Entry> {
         })
         .collect()
 }
-
-// ---- settings / search / site routes -------------------------------------
 
 #[allow(clippy::too_many_arguments)]
 fn page_row(
@@ -746,9 +679,7 @@ fn page_row(
     })
 }
 
-/// `settingsRoutesSource`.
 fn settings_entries(ctx: &Context<'_>) -> Vec<Entry> {
-    // i18n: palette labels stay English on the web.
     page_row(
         "settings.routes",
         Group::Settings,
@@ -771,7 +702,6 @@ fn settings_entries(ctx: &Context<'_>) -> Vec<Entry> {
     .collect()
 }
 
-/// `searchRoutesSource`.
 fn search_route_entries(ctx: &Context<'_>) -> Vec<Entry> {
     page_row(
         "search.routes",
@@ -788,7 +718,6 @@ fn search_route_entries(ctx: &Context<'_>) -> Vec<Entry> {
     .collect()
 }
 
-/// `siteRoutesSource`: the reader, the marketing pages, account or sign in.
 fn site_entries(ctx: &Context<'_>) -> Vec<Entry> {
     let account: (&str, &str, &[&str], StaticPage) = if ctx.authenticated {
         (
@@ -857,8 +786,6 @@ fn site_entries(ctx: &Context<'_>) -> Vec<Entry> {
     out
 }
 
-// ---- app.actions ----------------------------------------------------------
-
 const ACTIONS: &str = "app.actions";
 const CONTINUE_KEYWORDS: [&str; 4] = [
     "continue reading",
@@ -878,7 +805,6 @@ fn continue_reading(ctx: &Context<'_>) -> Option<Entry> {
     if !ctx.parsed.is_empty && score == 0.0 {
         return None;
     }
-    // `resumeCtxFor`: the thread's own translation, else the route's.
     let route = match &resume.source_id {
         Some(id) => Some(TranslationRef::from_id(id)),
         None => ctx.route.clone(),
@@ -889,7 +815,7 @@ fn continue_reading(ctx: &Context<'_>) -> Option<Entry> {
         id: format!("{ACTIONS}:continue-reading"),
         source: ACTIONS,
         group: Group::JumpTo,
-        label: "Continue reading".into(), // i18n: palette
+        label: "Continue reading".into(),
         detail: Some(format!("{} {}:{}", s.name, resume.surah, resume.ayah)),
         arabic: None,
         preview: None,
@@ -903,7 +829,6 @@ fn continue_reading(ctx: &Context<'_>) -> Option<Entry> {
     })
 }
 
-/// `appActionsSource`: continue reading, toggle theme.
 fn action_entries(ctx: &Context<'_>) -> Vec<Entry> {
     let mut out: Vec<Entry> = continue_reading(ctx).into_iter().collect();
     let p = &ctx.parsed;
@@ -924,7 +849,7 @@ fn action_entries(ctx: &Context<'_>) -> Vec<Entry> {
             id: format!("{ACTIONS}:toggle-theme"),
             source: ACTIONS,
             group: Group::Actions,
-            label: "Toggle theme".into(), // i18n: palette
+            label: "Toggle theme".into(),
             detail: Some("Switch between dark and light".into()),
             arabic: None,
             preview: None,
@@ -942,22 +867,16 @@ fn by_score(entries: &mut [Entry]) {
     entries.sort_by(|a, b| b.score.total_cmp(&a.score));
 }
 
-// ---- full-text sources ----------------------------------------------------
-
-/// Hits the Quran text source asks for (`LIMIT`).
 pub const TEXT_LIMIT: usize = 8;
 
-/// `quranTextSource.enabled`: real free text, not a coordinate.
 pub fn quran_text_enabled(parsed: &ParsedQuery) -> bool {
     residual_text(parsed, quran_aliases()).chars().count() >= MIN_QUERY_LEN
 }
 
-/// The text the translation source searches (`searchableText`).
 pub fn translation_query(parsed: &ParsedQuery) -> String {
     residual_text(parsed, all_keyword_aliases())
 }
 
-/// `translationTextSource.enabled` for a scope of direction `rtl`.
 pub fn translation_text_enabled(parsed: &ParsedQuery, scope_rtl: Option<bool>) -> bool {
     let text = translation_query(parsed);
     text.chars().count() >= MIN_QUERY_LEN
@@ -965,7 +884,6 @@ pub fn translation_text_enabled(parsed: &ParsedQuery, scope_rtl: Option<bool>) -
         && scope_rtl == Some(false)
 }
 
-/// Quran text hits as rows.
 pub fn quran_text_entries(ctx: &Context<'_>, hits: &[SearchHit]) -> Vec<Entry> {
     hits.iter()
         .filter_map(|hit| {
@@ -974,7 +892,7 @@ pub fn quran_text_entries(ctx: &Context<'_>, hits: &[SearchHit]) -> Vec<Entry> {
             let opener = hit.kind == HitKind::Opener;
             let (label, detail, dedupe) = if opener {
                 (
-                    format!("{} · Surah opener", s.name), // i18n: palette
+                    format!("{} · Surah opener", s.name),
                     Some("Opener".to_owned()),
                     format!("opener:{}", hit.surah),
                 )
@@ -1010,8 +928,6 @@ pub fn quran_text_entries(ctx: &Context<'_>, hits: &[SearchHit]) -> Vec<Entry> {
         .collect()
 }
 
-/// Translation hits of source `scope` as rows; they open in that
-/// translation.
 pub fn translation_text_entries(
     ctx: &Context<'_>,
     scope: &str,
@@ -1049,11 +965,6 @@ pub fn translation_text_entries(
         .collect()
 }
 
-// ---- registry -------------------------------------------------------------
-
-/// The in-memory sources, in registry order, each capped at its limit
-/// (`collectSyncEntries`). The two full-text sources sit between the
-/// recents and the ranges; their rows go after these (`[...sync, ...async]`).
 pub fn sync_entries(ctx: &Context<'_>) -> Vec<Entry> {
     type Source = fn(&Context<'_>) -> Vec<Entry>;
     let sources: [(Source, usize); 9] = [
@@ -1074,7 +985,6 @@ pub fn sync_entries(ctx: &Context<'_>) -> Vec<Entry> {
     out
 }
 
-/// `dedupeEntries`: drops later rows sharing an id or a target.
 pub fn dedupe(entries: Vec<Entry>) -> Vec<Entry> {
     let mut ids = std::collections::HashSet::new();
     let mut targets = std::collections::HashSet::new();
@@ -1095,14 +1005,12 @@ pub fn dedupe(entries: Vec<Entry>) -> Vec<Entry> {
         .collect()
 }
 
-/// One group's rows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Section {
     pub group: Group,
     pub entries: Vec<Entry>,
 }
 
-/// `sectionsFor`: groups by strongest match, then designed order.
 pub fn sections(entries: Vec<Entry>) -> Vec<Section> {
     let mut out: Vec<Section> = Group::ALL
         .iter()

@@ -10,7 +10,6 @@ import {
 } from "#lib/offline/messages.js";
 
 interface FakePort {
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- FakePort mirrors the MessagePort surface the SUT exercises; postMessage payloads are the same untyped SW acks requestStorageStats validates, heterogeneous by design
   postMessage: (msg: unknown) => void;
   close(): void;
   onmessage: ((ev: { data: unknown }) => void) | null;
@@ -26,7 +25,6 @@ function installFakeMessageChannel(): void {
       start: () => {},
     };
     const port2: FakePort = {
-      // eslint-disable-next-line anti-slop/no-unknown-parameters -- the fake port forwards raw ack payloads verbatim; the SUT's decoder is the parser under test, so the double stays opaque here
       postMessage: (msg: unknown) => {
         port1.onmessage?.({ data: msg });
       },
@@ -38,7 +36,6 @@ function installFakeMessageChannel(): void {
   });
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- stubs navigator.serviceWorker.controller for varied fake-controller shapes (postMessage arity differs per test); the SUT reads it via the real ServiceWorker type, not this local annotation.
 function stubController(controller: unknown): void {
   vi.stubGlobal("navigator", { serviceWorker: { controller } });
 }
@@ -57,7 +54,6 @@ describe("requestStorageStats client helper", () => {
     let sent: { msg: { type: string }; port: FakePort | null } | null = null;
     const controller = {
       postMessage(msg: { type: string }, transfer: unknown[]): void {
-        // SAFETY: requestStorageStats transfers port2 from installFakeMessageChannel, which is a FakePort instance in this test.
         sent = { msg, port: (transfer[0] as FakePort) ?? null };
       },
     };
@@ -66,11 +62,11 @@ describe("requestStorageStats client helper", () => {
     const promise = requestStorageStats(5000);
     await flush(5);
 
-    expect(sent).not.toBeNull();
-    expect(sent!.msg.type).toBe(STORAGE_STATS);
-    expect(sent!.port).not.toBeNull();
+    const captured = must<{ msg: { type: string }; port: FakePort | null }>(sent);
+    expect(captured.msg.type).toBe(STORAGE_STATS);
+    const port = must(captured.port);
 
-    sent!.port!.postMessage({
+    port.postMessage({
       type: STORAGE_STATS_ACK,
       pages: { entries: 2, bytes: 128 },
       data: { entries: 5, bytes: 512 },
@@ -87,7 +83,6 @@ describe("requestStorageStats client helper", () => {
     let sent: { msg: { type: string }; port: FakePort | null } | null = null;
     stubController({
       postMessage(msg: { type: string }, transfer: unknown[]): void {
-        // SAFETY: requestStorageStats transfers port2 from installFakeMessageChannel, which is a FakePort instance in this test.
         sent = { msg, port: (transfer[0] as FakePort) ?? null };
       },
     });
@@ -95,7 +90,7 @@ describe("requestStorageStats client helper", () => {
     const promise = requestStorageStats(1000);
     await flush(5);
 
-    const port = sent!.port!;
+    const port = must(must<{ msg: { type: string }; port: FakePort | null }>(sent).port);
     port.postMessage({ type: "UNRELATED" });
     port.postMessage({
       type: STORAGE_STATS_ACK,
@@ -159,12 +154,14 @@ describe("version handshake protocol constants", () => {
   });
 });
 
+function must<T>(value: T | null | undefined, label = "expected value"): T {
+  if (value === null || value === undefined) throw new Error(label);
+  return value;
+}
+
 describe("requestWorkerVersion client helper", () => {
-  // eslint-disable-next-line anti-slop/no-unknown-parameters -- fake worker double; the SUT's postMessage call is the I/O boundary and this test drives it directly
   function asWorker(fake: unknown): ServiceWorker {
-    // SAFETY: the fake implements exactly the postMessage(message, transfer) surface requestWorkerVersion exercises; ServiceWorker is a DOM interface whose full member/overload set no single assertion could satisfy structurally.
-    // eslint-disable-next-line anti-slop/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- widening the minimal fake through unknown because the full ServiceWorker DOM interface cannot be replicated by the double
-    return fake as unknown as ServiceWorker;
+    return fake as ServiceWorker;
   }
 
   it("posts VERSION_QUERY with a transferred port and resolves the answered version", async () => {
@@ -172,7 +169,6 @@ describe("requestWorkerVersion client helper", () => {
     let sent: { msg: { type: string }; port: FakePort | null } | null = null;
     const worker = {
       postMessage(msg: { type: string }, transfer: unknown[]): void {
-        // SAFETY: requestWorkerVersion transfers port2 from installFakeMessageChannel, which is a FakePort instance in this test.
         sent = { msg, port: (transfer[0] as FakePort) ?? null };
       },
     };
@@ -180,11 +176,11 @@ describe("requestWorkerVersion client helper", () => {
     const promise = requestWorkerVersion(asWorker(worker));
     await flush(5);
 
-    expect(sent).not.toBeNull();
-    expect(sent!.msg.type).toBe(VERSION_QUERY);
-    expect(sent!.port).not.toBeNull();
+    const captured = must<{ msg: { type: string }; port: FakePort | null }>(sent);
+    expect(captured.msg.type).toBe(VERSION_QUERY);
+    const port = must(captured.port);
 
-    sent!.port!.postMessage({ type: VERSION_RESULT, version: "test-v1" });
+    port.postMessage({ type: VERSION_RESULT, version: "test-v1" });
 
     await expect(promise).resolves.toBe("test-v1");
   });
@@ -194,7 +190,6 @@ describe("requestWorkerVersion client helper", () => {
     let sent: { msg: { type: string }; port: FakePort | null } | null = null;
     const worker = {
       postMessage(msg: { type: string }, transfer: unknown[]): void {
-        // SAFETY: requestWorkerVersion transfers port2 from installFakeMessageChannel, which is a FakePort instance in this test.
         sent = { msg, port: (transfer[0] as FakePort) ?? null };
       },
     };
@@ -202,7 +197,7 @@ describe("requestWorkerVersion client helper", () => {
     const promise = requestWorkerVersion(asWorker(worker));
     await flush(5);
 
-    const port = sent!.port!;
+    const port = must(must<{ msg: { type: string }; port: FakePort | null }>(sent).port);
     port.postMessage({ type: "UNRELATED", version: "nope" });
     port.postMessage({ type: VERSION_RESULT });
     port.postMessage({ type: VERSION_RESULT, version: "" });

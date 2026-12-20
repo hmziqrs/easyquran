@@ -4,10 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Notice delivery channel (A21). Every notice is email today. The in-app inbox is
-// post-unban copy and is never a delivery channel, so it is not a value here. The
-// column has a constant default, so the ADD runs on a populated table. SQLite has
-// no ADD COLUMN IF NOT EXISTS, so the add is guarded by a column probe.
 const ADD_CHANNEL: &str = "ALTER TABLE enforcement_notices ADD COLUMN notice_channel TEXT NOT NULL DEFAULT 'email' CHECK (notice_channel IN ('email'))";
 
 async fn has_column<C: ConnectionTrait>(
@@ -35,7 +31,6 @@ impl MigrationTrait for Migration {
         txn.commit().await
     }
 
-    // Keeps the column and every notice row on rollback.
     async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
         Ok(())
     }

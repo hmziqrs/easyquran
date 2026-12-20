@@ -18,7 +18,6 @@ export interface ContactResolvedCopy {
   xTitle: string;
 }
 
-/** Contact page copy. Imported only by the contact route, so it chunks with that route. */
 export function resolveContactCopy(locale: MarketingLocale): ContactResolvedCopy {
   return {
     seo: {

@@ -1,18 +1,12 @@
-//! Picking from a list: the select (one of many) and the combobox (type
-//! to filter). On desktops a popup at the trigger, on phones a sheet.
-
 use nsh_base::{SelectEntry, SelectItem, combobox, select, theme};
 use nsh_core::prelude::*;
 
 use crate::ui::popups::{popup_backdrop, popup_surface, popup_trigger_frame};
 
-/// One choice of a [`select_field`] or [`combobox_field`].
 pub fn choice(value: &'static str, title: &'static str) -> SelectItem {
     SelectItem::new(value, title)
 }
 
-/// A select: one of `items`, its choice in `value` (`None`: nothing yet).
-/// The closed control is the app's trigger; the popup is styled here.
 pub fn select_field(
     name: &'static str,
     items: Vec<SelectItem>,
@@ -64,7 +58,6 @@ pub fn select_field(
         ))
 }
 
-/// A combobox: type to filter, possibly several choices in `value`.
 pub fn combobox_field(
     name: &'static str,
     items: Vec<SelectItem>,
@@ -88,16 +81,12 @@ pub fn combobox_field(
             "rounded-md transition-colors duration-150 ease-out hover:bg-accent \
              focus:bg-accent selected:font-medium disabled:opacity-50",
         )
-        // The base draws the closed control itself (its input): the
-        // frame styles go on the input, and no trigger_button beside it.
         .input_style(|s| {
             s.flex_1()
                 .text_size(px(crate::ui::text::body_size()))
                 .text_color(move || theme().foreground)
         })
         .footer_style(|s| s.border_t_1().border_color(move || theme().border))
-        // The text field's frame: 46 points with 14 at the sides on touch,
-        // AppKit's 28 with 8 on the desktops.
         .min_h(move || px(if is_desktop() { 28.0 } else { 46.0 }))
         .px(move || px(if is_desktop() { 8.0 } else { 14.0 }))
         .w_full()

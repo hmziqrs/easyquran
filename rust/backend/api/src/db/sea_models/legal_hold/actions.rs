@@ -8,18 +8,14 @@ use crate::error::DbResult;
 use super::{model, subject};
 
 const DAY_SECS: i64 = 24 * 60 * 60;
-/// CSAM hold window. Never auto-released; the window only sets the first expiry.
 const CSAM_SECS: i64 = 365 * DAY_SECS;
-/// Law-enforcement preservation window. Each renewal adds one window.
 const LAW_ENFORCEMENT_SECS: i64 = 90 * DAY_SECS;
-/// Enforcement record window.
 const ENFORCEMENT_SECS: i64 = 365 * DAY_SECS;
 
 pub const CLASS_CSAM_HOLD_1Y: &str = "csam_hold_1y";
 pub const CLASS_LAW_ENFORCEMENT_90D: &str = "law_enforcement_90d";
 pub const CLASS_ENFORCEMENT_12M: &str = "enforcement_12m";
 
-/// The three hold rules. The class is stored as `legal_holds.retention_class`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum HoldRule {
     CsamHold1y,
@@ -36,7 +32,6 @@ impl HoldRule {
         }
     }
 
-    /// Only the CSAM hold is exempt from automatic release by expiry.
     pub fn auto_release(self) -> bool {
         !matches!(self, Self::CsamHold1y)
     }
@@ -69,8 +64,6 @@ pub struct NewHold {
     pub subjects: Vec<HoldSubject>,
 }
 
-/// Insert a hold and its subjects. Caller owns the transaction. Expiry is
-/// `now + window`; the law-enforcement hold also sets `preserve_until` to it.
 pub async fn place<C: ConnectionTrait>(
     conn: &C,
     new: NewHold,
@@ -112,9 +105,6 @@ pub async fn place<C: ConnectionTrait>(
     Ok(hold)
 }
 
-/// Extend a renewable hold by one window from the later of its current
-/// `preserve_until` and `now`. Caller owns the transaction. Returns `None` when
-/// the hold is missing, released, or not renewable.
 pub async fn renew<C: ConnectionTrait>(
     conn: &C,
     hold_id: i64,
@@ -143,7 +133,6 @@ pub async fn renew<C: ConnectionTrait>(
     Ok(Some(updated))
 }
 
-/// Subjects copied into a hold, in insert order.
 pub async fn subjects_for<C: ConnectionTrait>(
     conn: &C,
     hold_id: i64,

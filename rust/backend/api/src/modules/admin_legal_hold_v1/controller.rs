@@ -53,7 +53,6 @@ fn hold_json(view: &HoldView) -> Value {
     })
 }
 
-/// `GET /admin/legal-holds/v1`. Newest first, at most 200.
 #[instrument(skip(state, auth))]
 pub async fn list_holds(
     State(state): State<AppState>,
@@ -65,7 +64,6 @@ pub async fn list_holds(
     Ok((StatusCode::OK, Json(json!(rows))))
 }
 
-/// `POST /admin/legal-holds/v1`. Places a hold and its subjects; audited as `legal_hold.place`.
 #[instrument(skip(state, auth, payload))]
 pub async fn place_hold(
     State(state): State<AppState>,
@@ -87,7 +85,6 @@ pub async fn place_hold(
     ))
 }
 
-/// `POST /admin/legal-holds/v1/{id}/renew`. Renewable holds only; audited as `legal_hold.renew`.
 #[instrument(skip(state, auth))]
 pub async fn renew_hold(
     State(state): State<AppState>,

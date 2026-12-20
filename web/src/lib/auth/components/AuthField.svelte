@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
   import { cn } from "#lib/utils.js";
 
   type Props = {
@@ -56,8 +56,8 @@
     <Input
       class={cn(
         "peer h-9 rounded-control bg-background px-3 text-sm aria-invalid:border-destructive",
-        leadingIcon && "ps-9",
-        trailing && "pe-10",
+        leadingIcon && "ps-8",
+        trailing && "pe-12",
         className,
       )}
       {id}

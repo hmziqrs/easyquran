@@ -8,7 +8,6 @@ vi.mock("$app/env", () => ({
 }));
 
 vi.mock("$app/manifest", () => ({
-  // SAFETY: $app/manifest mock; assets/immutable are typed { path }[] but stay empty because no test enumerates them.
   assets: [],
   immutable: [],
   prerendered: [],
@@ -16,43 +15,42 @@ vi.mock("$app/manifest", () => ({
 }));
 
 vi.mock("$app/paths", () => ({
-  // base is "" in every deployment, so resolve()/asset() mock as a plain "/" prefix.
   resolve: (id: string) => `/${id}`,
   asset: (id: string) => `/${id}`,
-  match: async () => null,
+  match: () => Promise.resolve(null),
 }));
 
 const { memIdb } = vi.hoisted(() => ({ memIdb: new Map<string, Map<string, unknown>>() }));
 
 vi.mock("../../../lib/workers/idb", () => ({
   IDB_VERSION: 1,
-  openIdb: async (db: string, store: string) => ({ db, store }),
-  idbGet: async (h: { db: string; store: string }, store: string, key: string) =>
-    memIdb.get(`${h.db} ${store}`)?.get(key),
-  idbPut: async (
-    h: { db: string; store: string },
-    store: string,
-    // eslint-disable-next-line anti-slop/no-unknown-parameters -- mock mirrors the real idbPut opaque value boundary; values are heterogeneous service-worker metadata never inspected by this mock.
-    value: unknown,
-    key?: string,
-  ) => {
+  openIdb: (db: string, store: string) => Promise.resolve({ db, store }),
+  idbGet: (h: { db: string; store: string }, store: string, key: string) =>
+    Promise.resolve(memIdb.get(`${h.db} ${store}`)?.get(key)),
+  idbPut: (h: { db: string; store: string }, store: string, value: unknown, key?: string) => {
     const k = `${h.db} ${store}`;
-    if (!memIdb.has(k)) memIdb.set(k, new Map());
-    if (key !== undefined) memIdb.get(k)!.set(key, value);
+    let map = memIdb.get(k);
+    if (!map) {
+      map = new Map();
+      memIdb.set(k, map);
+    }
+    if (key !== undefined) map.set(key, value);
+    return Promise.resolve();
   },
-  idbDelete: async (h: { db: string; store: string }, store: string, key: string) => {
+  idbDelete: (h: { db: string; store: string }, store: string, key: string) => {
     memIdb.get(`${h.db} ${store}`)?.delete(key);
+    return Promise.resolve();
   },
-  idbScan: async (h: { db: string; store: string }, store: string, prefix: string) => {
+  idbScan: (h: { db: string; store: string }, store: string, prefix: string) => {
     const storeMap = memIdb.get(`${h.db} ${store}`);
-    if (!storeMap) return {};
+    if (!storeMap) return Promise.resolve({});
     const entries: Array<[string, unknown]> = [];
     for (const [k, v] of storeMap) {
       if (k.startsWith(prefix)) entries.push([k.slice(prefix.length), v]);
     }
-    return Object.fromEntries(entries);
+    return Promise.resolve(Object.fromEntries(entries));
   },
-  runTxVoid: async () => {},
+  runTxVoid: () => Promise.resolve(),
 }));
 
 vi.mock("#lib/config/site.js", () => ({ QURAN: { apiBase: "" } }));
@@ -66,21 +64,20 @@ vi.mock("#lib/server/quran-data.js", () => ({
 const { disk } = vi.hoisted(() => ({
   disk: {
     diskCacheKey: () => "k",
-    // SAFETY: cachedHtml is mutated between string and null across tests, so it is typed string | null; initialized null and reset in beforeEach.
     cachedHtml: null as string | null,
     reads: 0,
-    // SAFETY: writes collects cache keys pushed across tests, so it is typed string[]; initialized empty and reset via .length = 0.
     writes: [] as string[],
   },
 }));
 vi.mock("#lib/server/quran-disk-cache.js", () => ({
   diskCacheKey: disk.diskCacheKey,
-  getCachedHtml: async () => {
+  getCachedHtml: () => {
     disk.reads += 1;
-    return disk.cachedHtml;
+    return Promise.resolve(disk.cachedHtml);
   },
-  setCachedHtml: async (key: string) => {
+  setCachedHtml: (key: string) => {
     disk.writes.push(key);
+    return Promise.resolve();
   },
 }));
 
@@ -96,10 +93,6 @@ import {
   recordDataEntry,
 } from "../../../service-worker";
 
-// happy-dom enforces forbidden header names — it drops `cookie` on Request
-// construction and `set-cookie` on Response construction (getSetCookie() too) —
-// so the cookie-aware impl path (correct for real browsers) cannot be exercised
-// through the Headers API. Stub the header read at the seam instead.
 function stubHeader(headers: Headers, name: string, value: string): void {
   const realGet = headers.get.bind(headers);
   Object.defineProperty(headers, "get", {
@@ -111,53 +104,54 @@ function stubHeader(headers: Headers, name: string, value: string): void {
 class FakeCache {
   readonly entries = new Map<string, Response>();
 
-  async match(req: Request | string): Promise<Response | undefined> {
+  match(req: Request | string): Promise<Response | undefined> {
     const key = req instanceof Request ? new URL(req.url, "https://easyquran.fyi").pathname : req;
-    return this.entries.get(key);
+    return Promise.resolve(this.entries.get(key));
   }
 
-  async put(req: Request | string, res: Response): Promise<void> {
+  put(req: Request | string, res: Response): Promise<void> {
     const key = req instanceof Request ? new URL(req.url, "https://easyquran.fyi").pathname : req;
     this.entries.set(key, res);
+    return Promise.resolve();
   }
 
-  async delete(req: Request | string): Promise<boolean> {
+  delete(req: Request | string): Promise<boolean> {
     const key = req instanceof Request ? new URL(req.url, "https://easyquran.fyi").pathname : req;
-    return this.entries.delete(key);
+    return Promise.resolve(this.entries.delete(key));
   }
 
-  async keys(): Promise<Request[]> {
-    return [...this.entries.keys()].map((k) => new Request(`https://easyquran.fyi${k}`));
+  keys(): Promise<Request[]> {
+    return Promise.resolve([...this.entries.keys()].map((k) => new Request(`https://easyquran.fyi${k}`)));
   }
 }
 
 class FakeCacheStorage {
   readonly caches = new Map<string, FakeCache>();
 
-  async open(name: string): Promise<FakeCache> {
+  open(name: string): Promise<FakeCache> {
     let c = this.caches.get(name);
     if (!c) {
       c = new FakeCache();
       this.caches.set(name, c);
     }
-    return c;
+    return Promise.resolve(c);
   }
 
-  async has(name: string): Promise<boolean> {
-    return this.caches.has(name);
+  has(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.has(name));
   }
 
-  async delete(name: string): Promise<boolean> {
-    return this.caches.delete(name);
+  delete(name: string): Promise<boolean> {
+    return Promise.resolve(this.caches.delete(name));
   }
 
-  async keys(): Promise<string[]> {
-    return [...this.caches.keys()];
+  keys(): Promise<string[]> {
+    return Promise.resolve([...this.caches.keys()]);
   }
 
-  async match(req: Request, opts?: { cacheName?: string }): Promise<Response | undefined> {
+  match(req: Request, opts?: { cacheName?: string }): Promise<Response | undefined> {
     const cache = opts?.cacheName ? this.caches.get(opts.cacheName) : undefined;
-    return cache?.match(req);
+    return cache ? cache.match(req) : Promise.resolve(undefined);
   }
 }
 
@@ -297,9 +291,7 @@ describe("W7 handleData evicts an old pending cached entry and its metadata", ()
     expect(isPending(res)).toBe(false);
     const stored = await cache.match(new Request(dataUrl(7)));
     expect(stored).toBeDefined();
-    expect(isPending(stored!)).toBe(false);
-    // recordDataEntry runs as a background write inside handleData; let it settle
-    // before asserting the metadata landed.
+    expect(stored ? isPending(stored) : true).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(await readDataMeta(dataKey(7))).toBeDefined();
   });
@@ -322,7 +314,7 @@ describe("W7 a pending revalidation never overwrites or deletes a known-good ent
 
     const stored = await cache.match(new Request(dataUrl(9)));
     expect(stored).toBeDefined();
-    expect(isPending(stored!)).toBe(false);
+    expect(stored ? isPending(stored) : true).toBe(false);
     const after = await readDataMeta(dataKey(9));
     expect(after).toBeDefined();
     expect(after?.sizeBytes).toBe(before?.sizeBytes);
@@ -346,7 +338,7 @@ describe("W7 API outage then recovery returns content on the first retry", () =>
     expect(isPending(second)).toBe(false);
     const stored = await cache.match(new Request(dataUrl(11)));
     expect(stored).toBeDefined();
-    expect(isPending(stored!)).toBe(false);
+    expect(stored ? isPending(stored) : true).toBe(false);
   });
 });
 
@@ -363,13 +355,9 @@ describe("W7 pending cleanup is a metadata-clearing deletion path", () => {
 
 describe("W8a isCacheable rejects private Cache-Control so the SW never stores auth-bound bytes", () => {
   it("rejects private and private, no-store; accepts public and no-cache", () => {
-    expect(
-      isCacheable(new Response("x", { headers: { "cache-control": "private, no-store" } })),
-    ).toBe(false);
+    expect(isCacheable(new Response("x", { headers: { "cache-control": "private, no-store" } }))).toBe(false);
     expect(isCacheable(new Response("x", { headers: { "cache-control": "Private" } }))).toBe(false);
-    expect(
-      isCacheable(new Response("x", { headers: { "cache-control": "public, max-age=60" } })),
-    ).toBe(true);
+    expect(isCacheable(new Response("x", { headers: { "cache-control": "public, max-age=60" } }))).toBe(true);
     expect(isCacheable(new Response("x", { headers: { "cache-control": "no-cache" } }))).toBe(true);
   });
 });
@@ -461,8 +449,6 @@ describe("W8a handle bypasses the SSR disk cache for cookie-bearing requests", (
     };
     const resolveStub: HandleCall["resolve"] = () => Promise.resolve(resolveResponse);
     const args: HandleCall = {
-      // SAFETY: `event` is a partial RequestEvent carrying exactly the fields handle() reads (request/url/route/params/isDataRequest); widened through unknown because the real RequestEvent carries ~20 more members (locals/getClientAddress/platform/...) the handler never touches, so no single assertion compiles.
-      // eslint-disable-next-line anti-slop/no-chained-type-assertions -- RequestEvent is a large SvelteKit interface the partial fake cannot structurally satisfy; collapse-to-one assertion does not compile, and widening handle()'s signature is out of this file's scope.
       event: event as unknown as HandleCall["event"],
       resolve: resolveStub,
     };
@@ -521,7 +507,6 @@ describe("W8a handle bypasses the SSR disk cache for cookie-bearing requests", (
 
   it("writes the disk cache for an anonymous, non-session-setting document", async () => {
     disk.cachedHtml = null;
-    // Unprefixed en canonical: the __ui-en partition (scheme A).
     await runHandle(
       { pathname: "/t/en/sahih/juz/5" },
       new Response("<html>fresh</html>", { headers: { "content-type": "text/html" } }),

@@ -1,9 +1,3 @@
-//! Online fallback (PARITY B4; mirror of `api-client.ts`, `range-fetch.ts`,
-//! `fetch.ts`, `wire.ts`, `api-availability.ts`): reads a range or a surah
-//! from the read API (`/quran/sources/{id}/…`, backend module `quran_v1`)
-//! when the source is not on the device. Responses are decoded strictly:
-//! a malformed record fails the read rather than showing partial text.
-
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -17,20 +11,13 @@ use super::{
 };
 use crate::net::{NetError, Request, Transport};
 
-/// Production read API base (`PUBLIC_QURAN_API_BASE` in compose:
-/// `https://${DOMAIN}/api/quran`).
 pub const PRODUCTION_API_BASE: &str = "https://easyquran.fyi/api/quran";
-/// Most verses one range response carries (`RESPONSE_CAP`).
 pub const RESPONSE_CAP: u32 = 300;
-/// Cool-down after the API trips the breaker (`QURAN_API_COOLDOWN_MS`).
 pub const API_COOLDOWN_MS: i64 = 30_000;
-/// Server failures before the breaker opens.
 pub const API_SERVER_FAILURE_THRESHOLD: u32 = 2;
 
-/// Why an online read failed.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum OnlineError {
-    /// The breaker is open: no request was sent.
     #[error("quran api temporarily unavailable")]
     Unavailable,
     #[error("transport: {0}")]
@@ -45,7 +32,6 @@ fn malformed(m: &str) -> OnlineError {
     OnlineError::Malformed(m.to_owned())
 }
 
-/// `planRangeChunks`: one request up to the cap, two up to twice it.
 pub fn plan_range_chunks(from: u32, to: u32) -> Result<Vec<(u32, u32)>, OnlineError> {
     if from < 1 || to < from {
         return Err(malformed("invalid range bounds"));
@@ -61,7 +47,6 @@ pub fn plan_range_chunks(from: u32, to: u32) -> Result<Vec<(u32, u32)>, OnlineEr
     Ok(vec![(from, mid), (mid + 1, to)])
 }
 
-/// `unwrapEnvelope`: `{ data }` peeled when present.
 fn unwrap_envelope(v: Value) -> Value {
     match v {
         Value::Object(mut o) if o.contains_key("data") => o.remove("data").unwrap_or(Value::Null),
@@ -100,7 +85,6 @@ fn decode_ayah(v: &Value, meta: &QuranMeta) -> Result<Ayah, OnlineError> {
     })
 }
 
-/// `decodeSurahNormalization` / `decodeTranslationNormalization`.
 fn decode_normalization(v: &Value, source: &SourceRef) -> Result<SurahNormalization, OnlineError> {
     let n: SurahNormalization =
         serde_json::from_value(v.clone()).map_err(|e| OnlineError::Malformed(e.to_string()))?;
@@ -135,7 +119,6 @@ fn decode_normalization(v: &Value, source: &SourceRef) -> Result<SurahNormalizat
     Ok(n)
 }
 
-/// `decodeQuranRangeText` / `decodeTranslationRangeText`.
 pub fn decode_range_text(
     raw: Value,
     source: &SourceRef,
@@ -182,7 +165,6 @@ fn check_represented(ayahs: &[Ayah], norms: &[SurahNormalization]) -> Result<(),
     Ok(())
 }
 
-/// `decodeQuranSurahText` / `decodeTranslationSurahText`.
 pub fn decode_surah_text(raw: Value, source: &SourceRef) -> Result<SurahText, OnlineError> {
     let v = unwrap_envelope(raw);
     if v["sourceId"].as_str() != Some(source.id()) {
@@ -207,7 +189,6 @@ pub fn decode_surah_text(raw: Value, source: &SourceRef) -> Result<SurahText, On
     })
 }
 
-/// `stitchRangeChunks`: exact coverage, consistent normalizations.
 pub fn stitch_range_chunks(
     chunks: Vec<RangeText>,
     bounds: &[(u32, u32)],
@@ -243,7 +224,6 @@ pub fn stitch_range_chunks(
     Ok(out)
 }
 
-/// Breaker state (`QuranApiAvailability`): passive, real reads are probes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum BreakerState {
     #[default]
@@ -252,7 +232,6 @@ enum BreakerState {
     HalfOpen,
 }
 
-/// Remembers API failures so a down API is not hammered.
 #[derive(Debug, Clone, Default)]
 pub struct ApiAvailability {
     state: BreakerState,
@@ -261,7 +240,6 @@ pub struct ApiAvailability {
 }
 
 impl ApiAvailability {
-    /// May a request go now? `Ok(true)` when it is the half-open probe.
     pub fn acquire(&mut self, now_ms: i64) -> Result<bool, OnlineError> {
         match self.state {
             BreakerState::Closed => Ok(false),
@@ -274,12 +252,10 @@ impl ApiAvailability {
         }
     }
 
-    /// Back to closed.
     pub fn reset(&mut self) {
         *self = Self::default();
     }
 
-    /// Records a failed read. Malformed data and 4xx are neutral.
     pub fn record_failure(&mut self, error: &OnlineError, probe: bool, now_ms: i64) {
         match error {
             OnlineError::Malformed(_) | OnlineError::Unavailable => self.reset(),
@@ -300,10 +276,8 @@ impl ApiAvailability {
     }
 }
 
-/// The read API client.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuranApi {
-    /// Base without trailing slash (`https://easyquran.fyi/api/quran`).
     pub base: String,
 }
 
@@ -328,14 +302,12 @@ async fn get_json(transport: &dyn Transport, url: String) -> Result<Value, Onlin
 }
 
 impl QuranApi {
-    /// An API at `base`.
     pub fn new(base: impl Into<String>) -> Self {
         Self {
             base: base.into().trim_end_matches('/').to_owned(),
         }
     }
 
-    /// `readRange`: global `from..=to` of a source, chunked and stitched.
     pub async fn read_range(
         &self,
         transport: &dyn Transport,
@@ -358,7 +330,6 @@ impl QuranApi {
         stitch_range_chunks(chunks, &bounds)
     }
 
-    /// `readSurah`.
     pub async fn read_surah(
         &self,
         transport: &dyn Transport,
@@ -370,7 +341,6 @@ impl QuranApi {
         decode_surah_text(get_json(transport, url).await?, &source)
     }
 
-    /// [`Self::read_range`] through the breaker.
     #[allow(clippy::too_many_arguments)]
     pub async fn read_range_guarded(
         &self,
@@ -392,11 +362,6 @@ impl QuranApi {
     }
 }
 
-/// Whether the read API can serve an Arabic source at all: the backend's
-/// `Script::parse` (`rust/backend/api/src/quran/store.rs`) has no
-/// `uthmani-annotated`, so that source is local-only (the web worker falls
-/// back to its reader seat for the same reason). Production availability
-/// of the others is further gated by `/quran/scripts`.
 pub fn api_serves(source: ArabicSource) -> bool {
     source != ArabicSource::AnnotatedUthmani
 }

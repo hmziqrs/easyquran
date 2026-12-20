@@ -1,63 +1,34 @@
-//! The monitoring seam: errors and breadcrumbs in an in-memory sink
-//! (local only), plus crash reporting (PARITY N3), the web's
-//! `lib/boot/crash-reporting.ts`.
-//!
-//! Crash reporting mirrors the web: an uncaught failure (a Rust panic, the
-//! web's `error` / `unhandledrejection`) becomes the analytics `exception`
-//! event (`description`, `fatal: true`), sent only with analytics consent
-//! (`services::analytics`). Handled errors stay local, as on the web. The
-//! description never carries a session, CSRF or token value: one that
-//! mentions such a word is replaced whole ([`crash_description`]).
-//!
-//! `nsh-firebase-crashlytics` is native-tier only (an embedding host's
-//! `firebase.crashlytics.*` handlers); an `nsh build` app has none, so the
-//! analytics event is the report, exactly as on the web.
-
 use std::sync::{Arc, Mutex};
 
 use crate::foundation::error::AppError;
 use crate::foundation::time;
 
-/// One recorded error, as the sink keeps it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordedError {
-    /// The error as it was raised.
     pub error: AppError,
-    /// When it was recorded (`foundation::time::now_ms`).
     pub at_ms: f64,
 }
 
-/// One breadcrumb: what the app did just before something went wrong.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Breadcrumb {
-    /// One line: `"feed:page-loaded"`.
     pub message: String,
-    /// When it was dropped (`foundation::time::now_ms`).
     pub at_ms: f64,
 }
 
-/// Where errors and breadcrumbs go.
 pub trait Monitoring: Send + Sync {
-    /// Records a raised error. Never fails and never blocks the caller.
     fn record_error(&self, error: &AppError);
 
-    /// Drops a breadcrumb (the newest [`MEMORY_MAX`] survive).
     fn breadcrumb(&self, message: &str);
 
-    /// The errors recorded so far, oldest first.
     fn errors(&self) -> Vec<RecordedError>;
 
-    /// The breadcrumbs, oldest first.
     fn breadcrumbs(&self) -> Vec<Breadcrumb>;
 
-    /// Forgets everything (a test's reset).
     fn clear(&self);
 }
 
-/// The most records of each kind the sink keeps.
 const MEMORY_MAX: usize = 200;
 
-/// The in-memory sink: bounded, thread-safe, entirely local.
 #[derive(Debug, Default)]
 pub struct MemoryMonitoring {
     errors: Mutex<Vec<RecordedError>>,
@@ -106,8 +77,6 @@ impl Monitoring for MemoryMonitoring {
     }
 }
 
-/// The app's shared sink. Swapping the implementation means editing
-/// this file's `SINK` line; call sites never change.
 pub fn sink() -> Arc<dyn Monitoring> {
     static SINK: std::sync::LazyLock<Arc<dyn Monitoring>> = std::sync::LazyLock::new(|| {
         install();
@@ -116,15 +85,10 @@ pub fn sink() -> Arc<dyn Monitoring> {
     SINK.clone()
 }
 
-/// Panics caught by the hook, waiting for the engine thread to report them.
 static CRASHES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// The longest description GA4 keeps (parameter values: 100 characters).
 const DESCRIPTION_MAX: usize = 100;
 
-/// A crash description safe to send: `Uncaught: <message> @ <file>:<line>`,
-/// cut to [`DESCRIPTION_MAX`], and redacted whole when it names a session,
-/// CSRF, token, key or secret.
 pub fn crash_description(message: &str, location: Option<(&str, u32)>) -> String {
     let lower = message.to_ascii_lowercase();
     let sensitive = ["session", "csrf", "token", "secret", "key", "cookie"]
@@ -138,8 +102,6 @@ pub fn crash_description(message: &str, location: Option<(&str, u32)>) -> String
     full.chars().take(DESCRIPTION_MAX).collect()
 }
 
-/// Installs the panic hook (once; the previous hook still runs). The app
-/// root calls it at start; [`report_pending_crashes`] sends what it caught.
 pub fn install() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -160,8 +122,6 @@ pub fn install() {
     });
 }
 
-/// Sends the panics caught so far as `exception` events (consent-gated in
-/// `services::analytics`). Engine thread; [`record_error`] calls it.
 pub fn report_pending_crashes() {
     let pending = match CRASHES.lock() {
         Ok(mut crashes) => std::mem::take(&mut *crashes),
@@ -172,16 +132,12 @@ pub fn report_pending_crashes() {
     }
 }
 
-/// Records a handled error locally and sends any caught panic: the
-/// one-liner `foundation::error` calls.
 pub fn record_error(error: &AppError) {
     install();
     sink().record_error(error);
     report_pending_crashes();
 }
 
-/// Drops a breadcrumb on the shared sink: the one-liner feature code
-/// calls.
 pub fn breadcrumb(message: &str) {
     sink().breadcrumb(message);
 }

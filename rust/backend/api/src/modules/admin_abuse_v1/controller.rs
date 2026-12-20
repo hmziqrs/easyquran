@@ -11,8 +11,6 @@ use crate::services::abuse_report::{self, InProcessCounters};
 use crate::utils::telemetry::ingress_rejection_totals;
 use crate::AppState;
 
-/// `GET /admin/abuse/v1/summary`. Reads the live database plus this process's
-/// counters. Responses are never cached.
 #[instrument(skip(state, _auth))]
 pub async fn get_summary(
     State(state): State<AppState>,

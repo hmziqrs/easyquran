@@ -7,7 +7,6 @@ use sea_orm::{
 
 use super::{slice::*, *};
 
-/// The comment's last clear instant (A27); `None` when its flags were never cleared.
 async fn cleared_at_for<C: ConnectionTrait>(
     conn: &C,
     comment_id: i32,
@@ -33,8 +32,6 @@ impl Entity {
         let cleared_at = cleared_at_for(conn, new_flag.comment_id).await?;
 
         let model = if let Some(found) = existing {
-            // A flag from before the last clear no longer counts. Flagging again after
-            // the clear is a new flag, so its row moves to now and counts again.
             let stale = cleared_at.is_some_and(|at| found.created_at <= at);
             let mut active: ActiveModel = found.into();
             active.reason = Set(new_flag.reason.clone());
@@ -178,8 +175,6 @@ impl Entity {
         })
     }
 
-    /// Flag rows still on a comment. Any row counts as open evidence: flags-clear
-    /// zeroes the cached count but keeps the rows (A25), so the removal guard holds.
     pub async fn count_for_comment<C: ConnectionTrait>(conn: &C, comment_id: i32) -> DbResult<u64> {
         Ok(Entity::find()
             .filter(Column::CommentId.eq(comment_id))
@@ -187,9 +182,6 @@ impl Entity {
             .await?)
     }
 
-    /// Cached flag count: rows created after the comment's `flags_cleared_at` (A27).
-    /// Compared in Rust on the stored instants, so the same clock format is used on
-    /// both sides and sub-second order holds.
     pub async fn sync_flags_count<C: ConnectionTrait>(conn: &C, comment_id: i32) -> DbResult<i64> {
         use super::super::post_comment::Entity as PostCommentEntity;
 

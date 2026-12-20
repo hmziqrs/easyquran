@@ -106,11 +106,9 @@ beforeEach(() => {
   offlineMock.activePack = null;
   Object.defineProperty(globalThis.navigator, "storage", {
     value: {
-      persisted: async () => true,
-      persist: async () => false,
-      getDirectory: async () => {
-        throw new Error("no opfs in test");
-      },
+      persisted: () => Promise.resolve(true),
+      persist: () => Promise.resolve(false),
+      getDirectory: () => Promise.reject(new Error("no opfs in test")),
     },
     configurable: true,
     writable: true,
@@ -118,7 +116,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // SAFETY: navigator.storage is optional at runtime; cast exposes it for teardown.
   const nav = globalThis.navigator as { storage?: unknown } | undefined;
   if (nav) delete nav.storage;
 });
@@ -172,9 +169,7 @@ describe("storage report fan-in", () => {
   });
 
   it("refreshes from worker truth after a successful deleteArtifact", async () => {
-    workerMock.listArtifacts
-      .mockResolvedValueOnce([artifact({ id: "en.sahih" })])
-      .mockResolvedValueOnce([]);
+    workerMock.listArtifacts.mockResolvedValueOnce([artifact({ id: "en.sahih" })]).mockResolvedValueOnce([]);
     workerMock.deleteTranslation.mockResolvedValue(undefined);
     const report = createStorageReport();
     await report.refresh();
@@ -248,11 +243,7 @@ describe("storage report fan-in", () => {
       .mockResolvedValue([]);
     workerMock.deleteTranslation.mockResolvedValue(undefined);
     const report = createStorageReport();
-    report.artifacts = [
-      artifact({ id: "en.sahih" }),
-      artifact({ id: "fr.hamid" }),
-      artifact({ id: "ur.jalandhry" }),
-    ];
+    report.artifacts = [artifact({ id: "en.sahih" }), artifact({ id: "fr.hamid" }), artifact({ id: "ur.jalandhry" })];
     await report.clearAllTranslations([]);
     expect(workerMock.deleteTranslation).toHaveBeenCalledTimes(3);
     expect(workerMock.listArtifacts).toHaveBeenCalledTimes(3);
@@ -266,14 +257,9 @@ describe("storage report fan-in", () => {
       ])
       .mockResolvedValueOnce([artifact({ id: "en.sahih", sizeBytes: 2 * MB })])
       .mockResolvedValue([]);
-    workerMock.deleteTranslation
-      .mockRejectedValueOnce(new h.AdminErrorMock("busy"))
-      .mockResolvedValue(undefined);
+    workerMock.deleteTranslation.mockRejectedValueOnce(new h.AdminErrorMock("busy")).mockResolvedValue(undefined);
     const report = createStorageReport();
-    report.artifacts = [
-      artifact({ id: "en.sahih", sizeBytes: 2 * MB }),
-      artifact({ id: "fr.hamid" }),
-    ];
+    report.artifacts = [artifact({ id: "en.sahih", sizeBytes: 2 * MB }), artifact({ id: "fr.hamid" })];
     const result = await report.clearAllTranslations([]);
     expect(result).toEqual({ freedBytes: MB, failures: 1 });
   });
@@ -308,10 +294,7 @@ describe("storage report fan-in", () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(workerMock.listArtifacts.mock.calls.length).toBe(baseline);
 
-    workerMock.listArtifacts.mockResolvedValue([
-      artifact({ id: "en.sahih" }),
-      artifact({ id: "ur.jalandhry" }),
-    ]);
+    workerMock.listArtifacts.mockResolvedValue([artifact({ id: "en.sahih" }), artifact({ id: "ur.jalandhry" })]);
     emitStatus("ready");
     await new Promise((r) => setTimeout(r, 0));
     expect(report.artifacts.map((a) => a.id)).toEqual(["en.sahih", "ur.jalandhry"]);
@@ -410,7 +393,7 @@ describe("storage report fan-in", () => {
 
   it("requestPersist stores and returns a grant", async () => {
     Object.defineProperty(globalThis.navigator, "storage", {
-      value: { persist: async () => true },
+      value: { persist: () => Promise.resolve(true) },
       configurable: true,
       writable: true,
     });
@@ -421,7 +404,7 @@ describe("storage report fan-in", () => {
 
   it("requestPersist surfaces a persist() resolution of false and keeps persisted false", async () => {
     Object.defineProperty(globalThis.navigator, "storage", {
-      value: { persist: async () => false },
+      value: { persist: () => Promise.resolve(false) },
       configurable: true,
       writable: true,
     });
@@ -433,9 +416,7 @@ describe("storage report fan-in", () => {
   it("requestPersist collapses a persist() rejection to denied", async () => {
     Object.defineProperty(globalThis.navigator, "storage", {
       value: {
-        persist: async () => {
-          throw new Error("denied");
-        },
+        persist: () => Promise.reject(new Error("denied")),
       },
       configurable: true,
       writable: true,
@@ -446,7 +427,6 @@ describe("storage report fan-in", () => {
   });
 
   it("requestPersist reports unsupported storage without touching persisted", async () => {
-    // SAFETY: navigator.storage is optional at runtime; cast drops the beforeEach stub.
     const nav = globalThis.navigator as { storage?: unknown };
     delete nav.storage;
     const report = createStorageReport();
@@ -458,10 +438,7 @@ describe("storage report fan-in", () => {
 describe("stackStorageLayers residual math", () => {
   it("splits arabic vs translations by id and adds the estimate residual", () => {
     const layers = stackStorageLayers({
-      artifacts: [
-        artifact({ id: "uthmani", sizeBytes: 2 * MB }),
-        artifact({ id: "en.sahih", sizeBytes: 1 * MB }),
-      ],
+      artifacts: [artifact({ id: "uthmani", sizeBytes: 2 * MB }), artifact({ id: "en.sahih", sizeBytes: MB })],
       packBytes: MB,
       pagesBytes: MB,
       dataBytes: 0.5 * MB,
@@ -469,9 +446,9 @@ describe("stackStorageLayers residual math", () => {
     });
     const byId = new Map(layers.map((l) => [l.id, l.bytes]));
     expect(byId.get("arabic")).toBe(2 * MB);
-    expect(byId.get("translations")).toBe(1 * MB);
+    expect(byId.get("translations")).toBe(MB);
     expect(byId.get("pack")).toBe(MB);
-    expect(byId.get("other")).toBe(1 * MB);
+    expect(byId.get("other")).toBe(MB);
   });
 
   it("floors the residual at 0 and hides it when the estimate under-reports", () => {
@@ -499,10 +476,7 @@ describe("stackStorageLayers residual math", () => {
 
   it("still accounts the estimate gap when SW stats are unavailable", () => {
     const layers = stackStorageLayers({
-      artifacts: [
-        artifact({ id: "uthmani", sizeBytes: 1.5 * MB }),
-        artifact({ id: "en.sahih", sizeBytes: 8.5 * MB }),
-      ],
+      artifacts: [artifact({ id: "uthmani", sizeBytes: 1.5 * MB }), artifact({ id: "en.sahih", sizeBytes: 8.5 * MB })],
       packBytes: 0,
       pagesBytes: null,
       dataBytes: null,

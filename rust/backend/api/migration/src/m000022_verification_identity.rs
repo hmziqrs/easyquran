@@ -4,11 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Verification identity (A10): one keyed HMAC per account, over the canonical
-// mailbox (Gmail dots and `+tag` folded). It exists only to count accounts per
-// mailbox for registration caps. Nullable and additive: rows that predate this
-// migration are filled by the boot backfill
-// (`user::Entity::backfill_verification_identity`), which only touches NULL rows.
 const COLUMNS: &[(&str, &str, &str)] = &[("users", "verification_identity_hash", "TEXT")];
 
 const STMTS: &[&str] = &[

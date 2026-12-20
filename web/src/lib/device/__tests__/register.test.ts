@@ -27,21 +27,15 @@ interface Recorded {
   init: RequestInit;
 }
 
-/** A 32-byte value, base64url. Every nonce and salt in these tests. */
 const NONCE = "A".repeat(43);
 
 const requests: Recorded[] = [];
-/** The id the server reports back. Defaults to echoing the sent id. */
 let serverId: ((sent: string) => string) | null = null;
-/** Status for the next register. Defaults to 200. */
 let registerStatus = 200;
 let challengeOk = true;
 
-/** The JSON body of a recorded request. */
 function bodyOf(init: RequestInit): Partial<DeviceRegistration> {
-  // SAFETY: the auth client sends JSON text, so every recorded register body is a string.
   const text = init.body as string;
-  // SAFETY: this client serialises the body itself from `DeviceRegistration`, so the shape holds.
   return JSON.parse(text) as Partial<DeviceRegistration>;
 }
 
@@ -58,8 +52,7 @@ function stubFetch(): void {
     "fetch",
     vi.fn((url: string, init: RequestInit = {}) => {
       requests.push({ url, init });
-      if (url.endsWith("/csrf/v1/generate"))
-        return Promise.resolve(Response.json({ token: "csrf-proof" }));
+      if (url.endsWith("/csrf/v1/generate")) return Promise.resolve(Response.json({ token: "csrf-proof" }));
       if (url.endsWith("/device/v1/challenge")) {
         if (!challengeOk) return Promise.resolve(Response.json({}, { status: 500 }));
         return Promise.resolve(Response.json({ nonce: NONCE, salt: NONCE }));
@@ -109,15 +102,7 @@ describe("registration payload", () => {
   it("carries only the closed fields and the per-account device id", () => {
     const body = registrationFor(7);
     expect(Object.keys(body).sort()).toEqual(
-      [
-        "browser",
-        "client",
-        "device_id",
-        "expected_user_id",
-        "form_factor",
-        "key_store",
-        "platform",
-      ].sort(),
+      ["browser", "client", "device_id", "expected_user_id", "form_factor", "key_store", "platform"].sort(),
     );
     expect(body.device_id).toBe(deviceIdFor("7"));
     expect(body.platform).toBe("web");
@@ -136,8 +121,8 @@ describe("device key proof", () => {
   it("registers with the browser key, a fresh nonce and a signature the server can check", async () => {
     expect(await ensureDeviceRegistered(7)).toBe(true);
     const [call] = registerCalls();
-    expect(call).toBeDefined();
-    const body = bodyOf(call!.init);
+    if (!call) throw new Error("expected a register call");
+    const body = bodyOf(call.init);
     expect(body.key_store).toBe("browser");
     expect(body).not.toHaveProperty("continuity_hint");
     const publicJwk = body.public_key;
@@ -183,7 +168,9 @@ describe("device key proof", () => {
       put: () => Promise.reject(new Error("idb blocked")),
     });
     expect(await ensureDeviceRegistered(7)).toBe(true);
-    const body = bodyOf(registerCalls()[0]!.init);
+    const [firstCall] = registerCalls();
+    if (!firstCall) throw new Error("expected a register call");
+    const body = bodyOf(firstCall.init);
     expect(body.key_store).toBe("none");
     expect(body).not.toHaveProperty("signature");
     expect(challengeCalls()).toHaveLength(0);
@@ -232,25 +219,19 @@ describe("once per 24 hours", () => {
   });
 
   it("another tab holding the lock means it is registering now: no second post", async () => {
-    const request = vi.fn(
-      (_name: string, _options: LockOptions, callback: LockGrantedCallback<boolean>) =>
-        Promise.resolve(callback(null)),
+    const request = vi.fn((_name: string, _options: LockOptions, callback: LockGrantedCallback<boolean>) =>
+      Promise.resolve(callback(null)),
     );
     vi.stubGlobal("navigator", { locks: { request } });
     expect(await ensureDeviceRegistered(7)).toBe(true);
-    expect(request).toHaveBeenCalledWith(
-      "easyquran.device.register",
-      { ifAvailable: true },
-      expect.any(Function),
-    );
+    expect(request).toHaveBeenCalledWith("easyquran.device.register", { ifAvailable: true }, expect.any(Function));
     expect(registerCalls()).toHaveLength(0);
   });
 });
 
 describe("analytics and rate limits never see device identity", () => {
   const root = join(process.cwd(), "src");
-  const guarded = (rel: string): boolean =>
-    /analytic|performance|rate-?limit|telemetry|firebase\/analytics/u.test(rel);
+  const guarded = (rel: string): boolean => /analytic|performance|rate-?limit|telemetry|firebase\/analytics/u.test(rel);
 
   function walk(dir: string, out: string[]): void {
     for (const name of readdirSync(dir)) {
@@ -266,9 +247,7 @@ describe("analytics and rate limits never see device identity", () => {
     const offenders = files
       .map((file) => ({ rel: relative(root, file), text: readFileSync(file, "utf8") }))
       .filter(({ rel }) => guarded(rel))
-      .filter(({ text }) =>
-        /device\/(identity|register|keys|key-store)|deviceIdFor|ensureDeviceRegistered/u.test(text),
-      )
+      .filter(({ text }) => /device\/(identity|register|keys|key-store)|deviceIdFor|ensureDeviceRegistered/u.test(text))
       .map(({ rel }) => rel);
     expect(offenders).toEqual([]);
   });

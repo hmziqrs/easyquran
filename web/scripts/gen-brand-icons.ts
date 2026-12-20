@@ -18,7 +18,7 @@ function tileSvg(radius: number, inset: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" rx="${radius}" fill="${cobalt}"/><g fill="#fff" transform="translate(${inset} ${inset}) scale(${scale})">${artwork}</g></svg>\n`;
 }
 
-async function renderPng(svg: string, size: number): Promise<Buffer> {
+function renderPng(svg: string, size: number): Promise<Buffer> {
   const density = Math.max(72, (size / 512) * 72);
   return sharp(Buffer.from(svg), { density }).resize(size, size).png().toBuffer();
 }
@@ -47,10 +47,6 @@ const regular = tileSvg(112, 32);
 const maskable = tileSvg(0, 80);
 const logo = markSvg(cobalt);
 
-// Collect every artifact in memory first, then compare against disk: a byte
-// difference (or missing file) is what bumps the manifest ?v= cache-buster,
-// so an artwork change can never silently re-trigger stale icons under the
-// immutable /icons/* cache rule.
 const outputs = new Map<string, Buffer>();
 for (const [filename, svg] of [
   ["favicon.svg", regular],
@@ -89,8 +85,6 @@ async function readExisting(url: URL): Promise<Buffer | null> {
   try {
     return await readFile(url);
   } catch (error) {
-    // SAFETY: node:fs readFile rejects with ErrnoException, and `code` is the
-    // only field inspected here; any other rejection is rethrown untouched.
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return null;
   }
@@ -110,8 +104,6 @@ if (changed.length > 0) {
   const versions = [...manifestText.matchAll(/\?v=(\d+)/gu)].map((match) => Number(match[1]));
   const next = Math.max(...versions, 0) + 1;
   await writeFile(manifestPath, manifestText.replace(/\?v=\d+/gu, `?v=${next}`));
-  console.log(
-    `Icon bytes changed (${changed.join(", ")}); bumped manifest icon version to ?v=${next}`,
-  );
+  console.log(`Icon bytes changed (${changed.join(", ")}); bumped manifest icon version to ?v=${next}`);
 }
 console.log("Generated web icons from src/lib/assets/open-pages.svg");

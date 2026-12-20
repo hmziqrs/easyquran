@@ -4,12 +4,7 @@ import type { CanonicalQuranRow } from "../sql.ts";
 import { isEligibleLatinQuery, normalizeLatin, normalizeLatinWithMap } from "./normalize-latin.ts";
 import { DEFAULT_LIMIT, DEFAULT_OFFSET, MAX_LIMIT, MAX_OFFSET } from "./normalize.ts";
 import { rankTranslationUnits } from "./ranking.ts";
-import {
-  SearchHitKind,
-  type Highlight,
-  type SearchOpts,
-  type TranslationSearchHit,
-} from "./types.ts";
+import { SearchHitKind, type Highlight, type SearchOpts, type TranslationSearchHit } from "./types.ts";
 
 export interface TranslationSearchUnit {
   surah: number;
@@ -25,16 +20,12 @@ export interface TranslationSearchOpts extends SearchOpts {
   textFor: (globalIndex: number) => string;
 }
 
-export function buildTranslationSearchCorpus(
-  rows: readonly CanonicalQuranRow[],
-): TranslationSearchUnit[] {
+export function buildTranslationSearchCorpus(rows: readonly CanonicalQuranRow[]): TranslationSearchUnit[] {
   const units: TranslationSearchUnit[] = [];
   let expected = 1;
   for (const row of rows) {
     if (row.globalIndex !== expected) {
-      throw new Error(
-        `[translation-search] expected contiguous globalIndex ${expected}, received ${row.globalIndex}`,
-      );
+      throw new Error(`[translation-search] expected contiguous globalIndex ${expected}, received ${row.globalIndex}`);
     }
     expected += 1;
     const map = normalizeLatinWithMap(row.text);
@@ -85,8 +76,6 @@ export function searchTranslationCorpus(
   if (!isEligibleLatinQuery(normalized)) return { total: 0, limit, offset, results: [] };
 
   const matching = units.filter((unit) => unit.norm.includes(normalized));
-  // Rank by relevance (term frequency, exact-phrase, early-verse bias) before
-  // paging, so every offset window slices the same deterministic order.
   const ranked = rankTranslationUnits(matching, normalized, units.length);
   return {
     total: matching.length,

@@ -1,9 +1,3 @@
-//! Reading a reader scope for (scope, Arabic source, translation sources)
-//! (mirror of `source-plan.ts`, `script-availability.ts` and the worker's
-//! local-first, API-fallback ladder). [`OpenSources`] keeps opened
-//! databases (it is `Send + Sync`, so the app can hand an `Arc` of it to
-//! its blocking pool); local reads are blocking, online reads async.
-
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -19,7 +13,6 @@ use super::{
 };
 use crate::{net::Transport, routes::ReaderScope};
 
-/// Build environment of the Quran data (`QuranDataEnvironment`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DataEnvironment {
     Local,
@@ -27,16 +20,13 @@ pub enum DataEnvironment {
     Production,
 }
 
-/// Production-gated scripts (`PRODUCTION_DISABLED_SOURCES`).
 pub const PRODUCTION_DISABLED_SOURCES: [ArabicSource; 2] =
     [ArabicSource::IndoPak, ArabicSource::Tajweed];
 
-/// `isScriptEnabled`.
 pub fn is_script_enabled(source: ArabicSource, env: DataEnvironment) -> bool {
     env != DataEnvironment::Production || !PRODUCTION_DISABLED_SOURCES.contains(&source)
 }
 
-/// `enabledScriptIds`.
 pub fn enabled_scripts(env: DataEnvironment) -> Vec<ArabicSource> {
     ArabicSource::ALL
         .into_iter()
@@ -44,7 +34,6 @@ pub fn enabled_scripts(env: DataEnvironment) -> Vec<ArabicSource> {
         .collect()
 }
 
-/// Which source reads and which searches (`QuranSourcePlan`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourcePlan {
     pub reader: ArabicSource,
@@ -52,8 +41,6 @@ pub struct SourcePlan {
     pub search_display: ArabicSource,
 }
 
-/// `DEFAULT_QURAN_SOURCE_PLAN`: annotated Uthmani reads, plain Tanzil
-/// Uthmani searches.
 pub const DEFAULT_SOURCE_PLAN: SourcePlan = SourcePlan {
     reader: ArabicSource::AnnotatedUthmani,
     search_match: ArabicSource::Uthmani,
@@ -61,7 +48,6 @@ pub const DEFAULT_SOURCE_PLAN: SourcePlan = SourcePlan {
 };
 
 impl SourcePlan {
-    /// `plannedSourceIds`, deduplicated in order.
     pub fn planned(&self) -> Vec<ArabicSource> {
         let mut out = Vec::new();
         for s in [self.reader, self.search_match, self.search_display] {
@@ -73,8 +59,6 @@ impl SourcePlan {
     }
 }
 
-/// The global index range `(from, to)` a reader scope covers; `None` for an
-/// out-of-range number.
 pub fn scope_range(meta: &QuranMeta, scope: &ReaderScope) -> Option<(u32, u32)> {
     match *scope {
         ReaderScope::Surah(n) => meta.surah(n).map(|s| (s.start_global, s.end_global())),
@@ -88,24 +72,20 @@ pub fn scope_range(meta: &QuranMeta, scope: &ReaderScope) -> Option<(u32, u32)> 
     }
 }
 
-/// Most translation databases kept open (`TRANSLATION_DB_CAP`-style LRU).
 pub const TRANSLATION_DB_CAP: usize = 8;
 
-/// Opened databases, shared across threads.
 #[derive(Debug, Default)]
 pub struct OpenSources {
     arabic: Mutex<HashMap<ArabicSource, Arc<Mutex<ArabicDb>>>>,
     translations: Mutex<Vec<(String, Arc<Mutex<TranslationDb>>)>>,
 }
 
-/// Where a read was served from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServedBy {
     Local,
     Api,
 }
 
-/// A failed read of one source.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ReadError {
     #[error("not on device and no online fallback for {0}")]
@@ -119,7 +99,6 @@ pub enum ReadError {
 }
 
 impl OpenSources {
-    /// Empty.
     pub fn new() -> Self {
         Self::default()
     }
@@ -165,7 +144,6 @@ impl OpenSources {
         Ok(Some(db))
     }
 
-    /// Drops an opened database (before deleting its file).
     pub fn forget(&self, id: &str) {
         if let Some(source) = ArabicSource::from_id(id) {
             self.arabic
@@ -179,8 +157,6 @@ impl OpenSources {
             .retain(|(k, _)| k != id);
     }
 
-    /// Reads `from..=to` of a source from the device; `Ok(None)` when the
-    /// artifact is not installed. Blocking.
     pub fn read_local(
         &self,
         store: &ArtifactStore,
@@ -210,15 +186,12 @@ impl OpenSources {
     }
 }
 
-/// One source's read result.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceRead {
     pub source_id: String,
     pub result: Result<(RangeText, ServedBy), ReadError>,
 }
 
-/// What a reader scope shows: the Arabic groups plus each translation's
-/// verses (same order as requested).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScopeRead {
     pub from: u32,
@@ -227,9 +200,6 @@ pub struct ScopeRead {
     pub translations: Vec<SourceRead>,
 }
 
-/// Local-first, API-fallback read of one source (the worker ladder). The
-/// local step is blocking; UI callers run [`OpenSources::read_local`] off
-/// the UI thread and call [`QuranApi::read_range_guarded`] themselves.
 #[allow(clippy::too_many_arguments)]
 pub async fn read_source(
     sources: &OpenSources,
@@ -261,7 +231,6 @@ pub async fn read_source(
     Ok((text, ServedBy::Api))
 }
 
-/// Reads a whole reader scope for an Arabic source and translations.
 pub async fn read_scope(
     sources: &OpenSources,
     store: &ArtifactStore,

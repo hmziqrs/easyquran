@@ -1,7 +1,3 @@
-//! The locale store against the real engine: a mounted `t(..)` text follows
-//! a locale switch, the choice is stored, and the root's direction flips a
-//! row.
-
 use std::sync::Arc;
 
 use easyquran::{

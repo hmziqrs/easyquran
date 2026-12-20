@@ -4,18 +4,12 @@ import { QuranSourceId } from "#lib/data/quran-types.js";
 import type { QuranCoordinateRow } from "#lib/quran/sql.js";
 import { QURAN_ROW_COUNT } from "#lib/workers/opfs-cache.js";
 
-// quran.worker.ts statically imports resolveSourceProfile, so the mock must be
-// in place before the worker module first loads. Default to the real resolver;
-// the profile-mismatch test flips the override to a short row count.
-// SAFETY: the override starts unset; null is a valid member of the union
-// ({ canonicalRowCount: number } | null) and each test assigns the object shape before reading .value.
 const profileOverride = vi.hoisted(() => ({ value: null as { canonicalRowCount: number } | null }));
 vi.mock("#lib/quran/view/source-profiles.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/quran/view/source-profiles.js")>();
   return {
     ...actual,
-    resolveSourceProfile: (id: QuranSourceId) =>
-      profileOverride.value ?? actual.resolveSourceProfile(id),
+    resolveSourceProfile: (id: QuranSourceId) => profileOverride.value ?? actual.resolveSourceProfile(id),
   };
 });
 
@@ -46,35 +40,27 @@ describe("assertStagedQuranContent content checks", () => {
   it("rejects a tampered row count", async () => {
     const validate = await realValidator();
     const rows = validRows();
-    expect(() => validate(QURAN_ROW_COUNT - 1, rows, QuranSourceId.TanzilUthmani)).toThrow(
-      /row count/,
-    );
+    expect(() => validate(QURAN_ROW_COUNT - 1, rows, QuranSourceId.TanzilUthmani)).toThrow(/row count/);
   });
 
   it("rejects a coordinate count that disagrees with the row count", async () => {
     const validate = await realValidator();
     const short = validRows().slice(0, QURAN_ROW_COUNT - 1);
-    expect(() => validate(QURAN_ROW_COUNT, short, QuranSourceId.TanzilUthmani)).toThrow(
-      /coordinate count/,
-    );
+    expect(() => validate(QURAN_ROW_COUNT, short, QuranSourceId.TanzilUthmani)).toThrow(/coordinate count/);
   });
 
   it("rejects non-contiguous globalIndex coordinates", async () => {
     const validate = await realValidator();
     const rows = validRows();
-    rows[100] = { globalIndex: rows[100]!.globalIndex + 5, surah: 1, ayah: 101 };
-    expect(() => validate(QURAN_ROW_COUNT, rows, QuranSourceId.TanzilUthmani)).toThrow(
-      /non-contiguous/,
-    );
+    rows[100] = { globalIndex: must(rows[100]).globalIndex + 5, surah: 1, ayah: 101 };
+    expect(() => validate(QURAN_ROW_COUNT, rows, QuranSourceId.TanzilUthmani)).toThrow(/non-contiguous/);
   });
 
   it("rejects a bad coordinate (surah out of range)", async () => {
     const validate = await realValidator();
     const rows = validRows();
     rows[5] = { globalIndex: 6, surah: 0, ayah: 6 };
-    expect(() => validate(QURAN_ROW_COUNT, rows, QuranSourceId.TanzilUthmani)).toThrow(
-      /bad coordinate/,
-    );
+    expect(() => validate(QURAN_ROW_COUNT, rows, QuranSourceId.TanzilUthmani)).toThrow(/bad coordinate/);
   });
 
   it("rejects an Arabic source whose profile row count disagrees", async () => {
@@ -89,3 +75,8 @@ describe("assertStagedQuranContent content checks", () => {
     }
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

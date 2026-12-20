@@ -18,8 +18,6 @@ use crate::{
 
 use user_oauth_identity::NewOauthIdentity;
 
-/// Supported OAuth identity providers. The DB key (`as_str`) must stay stable — it is stored in
-/// `user_oauth_identity.provider` and `users.oauth_provider`, so renaming it would orphan existing links.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OAuthProvider {
     Google,
@@ -40,7 +38,6 @@ impl OAuthProvider {
         }
     }
 
-    /// Human-readable label for audit/session rows (e.g. "Google OAuth").
     pub fn label(&self) -> &'static str {
         match self {
             OAuthProvider::Google => "Google",
@@ -58,9 +55,6 @@ impl std::fmt::Display for OAuthProvider {
     }
 }
 
-/// `email_verified` must be true before linking onto or creating an account: an unverified-at-IdP identity with a victim's email must not take it over.
-/// `site` carries the creation caps for a new account (A9). Only the create
-/// branch charges them: logins by an existing identity or a link never do.
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip(db, site), fields(provider = %provider))]
 pub async fn find_or_create_user_for_oauth(
@@ -176,7 +170,6 @@ async fn link_identity<T: ConnectionTrait>(
     .map(|_| ())
 }
 
-/// Result of attaching a provider identity to an already-authenticated account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkOutcome {
     Linked,
@@ -192,8 +185,6 @@ fn classify_existing_link(identity_user_id: i32, user_id: i32) -> LinkOutcome {
     }
 }
 
-/// Attaches a provider identity without changing sessions or provider metadata.
-/// Rechecks duplicate identities to distinguish existing ownership.
 pub async fn link_identity_to_user<T: ConnectionTrait>(
     db: &T,
     user_id: i32,
@@ -219,8 +210,6 @@ pub async fn link_identity_to_user<T: ConnectionTrait>(
     match link_identity(db, user_id, provider.as_str(), provider_user_id).await {
         Ok(()) => Ok(LinkOutcome::Linked),
         Err(err) => {
-            // Race: a concurrent callback may have inserted the same identity between the read
-            // above and this insert. Re-check and map; anything else stays a hard error.
             match user_oauth_identity::Entity::find_by_provider(
                 db,
                 provider.as_str(),
@@ -235,7 +224,6 @@ pub async fn link_identity_to_user<T: ConnectionTrait>(
     }
 }
 
-/// Keeps the confirmed credential and factor state locked through identity linking.
 pub async fn link_identity_to_unchanged_user(
     db: &sea_orm::DatabaseConnection,
     confirmed: &user::Model,
@@ -272,9 +260,6 @@ pub async fn link_identity_to_unchanged_user(
     Ok(outcome)
 }
 
-/// Pre-flight check for native OAuth account linking: native-only (no browser
-/// `Origin`), authenticated session, and an active fresh-auth grant so we never
-/// burn a one-time provider nonce or authorization code without fresh auth.
 pub async fn ensure_native_link_ready(
     state: &AppState,
     auth: &AuthSession,
@@ -288,9 +273,6 @@ pub async fn ensure_native_link_ready(
     Ok(())
 }
 
-/// Completes a native OAuth link after the provider token/code was verified:
-/// atomically consumes fresh auth, links the provider identity under the
-/// unchanged-user lock, and returns the updated `IdentitySummary` snapshot.
 pub async fn finish_native_link(
     state: &AppState,
     auth: &AuthSession,
@@ -312,9 +294,6 @@ pub async fn finish_native_link(
     }
 }
 
-/// Outcome of a provider web callback: a login session for the given user id, a successful link
-/// onto the already-authenticated account, or a link refused because the identity belongs to
-/// another user.
 #[derive(Debug)]
 pub enum CallbackOutcome {
     Login(i32),
@@ -332,15 +311,12 @@ impl From<LinkOutcome> for CallbackOutcome {
     }
 }
 
-/// Callback error plus whether the flow carried link intent, so the controller redirects to the
-/// login failure path or the `/account` link-error path.
 pub struct CallbackFailure {
     pub link_mode: bool,
     pub error: ErrorResponse,
 }
 
 impl CallbackFailure {
-    /// Failure before link intent is known (session/state handling) — always a login failure.
     pub fn login(error: ErrorResponse) -> Self {
         Self {
             link_mode: false,
@@ -452,8 +428,6 @@ mod tests {
         opt.max_connections(1);
         let db: DatabaseConnection = Database::connect(opt).await.unwrap();
         Migrator::up(&db, None).await.unwrap();
-        // No migration owns user_oauth_identities yet (pre-existing repo gap);
-        // create it to match the sea-orm model so the lookup path is testable.
         db.execute_unprepared(
             "CREATE TABLE IF NOT EXISTS user_oauth_identities (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -505,9 +479,6 @@ mod tests {
         .await
         .unwrap();
 
-        // Facebook-style attempt: provider asserts an email it never verified.
-        // find_or_create_user_for_oauth must refuse before any link/create, so
-        // finish_oauth_login (and its session) is never reached for the victim.
         let error = find_or_create_user_for_oauth(
             &db,
             OAuthProvider::Facebook,

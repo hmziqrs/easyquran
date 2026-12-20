@@ -3,16 +3,8 @@ import { browser } from "$app/env";
 import { authClient, type AuthRequestResult, type UnsafeRequestInit } from "#lib/auth/auth-client.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
 import { deviceIdFor } from "#lib/device/identity.js";
-import {
-  asArray,
-  asNumber,
-  asObject,
-  asString,
-  readJSON,
-  trailingDebounce,
-  tryWriteJSON,
-} from "#lib/storage/index.js";
-import type { JsonValue } from "#lib/storage/decoders.js";
+import type { JsonRecord, JsonValue } from "#lib/storage/decoders.js";
+import { asArray, asNumber, asObject, asString, readJSON, trailingDebounce, tryWriteJSON } from "#lib/storage/index.js";
 import { createClock, localClockStorage, type SyncClock } from "#lib/sync/clock.js";
 import {
   registerDomain,
@@ -24,14 +16,6 @@ import {
 } from "#lib/sync/index.js";
 import { canonicalJson, compareStamps } from "#lib/sync/merge.js";
 import { SYNC_CLIENT, throwForFailure } from "#lib/sync/round-status.js";
-
-/**
- * Synced preferences: one register per key (contracts/sync.md), so two settings
- * changed on two devices both survive. A source owns its live values and this store
- * owns the registers. A first full pull lands before local values are captured, so
- * the account's values win on a new device, and keys the account lacks are pushed.
- * Signed out, nothing syncs and only the reading bookmark is held here.
- */
 
 export const READING_BOOKMARK_KEY = "reading.bookmark";
 const SYNC_PATH = "/preference/v1/sync";
@@ -48,11 +32,8 @@ export interface PreferenceRow {
   readonly rejected: boolean;
 }
 
-/** A store that owns some keys: settings, the home layout. */
 export interface PreferenceSource {
-  /** Current values by key. Reading reactive state here lets an effect re-capture. */
   read(): ReadonlyMap<string, JsonValue>;
-  /** Show values that arrived from another device. */
   apply(values: ReadonlyMap<string, JsonValue>): void;
 }
 
@@ -89,7 +70,6 @@ interface RoundResult {
   readonly stamp: string | null;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed row (wire or storage); this decoder is its boundary parser.
 function decodeRow(raw: unknown): PreferenceRow | undefined {
   const obj = asObject(raw);
   const key = asString(obj?.key);
@@ -103,7 +83,6 @@ function decodeRow(raw: unknown): PreferenceRow | undefined {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed per-row result; this decoder is its boundary parser.
 function decodeResult(raw: unknown): RoundResult | undefined {
   const obj = asObject(raw);
   const id = asString(obj?.id);
@@ -131,7 +110,6 @@ export class PreferencesStore {
   #owner = LOCAL_OWNER;
   #since = 0;
   #epoch: string | null = null;
-  /** The account's values have landed here, so local values may now be captured. */
   #baselined = false;
   #clock: SyncClock | null = null;
   #registered: string | null = null;
@@ -151,13 +129,11 @@ export class PreferencesStore {
     this.#sources.push(source);
   }
 
-  /** A source's values changed; capture once they settle. */
   noteChanged(): void {
     if (this.#applying || this.#accountId() === null) return;
     this.#capture.schedule();
   }
 
-  /** Device time corrected by the last known server offset (contracts/sync.md). */
   now(): number {
     return this.#clock?.now() ?? Date.now();
   }
@@ -166,13 +142,11 @@ export class PreferencesStore {
     return this.#rows.get(key)?.value ?? null;
   }
 
-  /** An explicit write from a store that keeps its value here. */
   set(key: string, value: JsonValue): void {
     this.#put(key, value);
     this.#afterWrite();
   }
 
-  /** Login, logout, expiry: swap owners, and fold the signed-out rows into the account. */
   onAuthTransition(): void {
     if (!browser) return;
     const next = this.#resolveOwner();
@@ -189,7 +163,6 @@ export class PreferencesStore {
     this.onAuthTransition();
   }
 
-  /** Rows the next round sends. */
   dirtyRows(): readonly RoundRow[] {
     return [...this.#rows.values()]
       .filter((row) => row.dirty && !row.rejected)
@@ -197,7 +170,6 @@ export class PreferencesStore {
       .map(({ key, value, stamp }) => ({ key, value, stamp }));
   }
 
-  /** Stamp every source value that differs from its register. */
   capture(): void {
     if (this.#accountId() === null || !this.#baselined) return;
     let changed = false;
@@ -219,34 +191,11 @@ export class PreferencesStore {
     }
     const serverTime = asNumber(obj.serverTime, 0, Number.MAX_SAFE_INTEGER);
     if (serverTime !== undefined) this.#clock?.onServerTime(serverTime);
-    const rows = new Map(this.#rows);
-    const sentByKey = new Map(sent.map((row) => [row.key, row]));
-
-    for (const result of asArray(obj.results, decodeResult)) {
-      this.#applyResult(result, sentByKey.get(result.id), rows);
-    }
-    const arrived = new Map<string, JsonValue>();
-    for (const incoming of asArray(obj.preferences, decodeRow)) {
-      this.#clock?.observe(incoming.stamp);
-      const mine = rows.get(incoming.key);
-      if (mine !== undefined && compareStamps(mine.stamp, incoming.stamp) >= 0) continue;
-      rows.set(incoming.key, { ...incoming, dirty: false, rejected: false });
-      arrived.set(incoming.key, incoming.value);
-    }
-
-    const latest = asNumber(obj.latestRev, 0, Number.MAX_SAFE_INTEGER) ?? 0;
-    const epoch = asString(obj.syncEpoch) ?? null;
-    const restored = (this.#epoch !== null && epoch !== this.#epoch) || this.#since > latest;
-    if (restored) {
-      // Rows and `rev` went backwards: push everything this device holds again.
-      for (const [key, row] of rows) rows.set(key, { ...row, dirty: row.stamp !== null });
-    }
-    const more = obj.more === true;
-    this.#since = restored ? 0 : (asNumber(obj.rev, 0, Number.MAX_SAFE_INTEGER) ?? this.#since);
-    this.#epoch = epoch ?? this.#epoch;
+    const rows = this.#applyIncoming(obj, sent);
+    const { restored, more } = this.#advanceCursor(obj, rows);
     this.#rows = rows;
     this.#persist();
-    this.#applyToSources(arrived);
+    this.#applyToSources(this.#incomingValues(obj, rows));
     if (!more && !restored && !this.#baselined) {
       this.#baselined = true;
       this.capture();
@@ -255,11 +204,46 @@ export class PreferencesStore {
     return { more: more || restored || progressed };
   }
 
-  #applyResult(
-    result: RoundResult,
-    sent: RoundRow | undefined,
-    rows: Map<string, PreferenceRow>,
-  ): void {
+  #applyIncoming(obj: JsonRecord, sent: readonly RoundRow[]): Map<string, PreferenceRow> {
+    const rows = new Map(this.#rows);
+    const sentByKey = new Map(sent.map((row) => [row.key, row]));
+    for (const result of asArray(obj.results, decodeResult)) {
+      this.#applyResult(result, sentByKey.get(result.id), rows);
+    }
+    for (const incoming of asArray(obj.preferences, decodeRow)) {
+      this.#clock?.observe(incoming.stamp);
+      const mine = rows.get(incoming.key);
+      if (mine !== undefined && compareStamps(mine.stamp, incoming.stamp) >= 0) continue;
+      rows.set(incoming.key, { ...incoming, dirty: false, rejected: false });
+    }
+    return rows;
+  }
+
+  #incomingValues(obj: JsonRecord, rows: Map<string, PreferenceRow>): Map<string, JsonValue> {
+    const arrived = new Map<string, JsonValue>();
+    for (const incoming of asArray(obj.preferences, decodeRow)) {
+      const current = rows.get(incoming.key);
+      if (current !== undefined && compareStamps(current.stamp, incoming.stamp) === 0) {
+        arrived.set(incoming.key, incoming.value);
+      }
+    }
+    return arrived;
+  }
+
+  #advanceCursor(obj: JsonRecord, rows: Map<string, PreferenceRow>): { restored: boolean; more: boolean } {
+    const latest = asNumber(obj.latestRev, 0, Number.MAX_SAFE_INTEGER) ?? 0;
+    const epoch = asString(obj.syncEpoch) ?? null;
+    const restored = (this.#epoch !== null && epoch !== this.#epoch) || this.#since > latest;
+    if (restored) {
+      for (const [key, row] of rows) rows.set(key, { ...row, dirty: row.stamp !== null });
+    }
+    const more = obj.more === true;
+    this.#since = restored ? 0 : (asNumber(obj.rev, 0, Number.MAX_SAFE_INTEGER) ?? this.#since);
+    this.#epoch = epoch ?? this.#epoch;
+    return { restored, more };
+  }
+
+  #applyResult(result: RoundResult, sent: RoundRow | undefined, rows: Map<string, PreferenceRow>): void {
     const mine = rows.get(result.id);
     if (mine === undefined || sent === undefined || mine.stamp !== sent.stamp) return;
     if (result.status === "rejected") {
@@ -267,7 +251,6 @@ export class PreferencesStore {
       return;
     }
     if (result.status === "capped") return;
-    // A stamp the server rewrote is below ours: adopt it. One it beat arrives with the row.
     const lower = result.stamp !== null && mine.stamp !== null && result.stamp < mine.stamp;
     rows.set(result.id, { ...mine, stamp: lower ? result.stamp : mine.stamp, dirty: false });
   }
@@ -316,8 +299,7 @@ export class PreferencesStore {
   #load(owner: string): void {
     this.#unregisterCurrent();
     this.#owner = owner;
-    this.#clock =
-      owner === LOCAL_OWNER ? null : createClock(deviceIdFor(owner), localClockStorage(owner));
+    this.#clock = owner === LOCAL_OWNER ? null : createClock(deviceIdFor(owner), localClockStorage(owner));
     const stored = asObject(readJSON(storageKey(owner)));
     const rows = asArray(stored?.rows, decodeRow);
     this.#rows = new Map(rows.map((row) => [row.key, row]));
@@ -326,7 +308,6 @@ export class PreferencesStore {
     this.#baselined = stored?.baselined === true;
   }
 
-  /** The signed-out reading bookmark joins the account with its own time. */
   #absorb(local: ReadonlyMap<string, PreferenceRow>): void {
     const bookmark = local.get(READING_BOOKMARK_KEY);
     if (bookmark === undefined || bookmark.value === null) return;
@@ -367,9 +348,7 @@ export class PreferencesStore {
     const isCurrent = (): boolean => this.#registered === name && this.#accountId() === ownerId;
     this.#register({
       name,
-      sync: async () => {
-        throw new Error("preferences sync through rounds, not the outbox");
-      },
+      sync: () => Promise.reject(new Error("preferences sync through rounds, not the outbox")),
       applyServer: () => undefined,
       round: async (signal) => {
         if (!isCurrent() || signal?.aborted) throw new SyncPausedError("preference sync paused");

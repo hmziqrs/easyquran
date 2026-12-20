@@ -19,8 +19,6 @@ pub fn routes() -> Router<AppState> {
             auth_guard::verified_with_role::<{ auth_guard::ROLE_AUTHOR }>,
         ));
 
-    // Delete is Admin-only (A28): a Moderator keeps read, not removal. Removing a
-    // media row also removes its R2 objects and variants, so it is not an Author action.
     let admin = Router::<AppState>::new()
         .route("/delete/{media_id}", post(controller::delete))
         .route_layer(middleware::from_fn(

@@ -1,16 +1,3 @@
-//! Reading threads (PARITY G1, G2; web `lib/sessions/*`). A thread is one
-//! continuous run of reading with a UUID v7 id: entering from somewhere else
-//! starts (or resumes) one, continuing keeps it. The cursor lives on the
-//! thread row; progress (furthest ayah per surah) is per owner and never
-//! regresses. A thread the reader merely opened stays an in-memory draft
-//! until something is read, so bounces never litter Continue.
-//!
-//! Signed in, the row is the queue. Each register (identity, cursor,
-//! lifecycle) is stamped only when its fields change, so a cursor move can
-//! never reopen a thread and a lifecycle write can never move a cursor.
-//! Native writes every change through at once (no debounce), so a kill loses
-//! nothing that was written.
-
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, HashMap, HashSet},
@@ -37,9 +24,7 @@ use crate::{
     },
 };
 
-/// Open threads go stale after this long without a touch (derived, never stored).
 pub const STALE_AFTER_MS: i64 = 30 * 24 * 60 * 60 * 1000;
-/// Newest threads kept on device (open and dirty first); the server keeps the rest.
 pub const LOCAL_THREAD_CAP: usize = 60;
 pub const ORIGINS: &[&str] = &["index", "search", "bookmark", "card", "snippet", "link"];
 pub const END_REASONS: &[&str] = &["completed", "restarted", "dismissed"];
@@ -53,7 +38,6 @@ const SYNC_PAGE: usize = 200;
 const TAB_KEY: &str = "session.tab";
 const PROGRESS_PREFIX: &str = "progress:";
 
-/// The coarse device class on a cursor (three buckets, never a fingerprint).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DeviceKind {
     Phone,
@@ -71,7 +55,6 @@ impl DeviceKind {
         }
     }
 
-    /// Unknown values read as desktop, as the web decoder does.
     pub fn parse(raw: &str) -> Self {
         match raw {
             "phone" => DeviceKind::Phone,
@@ -84,13 +67,9 @@ impl DeviceKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ReadingThread {
     pub id: String,
-    /// `index | search | bookmark | card | snippet | link`.
     pub origin: String,
-    /// Origin detail, e.g. the home card that opened the thread.
     pub origin_ref: Option<String>,
-    /// `surah:N | page:N | juz:N | hizb:N | snippet:slug | range:S:A-S:A`.
     pub scope: String,
-    /// `S:A` end of a bounded scope; reading it completes the thread.
     pub bound_end: Option<String>,
     pub surah: i64,
     pub ayah: i64,
@@ -102,17 +81,14 @@ pub struct ReadingThread {
     pub updated_at: String,
     pub ended_at: Option<String>,
     pub end_reason: Option<String>,
-    /// `open | ended | deleted`.
     pub state: String,
     pub device_id: Option<String>,
-    /// The server's name for `device_id` (devices.md D5). Set by a pull only, never sent.
     pub device_name: Option<String>,
     pub identity_stamp: Option<String>,
     pub cursor_stamp: Option<String>,
     pub lifecycle_stamp: Option<String>,
     pub dirty: bool,
     pub rejected: bool,
-    /// Fields this build does not know, kept for whoever does.
     pub extra: Map<String, Value>,
 }
 
@@ -151,7 +127,6 @@ fn one_of(raw: Option<&str>, allowed: &[&str], fallback: &str) -> String {
         .to_owned()
 }
 
-/// `S:A` → coordinates within the Quran's bounds.
 pub fn parse_verse_key(key: &str) -> Option<(i64, i64)> {
     let (s, a) = key.split_once(':')?;
     let ok = |p: &str| !p.is_empty() && p.len() <= 3 && p.bytes().all(|b| b.is_ascii_digit());
@@ -166,8 +141,6 @@ fn compare_verse(a: (i64, i64), b: (i64, i64)) -> Ordering {
     a.cmp(&b)
 }
 
-/// A thread row (wire or storage). Values this build has never seen read as a
-/// neutral default; the stored register is never touched by reading.
 pub fn decode_thread(v: &Value) -> Option<ReadingThread> {
     let id = str_of(v, "id").filter(|id| id.len() == 36)?;
     let scope = str_of(v, "scope")?;
@@ -265,7 +238,6 @@ impl RowModel for ReadingThread {
     }
 }
 
-/// Furthest ayah reached in one surah (account-level, MAX-merged).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SurahProgress {
     pub surah: i64,
@@ -283,8 +255,6 @@ fn decode_progress(v: &Value) -> Option<SurahProgress> {
     })
 }
 
-/// Progress rows are keyed by surah; `id()` needs a borrowed str, so the
-/// model wraps the row with its key.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProgressRow {
     key: String,
@@ -327,7 +297,6 @@ impl RowModel for ProgressRow {
     }
 }
 
-/// When the cursor last moved. Signed-out rows have no stamp: their own time.
 pub fn touched_at(t: &ReadingThread) -> Option<i64> {
     match t.cursor_stamp.as_deref().and_then(parse_stamp) {
         Some(stamp) => Some(stamp.ms as i64),
@@ -335,14 +304,12 @@ pub fn touched_at(t: &ReadingThread) -> Option<i64> {
     }
 }
 
-/// Open = not ended and touched within [`STALE_AFTER_MS`].
 pub fn is_open(t: &ReadingThread, now_ms: i64) -> bool {
     t.state == "open"
         && t.ended_at.is_none()
         && touched_at(t).is_some_and(|touched| now_ms - touched < STALE_AFTER_MS)
 }
 
-/// Newest first, ties by id: the server's order, so every device converges.
 pub fn by_newest(a: &ReadingThread, b: &ReadingThread) -> Ordering {
     let (left, right) = (
         touched_at(a).unwrap_or(i64::MIN),
@@ -368,9 +335,7 @@ fn registers_of(t: &ReadingThread) -> Value {
     })
 }
 
-/// The register merge on the local row shape; `merged_dirty` holds the flag rule.
 pub(crate) fn merge_row(a: &ReadingThread, b: &ReadingThread) -> ReadingThread {
-    // Signed-out rows carry no stamps yet: their own time decides.
     if a.cursor_stamp.is_none() && b.cursor_stamp.is_none() {
         return if b.updated_at > a.updated_at {
             b.clone()
@@ -410,8 +375,6 @@ pub(crate) fn merge_row(a: &ReadingThread, b: &ReadingThread) -> ReadingThread {
     }
 }
 
-/// Union by id through the merge core. Open threads are kept before the cap
-/// trims history, and a dirty row is never evicted: it is the queue.
 pub(crate) fn merge_threads(
     a: &[ReadingThread],
     b: &[ReadingThread],
@@ -435,39 +398,27 @@ pub(crate) fn merge_threads(
     out
 }
 
-// --- the reader tab ---
-
-/// What a reader route shows: the reader hands this to [`enter`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReaderTarget {
-    /// The route's natural scope: `surah:73`, `page:574`, `juz:30`, `hizb:60`, `snippet:slug`.
     pub scope: String,
-    /// First verse on screen, or the explicit ayah the route names.
     pub surah: i64,
     pub ayah: i64,
-    /// The route names an exact ayah.
     pub exact: bool,
     pub bound_end: Option<String>,
     pub source_id: Option<String>,
 }
 
-/// The intent a navigation into the reader carries (web `entry.ts`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EntryIntent {
-    /// An origin of [`ORIGINS`], or `resume`.
     pub origin: String,
     pub reference: Option<String>,
-    /// Overrides the reader's natural scope (card ranges, snippet sets).
     pub scope: Option<String>,
     pub bound_end: Option<String>,
-    /// The target names an exact ayah (search hit, bookmark): always a new thread.
     pub exact: bool,
-    /// `resume` only: the thread to continue.
     pub thread_id: Option<String>,
 }
 
 impl EntryIntent {
-    /// An explicit resume of `id` (Continue, History).
     pub fn resume(id: impl Into<String>) -> Self {
         Self {
             origin: "resume".into(),
@@ -480,13 +431,9 @@ impl EntryIntent {
 #[derive(Debug, Clone, PartialEq)]
 pub struct EnterResult {
     pub thread: ReadingThread,
-    /// Picked up an existing thread whose cursor is elsewhere: move the reader there.
     pub resumed: bool,
 }
 
-/// The app's reader tab: its thread (a draft until something is read) and
-/// the "Start over" offer. In memory, with the tab's id and scope persisted
-/// per owner so a restart continues the thread.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Tab {
     id: Option<String>,
@@ -510,7 +457,6 @@ impl Tab {
     }
 }
 
-/// This install's device class, set once by the app from its platform.
 pub fn set_device_kind(store: &mut AppStore, kind: DeviceKind) {
     store.tab.device = kind;
 }
@@ -534,21 +480,16 @@ fn clear_tab(store: &mut AppStore) -> Result<(), StoreError> {
     store.track(result)
 }
 
-// --- reads ---
-
 fn all_threads(store: &AppStore) -> Result<Vec<ReadingThread>, StoreError> {
     let mut threads: Vec<ReadingThread> = load_all(store.owner_conn())?;
     threads.sort_by(by_newest);
     Ok(threads)
 }
 
-/// Every thread this device holds for the current owner, ended and deleted
-/// ones included, newest first. Export reads these.
 pub fn all(store: &AppStore) -> Result<Vec<ReadingThread>, StoreError> {
     all_threads(store)
 }
 
-/// Open threads (not ended, touched within 30 days), newest first.
 pub fn open(store: &AppStore) -> Result<Vec<ReadingThread>, StoreError> {
     let now = store.now();
     Ok(all_threads(store)?
@@ -557,12 +498,10 @@ pub fn open(store: &AppStore) -> Result<Vec<ReadingThread>, StoreError> {
         .collect())
 }
 
-/// Newest open thread: what "Continue reading" resumes.
 pub fn latest(store: &AppStore) -> Result<Option<ReadingThread>, StoreError> {
     Ok(open(store)?.into_iter().next())
 }
 
-/// This tab's thread (a draft until something is read).
 pub fn current(store: &AppStore) -> Result<Option<ReadingThread>, StoreError> {
     let Some(id) = store.tab.id.clone() else {
         return Ok(None);
@@ -580,12 +519,10 @@ fn find_stored(store: &AppStore, id: &str) -> Result<Option<ReadingThread>, Stor
     )
 }
 
-/// Thread id the reader may offer "Start over" for.
 pub fn offer(store: &AppStore) -> Option<String> {
     store.tab.offer.clone()
 }
 
-/// Furthest ayah reached in a surah (account-level, never regresses).
 pub fn furthest_in(store: &AppStore, surah: i64) -> Result<Option<i64>, StoreError> {
     Ok(
         super::rows::get(store.owner_conn(), ProgressRow::DOMAIN, &surah.to_string())?
@@ -594,7 +531,6 @@ pub fn furthest_in(store: &AppStore, surah: i64) -> Result<Option<i64>, StoreErr
     )
 }
 
-/// Every surah's progress.
 pub fn progress(store: &AppStore) -> Result<Vec<SurahProgress>, StoreError> {
     Ok(load_all::<ProgressRow>(store.owner_conn())?
         .into_iter()
@@ -622,26 +558,19 @@ pub fn capped_count(store: &AppStore) -> usize {
         .map_or(0, HashSet::len)
 }
 
-// --- handoff (devices.md D5) ---
-
-/// This install, as the handoff label compares it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HereDevice {
     pub device_id: Option<String>,
     pub kind: DeviceKind,
 }
 
-/// Where a thread was last moved, from this install's point of view.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HandoffPlace {
     Here,
-    /// The device's own name, as the server resolved it.
     Named(String),
-    /// "on your {kind}".
     Device(DeviceKind),
 }
 
-/// Two phones are two devices: compare ids. A row from before device ids compares the kind.
 pub fn is_thread_here(thread: &ReadingThread, here: &HereDevice) -> bool {
     match (&thread.device_id, &here.device_id) {
         (Some(a), Some(b)) => a == b,
@@ -649,7 +578,6 @@ pub fn is_thread_here(thread: &ReadingThread, here: &HereDevice) -> bool {
     }
 }
 
-/// The label for a thread: this device (no label), its name, else its kind.
 pub fn handoff_place(thread: &ReadingThread, here: &HereDevice) -> HandoffPlace {
     if is_thread_here(thread, here) {
         return HandoffPlace::Here;
@@ -660,7 +588,6 @@ pub fn handoff_place(thread: &ReadingThread, here: &HereDevice) -> HandoffPlace 
     }
 }
 
-/// [`HereDevice`] for the current owner.
 pub fn here(store: &AppStore) -> HereDevice {
     HereDevice {
         device_id: store.device_id().map(str::to_owned),
@@ -668,9 +595,6 @@ pub fn here(store: &AppStore) -> HereDevice {
     }
 }
 
-// --- writes ---
-
-/// Commit a thread row: drafts materialize here, the first time anything is read.
 fn write(store: &mut AppStore, thread: ReadingThread) -> Result<ReadingThread, StoreError> {
     store.writable()?;
     if store.tab.draft.as_ref().is_some_and(|d| d.id == thread.id) {
@@ -709,7 +633,6 @@ fn stamped(
             || p.device != thread.device
     });
     let here = store.device_id().map(str::to_owned);
-    // A cursor move names the install that made it; lifecycle-only writes keep the last mover.
     let device_id = match cursor_moved {
         true => here.clone().or(thread.device_id.clone()),
         false => thread.device_id.clone().or(here),
@@ -791,22 +714,16 @@ fn new_thread(store: &mut AppStore, fields: NewThread) -> ReadingThread {
     }
 }
 
-/// A `range:S:A-S:B` scope bounds itself at `S:B`.
 fn bound_from_scope(scope: &str) -> Option<String> {
     let (_, end) = scope.strip_prefix("range:")?.split_once('-')?;
     parse_verse_key(end).map(|_| end.to_owned())
 }
 
-/// Start verse of a `range:` scope.
 fn range_start(scope: &str) -> Option<(i64, i64)> {
     let (start, _) = scope.strip_prefix("range:")?.split_once('-')?;
     parse_verse_key(start)
 }
 
-/// Where a scope begins: a range's first verse, else the first verse of
-/// the surah, page, juz or hizb it names. "Start over" goes back here,
-/// never to the cursor's surah (a surah thread read on past its end has
-/// its cursor in the next surah).
 fn scope_start(scope: &str) -> Option<(i64, i64)> {
     use crate::routes::ReaderScope;
     if let Some(start) = range_start(scope) {
@@ -870,11 +787,6 @@ fn end(store: &mut AppStore, thread: ReadingThread, reason: &str) -> Result<(), 
     Ok(())
 }
 
-/// Resolve the tab's thread for a reader route: explicit resume → that
-/// thread; untagged continuation → keep; exact-ayah, card and snippet entries
-/// → new; whole-scope entries → resume the open thread in that scope (with a
-/// "Start over" offer), else new. `came_from_reader`: the page being left was
-/// a reader page.
 pub fn enter(
     store: &mut AppStore,
     target: &ReaderTarget,
@@ -987,8 +899,6 @@ fn implicit_thread(
     Ok(draft)
 }
 
-/// The reader's position moved (topmost verse on screen). An unmoved cursor
-/// is no evidence of reading: a draft stays a draft.
 pub fn cursor(
     store: &mut AppStore,
     surah: i64,
@@ -1021,7 +931,6 @@ pub fn cursor(
     bump_progress(store, surah, ayah)
 }
 
-/// Fine position inside the cursor's local page (precise handoff restore).
 pub fn anchor(store: &mut AppStore, local_page: i64, ratio: f64) -> Result<(), StoreError> {
     let Some(thread) = current(store)? else {
         return Ok(());
@@ -1048,8 +957,6 @@ pub fn anchor(store: &mut AppStore, local_page: i64, ratio: f64) -> Result<(), S
     Ok(())
 }
 
-/// A verse was actually read: a draft becomes real, a read past the cursor
-/// moves it there, and a bounded thread completes at its end.
 pub fn note_read(store: &mut AppStore, surah: i64, ayah: i64) -> Result<(), StoreError> {
     let Some(mut thread) = current(store)? else {
         return Ok(());
@@ -1083,7 +990,6 @@ pub fn note_read(store: &mut AppStore, surah: i64, ayah: i64) -> Result<(), Stor
     end(store, thread, "completed")
 }
 
-/// "Start over": retire the resumed thread and begin a fresh draft at the scope start.
 pub fn start_over(store: &mut AppStore) -> Result<Option<ReadingThread>, StoreError> {
     let Some(thread) = current(store)? else {
         return Ok(None);
@@ -1116,7 +1022,6 @@ pub fn dismiss_offer(store: &mut AppStore) {
     store.tab.offer = None;
 }
 
-/// Remove from Continue (kept in history).
 pub fn dismiss(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     match find_stored(store, id)? {
         Some(thread) if thread.ended_at.is_none() => end(store, thread, "dismissed"),
@@ -1124,8 +1029,6 @@ pub fn dismiss(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     }
 }
 
-/// Delete from history everywhere. Signed in, the row stays as a tombstone.
-/// `archived` is the thread when it came from a server history page.
 pub fn remove(
     store: &mut AppStore,
     id: &str,
@@ -1158,16 +1061,12 @@ pub fn remove(
     Ok(())
 }
 
-/// Threads cleared by [`clear_history`], kept so Undo can put them back.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HistoryClear {
     pub owner: Option<i64>,
     pub threads: Vec<ReadingThread>,
 }
 
-/// Clear-all history: tombstone every ended (or stale) thread. `whole_archive`
-/// is every server history page (`None` when it could not be read whole:
-/// then nothing is cleared). Signed out, pass `Some(&[])`.
 pub fn clear_history(
     store: &mut AppStore,
     whole_archive: Option<&[ReadingThread]>,
@@ -1177,7 +1076,6 @@ pub fn clear_history(
     };
     let now = store.now();
     let mut ended: Vec<ReadingThread> = Vec::new();
-    // Local rows first: they carry this device's newest copy.
     for thread in all_threads(store)?
         .into_iter()
         .chain(archive.iter().cloned())
@@ -1214,14 +1112,11 @@ pub fn clear_history(
     }))
 }
 
-/// Undo for [`clear_history`]: each thread back with a fresh lifecycle stamp.
-/// Ignored once another owner holds the store.
 pub fn restore_history(store: &mut AppStore, clear: &HistoryClear) -> Result<(), StoreError> {
     if clear.owner != store.account_id() {
         return Ok(());
     }
     for thread in &clear.threads {
-        // A signed-out row merges by `updatedAt`: newer than the tombstone it replaces.
         let tombstone_at = find_stored(store, &thread.id)?
             .and_then(|t| ms_from_iso(&t.updated_at))
             .map_or(0, |ms| ms + 1);
@@ -1237,9 +1132,6 @@ pub fn restore_history(store: &mut AppStore, clear: &HistoryClear) -> Result<(),
     Ok(())
 }
 
-/// Import (F6). Threads whose ids this device lacks are added through the
-/// normal write (fresh stamps, `dirty`, this device's id). A non-v7 id is
-/// re-keyed from `startedAt` so the server accepts it. Returns how many were added.
 pub fn import_threads(
     store: &mut AppStore,
     threads: &[ReadingThread],
@@ -1277,16 +1169,12 @@ pub fn import_threads(
     Ok(added)
 }
 
-// --- history pages ---
-
-/// One `GET /reading-session/v1/archive` page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArchivePage {
     pub sessions: Vec<ReadingThread>,
     pub next: Option<String>,
 }
 
-/// The archive path for a page before `cursor`.
 pub fn archive_path(before: Option<&str>, limit: usize) -> String {
     let mut path = format!("{ARCHIVE_PATH}?limit={}", limit.clamp(1, 50));
     if let Some(cursor) = before {
@@ -1310,7 +1198,6 @@ pub fn decode_archive_page(v: &Value) -> Option<ArchivePage> {
     })
 }
 
-/// History signed out: ended and stale threads held here, newest first.
 pub fn local_history(store: &AppStore) -> Result<Vec<ReadingThread>, StoreError> {
     let now = store.now();
     Ok(all_threads(store)?
@@ -1319,10 +1206,7 @@ pub fn local_history(store: &AppStore) -> Result<Vec<ReadingThread>, StoreError>
         .collect())
 }
 
-// --- sync ---
-
 fn wire_of(t: &ReadingThread) -> Value {
-    // deviceName is the server's label for a pulled row, never sent back.
     let mut wire = Value::Object(t.extra.clone());
     if let (Some(out), Some(fields)) = (wire.as_object_mut(), thread_fields(t).as_object()) {
         out.insert("kind".into(), json!("session.upsert"));
@@ -1331,7 +1215,6 @@ fn wire_of(t: &ReadingThread) -> Value {
     wire
 }
 
-/// Rows the next round sends. A capped row waits behind the others.
 pub fn dirty_rows(store: &AppStore) -> Result<Vec<Value>, StoreError> {
     let capped = store
         .sync_memory
@@ -1386,7 +1269,6 @@ fn apply_result(
         return;
     }
     let Some(stamps) = result.get("stamps").filter(|s| s.is_object()) else {
-        // Older than the tombstone floor: it may be long deleted. Let it go.
         gone.push(id.to_owned());
         return;
     };
@@ -1401,8 +1283,6 @@ fn apply_result(
     mine.rejected = false;
 }
 
-/// Tombstones stay as clean local rows until the cap trims them, so a stale
-/// copy can never bring a deleted thread back.
 fn gone_locally(store: &mut AppStore, thread: &mut ReadingThread) -> Result<(), StoreError> {
     thread.state = "deleted".into();
     thread.lifecycle_stamp = store.stamp()?.or(thread.lifecycle_stamp.take());
@@ -1410,7 +1290,6 @@ fn gone_locally(store: &mut AppStore, thread: &mut ReadingThread) -> Result<(), 
     Ok(())
 }
 
-/// Apply one round durably (contracts/sync.md; web `SessionsStore.applyRound`).
 pub(crate) fn apply_round(
     store: &mut AppStore,
     round: &Value,
@@ -1459,7 +1338,6 @@ pub(crate) fn apply_round(
     for result in &results {
         let sent_row = str_of(result, "id").and_then(|id| sent_by_id.get(id).copied());
         apply_result(result, sent_row, &mut capped, &mut by_id, &mut gone);
-        // Progress acks: clear dirty when the furthest ayah is still the one sent.
         let status = str_of(result, "status").unwrap_or_default();
         let surah = str_of(result, "id")
             .and_then(|id| id.strip_prefix(PROGRESS_PREFIX))
@@ -1501,7 +1379,6 @@ pub(crate) fn apply_round(
         if let Some(seen) = seen.as_mut() {
             seen.insert(row.id.clone());
         }
-        // The server's device label is authoritative for the row it came with.
         let merged = match by_id.get(&row.id) {
             Some(mine) => ReadingThread {
                 device_name: row.device_name.clone(),
@@ -1606,8 +1483,6 @@ pub(crate) fn apply_round(
     })
 }
 
-/// Sign-in: the device's signed-out threads and progress join the account
-/// silently, each stamped from its own time. Returns how many threads joined.
 pub(crate) fn absorb_local(store: &mut AppStore) -> Result<usize, StoreError> {
     let local: Vec<ReadingThread> = load_all(store.local_conn())?;
     let local_progress: Vec<ProgressRow> = load_all(store.local_conn())?;
@@ -1665,7 +1540,6 @@ pub(crate) fn absorb_local(store: &mut AppStore) -> Result<usize, StoreError> {
     Ok(local.len())
 }
 
-/// The export form of a thread: content and lifecycle only, no device id or stamps.
 pub(crate) fn thread_export(t: &ReadingThread) -> Value {
     json!({
         "id": t.id, "origin": t.origin, "originRef": t.origin_ref, "scope": t.scope,
@@ -1751,12 +1625,9 @@ mod tests {
         let (mut store, clock) = memory_store(9);
         enter(&mut store, &target("surah:1", 1, 1, false), None, false).unwrap();
         note_read(&mut store, 1, 7).unwrap();
-        // "Next surah" keeps the thread: its cursor moves into surah 2.
         enter(&mut store, &target("surah:2", 2, 1, false), None, true).unwrap();
         cursor(&mut store, 2, 5, None).unwrap();
         clock.advance(1000);
-        // Later: Fatihah tapped again resumes that thread (cursor in 2),
-        // the reader reopens at 2 (from the reader), then "Start over".
         let back = enter(&mut store, &target("surah:1", 1, 1, false), None, false).unwrap();
         assert!(back.resumed, "{back:?}");
         enter(&mut store, &target("surah:2", 2, 5, true), None, true).unwrap();
@@ -1806,7 +1677,6 @@ mod tests {
         let mut thread = all(&store).unwrap().remove(0);
         assert_eq!(thread.device_id.as_deref(), Some("dev-here"));
         assert!(thread.dirty);
-        // Simulate a pulled row last moved elsewhere, then dismiss here.
         thread.device_id = Some("dev-other".into());
         thread.dirty = false;
         save(store.owner_conn(), &thread).unwrap();

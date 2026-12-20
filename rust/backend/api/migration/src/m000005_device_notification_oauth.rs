@@ -3,13 +3,6 @@ use sea_orm_migration::prelude::*;
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// devices + notifications + user_oauth_identities: written by device_v1,
-// notification_v1 and the OAuth login path since their models landed, but no
-// earlier migration ever created them — every one of those endpoints 500s on a
-// freshly migrated DB. Shapes mirror the sea-orm models exactly
-// (DateTimeWithTimeZone -> TEXT, NotificationKind -> TEXT via active enum,
-// JsonBinary data -> TEXT under the SQLite backend). IF NOT EXISTS everywhere:
-// a DB already carrying any of these tables keeps its data untouched.
 const CREATE_DEVICES: &str = "CREATE TABLE IF NOT EXISTS devices (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -42,8 +35,6 @@ const CREATE_NOTIFICATIONS_INDEX: &str =
     "CREATE INDEX IF NOT EXISTS idx_notifications_user_created \
      ON notifications (user_id, created_at)";
 
-// provider_user_id stays plaintext: the UNIQUE (provider, provider_user_id)
-// index matches on it at login (see the model doc in sea_models).
 const CREATE_OAUTH_IDENTITIES: &str = "CREATE TABLE IF NOT EXISTS user_oauth_identities (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
@@ -139,7 +130,6 @@ mod tests {
     #[tokio::test]
     async fn fresh_migration_creates_all_three_tables() {
         let db = mem_db().await;
-        // users must exist first: the FKs reference it.
         db.execute_unprepared(
             "CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)",
         )
@@ -243,7 +233,6 @@ mod tests {
         )
         .await
         .unwrap();
-        // Out-of-band provisioned DB already carries its own devices table.
         db.execute_unprepared(
             "CREATE TABLE devices (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, \
              token TEXT NOT NULL, platform TEXT NOT NULL, created_at TEXT NOT NULL, \

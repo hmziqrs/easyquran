@@ -4,11 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Media upload hardening (A31). Indexes for the per-uploader quota count (uploader_id) and the
-// dedup lookup on every upload (content_hash). Both are plain, non-unique: two uploaders may
-// legitimately hold the same bytes, and dedup already picks one row.
-//
-// Every statement is IF NOT EXISTS and the block is one transaction, so a re-run is a no-op.
 const STMTS: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS idx_media_uploader_id ON media (uploader_id)",
     "CREATE INDEX IF NOT EXISTS idx_media_content_hash ON media (content_hash)",

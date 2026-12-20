@@ -1,21 +1,3 @@
-//! Native-app OAuth relays (contracts/devices.md, "Sign-in matrix").
-//!
-//! Some providers only redirect to HTTPS (Facebook, GitHub) or only POST the result to
-//! an HTTPS `form_post` target (Apple). The app cannot receive either, so the provider
-//! is pointed at a relay route here, which answers `302` to the app's private-use scheme
-//! (`fyi.easyquran.app:/oauth/<provider>?…`) carrying the provider's own fields.
-//!
-//! Rules:
-//! - The target is a compile-time constant. Nothing in the request chooses where the
-//!   browser goes, so a relay is never an open redirect.
-//! - Only the named fields pass through; any other parameter is dropped.
-//! - The relay holds no session, consumes nothing and logs nothing: the code, id token
-//!   and state are the app's to check (state and PKCE live in the app). It is a pure
-//!   reflection to a fixed target, so it is CSRF-exempt.
-//! - Desktop uses the same scheme: NSH's `open_auth_session` opens the system browser
-//!   and the claimed scheme brings the link back, so no loopback port is ever taken
-//!   from a request.
-
 use axum::{
     extract::{Form, Query},
     http::{header, HeaderValue, StatusCode},
@@ -23,17 +5,12 @@ use axum::{
 };
 use serde::Deserialize;
 
-/// The app's private-use scheme (its app id), claimed in `native/nsh.json` `schemes`.
 pub const APP_SCHEME: &str = "fyi.easyquran.app";
 
-/// The Apple relay's full path: CSRF-exempt and exempt from the origin guard, since
-/// Apple's `form_post` is a cross-site POST from `https://appleid.apple.com`.
 pub const APPLE_RELAY_PATH: &str = "/auth/apple/v1/native/relay";
 
-/// A field longer than this is not a provider value; the relay answers `invalid_request`.
 const MAX_FIELD_BYTES: usize = 16 * 1024;
 
-/// The providers that have a relay, each with its fixed app path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelayProvider {
     Apple,
@@ -51,9 +28,6 @@ impl RelayProvider {
     }
 }
 
-/// `fyi.easyquran.app:/oauth/<provider>?<fields>`: the present, non-empty `fields` in
-/// order, form-encoded. An oversized field replaces everything with
-/// `error=invalid_request`.
 pub fn app_callback_url(
     provider: RelayProvider,
     fields: &[(&'static str, Option<&str>)],
@@ -74,14 +48,11 @@ pub fn app_callback_url(
     format!("{APP_SCHEME}:/oauth/{}?{}", provider.path(), query.finish())
 }
 
-/// `302 Found` to the app, never cached and with no referrer.
 pub fn relay_response(
     provider: RelayProvider,
     fields: &[(&'static str, Option<&str>)],
 ) -> Response {
     let target = app_callback_url(provider, fields);
-    // Form encoding leaves only ASCII, so this cannot fail; fall back to a bare error
-    // callback rather than a 500 that could echo anything.
     let location = HeaderValue::from_str(&target).unwrap_or_else(|_| {
         HeaderValue::from_static("fyi.easyquran.app:/oauth/error?error=invalid_request")
     });
@@ -99,18 +70,15 @@ pub fn relay_response(
         .into_response()
 }
 
-/// Apple's `form_post` body. Unknown fields are ignored (dropped).
 #[derive(Debug, Default, Deserialize)]
 pub struct AppleRelayForm {
     code: Option<String>,
     id_token: Option<String>,
     state: Option<String>,
-    /// First sign-in only: `{"name":{…},"email":…}` as JSON text.
     user: Option<String>,
     error: Option<String>,
 }
 
-/// `POST /auth/apple/v1/native/relay` (Apple `response_mode=form_post`).
 pub async fn apple_relay(Form(form): Form<AppleRelayForm>) -> Response {
     relay_response(
         RelayProvider::Apple,
@@ -124,7 +92,6 @@ pub async fn apple_relay(Form(form): Form<AppleRelayForm>) -> Response {
     )
 }
 
-/// A query-redirect provider's callback. Unknown parameters are ignored (dropped).
 #[derive(Debug, Default, Deserialize)]
 pub struct RelayQuery {
     code: Option<String>,
@@ -134,7 +101,6 @@ pub struct RelayQuery {
     error_description: Option<String>,
 }
 
-/// `GET /auth/facebook/v1/native/relay`.
 pub async fn facebook_relay(Query(query): Query<RelayQuery>) -> Response {
     relay_response(
         RelayProvider::Facebook,
@@ -148,7 +114,6 @@ pub async fn facebook_relay(Query(query): Query<RelayQuery>) -> Response {
     )
 }
 
-/// `GET /auth/github/v1/native/relay`.
 pub async fn github_relay(Query(query): Query<RelayQuery>) -> Response {
     relay_response(
         RelayProvider::Github,
@@ -161,8 +126,6 @@ pub async fn github_relay(Query(query): Query<RelayQuery>) -> Response {
     )
 }
 
-/// The native redirect URIs a broker accepts: `raw` (comma-separated, exact strings)
-/// when set, else the relay under the frontend origin (`{origin}/api{relay_path}`).
 pub fn redirect_allow_list(
     raw: Option<&str>,
     origin: Option<&str>,
@@ -184,7 +147,6 @@ pub fn redirect_allow_list(
         .collect()
 }
 
-/// Exact match only: no prefix, case or normalisation games.
 pub fn redirect_uri_allowed(candidate: &str, allowed: &[String]) -> bool {
     allowed.iter().any(|entry| entry == candidate)
 }

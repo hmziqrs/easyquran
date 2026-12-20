@@ -4,15 +4,6 @@ use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use validator::Validate;
 
-// One canonical ban unit: an IPv4 address collapses to a /32, an IPv6 address
-// collapses to its /64 network (host bits truncated). Fixed limiting, abuse
-// history, active bans, persistence, inspection, and export all key on this same
-// string, so a /64 CGNAT range and every address inside it resolve to one unit.
-// The Display form of IpNet is already canonical ("203.0.113.5/32",
-// "2001:db8::/64") and carries no characters that URL-encode, so it round-trips
-// through JSON verbatim. parse() accepts only a /32 or /64 width, so an
-// unparseable or wrong-width store key (email, user-id, totp, fixed-rate) can
-// never pose as an exportable ban unit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BanUnit(IpNet);
 
@@ -80,7 +71,6 @@ pub struct BanListResponse {
     pub per_page: u32,
 }
 
-/// Clears one account's login-shaped limiter buckets (A8).
 #[derive(Debug, Deserialize, Validate)]
 #[serde(rename_all = "camelCase")]
 pub struct ClearIdentityLimitsPayload {
@@ -94,9 +84,6 @@ pub struct DeleteBanPayload {
     pub ban_unit: String,
 }
 
-// Export neutral JSON: the deployment-owned proxy adapter consumes canonical
-// ban units + scope + absolute expiry. Field names are intentionally
-// self-describing so an external Traefik/CF adapter never has to guess.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

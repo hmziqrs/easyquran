@@ -1,15 +1,9 @@
-//! Bounded undo and redo over the shell's own navigation: `nav` snapshots
-//! the stack at each change, and undo and redo walk those snapshots.
-
 use nsh_core::prelude::*;
 
 use crate::shell::{nav, routes::Route};
 
-/// How many steps undo keeps; older snapshots go.
 const LIMIT: usize = 50;
 
-/// The stack states undo can return to and redo can replay, most recent
-/// last.
 #[derive(Default, Clone, PartialEq)]
 pub struct UndoHistory {
     past: Vec<Vec<Route>>,
@@ -17,7 +11,6 @@ pub struct UndoHistory {
 }
 
 impl UndoHistory {
-    /// Records `current` as the state to come back to; the redo tail goes.
     pub fn record(&mut self, current: Vec<Route>) {
         self.past.push(current);
         let over = self.past.len().saturating_sub(LIMIT);
@@ -25,14 +18,12 @@ impl UndoHistory {
         self.future.clear();
     }
 
-    /// The state before the last recorded change, if any.
     pub fn undo(&mut self, current: Vec<Route>) -> Option<Vec<Route>> {
         let previous = self.past.pop()?;
         self.future.push(current);
         Some(previous)
     }
 
-    /// The state an undo undid, if any.
     pub fn redo(&mut self, current: Vec<Route>) -> Option<Vec<Route>> {
         let next = self.future.pop()?;
         self.past.push(current);
@@ -40,7 +31,6 @@ impl UndoHistory {
     }
 }
 
-/// Steps back one recorded navigation.
 pub fn undo() {
     let current = nav::stack().get_untracked().0;
     let mut history = global::<UndoHistory>().get_untracked();
@@ -50,7 +40,6 @@ pub fn undo() {
     }
 }
 
-/// Replays the navigation undo undid.
 pub fn redo() {
     let current = nav::stack().get_untracked().0;
     let mut history = global::<UndoHistory>().get_untracked();
@@ -73,9 +62,7 @@ mod tests {
         let mut history = UndoHistory::default();
         assert_eq!(history.undo(Vec::new()), None);
         history.record(steps());
-        // Undo returns the recorded state to restore; the caller sets it.
         assert_eq!(history.undo(Vec::new()), Some(steps()));
-        // Redo replays the state undo left: the one `undo` was given.
         assert_eq!(history.redo(steps()), Some(Vec::new()));
     }
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import type { StorageArtifactInfo } from "#lib/quran/protocol.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import type { UiLocale } from "#lib/i18n/locales.js";
@@ -156,7 +156,7 @@
         {copy.removeConfirmAction}
       </Button>
       <Button
-        variant="outline-ink"
+        variant="outline"
         size="sm"
         disabled={busy}
         onclick={cancelConfirm}
@@ -171,7 +171,7 @@
         </span>
       {/if}
       <Button
-        variant="outline-ink"
+        variant="outline"
         size="sm"
         bind:ref={removeButton}
         disabled={inUse}

@@ -10,25 +10,10 @@ use serde_json::{json, Value};
 
 use crate::quran::RESPONSE_CAP;
 
-// W3a typed suspicious-error classification. Attached as a PRIVATE response
-// extension before serialization; the outer quran-v1 limiter's escalation engine
-// reads this typed extension (never JSON/message text) to decide whether a 4xx
-// belongs to the closed suspicious set. Only the closed set carries a variant —
-// ordinary not-found content, search validation, 5xx, and successful reads get
-// NO extension, so they can never inflate the suspicious counter.
-//
-// `range_too_large` (a distinct, unambiguous abuse signal — requesting far more
-// ayahs than the cap) and the reshaped unknown-route 404 are classified here in
-// error.rs. `unknown_source`/invalid-range-from-to are produced in controller
-// call sites via `.classified(...)`; the builder is ready for that one-line
-// wiring per site.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QuranErrorClass {
-    /// Unknown translation source id requested.
     UnknownSource,
-    /// Invalid range bounds (e.g. range_too_large, impossible from/to).
     InvalidRange,
-    /// No Quran route matched (bodyless 404 reshaped by shape_routing_errors).
     UnknownRoute,
 }
 
@@ -62,8 +47,6 @@ impl QuranApiError {
                  paginate with ?cursor=<globalIndex>&limit=<={RESPONSE_CAP}>"
             ),
             detail: Some(json!({ "max": RESPONSE_CAP, "requested": requested })),
-            // A sustained flood of over-cap range requests is the canonical
-            // suspicious shape W3a escalates on; ordinary not-found is not.
             class: Some(QuranErrorClass::InvalidRange),
         }
     }
@@ -88,17 +71,12 @@ impl QuranApiError {
         self
     }
 
-    /// Tag this error as belonging to the W3a suspicious closed set. Call sites
-    /// that build a suspicious 4xx (unknown source id, invalid range bounds) use
-    /// this so the escalation engine counts it without parsing message text.
     pub fn classified(mut self, class: QuranErrorClass) -> Self {
         self.class = Some(class);
         self
     }
 }
 
-// 5xx detail (sqlx text, server file paths) must stay tracing-only; release
-// bodies carry a generic message. 4xx messages are safe, purpose-built strings.
 fn render_message(status: StatusCode, detail: &str) -> String {
     if status.is_server_error() && !cfg!(debug_assertions) {
         "internal error".to_string()
@@ -131,13 +109,9 @@ impl IntoResponse for QuranApiError {
             .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
             .body(Body::from(bytes))
             .expect("quran error response builds");
-        // Attach the typed classification BEFORE the body is finalized so the
-        // outer limiter (outside this router) can read it off the response. The
-        // engine consumes this extension; it never inspects status/JSON/text.
         if let Some(class) = class {
             resp.extensions_mut().insert(class);
         }
-        // Every error is no-store so a CDN can't pin a transient failure or a per-request 4xx.
         resp.headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         resp
@@ -166,11 +140,6 @@ pub async fn shape_routing_errors(req: Request, next: Next) -> Response {
                 return passthrough;
             }
             match status {
-                // Bodyless 404 = no Quran route matched (axum's default). This is
-                // the "unknown Quran route" member of the W3a suspicious closed
-                // set: a sustained flood of route-probing is abuse-shaped, so tag
-                // it. Ordinary not-found CONTENT (surah/ayah) already carries a
-                // JSON body and passthroughs above without this extension.
                 StatusCode::NOT_FOUND => {
                     let mut resp = QuranApiError::not_found("no such route under /quran")
                         .classified(QuranErrorClass::UnknownRoute)
@@ -258,8 +227,6 @@ mod tests {
 
     #[test]
     fn ordinary_not_found_carries_no_class() {
-        // Ordinary not-found CONTENT (surah/ayah not found) must NOT be tagged —
-        // it is excluded from the suspicious closed set.
         let resp = QuranApiError::not_found("surah 999 not found").into_response();
         assert!(resp.extensions().get::<QuranErrorClass>().is_none());
     }
@@ -304,8 +271,6 @@ mod tests {
     #[tokio::test]
     async fn shape_routing_errors_tags_bodyless_404_as_unknown_route() {
         use axum::routing::get;
-        // A router with no matching route yields a bodyless 404 that
-        // shape_routing_errors reshapes and must tag UnknownRoute.
         let app = axum::Router::new()
             .route("/exists", get(|| async { "ok" }))
             .layer(axum::middleware::from_fn(shape_routing_errors));

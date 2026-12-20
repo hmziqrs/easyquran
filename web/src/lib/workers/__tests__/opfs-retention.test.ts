@@ -17,22 +17,12 @@ const sized = (entries: [string, number][]): Map<string, number> => new Map(entr
 
 describe("computeEvictions", () => {
   it("evicts a stale item even when under both caps", () => {
-    const evicted = computeEvictions(
-      [cand("stale", 1024)],
-      used([["stale", CUTOFF - 1]]),
-      sized([]),
-      NOW,
-    );
+    const evicted = computeEvictions([cand("stale", 1024)], used([["stale", CUTOFF - 1]]), sized([]), NOW);
     expect(evicted).toEqual(["stale"]);
   });
 
   it("keeps a fresh item sitting exactly on the cutoff when under both caps", () => {
-    const evicted = computeEvictions(
-      [cand("fresh", 1024)],
-      used([["fresh", CUTOFF]]),
-      sized([]),
-      NOW,
-    );
+    const evicted = computeEvictions([cand("fresh", 1024)], used([["fresh", CUTOFF]]), sized([]), NOW);
     expect(evicted).toEqual([]);
   });
 
@@ -91,12 +81,7 @@ describe("computeEvictions", () => {
   });
 
   it("falls back to sizeFor when a candidate reports sizeBytes of zero", () => {
-    const evicted = computeEvictions(
-      [cand("zero", 0)],
-      used([["zero", CUTOFF]]),
-      sized([["zero", 300 * MB]]),
-      NOW,
-    );
+    const evicted = computeEvictions([cand("zero", 0)], used([["zero", CUTOFF]]), sized([["zero", 300 * MB]]), NOW);
     expect(evicted).toEqual(["zero"]);
   });
 
@@ -106,12 +91,7 @@ describe("computeEvictions", () => {
   });
 
   it("prefers the candidate sizeBytes over sizeFor when both are present", () => {
-    const evicted = computeEvictions(
-      [cand("small", 10)],
-      used([["small", CUTOFF]]),
-      sized([["small", 200 * MB]]),
-      NOW,
-    );
+    const evicted = computeEvictions([cand("small", 10)], used([["small", CUTOFF]]), sized([["small", 200 * MB]]), NOW);
     expect(evicted).toEqual([]);
   });
 
@@ -134,13 +114,9 @@ describe("computeEvictions", () => {
   });
 
   it("keeps pinned Arabic artifacts even when stale", () => {
-    const evicted = computeEvictions(
-      [cand("arabic:2", 1024)],
-      used([["arabic:2", CUTOFF - 1]]),
-      sized([]),
-      NOW,
-      ["arabic:2"],
-    );
+    const evicted = computeEvictions([cand("arabic:2", 1024)], used([["arabic:2", CUTOFF - 1]]), sized([]), NOW, [
+      "arabic:2",
+    ]);
     expect(evicted).toEqual([]);
   });
 
@@ -152,9 +128,7 @@ describe("computeEvictions", () => {
       ...arabicIds.map((id) => cand(id, 2 * MB)),
       ...Array.from({ length: translationCount }, (_, index) => cand(`translation-${index}`, MB)),
     ];
-    const lastUsed = new Map(
-      candidates.map((candidate, index) => [candidate.id, CUTOFF + index] as const),
-    );
+    const lastUsed = new Map(candidates.map((candidate, index) => [candidate.id, CUTOFF + index] as const));
 
     const evicted = computeEvictions(candidates, lastUsed, sized([]), NOW, arabicIds);
     expect(evicted.length).toBe(overflow);

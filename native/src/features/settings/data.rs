@@ -1,13 +1,3 @@
-//! Your data (PARITY J7; web `DataSection.svelte`, `data-export.ts`):
-//! export everything this device holds to one JSON file, import a file
-//! from another device (adds only what is missing; settings applied whole
-//! with consent off).
-//!
-//! Export: the system save dialog on the desktops. Phones have no save
-//! dialog, so the file is written to `${dataDir}/exports/` and handed to
-//! the system share sheet (save to Files, send to another app); where no
-//! sheet shows, a toast names the file.
-
 use std::collections::HashSet;
 
 use eq_core::{
@@ -56,8 +46,6 @@ fn json_filter() -> FileFilter {
     FileFilter::new("JSON", ["json"])
 }
 
-/// Notes the import adds, collected off the engine thread and written
-/// through the notes store after.
 struct CollectNotes {
     existing: HashSet<(i64, i64)>,
     added: Vec<ExportNote>,
@@ -128,7 +116,6 @@ async fn save(bytes: Vec<u8>, name: String) {
     notify(shown);
 }
 
-/// `downloadExportFile`.
 pub(crate) fn export() {
     let doc = document();
     let notes = notes_store().export();
@@ -158,7 +145,6 @@ fn failure_key(reason: ParseFailure) -> i18n::Key {
     }
 }
 
-/// The import of a picked file (`onPick`).
 fn import() {
     spawn(async move {
         let picked = pick_files(FilePickRequest::new(false, 1).filter(json_filter())).await;
@@ -228,9 +214,6 @@ fn import() {
     });
 }
 
-/// One command with what it does. Phones: the whole row takes the tap,
-/// the command in the accent over its note. Desktops: the note leading,
-/// the push button trailing (the button names the command once).
 fn command_row(label: i18n::Key, note: i18n::Key, on_press: impl Fn() + 'static) -> AnyElement {
     if !is_desktop() {
         return pressable_row(

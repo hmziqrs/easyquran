@@ -1,8 +1,3 @@
-//! Zikr-session pickers for the azkar page's recite panel and the home
-//! "next" line (PARITY H1, A3; web `lib/home/next-zikr.ts`): which card a
-//! card-origin visit binds to, and which card to offer next. Cards are the
-//! validated JSON values of `store::home::cards`.
-
 use serde_json::Value;
 
 use super::schedule::{SlotState, slot_state_for, slots_of};
@@ -12,7 +7,6 @@ fn str_field<'a>(card: &'a Value, key: &str) -> Option<&'a str> {
     card.get(key).and_then(Value::as_str)
 }
 
-/// True once a card with a target has counted its way to that target.
 pub fn is_target_done(card: &Value) -> bool {
     let count = card.get("count").and_then(Value::as_i64).unwrap_or(0);
     card.get("target")
@@ -31,9 +25,6 @@ fn is_snippet_of(card: &Value, slug: &str) -> bool {
     str_field(card, "kind") == Some("snippet") && str_field(card, "slug") == Some(slug)
 }
 
-/// `boundCardFor`: the card a card-origin thread names, when it still
-/// exists and is a snippet card of this page's slug; else `None` (the
-/// caller falls back to the first same-slug card).
 pub fn bound_card_for<'a>(
     thread: Option<&ReadingThread>,
     cards: &'a [Value],
@@ -50,10 +41,6 @@ pub fn bound_card_for<'a>(
         .filter(|c| is_snippet_of(c, slug))
 }
 
-/// `nextZikrCard`: rotate the list to start after `current_id` (the whole
-/// list when unknown), drop cards with no reader destination for this flow
-/// (zikr phrases, same-slug snippets) and finished cards; a schedule-due
-/// card wins, else the first left. `None`: nothing left to offer.
 pub fn next_zikr_card<'a>(
     cards: &'a [Value],
     current_id: &str,

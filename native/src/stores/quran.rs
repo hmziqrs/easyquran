@@ -1,9 +1,3 @@
-//! Quran data store (PARITY B1, B2, B4, B5): which artifacts are on the
-//! device, download progress, storage usage, and async reads that run the
-//! blocking `eq_core::quran` calls through `blocking(..)` and write the
-//! signals back in `spawn`. Made once by the app's provider and handed
-//! down by context; screens read the getters, call the methods.
-
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc, sync::Arc};
 
 use eq_core::{
@@ -25,15 +19,10 @@ use nsh_core::prelude::*;
 
 use crate::services::files;
 
-/// One download's state for the downloads screen and progress popup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DownloadStatus {
     Running(Progress),
-    /// Stopped; `resumable` when a partial file was kept.
-    Failed {
-        message: String,
-        resumable: bool,
-    },
+    Failed { message: String, resumable: bool },
 }
 
 struct Shared {
@@ -42,14 +31,10 @@ struct Shared {
     transport: Rc<dyn Transport>,
     api: QuranApi,
     availability: RefCell<ApiAvailability>,
-    /// Bundled ids whose install from the app's assets has not been tried
-    /// yet, each with the reads and downloads waiting on it.
     seed_pending: RefCell<BTreeMap<String, Vec<oneshot::Sender<()>>>>,
 }
 
 impl Shared {
-    /// Waits until `id`'s bundled copy has been installed (or found
-    /// missing); returns at once for an id not bundled or already tried.
     async fn wait_for_seed(&self, id: &str) {
         let receiver = self.seed_pending.borrow_mut().get_mut(id).map(|waiters| {
             let (sender, receiver) = oneshot::channel();
@@ -61,7 +46,6 @@ impl Shared {
         }
     }
 
-    /// Marks `id`'s seed as tried and wakes what waits on it.
     fn seed_done(&self, id: &str) {
         let waiters = self.seed_pending.borrow_mut().remove(id);
         for waiter in waiters.into_iter().flatten() {
@@ -70,7 +54,6 @@ impl Shared {
     }
 }
 
-/// The app's Quran data store.
 #[derive(Clone, Copy)]
 pub struct QuranStore {
     owner: Owner,
@@ -84,9 +67,6 @@ fn join_error(e: impl std::fmt::Display) -> String {
     format!("worker: {e}")
 }
 
-/// Installs bundled `id` from the app's assets when the device has no
-/// complete copy. A missing asset (a development build without
-/// `just quran-bundle`) leaves it to download as any other artifact.
 async fn seed_one(shared: &Shared, id: &'static str) {
     let Some(file) = catalogue::bundled_file(id) else {
         return;
@@ -112,9 +92,6 @@ async fn seed_one(shared: &Shared, id: &'static str) {
 }
 
 impl QuranStore {
-    /// Makes the store under the current owner: the artifact directory is
-    /// `${dataDir}/quran` (development: `EQ_QURAN_DIR` read in place). Reads
-    /// the inventory and installs the bundled Quran set on first launch.
     pub fn new(transport: Rc<dyn Transport>, api: QuranApi) -> Self {
         let root = files::quran_dir()
             .unwrap_or_else(|| std::env::temp_dir().join("easyquran").join("quran"));
@@ -123,8 +100,6 @@ impl QuranStore {
         Self::with_root(transport, api, root, base)
     }
 
-    /// The store over artifact directory `root` and artifact `base` (the
-    /// root's injected data directory; tests use a temp directory).
     pub fn with_root(
         transport: Rc<dyn Transport>,
         api: QuranApi,
@@ -164,27 +139,22 @@ impl QuranStore {
         self.shared.get()
     }
 
-    /// Ids of the artifacts on the device (tracked).
     pub fn installed(&self) -> Vec<String> {
         self.installed.get()
     }
 
-    /// Whether `id` can be read offline (tracked).
     pub fn is_installed(&self, id: &str) -> bool {
         self.installed.with(|ids| ids.iter().any(|i| i == id))
     }
 
-    /// Downloads in flight or failed, by id (tracked).
     pub fn downloads(&self) -> BTreeMap<String, DownloadStatus> {
         self.downloads.get()
     }
 
-    /// Bytes on the device (tracked).
     pub fn usage(&self) -> Usage {
         self.usage.get()
     }
 
-    /// Re-reads the inventory and usage from disk.
     pub fn refresh(&self) {
         let this = *self;
         let shared = self.shared();
@@ -192,7 +162,6 @@ impl QuranStore {
             let store = shared.store.clone();
             let result = blocking(move || {
                 let mut ids = store.installed();
-                // Development files count as installed, never in usage.
                 for a in catalogue::all_artifacts() {
                     if !ids.contains(&a.id) && store.path_for(&a.id).is_some() {
                         ids.push(a.id);
@@ -208,10 +177,6 @@ impl QuranStore {
         });
     }
 
-    /// Installs each bundled artifact (`just quran-bundle`) the device does
-    /// not have yet, one at a time in [`BUNDLED_IDS`] order, so the reader
-    /// and search read every script and the English translation offline.
-    /// A copy already there (an earlier launch or a download) is kept.
     fn seed_bundled(&self) {
         let this = *self;
         let shared = self.shared();
@@ -233,8 +198,6 @@ impl QuranStore {
         });
     }
 
-    /// Downloads `id` with progress, resuming a kept partial. A running
-    /// download of the same id is not started twice.
     pub fn download(&self, id: &str) {
         let running = self
             .downloads
@@ -315,8 +278,6 @@ impl QuranStore {
             .map(|_| ())
     }
 
-    /// Deletes a downloaded artifact (never a development file, never one
-    /// that ships with the app).
     pub fn delete(&self, id: &str) {
         if catalogue::is_bundled(id) {
             log::info!("quran delete {id}: ships with the app, kept");
@@ -338,8 +299,6 @@ impl QuranStore {
         });
     }
 
-    /// Reads `from..=to` of one source: from the device when installed,
-    /// else the read API (through its breaker).
     pub async fn read_source(
         &self,
         source_id: &str,
@@ -382,8 +341,6 @@ impl QuranStore {
         Ok((text, ServedBy::Api))
     }
 
-    /// Reads a reader scope: Arabic groups (openers cut, sajdas marked)
-    /// plus one lane per translation, each local-first.
     pub async fn read_scope(
         &self,
         scope: ReaderScope,

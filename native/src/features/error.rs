@@ -1,10 +1,3 @@
-//! The not-found screen (PARITY A6): the web's `routes/+error.svelte`, 404
-//! branch. Contract: `pub fn not_found_page(path: String) -> impl IntoElement`.
-//!
-//! The web writes this page in English literals (no catalogue keys); they
-//! are transcribed in `eq_core::i18n::static_copy`. Native has no address
-//! bar, so the unknown path is shown under the body.
-
 use eq_core::i18n::{
     Locale,
     static_copy::{self, NotFoundCopy, QuickLink, SITE_DOMAIN},
@@ -27,7 +20,6 @@ use crate::ui::{
     tokens,
 };
 
-/// The often-opened surahs (`POPULAR`).
 const POPULAR: [u16; 5] = [1, 18, 36, 55, 67];
 
 const ROWS_ICON: &str = lucide!(
@@ -59,8 +51,6 @@ pub fn not_found_page(path: String) -> impl IntoElement {
                     let l = locale();
                     body(static_copy::not_found(l), l, path.clone()).into_element()
                 }))
-                // The web's site footer, as on Home: desktops reach its
-                // pages from the Help menu.
                 .child(when(
                     || !crate::shell::desktop(),
                     || {
@@ -160,8 +150,6 @@ fn hero(copy: &'static NotFoundCopy, path: SharedString) -> impl IntoElement {
                 ),
         )
         .child(text::code(path))
-        // Two actions side by side on every width (search, sign-in and
-        // sign-up are the quick links below, not a third wrapping row).
         .child(
             view()
                 .flex_row()
@@ -280,7 +268,6 @@ fn often_opened(copy: &'static NotFoundCopy, l: Locale) -> impl IntoElement {
         ))
 }
 
-/// A panel of quick links (`quickLink`): icon, label over hint, arrow.
 fn quick_panel(
     title: &'static str,
     l: Locale,

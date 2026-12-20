@@ -4,11 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// The multi-device protocol (contracts/sync.md): one stamp per register on each
-// synced row, plus a server-assigned `rev` for delta pulls. NULL stamps rank
-// lowest, so rows from before this migration lose to any real write. `rev` is
-// per user and per domain, from `sync_counters`, which also holds the tombstone
-// floor. Pull order is by `rev`, and lists and staleness use `cursor_stamp`.
 const COLUMNS: &[(&str, &str, &str)] = &[
     ("reading_sessions", "identity_stamp", "TEXT"),
     ("reading_sessions", "cursor_stamp", "TEXT"),

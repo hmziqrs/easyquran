@@ -1,54 +1,27 @@
-//! Tajweed markup view (PARITY B6, C5; faithful port of
-//! `web/src/lib/quran/view/tajweed.ts`). The tajweed DB carries inline rule
-//! segments in `text`, byte for byte: `[h:1468[ٱ]` = `[` + rule letter +
-//! optional `:<id>` + `[` + coloured run + `]`, nested at most one level.
-//! Parsing happens here only; stored text, wire text and every other source
-//! stay untouched. Colours are the UI's: map [`TajweedRule`] to theme tokens
-//! (the web's palette is in `tajweed.ts` `RULE_COLORS`).
-
 use crate::quran::types::QuranScript;
 
-/// A tajweed rule letter (the Dar Al-Islam edition's markup keys).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TajweedRule {
-    /// `h` hamzat al-wasl.
     HamzatWasl,
-    /// `s` silent letter.
     Silent,
-    /// `l` lam shamsiyyah.
     LamShamsiyyah,
-    /// `n` madda normal (2).
     MaddaNormal,
-    /// `p` madda permissible (2/4/6).
     MaddaPermissible,
-    /// `m` madda necessary (6).
     MaddaNecessary,
-    /// `q` qalqalah.
     Qalqalah,
-    /// `o` madda obligatory (4-5).
     MaddaObligatory,
-    /// `c` ikhfa shafawi.
     IkhfaShafawi,
-    /// `f` ikhfa.
     Ikhfa,
-    /// `w` idgham shafawi.
     IdghamShafawi,
-    /// `i` iqlab.
     Iqlab,
-    /// `a` idgham with ghunnah.
     IdghamGhunnah,
-    /// `u` idgham without ghunnah.
     IdghamNoGhunnah,
-    /// `d` idgham mutajanisayn/mutamathilayn.
     IdghamMutajanisayn,
-    /// `b` idgham mutaqaribayn.
     IdghamMutaqaribayn,
-    /// `g` ghunnah.
     Ghunnah,
 }
 
 impl TajweedRule {
-    /// Every rule.
     pub const ALL: [TajweedRule; 17] = [
         TajweedRule::HamzatWasl,
         TajweedRule::Silent,
@@ -69,7 +42,6 @@ impl TajweedRule {
         TajweedRule::Ghunnah,
     ];
 
-    /// The markup letter.
     pub fn letter(self) -> char {
         match self {
             TajweedRule::HamzatWasl => 'h',
@@ -92,7 +64,6 @@ impl TajweedRule {
         }
     }
 
-    /// The rule a markup letter names.
     pub fn from_letter(letter: u8) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -100,15 +71,12 @@ impl TajweedRule {
     }
 }
 
-/// One run of verse text: verbatim, with its rule or `None` for plain.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TajweedSegment {
     pub text: String,
     pub rule: Option<TajweedRule>,
 }
 
-/// Reads `[x[` or `[x:digits[` at `at` (a `[`). Returns the rule and the
-/// body's start, or `None` when the bracket is literal text.
 fn take_opener(text: &[u8], at: usize) -> Option<(TajweedRule, usize)> {
     let rule = TajweedRule::from_letter(*text.get(at + 1)?)?;
     let mut body = at + 2;
@@ -141,8 +109,6 @@ fn is_bare_arabic(c: char) -> bool {
         | '\u{FE70}'..='\u{FEFF}')
 }
 
-/// `[content]` at `open` with no rule letter and Arabic-only content (the
-/// corpus has one: 32:3 `[ٮٰ]`).
 fn bare_arabic_group(text: &str, open: usize, close: Option<usize>) -> Option<usize> {
     let close = close?;
     if close == open + 1 {
@@ -222,8 +188,6 @@ fn coalesce_plain(segments: Vec<TajweedSegment>) -> Vec<TajweedSegment> {
     out
 }
 
-/// Parses tajweed markup into runs (`parseTajweedSegments`); text with no
-/// `[` is one plain run.
 pub fn parse_tajweed_segments(text: &str) -> Vec<TajweedSegment> {
     if !text.contains('[') {
         return vec![TajweedSegment {
@@ -237,9 +201,6 @@ pub fn parse_tajweed_segments(text: &str) -> Vec<TajweedSegment> {
     coalesce_plain(segments)
 }
 
-/// Markup stripped, for plain-text views only (copy, share, previews,
-/// titles); never for stored, wire or displayed text
-/// (`stripTajweedMarkup`).
 pub fn strip_tajweed_markup(text: &str) -> String {
     if !text.contains('[') {
         return text.to_owned();
@@ -250,7 +211,6 @@ pub fn strip_tajweed_markup(text: &str) -> String {
         .collect()
 }
 
-/// Whether a verse renders through the tajweed segments.
 pub fn is_tajweed_script(script: QuranScript) -> bool {
     script == QuranScript::Tajweed
 }
@@ -260,8 +220,6 @@ mod tests {
     use super::*;
     use TajweedRule as R;
 
-    // Real bytes from db/quran/arabic/quran-tajweed.sqlite, the web test's
-    // fixtures (tajweed.test.ts), byte for byte.
     const FATIHAH_1: &str = "\u{0628}\u{0650}\u{0633}\u{0652}\u{0645}\u{0650} [h:1[\u{0671}]\u{0644}\u{0644}\u{0651}\u{064E}\u{0647}\u{0650} [h:2[\u{0671}][l[\u{0644}]\u{0631}\u{0651}\u{064E}\u{062D}\u{0652}\u{0645}\u{064E}[n[\u{0640}\u{0670}]\u{0646}\u{0650} [h:3[\u{0671}][l[\u{0644}]\u{0631}\u{0651}\u{064E}\u{062D}[p[\u{0650}\u{064A}]\u{0645}\u{0650}";
     const AYAT_AL_KURSI_EXCERPT: &str = "\u{0671}\u{0644}\u{0644}\u{0651}\u{064E}\u{0647}\u{064F} \u{0644}[o[\u{064E}\u{0627}\u{0653}] \u{0625}\u{0650}\u{0644}\u{064E}[n[\u{0640}\u{0670}]\u{0647}\u{064E} \u{0625}\u{0650}\u{0644}\u{0651}\u{064E}\u{0627} \u{0647}\u{064F}\u{0648}\u{064E} [h:1468[\u{0671}]\u{0644}\u{0652}\u{062D}\u{064E}\u{0649}\u{0651}\u{064F}";
     const NISA_4_158: &str = "\u{0628}\u{064E}[b:3279[\u{0644}] \u{0631}\u{0651}\u{064E}\u{0641}\u{064E}\u{0639}\u{064E}\u{0647}\u{064F} [h:3280[\u{0671}]\u{0644}\u{0644}\u{0651}\u{064E}\u{0647}\u{064F} \u{0625}\u{0650}\u{0644}\u{064E}\u{064A}\u{0652}\u{0647}\u{0650}\u{200C}\u{06DA} \u{0648}\u{064E}\u{0643}\u{064E}\u{0627}\u{0646}\u{064E} [h:2653[\u{0671}]\u{0644}\u{0644}\u{0651}\u{064E}\u{0647}\u{064F} \u{0639}\u{064E}\u{0632}\u{0650}\u{064A}\u{0632}\u{064B}\u{0627} \u{062D}\u{064E}\u{0643}\u{0650}\u{064A}\u{0645}\u{064B}\u{0627}";

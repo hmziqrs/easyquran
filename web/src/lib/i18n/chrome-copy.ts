@@ -67,12 +67,7 @@ export interface ChromeResolvedCopy {
 }
 
 export function marketingFooterLinks(locale: MarketingLocale): MarketingFooterLinks {
-  return footerLinksFor(
-    locale,
-    footerLinkLabels(locale),
-    marketingReaderHomeHref(locale),
-    bookmarksPageHref(),
-  );
+  return footerLinksFor(locale, footerLinkLabels(locale), marketingReaderHomeHref(locale), bookmarksPageHref());
 }
 
 function footerLinkLabels(locale: MarketingLocale): FooterLinkLabels {

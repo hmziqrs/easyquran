@@ -1,6 +1,3 @@
-//! Dates and times: the calendar, the date picker over it, and the time
-//! field. On desktops the picker is a popup, on phones a sheet.
-
 use nsh_base::{
     CalendarEntry, CalendarItemKind, CalendarValue, Date, DatePickerValue, DateTime, HourCycle,
     PickedDate, TimeFieldSegmentEntry, TimeOfDay, TimePrecision, calendar, date_picker, theme,
@@ -10,7 +7,6 @@ use nsh_core::prelude::*;
 
 use crate::ui::popups::{popup_backdrop, popup_surface, popup_trigger_frame};
 
-/// The day cells and month grid, drawn once per item, states by class.
 const CALENDAR_ITEM_CLASS: &str = "size-8 items-center justify-center rounded-md text-xs \
      text-popover-foreground transition duration-150 ease-out hover:bg-accent \
      active:scale-[0.92] focus:bg-accent selected:bg-primary \
@@ -18,16 +14,12 @@ const CALENDAR_ITEM_CLASS: &str = "size-8 items-center justify-center rounded-md
 
 fn cell_label(item: &CalendarEntry) -> String {
     match item.kind {
-        // Previous and Next: the base draws its own chevron glyphs in the
-        // header; the rendered item only needs the arrow.
         CalendarItemKind::Previous => "‹".to_owned(),
         CalendarItemKind::Next => "›".to_owned(),
         _ => item.value.to_string(),
     }
 }
 
-/// A month calendar: its chosen date in `value` (`None`: nothing yet),
-/// styled down to its day cells.
 pub fn calendar_of(value: Signal<Option<Date>>) -> impl IntoElement {
     calendar()
         .value(move || CalendarValue::Controlled(value.get().unwrap_or_default()))
@@ -57,8 +49,6 @@ pub fn calendar_of(value: Signal<Option<Date>>) -> impl IntoElement {
         })
 }
 
-/// A date picker: a trigger showing the picked date, a popup (a sheet on
-/// phones) with the calendar over it, and a clear button.
 pub fn date_picker_of(
     name: &'static str,
     value: Signal<Option<Date>>,
@@ -120,8 +110,6 @@ pub fn date_picker_of(
         ))
 }
 
-/// A time field at minutes precision, 24-hour: its segments are styled
-/// here; the entered time is reported as `"HH:MM"` text in `value`.
 pub fn time_field_of(name: &'static str, value: Signal<SharedString>) -> impl IntoElement {
     time_field()
         .accessibility_label(name)

@@ -29,9 +29,9 @@
   import { peekQuranData } from "#lib/data/quran-data-client.js";
   import { routeContextFromParams, surahAyahPathFor } from "#lib/data/quran.js";
   import { getAudioCopy } from "#lib/i18n/audio-copy.js";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Sheet, SheetContent } from "#lib/components/ui/sheet/index.js";
-  import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Sheet, SheetContent } from "@hmziqrs/brand-svelte/ui/sheet";
+  import { TooltipProvider } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { cn } from "#lib/utils.js";
   import AudioIconButton from "./AudioIconButton.svelte";
   import RepeatPanel from "./RepeatPanel.svelte";
@@ -248,10 +248,8 @@
               class="flex h-9 min-w-0 items-center gap-2 rounded-control px-3 text-start transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >
               <span
-                class={cn(
-                  "max-w-32 truncate text-sm font-medium text-foreground",
-                  copy.locale === "ar" && "font-arabic-ui",
-                )}
+                class="max-w-32 truncate text-sm font-medium text-foreground"
+                style:font-family={copy.locale === "ar" ? "var(--font-arabic-ui)" : undefined}
               >
                 {surahName}
               </span>
@@ -333,19 +331,15 @@
                 {#if readerHref}
                   <a
                     href={readerHref}
-                    class={cn(
-                      "truncate text-sm font-medium text-foreground transition-colors hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                      copy.locale === "ar" && "font-arabic-ui",
-                    )}
+                    class="truncate text-sm font-medium text-foreground transition-colors hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+                    style:font-family={copy.locale === "ar" ? "var(--font-arabic-ui)" : undefined}
                   >
                     {surahName}
                   </a>
                 {:else}
                   <span
-                    class={cn(
-                      "truncate text-sm font-medium text-foreground",
-                      copy.locale === "ar" && "font-arabic-ui",
-                    )}
+                    class="truncate text-sm font-medium text-foreground"
+                    style:font-family={copy.locale === "ar" ? "var(--font-arabic-ui)" : undefined}
                   >
                     {surahName}
                   </span>
@@ -402,10 +396,8 @@
         <header class="flex items-start justify-between gap-3 border-b border-border px-4 py-4">
           <div class="min-w-0 flex-1">
             <h2
-              class={cn(
-                "truncate text-base font-medium text-foreground",
-                copy.locale === "ar" && "font-arabic-ui",
-              )}
+              class="truncate text-base font-medium text-foreground"
+              style:font-family={copy.locale === "ar" ? "var(--font-arabic-ui)" : undefined}
             >
               {surahName} · {copy.ayah(item.ayah)}
             </h2>
@@ -496,7 +488,7 @@
       {#if audio.status === "error"}
         <Notice tone="warning" title={copy.error}>
           <div class="mt-2">
-            <Button variant="quiet" size="sm" class="rounded-control" onclick={() => audio.retry()}>
+            <Button variant="ghost" size="sm" class="rounded-control" onclick={() => audio.retry()}>
               {copy.retry}
             </Button>
           </div>
@@ -558,7 +550,7 @@
         <div class="flex flex-col gap-2 border-t border-border pt-4">
           <div class="flex items-center gap-2">
             <Button
-              variant="quiet"
+              variant="ghost"
               size="sm"
               class="rounded-control"
               onclick={saveOffline}
@@ -596,10 +588,10 @@
   {#snippet queueTab()}
     <div class="flex flex-col gap-4">
       <div class="flex items-center justify-between gap-2">
-        <Button variant="quiet" size="sm" class="rounded-control" onclick={() => audio.prevSurah()}>
+        <Button variant="ghost" size="sm" class="rounded-control" onclick={() => audio.prevSurah()}>
           {copy.previousSurah}
         </Button>
-        <Button variant="quiet" size="sm" class="rounded-control" onclick={() => audio.nextSurah()}>
+        <Button variant="ghost" size="sm" class="rounded-control" onclick={() => audio.nextSurah()}>
           {copy.nextSurah}
         </Button>
       </div>

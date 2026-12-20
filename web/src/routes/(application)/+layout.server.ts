@@ -1,3 +1,3 @@
-export async function load(): Promise<{ year: number }> {
+export function load(): { year: number } {
   return { year: new Date().getFullYear() };
 }

@@ -1,12 +1,12 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import KeyIcon from "phosphor-svelte/lib/KeyIcon";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
   import { createOAuthFlows } from "#lib/auth/flows.svelte.js";

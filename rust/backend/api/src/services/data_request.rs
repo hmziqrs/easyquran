@@ -1,20 +1,3 @@
-//! Data-request procedure (A38). A subject's erasure request is opened with a one-month
-//! response clock (`due_at` = `received_at` + 30 days). It is answered by `erase`, which
-//! first takes down the subject's uploaded media and avatar through the A30 takedown path
-//! (storage, CDN purge, tombstone), then in one transaction anonymises the subject's
-//! authored posts, runs the A33 erase, scrubs the `users` row when no legal hold applies,
-//! writes the receipt and closes the request.
-//!
-//! Storage comes first and is idempotent. A storage failure returns before any row of the
-//! request is written: the request stays open, its clock keeps running, and a retry picks up
-//! the media that is still there. Self-service deletion (F7) opens and commits the request
-//! before it erases, so a failed storage step leaves an open request, not a lost one.
-//!
-//! The claim is logical only: rows leave the live database and objects leave storage. The
-//! receipt lists what a live legal hold kept. Backups are not addressed here.
-//!
-//! Counts and ids only reach logs, `job_runs` and alerts. Mail text carries no subject ids.
-
 use std::time::Duration;
 
 use chrono::Utc;
@@ -36,13 +19,10 @@ pub const ORIGIN_ADMIN: &str = "admin";
 pub const ORIGIN_SELF: &str = "self";
 const SUBJECT_USER: &str = "user";
 const SUBJECT_MEDIA: &str = "media";
-/// One-month response clock (GDPR Art 12(3)).
 pub const RESPONSE_SECS: i64 = 30 * 86_400;
 pub const CLOCK_JOB: &str = "data_request_clock";
 pub const CLOCK_INTERVAL_SECS: u64 = 6 * 3_600;
 const ERASED_NAME: &str = "Erased user";
-/// Owner of authored posts after erasure. A fixed row that can never sign in: no password,
-/// unverified, and an email no account can register.
 pub const ANONYMOUS_AUTHOR_ID: i32 = -1;
 const ANONYMOUS_AUTHOR_NAME: &str = "Former member";
 const ANONYMOUS_AUTHOR_EMAIL: &str = "former-member@erased.invalid";
@@ -54,7 +34,6 @@ pub enum RequestError {
     AlreadyOpen,
     NotFound,
     Closed,
-    /// Storage or CDN step failed. Nothing for this request is committed; retry later.
     Storage(ErrorResponse),
 }
 
@@ -73,7 +52,6 @@ pub struct RequestRow {
 }
 
 impl RequestRow {
-    /// The subject's user id. None when the stored subject id is not an integer.
     pub fn user_id(&self) -> Option<i32> {
         self.subject_id.parse().ok()
     }
@@ -93,13 +71,10 @@ pub struct EraseOutcome {
     pub deleted: i64,
     pub retained_tables: usize,
     pub user_row_erased: bool,
-    /// Media items (uploads and avatar) taken down from storage and removed from the database.
     pub media_deleted: usize,
-    /// Authored posts whose author reference was anonymised.
     pub posts_anonymized: i64,
 }
 
-/// Result of the media step: items removed, and receipt lines for items a hold kept.
 #[derive(Debug, Clone, Default)]
 pub struct MediaPass {
     pub removed: usize,
@@ -149,12 +124,10 @@ async fn load<C: ConnectionTrait>(conn: &C, id: i64) -> Result<Option<RequestRow
     }))
 }
 
-/// One request by id, open or closed.
 pub async fn get(db: &DatabaseConnection, id: i64) -> Result<Option<RequestRow>, DbErr> {
     load(db, id).await
 }
 
-/// Open a request for one user and start its clock. One open request per subject.
 pub async fn open(
     db: &DatabaseConnection,
     actor: Option<i32>,
@@ -168,9 +141,6 @@ pub async fn open(
     Ok(id)
 }
 
-/// The subject's open request, or a new one opened as `self`. Committed before any erase
-/// step runs, so a later storage failure leaves the request open for a retry. An open
-/// request already on file is returned as is, so its clock is never restarted.
 pub async fn open_or_existing(
     db: &DatabaseConnection,
     user_id: i32,
@@ -192,8 +162,6 @@ pub async fn open_or_existing(
     Ok(id)
 }
 
-/// Self-service erasure (F7): open or reuse the subject's request, then answer it through
-/// the same `erase` the operator path uses. The subject is the actor.
 pub async fn erase_self(
     state: &AppState,
     user_id: i32,
@@ -255,9 +223,6 @@ async fn open_in<C: ConnectionTrait>(
     Ok(id)
 }
 
-/// Overwrite the `users` row with tombstone values: no name, no mailbox, no password,
-/// no 2FA or OAuth link, no mailbox hash. The id stays, because evidence rows key on it.
-/// A fresh session secret invalidates any session that survived the sessions delete.
 async fn scrub_user_row<C: ConnectionTrait>(conn: &C, user_id: i32) -> Result<(), DbErr> {
     let email = format!("erased-{user_id}@erased.invalid");
     let secret = uuid::Uuid::new_v4().to_string();
@@ -278,7 +243,6 @@ async fn scrub_user_row<C: ConnectionTrait>(conn: &C, user_id: i32) -> Result<()
     Ok(())
 }
 
-/// Insert the anonymous author row if it is not there yet. Posts point at it after erasure.
 async fn ensure_anonymous_author<C: ConnectionTrait>(conn: &C) -> Result<(), DbErr> {
     let now = Utc::now().to_rfc3339();
     let secret = uuid::Uuid::new_v4().to_string();
@@ -300,9 +264,6 @@ async fn ensure_anonymous_author<C: ConnectionTrait>(conn: &C) -> Result<(), DbE
     Ok(())
 }
 
-/// Authored posts: the post stays, its author reference moves to the anonymous author.
-/// Under a live user hold the author stays linked and the post is listed in the receipt.
-/// Returns the count changed and any receipt line.
 async fn anonymize_authored_posts<C: ConnectionTrait>(
     conn: &C,
     user_id: i32,
@@ -337,7 +298,6 @@ async fn anonymize_authored_posts<C: ConnectionTrait>(
     Ok((count, Vec::new()))
 }
 
-/// Receipt line for one media item a hold keeps. None when no hold covers it.
 pub fn held_media_entry(media_id: i32, hold_expiry: i64) -> Option<Value> {
     if hold_expiry == 0 {
         return None;
@@ -351,7 +311,6 @@ pub fn held_media_entry(media_id: i32, hold_expiry: i64) -> Option<Value> {
     }))
 }
 
-/// Ids of the subject's uploads and avatar, ascending.
 async fn subject_media_ids(db: &DatabaseConnection, user_id: i32) -> Result<Vec<i32>, DbErr> {
     let rows = db
         .query_all(Statement::from_sql_and_values(
@@ -367,8 +326,6 @@ async fn subject_media_ids(db: &DatabaseConnection, user_id: i32) -> Result<Vec<
         .collect()
 }
 
-/// Takedown for one media row: objects and variants out of storage, CDN purge, then the rows
-/// and tombstone in one transaction (A30). Any storage step failing returns before the rows go.
 async fn remove_media_object(
     state: &AppState,
     row: &media::Model,
@@ -403,8 +360,6 @@ async fn remove_media_object(
     Ok(())
 }
 
-/// Media step of an erase. For each upload and the avatar: removed through the takedown path
-/// unless a live hold covers the subject or the item; a held item becomes a receipt line.
 pub async fn takedown_subject_media(
     state: &AppState,
     user_id: i32,
@@ -434,10 +389,6 @@ pub async fn takedown_subject_media(
     Ok(pass)
 }
 
-/// Answer an open request by erasing its subject. Media first (storage, then rows), then one
-/// transaction: posts anonymised, A33 erase (rows, receipt, audit), `users` scrub unless a live
-/// user hold applies, request closed with its receipt, one `data_request.close` audit row.
-/// `actor` is the admin, or the subject on the self-service path.
 pub async fn erase(
     state: &AppState,
     actor: Option<i32>,
@@ -457,8 +408,6 @@ pub async fn erase(
     commit_erasure(&state.sea_db, actor, request_id, &media, now).await
 }
 
-/// Rows half of an erase, in one transaction. `media` is the result of `takedown_subject_media`
-/// (empty when the caller has no storage handle).
 pub async fn commit_erasure(
     db: &DatabaseConnection,
     actor: Option<i32>,
@@ -538,7 +487,6 @@ async fn erase_in<C: ConnectionTrait>(
     })
 }
 
-/// Open requests, earliest deadline first. Ids and times only.
 pub async fn open_queue(db: &DatabaseConnection) -> Result<Vec<QueueRow>, DbErr> {
     use sea_orm::QueryResult;
     let rows: Vec<QueryResult> = db
@@ -561,7 +509,6 @@ pub async fn open_queue(db: &DatabaseConnection) -> Result<Vec<QueueRow>, DbErr>
         .collect()
 }
 
-/// Open requests past their deadline: count and earliest deadline.
 pub async fn overdue(db: &DatabaseConnection, now: i64) -> Result<Overdue, DbErr> {
     let count = scalar_i64(
         db,
@@ -582,8 +529,6 @@ pub async fn overdue(db: &DatabaseConnection, now: i64) -> Result<Overdue, DbErr
     })
 }
 
-/// Long-running task: every `CLOCK_INTERVAL_SECS`, counts overdue requests. Any overdue
-/// request mails the operator (`operator_alert`) and writes one `job_runs` row.
 pub async fn run_clock(state: AppState) {
     let mut interval = tokio::time::interval(Duration::from_secs(CLOCK_INTERVAL_SECS));
     loop {
@@ -862,7 +807,6 @@ mod tests {
         let now = job_log::epoch_now();
         insert_user(&db, 72).await;
         insert_notification(&db, 72).await;
-        // Evidence row keyed to the subject. Audit rows are never erased.
         audit::record(
             &db,
             AuditEvent {
@@ -904,7 +848,6 @@ mod tests {
     async fn authored_posts_keep_the_post_and_lose_the_author_reference() {
         let db = test_db().await;
         let now = job_log::epoch_now();
-        // Posts reference a category row; the fixture does not seed one.
         exec(&db, "PRAGMA foreign_keys = OFF").await;
         insert_user(&db, 80).await;
         insert_post(&db, 900, 80).await;
@@ -1020,7 +963,6 @@ mod tests {
     async fn overdue_counts_only_open_requests_past_deadline() {
         let db = test_db().await;
         let now = job_log::epoch_now();
-        // Received a month and ten seconds ago: deadline already passed.
         let late = now - RESPONSE_SECS - 10;
         open(&db, None, ORIGIN_SELF, 74, late).await.unwrap();
         open(&db, None, ORIGIN_SELF, 75, now).await.unwrap();

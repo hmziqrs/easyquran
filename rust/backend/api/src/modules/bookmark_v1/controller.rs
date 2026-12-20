@@ -1,8 +1,3 @@
-//! Folders and bookmarks: one POST /sync pushes rows and pulls a delta inside a
-//! single transaction. Rows merge by stamp through `eq-sync-core`
-//! (contracts/sync.md), each row gets its own result, and a pull delivers changes
-//! by `rev`, tombstones included.
-
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use axum_macros::debug_handler;
 use chrono::Utc;
@@ -39,10 +34,6 @@ fn bounded_stamp(stamp: &str, server_ms: i64) -> Option<String> {
     Some(stamp.to_string())
 }
 
-/// Cross-field range validation the flat derive can't express (EC-39): the
-/// end must not precede the start, every endpoint must exist (per-surah ayah
-/// counts via `global_of` — the flat 1..=286 bound alone lets 1:8 through),
-/// and the span is capped at 50 verses like the reader's `?keys` API.
 fn ensure_valid_range(quran: &QuranStore, m: &SyncMutation) -> Result<(), &'static str> {
     if m.kind != MutationKind::BookmarkUpsert {
         return Ok(());
@@ -183,8 +174,6 @@ async fn apply_bookmark(
     Ok(verdict)
 }
 
-/// Parse, validate and range-check one row without touching the DB. A refused
-/// row comes back as its `rejected` verdict and never reaches the ceiling.
 fn precheck(quran: &QuranStore, raw: &Value) -> Result<SyncMutation, Value> {
     let row_id: String = raw
         .get("id")
@@ -205,8 +194,6 @@ fn precheck(quran: &QuranStore, raw: &Value) -> Result<SyncMutation, Value> {
     Ok(m)
 }
 
-/// Apply one row that passed `precheck` and holds a ceiling slot. A bad row is
-/// refused alone; the others still land.
 async fn apply_valid(
     tx: &DatabaseTransaction,
     user_id: i32,
@@ -237,7 +224,6 @@ fn folder_wire(row: &bookmark_folder::Model) -> Value {
 }
 
 fn bookmark_wire(row: &bookmark::Model) -> Value {
-    // A tombstone keeps its key: the rival-key rule needs it.
     let mut wire = json!({
         "id": row.id, "folderId": row.folder_id, "surah": row.surah, "ayah": row.ayah,
         "endSurah": row.end_surah, "endAyah": row.end_ayah,
@@ -286,9 +272,6 @@ async fn pull_page(
     })
 }
 
-/// Snapshot guard (A7): a full pull whose live rows exceed a quota is refused
-/// with 507 instead of being cut short. Quotas stop new rows, so this only fires
-/// when stored rows exceed what a client can hold.
 async fn snapshot_too_large(tx: &DatabaseTransaction, user_id: i32) -> DbResult<bool> {
     let bookmarks = bookmark::Entity::count_live_for_user(tx, user_id).await?;
     let folders = bookmark_folder::Entity::count_live_for_user(tx, user_id).await?;
@@ -300,7 +283,6 @@ fn snapshot_too_large_error() -> ErrorResponse {
         .with_details("full pull exceeds the live bookmark or folder quota")
 }
 
-/// What one round decided inside its transaction.
 enum Round {
     Done(Settled),
     Refused { retry_after: u64 },
@@ -338,9 +320,6 @@ pub async fn sync(
     let server_ms = Utc::now().timestamp_millis();
     let now = Utc::now();
 
-    // Push and pull share ONE transaction, so a folder delete cannot race a write
-    // into it and any error rolls the whole round back. Each valid row takes one
-    // slot of the daily ceiling (A7); a pull-only round takes none.
     let mut ledger = CeilingLedger::default();
     let tx = state.sea_db.begin().await.map_err_to_response()?;
     let round = async {
@@ -357,8 +336,6 @@ pub async fn sync(
             };
             let charge = ledger.charge(&state.gate_store, user.id, now).await?;
             if !charge.accepted {
-                // Nothing fit this round: hold the pushes (429). Once a row got
-                // a slot, the rest wait as `capped` and stay dirty.
                 if !granted {
                     return DbResult::Ok(Round::Refused {
                         retry_after: charge.retry_after,
@@ -393,8 +370,6 @@ pub async fn sync(
         }))
     }
     .await;
-    // Only a committed round keeps its writes. A refused or oversize round rolls
-    // back, so nothing is half-applied behind the error.
     let settled = match round {
         Ok(Round::Done(settled)) => match tx.commit().await.map_err_to_response() {
             Ok(()) => Ok(settled),
@@ -413,7 +388,6 @@ pub async fn sync(
             Err(err)
         }
     };
-    // The ledger row is written only now, after the transaction has ended.
     ledger.settle(&state.sea_db, user.id, now).await;
     let Settled {
         results,

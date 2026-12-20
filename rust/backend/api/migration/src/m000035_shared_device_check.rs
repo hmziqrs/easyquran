@@ -4,10 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Shared-device check on each ban decision (A22). The column records that the
-// operator ran the shared-device step of deploy/moderation-sop.md before the
-// decision. Constant default 0 (not checked), so the ADD runs on a populated
-// table. Guarded by a column probe: SQLite has no ADD COLUMN IF NOT EXISTS.
 const ADD_CHECKED: &str = "ALTER TABLE enforcement_notices ADD COLUMN shared_device_checked INTEGER NOT NULL DEFAULT 0 CHECK (shared_device_checked IN (0, 1))";
 
 async fn has_column<C: ConnectionTrait>(
@@ -35,7 +31,6 @@ impl MigrationTrait for Migration {
         txn.commit().await
     }
 
-    // Keeps the column and every notice row on rollback.
     async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
         Ok(())
     }

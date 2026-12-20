@@ -1,9 +1,4 @@
 #!/bin/sh
-# Builds fcm.jar (`[package.metadata.nsh.features.fcm.android]` in
-# native/Cargo.toml) after a change to FcmService.java. Needs an Android SDK, a
-# JDK and the libraries nsh-maven vendored into native/android/maven:
-#   JAVA_HOME=... ANDROID_HOME=... sh build.sh
-# MAVEN=<dir> takes the .aar/.jar files from another directory.
 set -eu
 cd "$(dirname "$0")"
 maven=${MAVEN:-../../../../android/maven}

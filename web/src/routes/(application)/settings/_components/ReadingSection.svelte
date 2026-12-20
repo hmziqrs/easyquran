@@ -31,7 +31,7 @@
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
   import SettingSwitch from "./SettingSwitch.svelte";
 
   let {

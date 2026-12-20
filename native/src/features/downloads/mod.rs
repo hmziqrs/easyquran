@@ -1,13 +1,3 @@
-//! Downloads screen and progress (PARITY K1, K2, B5). Contract:
-//! `pub fn page() -> impl IntoElement`, and [`download_bar`], the
-//! dismissible bottom progress popup the shell mounts once.
-//!
-//! Mirrors `web/src/routes/(application)/downloads/+page.svelte`: the
-//! "popup hidden" note, the Qur'an databases (overall progress, one row per
-//! script), the translations on the device, the offline pack, the app
-//! versions and the storage use. The settings storage section reuses the
-//! rows and the pack panel from here.
-
 mod bar;
 pub(crate) mod model;
 pub(crate) mod rows;
@@ -36,10 +26,6 @@ use crate::{
     },
 };
 
-/// The offline pack panel (web `OfflinePack.svelte`): heading, status,
-/// the toggle; `with_progress` adds the bar while it downloads. When every
-/// script ships with the app there is nothing to toggle: one quiet line
-/// says so.
 pub(crate) fn pack_panel(with_progress: bool) -> AnyElement {
     let quran = quran_store();
     dynamic(move || {
@@ -83,8 +69,6 @@ fn pack_toggle(with_progress: bool) -> AnyElement {
                 .justify_between()
                 .gap_2()
                 .child(caption(t(keys::SETTINGS_STORAGE_PACK_HEADING)).flex_none())
-                // The status can run long ("Off — download every route…"):
-                // it wraps in the room left, never past the row's edge.
                 .child(
                     caption(move || SharedString::from(crate::stores::locale::tr(status_key())))
                         .flex_1()
@@ -120,8 +104,6 @@ fn pack_toggle(with_progress: bool) -> AnyElement {
     panel.into_element()
 }
 
-/// "n of m ready" with the bar: only while a script is still missing (a
-/// full bar under bundled scripts says nothing).
 fn overall_row() -> AnyElement {
     let quran = quran_store();
     let missing = move || {
@@ -246,8 +228,6 @@ fn section(title: eq_core::i18n::Key, note: Option<eq_core::i18n::Key>, body: An
         .child(body)
 }
 
-/// Debug builds on macOS: `EQ_SHOT_DIR` starts the window capture hook
-/// (`ui::specimen::capture`) for visual review.
 pub(crate) fn dev_capture() {
     #[cfg(all(target_os = "macos", debug_assertions))]
     if let Ok(dir) = std::env::var("EQ_SHOT_DIR") {
@@ -255,7 +235,6 @@ pub(crate) fn dev_capture() {
     }
 }
 
-/// The downloads screen.
 pub fn page() -> impl IntoElement {
     dev_capture();
     let quran = quran_store();
@@ -288,8 +267,6 @@ pub fn page() -> impl IntoElement {
                 None,
                 translations_card(),
             ))
-            // The web always shows this section; when every script ships with
-            // the app the panel says so instead of offering a download.
             .child(section(
                 keys::DOWNLOADS_PACK_HEADING,
                 Some(keys::SETTINGS_STORAGE_OFFLINE_PACK_NOTE),
@@ -298,8 +275,6 @@ pub fn page() -> impl IntoElement {
             .child(section(
                 keys::DOWNLOADS_APP_HEADING,
                 None,
-                // The latest version row shows once an update check
-                // answered (no empty row before then).
                 dynamic(move || {
                     let mut rows = vec![label_value(
                         t(keys::SETTINGS_APP_INSTALLED),

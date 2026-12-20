@@ -44,12 +44,8 @@ describe("parseSsrLimitConfig", () => {
   });
 
   it("refuses a malformed or zero ceiling at boot", () => {
-    expect(() => parseSsrLimitConfig({ WEB_SSR_IP_PER_MINUTE: "0" })).toThrow(
-      /WEB_SSR_IP_PER_MINUTE/u,
-    );
-    expect(() => parseSsrLimitConfig({ WEB_SSR_GLOBAL_PER_MINUTE: "ten" })).toThrow(
-      /WEB_SSR_GLOBAL_PER_MINUTE/u,
-    );
+    expect(() => parseSsrLimitConfig({ WEB_SSR_IP_PER_MINUTE: "0" })).toThrow(/WEB_SSR_IP_PER_MINUTE/u);
+    expect(() => parseSsrLimitConfig({ WEB_SSR_GLOBAL_PER_MINUTE: "ten" })).toThrow(/WEB_SSR_GLOBAL_PER_MINUTE/u);
   });
 });
 
@@ -83,10 +79,7 @@ describe("SsrMissLimiter", () => {
   });
 
   it("blocks one IP past its ceiling without touching another IP", () => {
-    const limiter = new SsrMissLimiter(
-      parseSsrLimitConfig({ WEB_SSR_IP_PER_MINUTE: "2" }),
-      clock().now,
-    );
+    const limiter = new SsrMissLimiter(parseSsrLimitConfig({ WEB_SSR_IP_PER_MINUTE: "2" }), clock().now);
     expect(limiter.check("203.0.113.1", false)).toBeNull();
     expect(limiter.check("203.0.113.1", false)).toBeNull();
     const blocked = limiter.check("203.0.113.1", false);
@@ -123,10 +116,7 @@ describe("SsrMissLimiter", () => {
 
   it("resets after the one-minute window", () => {
     const time = clock();
-    const limiter = new SsrMissLimiter(
-      parseSsrLimitConfig({ WEB_SSR_IP_PER_MINUTE: "1" }),
-      time.now,
-    );
+    const limiter = new SsrMissLimiter(parseSsrLimitConfig({ WEB_SSR_IP_PER_MINUTE: "1" }), time.now);
     expect(limiter.check("203.0.113.7", false)).toBeNull();
     expect(limiter.check("203.0.113.7", false)).not.toBeNull();
     time.advance(60_000);

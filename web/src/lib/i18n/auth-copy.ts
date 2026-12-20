@@ -128,8 +128,7 @@ export interface AuthCopy {
   bannedAppealLink: string;
 }
 
-// SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
-export function getAuthCopy(locale: UiLocale = getLocale() as UiLocale): AuthCopy {
+export function getAuthCopy(locale: UiLocale = getLocale()): AuthCopy {
   return {
     locale,
     direction: uiDirection(locale),
@@ -169,8 +168,7 @@ export function getAuthCopy(locale: UiLocale = getLocale() as UiLocale): AuthCop
     captchaError: auth_captcha_error(undefined, { locale }),
     moreSignInOptionsAria: auth_more_sign_in_options_aria(undefined, { locale }),
     orContinueWith: auth_or_continue_with(undefined, { locale }),
-    continueWithProvider: (provider: string) =>
-      auth_continue_with_provider({ provider }, { locale }),
+    continueWithProvider: (provider: string) => auth_continue_with_provider({ provider }, { locale }),
     continueWithPasskey: auth_continue_with_passkey(undefined, { locale }),
     showPasswordAria: auth_show_password_aria(undefined, { locale }),
     hidePasswordAria: auth_hide_password_aria(undefined, { locale }),
@@ -181,12 +179,9 @@ export function getAuthCopy(locale: UiLocale = getLocale() as UiLocale): AuthCop
     connectedUnlinkConfirm: auth_connected_unlink_confirm(undefined, { locale }),
     connectedUnlinkCancel: auth_connected_unlink_cancel(undefined, { locale }),
     connectedLastMethodHint: auth_connected_last_method_hint(undefined, { locale }),
-    connectedLinkProvider: (provider: string) =>
-      auth_connected_link_provider({ provider }, { locale }),
-    connectedLinkedBanner: (provider: string) =>
-      auth_connected_linked_banner({ provider }, { locale }),
-    connectedAlreadyLinkedError: (provider: string) =>
-      auth_connected_already_linked_error({ provider }, { locale }),
+    connectedLinkProvider: (provider: string) => auth_connected_link_provider({ provider }, { locale }),
+    connectedLinkedBanner: (provider: string) => auth_connected_linked_banner({ provider }, { locale }),
+    connectedAlreadyLinkedError: (provider: string) => auth_connected_already_linked_error({ provider }, { locale }),
     connectedCancelledError: auth_connected_cancelled_error(undefined, { locale }),
     connectedFailedError: auth_connected_failed_error(undefined, { locale }),
     connectedUnlinkError: auth_connected_unlink_error(undefined, { locale }),

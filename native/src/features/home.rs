@@ -1,11 +1,3 @@
-//! Home (PARITY A3; web `(marketing)/+page.svelte`, `lib/home/LandingCards.svelte`).
-//! Contract: `pub fn page() -> impl IntoElement`.
-//!
-//! The landing hero (bismillah, iqra, the search pill that opens the
-//! palette, often-opened surahs), the personal cards strip (hidden until
-//! the device has cards: up to four tiles and the way to Yours), the surah
-//! index and the footer. The widget column lives on Yours.
-
 use eq_core::{
     i18n::keys,
     quran::meta::{Surah, meta},
@@ -53,11 +45,6 @@ fn pill(
     )
 }
 
-// --- hero ---------------------------------------------------------------------
-
-/// The search field that opens the palette: on the desktops a Mac search
-/// field (32 points, small corners, magnifier first), on phones a 44-point
-/// pill, never a slab.
 fn search_field() -> impl IntoElement {
     let desktop = is_desktop();
     view()
@@ -99,8 +86,6 @@ fn search_field() -> impl IntoElement {
         )
 }
 
-/// The hero: the bismillah and the iqra, each over its meaning (a tight
-/// pair), then the search field, centered.
 fn hero() -> impl IntoElement {
     let pair = |verse: AnyElement, meaning: eq_core::i18n::Key| {
         view().flex_col().items_center().gap_1().child(verse).child(
@@ -134,8 +119,6 @@ fn hero() -> impl IntoElement {
         .child(search_field())
 }
 
-/// "Often opened": a small caption over one line of compact chips that
-/// scrolls sideways when the row is wider than the page (never wraps).
 fn often_opened() -> impl IntoElement {
     let chips = OFTEN_OPENED.map(|num| {
         let name = meta()
@@ -158,24 +141,14 @@ fn often_opened() -> impl IntoElement {
             scroll()
                 .horizontal()
                 .scrollbar(false)
-                // Bleeds through the page's side padding to the list's
-                // edges, so chips scroll out at the screen edge instead of
-                // being cut 16pt in; the padding keeps the first chip on
-                // the page's leading edge at rest.
                 .mx(px(-PAGE_PAD))
                 .px(px(PAGE_PAD))
-                // Room inside the scroll for the chips' touch slop and
-                // focus ring, which its clip would cut.
                 .py_1()
                 .gap_2()
                 .children(chips),
         )
 }
 
-// --- cards strip ---------------------------------------------------------------
-
-/// `LandingCards`: hidden while the device has no cards; else the title,
-/// "{n} more →" (or "→") to Yours, and up to four tiles.
 fn cards_strip(data: Signal<HomeData>) -> impl IntoElement {
     let count = computed(move || data.with(|d| d.cards.len()));
     when(
@@ -197,8 +170,6 @@ fn cards_strip(data: Signal<HomeData>) -> impl IntoElement {
                         .child(eyebrow(t(keys::READER_CARDS_STRIP_TITLE)))
                         .child(button_with(
                             move || {
-                                // Forward points the reading way: left in
-                                // right-to-left layouts.
                                 let arrow = if is_rtl() { "←" } else { "→" };
                                 let n = extra();
                                 if n > 0 {
@@ -222,31 +193,18 @@ fn cards_strip(data: Signal<HomeData>) -> impl IntoElement {
     )
 }
 
-// --- surah index ------------------------------------------------------------------
-
-/// The narrowest a surah card gets before the grid drops a column (the
-/// web's `minmax(260px, 1fr)`), and the gap between cards.
 const CARD_MIN_W: f32 = 260.0;
 const CARD_GAP: f32 = 12.0;
-/// The page's side padding (`page_body`'s `p_4`).
 const PAGE_PAD: f32 = 16.0;
 
-/// How many card columns fit a list `width` wide.
 fn columns_for(width: f32) -> u32 {
     let room = width - 2.0 * PAGE_PAD + CARD_GAP;
     let cols = (room / (CARD_MIN_W + CARD_GAP)).floor().max(1.0);
-    // At most 114 columns; the cast cannot truncate meaningfully.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let cols = cols as u32;
     cols
 }
 
-/// A surah card's padding (sides, top and bottom) and its exact height:
-/// the medallion beside three lines (14/20 name, 12/16 meaning and count,
-/// 2-point gaps) is 56 points of content. Every card is this tall, so the
-/// list's estimate is the size and nothing moves while it scrolls. Touch
-/// cards add their 1-point hairline at the top and bottom; desktop rows
-/// draw none.
 fn card_geometry() -> (f32, f32, f32) {
     if is_desktop() {
         return (12.0, 8.0, 72.0);
@@ -254,18 +212,12 @@ fn card_geometry() -> (f32, f32, f32) {
     (16.0, 12.0, 82.0)
 }
 
-/// The bar over the surah grid: the section title, the web's index links
-/// where no sidebar or tab bar reaches those pages, and the surah count,
-/// on the cards' leading and trailing edges.
 fn surah_bar() -> impl IntoElement {
     let tabs = [
         (keys::LANDING_INDEX_JUZ, Route::JuzIndex),
         (keys::LANDING_INDEX_PAGES, Route::PagesIndex),
         (keys::LANDING_INDEX_YOURS, Route::Yours),
     ];
-    // The links are the web's: the desktops' sidebar and the phones' tab
-    // bar (Read's segments, the Yours tab) already reach those pages. Only
-    // other targets (the web-sized windows) keep them.
     let links = !is_desktop()
         && !matches!(
             os(),
@@ -308,11 +260,6 @@ fn surah_bar() -> impl IntoElement {
         )
 }
 
-/// One surah card, a recycled list cell: built once per cell, and every
-/// field reads the cell's position inside its binding, so a cell that
-/// shows another surah only re-runs those bindings. No state lives here.
-/// The medallion, the name over its meaning and ayah count, the Arabic
-/// name on the trailing edge, centered on the card.
 fn surah_cell(at: Position) -> impl IntoElement {
     let surah = move || meta().surahs().get(at.index());
     let num = move || surah().map_or(0, |s| s.num);
@@ -388,8 +335,6 @@ fn surah_cell(at: Position) -> impl IntoElement {
                 .text_color(tokens::muted_text),
             ),
     )
-    // One line in the Arabic face: a stable height, shaped only when the
-    // cell shows another surah.
     .child(
         view()
             .flex_none()
@@ -397,9 +342,6 @@ fn surah_cell(at: Position) -> impl IntoElement {
     )
 }
 
-/// Above the grid, outside the recycling: the hero, the often-opened
-/// row, the cards strip and the grid's bar. Each section brings its own
-/// space above it (a hidden strip leaves no gap behind).
 fn home_header(data: Signal<HomeData>) -> impl IntoElement {
     view()
         .w_full()
@@ -411,9 +353,6 @@ fn home_header(data: Signal<HomeData>) -> impl IntoElement {
         .child(surah_bar())
 }
 
-/// Home is one virtualized list: only the surah cards near the viewport
-/// exist, and their cells are recycled as it scrolls. The hero and the
-/// footer are its header and footer cells, made once.
 pub fn page() -> impl IntoElement {
     crate::features::downloads::dev_capture();
     follow_notes_owner();
@@ -422,13 +361,11 @@ pub fn page() -> impl IntoElement {
     let cols = computed(move || columns_for(width.get()));
     list(meta().surahs().len(), surah_cell)
         .header(home_header(data))
-        // The web's site footer; desktops reach its pages from the Help menu.
         .footer(when(
             || !crate::shell::desktop(),
             || {
                 view()
                     .w_full()
-                    // With the list's row gap: the page's 32pt region gap.
                     .pt_5()
                     .text_color(move || theme().foreground)
                     .child(footer())
@@ -436,7 +373,6 @@ pub fn page() -> impl IntoElement {
             },
         ))
         .columns(move || cols.get())
-        // Every card is exactly this tall (`card_geometry`).
         .estimated_item_size(px(card_geometry().2))
         .row_gap(px(CARD_GAP))
         .column_gap(px(CARD_GAP))

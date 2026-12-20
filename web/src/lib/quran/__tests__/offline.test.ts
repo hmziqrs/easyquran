@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { startMock, onStatusMock, onProgressMock, disposeMock, loadQuranDataMock } = vi.hoisted(
-  () => ({
-    startMock: vi.fn(),
-    onStatusMock: vi.fn(),
-    onProgressMock: vi.fn(),
-    disposeMock: vi.fn(),
-    loadQuranDataMock: vi.fn(),
-  }),
-);
+const { startMock, onStatusMock, onProgressMock, disposeMock, loadQuranDataMock } = vi.hoisted(() => ({
+  startMock: vi.fn(),
+  onStatusMock: vi.fn(),
+  onProgressMock: vi.fn(),
+  disposeMock: vi.fn(),
+  loadQuranDataMock: vi.fn(),
+}));
 
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("#lib/config/site.js", () => ({
@@ -57,12 +55,7 @@ describe("bootOfflineEngine", () => {
     await flush();
 
     expect(startMock).toHaveBeenCalledTimes(1);
-    // SAFETY: startMock replaces quranWorker.start(artifacts, coordinates, catalogue); this test first proves one call exists, then reads that fixed three-argument contract.
-    const [artifacts, coordinates, catalogue] = startMock.mock.calls[0] as [
-      unknown[],
-      unknown,
-      unknown[],
-    ];
+    const [artifacts, coordinates, catalogue] = startMock.mock.calls[0] as [unknown[], unknown, unknown[]];
     expect(artifacts).toHaveLength(1);
     expect(coordinates).toBe(COORDS);
     expect(catalogue.length).toBeGreaterThan(100);

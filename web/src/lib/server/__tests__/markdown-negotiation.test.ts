@@ -29,8 +29,7 @@ import { handle } from "../../../hooks.server";
 
 const ORIGIN = "https://easyquran.fyi";
 
-const CHROME_ACCEPT =
-  "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
+const CHROME_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
 
 const PRODUCES = ["text/html", "text/markdown"];
 
@@ -48,9 +47,7 @@ function requestEvent(
   const url = new URL(pathname, ORIGIN);
   const request = new Request(url);
   for (const [name, value] of new Headers(opts.headers)) request.headers.set(name, value);
-  // SAFETY: test double providing every RequestEvent member the handle() path reads; cookies and locals are inert placeholders in this test.
   return {
-    // SAFETY: handle() reads no cookies in these tests; the empty object satisfies the accessor shape RequestEvent declares.
     cookies: {} as RequestEvent["cookies"],
     fetch: opts.fetch ?? fetch,
     getClientAddress: () => "127.0.0.1",
@@ -63,7 +60,6 @@ function requestEvent(
     request,
     route: { id: routeId },
     setHeaders: () => {},
-    // SAFETY: tracing is kit-internal telemetry; the handle() path under test never reads it.
     tracing: { enabled: false } as RequestEvent["tracing"],
     url,
   } as RequestEvent;
@@ -72,7 +68,7 @@ function requestEvent(
 function htmlResolve(body = "rendered", status = 200): Parameters<Handle>[0]["resolve"] {
   return vi.fn(async (_event, options) => {
     const source = `<html lang="%lang%" dir="%dir%"><body>${body}</body></html>`;
-    const html = options?.transformPageChunk
+    const html: string = options?.transformPageChunk
       ? await options.transformPageChunk({ html: source, done: true })
       : source;
     return new Response(html, {
@@ -95,14 +91,14 @@ function fetchPath(input: Parameters<RequestEvent["fetch"]>[0]): string {
 
 function mdFetchDouble(): MdFetchDouble {
   const calls: string[] = [];
-  const impl: RequestEvent["fetch"] = async (input) => {
+  const impl: RequestEvent["fetch"] = (input) => {
     calls.push(fetchPath(input));
-    return new Response(MD_BODY, {
-      headers: { "content-type": "text/markdown; charset=utf-8" },
-    });
+    return Promise.resolve(
+      new Response(MD_BODY, {
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      }),
+    );
   };
-  // kit 3 types event.fetch as Node's typeof fetch, which carries the
-  // undici preconnect preload hint; the double never warms connections.
   impl.preconnect = () => {};
   return { fetch: impl, calls };
 }
@@ -117,9 +113,7 @@ describe("parseAccept", () => {
   });
 
   it("drops malformed ranges and falls back to q=1 for invalid q", () => {
-    expect(parseAccept("garbage, , TEXT/PLAIN;q=abc")).toEqual([
-      { type: "text/plain", q: 1, specificity: 2 },
-    ]);
+    expect(parseAccept("garbage, , TEXT/PLAIN;q=abc")).toEqual([{ type: "text/plain", q: 1, specificity: 2 }]);
   });
 });
 

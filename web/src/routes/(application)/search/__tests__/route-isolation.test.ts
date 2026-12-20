@@ -9,7 +9,6 @@ function collectSources(dir: string, out = new Map<string, string>()): Map<strin
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
     if (name === "node_modules" || name === ".svelte-kit") continue;
-    // SAFETY: entries come from readdirSync of repo-owned directories; statSync follows each one.
     if (statSync(full).isDirectory()) {
       collectSources(full, out);
       continue;
@@ -32,8 +31,6 @@ const SEARCH_COMPONENTS = [
   "NavSuggestions.svelte",
 ] as const;
 
-// Keyed off the route-unique path segment: bare "search/" also matches
-// lib/components/search/* shared chrome.
 const SEARCH_DIR = "routes/(application)/search/";
 
 const HEAVY_STATIC_IMPORT =
@@ -60,9 +57,7 @@ describe("search route chunk isolation", () => {
     expect(routeFiles, "expected the search route tree to be present").not.toEqual([]);
     for (const name of SEARCH_COMPONENTS) {
       const imported = routeFiles.some(([, src]) =>
-        new RegExp(`import\\s+\\w+\\s+from\\s+["'][^"']*${name.replace(".", "\\.")}["']`, "u").test(
-          src,
-        ),
+        new RegExp(`import\\s+\\w+\\s+from\\s+["'][^"']*${name.replace(".", "\\.")}["']`, "u").test(src),
       );
       expect(imported, `no search route file statically imports ${name}`).toBe(true);
     }
@@ -71,14 +66,8 @@ describe("search route chunk isolation", () => {
   it("the page statically imports the components it renders", () => {
     const page = [...sources].find(([path]) => path.endsWith(`${SEARCH_DIR}+page.svelte`));
     expect(page, "search +page.svelte should exist").toBeDefined();
-    for (const name of [
-      "SearchControls",
-      "TranslationPicker",
-      "SurahSuggestions",
-      "NavSuggestions",
-      "ResultSection",
-    ]) {
-      expect(page![1], `+page.svelte must keep importing ${name} statically`).toMatch(
+    for (const name of ["SearchControls", "TranslationPicker", "SurahSuggestions", "NavSuggestions", "ResultSection"]) {
+      expect(page?.[1], `+page.svelte must keep importing ${name} statically`).toMatch(
         new RegExp(`import\\s+\\w+\\s+from\\s+"\\./_components/${name}\\.svelte"`, "u"),
       );
     }
@@ -100,10 +89,7 @@ describe("search route chunk isolation", () => {
       .filter(([path]) => path.includes(SEARCH_DIR) && !path.includes("__tests__"))
       .filter(([, src]) => src.includes("#lib/search/palette/index.js"))
       .map(([path]) => path);
-    expect(
-      offenders,
-      "the palette is lazy; the search page must call quranSearch/quranWorker directly",
-    ).toEqual([]);
+    expect(offenders, "the palette is lazy; the search page must call quranSearch/quranWorker directly").toEqual([]);
   });
 
   it("shared chrome never imports search route modules or the search copy chunk", () => {
@@ -111,30 +97,28 @@ describe("search route chunk isolation", () => {
       "lib/components/nav/Nav.svelte",
       "lib/components/tweaks/Tweaks.svelte",
       "routes/+layout.svelte",
-      "_components/MarketingTweaks.svelte",
+      "routes/(marketing)/+layout.svelte",
     ];
     for (const suffix of chromePaths) {
       const entry = [...sources].find(([path]) => path.endsWith(suffix));
-      expect(entry, `${suffix} should exist`).toBeDefined();
-      const src = entry![1];
+      if (!entry) throw new Error(`${suffix} should exist`);
+      const src = entry[1];
       expect(src, `${suffix} must not statically import a search route module`).not.toMatch(
         /import[^"']*["'][^"']*app\/search/,
       );
       expect(src, `${suffix} must not dynamically import a search route module`).not.toMatch(
         /import\([^)]*app\/search/,
       );
-      expect(src, `${suffix} must not import the lazy search copy chunk`).not.toContain(
-        "#lib/i18n/search-copy.js",
-      );
+      expect(src, `${suffix} must not import the lazy search copy chunk`).not.toContain("#lib/i18n/search-copy.js");
     }
   });
 
   it("the search page resolves copy through the resolver, never raw paraglide", () => {
     const page = [...sources].find(([path]) => path.endsWith(`${SEARCH_DIR}+page.svelte`));
-    expect(page, "search +page.svelte should exist").toBeDefined();
-    expect(page![1]).toContain("getSearchCopy");
-    expect(page![1]).not.toContain("#lib/paraglide");
-    expect(page![1]).not.toContain("messages.js");
+    if (!page) throw new Error("search +page.svelte should exist");
+    expect(page[1]).toContain("getSearchCopy");
+    expect(page[1]).not.toContain("#lib/paraglide");
+    expect(page[1]).not.toContain("messages.js");
   });
 
   it("the search route never contributes a prerendered reader __data.json", () => {
@@ -146,14 +130,12 @@ describe("search route chunk isolation", () => {
     ).toEqual([]);
     expect(
       searchFiles.filter(
-        (path) =>
-          path.endsWith("+page.ts") &&
-          /export\s+(?:async\s+)?function\s+load/u.test(sources.get(path) ?? ""),
+        (path) => path.endsWith("+page.ts") && /export\s+(?:async\s+)?function\s+load/u.test(sources.get(path) ?? ""),
       ),
       "search +page.ts must stay a pure route-option module",
     ).toEqual([]);
     const pageOptions = [...sources].find(([path]) => path.endsWith(`${SEARCH_DIR}+page.ts`));
-    expect(pageOptions, "search +page.ts should exist").toBeDefined();
-    expect(pageOptions![1]).toContain("prerender = false");
+    if (!pageOptions) throw new Error("search +page.ts should exist");
+    expect(pageOptions[1]).toContain("prerender = false");
   });
 });

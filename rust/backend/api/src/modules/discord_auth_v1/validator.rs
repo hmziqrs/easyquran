@@ -3,18 +3,12 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use validator::{Validate, ValidationError, ValidationErrors};
 
-/// Discord OAuth web callback query.
-///
-/// Accepts the success shape (`code`+`state`, both non-empty) OR the OAuth2-standard
-/// cancellation/error shape (`error`/`error_description`/`error_uri`). The controller
-/// branches on [`Self::is_error`] and redirects to the opaque frontend failure path.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct DiscordCallbackQuery {
     #[serde(default)]
     pub code: Option<String>,
     #[serde(default)]
     pub state: Option<String>,
-    // OAuth2-standard error params used by Discord on cancel/deny.
     #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]
@@ -24,7 +18,6 @@ pub struct DiscordCallbackQuery {
 }
 
 impl DiscordCallbackQuery {
-    /// Discord signalled cancellation or an error (`?error=access_denied`, etc.).
     pub fn is_error(&self) -> bool {
         self.error.is_some() || self.error_description.is_some() || self.error_uri.is_some()
     }
@@ -73,7 +66,6 @@ pub struct DiscordExchangeRequest {
     pub state: String,
 }
 
-// Native Discord OAuth flow: the app obtains a user access token and posts it here.
 #[derive(Debug, Deserialize, Serialize, Validate)]
 #[serde(deny_unknown_fields)]
 pub struct DiscordTokenRequest {
@@ -81,8 +73,6 @@ pub struct DiscordTokenRequest {
     pub access_token: String,
 }
 
-/// Discord `/users/@me` profile. The snowflake id is kept as a string — it is stored
-/// verbatim as the provider subject.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiscordUserInfo {
     pub id: String,

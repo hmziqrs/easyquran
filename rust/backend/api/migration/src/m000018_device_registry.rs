@@ -4,12 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Device registry (devices.md D2). `user_devices` is the account's device list,
-// keyed (user_id, id) so one client id under two accounts is two unrelated rows.
-// Push tokens (`devices`) and sessions (`user_sessions`) gain a nullable
-// `device_id`: a device owns its tokens and its sessions. Rows expire 90 days
-// after last seen; the sweeper (A32) deletes them, so retention is not account
-// lifetime. Nothing here stores UA, screen, model or IP.
 const COLUMNS: &[(&str, &str, &str)] = &[
     ("devices", "device_id", "TEXT"),
     ("user_sessions", "device_id", "TEXT"),

@@ -1,10 +1,5 @@
 import type { AuthRequestResult, UnsafeRequestInit } from "#lib/auth/auth-client.js";
-import {
-  SyncPausedError,
-  type RowRoundResult,
-  type SyncDomain,
-  type SyncRoundOptions,
-} from "#lib/sync/index.js";
+import { SyncPausedError, type RowRoundResult, type SyncDomain, type SyncRoundOptions } from "#lib/sync/index.js";
 import { SYNC_CLIENT, throwForFailure } from "#lib/sync/round-status.js";
 
 import { decodeSessionRound, type SessionRound, type SessionWireRow } from "./schema";
@@ -18,16 +13,16 @@ export interface SessionsAuthStateLike {
   readonly user: { readonly id: number } | null;
 }
 
-/** What the store gives each round. Its dirty rows are the queue. */
 export interface SessionsRoundPort {
-  /** Dirty rows to send, oldest first. */
   dirtyRows(): readonly SessionWireRow[];
-  /** Where the pull stands. */
   position(): { readonly since: number; readonly after: number };
-  /** A durable apply, so `since` only moves after the page landed. */
   applyRound(round: SessionRound, sent: readonly SessionWireRow[]): { readonly more: boolean };
-  /** 426: pause sync, show an update prompt, keep reading. */
   onUpgradeRequired?(): void;
+}
+
+export interface SessionsDomainOptions {
+  isCurrent?: () => boolean;
+  onAccountMismatch?: () => void;
 }
 
 const SYNC_PATH = "/reading-session/v1/sync";
@@ -38,18 +33,15 @@ export function sessionsDomainFor(userId: number): string {
   return `${SESSIONS_DOMAIN}.user:${userId}`;
 }
 
-/**
- * Per-owner reading-thread domain: sends the store's dirty rows to
- * `POST /reading-session/v1/sync` and hands the pulled page back.
- */
 export function createSessionsDomain(
   auth: SessionsAuthLike,
   state: SessionsAuthStateLike,
   ownerId: number,
   port: SessionsRoundPort,
-  isCurrent: () => boolean = () => true,
-  onAccountMismatch?: () => void,
+  options?: SessionsDomainOptions,
 ): SyncDomain<never, never> {
+  const isCurrent = options?.isCurrent ?? (() => true);
+  const onAccountMismatch = options?.onAccountMismatch;
   const assertCurrent = (signal?: AbortSignal): void => {
     if (signal?.aborted || !isCurrent() || !state.authenticated || state.user?.id !== ownerId) {
       throw new SyncPausedError("reading-session sync paused: account changed");
@@ -57,14 +49,14 @@ export function createSessionsDomain(
   };
   return {
     name: sessionsDomainFor(ownerId),
-    async sync(): Promise<never> {
-      throw new Error("reading sessions sync through rounds, not the outbox");
+    sync(): Promise<never> {
+      return Promise.reject(new Error("reading sessions sync through rounds, not the outbox"));
     },
     applyServer(): void {},
-    async round(signal?: AbortSignal, options?: SyncRoundOptions): Promise<RowRoundResult> {
+    async round(signal?: AbortSignal, roundOptions?: SyncRoundOptions): Promise<RowRoundResult> {
       assertCurrent(signal);
-      // A pull-only round sends no rows: it never takes a daily-ceiling slot.
-      const sent = options?.pullOnly === true ? [] : port.dirtyRows();
+      // why: a pull-only round sends no rows so it never consumes a server daily-ceiling slot.
+      const sent = roundOptions?.pullOnly === true ? [] : port.dirtyRows();
       const res = await auth.unsafeRequest<unknown>(SYNC_PATH, {
         method: "POST",
         body: {

@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Runs a pinned supernsh-icon-generator (https://github.com/SuperNSH/icon-generator):
-# downloads the release binary once, checks its .sha256, then runs it with the given
-# arguments. vp staged appends file names; they are dropped (the tool reads its config).
 set -euo pipefail
 
 VERSION=0.2.0

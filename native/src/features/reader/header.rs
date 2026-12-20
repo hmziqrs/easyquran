@@ -1,13 +1,3 @@
-//! The reader's bar (web `ReaderShell.svelte`'s sticky header): the
-//! translations trigger, live position (`PositionIndicator`), and the
-//! reader settings sheet (the Ayah-by-Ayah / Reading toggle
-//! `ReaderModeToggle`, script, face, A−/A+: the web's settings "Reading"
-//! section, reachable from the reader on native).
-//!
-//! Phones: one navigation bar (back, the surah, trailing buttons) and a
-//! small position line under it ([`phone_bar`]). Desktops: the window's
-//! toolbar ([`reader_tools`]).
-
 use eq_core::{
     i18n::keys,
     quran::{read::is_script_enabled, types::ArabicSource},
@@ -36,7 +26,6 @@ use crate::{
     },
 };
 
-/// "Page 2 · Juz 1 · Hizb 1" for the topmost verse (`positionLabel`).
 fn position_text(top: Signal<Option<(u16, u16)>>) -> impl Fn() -> SharedString + 'static {
     let page = t_args(keys::READER_POSITION_PAGE, move || {
         let p = top.get().and_then(|(s, a)| position_of(s, a));
@@ -58,12 +47,10 @@ fn position_text(top: Signal<Option<(u16, u16)>>) -> impl Fn() -> SharedString +
     }
 }
 
-/// The mode switch; `change` keeps the reading position across the reflow.
 fn mode_toggle(
     prefs: ReaderStore,
     change: impl Fn(ReaderMode) + Copy + 'static,
 ) -> impl IntoElement {
-    // Made again on a locale switch: the segments' names are fixed when made.
     dynamic(move || {
         let _ = locale();
         crate::ui::native::segmented(
@@ -90,10 +77,6 @@ fn mode_toggle(
     })
 }
 
-/// A phone's line under the navigation bar: where the reader is, as the
-/// bar's subtitle, small and centred. Android's bar has no slot for page
-/// buttons, so there the line also carries the translations and settings
-/// icons; on iOS they are the navigation bar's own buttons.
 pub fn phone_bar(
     top: Signal<Option<(u16, u16)>>,
     settings_open: Signal<bool>,
@@ -126,10 +109,6 @@ pub fn phone_bar(
         }))
 }
 
-/// The reader's controls in the window's toolbar, after the title (the
-/// desktops): the translations button, where the reader is, play and the
-/// settings. The mode and the Arabic size live in the settings
-/// inspector, so the bar never crowds.
 pub fn reader_tools(
     top: Signal<Option<(u16, u16)>>,
     settings_open: Signal<bool>,
@@ -152,7 +131,6 @@ pub fn reader_tools(
         .child(crate::features::audio::surah_action(move || {
             top.get().map(|(surah, _)| surah)
         }))
-        // A system symbol button, as its neighbours (back, search) are.
         .child(crate::ui::native_kit::native_icon_button(
             "textformat.size",
             crate::ui::icons::MORE,
@@ -161,7 +139,6 @@ pub fn reader_tools(
         ))
 }
 
-/// An iPhone (or iPad): the system navigation bar carries page buttons.
 pub fn ios_phone() -> bool {
     os() == nsh_core::platform::Os::Ios && !is_desktop()
 }
@@ -188,8 +165,6 @@ fn font_label(font: ArabicFont) -> eq_core::i18n::Key {
     }
 }
 
-/// The sheet's Arabic size: minus, the size, plus. The size gives a soft
-/// pulse as it changes, so the step reads even before the text reflows.
 fn size_stepper(prefs: ReaderStore) -> AnyElement {
     let beat = motion::handle();
     let pulse = beat;
@@ -214,10 +189,6 @@ fn size_stepper(prefs: ReaderStore) -> AnyElement {
     .into_element()
 }
 
-/// A setting's choice among `items` (label, enabled): the system's
-/// pop-up button on Apple platforms; elsewhere a button naming the
-/// current value that opens the choices (Android's list dialog, a drawn
-/// menu on the other desktops).
 fn choice_menu(
     items: impl Fn() -> Vec<(SharedString, bool)> + 'static,
     selected: impl Fn() -> usize + Copy + 'static,
@@ -252,9 +223,6 @@ fn choice_menu(
     )
 }
 
-/// The reader settings sheet as one form: mode, script (the 5 sources;
-/// production gates IndoPak and Tajweed as the web does), face and the
-/// Arabic size, each a labelled row with its control trailing.
 pub fn settings_sheet(
     prefs: ReaderStore,
     open: Signal<bool>,
@@ -291,7 +259,6 @@ pub fn settings_sheet(
                 }
             },
         );
-        // IndoPak draws with its own face: the choice greys out.
         let font = dynamic(move || {
             let indopak = prefs.script() == ArabicSource::IndoPak;
             untracked(move || {

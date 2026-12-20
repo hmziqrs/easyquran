@@ -37,24 +37,19 @@ export interface QuranSourceQueries {
 export const QuranDatabaseAdapterId = {
   TanzilQuranTextV1: "tanzil-quran-text-v1",
 } as const;
-export type QuranDatabaseAdapterId =
-  (typeof QuranDatabaseAdapterId)[keyof typeof QuranDatabaseAdapterId];
+export type QuranDatabaseAdapterId = (typeof QuranDatabaseAdapterId)[keyof typeof QuranDatabaseAdapterId];
 
 export interface QuranDatabaseAdapter {
   readonly id: string;
   readonly queries: QuranSourceQueries;
 }
 
-export function defineQuranQuery<Result>(
-  sql: string,
-  decode: (row: SqlRow) => Result,
-): QuranQuery<Result> {
+export function defineQuranQuery<Result>(sql: string, decode: (row: SqlRow) => Result): QuranQuery<Result> {
   return Object.freeze({ sql, decode });
 }
 
 export function decodeIntegerField(row: SqlRow, key: string): number {
   const value = row[key];
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- sqlite cell arrives as the SqlValue union; typeof IS the field parse at the DB boundary
   if (typeof value !== "number" || !Number.isSafeInteger(value)) {
     throw new Error(`[quran-sql] ${key} must be a safe integer`);
   }
@@ -63,7 +58,6 @@ export function decodeIntegerField(row: SqlRow, key: string): number {
 
 export function decodeTextField(row: SqlRow, key = "text"): string {
   const value = row[key];
-  // eslint-disable-next-line anti-slop/no-runtime-typeof -- sqlite cell arrives as the SqlValue union; typeof IS the field parse at the DB boundary
   if (typeof value !== "string") throw new Error(`[quran-sql] ${key} must be a string`);
   return value;
 }
@@ -106,27 +100,24 @@ export function runOne<Result>(
   if (rows.length !== 1) {
     throw new Error(`[quran-sql] expected one row, received ${rows.length}`);
   }
-  return rows[0]!;
+  const first = rows[0];
+  if (first === undefined) throw new Error("[quran-sql] missing expected row");
+  return first;
 }
 
 export const TANZIL_QURAN_DATABASE = defineQuranDatabaseAdapter({
   id: QuranDatabaseAdapterId.TanzilQuranTextV1,
   queries: Object.freeze({
-    count: defineQuranQuery("SELECT count(*) AS count FROM quran_text", (row) =>
-      decodeIntegerField(row, "count"),
-    ),
+    count: defineQuranQuery("SELECT count(*) AS count FROM quran_text", (row) => decodeIntegerField(row, "count")),
     coordinates: defineQuranQuery(
       'SELECT "index" AS globalIndex, sura AS surah, aya AS ayah FROM quran_text ORDER BY "index"',
       decodeCoordinateRow,
     ),
-    firstAyahs: defineQuranQuery(
-      "SELECT sura AS surah, text FROM quran_text WHERE aya = 1 ORDER BY sura",
-      (row) => ({ surah: decodeIntegerField(row, "surah"), text: decodeTextField(row) }),
-    ),
-    surah: defineQuranQuery(
-      "SELECT text FROM quran_text WHERE sura = ? ORDER BY aya",
-      decodeTextField,
-    ),
+    firstAyahs: defineQuranQuery("SELECT sura AS surah, text FROM quran_text WHERE aya = 1 ORDER BY sura", (row) => ({
+      surah: decodeIntegerField(row, "surah"),
+      text: decodeTextField(row),
+    })),
+    surah: defineQuranQuery("SELECT text FROM quran_text WHERE sura = ? ORDER BY aya", decodeTextField),
     range: defineQuranQuery(
       'SELECT "index" AS globalIndex, sura AS surah, aya AS ayah, text FROM quran_text WHERE "index" BETWEEN ? AND ? ORDER BY "index"',
       decodeCanonicalRow,

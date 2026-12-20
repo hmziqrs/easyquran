@@ -4,12 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, TransactionTrait};
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Retention sweeper (A32). No new tables: every swept table already carries
-// `expires_at INTEGER` and `retention_class TEXT`. This adds the two indexes the
-// sweeper's per-batch guards read: the live-ban check (`user_bans` by user and
-// revoke state) and the audit-subject lookup (`audit_logs` by user).
-//
-// Every statement is IF NOT EXISTS and the block is one transaction, so a re-run is a no-op.
 const STMTS: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS idx_user_bans_user_revoked ON user_bans (user_id, revoked_at)",
     "CREATE INDEX IF NOT EXISTS idx_audit_logs_user_id ON audit_logs (user_id)",

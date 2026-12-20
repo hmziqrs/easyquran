@@ -2,18 +2,8 @@ import type { JsonRecord, JsonValue } from "#lib/storage/decoders.js";
 import { asArray, asLiteral, asNumber, asObject, asString } from "#lib/storage/index.js";
 import { parseStamp } from "#lib/sync/merge.js";
 
-/**
- * Reading threads. A thread is one continuous run
- * of reading: entering from somewhere else starts (or resumes) one, continuing
- * keeps it. The cursor lives on the thread row; progress is per owner.
- * Wire JSON and the per-owner key `easyquran.sessions.{owner}` both decode
- * defensively here — nothing past this module trusts raw storage or responses.
- */
-
 export const SESSIONS_SCHEMA_VERSION = 3;
-/** Open threads go stale after this long without a touch (derived, never stored). */
 export const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
-/** Local cap: newest threads kept on device (open first); the server keeps the rest. */
 export const LOCAL_THREAD_CAP = 60;
 
 export const SESSION_ORIGINS = ["index", "search", "bookmark", "card", "snippet", "link"] as const;
@@ -26,7 +16,6 @@ export type DeviceKind = (typeof DEVICES)[number];
 export const THREAD_STATES = ["open", "ended", "deleted"] as const;
 export type ThreadState = (typeof THREAD_STATES)[number];
 
-/** Registers of a row. Null until the row first belongs to an account. */
 export interface ThreadStamps {
   readonly identityStamp: string | null;
   readonly cursorStamp: string | null;
@@ -36,11 +25,8 @@ export interface ThreadStamps {
 export interface ReadingThread extends ThreadStamps {
   readonly id: string;
   readonly origin: SessionOrigin;
-  /** Origin detail — e.g. the home card that opened the thread. */
   readonly originRef: string | null;
-  /** `surah:N` | `page:N` | `juz:N` | `hizb:N` | `snippet:slug` | `range:S:A-S:A`. */
   readonly scope: string;
-  /** `S:A` end of a bounded scope; reading it completes the thread. */
   readonly boundEnd: string | null;
   readonly surah: number;
   readonly ayah: number;
@@ -54,16 +40,9 @@ export interface ReadingThread extends ThreadStamps {
   readonly endReason: EndReason | null;
   readonly state: ThreadState;
   readonly deviceId: string | null;
-  /**
-   * The server's name for `deviceId` (devices.md D5): null for an unknown, removed or
-   * unnamed device. Set only by a pull; never sent back to the server.
-   */
   readonly deviceName: string | null;
-  /** The row is the queue: true until a result acknowledges these exact stamps. */
   readonly dirty: boolean;
-  /** Refused by the server. Kept locally, not resent until the next edit. */
   readonly rejected: boolean;
-  /** Fields this build does not know, kept for whoever does. */
   readonly extras: Readonly<Record<string, JsonValue>>;
 }
 
@@ -73,16 +52,13 @@ export interface SurahProgress {
   readonly dirty?: boolean;
 }
 
-/** Furthest ayah reached per surah (account-level, MAX-merged). */
 export type ProgressBySurah = Readonly<Record<number, SurahProgress>>;
 
 export interface SessionsEnvelope {
   readonly v: number;
   readonly threads: readonly ReadingThread[];
   readonly progress: ProgressBySurah;
-  /** Last pulled `rev`; 0 means a full pull is next. */
   readonly since: number;
-  /** Page cursor inside a full pull. */
   readonly after: number;
   readonly epoch: string | null;
   readonly lastSeenAt: number;
@@ -139,20 +115,17 @@ export function emptyEnvelope(): SessionsEnvelope {
   };
 }
 
-/** Open = not ended and touched within STALE_AFTER_MS. */
 export function isOpen(thread: ReadingThread, nowMs: number = Date.now()): boolean {
   if (thread.state !== "open" || thread.endedAt !== null) return false;
   const touched = touchedAt(thread);
   return Number.isFinite(touched) && nowMs - touched < STALE_AFTER_MS;
 }
 
-/** When the cursor last moved. Signed-out rows have no stamp yet. */
 export function touchedAt(thread: ReadingThread): number {
   const stamp = thread.cursorStamp === null ? null : parseStamp(thread.cursorStamp);
   return stamp === null ? Date.parse(thread.updatedAt) : stamp.ms;
 }
 
-/** Newest first, ties by id — the server's order, so every device converges. */
 export function byNewest(a: ReadingThread, b: ReadingThread): number {
   const [left, right] = [touchedAt(a), touchedAt(b)];
   if (left !== right) return left > right ? -1 : 1;
@@ -160,7 +133,6 @@ export function byNewest(a: ReadingThread, b: ReadingThread): number {
   return a.id > b.id ? -1 : 1;
 }
 
-/** `S:A` → coordinates, or null for anything else. */
 export function parseVerseKey(key: string): { surah: number; ayah: number } | null {
   const match = /^(\d{1,3}):(\d{1,3})$/u.exec(key);
   if (match === null) return null;
@@ -170,11 +142,7 @@ export function parseVerseKey(key: string): { surah: number; ayah: number } | nu
   return { surah, ayah };
 }
 
-/** Lexicographic verse order: negative when a precedes b. */
-export function compareVerse(
-  a: { surah: number; ayah: number },
-  b: { surah: number; ayah: number },
-): number {
+export function compareVerse(a: { surah: number; ayah: number }, b: { surah: number; ayah: number }): number {
   return a.surah !== b.surah ? a.surah - b.surah : a.ayah - b.ayah;
 }
 
@@ -185,14 +153,11 @@ export function isScope(raw: string): boolean {
   return SCOPE_RE.test(raw);
 }
 
-/** Non-empty string, else null (absent/null/empty all mean "none"). */
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed field; this helper is its boundary parser.
 function stringOrNull(raw: unknown): string | null {
   const value = asString(raw);
   return value !== undefined && value.length > 0 ? value : null;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed nullable number; this helper is its boundary parser.
 function numberOrNull(raw: unknown, min: number, max: number): number | null {
   return asNumber(raw, min, max) ?? null;
 }
@@ -238,7 +203,6 @@ function stateOf(obj: JsonRecord): ThreadState {
   return stringOrNull(obj.endedAt) === null ? "open" : "ended";
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed thread row (storage or wire); this decoder is its boundary parser.
 export function decodeThread(raw: unknown): ReadingThread | null {
   const obj = asObject(raw);
   if (!obj) return null;
@@ -261,9 +225,6 @@ export function decodeThread(raw: unknown): ReadingThread | null {
   }
   const boundEnd = stringOrNull(obj.boundEnd);
   const endedAt = stringOrNull(obj.endedAt);
-  // Newer clients may send values this build has never seen: show a neutral
-  // default, and a scope it cannot read falls back at display time. The stored
-  // register on the server is never touched by reading a row.
   const endReason = asLiteral<EndReason>(obj.endReason, END_REASONS) ?? "dismissed";
   return {
     id,
@@ -293,7 +254,6 @@ export function decodeThread(raw: unknown): ReadingThread | null {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed tombstone row from a pull; this decoder is its boundary parser.
 function decodeTombstone(raw: unknown): ThreadTombstone | undefined {
   const obj = asObject(raw);
   const id = asString(obj?.id);
@@ -306,25 +266,18 @@ function decodeTombstone(raw: unknown): ThreadTombstone | undefined {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed progress row; this decoder is its boundary parser.
 function decodeProgressRow(raw: unknown): ({ surah: number } & SurahProgress) | undefined {
   const obj = asObject(raw);
   if (!obj) return undefined;
   const surah = asNumber(obj.surah, 1, 114);
   const furthestAyah = asNumber(obj.furthestAyah, 1, 286);
   const updatedAt = asString(obj.updatedAt);
-  if (surah === undefined || furthestAyah === undefined || updatedAt === undefined)
-    return undefined;
-  return obj.dirty === true
-    ? { surah, furthestAyah, updatedAt, dirty: true }
-    : { surah, furthestAyah, updatedAt };
+  if (surah === undefined || furthestAyah === undefined || updatedAt === undefined) return undefined;
+  return obj.dirty === true ? { surah, furthestAyah, updatedAt, dirty: true } : { surah, furthestAyah, updatedAt };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed per-owner localStorage value; this decoder is its boundary parser.
 export function decodeEnvelope(raw: unknown): SessionsEnvelope | undefined {
   const obj = asObject(raw);
-  // Older versions migrate forward through the tolerant row decoder. A newer
-  // store is left alone; see `isNewerStore`.
   if (!obj || isNewerStore(raw)) return undefined;
   const threads = asArray(obj.threads, (row) => decodeThread(row) ?? undefined);
   const progress: Record<number, SurahProgress> = {};
@@ -347,13 +300,11 @@ export function decodeEnvelope(raw: unknown): SessionsEnvelope | undefined {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed per-owner localStorage value; this check reads only its version.
 export function isNewerStore(raw: unknown): boolean {
   const version = asNumber(asObject(raw)?.v, 0, Number.MAX_SAFE_INTEGER);
   return version !== undefined && version > SESSIONS_SCHEMA_VERSION;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is one unparsed per-row result; this decoder is its boundary parser.
 function decodeResult(raw: unknown): RowResult | undefined {
   const obj = asObject(raw);
   const id = asString(obj?.id);
@@ -374,7 +325,6 @@ function decodeResult(raw: unknown): RowResult | undefined {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed POST /reading-session/v1/sync body; this decoder is its boundary parser.
 export function decodeSessionRound(raw: unknown): SessionRound | null {
   const obj = asObject(raw);
   if (!obj || !Array.isArray(obj.sessions) || !Array.isArray(obj.progress)) return null;
@@ -394,7 +344,6 @@ export function decodeSessionRound(raw: unknown): SessionRound | null {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the unparsed GET /reading-session/v1/archive body; this decoder is its boundary parser.
 export function decodeArchivePage(raw: unknown): ArchivePage | null {
   const obj = asObject(raw);
   if (!obj || !Array.isArray(obj.sessions)) return null;

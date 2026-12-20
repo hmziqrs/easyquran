@@ -1,10 +1,3 @@
-//! Newsletter confirm (PARITY I12; the signup form sits in the footer).
-//! Contract: `pub fn confirm_page(email: String, token: String) -> impl IntoElement`.
-//!
-//! Mirrors `web/src/routes/newsletter/confirm/+page.svelte`: the link's
-//! email and token (its fragment) are posted once to
-//! `/newsletter/v1/confirm`; the page says how it went.
-
 use eq_core::{api::Secret, i18n::keys};
 use nsh_core::prelude::*;
 
@@ -32,7 +25,6 @@ pub fn confirm_page(email: String, token: String) -> impl IntoElement {
         status.set(Status::Missing);
     }
     let token = Secret::new(token);
-    // Once the API client is up (the auth store starts it), post once.
     effect(move || {
         if !auth_store().ready() || started.get_untracked() {
             return;

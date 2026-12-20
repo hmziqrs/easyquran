@@ -687,8 +687,6 @@ impl App {
             let res = seed::seed_all_with_progress(&core.db, Some(progress_callback), seed_mode)
                 .await
                 .map_err(|e| SeedFlowError::Failed(e.to_string()));
-            // Operator-side seed run: no account actor. The row is written before the
-            // completion event, so a failed audit write is reported as a failed run.
             let res = match res {
                 Ok(outcome) => {
                     let run_ref = outcome

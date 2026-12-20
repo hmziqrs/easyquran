@@ -9,12 +9,7 @@ import { QURAN_SOURCE_IDS, type QuranSourceId } from "#lib/data/quran-types.js";
 import { clientQuranEnvironment } from "#lib/quran/client-environment.js";
 import { isScriptEnabled } from "#lib/quran/script-availability.js";
 import { asLiteral, asNumber, asObject, asString } from "#lib/storage/index.js";
-import {
-  consent,
-  decodeConsent,
-  type ConsentFlags,
-  type ConsentPatch,
-} from "#lib/stores/consent.svelte.js";
+import { consent, decodeConsent, type ConsentFlags, type ConsentPatch } from "#lib/stores/consent.svelte.js";
 import { prefs, type Prefs } from "#lib/stores/prefs.svelte.js";
 import {
   ARABIC_FONT_MAX,
@@ -46,7 +41,6 @@ export interface SettingsDoc {
   appearance: Prefs;
   reading: SettingsReadingDoc;
   privacy: ConsentFlags;
-  // eslint-disable-next-line anti-slop/no-unsafe-dictionary-type -- reserved is the forward-compat keyspace: opaque passthrough values by design (unknown fields must survive decode untouched for future doc versions)
   reserved?: Readonly<Record<string, unknown>>;
 }
 
@@ -91,7 +85,6 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const SEED_KEYS = ["bg", "accent", "pop"] as const;
 const STEP_LIMIT = 64;
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped persisted JSON boundary; this function is the parser (asObject + per-seed hex validation)
 function decodeCustom(raw: unknown): CustomSeeds {
   const out: CustomSeeds = {};
   const stored = asObject(raw);
@@ -103,7 +96,6 @@ function decodeCustom(raw: unknown): CustomSeeds {
   return out;
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped persisted JSON boundary; this function is the parser (asObject + allowlist validation)
 function decodeAppearance(raw: unknown): Prefs {
   const fallback: Prefs = { ...DEFAULTS, instantResume: false, custom: {} };
   const stored = asObject(raw);
@@ -119,7 +111,6 @@ function decodeAppearance(raw: unknown): Prefs {
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped persisted JSON boundary; this function is the parser (asObject + bounds/allowlist validation)
 function decodeReading(raw: unknown): SettingsReadingDoc {
   const fallback: SettingsReadingDoc = {
     fontSize: READER_DEFAULTS.fontSize,
@@ -135,22 +126,17 @@ function decodeReading(raw: unknown): SettingsReadingDoc {
     fontSize: asNumber(stored.fontSize, ARABIC_FONT_MIN, ARABIC_FONT_MAX) ?? fallback.fontSize,
     mode: asLiteral<ReaderMode>(stored.mode, READER_MODE_VALUES) ?? fallback.mode,
     arabicFont: asLiteral<ArabicFontId>(stored.arabicFont, ARABIC_FONT_IDS) ?? fallback.arabicFont,
-    arabicScript:
-      asLiteral<QuranSourceId>(stored.arabicScript, QURAN_SOURCE_IDS) ?? fallback.arabicScript,
+    arabicScript: asLiteral<QuranSourceId>(stored.arabicScript, QURAN_SOURCE_IDS) ?? fallback.arabicScript,
     translationSize:
-      asNumber(stored.translationSize, TRANSLATION_FONT_MIN, TRANSLATION_FONT_MAX) ??
-      fallback.translationSize,
+      asNumber(stored.translationSize, TRANSLATION_FONT_MIN, TRANSLATION_FONT_MAX) ?? fallback.translationSize,
     translationFamily:
-      asLiteral<TranslationFamily>(stored.translationFamily, TRANSLATION_FAMILY_VALUES) ??
-      fallback.translationFamily,
+      asLiteral<TranslationFamily>(stored.translationFamily, TRANSLATION_FAMILY_VALUES) ?? fallback.translationFamily,
   };
 }
 
-// eslint-disable-next-line anti-slop/no-unknown-parameters -- raw is the untyped persisted JSON boundary; this function is the parser (asObject + per-section decoders)
 export function decodeSettingsDoc(raw: unknown): SettingsDoc | null {
   const stored = asObject(raw);
   if (!stored) return null;
-  // eslint-disable-next-line anti-slop/no-unsafe-dictionary-type -- reserved is the forward-compat keyspace: opaque passthrough values by design (unknown fields must survive decode untouched)
   const reserved: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(stored)) {
     if (!KNOWN_DOC_KEYS.has(key)) reserved[key] = value;
@@ -231,25 +217,16 @@ function applyArabicScript(store: SettingsReaderPort, sourceId: QuranSourceId): 
   store.setArabicScript(sourceId);
 }
 
-/** Apply a file the user imported. An import can never turn advertising on, whatever it claims. */
-export function applySettingsDoc(
-  doc: SettingsDoc,
-  stores: SettingsDocStores = { prefs, consent, reader },
-): void {
+export function applySettingsDoc(doc: SettingsDoc, stores: SettingsDocStores = { prefs, consent, reader }): void {
   stores.consent.set({ advertising: false });
   applySyncedSettings(doc, stores);
 }
 
-/** Apply appearance and reading values. Consent flags stay on this device. */
-export function applySyncedSettings(
-  doc: SettingsDoc,
-  stores: SettingsDocStores = { prefs, consent, reader },
-): void {
+export function applySyncedSettings(doc: SettingsDoc, stores: SettingsDocStores = { prefs, consent, reader }): void {
   stores.prefs.set({ ...doc.appearance, custom: { ...doc.appearance.custom } });
   stores.reader.setMode(doc.reading.mode);
   stores.reader.setArabicFont(doc.reading.arabicFont);
   applyArabicScript(stores.reader, doc.reading.arabicScript);
-  // Fan the family out before the final presentation pass below reads it back.
   stores.reader.setTranslationFamily(doc.reading.translationFamily);
   applyFontSize(stores.reader, doc.reading.fontSize);
   applyTranslationSize(stores.reader, doc.reading.translationSize);

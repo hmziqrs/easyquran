@@ -71,9 +71,7 @@ describe("day arithmetic", () => {
 
 describe("credit and targets", () => {
   it("counts a verse read as at least one minute, so fast readers are not penalised", () => {
-    // 30 verses in 2 minutes: time alone says 2, the verse floor says 30.
     expect(creditedMinutes(day(TODAY, 30, 120_000))).toBe(30);
-    // A long slow session counts its real minutes.
     expect(creditedMinutes(day(TODAY, 2, 25 * 60_000))).toBe(25);
   });
 
@@ -86,7 +84,6 @@ describe("credit and targets", () => {
 describe("goalProgress", () => {
   it("a fast reader meets a minutes goal on verse reads alone", () => {
     const goal = minutesGoal({ startDay: TODAY, endDay: addDays(TODAY, 2) });
-    // Target 45 minutes over three days. 45 verses in fast sessions = 45 credited minutes.
     const result = goalProgress(goal, [day(TODAY, 45, 4 * 60_000)], TODAY);
     expect(result).toEqual({ done: 45, target: 45, state: "completed" });
   });
@@ -94,7 +91,7 @@ describe("goalProgress", () => {
   it("sums only days inside the window, read on any device", () => {
     const goal = minutesGoal();
     const reads = [
-      day("2026-10-31", 9, 60 * 60_000), // before the window: ignored
+      day("2026-10-31", 9, 60 * 60_000),
       day("2026-11-02", 5, 10 * 60_000),
       day("2026-11-05", 4, 5 * 60_000),
     ];
@@ -118,7 +115,6 @@ describe("goalProgress", () => {
 
   it("paused days never use up the window; resume keeps the same end", () => {
     const running = minutesGoal({ startDay: "2026-11-01", endDay: "2026-11-05" });
-    // Paused on Nov 3, still paused on Nov 6: the window now ends Nov 8, not Nov 5.
     const paused = minutesGoal({
       startDay: "2026-11-01",
       endDay: "2026-11-05",
@@ -127,7 +123,6 @@ describe("goalProgress", () => {
     expect(windowEnd(running, TODAY)).toBe("2026-11-05");
     expect(windowEnd(paused, TODAY)).toBe("2026-11-08");
     expect(goalProgress(paused, [], TODAY).state).toBe("paused");
-    // Resumed on Nov 6 after three paused days: the same end, stored instead of computed.
     const resumed = minutesGoal({
       startDay: "2026-11-01",
       endDay: "2026-11-05",
@@ -160,7 +155,6 @@ describe("streakOf", () => {
   });
 
   it("counts a local day as the reader's day, whatever the zone, with no DST shift", () => {
-    // Reads logged on local days that straddle a spring-forward night still form one streak.
     const reads = [day("2026-03-29", 1, 0), day("2026-03-28", 1, 0), day("2026-03-27", 1, 0)];
     expect(streakOf(reads, "2026-03-29")).toBe(3);
   });

@@ -60,7 +60,6 @@ pub async fn google_login(
 
     let (pkce_challenge, pkce_verifier) = PkceCodeChallenge::new_random_sha256();
 
-    // OIDC nonce binds this flow to the signed id_token checked at callback; defeats token-injection/replay. (oauth2 5 has no nonce builder.)
     let nonce = oauth::generate_oauth_nonce();
 
     let (auth_url, csrf_token) = client
@@ -107,7 +106,6 @@ pub async fn google_link(
 
     let (pkce_challenge, pkce_verifier) = PkceCodeChallenge::new_random_sha256();
 
-    // OIDC nonce binds this flow to the signed id_token checked at callback; defeats token-injection/replay. (oauth2 5 has no nonce builder.)
     let nonce = oauth::generate_oauth_nonce();
 
     let (auth_url, csrf_token) = client
@@ -147,7 +145,6 @@ pub async fn google_callback(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     info!("Processing Google OAuth callback");
 
-    // Provider cancellation/error redirect (?error=access_denied, …) — never attempt an exchange.
     if query.is_error() {
         tracing::Span::current().record("result", "cancelled");
         if oauth::state::link_user_id_from_cancelled_state(auth.session(), query.state.as_deref())
@@ -208,7 +205,6 @@ pub async fn google_callback(
             link_mode: false,
             error,
         }) => {
-            // Any post-validator failure → opaque failure redirect (no payload/code/state in URL).
             warn!(code = %error.code, "Google callback failed; redirecting to opaque failure path");
             tracing::Span::current().record("result", "error");
             let url = oauth::redirect::build_failure_redirect(
@@ -220,8 +216,6 @@ pub async fn google_callback(
     }
 }
 
-/// Inner callback body: session/state consumption, code exchange, login finish. Any error here is
-/// surfaced to the caller, which redirects to the opaque failure path rather than returning JSON.
 async fn run_google_callback(
     state: &AppState,
     auth: &mut AuthSession,
@@ -283,8 +277,6 @@ async fn run_google_callback(
         .map_err(fail)
 }
 
-/// Links Google's identity to the same confirmed session account.
-/// Leaves login sessions and provider metadata intact.
 async fn link_google_identity(
     db: &sea_orm::DatabaseConnection,
     session_user: Option<&crate::db::sea_models::user::Model>,
@@ -399,10 +391,6 @@ pub async fn google_token_nonce(headers: HeaderMap) -> Result<impl IntoResponse,
     ))
 }
 
-/// Audiences a native Google id_token may carry: the web client, then the mobile
-/// SDK client ids, then the desktop (PKCE loopback) client ids. Comma lists, trimmed,
-/// empties dropped, duplicates removed. Each desktop id must be checked against
-/// Google's current desktop rules before it is added (devices.md D6 matrix).
 pub(crate) fn native_audiences(
     web: &str,
     mobile: Option<&str>,
@@ -432,8 +420,6 @@ pub async fn google_token(
 
     oauth::ensure_native_token_request(&headers)?;
 
-    // Native Google SDKs mint id_tokens whose `aud` is the Android/iOS client ID, not the web
-    // client — accept every configured audience so a device-issued token verifies here too.
     let client_id = std::env::var("GOOGLE_CLIENT_ID").map_err(|_| {
         ErrorResponse::new(ErrorCode::InternalServerError)
             .with_message("GOOGLE_CLIENT_ID not configured")
@@ -443,7 +429,6 @@ pub async fn google_token(
     let allowed_auds = native_audiences(&client_id, mobile.as_deref(), desktop.as_deref());
     let allowed_auds: Vec<&str> = allowed_auds.iter().map(String::as_str).collect();
 
-    // Verify signature and identity claims before atomically consuming signed one-time nonce.
     let claims = verify_google_id_token(&payload.id_token, &allowed_auds, None)
         .await
         .map_err(|e| {
@@ -491,8 +476,6 @@ pub async fn google_token(
     ))
 }
 
-/// `POST /auth/google/v1/token/link`: links Google to the signed-in native session
-/// (CSRF-protected, fresh auth required, browser `Origin` refused).
 #[debug_handler]
 #[instrument(skip(state, auth, payload, headers), fields(user_id, result))]
 pub async fn google_token_link(
@@ -550,7 +533,6 @@ async fn finish_google_login(
 ) -> Result<user::Model, ErrorResponse> {
     let access_token = token_result.access_token().secret();
 
-    // Verify the signed id_token and cross-check sub/email below — defeats token-substitution into a victim profile.
     let id_token = token_result
         .extra_fields()
         .id_token
@@ -760,9 +742,6 @@ mod tests {
     use wiremock::matchers::{header, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
-    // Each #[tokio::test] owns a short-lived runtime. The shared static client would park
-    // idle connections whose dispatch tasks die with that runtime, so a later request that
-    // reuses one fails instantly (hyper DispatchGone). Build a fresh client per test.
     fn test_http_client() -> reqwest::Client {
         google_userinfo_http_client_builder().build().unwrap()
     }
@@ -955,10 +934,6 @@ mod tests {
         assert_eq!(error.code, ErrorCode::ExternalServiceError);
     }
 
-    // W8B-003: regression guard that the rotation header is emitted on the
-    // success path of a session-rotating endpoint (login / OAuth exchange).
-    // finish_oauth_login cycles the session id, so the exchange response must
-    // carry X-EQ-Session-Rotated or the web client's CSRF token goes stale.
     #[test]
     fn session_rotated_header_present_on_successful_rotation() {
         let headers = session_rotated_headers(true);

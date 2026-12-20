@@ -50,8 +50,10 @@
 
   function sajdaChipLabel(page: PageIndexRow): string {
     if (page.sajdas.length === 1) {
-      const sajda = page.sajdas[0]!;
-      return `${copy.index.sajda} ${sajda.surah}:${sajda.ayah}`;
+      const sajda = page.sajdas[0];
+      if (sajda) {
+        return `${copy.index.sajda} ${sajda.surah}:${sajda.ayah}`;
+      }
     }
     return copy.index.sajdaCount(page.sajdas.length);
   }
@@ -114,7 +116,8 @@
                     <span
                       lang="ar"
                       dir="rtl"
-                      class="shrink-0 font-arabic text-[20px] leading-[1.8] text-muted-foreground transition-colors group-hover:text-foreground"
+                      class="shrink-0 text-xl text-muted-foreground transition-colors group-hover:text-foreground"
+                      style="font-family: var(--font-arabic)"
                     >
                       {lead.arabic}
                     </span>

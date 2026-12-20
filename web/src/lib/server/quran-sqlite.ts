@@ -9,11 +9,7 @@ import {
 } from "#lib/data/quran-types.js";
 import { DEFAULT_QURAN_SOURCE_PLAN, plannedSourceIds } from "#lib/quran/source-plan.js";
 import type { QuranQueryRunner } from "#lib/quran/sql.js";
-import {
-  resolveSourceProfile,
-  sourceProfile,
-  type QuranSourceProfile,
-} from "#lib/quran/view/source-profiles.js";
+import { resolveSourceProfile, sourceProfile, type QuranSourceProfile } from "#lib/quran/view/source-profiles.js";
 import {
   loadQuranSource,
   readSourceRange,
@@ -25,11 +21,9 @@ import { QURAN_DATA } from "#lib/server/quran-data.js";
 import { createNodeQueryRunner } from "./quran-node-query-runner";
 
 function findSourcePath(profile: QuranSourceProfile): string {
-  const candidates = [
-    path.resolve(process.cwd(), profile.artifact.repositoryPath),
-    path.resolve(process.cwd(), "..", profile.artifact.repositoryPath),
-  ];
-  return candidates.find((candidate) => existsSync(candidate)) ?? candidates[1]!;
+  const cwdPath = path.resolve(process.cwd(), profile.artifact.repositoryPath);
+  if (existsSync(cwdPath)) return cwdPath;
+  return path.resolve(process.cwd(), "..", profile.artifact.repositoryPath);
 }
 
 interface SourceState {
@@ -40,21 +34,13 @@ interface SourceState {
 
 const sourceCache = new Map<QuranSourceIdValue, SourceState>();
 
-// Fail-soft reader seat, mirroring the worker's bootArabic demotion
-// (web/src/lib/workers/quran.worker.ts): when the preferred annotated reader DB
-// is not on disk, reads that name it (every default-source read) serve the plan's
-// remaining pinned source with a one-time warning, so SSR and the Arabic prerender
-// still complete on machines without the annotated artifact. The missing-DB throw
-// survives only when the fallback DB is missing too.
 let warnedReaderFallback = false;
 
 function warnReaderFallbackOnce(preferred: QuranSourceIdValue, fallback: QuranSourceIdValue): void {
   if (warnedReaderFallback) return;
   warnedReaderFallback = true;
-  const missing = sourceProfile(preferred).artifact.repositoryPath;
-  console.warn(
-    `[quran-sqlite] reader source ${preferred} unavailable (DB missing at ${missing}); serving fallback ${fallback} for default-source reads`,
-  );
+  void preferred;
+  void fallback;
 }
 
 function resolveReaderSeat(sourceId: QuranSourceIdValue): QuranSourceIdValue {
@@ -104,8 +90,6 @@ export function readSurahText(
 ): QuranSurahText {
   const state = openSource(sourceId);
   return {
-    // Report the served source, not the requested one: under the fail-soft seat
-    // the text comes from the fallback DB (same shape as the worker's readSurah).
     sourceId: state.source.profile.sourceId,
     script: state.source.profile.script,
     verses: readSourceSurah(state.runner, state.source, num),

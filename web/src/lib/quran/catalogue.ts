@@ -21,7 +21,6 @@ export const TRANSLATION_CATALOGUE_BY_ID: ReadonlyMap<string, TranslationCatalog
   TRANSLATION_CATALOGUE.map((entry) => [entry.id, entry]),
 );
 
-/** Provenance of a translation artifact, derivable from its catalogue id prefix. */
 export type TranslationProvenance = "qul" | "quranenc" | "tanzil";
 
 export function translationSourceOf(id: string): TranslationProvenance {
@@ -30,15 +29,11 @@ export function translationSourceOf(id: string): TranslationProvenance {
   return "tanzil";
 }
 
-/** Flag emoji + country name for a language code; the country name only feeds search. */
 export interface LanguageFlag {
   readonly flag: string;
   readonly country: string;
 }
 
-// Curated per languageCode present in web/src/lib/data/translations.json (96 codes).
-// Stateless / transnational languages fall back to the globe emoji and an empty
-// country name (search skips empty fields).
 const GLOBE = "\u{1F310}";
 export const LANGUAGE_FLAGS: Readonly<Record<string, LanguageFlag>> = Object.freeze({
   aa: { flag: "\u{1F1EA}\u{1F1F9}", country: "Ethiopia" },
@@ -141,19 +136,10 @@ export const LANGUAGE_FLAGS: Readonly<Record<string, LanguageFlag>> = Object.fre
 
 const FLAG_FALLBACK: LanguageFlag = Object.freeze({ flag: GLOBE, country: "" });
 
-/** Flag + country for a catalogue languageCode; globe fallback for unmapped codes. */
 export function flagFor(languageCode: string): LanguageFlag {
   return LANGUAGE_FLAGS[languageCode] ?? FLAG_FALLBACK;
 }
 
-// Native autonym (العربية, اردو, فارسی, हिन्दी, 中文…) per languageCode present
-// in web/src/lib/data/translations.json (all 96 codes, like LANGUAGE_FLAGS).
-// This is language DATA, not i18n copy: an autonym is correct in every UI
-// language, so it lives here instead of messages/. null = documented fallback:
-// the language's native name IS its English name (English, Hausa, Tagalog…) or
-// no distinct autonym is sensible (creoles like Bislama, exonym-only rows like
-// Yau) — callers render the English name alone. Rendering note: RTL/script
-// autonyms must be emitted with dir="auto" on their span.
 export const LANGUAGE_AUTONYMS: Readonly<Record<string, string | null>> = Object.freeze({
   aa: "Qafar af",
   ak: null,
@@ -253,12 +239,6 @@ export const LANGUAGE_AUTONYMS: Readonly<Record<string, string | null>> = Object
   zu: "isiZulu",
 });
 
-/**
- * Native autonym for a catalogue languageCode, or null when the documented
- * fallback applies (native name equals the English name / no sensible
- * autonym) — callers then render the English name alone. Unknown codes also
- * fall back to null rather than guessing.
- */
 export function nativeNameFor(languageCode: string): string | null {
   return LANGUAGE_AUTONYMS[languageCode] ?? null;
 }

@@ -98,10 +98,6 @@ pub async fn load_post_access_map(
     Ok(map)
 }
 
-/// Billing is unmounted and its tables were never migrated, so a read of
-/// `post_purchase` or `subscription` would fail the whole request. Reviving
-/// billing is a new item: redirect allowlist, checkout velocity, webhook dedup,
-/// then this flag.
 const BILLING_MOUNTED: bool = false;
 
 pub async fn user_has_post_purchase(
@@ -160,7 +156,6 @@ pub async fn user_has_active_subscription(db: &DatabaseConnection, user_id: i32)
 
     let now_ts = chrono::Utc::now().timestamp();
     for s in subs {
-        // Fail closed: an `Active` row with no `current_period_end` must NOT unlock forever — treat missing end as "not in period" (do not flip this `unwrap_or` to `true`).
         let still_in_period = s
             .current_period_end
             .map(|end| end.timestamp() > now_ts)

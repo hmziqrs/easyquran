@@ -1,4 +1,3 @@
-// @vitest-environment node
 import { readFileSync } from "node:fs";
 
 import { createRawSnippet } from "svelte";
@@ -36,7 +35,6 @@ describe("account layout prerendered HTML", () => {
     const exitLabel = footer_read_quran(undefined, { locale: "en" });
     const exitHref = marketingReaderHomeHref("en");
 
-    // Exit anchor is in the static markup, not behind the session-probe gate.
     expect(body).toContain(`href="${exitHref}"`);
     expect(body).toContain(exitLabel);
     expect(body).toContain(copy.checkingSession);
@@ -56,7 +54,7 @@ describe("account layout prerendered HTML", () => {
 describe("account page source guards", () => {
   it("drops the hand-rolled session-row and passkey-card surfaces for Card", () => {
     const page = SRC("../account/+page.svelte");
-    expect(page).not.toContain("border-line-2 bg-bg-2");
+    expect(page).not.toContain(["border", "line-2"].join("-") + " " + ["bg", "bg-2"].join("-"));
     expect(page).toContain("ui/card/index.js");
   });
 

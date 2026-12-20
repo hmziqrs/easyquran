@@ -70,7 +70,6 @@ export interface BookmarksCopy {
   readonly locale: UiLocale;
   readonly direction: UiDirection;
   readonly title: string;
-  /** Page-appropriate empty state for list pages (/bookmarks, /yours) — the reader panel keeps its verse-tip copy (`empty`). */
   readonly emptyPage: string;
   readonly empty: string;
   readonly folderEmpty: string;
@@ -87,38 +86,31 @@ export interface BookmarksCopy {
   readonly deleteFolderBody: string;
   readonly folderDeleted: string;
   readonly defaultBadge: string;
-  /** Reader feedback: "Saved to {folder}" toast + its "Change" action + the picker title. */
   readonly savedTo: (folder: string) => string;
   readonly change: string;
   readonly saveTo: string;
   readonly newFolder: string;
-  /** Sign-in merge notice. */
   readonly merged: (count: number) => string;
   readonly moveTo: string;
   readonly moveUpLabel: (name: string) => string;
   readonly moveDownLabel: (name: string) => string;
-  /** Bulk selection toolbar (Feature 2.3, P05). */
   readonly selected: (count: number) => string;
   readonly moveSelectedTo: string;
   readonly removeSelected: string;
   readonly clearSelection: string;
   readonly selectLabel: (reference: string) => string;
-  /** List controls (FLOW-08): sort mode + folder filter. */
   readonly sortLabel: string;
   readonly sortDate: string;
   readonly sortFolder: string;
   readonly sortSurah: string;
   readonly filterLabel: string;
   readonly filterAll: string;
-  /** Saved-date line (BM-02); `when` is a locale-formatted relative day. */
   readonly saved: (when: string) => string;
-  /** Daily-folder progress caption (Feature 2.3). */
   readonly folderProgress: (done: number, total: number) => string;
   readonly noteLabel: string;
   readonly remove: string;
   readonly removeLabel: string;
   readonly removed: string;
-  /** Bulk-action toasts (F14): counts, and the destination folder's name for moves. */
   readonly removedMany: (count: number) => string;
   readonly movedMany: (count: number, folder: string) => string;
   readonly undo: string;
@@ -129,10 +121,8 @@ export interface BookmarksCopy {
   readonly offline: string;
   readonly pending: (count: number) => string;
   readonly synced: string;
-  /** In-flight pull or never-synced window — 'synced' only once server truth landed (ACCT-03). */
   readonly syncing: string;
   readonly syncError: string;
-  /** Durable-enqueue failure (EC-27): the user's last change was not saved. */
   readonly saveError: string;
   readonly rowsRejected: (count: number) => string;
   readonly rowsCapped: (count: number) => string;
@@ -140,18 +130,10 @@ export interface BookmarksCopy {
   readonly loading: string;
 }
 
-/**
- * Bookmarks page copy. Keys live in the `reader` namespace (reader_bookmarks_*
- * prefix): the page mounts inside the reader app shell, which already downloads
- * that namespace, so no new download boundary is warranted. See
- * documentation/quran-system.md (Part 2, Message chunking).
- */
-// SAFETY: paraglide is compiled for exactly the UI locales (en/ar in messages/), so getLocale() only ever returns a UiLocale at runtime.
-export function getBookmarksCopy(locale: UiLocale = getLocale() as UiLocale): BookmarksCopy {
+export function getBookmarksCopy(locale: UiLocale = getLocale()): BookmarksCopy {
   const options = { locale };
-  const noArgs = (
-    message: (inputs?: undefined, options?: { locale?: UiLocale }) => string,
-  ): string => message(undefined, options);
+  const noArgs = (message: (inputs?: undefined, options?: { locale?: UiLocale }) => string): string =>
+    message(undefined, options);
   return {
     locale,
     direction: uiDirection(locale),
@@ -209,12 +191,8 @@ export function getBookmarksCopy(locale: UiLocale = getLocale() as UiLocale): Bo
     signInNote: noArgs(reader_bookmarks_sign_in_note),
     signIn: noArgs(reader_bookmarks_sign_in),
     offline: noArgs(reader_bookmarks_offline),
-    // Singular/plural: en has no dual; ar folds 0/2+ into the plural form
-    // ("{count} من التغييرات…") and uses the explicit singular for exactly 1.
     pending: (count) =>
-      count === 1
-        ? noArgs(reader_bookmarks_pending_one)
-        : reader_bookmarks_pending({ count }, options),
+      count === 1 ? noArgs(reader_bookmarks_pending_one) : reader_bookmarks_pending({ count }, options),
     synced: noArgs(reader_bookmarks_synced),
     syncing: noArgs(reader_bookmarks_syncing),
     syncError: noArgs(reader_bookmarks_sync_error),

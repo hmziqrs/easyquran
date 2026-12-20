@@ -1,15 +1,9 @@
-//! The color picker: the area, the sliders and the field composed into
-//! one panel, plus a swatch for a saved color.
-
 use nsh_base::{
     ColorChannel, ColorFormat, ColorPickerEvent, ColorSpace, color_area, color_field, color_picker,
     color_slider, color_swatch, theme,
 };
 use nsh_core::prelude::*;
 
-/// A picker panel: the saturation area over the hue slider and the
-/// hex field, editing one color; every frame of a drag reports, the end
-/// of the change reports once.
 pub fn color_picker_of(
     value: Signal<Hsla>,
     on_change_end: impl Fn(Hsla) + 'static,
@@ -58,7 +52,6 @@ pub fn color_picker_of(
         )
 }
 
-/// A saved color as a small swatch; `selected` draws the focus ring.
 pub fn color_swatch_of(color: Hsla, selected: bool) -> impl IntoElement {
     color_swatch()
         .color(Some(color))

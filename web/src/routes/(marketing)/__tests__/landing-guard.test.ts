@@ -3,17 +3,6 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-/**
- * Landing guard (plan 05): the marketing surface draws colour ONLY through the
- * palette/hue tokens (§61 — no literal colours, no Tailwind default-palette
- * classes), and the rebuilt landing keeps its reader hrefs on the guarded
- * surahPathFor(ctx, …) path. Mockups win over sub-plan text; this file pins
- * the parts a screenshot cannot.
- *
- * Paths are cwd-relative (tests run from web/) — import.meta.url is not a
- * file: URL under the vite-plus test runner, so new URL(...) walking fails.
- */
-
 function walk(dir: string, extension: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const child = join(dir, entry.name);
@@ -44,7 +33,6 @@ describe("landing colour discipline (§61)", () => {
       const source = read(path);
       expect(source, `${path}: oklch()`).not.toMatch(/oklch\(/i);
       expect(source, `${path}: rgb()/hsl()`).not.toMatch(/\b(?:rgb|rgba|hsl|hsla)\(/i);
-      // 6+ hex digits — anchors like #main/#surahs cannot match.
       expect(source, `${path}: hex`).not.toMatch(/#[0-9a-fA-F]{6}\b/);
     }
   });
@@ -79,7 +67,7 @@ describe("landing href discipline (nav-guard complement)", () => {
 
 describe("landing i18n keys", () => {
   function catalog(locale: string): Record<string, string> {
-    return JSON.parse(read(join("messages", `${locale}.json`)));
+    return JSON.parse(read(join("messages", `${locale}.json`))) as Record<string, string>;
   }
 
   const NEW_KEYS = [

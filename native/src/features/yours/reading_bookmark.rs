@@ -1,7 +1,3 @@
-//! "Your reading place" (web `ReadingBookmarkCard.svelte`, PARITY F3): the
-//! page the reader chose to come back to (`reading.bookmark`, synced with
-//! the preferences), shown only while one is set.
-
 use eq_core::{
     i18n::keys,
     store::preferences::{self, ReadingBookmark},

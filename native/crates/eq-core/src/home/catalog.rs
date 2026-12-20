@@ -1,18 +1,11 @@
-//! The app's [`CardCatalog`]: what home-card validation may reference
-//! (web `cards.svelte.ts`: `TRANSLATION_CATALOGUE_BY_ID` for `sourceId`,
-//! `snippetForSlug` for snippet slugs).
-
 use crate::{quran::catalogue, store::home::CardCatalog};
 
 use super::snippets::snippet_for_slug;
 
-/// The baked translation catalogue plus the baked snippet list.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct AppCatalog;
 
 impl CardCatalog for AppCatalog {
-    /// A card's pinned translation: a catalogue translation id (Arabic is
-    /// `null` on the wire, never an id).
     fn known_source(&self, source_id: &str) -> bool {
         catalogue::translation(source_id).is_some()
     }

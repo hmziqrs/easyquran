@@ -19,7 +19,9 @@ const DATA_PATH = [
   path.resolve(process.cwd(), "web/static/quran-meta/quran-data.json"),
 ].find((candidate) => existsSync(candidate));
 if (!DATA_PATH) throw new Error("missing quran-data.json fixture");
-const QURAN: QuranData = createQuranData(JSON.parse(readFileSync(DATA_PATH, "utf8")));
+const QURAN: QuranData = createQuranData(
+  JSON.parse(readFileSync(DATA_PATH, "utf8")) as Parameters<typeof createQuranData>[0],
+);
 
 const KEY_CASES: readonly (readonly [raw: string, key: string])[] = [
   ["Al-Baqarah", "bakara"],
@@ -92,24 +94,29 @@ function catalogueTokens(raw: string): string[] {
     .filter((token) => token.length > 0);
 }
 
-function osaReference(a: string, b: string): number {
-  const rows: number[][] = Array.from({ length: a.length + 1 }, () =>
-    Array.from({ length: b.length + 1 }, () => 0),
+function osaRefCell(rows: number[][], a: string, b: string, i: number, j: number): number {
+  const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+  const cell = Math.min(
+    (rows[i - 1]?.[j] ?? Infinity) + 1,
+    (rows[i]?.[j - 1] ?? Infinity) + 1,
+    (rows[i - 1]?.[j - 1] ?? Infinity) + cost,
   );
-  for (let i = 0; i <= a.length; i += 1) rows[i]![0] = i;
-  for (let j = 0; j <= b.length; j += 1) rows[0]![j] = j;
+  if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+    return Math.min(cell, (rows[i - 2]?.[j - 2] ?? Infinity) + 1);
+  }
+  return cell;
+}
+
+function osaReference(a: string, b: string): number {
+  const rows: number[][] = Array.from({ length: a.length + 1 }, () => Array.from({ length: b.length + 1 }, () => 0));
+  for (let i = 0; i <= a.length; i += 1) must(rows[i])[0] = i;
+  for (let j = 0; j <= b.length; j += 1) must(rows[0])[j] = j;
   for (let i = 1; i <= a.length; i += 1) {
     for (let j = 1; j <= b.length; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let cell = Math.min(rows[i - 1]![j]! + 1, rows[i]![j - 1]! + 1, rows[i - 1]![j - 1]! + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-        const transposition = rows[i - 2]![j - 2]! + 1;
-        if (transposition < cell) cell = transposition;
-      }
-      rows[i]![j] = cell;
+      must(rows[i])[j] = osaRefCell(rows, a, b, i, j);
     }
   }
-  return rows[a.length]![b.length]!;
+  return rows[a.length]?.[b.length] ?? 0;
 }
 
 const DISTANCE_PAIRS: readonly (readonly [string, string])[] = [
@@ -226,30 +233,30 @@ describe("makeTranslitScorer", () => {
   it("scores alias and field exact keys at 0.75 and 0.70", () => {
     const scorer = makeTranslitScorer("bakarah");
     expect(scorer).not.toBeNull();
-    expect(scorer!([field("bakara")])).toBe(0.7);
-    expect(scorer!([alias("bakara")])).toBe(0.75);
+    expect(must(scorer)([field("bakara")])).toBe(0.7);
+    expect(must(scorer)([alias("bakara")])).toBe(0.75);
   });
 
   it("scores distance one at 0.50 and distance two at 0.40", () => {
-    expect(makeTranslitScorer("mariam")!([field("maryam")])).toBe(0.5);
-    expect(makeTranslitScorer("meryem")!([field("maryam")])).toBe(0.4);
+    expect(must(makeTranslitScorer("mariam"))([field("maryam")])).toBe(0.5);
+    expect(must(makeTranslitScorer("meryem"))([field("maryam")])).toBe(0.4);
   });
 
   it("folds per-word needles for multi-word queries", () => {
-    expect(makeTranslitScorer("surh baqarah")!([field("bakara")])).toBe(0.7);
-    expect(makeTranslitScorer("surah yaseen")!([field("yasin")])).toBe(0.7);
+    expect(must(makeTranslitScorer("surh baqarah"))([field("bakara")])).toBe(0.7);
+    expect(must(makeTranslitScorer("surah yaseen"))([field("yasin")])).toBe(0.7);
   });
 
   it("returns zero for unrelated keys and never lowers a raw score under max()", () => {
-    expect(makeTranslitScorer("baqarah")!([field("nur")])).toBe(0);
-    const translit = makeTranslitScorer("baqarah")!([field("bakara")]);
+    expect(must(makeTranslitScorer("baqarah"))([field("nur")])).toBe(0);
+    const translit = must(makeTranslitScorer("baqarah"))([field("bakara")]);
     expect(Math.max(0.8, translit)).toBe(0.8);
   });
 
   it("pre-rejects two-edit keys at length delta two or more and accepts delta one", () => {
-    expect(makeTranslitScorer("fatiha")!([field("fath")])).toBe(0);
-    expect(makeTranslitScorer("fatiha")!([field("fatiha")])).toBe(0.7);
-    expect(makeTranslitScorer("zilzal")!([field("zalzala")])).toBe(0.4);
+    expect(must(makeTranslitScorer("fatiha"))([field("fath")])).toBe(0);
+    expect(must(makeTranslitScorer("fatiha"))([field("fatiha")])).toBe(0.7);
+    expect(must(makeTranslitScorer("zilzal"))([field("zalzala")])).toBe(0.4);
   });
 });
 
@@ -277,14 +284,15 @@ describe("catalogue census", () => {
     const offenders: string[] = [];
     for (const surah of QURAN.surahs) {
       const tokens = catalogueTokens(surah.transliteration);
-      if (tokens.length > 1 && !allowed.has(tokens[0]!))
-        offenders.push(`${surah.num}:${tokens[0]}`);
+      if (tokens.length > 1 && !allowed.has(must(tokens[0]))) offenders.push(`${surah.num}:${tokens[0]}`);
     }
     expect(offenders).toEqual([]);
   });
 
   it("builds identical tables from two decodes of the same catalogue", () => {
-    const second = createQuranData(JSON.parse(readFileSync(DATA_PATH, "utf8")));
+    const second = createQuranData(
+      JSON.parse(readFileSync(DATA_PATH, "utf8")) as Parameters<typeof createQuranData>[0],
+    );
     expect(surahTranslitKeys(second.surahs)).toEqual(surahTranslitKeys(QURAN.surahs));
   });
 });
@@ -297,10 +305,15 @@ describe("surahTranslitKeys", () => {
   it("folds name, transliteration and slug into deduped field keys", () => {
     const table = surahTranslitKeys(QURAN.surahs);
     expect(table).toHaveLength(114);
-    const baqarah = table[1]!;
+    const baqarah = must(table[1]);
     expect(baqarah.every((entry) => entry.kind === "field")).toBe(true);
     expect(baqarah.map((entry) => entry.key)).toEqual(["bakara"]);
-    const duha = table[92]!;
+    const duha = must(table[92]);
     expect(duha.map((entry) => entry.key)).toEqual(["duha", "dhuha"]);
   });
 });
+
+function must<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("expected defined value");
+  return value;
+}

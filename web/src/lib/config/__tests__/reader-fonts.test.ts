@@ -3,12 +3,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import {
-  ARABIC_FONTS,
-  ARABIC_FONT_IDS,
-  enabledArabicFontIds,
-  TRANSLATION_FAMILIES,
-} from "#lib/config/reader-fonts.js";
+import { ARABIC_FONTS, ARABIC_FONT_IDS, enabledArabicFontIds, TRANSLATION_FAMILIES } from "#lib/config/reader-fonts.js";
 import { QuranDataEnvironment } from "#lib/quran/environment.js";
 import {
   ARABIC_FONT_MAX,
@@ -25,9 +20,7 @@ function findWebRoot(): string {
     }
     dir = resolve(dir, "..");
   }
-  throw new Error(
-    "reader-fonts literal-sync guard: could not locate web/ root from " + process.cwd(),
-  );
+  throw new Error("reader-fonts literal-sync guard: could not locate web/ root from " + process.cwd());
 }
 
 const APP_HTML = readFileSync(resolve(findWebRoot(), "src/app.html"), "utf8");
@@ -37,10 +30,7 @@ describe("app.html pre-paint literal sync", () => {
     expect(APP_HTML.includes("arabicFont")).toBe(false);
     expect(APP_HTML.includes("--reader-arabic-family")).toBe(false);
     for (const id of ARABIC_FONT_IDS) {
-      expect(
-        APP_HTML.includes(`"${id}"`),
-        `app.html must not mirror font id "${id}" pre-paint`,
-      ).toBe(false);
+      expect(APP_HTML.includes(`"${id}"`), `app.html must not mirror font id "${id}" pre-paint`).toBe(false);
     }
   });
 

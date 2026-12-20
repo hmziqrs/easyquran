@@ -14,9 +14,9 @@ describe("QuranApiAvailability", () => {
     expect(skipped).not.toHaveBeenCalled();
 
     availability.reset();
-    await expect(
-      availability.run(() => Promise.reject(new FetchTimeoutError())),
-    ).rejects.toBeInstanceOf(FetchTimeoutError);
+    await expect(availability.run(() => Promise.reject(new FetchTimeoutError()))).rejects.toBeInstanceOf(
+      FetchTimeoutError,
+    );
     await expect(availability.run(skipped)).rejects.toBeInstanceOf(QuranApiUnavailableError);
   });
 
@@ -44,9 +44,7 @@ describe("QuranApiAvailability", () => {
   it("allows one half-open real request and coalesces competing probes", async () => {
     let now = 0;
     const availability = new QuranApiAvailability({ cooldownMs: 100, now: () => now });
-    await expect(availability.run(() => Promise.reject(new Error("offline")))).rejects.toThrow(
-      "offline",
-    );
+    await expect(availability.run(() => Promise.reject(new Error("offline")))).rejects.toThrow("offline");
 
     now = 100;
     let resolveProbe: ((value: string) => void) | undefined;
@@ -70,10 +68,7 @@ describe("QuranApiAvailability", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(
-      availability.run(
-        () => Promise.reject(new DOMException("aborted", "AbortError")),
-        controller.signal,
-      ),
+      availability.run(() => Promise.reject(new DOMException("aborted", "AbortError")), controller.signal),
     ).rejects.toMatchObject({ name: "AbortError" });
 
     await expect(availability.run(() => Promise.resolve("healthy"))).resolves.toBe("healthy");

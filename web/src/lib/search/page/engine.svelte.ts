@@ -3,12 +3,7 @@ import type { QuranData } from "#lib/data/quran-data.js";
 import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
 import { quranSearch } from "#lib/quran/search.js";
 import { containsArabicScript } from "#lib/quran/search/normalize-latin.js";
-import {
-  DEFAULT_LIMIT,
-  DEFAULT_OFFSET,
-  MAX_OFFSET,
-  MIN_QUERY_LEN,
-} from "#lib/quran/search/normalize.js";
+import { DEFAULT_LIMIT, DEFAULT_OFFSET, MAX_OFFSET, MIN_QUERY_LEN } from "#lib/quran/search/normalize.js";
 import {
   searchHitAnchorAyah,
   searchHitSurah,
@@ -30,11 +25,9 @@ import type { SectionHit, SectionState, SurahSuggestion } from "./types";
 
 export type { SectionGate, SectionHit, SectionPhase, SectionState, SurahSuggestion } from "./types";
 
-/** Sections Map key for the Arabic corpus, never a translation id. */
 export const ARABIC_SECTION_ID = "arabic";
 
 const SEARCH_DEBOUNCE_MS = 140;
-/** Room for the full sajda list plus coordinate matches beside it. */
 const NAV_LIMIT = 18;
 
 function refines(prev: string, next: string): boolean {
@@ -89,23 +82,10 @@ function translationHitToSectionHit(hit: TranslationSearchHit): SectionHit {
   };
 }
 
-/**
- * Client-side search orchestrator for /app/search: debounced run over the Arabic
- * corpus plus every selected, cached, LTR translation, with per-section state,
- * bounded worker concurrency, stale-run dropping and isolated failure.
- */
 class Engine implements SearchEngine {
   inputQuery = $state("");
   committedQuery = $state("");
   searching = $state(false);
-  /**
-   * Render-facing section snapshot. The internal Map is plain (unreactive);
-   * every mutation republishes a fresh array here. A $state Map was tried and
-   * its updates never invalidated the page's {#each} fragments (results
-   * computed but the UI stayed on skeletons, dev and prod, svelte 5.56.8) —
-   * while $state.raw array replaces from async continuations provably render
-   * (surahSuggestions does). Keep this shape until the toolchain is retested.
-   */
   sectionList = $state.raw<readonly SectionState[]>([]);
   surahSuggestions = $state.raw<SurahSuggestion[]>([]);
   navSuggestions = $state.raw<readonly NavMatch[]>([]);
@@ -143,7 +123,6 @@ class Engine implements SearchEngine {
     const query = rawQuery.trim();
     const seq = ++this.#seq;
     this.committedQuery = query;
-    // Executed searches land in local recents; the store owns pause/cap/dedupe.
     if (query.length >= MIN_QUERY_LEN) {
       const prev = this.#typing !== null && refines(this.#typing, query) ? this.#typing : undefined;
       searchRecents.record(query, undefined, prev);
@@ -187,20 +166,13 @@ class Engine implements SearchEngine {
     this.searching = false;
   }
 
-  async #runBatches(
-    query: string,
-    ids: readonly string[],
-    seq: number,
-    arabicOnly: boolean,
-  ): Promise<void> {
+  async #runBatches(query: string, ids: readonly string[], seq: number, arabicOnly: boolean): Promise<void> {
     if (arabicOnly || ids.length === 0) return;
     const validator = await this.#validator();
     if (seq !== this.#seq) return;
     for (const batch of batchPlan(ids, SEARCH_BATCH_SIZE)) {
       if (seq !== this.#seq) return;
-      await Promise.allSettled(
-        batch.map((id) => this.#fetchInto(id, DEFAULT_OFFSET, seq, query, validator)),
-      );
+      await Promise.allSettled(batch.map((id) => this.#fetchInto(id, DEFAULT_OFFSET, seq, query, validator)));
     }
   }
 
@@ -244,7 +216,6 @@ class Engine implements SearchEngine {
     }
   }
 
-  /** Applies an immutable section update and republishes the render snapshot. */
   #patchSection(sectionId: string, patch: Partial<SectionState>): void {
     const section = this.#sections.get(sectionId);
     if (!section) return;
@@ -289,8 +260,7 @@ class Engine implements SearchEngine {
           }));
       } else {
         const ranked = suggestSurahs(data.surahs, text);
-        this.surahSuggestions =
-          place === null ? ranked : ranked.filter((s) => data.surahByNum(s.num)?.place === place);
+        this.surahSuggestions = place === null ? ranked : ranked.filter((s) => data.surahByNum(s.num)?.place === place);
       }
       this.navSuggestions = matchNav(data, query, NAV_LIMIT);
     } catch {
@@ -340,7 +310,6 @@ class Engine implements SearchEngine {
     void this.#fetchInto(sectionId, section.offset, seq);
   }
 
-  /** Runs newly-cached selected translations once, without rebuilding existing sections. */
   onArtifactsChanged(): void {
     const query = this.committedQuery;
     if (query.length < MIN_QUERY_LEN || containsArabicScript(query)) return;
@@ -365,7 +334,6 @@ class Engine implements SearchEngine {
   }
 }
 
-/** Creates an isolated engine instance; the page owns its lifetime and calls `dispose()` on unmount. */
 export function createSearchEngine(): SearchEngine {
   return new Engine();
 }

@@ -6,7 +6,6 @@ const { workerStub, workerStatusListeners } = vi.hoisted(() => {
   const listeners = new Set<(status: string, detail?: string) => void>();
   return {
     workerStatusListeners: listeners,
-    // eslint-disable-next-line anti-slop/no-object-as-type -- vi.fn doubles the quranWorker surface; only readRange/onStatus are exercised here
     workerStub: {
       readRange: vi.fn(),
       onStatus: vi.fn((cb: (status: string, detail?: string) => void) => {
@@ -108,28 +107,23 @@ describe("createStackedTranslations", () => {
 
   it("loads an extra and resolves ready text in store order", async () => {
     stackedTranslations.setIds(["en.sahih", "ur.jalandhry"]);
-    workerStub.readRange.mockImplementation(
-      (f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
-        Promise.resolve(rangeText(id, f, t)),
+    workerStub.readRange.mockImplementation((f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
+      Promise.resolve(rangeText(id, f, t)),
     );
     const ctrl = makeController({ from: 1, to: 3, routeKey: "surah:1", routeSourceId: null });
     ctrl.sync();
     expect(loadingFor(ctrl.state, "1:1")).toEqual(["en.sahih", "ur.jalandhry"]);
     await flush();
     expect(loadingFor(ctrl.state, "1:1")).toEqual([]);
-    expect(stackedFor(ctrl.state, "1:1").map((t) => t.sourceId)).toEqual([
-      "en.sahih",
-      "ur.jalandhry",
-    ]);
+    expect(stackedFor(ctrl.state, "1:1").map((t) => t.sourceId)).toEqual(["en.sahih", "ur.jalandhry"]);
     expect(stackedFor(ctrl.state, "1:1")[0]?.text).toBe("en.sahih-v1");
     ctrl.dispose();
   });
 
   it("accumulates byVerse across from/to expansion without clearing (no skeleton re-flash)", async () => {
     stackedTranslations.setIds(["en.sahih"]);
-    workerStub.readRange.mockImplementation(
-      (f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
-        Promise.resolve(rangeText(id, f, t)),
+    workerStub.readRange.mockImplementation((f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
+      Promise.resolve(rangeText(id, f, t)),
     );
     const inputs: Inputs = { from: 1, to: 3, routeKey: "surah:1", routeSourceId: null };
     const ctrl = makeController(inputs);
@@ -149,9 +143,8 @@ describe("createStackedTranslations", () => {
 
   it("clears byVerse only on route-identity change, never on range expansion", async () => {
     stackedTranslations.setIds(["en.sahih"]);
-    workerStub.readRange.mockImplementation(
-      (f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
-        Promise.resolve(rangeText(id, f, t)),
+    workerStub.readRange.mockImplementation((f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
+      Promise.resolve(rangeText(id, f, t)),
     );
     const inputs: Inputs = { from: 1, to: 3, routeKey: "surah:1", routeSourceId: null };
     const ctrl = makeController(inputs);
@@ -256,9 +249,8 @@ describe("createStackedTranslations", () => {
 
   it("re-selecting a deselected errored extra retries instead of staying stuck", async () => {
     stackedTranslations.setIds(["en.sahih"]);
-    workerStub.readRange.mockImplementation(
-      (f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
-        Promise.resolve(rangeText(id, f, t)),
+    workerStub.readRange.mockImplementation((f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
+      Promise.resolve(rangeText(id, f, t)),
     );
     workerStub.readRange.mockRejectedValueOnce(new Error("cold"));
     const ctrl = makeController({ from: 1, to: 3, routeKey: "surah:1", routeSourceId: null });
@@ -281,9 +273,8 @@ describe("createStackedTranslations", () => {
 
   it("does not refetch a ready extra when only the selection changes elsewhere", async () => {
     stackedTranslations.setIds(["en.sahih"]);
-    workerStub.readRange.mockImplementation(
-      (f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
-        Promise.resolve(rangeText(id, f, t)),
+    workerStub.readRange.mockImplementation((f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
+      Promise.resolve(rangeText(id, f, t)),
     );
     const ctrl = makeController({ from: 1, to: 3, routeKey: "surah:1", routeSourceId: null });
     ctrl.sync();
@@ -294,7 +285,7 @@ describe("createStackedTranslations", () => {
     stackedTranslations.toggle("ur.jalandhry");
     ctrl.sync();
     await flush();
-    const calledSources = workerStub.readRange.mock.calls.map((c) => c[3]);
+    const calledSources = workerStub.readRange.mock.calls.map((c) => String(c[3]));
     expect(calledSources.filter((id) => id === "en.sahih")).toHaveLength(0);
     expect(calledSources.filter((id) => id === "ur.jalandhry")).toHaveLength(1);
     ctrl.dispose();
@@ -302,9 +293,8 @@ describe("createStackedTranslations", () => {
 
   it("a ready extra that errors on an expansion refetch keeps loaded text without a doubled error row", async () => {
     stackedTranslations.setIds(["en.sahih"]);
-    workerStub.readRange.mockImplementation(
-      (f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
-        Promise.resolve(rangeText(id, f, t)),
+    workerStub.readRange.mockImplementation((f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
+      Promise.resolve(rangeText(id, f, t)),
     );
     const inputs: Inputs = { from: 1, to: 3, routeKey: "surah:1", routeSourceId: null };
     const ctrl = makeController(inputs);
@@ -324,9 +314,8 @@ describe("createStackedTranslations", () => {
 
   it("an id with no catalogue meta surfaces as an error, never a silent ready", async () => {
     stackedTranslations.setIds(["en.sahih"]);
-    workerStub.readRange.mockImplementation(
-      (f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
-        Promise.resolve(rangeText(id, f, t)),
+    workerStub.readRange.mockImplementation((f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
+      Promise.resolve(rangeText(id, f, t)),
     );
     const ctrl = createStackedTranslations({
       from: () => 1,
@@ -383,11 +372,11 @@ describe("createStackedTranslations", () => {
     ctrl.sync();
     expect(pending.length).toBe(2);
 
-    pending[0]!(rangeText("en.sahih", 1, 3));
+    pending[0]?.(rangeText("en.sahih", 1, 3));
     await flush();
     expect(ctrl.state.byVerse.size).toBe(0);
 
-    pending[1]!(rangeText("en.sahih", 1, 3));
+    pending[1]?.(rangeText("en.sahih", 1, 3));
     await flush();
     expect(ctrl.state.byVerse.size).toBe(3);
     ctrl.dispose();
@@ -400,7 +389,6 @@ describe("createStackedTranslations", () => {
     ctrl.sync();
     const options = workerStub.readRange.mock.calls[0]?.[5];
     expect(options).toMatchObject({ hedgeAfterMs: LOCAL_HEDGE_BUDGET_MS });
-    // SAFETY: the toMatchObject above pins options to the ReadOptions bag passed by fetchExtra
     expect((options as { signal?: AbortSignal } | undefined)?.signal).toBeInstanceOf(AbortSignal);
     ctrl.dispose();
   });
@@ -478,7 +466,6 @@ describe("createStackedTranslations", () => {
       ctrl.sync();
       await flush();
 
-      // Burn the whole ladder.
       await vi.advanceTimersByTimeAsync(1200);
       await vi.advanceTimersByTimeAsync(4000);
       await vi.advanceTimersByTimeAsync(9000);
@@ -488,9 +475,8 @@ describe("createStackedTranslations", () => {
       expect(workerStub.readRange).not.toHaveBeenCalled();
 
       emitWorkerStatus("translation-fetch-failed", "en.sahih");
-      workerStub.readRange.mockImplementation(
-        (f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
-          Promise.resolve(rangeText(id, f, t)),
+      workerStub.readRange.mockImplementation((f: number, t: number, _v: AyahCoordinateValidator, id: string) =>
+        Promise.resolve(rangeText(id, f, t)),
       );
       emitWorkerStatus("ready");
       await flush();

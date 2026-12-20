@@ -4,7 +4,6 @@ use validator::Validate;
 
 use crate::db::sea_models::email_verification::AdminEmailVerificationQuery;
 
-// Must match `email_verification::Entity::generate_code`'s 8-char code length.
 const CODE_LEN: u64 = 8;
 
 #[derive(Debug, Deserialize, Serialize, Validate)]

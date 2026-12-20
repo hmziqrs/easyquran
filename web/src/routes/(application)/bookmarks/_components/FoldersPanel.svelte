@@ -1,17 +1,17 @@
 <script lang="ts">
   import { Icon } from "#lib/components/icon/index.js";
-  import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import * as AlertDialog from "@hmziqrs/brand-svelte/ui/alert-dialog";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { mergeProps } from "bits-ui";
-  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import * as DropdownMenu from "@hmziqrs/brand-svelte/ui/dropdown-menu";
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from "#lib/components/ui/tooltip/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
+  } from "@hmziqrs/brand-svelte/ui/tooltip";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import type { BookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
   import type { BookmarkFolder } from "#lib/bookmarks/schema.js";

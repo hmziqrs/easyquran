@@ -2,7 +2,7 @@
   import { onDestroy } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { loadQuranData } from "#lib/data/quran-data-client.js";
   import { routeContextFromParams } from "#lib/data/quran.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
@@ -50,7 +50,7 @@
     class="sticky top-28 z-10 mx-auto my-2 flex w-fit max-w-full items-center gap-2 rounded-card border border-border bg-popover/95 py-1 ps-4 pe-1 text-sm text-foreground-secondary backdrop-blur-md"
   >
     <span class="truncate">{reader_threads_resumed()}</span>
-    <Button size="sm" variant="outline-ink" onclick={startOver}>{reader_threads_start_over()}</Button>
+    <Button size="sm" variant="outline" onclick={startOver}>{reader_threads_start_over()}</Button>
     <Button size="sm" variant="ghost" onclick={() => sessions.dismissOffer()}>
       {reader_threads_close()}
     </Button>

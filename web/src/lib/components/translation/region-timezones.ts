@@ -1,8 +1,3 @@
-// GENERATED from IANA tzdata zone.tab, plus the legacy spelling ICU-based browsers report for each
-// zone (Chrome: Asia/Calcutta for Asia/Kolkata). Only countries listed in REGION_LANGUAGES are kept.
-// Regenerate if REGION_LANGUAGES gains a country; timezone↔country assignments change very rarely.
-
-/** Country → its IANA timezone ids, space-separated (inverted on first lookup). */
 export const COUNTRY_TIMEZONES: Readonly<Record<string, string>> = Object.freeze({
   AE: "Asia/Dubai",
   AF: "Asia/Kabul",

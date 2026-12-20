@@ -12,13 +12,9 @@ describe("verseKey / parseKey", () => {
   });
 
   it("returns a safe {1,1} sentinel for malformed keys instead of NaN", () => {
-    // SAFETY: deliberately bypassing the VerseKey brand to feed a malformed key; the literal is the exact invalid input under test.
     expect(parseKey("not-a-key" as never)).toEqual({ num: 1, n: 1 });
-    // SAFETY: deliberately bypassing the VerseKey brand to feed a malformed key; the literal is the exact invalid input under test.
     expect(parseKey("2" as never)).toEqual({ num: 1, n: 1 });
-    // SAFETY: deliberately bypassing the VerseKey brand to feed a malformed key; the literal is the exact invalid input under test.
     expect(parseKey("2:" as never)).toEqual({ num: 1, n: 1 });
-    // SAFETY: deliberately bypassing the VerseKey brand to feed a malformed key; the literal is the exact invalid input under test.
     expect(parseKey(":5" as never)).toEqual({ num: 1, n: 1 });
   });
 });
@@ -87,7 +83,6 @@ describe("immutable Quran metadata", () => {
 });
 
 describe("baked diacritized surah names", () => {
-  // Same fold as web/scripts/gen-surah-names.ts: marks, tatweel and alef forms differ; base letters must not.
   const fold = (value: string): string =>
     value
       .replace(/\u0640/gu, "")

@@ -64,10 +64,7 @@ export async function cacheAudioFile(recording: AudioRecording, url: string): Pr
   }
 }
 
-export async function cachedAudioObjectUrl(
-  recording: AudioRecording,
-  url: string,
-): Promise<string | null> {
+export async function cachedAudioObjectUrl(recording: AudioRecording, url: string): Promise<string | null> {
   if (!offlineAllowed(recording)) return null;
   if (!hasCacheStorage()) return null;
   if (!readIndex().has(url)) return null;

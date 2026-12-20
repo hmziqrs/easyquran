@@ -1,4 +1,3 @@
-/** Global search palette. Any surface can open it; the palette itself owns the query. */
 class CommandPalette {
   open = $state(false);
   query = $state("");

@@ -6,17 +6,13 @@ use crate::error::DbResult;
 use super::model::ActiveModel;
 use super::*;
 
-/// Decision clock: a decision is due this many seconds after the appeal is submitted.
 pub const DECISION_CLOCK_SECS: i64 = 7 * 24 * 60 * 60;
-/// Appeals are evidence kept with the notice they answer (12 months).
 pub const APPEAL_RETENTION_SECS: i64 = 365 * 24 * 60 * 60;
 pub const RETENTION_CLASS: &str = "enforcement_12m";
 pub const STATUS_OPEN: &str = "open";
 pub const MAX_STATEMENT_CHARS: usize = 2_000;
 
 impl Entity {
-    /// Records the appeal for a notice. One per notice: returns `false` when one
-    /// already exists, and writes nothing. The caller answers the same either way.
     pub async fn submit<C: ConnectionTrait>(
         conn: &C,
         notice: &enforcement_notice::Model,
@@ -48,7 +44,6 @@ impl Entity {
         Ok(true)
     }
 
-    /// Open appeals whose decision clock has run out.
     pub async fn overdue_count<C: ConnectionTrait>(conn: &C, now: i64) -> DbResult<u64> {
         Ok(Self::find()
             .filter(Column::Status.eq(STATUS_OPEN))
@@ -57,7 +52,6 @@ impl Entity {
             .await?)
     }
 
-    /// Appeals still awaiting a decision, overdue or not (A26 digest).
     pub async fn open_count<C: ConnectionTrait>(conn: &C) -> DbResult<u64> {
         Ok(Self::find()
             .filter(Column::Status.eq(STATUS_OPEN))
@@ -65,7 +59,6 @@ impl Entity {
             .await?)
     }
 
-    /// Open appeals, oldest first, for the operator review list. `status` filters when set.
     pub async fn list_for_review<C: ConnectionTrait>(
         conn: &C,
         status: Option<&str>,
@@ -80,8 +73,6 @@ impl Entity {
         Ok(query.limit(limit).all(conn).await?)
     }
 
-    /// Records the decision on one open appeal. Setting `decided_at` and leaving `open`
-    /// stops the decision clock: `overdue_count` and `open_count` only see open rows.
     pub async fn decide<C: ConnectionTrait>(
         conn: &C,
         id: i64,
@@ -105,7 +96,6 @@ impl Entity {
 pub const DECISION_UPHELD: &str = "upheld";
 pub const DECISION_OVERTURNED: &str = "overturned";
 
-/// Decisions an operator may record. Anything else is refused before the row is read.
 pub fn is_decision(raw: &str) -> bool {
     matches!(raw, DECISION_UPHELD | DECISION_OVERTURNED)
 }

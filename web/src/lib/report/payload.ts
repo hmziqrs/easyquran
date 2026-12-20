@@ -1,17 +1,7 @@
-/**
- * Report intake (A24). Builds the POST body for /report/v1/submit. Pure: no I/O,
- * so the route and the tests share one normaliser. The server enforces the same
- * limits (closed reason set, positive integer id, 2000-char details).
- */
-
 export const REPORT_TARGET_KINDS = ["post", "comment", "translation"] as const;
 export type ReportTargetKind = (typeof REPORT_TARGET_KINDS)[number];
 
-/** Kinds the /report form offers. Translation reports come from the verse toolbar. */
-export const REPORT_FORM_TARGET_KINDS = [
-  "post",
-  "comment",
-] as const satisfies readonly ReportTargetKind[];
+export const REPORT_FORM_TARGET_KINDS = ["post", "comment"] as const satisfies readonly ReportTargetKind[];
 
 export const REPORT_REASONS = [
   "spam",
@@ -36,7 +26,6 @@ export interface ReportFormInput {
   readonly contactEmail: string;
 }
 
-/** Wire body for POST /report/v1/submit. Optional fields are set only when present. */
 export interface ReportBody {
   target_kind: ReportTargetKind;
   target_id: string;
@@ -58,16 +47,11 @@ function trimmedOrUndefined(raw: string): string | undefined {
   return value === "" ? undefined : value;
 }
 
-/** `<source_id>:<surah 1-114>:<ayah 1-286>`, the same bounds the server checks. */
 export function isTranslationTarget(raw: string): boolean {
   const parts = raw.split(":");
   if (parts.length !== 3) return false;
   const [source = "", surah = "", ayah = ""] = parts;
-  if (
-    !TRANSLATION_SOURCE_ID.test(source) ||
-    !POSITIVE_INT.test(surah) ||
-    !POSITIVE_INT.test(ayah)
-  ) {
+  if (!TRANSLATION_SOURCE_ID.test(source) || !POSITIVE_INT.test(surah) || !POSITIVE_INT.test(ayah)) {
     return false;
   }
   return Number(surah) <= 114 && Number(ayah) <= 286;
@@ -78,7 +62,6 @@ function validTarget(kind: ReportTargetKind, targetId: string): boolean {
   return TARGET_ID.test(targetId);
 }
 
-/** Normalise the form. Blank optional fields are omitted from the body. */
 export function buildReportPayload(input: ReportFormInput): ReportBuild {
   const targetId = input.targetId.trim();
   if (!validTarget(input.targetKind, targetId)) return { ok: false, error: "invalid_target" };

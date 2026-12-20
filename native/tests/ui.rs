@@ -1,7 +1,3 @@
-//! The UI library's headless tests: the wrappers feature screens build on
-//! (the stub page frame, the dialog card, toasts) react through the UI only,
-//! on a manual clock.
-
 use std::time::{Duration, SystemTime};
 
 use easyquran::{
@@ -17,7 +13,6 @@ use nsh_core::prelude::*;
 use nsh_engine::{Clock, EngineConfig, Points, Root, Size};
 use nsh_testing::Headless;
 
-/// A stub page, a dialog card behind a button, and the toast host.
 #[component]
 fn KitRoot() -> impl IntoElement {
     let open = signal(false);
@@ -36,7 +31,6 @@ fn KitRoot() -> impl IntoElement {
         .child(toast_host())
 }
 
-/// `run_for` needs a manual clock (NSH 0.6): every root starts on one.
 fn manual(root: Root) -> Headless {
     let mut config = EngineConfig::new(root);
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
@@ -54,8 +48,6 @@ fn start(viewport: Option<Size<Points>>) -> Headless {
 
 #[test]
 fn the_stub_page_says_it_is_not_built() -> Result<(), String> {
-    // Desktop width: the page draws its own heading (phones leave it to
-    // the system header).
     let mut app = start(Some(Size::new(Points(1200.0), Points(800.0))));
     app.wait_for("text:Not built yet")?;
     app.wait_for("text:detail line")?;
@@ -80,14 +72,11 @@ fn a_notify_shows_a_toast_that_times_out() -> Result<(), String> {
     app.press("role:button[Notify]")?;
     app.run_for(Duration::from_millis(300))?;
     app.wait_for("text:Saved")?;
-    // The toast lives 5 s on the manual clock; nothing moves but the test.
     app.run_for(Duration::from_secs(6))?;
     app.wait_for_gone("text:Saved", Duration::from_secs(1))?;
     Ok(())
 }
 
-/// The appearance store switches the whole theme at run time: a token a
-/// binding resolved changes with the palette and with the mode.
 #[component]
 fn AppearanceRoot() -> impl IntoElement {
     use easyquran::stores::appearance::{AppearanceMode, AppearanceStore};
@@ -132,9 +121,6 @@ fn palette_and_mode_switch_the_resolved_tokens() -> Result<(), String> {
     Ok(())
 }
 
-/// Quran text reaches the screen byte for byte: the verse, then the
-/// ornament span, nothing trimmed or normalised; tajweed runs join back
-/// into the string the segments carried.
 #[component]
 fn ArabicRoot() -> impl IntoElement {
     use easyquran::ui::arabic::{ArabicStyle, QuranScript, ayah_text, plain_ayah};
@@ -159,8 +145,6 @@ fn ArabicRoot() -> impl IntoElement {
 fn arabic_text_mounts_verbatim() -> Result<(), String> {
     use easyquran::ui::arabic::{Digits, ornament_text};
     use easyquran::ui::specimen::{INDOPAK, UTHMANI, tajweed_rows};
-    // Tall enough for all three long ayahs: `texts()` reports only what
-    // is inside the viewport.
     let mut config = EngineConfig::new(Root::of::<ArabicRoot>());
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
     config.viewport = Size::new(Points(800.0), Points(4000.0));

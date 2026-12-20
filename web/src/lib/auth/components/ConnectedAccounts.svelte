@@ -1,7 +1,7 @@
 <script lang="ts">
   import { freshAuthRequired, isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
   import { tick } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import {
     accountClient,
     canUnlinkIdentity,

@@ -116,14 +116,6 @@ pub async fn resend(
     let code_hash = crate::utils::code_hash::hash_code(&state.secret_key, &code);
     email_verification::Entity::regenerate_for_email(pool, user_id, &user.email, code_hash).await?;
 
-    // ── DELIVERY: verification-code hand-off ──────────────────────────────────
-    // Same contract as the forgot-password DELIVERY block: this is the single
-    // place the plaintext code leaves the request. Change how a code reaches the
-    // user (SMTP, log file, test fixture…) by editing ONLY this block.
-    // Non-production logs the code AND echoes it in the response body (dev has
-    // no SMTP, so the network tab is the retrieval path while testing);
-    // production emails it and fails the request on a transport error. NEVER
-    // log or echo the code on the production branch.
     if matches!(crate::config::settings::is_production(), Ok(false)) {
         info!(
             user_id,
@@ -134,7 +126,6 @@ pub async fn resend(
             StatusCode::OK,
             Json(json!({
                 "message": "Verification email sent",
-                // DEV ONLY (see DELIVERY comment above): echoed for testing.
                 "code": code,
             })),
         ));
@@ -303,8 +294,6 @@ pub async fn admin_issue_code(
 
 #[cfg(test)]
 mod tests {
-    // Guards only the handler source — the test's own text must not satisfy the
-    // assert, so the pinned strings appear in the handler, not here.
     #[test]
     fn dev_response_code_echo_stays_gated() {
         let src = include_str!("controller.rs");

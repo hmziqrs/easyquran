@@ -6,8 +6,6 @@ use validator::Validate;
 use crate::db::sea_models::media::{MediaQuery, MediaReference};
 use crate::utils::SortParam;
 
-// GIF is dropped (A31): no GIF decoder is compiled in (image feature set is jpeg/png/webp/tiff),
-// so a GIF could never be decoded, sanitized, or size-checked.
 pub const ALLOWED_MIME_TYPES: &[&str] = &[
     "image/jpeg",
     "image/jpg",
@@ -18,14 +16,9 @@ pub const ALLOWED_MIME_TYPES: &[&str] = &[
 
 pub const ALLOWED_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "webp", "tiff"];
 
-/// Per-uploader media quota (A31). `QUOTA_TOTAL` caps live media rows, `QUOTA_DAILY` caps new
-/// uploads in a rolling 24 h window. A duplicate that returns an existing row does not count.
 pub const QUOTA_TOTAL: u64 = 1_000;
 pub const QUOTA_DAILY: u64 = 100;
 
-/// Markup openers that have no business inside a raster image. A polyglot (valid image header
-/// plus script payload) is refused on sight. The re-encode in `image_optimizer::sanitize` is the
-/// real guarantee: the served object is freshly encoded pixels, so no trailing payload survives.
 const MARKUP_SIGNATURES: &[&[u8]] = &[b"<script", b"<html", b"<svg", b"<!doctype", b"<iframe"];
 
 pub fn is_allowed_mime(mime: &str) -> bool {
@@ -119,7 +112,6 @@ fn extension_for_mime(mime: &str) -> &'static str {
     }
 }
 
-/// Magic-byte check (A31): bytes must be JPEG, PNG, WebP or TIFF whatever the client declared.
 pub fn sniff_image_format(bytes: &[u8]) -> Result<ImageFormat, String> {
     let format = image::guess_format(bytes).map_err(|_| not_an_image())?;
     match format {
@@ -132,7 +124,6 @@ fn not_an_image() -> String {
     "Unsupported file type: content is not a recognised image".to_string()
 }
 
-/// True when the declared MIME (already normalized by `validate_upload`) names the sniffed format.
 pub fn declared_matches_sniffed(declared_mime: &str, format: ImageFormat) -> bool {
     let declared = if declared_mime == "image/jpg" {
         "image/jpeg"
@@ -149,7 +140,6 @@ pub fn declared_matches_sniffed(declared_mime: &str, format: ImageFormat) -> boo
     declared == sniffed
 }
 
-/// Case-insensitive scan for markup openers anywhere in the upload (A31 polyglot guard).
 pub fn has_markup_signature(bytes: &[u8]) -> bool {
     MARKUP_SIGNATURES.iter().any(|signature| {
         bytes
@@ -158,7 +148,6 @@ pub fn has_markup_signature(bytes: &[u8]) -> bool {
     })
 }
 
-/// Quota decision (A31). Pure so the boundary is testable without a database.
 pub fn quota_verdict(live_total: u64, uploads_last_day: u64) -> Result<(), &'static str> {
     if live_total >= QUOTA_TOTAL {
         return Err("Media storage quota reached");

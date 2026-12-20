@@ -17,7 +17,7 @@ field is the stripped Tanzil text our default DB already carries. Deterministic
 one-shot build; identity = plain id string + byte size, never a hash. Run:
 
 ```bash
-bunx tsx scripts/quran/build-uthmani-annotated.ts
+bun scripts/quran/build-uthmani-annotated.ts
 ```
 
 Paths, expected byte sizes, and catalogue come from tracked baked maps/constants. Publisher

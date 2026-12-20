@@ -1,25 +1,10 @@
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 
-/// Canonical account-email form: trimmed, lowercased.
-///
-/// Identity lookups (`find_by_email`), registration, email change and OAuth
-/// linking all go through this so `Foo@X.com` and `foo@x.com` are one account.
-/// Providers treat mailbox local parts case-insensitively in practice; the
-/// stored form is what mail is delivered to.
 pub fn normalize_email(email: &str) -> String {
     email.trim().to_lowercase()
 }
 
-/// Canonical verification identity of an address (A10): the mailbox the account
-/// is reachable at, with the spellings one mailbox accepts folded together.
-///
-/// - `gmail.com` and `googlemail.com` ignore dots in the local part, and
-///   `googlemail.com` is the same mailbox as `gmail.com`.
-/// - A `+tag` suffix is dropped for every domain.
-///
-/// Other providers' dot handling is not folded. Used only to count accounts per
-/// mailbox for registration caps, never for lookups or delivery.
 pub fn verification_identity(email: &str) -> String {
     let canonical = normalize_email(email);
     let Some((local, domain)) = canonical.rsplit_once('@') else {
@@ -36,8 +21,6 @@ pub fn verification_identity(email: &str) -> String {
 
 type VerificationHmac = Hmac<Sha256>;
 
-/// Keyed HMAC-SHA256 of [`verification_identity`], hex-encoded. This is an
-/// identity key for account caps, not a Quran digest and not a SHA audit value.
 pub fn verification_identity_hash(email: &str) -> String {
     let mut mac =
         VerificationHmac::new_from_slice(crate::config::settings::verification_identity_key())

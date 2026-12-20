@@ -221,13 +221,8 @@
   "reader_offline_working": "جارٍ العمل…",
   "reader_offline_routes": [
     {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
       "match": {
         "countPlural=zero": "لا توجد مسارات",
         "countPlural=one": "مسار واحد",

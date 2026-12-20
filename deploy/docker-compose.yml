@@ -1,0 +1,136 @@
+name: ${PROJECT:-easyquran}
+
+services:
+  quran-init:
+    image: ${REGISTRY:-ghcr.io/hmziqrs}/easyquran-api:${VERSION:-latest}
+    pull_policy: always
+    container_name: ${PROJECT:-easyquran}_quran-init
+    user: "0:0"
+    entrypoint: ["/app/provision-quran.sh"]
+    env_file: [../.env]
+    volumes:
+      - ${QURAN_DB_DIR:-quran_data}:/app/quran
+    restart: "no"
+
+  web:
+    image: ${REGISTRY:-ghcr.io/hmziqrs}/easyquran-web:${VERSION:-latest}
+    # why: CI republishes the mutable latest tag, so omitting pull_policy: always reuses stale cached images.
+    pull_policy: always
+    container_name: ${PROJECT:-easyquran}_web
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      PROTOCOL_HEADER: x-forwarded-proto
+      INTERNAL_QURAN_API_BASE: http://api:8888/quran
+      INTERNAL_QURAN_API_TOKEN: ${INTERNAL_QURAN_API_TOKEN}
+      PUBLIC_API_BASE_URL: https://${DOMAIN}/api
+      PUBLIC_QURAN_API_BASE: https://${DOMAIN}/api/quran
+      PUBLIC_TURNSTILE_SITE_KEY: ${PUBLIC_TURNSTILE_SITE_KEY:-}
+      PUBLIC_FCM_VAPID_KEY: ${PUBLIC_FCM_VAPID_KEY:-}
+      QURAN_SSR_CACHE_DIR: /app/cache/quran-ssr
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://localhost:8080/health/quran').then(r=>{if(!r.ok)process.exit(1)})",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    volumes:
+      - web_quran_cache:/app/cache/quran-ssr
+    networks:
+      proxy:
+        aliases: [web]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${PROXY_NETWORK:-dokploy-network}"
+      - "traefik.http.routers.web.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.web.entrypoints=${HTTPS_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.web.tls=true"
+      - "traefik.http.routers.web.tls.certresolver=${ACME_RESOLVER:-letsencrypt}"
+      - "traefik.http.routers.web.middlewares=easyquran-web-compress@docker"
+      - "traefik.http.services.web.loadbalancer.server.port=8080"
+      - "traefik.http.middlewares.easyquran-web-compress.compress=true"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+
+  api:
+    image: ${REGISTRY:-ghcr.io/hmziqrs}/easyquran-api:${VERSION:-latest}
+    pull_policy: always
+    container_name: ${PROJECT:-easyquran}_api
+    env_file: [../.env]
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8888"
+      FRONTEND_URL: ${FRONTEND_URL:-https://${DOMAIN}}
+      DATABASE_URL: "sqlite:./data/easyquran.db?mode=rwc"
+      RUST_LOG: ${RUST_LOG:-info}
+      APP_ENV: production
+      IP_SOURCE: CfConnectingIp
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fd00::/8}
+      INGRESS_TRUST_MODE: ${INGRESS_TRUST_MODE:-cloudflare_tunnel}
+      INGRESS_EDGE_MARKER: ${INGRESS_EDGE_MARKER:?set INGRESS_EDGE_MARKER, generate with openssl rand -hex 32}
+      S3_BUCKET: ${S3_BUCKET:-easyquran-assets}
+      S3_PUBLIC_URL: ${S3_PUBLIC_URL:-https://r2.easyquran.fyi}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-none}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-no-reply@easyquran.fyi}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-EasyQuran}
+      RETENTION_SWEEP_MODE: ${RETENTION_SWEEP_MODE:-off}
+    depends_on:
+      quran-init:
+        condition: service_completed_successfully
+    volumes:
+      - api_data:/app/data
+      - ${QURAN_DB_DIR:-quran_data}:/app/quran:ro
+    networks:
+      proxy:
+        aliases: [api]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://localhost:8888/healthz && curl -fsS http://localhost:8888/quran/health/ready || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${PROXY_NETWORK:-dokploy-network}"
+      - "traefik.http.routers.api.rule=Host(`${DOMAIN}`) && PathPrefix(`/api`) && !PathPrefix(`/api/healthz`)"
+      - "traefik.http.routers.api.entrypoints=${HTTPS_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.api.tls=true"
+      - "traefik.http.routers.api.tls.certresolver=${ACME_RESOLVER:-letsencrypt}"
+      - "traefik.http.routers.api.priority=100"
+      - "traefik.http.routers.api.middlewares=strip-api@docker"
+      - "traefik.http.services.api.loadbalancer.server.port=8888"
+      - "traefik.http.middlewares.strip-api.stripprefix.prefixes=/api"
+      - "traefik.http.middlewares.strip-api.stripprefix.forceslash=false"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+
+networks:
+  proxy:
+    name: ${PROXY_NETWORK:-dokploy-network}
+    external: true
+
+volumes:
+  api_data: {}
+  web_quran_cache: {}
+  quran_data: {}

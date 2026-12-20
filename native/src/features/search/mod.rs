@@ -1,13 +1,3 @@
-//! Search page (PARITY E1, E2, E4, E5; `routes/(application)/search/**`).
-//! Contract: `pub fn page() -> impl IntoElement`. The command palette's
-//! sources (E3) live in `shell::palette` over `eq_core::search::palette`.
-//!
-//! The query box (with voice input where the platform recognizes speech),
-//! the translation picker and chips, local recents, the nav suggestions
-//! ("Quick jumps"), the surah suggestions, then one result section per
-//! source: Arabic first, then the selected translations in selection order.
-//! A result opens the reader at its verse, in the source it was found in.
-
 mod engine;
 mod picker;
 pub(crate) mod results;
@@ -51,16 +41,12 @@ use crate::{
     },
 };
 
-/// Debug builds on macOS: `EQ_SHOT_DIR` starts the window capture hook,
-/// `EQ_SEARCH_QUERY` seeds the query and `EQ_SEARCH_T` the selection
-/// (for screenshots).
 fn dev_hooks() {
     #[cfg(debug_assertions)]
     {
         if let Ok(q) = std::env::var("EQ_SEARCH_QUERY") {
             SearchStore::seed(q);
         }
-        // The `?t=` deep link's ids (`parseSearchUrl`).
         if let Ok(t) = std::env::var("EQ_SEARCH_T") {
             SearchStore::get().set_selection(&eq_core::search::recents::searchable_ids(&t));
         }
@@ -76,7 +62,6 @@ fn reader_link(ctx: &Option<TranslationRef>, scope: ReaderScope, ayah: Option<u1
     }))
 }
 
-/// Where a nav chip goes, in the suggestions' source (`hrefFor`).
 fn nav_route(m: &NavMatch, ctx: &Option<TranslationRef>) -> Option<Route> {
     match m.target {
         NavTarget::Juz(n) => Some(reader_link(ctx, ReaderScope::Juz(n), None)),
@@ -100,7 +85,6 @@ fn tr_num(key: eq_core::i18n::Key, name: &'static str, n: i64) -> String {
     eq_core::i18n::tr_args(locale(), key, &[(name, n.into())])
 }
 
-/// `labelFor`.
 fn nav_label(m: &NavMatch) -> String {
     match m.target {
         NavTarget::Juz(n) => tr_num(keys::SEARCH_NAV_JUZ, "num", i64::from(n)),
@@ -125,11 +109,8 @@ fn nav_label(m: &NavMatch) -> String {
     }
 }
 
-/// The translation search falls back to: the English one the app ships,
-/// so an English query has a text to search from the first launch.
 pub(super) const PREFERRED_ENGLISH: &str = "en.sahih";
 
-/// A translation's short name on a chip: its translator, else its name.
 fn chip_name(id: &str) -> Option<String> {
     let entry = catalogue::translation(id)?;
     Some(
@@ -140,13 +121,8 @@ fn chip_name(id: &str) -> Option<String> {
     )
 }
 
-/// The query row (the field and the microphone), the voice status under
-/// it while there is one, then the selected translations as chips with
-/// the picker's toggle at their end (iOS: the toggle is the navigation
-/// bar's own button). One row of compact chips, not a column of pills.
 fn controls(engine: Engine, picker_open: Signal<bool>) -> impl IntoElement {
     let query = signal(String::new());
-    // The box follows the engine (recents, voice, the seed) and drives it.
     effect(move || {
         let input = engine.input.get();
         if query.get_untracked() != input {
@@ -160,8 +136,6 @@ fn controls(engine: Engine, picker_open: Signal<bool>) -> impl IntoElement {
         }
     });
     let store = SearchStore::get();
-    // iOS: the system search field across the row, and the translation
-    // filter as the navigation bar's own button.
     let ios = crate::ui::native_kit::on_ios() && !is_desktop();
     if ios {
         crate::shell::page::set_header_items(move || {
@@ -249,8 +223,6 @@ fn controls(engine: Engine, picker_open: Signal<bool>) -> impl IntoElement {
         .child(chips)
 }
 
-/// A block of the suggestions: its small heading (with `end` at the
-/// trailing edge, when given) over its content, 24pt below what is above.
 fn block(
     heading: eq_core::i18n::Key,
     end: Option<AnyElement>,
@@ -281,8 +253,6 @@ fn recents(engine: Engine, page: Owner) -> impl IntoElement {
         if !engine.input.get().is_empty() || queries.is_empty() {
             return None;
         }
-        // Pause and clear are secondary: one "more" menu at the heading's
-        // end (the system menu on phones), not two long buttons.
         let menu = action_icon_menu(MORE, tr(keys::SEARCH_RECENTS_HEADING), move || {
             let paused = untracked(|| store.paused());
             let pause = if paused {
@@ -308,11 +278,8 @@ fn recents(engine: Engine, page: Owner) -> impl IntoElement {
                     SharedString::from(q.clone()),
                     tr(keys::SEARCH_RECENTS_HEADING),
                     || false,
-                    // The press refills the box and hides this block, so
-                    // the debounced search runs under the page, not the chip.
                     move || page.run(|| engine.run_whole(q.clone())),
                 )
-                // The query itself, not the section's name, on every chip.
                 .accessibility_label(spoken)
                 .into_element()
             }));
@@ -408,8 +375,6 @@ fn surah_suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>) -> imp
     })
 }
 
-/// What the results area shows: a prompt (why there is nothing to show
-/// yet) or the sections, Arabic first, then the selection's order.
 #[derive(Clone, PartialEq)]
 enum Shown {
     Prompt(eq_core::i18n::Key),
@@ -422,8 +387,6 @@ fn shown(engine: Engine, store: SearchStore) -> Shown {
     let too_short = committed.chars().count() < MIN_QUERY_LEN && engine.nav.get().is_empty();
     if too_short {
         if input_empty {
-            // The web's idle line points "below" at its picker; here the
-            // translations sit above the results.
             return Shown::Prompt(keys::NATIVE_SEARCH_IDLE);
         }
         return Shown::Prompt(keys::SEARCH_TOO_SHORT);
@@ -443,8 +406,6 @@ fn shown(engine: Engine, store: SearchStore) -> Shown {
     Shown::Sections(ordered)
 }
 
-/// The page's lines: the open picker's, the suggestions, then the
-/// results (the prompt, or the shown sections' lines).
 fn page_lines(
     engine: Engine,
     state: Memo<Shown>,
@@ -479,14 +440,8 @@ fn page_lines(
     out
 }
 
-/// A query in Latin letters with no selected translation on the device
-/// would search the Arabic text alone and dead-end on "no results": the
-/// page offers English translations to search too, one tap each (the
-/// one the app ships first), above the sections.
 fn translation_offer(engine: Engine) -> Option<results::Line> {
     let committed = engine.committed.get();
-    // Only a query with Latin letters: Arabic is searched as is, and a
-    // reference ("2:255") or a number has nothing a translation adds.
     let latin = committed.chars().any(char::is_alphabetic);
     if !latin || contains_arabic_script(&committed) {
         return None;
@@ -511,8 +466,6 @@ fn translation_offer(engine: Engine) -> Option<results::Line> {
     })
 }
 
-/// The English translations the offer suggests: the shipped one first,
-/// then the catalogue's next two English ones.
 pub(super) fn offer_candidates() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     if catalogue::translation(PREFERRED_ENGLISH).is_some() {
@@ -532,9 +485,6 @@ pub(super) fn offer_candidates() -> Vec<&'static str> {
     out
 }
 
-/// One tap on an offered translation: selects it and fetches its text
-/// when it is not on the device yet (the running search picks it up as
-/// it lands).
 pub(super) fn pick_offered(id: &str) {
     let store = SearchStore::get();
     if untracked(|| store.selection()).iter().any(|s| s == id) {
@@ -547,8 +497,6 @@ pub(super) fn pick_offered(id: &str) {
     }
 }
 
-/// Recents and the nav and surah suggestions, one line of the page's
-/// list; each block sits 24pt below what is above it.
 fn suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>, page: Owner) -> AnyElement {
     view()
         .w_full()
@@ -559,15 +507,11 @@ fn suggestions(engine: Engine, ctx: Signal<Option<TranslationRef>>, page: Owner)
         .into_element()
 }
 
-/// The search page.
 pub fn page() -> impl IntoElement {
     dev_hooks();
     let engine = Engine::new();
-    // The page's owner: what a press that hides its own block starts (a
-    // recent's search) must outlive that block.
     let page_owner = Owner::current();
     let picker_open = signal(false);
-    // The suggestions open in the last-read source, else Arabic.
     let suggest_ctx = signal(None::<TranslationRef>);
     let store = SearchStore::get();
     quran_store().refresh();
@@ -576,10 +520,6 @@ pub fn page() -> impl IntoElement {
         if let Some(id) = &last {
             suggest_ctx.set(Some(TranslationRef::from_id(id)));
         }
-        // With nothing picked or last read, the English translation the
-        // app ships, so an English query searches a text at once. The baked
-        // bundle list is the authority, not the store's inventory: that scan
-        // is async and may still be empty when this callback runs.
         let shipped: Vec<String> = catalogue::is_bundled(PREFERRED_ENGLISH)
             .then(|| PREFERRED_ENGLISH.to_owned())
             .into_iter()
@@ -594,7 +534,6 @@ pub fn page() -> impl IntoElement {
     if let Some(q) = SearchStore::take_seed() {
         engine.run_whole(q);
     }
-    // A selection change re-runs the committed query.
     let last_selection = signal(None::<Vec<String>>);
     effect(move || {
         let ids = store.selection();
@@ -607,25 +546,18 @@ pub fn page() -> impl IntoElement {
             }
         }
     });
-    // A translation landing on the device joins the running search.
     effect(move || {
         let _ = quran_store().installed();
         untracked(|| engine.artifacts_changed());
     });
     let state = computed(move || shown(engine, store));
-    // The picker's filter: page state, its rows are lines of the list.
     let filter = signal(String::new());
-    // Each opening starts unfiltered, as the panel made afresh did.
     effect(move || {
         if !picker_open.get() && !filter.with_untracked(String::is_empty) {
             filter.set(String::new());
         }
     });
     let lines = computed(move || page_lines(engine, state, picker_open, filter));
-    // One virtualized list owns the page's scroll: the query box, picker,
-    // recents and suggestions are its header, the results its rows. A tap
-    // on the page outside a control, or a drag, puts the keyboard away
-    // (controls take their own presses first).
     let header = view()
         .w_full()
         .flex_col()
@@ -649,7 +581,6 @@ pub fn page() -> impl IntoElement {
     .keys(move || lines.with(|l| l.iter().map(results::Line::key).collect::<Vec<_>>()))
     .header(header)
     .label(t(keys::SEARCH_RESULTS_LABEL))
-    // A result card: its reference, then two or three lines of text.
     .estimated_item_size(px(120.0))
     .content_padding_x(px(PAGE_LIST_PAD))
     .content_padding_top(px(PAGE_LIST_PAD))

@@ -1,7 +1,3 @@
-// Folder-based bookmark sync over HTTP, per contracts/sync.md: the server-ensured
-// default folder, multi-folder membership, register merges by stamp, folder delete
-// vs bookmark, two ids on one key, per-row results, delta pulls, cross-account
-// isolation, validation and quotas.
 mod reading_common;
 
 use axum::http::StatusCode;
@@ -112,7 +108,6 @@ async fn default_folder_cannot_be_deleted() {
 async fn rename_and_move_on_two_devices_both_survive() {
     let h = setup().await;
     push(&h, vec![folder(HIFZ, "Hifz", &st(30, "a"))]).await;
-    // Either order: each register merges alone.
     push(
         &h,
         vec![
@@ -139,7 +134,6 @@ async fn folder_delete_kills_older_bookmarks_and_rehomes_newer_ones() {
         ],
     )
     .await;
-    // Written later on another device than the delete below.
     let newer = st(5, "b");
     push(&h, vec![mark(BM2, Some(HIFZ), 3, 1, &newer)]).await;
 
@@ -151,7 +145,6 @@ async fn folder_delete_kills_older_bookmarks_and_rehomes_newer_ones() {
     );
     assert!(find(&res["folders"], HIFZ).is_none());
 
-    // Arriving after the delete: same rule by stamp.
     let late = "b3b3b3b3-b3b3-7b3b-8b3b-b3b3b3b3b3b3";
     let older = "b4b4b4b4-b4b4-7b4b-8b4b-b4b4b4b4b4b4";
     let res = push(
@@ -184,7 +177,6 @@ async fn two_ids_on_one_key_converge_to_one() {
     assert!(find(&res["bookmarks"], BM1).is_none());
     assert!(find(&res["bookmarks"], BM2).is_some());
 
-    // Arriving in the other order lands the same way.
     let h2 = setup().await;
     let res = push(
         &h2,
@@ -277,7 +269,6 @@ async fn range_rules_hold_per_row() {
 #[tokio::test]
 async fn folder_cap_refuses_a_new_id_and_allows_a_rename() {
     let h = setup().await;
-    // The ensured default folder counts: 199 more reach the cap of 200.
     let stamp = st(30, "a");
     let mut first = None;
     for chunk in (0..199).collect::<Vec<i32>>().chunks(100) {

@@ -77,12 +77,6 @@ export function captureViewportAnchor(container: HTMLElement | null): ViewportAn
         kind: "verse",
         localPage,
         verseKey,
-        // The anchor must remember where the tracked point actually WAS on
-        // screen — not the search marker. Near the document top the marker
-        // falls outside the content, the nearest verse sits BELOW it, and
-        // storing the marker made every restore scroll that verse up to the
-        // marker — the visible jump at scrollY 0. When the marker falls
-        // inside the text, tracked === marker and nothing changes.
         viewportPoint: truePoint(textRect, anchorRatio(marker, textRect)),
         ratio: anchorRatio(marker, textRect),
       };
@@ -97,21 +91,15 @@ export function captureViewportAnchor(container: HTMLElement | null): ViewportAn
   };
 }
 
-/** The on-screen position of the point `ratio` through the rect at capture time. */
 function truePoint(rect: DOMRect, ratio: number): number {
   return rect.top + rect.height * ratio;
 }
 
-export function restoreViewportAnchor(
-  container: HTMLElement | null,
-  anchor: ViewportAnchor,
-): boolean {
+export function restoreViewportAnchor(container: HTMLElement | null, anchor: ViewportAnchor): boolean {
   if (!container) return false;
   let node: HTMLElement | null = null;
   if (anchor.kind === "verse") {
-    node = container.querySelector<HTMLElement>(
-      `[data-verse-key="${anchor.verseKey}"] .verse-text`,
-    );
+    node = container.querySelector<HTMLElement>(`[data-verse-key="${anchor.verseKey}"] .verse-text`);
   }
   node ??= container.querySelector<HTMLElement>(`[data-local-page="${anchor.localPage}"]`);
   if (!node) return false;

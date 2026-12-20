@@ -15,24 +15,22 @@ import { createAccountClient } from "#lib/auth/account-client.js";
 import type { AuthClient, AuthRequestResult } from "#lib/auth/auth-client.js";
 
 function catalog(locale: "en" | "ar"): Record<string, string> {
-  // Vitest runs from the web/ root (same as catalogue-sha-guard.test.ts).
-  return JSON.parse(readFileSync(resolve(process.cwd(), "messages", `${locale}.json`), "utf8"));
+  return JSON.parse(readFileSync(resolve(process.cwd(), "messages", `${locale}.json`), "utf8")) as Record<
+    string,
+    string
+  >;
 }
 
 function mockClient(unsafeRequest: ReturnType<typeof vi.fn>): AuthClient {
-  // SAFETY: test double; AccountClient only calls unsafeRequest on this path.
   return { unsafeRequest } as never;
 }
 
 describe("self-service deletion legal copy", () => {
-  it.each(["en", "ar"] as const)(
-    "%s privacy text no longer asks the user to request deletion",
-    (locale) => {
-      const copy = catalog(locale);
-      expect(copy.legal_privacy_accounts_body).not.toMatch(/contact us|تواصل معنا/);
-      expect(copy.legal_privacy_choices_body).not.toMatch(/ask us to delete|طلب حذفه/);
-    },
-  );
+  it.each(["en", "ar"] as const)("%s privacy text no longer asks the user to request deletion", (locale) => {
+    const copy = catalog(locale);
+    expect(copy.legal_privacy_accounts_body).not.toMatch(/contact us|تواصل معنا/);
+    expect(copy.legal_privacy_choices_body).not.toMatch(/ask us to delete|طلب حذفه/);
+  });
 });
 
 describe("AccountClient.deleteAccount", () => {

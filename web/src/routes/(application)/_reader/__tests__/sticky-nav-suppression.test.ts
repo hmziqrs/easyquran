@@ -2,10 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { stickyNav } from "#lib/stores/sticky-nav.svelte.js";
 
-// The header-flash fix: reader anchor restores move window.scrollY without user
-// intent, so Nav.svelte's collapse/expand direction logic must be able to see
-// "this scroll is programmatic" and only resync its baseline. These tests pin
-// the suppression contract (depth + time tail).
 describe("sticky nav programmatic-scroll suppression", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -22,8 +18,6 @@ describe("sticky nav programmatic-scroll suppression", () => {
     const release = stickyNav.suppressProgrammaticScroll();
     expect(stickyNav.scrollSuppressed).toBe(true);
     release();
-    // Tail: queued scroll events / rAF reads that land just after the restore
-    // must still be ignored.
     expect(stickyNav.scrollSuppressed).toBe(true);
     vi.advanceTimersByTime(300);
     expect(stickyNav.scrollSuppressed).toBe(false);

@@ -1,15 +1,3 @@
-/**
- * Mirror quran.com script-level reference assets into web/static/qurancom/.
- *
- * Modes:
- *   (default)   verify local mirror; fetch missing or size-mismatched assets
- *   --dry-run   report local state only; never writes, never fetches
- *   --record    fetch every asset and print id -> byte sizes to bake into the registry
- *
- * Identity is id + byte size; this script never hashes. It writes only under
- * web/static/qurancom/ (via .part + rename) and never touches db/.
- */
-
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,7 +51,6 @@ function delay(ms: number): Promise<void> {
   });
 }
 
-/** GET with two retries; transient DNS blips happened in recon, so a single failure is not final. */
 async function download(url: string): Promise<Uint8Array> {
   let lastError = "unknown error";
   for (let attempt = 1; attempt <= FETCH_ATTEMPTS; attempt += 1) {
@@ -99,10 +86,6 @@ async function writeMirrorFile(asset: QurancomAsset, bytes: Uint8Array): Promise
   return written;
 }
 
-/**
- * Fetch one asset. When assertSizes is true the baked size is asserted before anything is
- * written (mismatched bytes never land) and re-verified from disk after the rename.
- */
 async function fetchAsset(asset: QurancomAsset, assertSizes: boolean): Promise<number> {
   assertMirrorTargetPath(asset);
   const bytes = await download(asset.url);

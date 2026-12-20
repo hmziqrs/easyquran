@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "#lib/components/ui/tooltip/index.js";
+  import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { parseKey, toArabicDigits, toEasternDigits } from "#lib/data/quran.js";
   import type { CatalogEntry, Place, SajdaEntry } from "#lib/data/quran-types.js";
   import { peekQuranData } from "#lib/data/quran-data-client.js";
@@ -80,7 +80,7 @@
           <span class="text-xs text-muted-foreground tabular-nums">{vKey}</span>
           <span class="text-xs text-muted-foreground">{m.entry.meaning}</span>
         </span>
-        <span class="font-arabic text-base text-foreground" lang="ar" dir="rtl"
+        <span class="text-base text-foreground" style="font-family: var(--font-arabic)" lang="ar" dir="rtl"
           >{m.entry.arabic} · {toArabicDigits(m.entry.num)}:{toArabicDigits(n)}</span
         >
         <span class="text-xs text-muted-foreground">

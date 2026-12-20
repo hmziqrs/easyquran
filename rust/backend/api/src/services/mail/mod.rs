@@ -11,10 +11,6 @@ pub use error_map::mail_error_to_response;
 pub use provider::{MailError, MailProvider, OutboundEmail, SendReceipt};
 pub use router::MailRouter;
 
-/// Non-PII discriminant for a [`MailError`]: names the failure class only
-/// (never the recipient address / server response that variants like
-/// `ProviderApi` or `InvalidRecipient` can carry). Use this in tracing logs
-/// instead of the full `Display`, which may echo PII from upstream SMTP/API.
 pub fn mail_error_kind(err: &MailError) -> &'static str {
     match err {
         MailError::Config(_) => "config",
@@ -31,8 +27,6 @@ pub fn mail_error_kind(err: &MailError) -> &'static str {
 
 use provider::{TEMPLATE_PASSWORD_RESET, TEMPLATE_VERIFICATION};
 
-/// Fields of an account-enforcement notice (A21). Copy is bilingual (en and ar)
-/// inside the template. `appeal_url` is set only once an appeal page exists (A35).
 pub struct EnforcementNoticeMail<'a> {
     pub app_name: &'a str,
     pub user_name: &'a str,
@@ -40,12 +34,9 @@ pub struct EnforcementNoticeMail<'a> {
     pub reason_ar: &'a str,
     pub expires_at: &'a str,
     pub appeal_url: Option<&'a str>,
-    /// Comment notice (A27): copy says a comment was hidden or removed, not a suspension.
     pub comment: bool,
 }
 
-/// Sends the notice through the router. The returned receipt is the only proof of
-/// delivery: callers record `sent` only when `accepted_by_provider()` holds.
 pub async fn send_enforcement_notice(
     mailer: &MailRouter,
     email: &str,

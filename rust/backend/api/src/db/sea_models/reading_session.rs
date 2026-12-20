@@ -1,8 +1,3 @@
-//! `reading_sessions` + `reading_progress`. A session is one continuous reading
-//! thread with its cursor inline. Rows merge through `eq-sync-core` register by
-//! register (contracts/sync.md); stamps decide, `updated_at` is display only.
-//! Progress is account-level and MAX-merged so it never regresses.
-
 use crate::error::{DbResult, DbResultExt};
 use chrono::Utc;
 use eq_sync_core::{canonical_json, format_stamp, merge_thread};
@@ -14,52 +9,38 @@ use tracing::instrument;
 
 use super::sync_counter;
 
-/// Per-user live-row quota. A NEW thread past the cap is refused (surfaced
-/// via the round's `skipped` count); updating an existing id is always fine.
 const LIVE_SESSION_QUOTA: u64 = 10_000;
-/// Open threads untouched this long turn stale (derived, never stored).
 pub const STALE_AFTER_DAYS: i64 = 30;
 pub const SESSIONS_DOMAIN: &str = "sessions";
 
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Serialize, Deserialize)]
 #[sea_orm(table_name = "reading_sessions")]
 pub struct Model {
-    /// Composite PK (user_id, id): the same client-minted id under two
-    /// accounts is two threads, never a collision.
     #[sea_orm(primary_key, auto_increment = false)]
     pub user_id: i32,
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: String,
-    /// index | search | bookmark | card | snippet | link
     pub origin: String,
-    /// Origin detail, e.g. the card id that opened the thread.
     pub origin_ref: Option<String>,
-    /// What the thread reads: `surah:N`, `page:N`, `juz:N`, `hizb:N`,
-    /// `snippet:slug`, `range:S:A-S:A`.
     pub scope: String,
-    /// `S:A` end of a bounded scope; reaching it completes the thread.
     pub bound_end: Option<String>,
     pub surah: i32,
     pub ayah: i32,
     pub local_page: Option<i32>,
     pub ratio: Option<f64>,
     pub source_id: Option<String>,
-    /// phone | tablet | desktop — the handoff label.
     pub device: String,
     pub started_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
     pub ended_at: Option<DateTimeWithTimeZone>,
-    /// completed | restarted | dismissed
     pub end_reason: Option<String>,
     pub deleted_at: Option<DateTimeWithTimeZone>,
     pub identity_stamp: Option<String>,
     pub cursor_stamp: Option<String>,
     pub lifecycle_stamp: Option<String>,
-    /// open | ended | deleted
     pub state: String,
     pub device_id: Option<String>,
     pub rev: i64,
-    /// Set once a tombstone's content is gone. Such a row ignores further writes.
     pub scrubbed_at: Option<String>,
 }
 
@@ -81,7 +62,6 @@ impl Related<super::user::Entity> for Entity {
 
 impl ActiveModelBehavior for ActiveModel {}
 
-/// Wire row (camelCase). user_id never leaves the server.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionListItem {
@@ -135,7 +115,6 @@ impl SessionListItem {
         })
     }
 
-    /// The row as merge registers (contracts/sync.md).
     pub fn registers(&self) -> Value {
         json!({
             "id": self.id,
@@ -154,7 +133,6 @@ impl SessionListItem {
         })
     }
 
-    /// What a pull delivers. A tombstone is id, stamps, state and rev only.
     pub fn to_wire(&self) -> Value {
         if self.state == "deleted" {
             return json!({
@@ -174,7 +152,6 @@ impl SessionListItem {
     }
 }
 
-/// Per-surah furthest ayah (wire camelCase).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgressListItem {
@@ -184,17 +161,11 @@ pub struct ProgressListItem {
     pub rev: i64,
 }
 
-/// Result of writing one row.
 pub enum ThreadOutcome {
-    /// The merge changed the stored row.
     Applied(Box<SessionListItem>),
-    /// Stored row already holds this state or better.
     Superseded(Box<SessionListItem>),
-    /// A new row past the live quota. Nothing stored; the client keeps it dirty.
     Capped,
-    /// A new row older than the tombstone floor: it may have been deleted long ago.
     SupersededBelowFloor,
-    /// A new row with no identity or cursor register cannot be created.
     Incomplete,
 }
 
@@ -202,7 +173,6 @@ const SELECT_COLUMNS: &str = "id, origin, origin_ref, scope, bound_end, surah, a
      ratio, source_id, device, device_id, started_at, updated_at, ended_at, end_reason, state, \
      identity_stamp, cursor_stamp, lifecycle_stamp, rev";
 
-/// Below this cursor stamp an open thread is stale.
 fn stale_cutoff_stamp() -> String {
     let cutoff = Utc::now() - chrono::Duration::days(STALE_AFTER_DAYS);
     format_stamp(cutoff.timestamp_millis().max(0) as u64, 0, "")
@@ -244,8 +214,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Read, merge, write inside the sync transaction. `incoming` holds only the
-    /// registers this client wrote; an absent register changes nothing.
     #[instrument(skip(conn, incoming, updated_at), fields(user_id = user_id, session_id = id))]
     pub async fn merge_write(
         conn: &DatabaseTransaction,
@@ -348,8 +316,6 @@ impl Entity {
             .ok_or_else(|| crate::error::ErrorResponse::new(crate::error::ErrorCode::QueryError))
     }
 
-    /// One page of a pull, in `rev` order. A full pull (`full`) sends open threads
-    /// only; history comes from `/archive`, so a large account stays cheap.
     pub async fn page_since<C: ConnectionTrait>(
         conn: &C,
         user_id: i32,
@@ -383,8 +349,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// Archive page: threads that ended or went stale, newest first, keyset on
-    /// `(cursor_stamp, id)`.
     pub async fn list_archive<C: ConnectionTrait>(
         conn: &C,
         user_id: i32,
@@ -419,7 +383,6 @@ impl Entity {
             .map_err_to_response()
     }
 
-    /// MAX-merge one surah's furthest ayah. Returns the new row only if it changed.
     pub async fn upsert_progress(
         conn: &DatabaseTransaction,
         user_id: i32,
@@ -463,7 +426,6 @@ impl Entity {
         Ok(true)
     }
 
-    /// Progress rows past `after`, in `rev` order. All of them on a full pull too.
     pub async fn progress_since<C: ConnectionTrait>(
         conn: &C,
         user_id: i32,

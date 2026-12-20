@@ -1,6 +1,3 @@
-// Reading-thread sync over HTTP, per contracts/sync.md: registers merged by stamp,
-// per-row results, delta pulls with tombstones, the archive keyset, MAX-merged
-// progress, cross-account isolation, and old clients.
 mod reading_common;
 
 use axum::http::StatusCode;
@@ -24,7 +21,6 @@ fn now_ms() -> u64 {
     Utc::now().timestamp_millis() as u64
 }
 
-/// A stamp `mins` minutes ago, from device `dev`.
 fn st(mins: i64, dev: &str) -> String {
     format_stamp(now_ms() - (mins * 60_000) as u64, 0, dev)
 }
@@ -109,7 +105,6 @@ async fn thread_round_trips_and_the_higher_cursor_stamp_wins() {
     assert_eq!(status_of(&res, S1), "applied");
     assert_eq!(row(&res, S1).unwrap()["ayah"], 9);
 
-    // Older stamp: supersede, and the result carries the row's stamps to adopt.
     let older = st(25, "c");
     let res = push(&h, vec![cursor(S1, 73, 2, &older)]).await;
     assert_eq!(status_of(&res, S1), "superseded");
@@ -148,10 +143,8 @@ async fn a_device_an_hour_fast_converges_with_the_server() {
     assert!(stored < ahead, "stamp rewritten below the device's clock");
     assert!(stored.ends_with("-fast"), "device id kept: {stored}");
 
-    // The rewritten stamp comes back in the result, for the client to adopt.
     assert_eq!(res["results"][0]["stamps"]["cursor"], stored.as_str());
 
-    // A later honest edit beats it.
     let honest = format_stamp(now_ms() + 120_000, 0, "slow");
     let res = push(&h, vec![cursor(S1, 2, 7, &honest)]).await;
     assert_eq!(row(&res, S1).unwrap()["ayah"], 7);
@@ -239,7 +232,6 @@ async fn delta_pull_delivers_changes_and_tombstones_only() {
     .await;
     let since = first["rev"].as_i64().unwrap();
 
-    // Nothing changed: an empty delta, which means nothing for local rows.
     let idle = pull(&h, since, vec![]).await;
     assert_eq!(idle["sessions"].as_array().unwrap().len(), 0);
     assert_eq!(idle["rev"].as_i64().unwrap(), since);
@@ -371,7 +363,6 @@ async fn thread_ids_must_be_uuid_v7() {
     let res = push(&h, vec![thread(bad_variant, 2, 1, &stamp)]).await;
     assert_eq!(status_of(&res, bad_variant), "rejected");
 
-    // A far-off timestamp is a wrong device clock, never a rejection.
     let odd_clock = "ffffffff-ffff-7c1c-8c1c-c1c1c1c1c1c1";
     let res = push(&h, vec![thread(odd_clock, 2, 1, &stamp)]).await;
     assert_eq!(status_of(&res, odd_clock), "applied");

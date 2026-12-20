@@ -1,13 +1,7 @@
 import { mdSiblingPathFor } from "#lib/accept-parse.js";
 import { SITE } from "#lib/config/site.js";
 
-export {
-  appendVaryAccept,
-  notAcceptableBody,
-  parseAccept,
-  preferredType,
-  varyWithAccept,
-} from "#lib/accept-parse.js";
+export { appendVaryAccept, notAcceptableBody, parseAccept, preferredType, varyWithAccept } from "#lib/accept-parse.js";
 export type { AcceptEntry, MdNegotiation } from "#lib/accept-parse.js";
 
 export interface MdSibling {

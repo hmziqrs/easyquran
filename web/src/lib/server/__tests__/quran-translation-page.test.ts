@@ -8,14 +8,8 @@ import { QURAN_DATA } from "#lib/server/quran-data.js";
 import { loadTranslationRangeData } from "#lib/server/quran-translation-page.js";
 import { clearTranslationRangeCache } from "#lib/server/translation-range-cache.js";
 
-// Kit 3 `$app/env/private` exports immutable named consts; the token-gating
-// specs below flip INTERNAL_QURAN_API_BASE between cases, so the mock reads
-// through getters over this mutable backing object (vi.mock factory values
-// are snapshotted at mock time and cannot be reassigned later).
 const internalEnv = vi.hoisted(() => ({
   INTERNAL_QURAN_API_BASE: "https://api.test",
-  // SAFETY: the mock mirrors the real module's string-or-unset shape; the
-  // assertion only widens the literal undefined for later token assignment.
   INTERNAL_QURAN_API_TOKEN: undefined as string | undefined,
 }));
 
@@ -56,14 +50,16 @@ function translationNorm(surah: number) {
   };
 }
 
-// Build a wire envelope for [from,to] using the canonical surah map, so every
-// represented surah is real and decodeTranslationRangeText accepts the chunk.
+function must<T>(value: T | null | undefined, label = "expected value"): T {
+  if (value === null || value === undefined) throw new Error(label);
+  return value;
+}
+
 function wireChunk(from: number, to: number) {
   const ayahs: Ayah[] = [];
   const bySurah = new Set<number>();
   for (let g = from; g <= to; g++) {
-    const verseKey = QURAN_DATA.verseKeyAtGlobal(g)!;
-    // SAFETY: verseKeyAtGlobal() returns "surah:ayah" keys, so split(":") yields exactly two numeric parts.
+    const verseKey = must(QURAN_DATA.verseKeyAtGlobal(g));
     const [surah, ayah] = verseKey.split(":").map(Number) as [number, number];
     ayahs.push({ key: verseKey, surah, ayah, globalIndex: g, text: `t${g}` });
     bySurah.add(surah);
@@ -74,17 +70,16 @@ function wireChunk(from: number, to: number) {
 
 function makeFetcher() {
   const calls: Array<{ from: number; to: number }> = [];
-  const fetcher = vi.fn(async (url: string) => {
+  const fetcher = vi.fn((url: string) => {
     const u = new URL(url);
     const from = Number(u.searchParams.get("from"));
     const to = Number(u.searchParams.get("to"));
     calls.push({ from, to });
-    // SAFETY: fetch stub implements only ok, status, and json — the members the SSR loader's fetcher path reads.
-    return {
+    return Promise.resolve({
       ok: true,
       status: 200,
-      json: async () => wireChunk(from, to),
-    } as Response;
+      json: () => Promise.resolve(wireChunk(from, to)),
+    } as Response);
   });
   return { fetcher, calls };
 }
@@ -93,55 +88,47 @@ describe("loadTranslationRangeData juz chunking through the SSR loader", () => {
   it("rejects an unregistered baked source before requesting Quran content", async () => {
     const fetcher = vi.fn();
 
-    await expect(
-      loadTranslationRangeData("page", 1, "xx", "missing", fetcher),
-    ).rejects.toMatchObject({ status: 404 });
+    await expect(loadTranslationRangeData("page", 1, "xx", "missing", fetcher)).rejects.toMatchObject({ status: 404 });
     expect(fetcher).not.toHaveBeenCalled();
   });
 
   it.each([19, 23, 27, 29, 30])(
     "juz %i (oversized) chunks to <=2 cap-sized requests with no truncation",
     async (juz) => {
-      const entry = QURAN_DATA.rangeByIndex(RangeKind.Juz, juz)!;
+      const entry = must(QURAN_DATA.rangeByIndex(RangeKind.Juz, juz));
       const count = entry.endGlobal - entry.startGlobal + 1;
-      expect(count).toBeGreaterThan(RESPONSE_CAP); // sanity: this juz is oversized
+      expect(count).toBeGreaterThan(RESPONSE_CAP);
 
       const { fetcher, calls } = makeFetcher();
       const result = await loadTranslationRangeData("juz", juz, "en", "sahih", fetcher);
 
-      // The loader hit the upstream range endpoint, split across at most two
-      // cap-sized requests that together cover the whole juz.
       expect(calls).toHaveLength(2);
       for (const { from, to } of calls) {
         expect(to - from + 1).toBeLessThanOrEqual(RESPONSE_CAP);
       }
-      expect(calls[0]!.from).toBe(entry.startGlobal);
-      expect(calls.at(-1)!.to).toBe(entry.endGlobal);
-      expect(calls[1]!.from).toBe(calls[0]!.to + 1);
+      expect(must(calls[0]).from).toBe(entry.startGlobal);
+      expect(must(calls.at(-1)).to).toBe(entry.endGlobal);
+      expect(must(calls[1]).from).toBe(must(calls[0]).to + 1);
 
-      // Complete, contiguous, untruncated data stitched back together.
       expect(result.kind).toBe("juz");
       expect(result.index).toBe(juz);
       expect(result.startGlobal).toBe(entry.startGlobal);
       expect(result.endGlobal).toBe(entry.endGlobal);
       expect(result.ayahs).toHaveLength(count);
-      expect(result.ayahs[0]!.globalIndex).toBe(entry.startGlobal);
-      expect(result.ayahs.at(-1)!.globalIndex).toBe(entry.endGlobal);
+      expect(must(result.ayahs[0]).globalIndex).toBe(entry.startGlobal);
+      expect(must(result.ayahs.at(-1)).globalIndex).toBe(entry.endGlobal);
       for (let i = 1; i < result.ayahs.length; i++) {
-        expect(result.ayahs[i]!.globalIndex).toBe(result.ayahs[i - 1]!.globalIndex + 1);
+        expect(must(result.ayahs[i]).globalIndex).toBe(must(result.ayahs[i - 1]).globalIndex + 1);
       }
 
-      // Every represented surah carries exactly one normalization.
       const represented = new Set(result.ayahs.map((a) => a.surah));
       expect(result.normalizations).toHaveLength(represented.size);
-      expect(result.surahs.map((s) => s.num).sort((a, b) => a - b)).toEqual(
-        [...represented].sort((a, b) => a - b),
-      );
+      expect(result.surahs.map((s) => s.num).sort((a, b) => a - b)).toEqual([...represented].sort((a, b) => a - b));
     },
   );
 
   it("serves an in-cap juz as a single unchunked request", async () => {
-    const entry = QURAN_DATA.rangeByIndex(RangeKind.Juz, 1)!;
+    const entry = must(QURAN_DATA.rangeByIndex(RangeKind.Juz, 1));
     expect(entry.endGlobal - entry.startGlobal + 1).toBeLessThanOrEqual(RESPONSE_CAP);
 
     const { fetcher, calls } = makeFetcher();
@@ -149,37 +136,31 @@ describe("loadTranslationRangeData juz chunking through the SSR loader", () => {
 
     expect(calls).toHaveLength(1);
     expect(result.ayahs).toHaveLength(entry.endGlobal - entry.startGlobal + 1);
-    expect(result.ayahs[0]!.globalIndex).toBe(entry.startGlobal);
-    expect(result.ayahs.at(-1)!.globalIndex).toBe(entry.endGlobal);
+    expect(must(result.ayahs[0]).globalIndex).toBe(entry.startGlobal);
+    expect(must(result.ayahs.at(-1)).globalIndex).toBe(entry.endGlobal);
   });
 });
 
 describe("SSR translation range per-chunk coordinate validation", () => {
-  // Corrupt one ayah's ayah-number (and its key to stay self-consistent) while
-  // leaving its globalIndex and surah intact. The represented-surah set and
-  // contiguity are unchanged, so without a coordinate validator this decodes
-  // fine; the server validator must reject the whole read.
   function wireChunkBadCoordinate(from: number, to: number) {
     const chunk = wireChunk(from, to);
     const body = chunk.data;
-    const target = body.ayahs[1]!;
+    const target = must(body.ayahs[1]);
     const wrongAyah = target.ayah + 5;
     body.ayahs[1] = { ...target, ayah: wrongAyah, key: `${target.surah}:${wrongAyah}` };
     return body;
   }
 
   it("rejects a chunk whose (surah,ayah) disagrees with globalIndex (no partial render)", async () => {
-    const entry = QURAN_DATA.rangeByIndex(RangeKind.Juz, 1)!;
+    const entry = must(QURAN_DATA.rangeByIndex(RangeKind.Juz, 1));
     const body = wireChunkBadCoordinate(entry.startGlobal, entry.endGlobal);
 
-    const fetcher = vi.fn(
-      async () =>
-        // SAFETY: fetch stub implements only ok, status, and json — the members the SSR loader's fetcher path reads.
-        ({
-          ok: true,
-          status: 200,
-          json: async () => ({ data: { ayahs: body.ayahs, normalizations: body.normalizations } }),
-        }) as Response,
+    const fetcher = vi.fn(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data: { ayahs: body.ayahs, normalizations: body.normalizations } }),
+      } as Response),
     );
 
     const result = await loadTranslationRangeData("juz", 1, "en", "sahih", fetcher);
@@ -189,7 +170,7 @@ describe("SSR translation range per-chunk coordinate validation", () => {
   });
 
   it("accepts an otherwise-identical chunk whose coordinates agree with globalIndex", async () => {
-    const entry = QURAN_DATA.rangeByIndex(RangeKind.Juz, 1)!;
+    const entry = must(QURAN_DATA.rangeByIndex(RangeKind.Juz, 1));
     const { fetcher } = makeFetcher();
     const result = await loadTranslationRangeData("juz", 1, "en", "sahih", fetcher);
     expect(result.ayahs).toHaveLength(entry.endGlobal - entry.startGlobal + 1);
@@ -205,16 +186,18 @@ describe("SSR internal token gating on the resolved API base", () => {
     internalEnv.INTERNAL_QURAN_API_TOKEN = savedToken;
   });
 
-  // Captures every header the SSR layer forwards to the upstream fetcher.
   function headerCapturingFetcher() {
     const seen = new Headers();
-    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    const fetcher = vi.fn((url: string, init?: RequestInit) => {
       const u = new URL(url);
       const from = Number(u.searchParams.get("from"));
       const to = Number(u.searchParams.get("to"));
       if (init?.headers) for (const [k, v] of new Headers(init.headers)) seen.set(k, v);
-      // SAFETY: fetch stub implements only ok, status, and json — the members the SSR loader's fetcher path reads.
-      return { ok: true, status: 200, json: async () => wireChunk(from, to) } as Response;
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(wireChunk(from, to)),
+      } as Response);
     });
     return { fetcher, seen };
   }
@@ -228,8 +211,6 @@ describe("SSR internal token gating on the resolved API base", () => {
   });
 
   it("sends NO internal token when INTERNAL_QURAN_API_BASE is unset (public fallback)", async () => {
-    // Empty string is the falsy stand-in for an unset var: the runtime only branches
-    // on truthiness (`INTERNAL_QURAN_API_BASE || …`, `!!INTERNAL_QURAN_API_BASE`).
     internalEnv.INTERNAL_QURAN_API_BASE = "";
     internalEnv.INTERNAL_QURAN_API_TOKEN = "secret-token";
     const { fetcher, seen } = headerCapturingFetcher();

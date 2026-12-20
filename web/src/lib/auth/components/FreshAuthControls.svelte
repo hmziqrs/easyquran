@@ -17,9 +17,9 @@
     auth_sign_in_again,
   } from "#lib/i18n/m/auth.js";
   import { goto } from "$app/navigation";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import { Label } from "#lib/components/ui/label/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import { Label } from "@hmziqrs/brand-svelte/ui/label";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { accountClient, identityProviderLabel, isIdentityProvider, type IdentityProvider } from "#lib/auth/account-client.js";
   import { createLogoutFlow } from "#lib/auth/flows.svelte.js";
@@ -141,7 +141,7 @@
       {/if}
       <Button
         type="submit"
-        variant="accent"
+        variant="primary"
         class="h-9 min-h-0 self-start rounded-control bg-brand px-4 text-sm font-medium text-on-brand hover:bg-brand/90"
         disabled={pending}
       >{pending ? auth_fresh_confirming() : auth_fresh_confirm()}</Button>

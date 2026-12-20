@@ -1,18 +1,3 @@
-// Generates one message barrel per namespace from i18n-namespaces.json.
-//
-// Why this exists: `#lib/paraglide/messages.js` re-exports every message, and a barrel that every
-// route imports is a tree-shaking pinch point — the bundler hoists the union of all app-wide-used
-// messages into one shared chunk that every page then downloads (paraglide-js#668). Importing each
-// message module individually fixes it but means hand-maintaining hundreds of import lines with no
-// editor auto-import (paraglide-js#345), and native namespace support is unimplemented
-// (paraglide-js#531). So we generate the narrow barrels instead.
-//
-// A namespace barrel is imported by exactly one route subtree, so the bundler has no reason to hoist
-// it, and the page gets only the copy it renders.
-//
-//   node scripts/gen-message-namespaces.ts           # write barrels
-//   node scripts/gen-message-namespaces.ts --check   # fail if barrels are stale
-
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -41,11 +26,9 @@ interface Config {
 }
 
 const check = process.argv.includes("--check");
-// SAFETY: i18n-namespaces.json is repo-owned; malformed fields fail fast on first use below.
 const config = JSON.parse(readFileSync(CONFIG_PATH, "utf8")) as Config;
 
 const catalogKeys = CATALOGS.flatMap((catalog) => {
-  // SAFETY: catalog files are repo-owned JSON objects; only their keys are read here.
   const parsed = JSON.parse(readFileSync(join(WEB_ROOT, catalog), "utf8")) as object;
   return Object.keys(parsed).filter((key) => key !== "$schema");
 });
@@ -55,7 +38,6 @@ if (duplicates.length > 0) {
   throw new Error(`[i18n-ns] duplicate keys across catalogs: ${duplicates.join(", ")}`);
 }
 
-// Exact keys win over prefixes so a lazy sub-panel can be carved out of a broad prefix.
 const explicit = new Map<string, string>();
 for (const namespace of config.namespaces) {
   for (const key of namespace.keys ?? []) {
@@ -69,19 +51,16 @@ for (const namespace of config.namespaces) {
 
 const unknownExplicit = [...explicit.keys()].filter((key) => !catalogKeys.includes(key));
 if (unknownExplicit.length > 0) {
-  throw new Error(
-    `[i18n-ns] i18n-namespaces.json lists keys that no catalog defines: ${unknownExplicit.join(", ")}`,
-  );
+  throw new Error(`[i18n-ns] i18n-namespaces.json lists keys that no catalog defines: ${unknownExplicit.join(", ")}`);
 }
 
-/** Longest prefix wins, so `reader_surface` can be claimed away from `reader`. */
 function prefixOwner(key: string): string | undefined {
   let best: { id: string; length: number } | undefined;
   for (const namespace of config.namespaces) {
     for (const prefix of namespace.prefixes ?? []) {
-      if (key === prefix || key.startsWith(`${prefix}_`)) {
-        if (!best || prefix.length > best.length)
-          best = { id: namespace.id, length: prefix.length };
+      if (key !== prefix && !key.startsWith(`${prefix}_`)) continue;
+      if (!best || prefix.length > best.length) {
+        best = { id: namespace.id, length: prefix.length };
       }
     }
   }
@@ -96,7 +75,6 @@ for (const key of catalogKeys) {
     unassigned.push(key);
     continue;
   }
-  // SAFETY: membership is seeded with every namespace.id; owner is always one of them.
   (membership.get(owner) as string[]).push(key);
 }
 
@@ -134,7 +112,6 @@ function render(namespace: NamespaceConfig, keys: string[]): string {
 
 const expected = new Map<string, string>();
 for (const namespace of config.namespaces) {
-  // SAFETY: membership is seeded with every namespace.id, so the lookup is defined.
   expected.set(`${namespace.id}.ts`, render(namespace, membership.get(namespace.id) as string[]));
 }
 
@@ -143,13 +120,9 @@ try {
   for (const file of readdirSync(OUT_DIR)) {
     existing.set(file, readFileSync(join(OUT_DIR, file), "utf8"));
   }
-} catch {
-  // First run: nothing generated yet.
-}
+} catch {}
 
-const stale = [...expected]
-  .filter(([file, content]) => existing.get(file) !== content)
-  .map(([f]) => f);
+const stale = [...expected].filter(([file, content]) => existing.get(file) !== content).map(([f]) => f);
 const orphaned = [...existing.keys()].filter((file) => !expected.has(file));
 
 if (check) {
@@ -166,11 +139,6 @@ if (check) {
   mkdirSync(OUT_DIR, { recursive: true });
   for (const file of orphaned) rmSync(join(OUT_DIR, file));
   for (const [file, content] of expected) writeFileSync(join(OUT_DIR, file), content);
-  // SAFETY: membership is seeded with every namespace.id, so the lookup is defined.
-  const summary = config.namespaces
-    .map((ns) => `${ns.id}=${(membership.get(ns.id) as string[]).length}`)
-    .join(" ");
-  console.log(
-    `[i18n-ns] ${expected.size} namespaces written (${catalogKeys.length} messages): ${summary}`,
-  );
+  const summary = config.namespaces.map((ns) => `${ns.id}=${(membership.get(ns.id) as string[]).length}`).join(" ");
+  console.log(`[i18n-ns] ${expected.size} namespaces written (${catalogKeys.length} messages): ${summary}`);
 }

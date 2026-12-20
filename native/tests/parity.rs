@@ -1,8 +1,3 @@
-//! End-to-end headless parity tests exercising every testable PARITY.md row
-//! against the real NSH engine (`Headless`) and a scripted API backend
-//! (`FakeServer`). Keeps all tests fast, deterministic, and isolated in
-//! per-test temp directories.
-
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -505,8 +500,6 @@ fn make_services(tag: &str) -> Services {
     }
 }
 
-/// Queued command executed on the engine thread when the test presses the
-/// hidden driver button (`drive-step`).
 #[derive(Clone, Default)]
 struct Drive {
     route: Option<Route>,
@@ -719,8 +712,6 @@ fn offline_pack_reports_included_when_every_script_is_bundled() -> Result<(), St
     send_drive(&mut app, |d| d.route = Some(Route::Downloads));
     app.wait_for("text:Offline pack")?;
     app.wait_for("text:Every script comes with the app and reads offline.")?;
-    // Nothing is left to download: the bundled set is already on the device,
-    // so the web pack's "download everything" toggle must not be offered.
     app.wait_for_gone("text:Download for offline", Duration::from_secs(5))?;
     app.wait_for("text:Included")?;
     Ok(())
@@ -1180,14 +1171,10 @@ fn search_finds_arabic_and_translation_text() -> Result<(), String> {
     send_drive(&mut app, |d| d.route = Some(Route::Search));
     let query = "label:Search query";
 
-    // Arabic text: the query normalises onto Al-Fatihah 1:1's bismillah.
     app.type_text(query, "بسم")?;
     app.wait_for("text:Arabic")?;
     app.wait_for("role:button[Al-Fatihah 1:1]")?;
 
-    // Translation text: "mercy" comes from the shipped Saheeh International.
-    // Its section is headed by the translation's name; the first ranked
-    // verse is not 1:1, so only a card shape is asserted.
     app.clear(query)?;
     app.type_text(query, "mercy")?;
     app.wait_for("text:Saheeh International")?;
@@ -1205,8 +1192,6 @@ fn search_suggestions_recents_and_note_library_follow_reader() -> Result<(), Str
     app.type_text(query, "amma")?;
     app.wait_for("role:button[Juz 30]")?;
     app.clear(query)?;
-    // Cleared: the recorded query is a recents chip (the nav chip is
-    // gone); pressing it replays the query.
     app.wait_for("text:Recent searches")?;
     app.wait_for_gone("role:button[Juz 30]", Duration::from_secs(5))?;
     app.press("role:button[amma]")?;
@@ -1241,7 +1226,6 @@ fn parity_full_app_exercise() -> Result<(), String> {
     let mut app = start_headless(desktop_config("suite", false))?;
     app.wait_for("text:auth-phase:signed-out")?;
 
-    // --- A4: Marketing / static pages (About, FAQ, Contact, Privacy, Terms) ---
     for (route, needle) in [
         (
             Route::About,
@@ -1256,7 +1240,6 @@ fn parity_full_app_exercise() -> Result<(), String> {
         app.wait_for(needle)?;
     }
 
-    // --- A7: Keyboard shortcuts (`/`, `mod+,`) ---
     app.press_key("/")?;
     app.wait_for("text:Go to")?;
     app.press_key("Escape")?;
@@ -1264,16 +1247,13 @@ fn parity_full_app_exercise() -> Result<(), String> {
     app.press_key("mod+,")?;
     app.wait_for("role:button[Appearance]")?;
 
-    // --- A8: Toast host ---
     send_drive(&mut app, |d| d.toast = Some("Parity toast live".into()));
     app.wait_for("text:Parity toast live")?;
 
-    // --- J2-J8 & N1-N3 & O2: Every Settings section + consent + locale switch ---
     for section in SettingsSection::ALL {
         send_drive(&mut app, move |d| d.route = Some(Route::Settings(section)));
         app.run_for(Duration::from_millis(50))?;
     }
-    // Privacy section: analytics toggle + consent gating (N1, N2, N3, J6)
     send_drive(&mut app, |d| {
         d.route = Some(Route::Settings(SettingsSection::Privacy));
     });
@@ -1281,7 +1261,6 @@ fn parity_full_app_exercise() -> Result<(), String> {
     app.wait_for("text:consent-allowed:false")?;
     app.press("label:Analytics")?;
     app.wait_for("text:consent-allowed:true")?;
-    // Minor gate (I13) forces analytics off even when stored preference is on.
     send_drive(&mut app, |d| d.minor_gate = Some(true));
     app.wait_for("text:consent-allowed:false")?;
     send_drive(&mut app, |d| d.minor_gate = Some(false));
@@ -1289,17 +1268,14 @@ fn parity_full_app_exercise() -> Result<(), String> {
     app.press("label:Analytics")?;
     app.wait_for("text:consent-allowed:false")?;
 
-    // Locale switch English -> Arabic -> English (O2)
     send_drive(&mut app, |d| d.set_locale = Some(Locale::Ar));
     app.wait_for("text:locale-now:Ar")?;
     send_drive(&mut app, |d| d.set_locale = Some(Locale::En));
     app.wait_for("text:locale-now:En")?;
 
-    // --- K2 / B5: Downloads screen ---
     send_drive(&mut app, |d| d.route = Some(Route::Downloads));
     app.wait_for("text:Downloads")?;
 
-    // --- C3 / C8 / C11: Page, Juz, Hizb readers + mode toggle + typography ---
     for scope in [
         ReaderScope::Page(1),
         ReaderScope::Juz(1),
@@ -1309,9 +1285,6 @@ fn parity_full_app_exercise() -> Result<(), String> {
         send_drive(&mut app, move |d| d.route = Some(Route::Reader(link)));
         app.wait_for("text:Page 1 · Juz 1 · Hizb 1")?;
     }
-    // Switch reader mode Ayahs -> Reading -> Ayahs and adjust font size (C8).
-    // Headless cannot press the reader's native settings button, so drive the
-    // same controls from Settings > Reading, over the same ReaderStore.
     send_drive(&mut app, |d| {
         d.route = Some(Route::Settings(SettingsSection::Reading))
     });
@@ -1322,14 +1295,6 @@ fn parity_full_app_exercise() -> Result<(), String> {
     app.press("label:Smaller Arabic text")?;
     app.run_for(Duration::from_millis(50))?;
 
-    // C9's share-image card is rendered by eq_core::share::render_verse_card,
-    // unit-tested in share::tests::render_verse_card_emits_valid_png_with_painted_glyphs.
-    // The dialog sits behind the row's More menu, which the headless macOS run
-    // does not open (a native menu), so it is not driven here.
-
-    // --- C11: Moved cursor -> resume pill -> Start over ---
-    // Open the surah first so the cursor write lands on *its* thread, then
-    // leave it by opening another surah; tapping it again resumes at 1:5.
     let fatiha_first = ReaderLink::new(ReaderTarget::arabic(ReaderScope::Surah(1)));
     send_drive(&mut app, move |d| {
         d.route = Some(Route::Reader(fatiha_first));
@@ -1348,11 +1313,9 @@ fn parity_full_app_exercise() -> Result<(), String> {
     app.press("role:button[Start over]")?;
     app.wait_for_gone("text:Picked up where you left off", Duration::from_secs(5))?;
 
-    // --- E2 / E4: Search page ---
     send_drive(&mut app, |d| d.route = Some(Route::Search));
     app.wait_for("text:Search")?;
 
-    // --- I2 / I3 / I8 / F4 / J9: Sign in with TOTP pending_login -> device register + sync ---
     REQUIRE_TOTP.store(true, Ordering::SeqCst);
     send_drive(&mut app, |d| d.sign_in_totp = true);
     app.wait_for("text:auth-phase:pending-totp")?;
@@ -1370,18 +1333,15 @@ fn parity_full_app_exercise() -> Result<(), String> {
         },
     )?;
 
-    // Verify os_major was included in device registration (I8).
     let reg = sent()
         .into_iter()
         .find(|r| path(r) == "/device/v1/register")
         .expect("register request");
     assert_eq!(body(&reg)["os_major"], json!(15));
 
-    // --- F1 / F3 / F4: Write bookmark + reading place -> sync pushes ---
     send_drive(&mut app, |d| d.write_note = true);
     app.run_for(Duration::from_secs(3))?;
 
-    // --- G3 / G4 / G5 / G6 / G7 / F2: Yours hub (insights, goals, notes, cards, reminders) ---
     send_drive(&mut app, |d| {
         d.route = Some(Route::Yours);
         d.fetch_insights = true;
@@ -1399,7 +1359,6 @@ fn parity_full_app_exercise() -> Result<(), String> {
             .any(|r| path(r) == "/notification/v1/reminder/get")
     })?;
 
-    // --- I3 / I4 / I6 / I7 / I9 / I13: Account page ---
     send_drive(&mut app, |d| d.route = Some(Route::Account));
     app.wait_until(
         "account endpoints fetched (devices, sessions, identities, reauth)",
@@ -1414,8 +1373,6 @@ fn parity_full_app_exercise() -> Result<(), String> {
     )?;
     app.wait_for("text:Parity Reader")?;
     app.wait_for("text:Google")?;
-    // Connected accounts unlink confirm flow (I4): phones ask in the
-    // system alert, desktops turn the row's buttons into Confirm / Cancel.
     app.answer_dialogs_myself();
     app.press("role:button[Unlink]")?;
     app.run_for(Duration::from_millis(50))?;
@@ -1430,20 +1387,17 @@ fn parity_full_app_exercise() -> Result<(), String> {
             .any(|r| path(r) == "/user/v1/identities/unlink")
     })?;
 
-    // --- I10: Appeal route ---
     let valid_token = "a".repeat(64);
     send_drive(&mut app, move |d| {
         d.route = Some(Route::Appeal(Some(valid_token)));
     });
     app.wait_for("text:Your statement")?;
 
-    // --- I11: Report content endpoint ---
     send_drive(&mut app, |d| d.send_report = true);
     app.wait_until("report submitted", Duration::from_secs(5), |_| {
         sent().iter().any(|r| path(r) == "/report/v1/submit")
     })?;
 
-    // --- I12: Newsletter confirm route ---
     send_drive(&mut app, |d| {
         d.route = Some(Route::NewsletterConfirm {
             email: "parity@example.com".into(),
@@ -1500,7 +1454,6 @@ fn pin_verse_shows_in_the_pins_drawer_and_removes() -> Result<(), String> {
     let _dir = TestDir::new("pins");
     let mut app = start_headless(desktop_config("pins", false))?;
 
-    // C9: the verse row's pin button is device-local, no sign-in.
     let fatiha = ReaderLink::new(ReaderTarget::arabic(ReaderScope::Surah(1)));
     send_drive(&mut app, move |d| d.route = Some(Route::Reader(fatiha)));
     app.wait_for("text:Al-Fatihah")?;
@@ -1508,17 +1461,14 @@ fn pin_verse_shows_in_the_pins_drawer_and_removes() -> Result<(), String> {
     app.wait_for(pin)?;
     app.press(pin)?;
 
-    // The drawer's trigger appears only above zero, and its count reads 1.
     app.wait_for("label:Pinned verses")?;
     app.wait_for("label:Pinned verses (1)")?;
 
-    // The drawer shows the title, the pinned 1:1 row and its remove action.
     app.press("label:Pinned verses")?;
     app.wait_for("text:Pinned verses")?;
     app.wait_for("text:1:1")?;
     app.wait_for("label:Remove pin")?;
 
-    // Remove it from the drawer: the row goes, then the trigger with it.
     app.press("label:Remove pin")?;
     app.wait_for_gone("label:Remove pin", Duration::from_secs(5))?;
     app.press_key("Escape")?;

@@ -173,7 +173,6 @@ fn hash_backup_code(code: &str) -> String {
     password_auth::generate_hash(code)
 }
 
-// Rejection sampling, not `% len`: 256 isn't a multiple of the alphabet size, so modulo would skew the distribution and bias the backup codes.
 fn sample_index(len: usize) -> Option<usize> {
     let limit = 256 - (256 % len);
     loop {
@@ -210,7 +209,6 @@ fn pow10(n: u32) -> u32 {
     v
 }
 
-// Constant-time compare — don't replace with `==`, which leaks via timing whether backup/TOTP codes match.
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -242,7 +240,7 @@ mod tests {
     #[test]
     fn test_verify_returns_current_counter_on_match() {
         let secret = generate_secret_base32(20).expect("CSPRNG available");
-        let now = Utc.timestamp_opt(1_700_000_045, 0).unwrap().fixed_offset(); // 45s
+        let now = Utc.timestamp_opt(1_700_000_045, 0).unwrap().fixed_offset();
         let code =
             generate_totp_code_at(&secret, now, DEFAULT_TOTP_STEP, DEFAULT_TOTP_DIGITS).unwrap();
         let matched = verify_totp_code_at(
@@ -309,7 +307,7 @@ mod tests {
         let codes = generate_backup_codes(5).expect("CSPRNG available");
         assert_eq!(codes.len(), 5);
         for c in &codes {
-            assert_eq!(c.len(), 14); // 12 chars + 2 hyphens
+            assert_eq!(c.len(), 14);
             assert!(c
                 .chars()
                 .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '-'));

@@ -1,41 +1,3 @@
-// W8 integration tests. Two concerns live here:
-//
-// 1. W8D-001 (medium): controller/handler-level tests that drive each OAuth
-//    provider's CALLBACK handler (google/apple/facebook/github) through a real
-//    axum router and pin the W8d privacy invariant on the redirect the handler
-//    actually emits:
-//      (a) cancellation query (?error=... | ?error_reason=...) -> the handler
-//          short-circuits to the opaque failure redirect `ec=cancel`, with NO
-//          code/state/error_description in the Location.
-//      (b) success-shape query (?code=...&state=...) -> the handler enters the
-//          exchange path (state consumption fails opaquely without a stored
-//          CSRF state), still opaque, still no payload leak.
-//
-//    These are hosted in this integration file (not each provider's #[cfg(test)]
-//    module) because the callback handlers take `AuthSession`, which is an
-//    axum extractor populated by the session/auth middleware stack and cannot be
-//    constructed by hand in a unit test.
-//
-//    NOTE on the success 307: a true success-path 307 to `/auth/{p}/success`
-//    requires a completed upstream token exchange. The oauth2 crate exchanges
-//    via `async_http_client` against provider URLs hardcoded in the client
-//    builder (not env-redirectable), and Google/Apple verify the id_token
-//    signature against a hardcoded JWKS URL. Stubbing that without changing
-//    production handlers is impractical, so the success-shape case below pins
-//    the entry into the exchange path + the opaque-failure privacy invariant;
-//    the success redirect TARGET itself (`/auth/{p}/success`) is already pinned
-//    by redirect.rs `success_path_is_provider_relative`.
-//
-//    NOTE on status: axum 0.8 `Redirect::temporary` emits 307 TEMPORARY_REDIRECT,
-//    not 302; tests assert 307 to match production behavior.
-//
-// 2. W8B-TEST-001 (low): end-to-end integration test that a session-rotating
-//    handler emits `X-EQ-Session-Rotated: 1` on its 2xx response. Drives
-//    `POST /auth/v1/log_in` through a real router (seeded user + CSRF bootstrap
-//    + client-ip resolution), since login_with_metadata cycles the session id
-//    (anti session-fixation) and the controller emits the header so the web
-//    client refreshes its CSRF token.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -70,18 +32,11 @@ use ruxlog::services::oauth::{self, OAuthProvider};
 use ruxlog::utils::code_hash::hash_code;
 use sea_orm::ActiveModelTrait;
 
-// ruxlog is built without cfg(test) when linked into an integration binary, so
-// is_production() cannot use cfg(test) to default an unset env. Pin the env to
-// development once for the whole process (matches the other integration tests).
 static DEV_ENV: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 fn ensure_dev_env() {
     DEV_ENV.get_or_init(|| {
         std::env::set_var("APP_ENV", "development");
-        // csrf_guard derives its signing key from COOKIE_KEY; the integration
-        // binary is not cfg(test), so there is no fallback key.
         std::env::set_var("COOKIE_KEY", "test-cookie-key-not-for-production-use-32+");
-        // build_failure_redirect -> build_allowed_success_redirect needs an
-        // allow-listed origin; FRONTEND_URL is the dev default.
         std::env::set_var("FRONTEND_URL", "http://test.local");
     });
 }
@@ -225,16 +180,6 @@ async fn state() -> AppState {
     }
 }
 
-// ============================================================================
-// W8D-001: OAuth callback handler tests
-// ============================================================================
-
-// Minimal router mounting all four provider callback routes + the session layer
-// (AuthSession extractor needs a tower Session). No CSRF layer: the callbacks
-// are GET (csrf_guard exempts safe methods). No web_auth gate: the routes are
-// mounted directly so the test is independent of the boot-time WEB_AUTH_ENABLED
-// OnceLock. The cancellation branch touches no DB and no upstream HTTP; the
-// success-shape branch fails at CSRF-state consumption before any exchange.
 fn oauth_callback_router(state: AppState) -> Router {
     let cookie_key = tower_sessions::cookie::Key::derive_from(state.settings.cookie_key.as_bytes());
     let session_layer = tower_sessions::SessionManagerLayer::new((*state.session_store).clone())
@@ -248,22 +193,17 @@ fn oauth_callback_router(state: AppState) -> Router {
         .nest("/auth/facebook/v1", facebook_auth_v1::routes())
         .nest("/auth/github/v1", github_auth_v1::routes())
         .layer(session_layer)
-        // OAuth callbacks extract ClientIp for creation caps (A9); resolve it the
-        // same way the production stack does.
         .layer(middleware::from_fn(resolve_client_ip))
         .layer(Extension(axum_client_ip::ClientIpSource::CfConnectingIp))
         .with_state(state)
 }
 
-// Privacy invariant shared by every redirecting callback branch: the Location
-// carries only the opaque failure code, never the provider-supplied payload.
 fn assert_opaque_failure(location: &str, provider: &str, expected_ec: &str) {
     let path = location.split('?').next().unwrap_or(location);
     assert!(
         path.ends_with(&format!("/auth/{provider}/failure")),
         "cancellation must redirect to the {provider} failure path, got: {location}"
     );
-    // ec is the ONLY allowed query param.
     assert!(
         location.contains(&format!("ec={expected_ec}")),
         "expected ec={expected_ec} in {location}"
@@ -293,7 +233,6 @@ async fn get_redirect(uri: &str) -> (StatusCode, Option<String>) {
             Request::builder()
                 .method("GET")
                 .uri(uri)
-                // ClientIp resolves from the edge header (CfConnectingIp source).
                 .header("cf-connecting-ip", "203.0.113.50")
                 .body(Body::empty())
                 .unwrap(),
@@ -319,9 +258,6 @@ async fn google_callback_cancellation_redirects_opaque() {
 
 #[tokio::test]
 async fn google_callback_success_shape_enters_exchange_opaquely() {
-    // Success-shape query reaches the handler (not short-circuited as cancel);
-    // without a stored CSRF state the exchange fails, and the failure redirect
-    // is still opaque. Sensitive values must never reach the Location.
     let (status, location) =
         get_redirect("/auth/google/v1/callback?code=SENSITIVE_AUTH_CODE&state=SENSITIVE_STATE")
             .await;
@@ -371,7 +307,6 @@ async fn apple_callback_success_shape_enters_exchange_opaquely() {
 
 #[tokio::test]
 async fn facebook_callback_cancellation_redirects_opaque() {
-    // Facebook Graph redirect style: ?error_reason=user_denied (no OAuth2 `error`).
     let (status, location) =
         get_redirect("/auth/facebook/v1/callback?error_reason=user_denied").await;
     assert_eq!(status, StatusCode::TEMPORARY_REDIRECT);
@@ -425,14 +360,6 @@ async fn github_callback_success_shape_enters_exchange_opaquely() {
     );
 }
 
-// ============================================================================
-// W8B-TEST-001: session-rotation header integration test
-// ============================================================================
-
-// Real auth_v1 router + the wrapping layers production uses: SessionManagerLayer
-// (Session + AuthSession), csrf_guard (POST /log_in is not CSRF-exempt), and the
-// client-ip resolver (log_in's ClientIp extractor). Routes are mounted directly
-// so the test is independent of the boot-time WEB_AUTH_ENABLED OnceLock.
 fn login_router(state: AppState) -> Router {
     let cookie_key = tower_sessions::cookie::Key::derive_from(state.settings.cookie_key.as_bytes());
     let session_layer = tower_sessions::SessionManagerLayer::new((*state.session_store).clone())
@@ -455,8 +382,6 @@ fn login_router(state: AppState) -> Router {
         .with_state(state)
 }
 
-// One CSRF bootstrap: POST /csrf/v1/generate materializes a tower session and
-// returns the binding token. Mirrors the helper in tests/security_tests.rs.
 async fn csrf_bootstrap(app: &Router) -> (String, String) {
     let res = app
         .clone()
@@ -477,8 +402,6 @@ async fn csrf_bootstrap(app: &Router) -> (String, String) {
         .to_str()
         .unwrap()
         .to_string();
-    // Use the full `name=value` pair verbatim (a signed/private cookie value may
-    // contain '=' base64 padding; rebuilding from split parts would truncate it).
     let pair = set_cookie.split(';').next().unwrap_or(&set_cookie).trim();
 
     let bytes = to_bytes(res.into_body(), 4096).await.unwrap();
@@ -491,7 +414,6 @@ async fn seed_user(state: &AppState, email: &str, password: &str) {
     Migrator::up(&state.sea_db, None)
         .await
         .expect("schema migrates");
-    // email_verification row is created alongside the user; pass a dummy hash.
     let code_hash = hash_code(&state.secret_key, "dummy-verification-code");
     user::Entity::create(
         &state.sea_db,
@@ -509,10 +431,6 @@ async fn seed_user(state: &AppState, email: &str, password: &str) {
     .expect("seed user created");
 }
 
-// W8B-001: login_with_metadata cycles the session id (anti session-fixation),
-// so the controller emits X-EQ-Session-Rotated on the 2xx response — the web
-// client refreshes its in-memory CSRF token iff this header is present. Drive
-// the real POST /auth/v1/log_in handler end-to-end and assert the header.
 #[tokio::test]
 async fn login_emits_session_rotated_header() {
     let state = state().await;
@@ -537,8 +455,6 @@ async fn login_emits_session_rotated_header() {
                 .header(header::CONTENT_LENGTH, body_bytes.len())
                 .header(header::COOKIE, cookie)
                 .header("csrf-token", token)
-                // ClientIpSource::CfConnectingIp resolves the extractor; without
-                // it log_in's ClientIp rejection short-circuits the handler.
                 .header("cf-connecting-ip", "203.0.113.50")
                 .body(Body::from(body_bytes))
                 .unwrap(),
@@ -565,9 +481,6 @@ async fn login_emits_session_rotated_header() {
         "a successful login rotates the session and must emit X-EQ-Session-Rotated: 1"
     );
 }
-
-// A20: banned login. The ban check runs after the password check, so the
-// banned response is only ever shown to someone who knows the password.
 
 async fn ban_account(state: &AppState, email: &str, reason: &str) -> i32 {
     let uid = user::Entity::find_by_email(&state.sea_db, email.to_string())
@@ -679,18 +592,6 @@ async fn banned_login_after_failures_is_banned_not_throttled() {
     assert_eq!(body["type"], "AUTH_006", "banned after failures: {body}");
 }
 
-// ============================================================================
-// W8D-001: OAuth ban-guard tests
-// ============================================================================
-
-// finish_oauth_login cannot be reached through a provider callback in a test
-// (the success path needs a real upstream token exchange + JWKS signature
-// verification — see the NOTE at the top of this file). So the guard is driven
-// directly: a real AuthSession over the in-memory DB + SqliteSessionStore,
-// exactly the object the four providers hand it. This exercises the real
-// fail-closed check_ban call site plus the full success path (auth.login +
-// create_bound_session) for the non-banned case.
-
 async fn seed_user_model(state: &AppState, email: &str) -> user::Model {
     seed_user(state, email, "super-secret-password").await;
     user::Entity::find_by_email(&state.sea_db, email.to_string())
@@ -705,7 +606,6 @@ async fn build_auth(state: &AppState) -> AuthSession {
         state.session_store.clone(),
         state.revoked_sessions.clone(),
     );
-    // Lazy session — no store I/O until auth.login touches it.
     let session = tower_sessions::Session::new(None, state.session_store.clone(), None);
     AuthSession::new(backend, session).await
 }
@@ -715,7 +615,6 @@ async fn oauth_login_rejects_banned_user() {
     let state = state().await;
     let user = seed_user_model(&state, "oauth-banned@test.local").await;
 
-    // Active ban: no expiry, not revoked -> check_ban returns is_banned().
     let now = chrono::Utc::now().fixed_offset();
     user_ban::ActiveModel {
         user_id: sea_orm::Set(user.id),
@@ -756,7 +655,6 @@ async fn oauth_login_allows_non_banned_user() {
     oauth::finish_oauth_login(&state, &mut auth, &user, OAuthProvider::Github)
         .await
         .expect("non-banned user must complete OAuth login (guard must not fire)");
-    // Every OAuth provider completes through create_bound_session, which stages the marker.
     let staged = auth
         .session()
         .get::<bool>(ruxlog::middlewares::auth_marker::STAGED_KEY)
@@ -769,12 +667,6 @@ async fn oauth_login_allows_non_banned_user() {
     );
 }
 
-// ============================================================================
-// A14: login-only marker cookie `ruxlog.auth`
-// ============================================================================
-
-// Drives POST /auth/v1/log_in with a fresh CSRF bootstrap. Returns the response so
-// each test can read status and Set-Cookie headers.
 async fn post_log_in(
     app: &Router,
     cookie: String,
@@ -810,8 +702,6 @@ fn marker_cookies(res: &axum::response::Response) -> Vec<String> {
         .collect()
 }
 
-// A successful password login stages the marker, and the auth-nest layer writes it
-// exactly once. Path=/ keeps it visible to the web origin; ruxlog.sid keeps its own path.
 #[tokio::test]
 async fn successful_login_sets_auth_marker_cookie_once() {
     let state = state().await;
@@ -838,7 +728,6 @@ async fn successful_login_sets_auth_marker_cookie_once() {
     );
 }
 
-// A rejected password stages nothing: no marker for a signed-out visitor.
 #[tokio::test]
 async fn failed_login_sets_no_auth_marker_cookie() {
     let state = state().await;

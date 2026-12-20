@@ -4,7 +4,6 @@ use tower_sessions::Session;
 
 use crate::{services::auth::AuthBackend, AppState};
 
-// Pass the revoked-session set to AuthBackend so the per-request is_session_revoked check runs; dropping it lets revoked sessions stay valid.
 async fn make_auth_session(state: &AppState, session: Session) -> AuthSession<AuthBackend> {
     let backend = AuthBackend::new(
         &state.sea_db,
@@ -14,7 +13,6 @@ async fn make_auth_session(state: &AppState, session: Session) -> AuthSession<Au
     AuthSession::new(backend, session).await
 }
 
-// Must match user::UserRole::to_i32() ordering.
 pub const ROLE_USER: i32 = 0;
 pub const ROLE_AUTHOR: i32 = 1;
 pub const ROLE_MODERATOR: i32 = 2;

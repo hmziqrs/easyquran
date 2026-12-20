@@ -25,11 +25,7 @@ import {
   seo_home_image_alt,
   seo_home_title,
 } from "#lib/i18n/m/landing.js";
-import type {
-  LandingResolvedCopy,
-  MarketingLocale,
-  MarketingSeoCopy,
-} from "#lib/i18n/marketing-copy.js";
+import type { LandingResolvedCopy, MarketingLocale, MarketingSeoCopy } from "#lib/i18n/marketing-copy.js";
 
 export function resolveLandingCopy(locale: MarketingLocale): LandingResolvedCopy {
   const options = { locale } as const;

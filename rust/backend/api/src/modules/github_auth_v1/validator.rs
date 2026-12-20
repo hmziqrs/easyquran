@@ -3,18 +3,12 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use validator::{Validate, ValidationError, ValidationErrors};
 
-/// GitHub OAuth web callback query (W8d).
-///
-/// Accepts the success shape (`code`+`state`, both non-empty) OR the GitHub cancellation/error
-/// shape (OAuth2 standard `error`/`error_description`/`error_uri`). The controller branches on
-/// [`Self::is_error`] and redirects to the opaque frontend failure path.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct GitHubCallbackQuery {
     #[serde(default)]
     pub code: Option<String>,
     #[serde(default)]
     pub state: Option<String>,
-    // OAuth2-standard error params used by GitHub on cancel/deny.
     #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]
@@ -24,7 +18,6 @@ pub struct GitHubCallbackQuery {
 }
 
 impl GitHubCallbackQuery {
-    /// GitHub signalled cancellation or an error (`?error=access_denied`, etc.).
     pub fn is_error(&self) -> bool {
         self.error.is_some() || self.error_description.is_some() || self.error_uri.is_some()
     }
@@ -73,7 +66,6 @@ pub struct GitHubExchangeRequest {
     pub state: String,
 }
 
-// Native GitHub OAuth flow: the app obtains a user access token and posts it here.
 #[derive(Debug, Deserialize, Serialize, Validate)]
 #[serde(deny_unknown_fields)]
 pub struct GitHubTokenRequest {
@@ -81,22 +73,17 @@ pub struct GitHubTokenRequest {
     pub access_token: String,
 }
 
-/// Native GitHub code broker: the app ran the authorize leg (PKCE S256) through the
-/// relay; the server exchanges the code with the secret it holds. `redirect_uri` must be
-/// on the configured allow-list (`GITHUB_NATIVE_REDIRECT_URIS`).
 #[derive(Deserialize, Validate)]
 #[serde(deny_unknown_fields)]
 pub struct GitHubNativeExchangeRequest {
     #[validate(length(min = 1, max = 512))]
     pub code: String,
-    /// RFC 7636: 43..=128 characters.
     #[validate(length(min = 43, max = 128))]
     pub code_verifier: String,
     #[validate(length(min = 1, max = 2048))]
     pub redirect_uri: String,
 }
 
-// No Debug: the code and verifier must never reach a log line.
 impl std::fmt::Debug for GitHubNativeExchangeRequest {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GitHubNativeExchangeRequest")

@@ -4,13 +4,6 @@ use sea_orm_migration::sea_orm::{ConnectionTrait, DatabaseBackend, Statement, Tr
 #[derive(DeriveMigrationName)]
 pub struct Migration;
 
-// Device fingerprint and continuity (devices.md D3). A device row gains its public
-// key (JWK text), the RFC 7638 thumbprint of that key, the store label the client
-// reported, the optional per-account continuity hint, and the conflict flag set when
-// two live machines present the same hint. `user_device_salts` holds the per-account
-// salt the hint is keyed with; it is account-lifetime data, so it follows the
-// standing table rules and erasure removes it with the user. Nothing here is an
-// identifier for analytics, rate limits or bans.
 const COLUMNS: &[(&str, &str, &str)] = &[
     ("user_devices", "public_key", "TEXT"),
     ("user_devices", "key_thumbprint", "TEXT"),

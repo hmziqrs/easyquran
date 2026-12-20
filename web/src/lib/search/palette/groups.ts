@@ -1,10 +1,5 @@
 import type { PaletteGroup } from "./types";
 
-/**
- * Group order for the built-in domains. Orders are spaced so future domains —
- * hadith, tafsir, duas, lessons — can register between them without renumbering
- * anything: 50–89 holds app pages (search at 56) with room to spare.
- */
 export const PaletteGroups = {
   JumpTo: { id: "jump-to", label: "Jump to", order: 10 },
   RecentQueries: { id: "recent-queries", label: "Recent searches", order: 15 },

@@ -8,7 +8,6 @@ import { authState } from "#lib/auth/auth-state.svelte.js";
 
 import { deviceIdFor, forgetDeviceIdFor, isMinorOwner, setDeviceIdFor } from "../identity";
 
-/** A signed-in account. `is_minor` decides which identity path the owner takes. */
 function signIn(id: number, isMinor: boolean): void {
   const user: UserProfile = {
     id,
@@ -24,7 +23,6 @@ function signIn(id: number, isMinor: boolean): void {
   authState.setUser(user);
 }
 
-/** The stored id key for an owner, as `identity.ts` writes it. */
 function storedKey(owner: string): string {
   return `easyquran.device.id.${owner}`;
 }

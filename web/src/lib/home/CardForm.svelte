@@ -30,11 +30,11 @@
     reader_cards_translation,
     reader_cards_zikr_text,
   } from "#lib/i18n/m/reader.js";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
-  import { Input } from "#lib/components/ui/input/index.js";
-  import * as Select from "#lib/components/ui/select/index.js";
-  import { IconButton } from "#lib/components/ui/icon-button/index.js";
+  import { Input } from "@hmziqrs/brand-svelte/ui/input";
+  import * as Select from "@hmziqrs/brand-svelte/ui/select";
+  import { IconButton } from "@hmziqrs/brand-svelte/ui/icon-button";
   import { Icon } from "#lib/components/index.js";
   import { ReadingTextPicker, TranslationModal } from "#lib/components/translation/index.js";
   import { readingQuickPicks, type ReadPick } from "#lib/reader/reading-flow.js";
@@ -367,57 +367,29 @@
     return built;
   }
 
-  function buildCard(): HomeCard | undefined {
-    error = "";
-    const targetRaw = targetInput.trim();
-    const target = targetRaw.length === 0 ? undefined : boundedInt(targetRaw, 1, 10_000);
-    if (targetRaw.length > 0 && target === undefined) {
-      error = h.invalidRange;
-      return undefined;
-    }
-    const sourceId = sourceIdInput.length === 0 ? null : sourceIdInput;
-    const schedule = cleanedSchedule();
-    if (schedule === null) {
-      error = h.scheduleInvalid;
-      return undefined;
-    }
-    const id = initialCard?.id ?? newCardId();
-    const count = initialCard?.count ?? 0;
-    const createdAt = initialCard?.createdAt ?? nowStamp();
-    const events = initialCard?.events;
+  type CardBase = {
+    id: string;
+    count: number;
+    target: number | undefined;
+    createdAt: string;
+    events: HomeCard["events"];
+    schedule: HomeCard["schedule"];
+  };
 
-    if (kind === "zikr") {
-      const text = zikrText.trim();
-      if (text.length === 0) {
-        error = h.zikrText;
-        return undefined;
-      }
-      return { id, kind: "zikr", text, count, target, createdAt, events, schedule };
-    }
-    if (kind === "snippet") {
-      return { id, kind: "snippet", slug: snippetSlug, sourceId, count, target, createdAt, events, schedule };
-    }
-    if (kind === "collection") {
-      const items = buildCollectionItems(sourceId);
-      if (items === undefined) return undefined;
-      return { id, kind: "collection", items, count, target, createdAt, events, schedule };
-    }
-
+  function buildSurahCard(base: CardBase, sourceId: string | null): HomeCard | undefined {
     const surah = pickedSurah();
     if (surah === undefined) {
       error = h.needsSurah;
       return undefined;
     }
-    if (kind === "surah") {
-      return { id, kind: "surah", surah: surah.num, sourceId, count, target, createdAt, events, schedule };
-    }
+    if (kind === "surah") return { ...base, kind: "surah", surah: surah.num, sourceId };
     if (kind === "ayah") {
       const ayah = boundedInt(ayahInput, 1, surah.ayahCount);
       if (ayah === undefined) {
         error = h.invalidAyah;
         return undefined;
       }
-      return { id, kind: "ayah", surah: surah.num, ayah, sourceId, count, target, createdAt, events, schedule };
+      return { ...base, kind: "ayah", surah: surah.num, ayah, sourceId };
     }
     const ayahStart = boundedInt(rangeStartInput, 1, surah.ayahCount);
     const ayahEnd = boundedInt(rangeEndInput, 1, surah.ayahCount);
@@ -430,19 +402,56 @@
       error = h.invalidRange;
       return undefined;
     }
+    return { ...base, kind: "range", surah: surah.num, ayahStart, ayahEnd, sourceId };
+  }
+
+  function parseTargetInput(): number | undefined | null {
+    const targetRaw = targetInput.trim();
+    if (targetRaw.length === 0) return undefined;
+    const parsed = boundedInt(targetRaw, 1, 10_000);
+    if (parsed === undefined) {
+      error = h.invalidRange;
+      return null;
+    }
+    return parsed;
+  }
+
+  function makeCardBase(target: number | undefined, schedule: HomeCard["schedule"]): CardBase {
     return {
-      id,
-      kind: "range",
-      surah: surah.num,
-      ayahStart,
-      ayahEnd,
-      sourceId,
-      count,
+      id: initialCard?.id ?? newCardId(),
+      count: initialCard?.count ?? 0,
       target,
-      createdAt,
-      events,
+      createdAt: initialCard?.createdAt ?? nowStamp(),
+      events: initialCard?.events,
       schedule,
     };
+  }
+
+  function buildCard(): HomeCard | undefined {
+    error = "";
+    const target = parseTargetInput();
+    if (target === null) return undefined;
+    const sourceId = sourceIdInput.length === 0 ? null : sourceIdInput;
+    const schedule = cleanedSchedule();
+    if (schedule === null) {
+      error = h.scheduleInvalid;
+      return undefined;
+    }
+    const base = makeCardBase(target, schedule);
+    if (kind === "zikr") {
+      const text = zikrText.trim();
+      if (text.length === 0) {
+        error = h.zikrText;
+        return undefined;
+      }
+      return { ...base, kind: "zikr", text };
+    }
+    if (kind === "snippet") return { ...base, kind: "snippet", slug: snippetSlug, sourceId };
+    if (kind === "collection") {
+      const items = buildCollectionItems(sourceId);
+      return items === undefined ? undefined : { ...base, kind: "collection", items };
+    }
+    return buildSurahCard(base, sourceId);
   }
 
   function submit(event: SubmitEvent): void {
@@ -461,7 +470,7 @@
 
 <form
   bind:this={panelEl}
-  class="flex flex-col gap-3 rounded-md border border-border bg-surface px-4 py-4"
+  class="flex flex-col gap-3 rounded-card border border-border bg-transparent px-4 py-4"
   onsubmit={submit}
 >
   <h3 bind:this={headingEl} tabindex="-1" class="text-sm font-medium text-foreground">
@@ -478,17 +487,17 @@
     class="flex-wrap"
   />
   {#if editing}
-    <p class="text-[12.5px] text-muted-foreground">{h.kindLocked}</p>
+    <p class="text-xs text-muted-foreground">{h.kindLocked}</p>
   {/if}
 
   {#if kind === "zikr"}
-    <div class="flex flex-wrap gap-1.5">
+    <div class="flex flex-wrap gap-2">
       {#each ZIKR_PRESETS as preset (preset.label)}
         <Button
           type="button"
           variant="secondary"
           size="sm"
-          class="h-8 px-3 text-[12.5px]"
+          class="h-8 px-3 text-xs"
           onclick={() => (zikrText = preset.ar)}
         >
           {preset.label}
@@ -526,14 +535,14 @@
   {:else if kind === "collection"}
     <span class="eyebrow">{h.collectionItems}</span>
     {#if builderItems.length === 0}
-      <p class="text-[13px] text-muted-foreground">{h.collectionEmpty}</p>
+      <p class="text-sm text-muted-foreground">{h.collectionEmpty}</p>
     {/if}
     {#if builderItems.length >= MAX_COLLECTION_ITEMS}
-      <p class="text-[13px] text-muted-foreground">{h.collectionFull}</p>
+      <p class="text-sm text-muted-foreground">{h.collectionFull}</p>
     {/if}
     <div class="flex flex-col gap-2">
       {#each builderItems as row, index (index)}
-        <div class="flex flex-col gap-2 rounded-md border border-border px-3 py-3">
+        <div class="flex flex-col gap-2 rounded-control border border-border px-3 py-3">
           <div class="flex items-center gap-2">
             <Select.Root
               type="single"
@@ -555,7 +564,7 @@
             <IconButton
               label={h.itemUp}
               variant="secondary"
-              size="sm"
+              size="icon-sm"
               disabled={index === 0}
               onclick={() => moveItem(index, -1)}
             >
@@ -564,7 +573,7 @@
             <IconButton
               label={h.itemDown}
               variant="secondary"
-              size="sm"
+              size="icon-sm"
               disabled={index === builderItems.length - 1}
               onclick={() => moveItem(index, 1)}
             >
@@ -573,7 +582,7 @@
             <IconButton
               label={h.itemRemove}
               variant="secondary"
-              size="sm"
+              size="icon-sm"
               onclick={() => removeItem(index)}
             >
               <Icon name="x" size={16} />
@@ -591,26 +600,27 @@
                 class="h-9 px-3 text-sm"
               />
               {#if row.query.trim().length > 0}
-                <ul class="divide-y divide-border overflow-hidden rounded-md border border-border">
+                <ul class="divide-y divide-border overflow-hidden rounded-control border border-border">
                   {#each rowSuggestions[index] ?? [] as suggestion (suggestion.num)}
                     <li>
                       <button
                         type="button"
-                        class="flex w-full items-center gap-3 px-4 py-2.5 text-start transition-colors hover:bg-surface-hover"
+                        class="flex w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-surface-hover"
                         onclick={() => pickItemSurah(index, suggestion)}
                       >
                         <span class="min-w-0 flex-1">
                           <span class="block truncate text-sm font-medium text-foreground"
                             >{suggestion.num}. {suggestion.name}</span
                           >
-                          <span class="block truncate text-[12.5px] text-muted-foreground"
+                          <span class="block truncate text-xs text-muted-foreground"
                             >{suggestion.meaning}</span
                           >
                         </span>
                         <span
                           lang="ar"
                           dir="rtl"
-                          class="flex-none font-arabic text-[17px] text-foreground-secondary"
+                          class="flex-none text-lg text-foreground-secondary"
+                          style="font-family:var(--font-arabic)"
                           >{suggestion.arabic}</span
                         >
                       </button>
@@ -626,7 +636,7 @@
                 <IconButton
                   label={h.pickSurah}
                   variant="secondary"
-                  size="sm"
+                  size="icon-sm"
                   class="size-6 [&_svg]:size-3"
                   onclick={() => clearItemSurah(index)}
                 >
@@ -679,7 +689,7 @@
           type="button"
           variant="secondary"
           size="sm"
-          class="h-8 px-3 text-[12.5px]"
+          class="h-8 px-3 text-xs"
           onclick={addItem}
         >
           {h.collectionAdd}
@@ -699,24 +709,25 @@
           class="h-9 px-3 text-sm"
         />
         {#if surahQuery.trim().length > 0}
-          <ul class="mt-1 divide-y divide-border overflow-hidden rounded-md border border-border">
+          <ul class="mt-1 divide-y divide-border overflow-hidden rounded-control border border-border">
             {#each surahSuggestions as suggestion (suggestion.num)}
               <li>
                 <button
                   type="button"
-                  class="flex w-full items-center gap-3 px-4 py-2.5 text-start transition-colors hover:bg-surface-hover"
+                  class="flex w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-surface-hover"
                   onclick={() => pickSurah(suggestion)}
                 >
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-sm font-medium text-foreground"
                       >{suggestion.num}. {suggestion.name}</span
                     >
-                    <span class="block truncate text-[12.5px] text-muted-foreground">{suggestion.meaning}</span>
+                    <span class="block truncate text-xs text-muted-foreground">{suggestion.meaning}</span>
                   </span>
                   <span
                     lang="ar"
                     dir="rtl"
-                    class="flex-none font-arabic text-[17px] text-foreground-secondary"
+                    class="flex-none text-lg text-foreground-secondary"
+                    style="font-family:var(--font-arabic)"
                     >{suggestion.arabic}</span
                   >
                 </button>
@@ -732,7 +743,7 @@
           <IconButton
             label={h.pickSurah}
             variant="secondary"
-            size="sm"
+            size="icon-sm"
             class="size-6 [&_svg]:size-3"
             onclick={clearPickedSurah}
           >
@@ -804,7 +815,7 @@
   <ScheduleEditor bind:slots={scheduleSlots} />
 
   {#if error.length > 0}
-    <p role="alert" class="text-[13px] text-danger">{error}</p>
+    <p role="alert" class="text-sm text-danger">{error}</p>
   {/if}
 
   <div class="flex gap-2">

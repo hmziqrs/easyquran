@@ -110,12 +110,12 @@ describe("StorageArtifactRow delete confirm focus + re-entry guards", () => {
 
   it("clicking Confirm again while the delete is pending calls onremove exactly once", async () => {
     let resolveDelete: (outcome: DeleteOutcome) => void = () => {};
-    const onremove = vi.fn(
-      (_id: string) =>
-        new Promise<DeleteOutcome>((resolve) => {
-          resolveDelete = resolve;
-        }),
-    );
+    const onremove = vi.fn((id: string) => {
+      void id;
+      return new Promise<DeleteOutcome>((resolve) => {
+        resolveDelete = resolve;
+      });
+    });
     mountRow(onremove);
     await settle();
 

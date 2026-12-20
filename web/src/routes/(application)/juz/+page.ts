@@ -5,14 +5,11 @@ import type { PageLoad } from "./$types";
 
 export const prerender = true;
 
-/** One of the juz's two hizbs — a real reader route (/hizb/N). */
 export interface JuzHizbRow {
   index: number;
-  /** First verse key of the hizb, e.g. "2:75". */
   first: string;
 }
 
-/** A verse key with its surah's name, for "Al-Fatihah 1:1"-style labels. */
 export interface JuzBound {
   key: string;
   surahName: string;
@@ -39,7 +36,8 @@ export const load: PageLoad = async ({ fetch }) => {
   if (!response.ok) {
     throw new Error(`[juz index] quran-data fetch failed: ${response.status}`);
   }
-  const quran = createQuranData(await response.json());
+  const json = (await response.json()) as Parameters<typeof createQuranData>[0];
+  const quran = createQuranData(json);
   const ajz = quran.ranges(RangeKind.Juz);
   const hizbQuarters = quran.ranges(RangeKind.HizbQuarter);
 
@@ -48,12 +46,16 @@ export const load: PageLoad = async ({ fetch }) => {
     return { key, surahName: surah?.name ?? "" };
   }
 
-  // 240 hizb quarters = 30 juz x 2 hizb x 4 quarters; a hizb opens on its first quarter.
   function hizbsFor(juzIndex: number): JuzHizbRow[] {
-    return [1, 2].map((half) => {
+    const out: JuzHizbRow[] = [];
+    for (const half of [1, 2]) {
       const index = (juzIndex - 1) * 2 + half;
-      return { index, first: hizbQuarters[(index - 1) * 4]!.first };
-    });
+      const quarter = hizbQuarters[(index - 1) * 4];
+      if (quarter) {
+        out.push({ index, first: quarter.first });
+      }
+    }
+    return out;
   }
 
   const sajdaByJuz = new Map<number, JuzSajdaRef[]>();

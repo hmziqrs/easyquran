@@ -88,8 +88,6 @@ impl TelemetryConfig {
 }
 
 fn build_resource() -> Resource {
-    // OTLP resource label only — nothing branches on it. Fed from the one
-    // env-class helper (APP_ENV) for consistency.
     let deployment_environment = match crate::config::settings::env_class() {
         crate::config::settings::EnvClass::Production => "production",
         crate::config::settings::EnvClass::NonProduction
@@ -447,7 +445,6 @@ impl ImageMetrics {
     }
 }
 
-/// Why the ingress gate refused a request.
 #[derive(Clone, Copy, Debug)]
 pub enum IngressRejection {
     MarkerMissing,
@@ -459,8 +456,6 @@ static INGRESS_MARKER_MISSING: std::sync::atomic::AtomicU64 = std::sync::atomic:
 static INGRESS_MARKER_MISMATCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static UNTRUSTED_PROXY_PEER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Count one rejection. Atomics back the abuse report; the OTel counter feeds
-/// any configured collector. Any non-zero value is an alert condition.
 pub fn record_ingress_rejection(kind: IngressRejection) {
     use std::sync::atomic::Ordering::Relaxed;
     let (cell, name) = match kind {
@@ -479,7 +474,6 @@ pub fn record_ingress_rejection(kind: IngressRejection) {
         .add(1, &[]);
 }
 
-/// `(missing, mismatch, untrusted_peer)` totals since boot.
 pub fn ingress_rejection_totals() -> (u64, u64, u64) {
     use std::sync::atomic::Ordering::Relaxed;
     (

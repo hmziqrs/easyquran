@@ -1,32 +1,16 @@
-//! Connectivity (web `$lib/offline/online.svelte.ts`): whether the device
-//! has a live network path, from `nsh-connectivity`'s debounced platform
-//! watch. Feeds `SyncStore::set_online` and the tracked [`online`] read.
-//!
-//! No reachability probe runs (`probe_on_events: false`): the library's
-//! probe GETs a third-party URL, and the web's `navigator.onLine` is the
-//! same "a path is up" signal. A probe answer of `Unreachable` (none is
-//! made here) would still count as offline.
-
 #[cfg(not(target_arch = "wasm32"))]
 use nsh_connectivity::{Configuration, Connectivity, NetworkState, Reachability};
 use nsh_core::prelude::*;
 
 use crate::stores::sync::SyncStore;
 
-/// The last state seen; `None` until the platform answers (treated as
-/// online, so nothing reads "Offline" before it is known).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 struct Online(Option<bool>);
 
-/// Whether the device is online now. Tracked: a binding that reads it
-/// runs again when connectivity changes.
 pub fn online() -> bool {
     global::<Online>().with(|o| o.0.unwrap_or(true))
 }
 
-/// Starts the platform watch under the caller's owner (the app's) and
-/// keeps [`online`] and `sync` up to date. A platform without a watch
-/// (or a refused permission) stays "online", as before this store.
 pub fn start(sync: SyncStore) {
     #[cfg(not(target_arch = "wasm32"))]
     {

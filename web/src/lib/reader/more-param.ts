@@ -1,5 +1,6 @@
 import type { ReadonlyURL } from "$app/state";
 import { uniq } from "es-toolkit";
+
 import { cleanReaderQuery } from "./mode-param";
 
 export const READER_MORE_PARAM = "more";

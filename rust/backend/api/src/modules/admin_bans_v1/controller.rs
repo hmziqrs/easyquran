@@ -35,12 +35,6 @@ fn epoch_secs() -> i64 {
         .unwrap_or(0)
 }
 
-// Merge L1 (live buckets) with L2 (persisted rows) and keep only active bans:
-// keys shaped `quran-ban:{unit}` whose {unit} parses as a canonical BanUnit and
-// whose block is still in the future. Email, user-id, totp, and fixed-rate keys
-// never start with `quran-ban:` AND parse as a /32 or /64 unit, so they are
-// excluded twice over. L1 is the freshest source (L2 lags <= flush interval);
-// when both carry a unit, the later block_until wins.
 pub(crate) fn filter_active_ban_rows(snaps: &[BucketSnapshot], now: i64) -> Vec<BanRow> {
     let mut merged: HashMap<String, (BlockScope, i64)> = HashMap::new();
     for snap in snaps {
@@ -131,16 +125,10 @@ pub async fn delete_ban(
     let ban_key = format!("quran-ban:{unit_str}");
     let fixed_key = format!("ratelimit:{unit_str}:quran-v1");
 
-    // Serialize durable writes against the periodic flush: a snapshot taken
-    // before this point has already flushed, and one taken after will see the L1
-    // bucket gone, so neither can resurrect the row. The bucket mutex is never
-    // held across SQLite I/O.
     let _guard = crate::services::rate_limit_store::PERSISTENCE_LOCK
         .lock()
         .await;
 
-    // 1. Durable delete FIRST, in one transaction. A DB failure returns failure
-    //    WITHOUT clearing L1 — the ban stays enforced and the op is safe to retry.
     if let Err(e) =
         crate::services::rate_limit_store::delete_ban_rows(&state.sea_db, &ban_key, &fixed_key)
             .await
@@ -150,8 +138,6 @@ pub async fn delete_ban(
             .with_message("Failed to lift ban (durable delete failed); ban remains enforced"));
     }
 
-    // 2. L2 committed. Now clear L1: the ban block, the suspicious history
-    //    (attempts), and the fixed-window count that would otherwise recreate it.
     let _ = state.gate_store.clear_limit(&ban_key).await;
     let _ = state.gate_store.clear_limit(&fixed_key).await;
 
@@ -162,10 +148,6 @@ pub async fn delete_ban(
     ))
 }
 
-/// Admin clear for one account's login, TOTP, TOTP-setup and reauth buckets
-/// (A8). Durable rows go first, under the persistence lock, so a flush cannot
-/// bring them back. L1 is cleared right after, so the block lifts at once and
-/// is gone from the next 10 s flush.
 #[instrument(skip(state, _auth, payload), fields(user_id))]
 pub async fn clear_identity_limits(
     State(state): State<AppState>,
@@ -204,8 +186,6 @@ pub async fn clear_identity_limits_for(
     Ok(keys)
 }
 
-// Login keys are built from the typed email, so this covers the stored address
-// only. Variants a caller typed stay in L1 until their window ends.
 pub(crate) fn identity_limit_keys(user_id: i32, email: &str) -> Vec<String> {
     vec![
         format!("login:{}", email.trim().to_lowercase()),
@@ -236,11 +216,6 @@ pub async fn export_bans(
     ))
 }
 
-// Export accepts EITHER the admin session ACL (human) OR a read-only bearer
-// token (machine). The token is compared constant-time and is NEVER accepted by
-// the mutation routes — list/delete sit behind the session admin ACL, not this
-// guard. An invalid token rejects without falling through to the session check,
-// so a leaked token guess cannot be probed via the session path.
 pub async fn admin_or_export_token(
     Extension(state): Extension<AppState>,
     session: Session,
@@ -340,7 +315,6 @@ mod tests {
     fn ipv6_unit_truncates_host_bits_to_canonical_64() {
         let u = BanUnit::from_ip("2001:db8::1".parse().unwrap()).unwrap();
         assert_eq!(u.canonical(), "2001:db8::/64");
-        // All addresses in the same /64 collapse to one unit.
         let u2 = BanUnit::from_ip("2001:db8::abcd".parse().unwrap()).unwrap();
         assert_eq!(u, u2);
     }
@@ -379,7 +353,6 @@ mod tests {
         let snaps = vec![
             snap("quran-ban:203.0.113.5/32", future, BlockScope::Long),
             snap("quran-ban:2001:db8::/64", future, BlockScope::Temp),
-            // Every other key class must be excluded — even if "active".
             snap("login:user@example.com", future, BlockScope::Temp),
             snap("login:42", future, BlockScope::Temp),
             snap("totp:7", future, BlockScope::Temp),
@@ -388,9 +361,7 @@ mod tests {
                 future,
                 BlockScope::Temp,
             ),
-            // A quran-ban: prefix whose suffix is NOT a valid unit is excluded too.
             snap("quran-ban:garbage", future, BlockScope::Temp),
-            // Expired ban row is excluded.
             snap("quran-ban:198.51.100.7/32", now - 10, BlockScope::Temp),
         ];
 
@@ -426,7 +397,6 @@ mod tests {
         assert!(token_matches(b"super-secret-export-token", configured));
         assert!(!token_matches(b"wrong", configured));
         assert!(!token_matches(b"super-secret-export-tokem", configured));
-        // An unset token authenticates nothing.
         assert!(!token_matches(b"anything", b""));
         assert!(!token_matches(b"", b""));
     }
@@ -441,8 +411,6 @@ mod tests {
             let mut opt = ConnectOptions::new("sqlite::memory:".to_string());
             opt.max_connections(1);
             let db = Database::connect(opt).await.unwrap();
-            // Fixture schema comes from the real m000002 migration, not the
-            // store's duplicate ensure_table() DDL — see rate_limit_store tests.
             Migrator::up(&db, None).await.unwrap();
             db
         }
@@ -452,8 +420,6 @@ mod tests {
         let now = epoch_secs();
         let fut = now + 3600;
 
-        // Plant an active Long ban + a fixed-rate count in BOTH layers, plus a
-        // couple of qualifying attempts (suspicious history) in L1.
         store.restore(vec![BucketSnapshot {
             key: "quran-ban:203.0.113.5/32".to_string(),
             fixed_count: 0,
@@ -461,8 +427,6 @@ mod tests {
             block_until_at: fut,
             block_scope: BlockScope::Long,
         }]);
-        // abuse_check appends an attempt; run it once the block is active so the
-        // bucket carries suspicious history we can later prove is cleared.
         let _ = store
             .abuse_check("quran-ban:203.0.113.5/32", CFG)
             .await
@@ -474,9 +438,6 @@ mod tests {
             )
             .await
             .unwrap();
-        // Bump the fixed count several times so a reset is observable: if the
-        // delete failed to clear the L1 fixed bucket, a fresh increment would
-        // continue from this count instead of restarting at 1.
         for _ in 0..4 {
             let _ = store
                 .incr_expire(
@@ -504,15 +465,12 @@ mod tests {
         let _ = store.clear_limit(ban_key).await;
         let _ = store.clear_limit(fixed_key).await;
 
-        // L1 ban gone, suspicious history gone, fixed count reset.
         assert!(store.ban_status(ban_key).await.unwrap().is_none());
         assert!(store.snapshot().iter().all(|s| s.key != ban_key));
         assert!(store.snapshot().iter().all(|s| s.key != fixed_key));
-        // L2 rows gone.
         let loaded = rate_limit_store::load(&db).await;
         assert!(loaded.iter().all(|r| r.key != ban_key));
         assert!(loaded.iter().all(|r| r.key != fixed_key));
-        // The fixed count was reset: a fresh increment starts at 1, not 10.
         let (c, _) = store
             .incr_expire(fixed_key, std::time::Duration::from_secs(60))
             .await
@@ -545,7 +503,6 @@ mod tests {
             block_scope: BlockScope::Temp,
         }]);
 
-        // Force the L2 transaction to fail by dropping the table out from under it.
         db.execute_unprepared("DROP TABLE rate_limit_state")
             .await
             .unwrap();
@@ -555,11 +512,8 @@ mod tests {
         let _guard = rate_limit_store::PERSISTENCE_LOCK.lock().await;
         let res = rate_limit_store::delete_ban_rows(&db, ban_key, fixed_key).await;
 
-        // DB failure: the handler returns failure and MUST NOT clear L1 — so we
-        // do not call clear_limit here, mirroring delete_ban's control flow.
         assert!(res.is_err(), "L2 delete on a dropped table must fail");
 
-        // The ban is still actively enforced in L1.
         assert!(store.ban_status(ban_key).await.unwrap().is_some());
     }
 
@@ -602,9 +556,6 @@ mod tests {
             let _ = store.clear_limit(fixed_key).await;
         }
 
-        // A periodic flush that runs AFTER the delete snapshots the (now empty)
-        // L1 and cannot re-insert the lifted ban; its DELETE only reaps expired
-        // rows, so the active row stays gone.
         rate_limit_store::flush(&db, store.snapshot())
             .await
             .unwrap();

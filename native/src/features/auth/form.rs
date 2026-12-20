@@ -1,9 +1,3 @@
-//! What every auth form shares: the field rules of `web/src/lib/auth/schemas.ts`,
-//! the server-error mapping of `flows.svelte.ts` (`credentialFailure`,
-//! `classifyAuthError`), the per-form state (`ServerFieldErrors` plus the
-//! `revalidateLogic({ mode: "submit", modeAfterSubmission: "change" })`
-//! timing), and the form frame (`AuthForm.svelte`, `AuthField.svelte`).
-
 use std::collections::BTreeMap;
 
 use eq_core::{
@@ -24,8 +18,6 @@ use crate::{
     },
 };
 
-/// The auth copy the web's `auth-copy.ts` and `flows.svelte.ts` name, as
-/// keys of the shared catalogue (`web/messages/auth`).
 pub mod copy {
     use eq_core::i18n::{Key, keys};
 
@@ -46,8 +38,6 @@ pub mod copy {
     pub const CONFIRM_MISMATCH_SERVER: Key = keys::AUTH_CONFIRM_MISMATCH_SERVER;
 }
 
-/// A message on screen: a catalogue key (follows the locale), the same
-/// with `{param}`s, or text the server sent for a field.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
     Key(Key),
@@ -56,7 +46,6 @@ pub enum Msg {
 }
 
 impl Msg {
-    /// The text in the current locale (tracked).
     pub fn show(&self) -> SharedString {
         match self {
             Msg::Key(key) => SharedString::from(i18n::tr(locale(), *key)),
@@ -72,14 +61,12 @@ impl Msg {
     }
 }
 
-/// How a refused call shows (`credentialFailure` / `classifyAuthError`).
 pub enum Failure {
     Banned(BanNotice),
     Fields(BTreeMap<String, String>),
     Message(Msg),
 }
 
-/// Classifies `error` against the form's `fields`, in the web's order.
 pub fn failure(error: &ApiError, fields: &[&str]) -> Failure {
     match error.classify(fields) {
         ErrorKind::Banned(notice) => Failure::Banned(notice),
@@ -104,9 +91,6 @@ pub fn failure(error: &ApiError, fields: &[&str]) -> Failure {
     }
 }
 
-/// One form's state: whether it was submitted (rules show from then on),
-/// the server's field errors (dropped per field on edit), the pending
-/// flag, the form-level error and the success notice.
 #[derive(Clone, Copy)]
 pub struct FormState {
     pub submitted: Signal<bool>,
@@ -133,22 +117,18 @@ impl FormState {
         }
     }
 
-    /// Clears the last attempt's messages before a new one.
     pub fn begin(self) {
         self.server.set(BTreeMap::new());
         self.error.set(None);
         self.notice.set(None);
     }
 
-    /// Back to untouched (a step change, `form.reset()`).
     pub fn reset(self) {
         self.submitted.set(false);
         self.pending.set(false);
         self.begin();
     }
 
-    /// Shows `failure`; a ban becomes the generic error (forms with a
-    /// banned screen handle it before calling this).
     pub fn fail(self, failure: Failure) {
         match failure {
             Failure::Fields(map) => self.server.set(map),
@@ -157,16 +137,12 @@ impl FormState {
         }
     }
 
-    /// Marks the form submitted; `true` when every rule passes.
     pub fn validate(self, errors: &[Option<Key>]) -> bool {
         self.submitted.set(true);
         errors.iter().all(Option::is_none)
     }
 }
 
-/// A labeled input with its rule and its server error: the rule shows
-/// once the form was submitted, the server's message until the field is
-/// edited. `hint` shows under it while there is no error.
 pub fn auth_field(
     form: FormState,
     name: &'static str,
@@ -176,7 +152,6 @@ pub fn auth_field(
     input: Input,
     rule: impl Fn() -> Option<Key> + Copy + 'static,
 ) -> AnyElement {
-    // `ServerFieldErrors.clearField`: an edit drops this field's server error.
     effect(move || {
         value.with(|_| ());
         if form.server.with_untracked(|m| m.contains_key(name)) {
@@ -216,7 +191,6 @@ pub fn auth_field(
         .into_element()
 }
 
-/// The form-level error (`serverError`, `role="alert"`).
 pub fn error_line(message: Signal<Option<Msg>>) -> impl IntoElement {
     when(
         move || message.with(Option::is_some),
@@ -228,7 +202,6 @@ pub fn error_line(message: Signal<Option<Msg>>) -> impl IntoElement {
     )
 }
 
-/// The success notice (`successNotice`, `role="status"`).
 pub fn notice_line(message: Signal<Option<Msg>>) -> impl IntoElement {
     when(
         move || message.with(Option::is_some),
@@ -240,7 +213,6 @@ pub fn notice_line(message: Signal<Option<Msg>>) -> impl IntoElement {
     )
 }
 
-/// The heading and subheading of an auth form.
 pub fn heading(
     title: impl Fn() -> SharedString + 'static,
     summary: impl Fn() -> SharedString + 'static,
@@ -248,7 +220,6 @@ pub fn heading(
     page_intro(title, summary)
 }
 
-/// The form's one primary action: "Please wait…" while `pending`.
 pub fn submit_button(
     label: impl Fn() -> SharedString + 'static,
     pending: Signal<bool>,
@@ -270,7 +241,6 @@ pub fn submit_button(
     )
 }
 
-/// A quiet in-form action (the footer links, "Use a different account").
 pub fn quiet_action(
     label: impl Fn() -> SharedString + 'static,
     on_press: impl Fn() + 'static,
@@ -285,7 +255,6 @@ pub fn quiet_action(
     )
 }
 
-/// A footer line: a muted prompt and its action.
 pub fn footer_line(
     prompt: impl Fn() -> SharedString + 'static,
     action: impl IntoElement,
@@ -300,12 +269,7 @@ pub fn footer_line(
         .child(action)
 }
 
-/// The auth page frame: a scroll with the content column at a form's
-/// measure.
 pub fn auth_screen(content: impl IntoElement) -> impl IntoElement {
-    // A drag, or a tap on the page outside a control, puts the keyboard
-    // away (controls take their own presses first). Desktops give the
-    // form a little air under the window's toolbar.
     scroll()
         .flex_1()
         .content_inset(page_insets(0.0))
@@ -326,15 +290,11 @@ pub fn auth_screen(content: impl IntoElement) -> impl IntoElement {
         )
 }
 
-/// Replaces the page on top with `route` (web `goto` from an auth page).
 pub fn replace_top(route: Route) {
     nav::pop();
     nav::push(route);
 }
 
-/// Where a finished sign-in goes (`postAuthPath`): an unverified account
-/// verifies its email first; else back to the page signed in from, or
-/// the surah index when the auth page is the only one open.
 pub fn after_sign_in(verified: bool) {
     if !verified {
         replace_top(Route::VerifyEmail);
@@ -347,21 +307,15 @@ pub fn after_sign_in(verified: bool) {
     nav::open(Route::SurahIndex);
 }
 
-// --- rules (`schemas.ts`) -----------------------------------------------------
-
-/// Server bounds: `PASSWORD_MIN` / `PASSWORD_MAX`.
 const PASSWORD_MIN: usize = 12;
 const PASSWORD_MAX: usize = 256;
-/// `CODE_LEN` of `email_verification_v1`.
 const EMAIL_CODE_LEN: usize = 8;
 const NAME_MAX: usize = 120;
 
-/// JS string length (UTF-16 units), as valibot counts.
 fn js_len(value: &str) -> usize {
     value.encode_utf16().count()
 }
 
-/// `^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]+$` (the server's regex).
 pub fn is_email(value: &str) -> bool {
     let Some((local, domain)) = value.split_once('@') else {
         return false;
@@ -407,8 +361,6 @@ pub fn password_rule(value: &str) -> Option<Key> {
     None
 }
 
-/// `confirmPasswordSchema` plus the `partialCheck`, which runs only once
-/// both fields pass their own rules.
 pub fn confirm_rule(password: &str, confirm: &str) -> Option<Key> {
     if confirm.is_empty() {
         return Some(keys::AUTH_ERROR_CONFIRM_REQUIRED);
@@ -419,7 +371,6 @@ pub fn confirm_rule(password: &str, confirm: &str) -> Option<Key> {
     None
 }
 
-/// A 6-digit TOTP or reset code.
 pub fn six_digit_rule(value: &str) -> Option<Key> {
     let value = value.trim();
     if value.is_empty() {
@@ -431,7 +382,6 @@ pub fn six_digit_rule(value: &str) -> Option<Key> {
     None
 }
 
-/// The 8-character email verification code.
 pub fn email_code_rule(value: &str) -> Option<Key> {
     let value = value.trim();
     if value.is_empty() {
@@ -454,7 +404,6 @@ pub fn name_rule(value: &str) -> Option<Key> {
     None
 }
 
-/// A real calendar date written `YYYY-MM-DD`, not in the future.
 pub fn date_of_birth_rule(value: &str) -> Option<Key> {
     if value.is_empty() {
         return Some(keys::AUTH_ERROR_DOB_REQUIRED);

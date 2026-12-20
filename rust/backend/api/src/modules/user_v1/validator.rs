@@ -7,12 +7,9 @@ use crate::db::sea_models::user::{
 };
 use crate::utils::SortParam;
 
-// DoS guard (CWE-400): cap password length so Argon2id never hashes unbounded input; keep in sync with auth_v1 / forgot_password_v1.
 const PASSWORD_MIN: u64 = 12;
 const PASSWORD_MAX: u64 = 256;
 
-// Plus-tag policy (EMAIL_ALIASES_ENABLED): see utils::email_alias. Local wrapper
-// so the derive's custom(function = "...") can resolve it by name.
 fn validate_email_alias(email: &str) -> Result<(), ValidationError> {
     crate::utils::email_alias::validate_email_alias(email)
 }
@@ -115,14 +112,12 @@ pub struct AdminChangePassword {
     pub password: String,
 }
 
-/// Same eight-character code as email verification (`email_verification_v1`).
 #[derive(Debug, Deserialize, Validate)]
 pub struct V1ConfirmEmailChangePayload {
     #[validate(length(min = 8, max = 8))]
     pub code: String,
 }
 
-/// Typed confirmation for admin user delete: must equal the target's email.
 #[derive(Debug, Deserialize, Validate)]
 #[serde(rename_all = "camelCase")]
 pub struct V1AdminDeleteUserPayload {
@@ -130,7 +125,6 @@ pub struct V1AdminDeleteUserPayload {
     pub confirm_email: String,
 }
 
-/// Typed confirmation for self-service deletion: must equal the caller's own email.
 #[derive(Debug, Deserialize, Validate)]
 #[serde(rename_all = "camelCase")]
 pub struct V1DeleteAccountPayload {
@@ -138,8 +132,6 @@ pub struct V1DeleteAccountPayload {
     pub confirm_email: String,
 }
 
-/// Self-declared date of birth, `YYYY-MM-DD` (A34). Read once to set the minor flag and
-/// never stored. The controller parses it; this only bounds the length.
 #[derive(Debug, Deserialize, Validate)]
 pub struct V1DeclareAgePayload {
     #[validate(length(min = 10, max = 10))]

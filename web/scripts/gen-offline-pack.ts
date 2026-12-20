@@ -12,30 +12,7 @@ const SERVER_DIR = path.join(BUILD, "server");
 const OFFLINE_DIR = path.join(BUILD, "client", "offline");
 const MANIFEST_PATH = path.join(OFFLINE_DIR, "manifest.json");
 
-// adapter-bun externalizes package.json `dependencies` in the SSR build; the
-// web image ships no node_modules, so vite.config.ts lists everything the
-// server bundle may import under ssr.noExternal. If a bare specifier ever leaks
-// into build/server as a real import, the container would crash at startup —
-// fail the build here instead, naming the culprit.
-//
-// Static import/export statements stay line-anchored (rollup always emits them
-// at line start) — including bare side-effect imports (`import "firebase/app";`),
-// which carry no from-clause for the static regex to anchor on and so get
-// their own line-anchored arm. Dynamic imports do NOT: the bundle carries
-// them mid-line and await-prefixed (`fn(a, await import("firebase/analytics"))`),
-// so `import(` is matched anywhere on the line, at EVERY occurrence — a
-// relative dynamic import early on a line must not mask a later bare one.
-// The lookbehind rejects member access
-// (`foo.import("…")`) and identifier suffixes (`ximport("…")`); a string that
-// merely CONTAINS `import("dependency-root")` can still match, but only
-// production-dependency roots flag, and the error names the culprit for a
-// human to confirm. Subpaths must reduce to their package root
-// (`firebase/messaging` → `firebase`), scoped or not — package.json lists
-// roots, never subpaths. Only production dependencies are flaggable — that is
-// exactly the set the adapter externalizes.
 function assertNoRuntimeExternals(): void {
-  // SAFETY: package.json is repo-owned; the assertion spells exactly the one
-  // field read, and Object.keys tolerates its absence below.
   const pkg = JSON.parse(readFileSync(path.join(WEB, "package.json"), "utf8")) as {
     dependencies?: Record<string, string>;
   };
@@ -55,10 +32,6 @@ function assertNoRuntimeExternals(): void {
     if (dependencies.has(root)) externals.add(specifier);
   };
   const check = (line: string): void => {
-    // At most one line-anchored import/export statement heads a rollup line
-    // (from-clause or bare side-effect); dynamic imports can appear many
-    // times mid-line, so every match's specifier is checked, not just the
-    // first.
     flag((importLine.exec(line) ?? sideEffectImport.exec(line))?.[1]);
     for (const match of line.matchAll(dynamicImport)) flag(match[1]);
   };
@@ -88,7 +61,8 @@ function listDataFiles(root: string): string[] {
   if (!existsSync(root)) return out;
   const stack: string[] = [root];
   while (stack.length > 0) {
-    const current = stack.pop()!;
+    const current = stack.pop();
+    if (current === undefined) break;
     let entries: Dirent<string>[];
     try {
       entries = readdirSync(current, { withFileTypes: true });
@@ -117,9 +91,7 @@ function readAppVersion(): string | null {
   const versionFile = candidates.find((c) => existsSync(c));
   if (!versionFile) return null;
   try {
-    // SAFETY: version.json is the adapter's own build output; only the version field is read.
     const parsed = JSON.parse(readFileSync(versionFile, "utf8")) as { version?: unknown };
-    // eslint-disable-next-line anti-slop/no-runtime-typeof -- version is an untyped JSON.parse field; this check is the parse
     return typeof parsed.version === "string" ? parsed.version : null;
   } catch {
     return null;
@@ -132,10 +104,6 @@ pairs.sort((a, b) => {
   return a.key > b.key ? 1 : 0;
 });
 
-// Scheme A: the unprefixed shapes ARE the live shapes now (/page/13/…, /juz/1/…),
-// so the legacy set inverts — the dead spellings are the localized /en|/ar app
-// families plus the deleted /app hub key. Any of those in the build means the
-// old scheme leaked back in.
 const isLegacyReaderKey = (key: string): boolean =>
   key === "/app/__data.json" ||
   key === "/en/app/__data.json" ||
@@ -144,9 +112,7 @@ const isLegacyReaderKey = (key: string): boolean =>
   key.startsWith("/ar/app/");
 const legacyReader = pairs.find(({ key }) => isLegacyReaderKey(key));
 if (legacyReader) {
-  throw new Error(
-    `[offline] legacy pre-scheme-A reader artifact leaked into build: ${legacyReader.key}`,
-  );
+  throw new Error(`[offline] legacy pre-scheme-A reader artifact leaked into build: ${legacyReader.key}`);
 }
 
 const entries: Record<string, number> = {};
@@ -168,12 +134,6 @@ mkdirSync(OFFLINE_DIR, { recursive: true });
 
 if (!existsSync(packPath)) {
   writeFileSync(packPath, serialized);
-  // adapter-bun precompresses build/client during adapt(); this pack is written
-  // after that pass and after the adapter froze its build-time asset table, so
-  // without these siblings the raw ~14 MB body ships uncompressed on every
-  // install. Same settings kit's own builder.compress uses: brotli max quality,
-  // gzip 9. (web/server.ts serves /offline/* from disk with the same
-  // br/gz negotiation as the adapter's own asset routes.)
   const raw = Buffer.from(serialized);
   writeFileSync(
     `${packPath}.br`,
