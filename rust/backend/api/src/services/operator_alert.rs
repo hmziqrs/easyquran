@@ -252,7 +252,7 @@ pub async fn send_overdue_alert(state: &AppState, overdue: i64, oldest_days: i64
     let cfg = OperatorConfig::from_env();
     let text = format!(
         "Data requests past the one-month deadline: {overdue}. Oldest is {oldest_days} days past it. \
-         Answer through the erasure runbook in docs/ops/legal-debt.md. No subject ids are included."
+         Answer through the erasure runbook. No subject ids are included."
     );
     let mail = send_mail(
         &state.mailer,

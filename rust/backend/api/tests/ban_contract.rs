@@ -317,22 +317,6 @@ fn device_signal_alone_resolves_to_challenge_not_ban() {
     assert_eq!(outcome, Outcome::Challenge);
 }
 
-#[test]
-fn moderation_sop_lists_the_multi_account_checklist() {
-    let sop = include_str!("../../../../docs/ops/moderation-sop.md").to_lowercase();
-    for step in [
-        "prior case link",
-        "functional test",
-        "causal test",
-        "admissible corroborators",
-        "shared-device check",
-        "continuity",
-        "closed reason codes",
-    ] {
-        assert!(sop.contains(step), "SOP missing step: {step}");
-    }
-}
-
 #[tokio::test]
 async fn corroborator_is_required() {
     let h = admin_harness().await;

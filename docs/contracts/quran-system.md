@@ -4,9 +4,7 @@ Canonical contract for shipped Quran data, API, delivery, caching, UI locale han
 isolation, and Rust ingress. Code owns implementation detail; this document records boundaries
 that must survive refactors. Parts 1–5 are settled contracts; Part 6 lists known gaps.
 
-Related: [`search-system.md`](./search-system.md) (client search and ranking),
-[`settings-system.md`](./settings-system.md) (settings, storage administration, reader
-presentation), [`my-plan-raw.md`](../records/my-plan-raw.md) (owner intent, not delivered architecture).
+Related: [`my-plan-raw.md`](../records/my-plan-raw.md) (owner intent, not delivered architecture).
 
 ---
 
@@ -42,7 +40,7 @@ presentation), [`my-plan-raw.md`](../records/my-plan-raw.md) (owner intent, not 
 | `quran-uthmani.sqlite`           | Arabic-search corpus; selectable display script                                       |
 | `quran-simple-clean.sqlite`      | Readable API/canonical-view script                                                    |
 | `quran-uthmani-annotated.sqlite` | Reader default (`uthmani-annotated`, quran.com word lineage, 2026-10)                 |
-| `quran-indopak.sqlite`           | IndoPak mushaf variant (Naveed Ahmad text, 2026-09); see [`indopak.md`](./indopak.md) |
+| `quran-indopak.sqlite`           | IndoPak mushaf variant (Naveed Ahmad text, 2026-09)                                   |
 | `quran-tajweed.sqlite`           | Tajweed mushaf variant (Dar Al-Islam colored tajweed via alquran.cloud, 2026-09)      |
 
 - All five expose `quran_text("index", sura, aya, text)` with 6,236 contiguous rows, read
@@ -104,7 +102,7 @@ only after the immutable set succeeds.
   apply all refuse a disabled script in production, so a stale preference cannot activate one.
 - The quran.com mirror under committed `web/static/qurancom/` is an audit lane, not an app
   dependency (`bun run quran:mirror`, `bun run quran:audit`); QCF page fonts and page-glyph
-  scripts are excluded. Licence register: [`qurancom-mirror.md`](./qurancom-mirror.md).
+  scripts are excluded.
 
 ## Rust API
 
@@ -321,8 +319,7 @@ unclaimed or multiply claimed keys fail generation.
 10. URL scheme A: `en` is unprefixed, `ar` lives under `/ar/`, the `/{ui}/app` double prefix and
     the `/app` hub are gone, and one first-match 308 table maps every legacy spelling with
     `cache-control: public, max-age=86400`. `/en/**` is permanently reserved. `/search`,
-    `/settings`, `/bookmarks` and `/yours` have `/ar` twins via the reroute table. Background:
-    [`history.md`](../records/history.md) (Navigation audit and URL scheme A).
+    `/settings`, `/bookmarks` and `/yours` have `/ar` twins via the reroute table.
 
 ---
 

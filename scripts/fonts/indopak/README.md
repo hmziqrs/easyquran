@@ -3,7 +3,7 @@
 Version 4 is integrated into both IndoPak reader modes. Default Uthmani stays unchanged.
 It is built on SIL Lateef SemiBold (OFL, South Asian letterforms) to match Quran.com's IndoPak
 look. Versions 2–3 (Noto Naskh base) stay packaged for cached clients. Status, verification,
-Quran.com comparison and source discrepancies: [`docs/contracts/indopak.md`](../../../docs/contracts/indopak.md).
+No restricted font asset (QuranWBW, PDMS, KFGQPC) enters the repo or build.
 
 Run from repository root with Python 3.9+ and bun dependencies:
 

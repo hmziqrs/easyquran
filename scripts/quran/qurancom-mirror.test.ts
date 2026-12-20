@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import {
   assertAssetSize,
@@ -14,7 +13,6 @@ import {
   QURANCOM_STATIC_PREFIX,
 } from "./qurancom-assets.ts";
 
-const DOCS_PATH = fileURLToPath(new URL("../../docs/contracts/qurancom-mirror.md", import.meta.url));
 const LICENSE_STATUSES = ["cleared", "restricted", "unknown"];
 
 test("mirror asset ids are unique", () => {
@@ -61,21 +59,6 @@ test("size assertions compare baked sizes and skip unrecorded entries", () => {
     () => assertAssetSize({ id: "x", sizeBytes: 3 }, 4),
     /size mismatch for x: expected 3, actual 4/,
   );
-});
-
-test("register doc mentions every restricted asset id and every catalogue id", async () => {
-  const doc = await readFile(DOCS_PATH, "utf8");
-  for (const asset of QURANCOM_ASSETS) {
-    assert.ok(doc.includes(asset.id), `docs/contracts/qurancom-mirror.md missing ${asset.id}`);
-  }
-  const restricted = QURANCOM_ASSETS.filter((asset) => asset.license.status === "restricted");
-  assert.ok(restricted.length > 0, "expected at least one restricted asset");
-  for (const asset of restricted) {
-    assert.ok(
-      doc.includes(asset.id),
-      `docs/contracts/qurancom-mirror.md missing restricted ${asset.id}`,
-    );
-  }
 });
 
 test("mirrored files match recorded byte sizes verbatim when mirror is present", async () => {
