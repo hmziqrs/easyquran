@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Added `@hmziqrs/brand-core/og` per-page prerendered OG images (`/og.png` and `/og/[...slug].png` across marketing, index, and all 114 surah routes) and removed stale `web/static/og.png`.
 - Aligned root repository files (`AGENTS.md`, `CLAUDE.md`, `bunfig.toml`, `README.md`, `CHANGELOG.md`) with the `~/brand` standard.
 - Moved `docker-compose.yml` and `docker-compose.local.yml` into `deploy/` and removed root `.dockerignore` and `.nvmrc`.
 - Switched root `quran:*` scripts from `tsx` to `bun` and added delegating `lint`, `fmt`, `fmt:check`, `brand:check`, `doctor`, and `check` scripts.

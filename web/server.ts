@@ -236,6 +236,9 @@ function resolveCacheControl(pathname: string, status: number): string {
   ) {
     return IMMUTABLE;
   }
+  if (pathname === "/og.png" || pathname.startsWith("/og/")) {
+    return "public, max-age=86400, stale-while-revalidate=604800";
+  }
   return "no-cache";
 }
 

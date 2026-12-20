@@ -91,6 +91,15 @@ describe("applyHeaders CSP stamping", () => {
   });
 });
 
+describe("OG image caching", () => {
+  it("caches /og.png and /og/* for a day with week-long stale-while-revalidate", () => {
+    for (const path of ["/og.png", "/og/al-fatihah.png"]) {
+      const response = pageResponse(200, { "Content-Type": "image/png" }, PAGE_HASHES, path);
+      expect(response.headers.get("cache-control")).toBe("public, max-age=86400, stale-while-revalidate=604800");
+    }
+  });
+});
+
 describe("versioned IndoPak font caching", () => {
   it.each(["woff2", "ttf"])("keeps the v4 %s immutable on success and revalidation", (extension) => {
     for (const status of [200, 304]) {

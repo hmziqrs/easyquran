@@ -96,7 +96,7 @@
       "path": "ext/eq-native"
     },
     "nsh-extra": {
-      "version": "^0.9.0",
+      "version": "^0.10.1",
       "features": [
         "push",
         "share",
@@ -106,27 +106,16 @@
     "nsh-oauth2": "^0.3.0",
     "shadcn-nsh": {
       "github": "aningdev/shadcn-nsh",
-      "version": "^0.19.0"
+      "version": "^0.24.0"
     },
-    "nsh-query": {
-      "github": "SuperNSH/query",
-      "version": "^0.2.1"
-    },
-    "nsh-form": {
-      "github": "SuperNSH/form",
-      "version": "^0.2.1"
-    },
-    "nsh-connectivity": {
-      "github": "SuperNSH/connectivity",
-      "version": "^0.1.0"
-    },
-    "nsh-deep-links": {
-      "github": "SuperNSH/deep-links",
-      "version": "^0.2.0"
-    },
-    "nsh-auth": {
-      "github": "SuperNSH/auth",
-      "version": "^0.2.0"
-    }
+    "nsh-query": "^0.3.0",
+    "nsh-form": "^0.3.0",
+    "nsh-connectivity": "^0.2.0",
+    "nsh-deep-links": "^0.3.0",
+    "nsh-auth": "^0.3.0",
+    "supernsh-icons": "^0.4.0",
+    "supernsh-icons-ph": "^0.4.0",
+    "supernsh-icons-lucide": "^0.4.0",
+    "nsh-share": "^0.3.0"
   }
 }

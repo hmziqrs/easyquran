@@ -55,7 +55,7 @@ const PRECACHE_CONCURRENCY = 6;
 const PRECACHE_ATTEMPTS = 2;
 
 const PRECACHE_EXCLUDED_NAMES = new Set(["_headers", "_redirects", "robots.txt", "og.png"]);
-const PRECACHE_EXCLUDED_PREFIXES: readonly string[] = ["quran-meta/", "icons/oauth/"];
+const PRECACHE_EXCLUDED_PREFIXES: readonly string[] = ["quran-meta/", "icons/oauth/", "og/"];
 
 function isPrecacheExcluded(path: string): boolean {
   const rel = path.replace(/^\/+/, "");

@@ -9,10 +9,10 @@
     },
     {
       "name": "nsh-auth",
-      "version": "0.2.0",
-      "source": "git+https://github.com/SuperNSH/auth",
-      "commit": "69a3fcafdf8b4d92234a21955ea90f2cd76fd823",
-      "dir": "github.com/SuperNSH/auth/0.2.0",
+      "version": "0.3.0",
+      "source": "crates.io",
+      "checksum": "sha256-6fae8805d84325fcd54fa13d59d3cacc8998c0445da2e610375206770b264b93",
+      "dir": "nsh-auth/0.3.0",
       "module": "nsh-auth/native",
       "exports": {
         "nsh-auth": "tsx/index.ts",
@@ -21,10 +21,10 @@
     },
     {
       "name": "nsh-connectivity",
-      "version": "0.1.0",
-      "source": "git+https://github.com/SuperNSH/connectivity",
-      "commit": "b0300ce3b1d1846de93ef8a7d2f135460dccefd0",
-      "dir": "github.com/SuperNSH/connectivity/0.1.0",
+      "version": "0.2.0",
+      "source": "crates.io",
+      "checksum": "sha256-a1b3d7c8524a6d0d3185189233bd38c94d6b10efa79b2b62510a7856865b5ea3",
+      "dir": "nsh-connectivity/0.2.0",
       "module": "nsh-connectivity/native",
       "exports": {
         "nsh-connectivity": "tsx/index.ts",
@@ -34,10 +34,10 @@
     },
     {
       "name": "nsh-deep-links",
-      "version": "0.2.0",
-      "source": "git+https://github.com/SuperNSH/deep-links",
-      "commit": "61a0dce8fe522bde1fac9b3d3d2598850585841f",
-      "dir": "github.com/SuperNSH/deep-links/0.2.0",
+      "version": "0.3.0",
+      "source": "crates.io",
+      "checksum": "sha256-3ef7f5bf82dd195a28e160fb3e26f77f26258c17901e49dc51634ff829ab8468",
+      "dir": "nsh-deep-links/0.3.0",
       "module": "nsh-deep-links/native",
       "exports": {
         "nsh-deep-links": "tsx/index.ts",
@@ -55,10 +55,10 @@
     },
     {
       "name": "nsh-form",
-      "version": "0.2.1",
-      "source": "git+https://github.com/SuperNSH/form",
-      "commit": "990dfa07d9d03b6d2a23c49d669a7844f03c8abe",
-      "dir": "github.com/SuperNSH/form/0.2.1",
+      "version": "0.3.0",
+      "source": "crates.io",
+      "checksum": "sha256-5808032a4e5eca649010a578b7386089ef1b94431040d0e896f00e43556ad979",
+      "dir": "nsh-form/0.3.0",
       "exports": {
         "nsh-form": "tsx/index.ts"
       }
@@ -73,23 +73,37 @@
     },
     {
       "name": "nsh-query",
-      "version": "0.2.1",
-      "source": "git+https://github.com/SuperNSH/query",
-      "commit": "8b879c8576fccf64b7a5c2057bdc966a20011ecc",
-      "dir": "github.com/SuperNSH/query/0.2.1",
+      "version": "0.3.0",
+      "source": "crates.io",
+      "checksum": "sha256-a48944b3c9f882f62ed022393c8bbb891973592532b6b6934f96e24bd44f7d92",
+      "dir": "nsh-query/0.3.0",
       "exports": {
         "nsh-query": "tsx/index.ts"
       }
     },
     {
+      "name": "nsh-share",
+      "version": "0.3.0",
+      "source": "crates.io",
+      "checksum": "sha256-0c3bfb3ee6bf248d2d683783f09e6a0d5b5d006a6bc0856248017a7cf39e05ea",
+      "dir": "nsh-share/0.3.0",
+      "module": "nsh-share/native",
+      "exports": {
+        "nsh-share": "tsx/index.ts",
+        "nsh-share/memory": "tsx/memory.ts",
+        "nsh-share/rust": "tsx/rust.ts"
+      }
+    },
+    {
       "name": "shadcn-nsh",
-      "version": "0.19.0",
+      "version": "0.24.0",
       "source": "git+https://github.com/aningdev/shadcn-nsh",
-      "commit": "e59baf9c4359c435d9aa8a65205896805c089a81",
-      "dir": "github.com/aningdev/shadcn-nsh/0.19.0",
+      "commit": "c03f0b8b4f49e31a17f5806701ba951dcf15c44b",
+      "dir": "github.com/aningdev/shadcn-nsh/0.24.0",
       "exports": {
         "shadcn-nsh": "packages/ui/index.ts",
         "shadcn-nsh/accordion": "packages/ui/accordion.tsx",
+        "shadcn-nsh/adaptive-nav": "packages/ui/adaptive-nav.tsx",
         "shadcn-nsh/alert": "packages/ui/alert.tsx",
         "shadcn-nsh/alert-dialog": "packages/ui/alert-dialog.tsx",
         "shadcn-nsh/attachment": "packages/ui/attachment.tsx",
@@ -119,6 +133,8 @@
         "shadcn-nsh/emoji-picker": "packages/ui/emoji-picker.tsx",
         "shadcn-nsh/empty": "packages/ui/empty.tsx",
         "shadcn-nsh/field": "packages/ui/field.tsx",
+        "shadcn-nsh/file-input": "packages/ui/file-input.tsx",
+        "shadcn-nsh/hover-card": "packages/ui/hover-card.tsx",
         "shadcn-nsh/image-viewer": "packages/ui/image-viewer.tsx",
         "shadcn-nsh/input": "packages/ui/input.tsx",
         "shadcn-nsh/input-group": "packages/ui/input-group.tsx",
@@ -126,23 +142,31 @@
         "shadcn-nsh/kbd": "packages/ui/kbd.tsx",
         "shadcn-nsh/label": "packages/ui/label.tsx",
         "shadcn-nsh/link": "packages/ui/link.tsx",
+        "shadcn-nsh/listbox": "packages/ui/listbox.tsx",
         "shadcn-nsh/marker": "packages/ui/marker.tsx",
         "shadcn-nsh/menu": "packages/ui/menu.tsx",
+        "shadcn-nsh/menubar": "packages/ui/menubar.tsx",
         "shadcn-nsh/message": "packages/ui/message.tsx",
         "shadcn-nsh/message-scroller": "packages/ui/message-scroller.tsx",
+        "shadcn-nsh/nav-columns": "packages/ui/nav-columns.tsx",
+        "shadcn-nsh/nav-drawer": "packages/ui/nav-drawer.tsx",
         "shadcn-nsh/nav-stack": "packages/ui/nav-stack.tsx",
+        "shadcn-nsh/nav-tabs": "packages/ui/nav-tabs.tsx",
         "shadcn-nsh/number-input": "packages/ui/number-input.tsx",
         "shadcn-nsh/otp-input": "packages/ui/otp-input.tsx",
         "shadcn-nsh/pagination": "packages/ui/pagination.tsx",
+        "shadcn-nsh/password-input": "packages/ui/password-input.tsx",
         "shadcn-nsh/plot": "packages/ui/plot.tsx",
         "shadcn-nsh/popover": "packages/ui/popover.tsx",
         "shadcn-nsh/pressable": "packages/ui/pressable.tsx",
         "shadcn-nsh/progress": "packages/ui/progress.tsx",
         "shadcn-nsh/radio-group": "packages/ui/radio-group.tsx",
+        "shadcn-nsh/rating": "packages/ui/rating.tsx",
         "shadcn-nsh/refresh-indicator": "packages/ui/refresh-indicator.tsx",
         "shadcn-nsh/resizable": "packages/ui/resizable.tsx",
         "shadcn-nsh/rich-editor": "packages/ui/rich-editor.tsx",
         "shadcn-nsh/scrollbar": "packages/ui/scrollbar.tsx",
+        "shadcn-nsh/segmented-control": "packages/ui/segmented-control.tsx",
         "shadcn-nsh/select": "packages/ui/select.tsx",
         "shadcn-nsh/separator": "packages/ui/separator.tsx",
         "shadcn-nsh/sheet": "packages/ui/sheet.tsx",
@@ -152,6 +176,7 @@
         "shadcn-nsh/split-view": "packages/ui/split-view.tsx",
         "shadcn-nsh/stat": "packages/ui/stat.tsx",
         "shadcn-nsh/status": "packages/ui/status.tsx",
+        "shadcn-nsh/swipe-actions": "packages/ui/swipe-actions.tsx",
         "shadcn-nsh/switch": "packages/ui/switch.tsx",
         "shadcn-nsh/table": "packages/ui/table.tsx",
         "shadcn-nsh/tabs": "packages/ui/tabs.tsx",
@@ -164,7 +189,6 @@
         "shadcn-nsh/themes/native": "packages/theme/themes/native/index.ts",
         "shadcn-nsh/themes/nsh-gallery": "packages/theme/themes/nsh-gallery/index.ts",
         "shadcn-nsh/themes/shadcn": "packages/theme/themes/shadcn/index.ts",
-        "shadcn-nsh/themes/solid-glass": "packages/theme/themes/solid-glass/index.ts",
         "shadcn-nsh/themes/winui": "packages/theme/themes/winui/index.ts",
         "shadcn-nsh/time-field": "packages/ui/time-field.tsx",
         "shadcn-nsh/title-bar": "packages/ui/title-bar.tsx",
@@ -175,6 +199,46 @@
         "shadcn-nsh/trace": "packages/ui/trace.tsx",
         "shadcn-nsh/tree": "packages/ui/tree.tsx"
       }
+    },
+    {
+      "name": "supernsh-icons",
+      "version": "0.4.0",
+      "source": "crates.io",
+      "checksum": "sha256-52ef389709013b850630de96ca3403c31052dc5b457622f27ebb65cbcfadac77",
+      "dir": "supernsh-icons/0.4.0",
+      "module": "supernsh-icons",
+      "exports": {
+        "supernsh-icons/iconify": "tsx/iconify.ts",
+        "supernsh-icons/markup": "tsx/markup.ts"
+      }
+    },
+    {
+      "name": "supernsh-icons-lucide",
+      "version": "0.4.0",
+      "source": "crates.io",
+      "checksum": "sha256-8504ce930295498940da0dc33ce40ff825a8a3e25a5840fb0538231c0f8992bc",
+      "dir": "supernsh-icons-lucide/0.4.0",
+      "module": "supernsh-icons-lucide/native",
+      "exports": {
+        "supernsh-icons-lucide": "tsx/index.ts"
+      },
+      "dependencies": [
+        "supernsh-icons"
+      ]
+    },
+    {
+      "name": "supernsh-icons-ph",
+      "version": "0.4.0",
+      "source": "crates.io",
+      "checksum": "sha256-19e6e7cfd5cd11d748c5f314aa23e34b4fa6c78c01461b4270d35c5dc766ca25",
+      "dir": "supernsh-icons-ph/0.4.0",
+      "module": "supernsh-icons-ph/native",
+      "exports": {
+        "supernsh-icons-ph": "tsx/index.ts"
+      },
+      "dependencies": [
+        "supernsh-icons"
+      ]
     }
   ]
 }

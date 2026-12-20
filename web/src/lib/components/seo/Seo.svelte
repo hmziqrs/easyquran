@@ -5,6 +5,7 @@
     baseEnglishPageCopy,
     baseEnglishPageCopyForPath,
   } from "#lib/i18n/base-english-copy.js";
+  import { ogImageUrlForPath } from "#lib/seo/og.js";
 
   type FaqItem = { q: string; a: string };
   type Crumb = { name: string; href: string };
@@ -56,8 +57,8 @@
   const mdHref = $derived(base + ".md");
   const txtHref = $derived(base + ".txt");
   const canonical = $derived(SITE.url + path);
-  const ogImage = $derived(`${SITE.url}/og.png`);
-  const ogImageAlt = `${SITE.name} — preview card`;
+  const ogImage = $derived(ogImageUrlForPath(path));
+  const ogImageAlt = $derived(`${pageTitle} — ${SITE.name}`);
   const ogLocale = $derived(
     LOCALE_TERRITORY[inLanguage as keyof typeof LOCALE_TERRITORY] ??
       `${inLanguage}_${inLanguage.toUpperCase()}`,

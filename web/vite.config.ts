@@ -11,6 +11,7 @@ import { quranArtifacts } from "./vite-plugin-quran.ts";
 export default defineConfig({
   // why: adapter-bun externalizes `dependencies`, but the web image ships no node_modules.
   ssr: {
+    external: ["@resvg/resvg-js"],
     noExternal: [
       "@hmziqrs/brand-core",
       "@hmziqrs/brand-svelte",
@@ -65,6 +66,7 @@ export default defineConfig({
         // why: kit fails prerender_unseen_routes for prerenderable routes no crawled HTML links to.
         entries: [
           "/",
+          "/og.png",
           "/azkar",
           "/sitemap.xml",
           "/llms.txt",
