@@ -115,6 +115,7 @@
     "supernsh-icons": "^0.4.0",
     "supernsh-icons-ph": "^0.4.0",
     "supernsh-icons-lucide": "^0.4.0",
-    "nsh-share": "^0.3.0"
+    "nsh-share": "^0.3.0",
+    "nsh-permissions": "^0.4.0"
   }
 }

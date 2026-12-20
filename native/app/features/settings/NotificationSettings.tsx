@@ -1,6 +1,7 @@
 import type { JSX } from "nsh";
-import { localeSettings, Notifications, signal } from "nsh";
+import { localeSettings, signal } from "nsh";
 import { Push } from "nsh-extra";
+import { Permissions, PermissionsError, type Status } from "nsh-permissions";
 import { EqPlatform } from "eq-native";
 
 import { AuthStore, PlatformStore, tr } from "../../stores/app";
@@ -12,6 +13,9 @@ import { trArgs } from "./text";
 type PushStatus = "idle" | "busy" | "blocked" | "error" | "unavailable";
 
 const pushStatus = signal<PushStatus>("idle");
+const permissions = new Permissions();
+
+const BLOCKED: ReadonlySet<Status> = new Set<Status>(["denied", "permanentlyDenied", "restricted"]);
 const reminderError = signal<string | null>(null);
 
 const REMINDER_HOURS: readonly number[] = Array.from({ length: 24 }, (_, hour) => hour);
@@ -40,13 +44,9 @@ function pushNote(): string {
 async function enablePush(): Promise<void> {
   pushStatus.set("busy");
   try {
-    const permission = await Notifications.requestPermission();
-    if (permission === "denied") {
+    const status = await permissions.request("notifications");
+    if (BLOCKED.has(status)) {
       pushStatus.set("blocked");
-      return;
-    }
-    if (permission !== "granted") {
-      pushStatus.set("unavailable");
       return;
     }
     // why: register() stays pending offline, so the toggle must not wait on the token.
@@ -54,6 +54,10 @@ async function enablePush(): Promise<void> {
     updatePrefs({ pushOn: true });
     pushStatus.set("idle");
   } catch (error) {
+    if (error instanceof PermissionsError && error.code === "ERR_PERMISSIONS_UNSUPPORTED_PLATFORM") {
+      pushStatus.set("unavailable");
+      return;
+    }
     PlatformStore.report(error);
     pushStatus.set("error");
   }

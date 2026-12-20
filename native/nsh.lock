@@ -72,6 +72,19 @@
       "module": "nsh-oauth2"
     },
     {
+      "name": "nsh-permissions",
+      "version": "0.4.0",
+      "source": "crates.io",
+      "checksum": "sha256-a92483e79a453fb4c8f220ffdef07db175e1104667703a0c0bd8d039fb776e08",
+      "dir": "nsh-permissions/0.4.0",
+      "module": "nsh-permissions/native",
+      "exports": {
+        "nsh-permissions": "tsx/index.ts",
+        "nsh-permissions/memory": "tsx/memory.ts",
+        "nsh-permissions/rust": "tsx/rust.ts"
+      }
+    },
+    {
       "name": "nsh-query",
       "version": "0.3.0",
       "source": "crates.io",
