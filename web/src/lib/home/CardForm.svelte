@@ -31,7 +31,7 @@
     reader_cards_zikr_text,
   } from "#lib/i18n/m/reader.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Tabs, TabsList, TabsTrigger } from "#lib/components/ui/tabs/index.js";
+  import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
   import { IconButton } from "#lib/components/ui/icon-button/index.js";
@@ -58,21 +58,9 @@
   import { SNIPPETS } from "#lib/data/snippets.js";
   import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
 
-  /**
-   * The one add/edit card form (extracted from /yours, extended with the
-   * collection multi-item builder and the schedule editor). Add mode builds a
-   * fresh card via homeCards.add; edit mode prefiles from `initial` and saves
-   * through homeCards.replace — the id-keyed upsert keeps count and the event
-   * ring untouched. The kind never changes after creation (count/events/
-   * schedule belong to the card identity), so edit-mode kind chips are inert:
-   * aria-disabled but focusable, with an on-screen hint explaining why.
-   * Validation errors are per-field strings resolved at submit time.
-   */
   interface Props {
     quranData: QuranData | undefined;
-    /** Edit mode: the card being edited; absent = add mode. */
     initial?: HomeCard;
-    /** Cancel and successful Save both close the form. */
     onClose: () => void;
   }
 
@@ -81,9 +69,6 @@
   const locale = appLocale();
   const msgOptions = { locale };
 
-  // The /yours section keys this form per card, so props never change
-  // mid-mount; snapshot the edit target and the quran data once for the
-  // prefill below (closure reads, not component-init references).
   interface FormSeed {
     card: HomeCard | undefined;
     data: QuranData | undefined;
@@ -137,13 +122,11 @@
     { ar: "أَسْتَغْفِرُ اللَّهَ", label: "Astaghfirullah" },
   ] as const;
 
-  /** Same span cap the range API enforces (EC-39) — matches the store decoder. */
+  // why: the range API rejects spans over 50 ayahs, and the store decoder enforces the same cap.
   const RANGE_SPAN_MAX = 50;
-  /** Flat ayah bound when the picked surah's count cannot resolve yet. */
   const AYAH_MAX = 286;
 
-  // shadcn Select label persistence: the closed trigger reads its label from
-  // `items`, not the (unmounted) menu rows.
+  // why: a closed shadcn Select reads its trigger label from items, not from its unmounted menu rows.
   const snippetItems = SNIPPETS.map((snippet) => ({
     value: snippet.slug,
     label: snippetTitle(snippet.title),
@@ -154,7 +137,6 @@
   ];
 
   interface BuilderItem {
-    /** Per-row item type: reader reference or azkar set — mutually exclusive. */
     mode: "ref" | "snippet";
     query: string;
     surahNum: number | null;
@@ -187,7 +169,6 @@
     if (card.kind === "zikr") return "";
     const sourceId =
       card.kind === "collection" ? card.items[0]?.sourceId : card.sourceId;
-    // SAFETY: sourceId is string | null on every card variant; null = Arabic = "" in the select.
     return sourceId === null || sourceId === undefined ? "" : sourceId;
   }
 
@@ -205,10 +186,13 @@
     });
   }
 
-  let kindValue = $state<string>(initialCard?.kind ?? "surah");
-  // SAFETY: kindValue is only ever set from the CARD_KINDS tab values below,
-  // so the widening cast cannot produce a kind outside the union.
-  const kind = $derived(kindValue as CardKind);
+  let kind = $state<CardKind>(initialCard?.kind ?? "surah");
+  const kindItems = $derived(
+    CARD_KINDS.filter((option) => !editing || option === kind).map((option) => ({
+      value: option,
+      label: cardKindLabel(option, locale),
+    })),
+  );
   let surahQuery = $state("");
   let pickedSurahNum = $state<number | null>(initialSurahNum(initialCard));
   let pickedSurahName = $state(initialSurahName(initialCard, seed.data));
@@ -230,9 +214,6 @@
   let pickerOpen = $state(false);
   let error = $state("");
 
-  // The translation field is the reader's own Reading-text pick: Arabic pill =
-  // null sourceId, Translation pill + ▾ = the shared picker modal. Quick picks
-  // seed from the global MRU (the form has no stacked texts of its own).
   const pinnedName = $derived(
     sourceIdInput.length === 0
       ? null
@@ -249,14 +230,11 @@
   let panelEl = $state<HTMLFormElement>();
   let headingEl = $state<HTMLHeadingElement>();
 
-  // Opening scrolls the panel into view and moves focus to the heading; Tab
-  // then reaches the first field naturally.
   $effect(() => {
     panelEl?.scrollIntoView({ block: "nearest" });
     headingEl?.focus();
   });
 
-  /** Parses a bounded positive integer field; undefined = out of range/empty. */
   function boundedInt(raw: string, min: number, max: number): number | undefined {
     if (/^\d+$/.test(raw.trim()) === false) return undefined;
     const value = Number(raw.trim());
@@ -286,8 +264,9 @@
   }
 
   function chooseKind(next: string): void {
-    if (editing || kindValue === next) return;
-    kindValue = next;
+    const picked = CARD_KINDS.find((option) => option === next);
+    if (editing || picked === undefined || kind === picked) return;
+    kind = picked;
     ayahInput = "";
     rangeStartInput = "";
     rangeEndInput = "";
@@ -346,8 +325,6 @@
     );
   });
 
-  /** HH:MM-validated slots; null = a slot failed validation, undefined = none set
-      (a schedule-less card is valid — the sentinel split is what Save checks). */
   function cleanedSchedule(): ScheduleSlot[] | null | undefined {
     const slots: ScheduleSlot[] = [];
     for (const slot of scheduleSlots) {
@@ -491,19 +468,15 @@
     {editing ? h.editTitle : h.addTitle}
   </h3>
 
-  <Tabs value={kindValue} onValueChange={chooseKind}>
-    <TabsList class="flex-wrap">
-      {#each CARD_KINDS as kindOption (kindOption)}
-        <TabsTrigger
-          value={kindOption}
-          disabled={editing && kind !== kindOption}
-          class="h-8 min-h-0 px-3 text-[12.5px]"
-        >
-          {cardKindLabel(kindOption, locale)}
-        </TabsTrigger>
-      {/each}
-    </TabsList>
-  </Tabs>
+  <TabStrip
+    variant="segmented"
+    driver="pressed"
+    label={editing ? h.editTitle : h.addTitle}
+    items={kindItems}
+    value={kind}
+    onvaluechange={chooseKind}
+    class="flex-wrap"
+  />
   {#if editing}
     <p class="text-[12.5px] text-muted-foreground">{h.kindLocked}</p>
   {/if}
@@ -840,6 +813,4 @@
   </div>
 </form>
 
-<!-- The reader's translation picker, single-pick mode: one tap pins the card's
-     translation (tafsir never offered — TRX-01), Arabic stays a pill. -->
 <TranslationModal bind:open={pickerOpen} {readPick} />

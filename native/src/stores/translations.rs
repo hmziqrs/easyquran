@@ -17,7 +17,7 @@ use serde_json::{Map, Value, json};
 pub const STACKED_KEY: &str = "easyquran.reader.stacked";
 const STACKED_VERSION: u64 = 1;
 /// `STACKED_MAX_EXTRAS`: how many translations the stack holds.
-pub const STACKED_MAX_EXTRAS: usize = 5;
+pub const STACKED_MAX_EXTRAS: usize = 15;
 /// Per-lane text size steps (`LANE_STEP_MIN` / `LANE_STEP_MAX`).
 pub const LANE_STEP_MIN: i8 = -2;
 pub const LANE_STEP_MAX: i8 = 2;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { OutlineCard } from "@hmziqrs/brand-svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
 
   import { Container, Icon } from "#lib/components/index.js";
   import { loadQuranData, peekQuranData } from "#lib/data/quran-data-client.js";

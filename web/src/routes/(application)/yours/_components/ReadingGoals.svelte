@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Tag } from "@hmziqrs/brand-svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { readingAnalytics } from "#lib/analytics/reading-analytics.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { OutlineCard } from "@hmziqrs/brand-svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import type { QuranData } from "#lib/data/quran-data.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { surahRouteContext } from "#lib/data/quran.js";

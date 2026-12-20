@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { Segmented, SettingRow, SettingsSection } from "@hmziqrs/brand-svelte";
+  import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
+  import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
+  import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import { onMount } from "svelte";
   import { browser } from "$app/env";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -126,9 +128,11 @@
     </SettingRow>
 
     <SettingRow label={panel.appearanceLabel} orientation="horizontal">
-      <Segmented
+      <TabStrip
+        variant="segmented"
+        driver="pressed"
         label={panel.appearanceLabel}
-        options={appearanceOptions}
+        items={appearanceOptions}
         value={prefs.mode}
         onValueChange={onAppearanceChange}
       />
@@ -225,7 +229,7 @@
     </SettingRow>
 
     {#snippet footer()}
-      <div class="flex flex-wrap items-center justify-end gap-3 border-t border-border px-4 py-4 sm:px-6">
+      <div class="flex flex-wrap items-center justify-end gap-3">
         <Button variant="outline-ink" size="sm" onclick={copyCss}>
           {copied ? panel.copied : panel.copyCss}
         </Button>

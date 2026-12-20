@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tag } from "@hmziqrs/brand-svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import type { TranslationCatalogueEntry } from "#lib/data/quran-types.js";
   import { flagFor, nativeNameFor, translationSourceOf } from "#lib/quran/catalogue.js";
   import { publicHref } from "#lib/i18n/public-href.js";

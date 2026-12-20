@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Notice, SettingRow } from "@hmziqrs/brand-svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
+  import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
   import { loadReminder, saveReminder } from "#lib/reminders/api.js";

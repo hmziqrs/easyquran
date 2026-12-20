@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { FaqDocument, type FaqDocumentData } from "@hmziqrs/brand-svelte";
+  import FaqDocument from "@hmziqrs/brand-svelte/blocks/content/faq-document.svelte";
+  import type { FaqDocumentData } from "@hmziqrs/brand-core/faq-document";
   import { page } from "$app/state";
   import { Seo } from "#lib/components/index.js";
   import { resolveFaqCopy } from "#lib/i18n/faq-copy.js";
@@ -8,6 +9,8 @@
 
   const locale = $derived(marketingLocaleFromPath(page.url.pathname));
   const copy = $derived(resolveFaqCopy(locale));
+
+  const firstOpen = $derived(copy.entries.slice(0, 1).map((entry) => entry.id));
 
   const faqData: FaqDocumentData = $derived({
     title: copy.heading,
@@ -24,4 +27,4 @@
   inLanguage={locale}
 />
 
-<FaqDocument data={faqData} class="pt-12 pb-16 md:pt-24" />
+<FaqDocument data={faqData} open={firstOpen} class="pt-12 pb-16 md:pt-24" />

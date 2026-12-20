@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { Notice, OutlineCard, Tag } from "@hmziqrs/brand-svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import type { QuranData } from "#lib/data/quran-data.js";
   import type { SearchCopy } from "#lib/i18n/search-copy.js";
   import { peekTranslationName } from "#lib/quran/catalogue.js";

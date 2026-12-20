@@ -207,7 +207,7 @@ export interface StackedTranslationsState {
   readonly status: ReadonlyMap<string, StackedSourceState>;
 }
 
-export const STACKED_MAX_EXTRAS = 5;
+export const STACKED_MAX_EXTRAS = 15;
 
 export interface QuranRangeText {
   ayahs: Ayah[];

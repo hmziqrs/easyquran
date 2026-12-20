@@ -31,6 +31,7 @@
     useSidebar,
   } from "#lib/components/ui/sidebar/index.js";
   import SidebarVirtualList from "./SidebarVirtualList.svelte";
+  import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
   import { ayahTabSurah } from "./ayah-tab";
 
   const BROWSE = [
@@ -55,6 +56,22 @@
 
   function onItemClick() {
     sidebar.setOpenMobile(false);
+  }
+
+  const browseItems = BROWSE.map((mode) => ({ value: mode, label: copy.sidebar.mode(mode) }));
+  const sortItems = SORTS.map((sort) => ({
+    value: sort,
+    label: sort === SurahSort.Revelation ? copy.sidebar.sortRevelation : copy.sidebar.sortMushaf,
+  }));
+
+  function onBrowseChange(value: string) {
+    const mode = BROWSE.find((b) => b === value);
+    if (mode !== undefined) selectBrowse(mode);
+  }
+
+  function onSortChange(value: string) {
+    const sort = SORTS.find((s) => s === value);
+    if (sort !== undefined) surahSort = sort;
   }
 
   function selectBrowse(browse: BrowseMode) {
@@ -233,53 +250,29 @@
 
 <Sidebar collapsible="offcanvas">
   <SidebarHeader class="gap-2">
-    <div
-      class="flex h-9 items-center gap-1 overflow-x-auto rounded-control border border-border p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      role="group"
-      aria-label={copy.sidebar.browseLabel}
-    >
-      {#each BROWSE as b (b)}
-        <button
-          type="button"
-          aria-pressed={reader.browseMode === b}
-          onclick={() => selectBrowse(b)}
-          class={cn(
-            "inline-flex h-full shrink-0 items-center justify-center rounded-control-inner px-3 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-            reader.browseMode === b
-              ? "bg-brand/10 text-brand-ink dark:bg-brand/20"
-              : "text-muted-foreground hover:bg-brand/5 hover:text-foreground",
-          )}
-        >
-          {copy.sidebar.mode(b)}
-        </button>
-      {/each}
-    </div>
+    <TabStrip
+      variant="segmented"
+      driver="pressed"
+      label={copy.sidebar.browseLabel}
+      items={browseItems}
+      value={reader.browseMode}
+      onvaluechange={onBrowseChange}
+      class="w-full capitalize [scrollbar-width:none] *:shrink-0 *:text-xs [&::-webkit-scrollbar]:hidden"
+    />
     {#if reader.browseSurah}
       <div class="flex items-center gap-2">
         <span id="surah-sort-label" class="flex-none text-xs text-muted-foreground">
           {copy.sidebar.sortLabel}
         </span>
-        <div
-          class="grid h-9 flex-1 grid-cols-2 items-center gap-1 rounded-control border border-border p-1"
-          role="group"
-          aria-labelledby="surah-sort-label"
-        >
-          {#each SORTS as sort (sort)}
-            <button
-              type="button"
-              aria-pressed={surahSort === sort}
-              onclick={() => (surahSort = sort)}
-              class={cn(
-                "inline-flex h-full items-center justify-center rounded-control-inner px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-                surahSort === sort
-                  ? "bg-brand/10 text-brand-ink dark:bg-brand/20"
-                  : "text-muted-foreground hover:bg-brand/5 hover:text-foreground",
-              )}
-            >
-              {sort === SurahSort.Revelation ? copy.sidebar.sortRevelation : copy.sidebar.sortMushaf}
-            </button>
-          {/each}
-        </div>
+        <TabStrip
+          variant="segmented"
+          driver="pressed"
+          label={copy.sidebar.sortLabel}
+          items={sortItems}
+          value={surahSort}
+          onvaluechange={onSortChange}
+          class="grid w-auto flex-1 grid-cols-2 *:px-2 *:text-xs"
+        />
       </div>
     {/if}
   </SidebarHeader>

@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { Notice, SettingRow, SettingsSection, Tag, UsageMeter } from "@hmziqrs/brand-svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
+  import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
+  import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
+  import SegmentedMeter from "@hmziqrs/brand-svelte/blocks/app/metrics/segmented-meter.svelte";
   import { tick } from "svelte";
   import { browser } from "$app/env";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -241,7 +245,8 @@
     {:else}
       <div class="flex flex-col gap-4 px-4 py-4 sm:px-6" aria-label={copy.usage}>
         {#if usage !== null && quota !== null}
-          <UsageMeter
+          <SegmentedMeter
+            data-slot="usage-meter"
             label={copy.usage}
             used={usedMb}
             limit={quotaMb}

@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { IconTile, OutlineCard, PageIntro } from "@hmziqrs/brand-svelte";
+  import IconTile from "@hmziqrs/brand-svelte/components/icon-tile.svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
+  import PageIntro from "@hmziqrs/brand-svelte/blocks/site/page-intro.svelte";
   import { Icon, Seo } from "#lib/components/index.js";
   import type { IconName } from "#lib/components/icon/icons.js";
   import { resumeCtxFor, snippetPathFor } from "#lib/data/quran.js";
@@ -60,7 +62,7 @@
   {/snippet}
 
   <div class="flex flex-col gap-12 py-6">
-    <PageIntro {title} lede={description} size="headline" />
+    <PageIntro {title} size="headline" />
 
     {#each data.groups as group (group.kind)}
       {#if group.snippets.length > 0}
@@ -102,7 +104,7 @@
                       <Icon
                         name="arrow-right"
                         size={16}
-                        class="text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+                        class="text-muted-foreground transition-colors group-hover:text-foreground"
                       />
                     {/if}
                   </div>
@@ -123,7 +125,7 @@
                     <Icon
                       name="arrow-right"
                       size={14}
-                      class="shrink-0 transition-colors group-hover:text-foreground rtl:-scale-x-100"
+                      class="shrink-0 transition-colors group-hover:text-foreground"
                     />
                   </div>
                 </OutlineCard>

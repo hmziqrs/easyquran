@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { Notice, OutlineCard, SettingRow, SettingsSection, Tag } from "@hmziqrs/brand-svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
+  import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
+  import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { Container } from "#lib/components/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { QURAN } from "#lib/config/site.js";

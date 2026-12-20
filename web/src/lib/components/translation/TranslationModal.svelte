@@ -407,7 +407,7 @@
     />
     <Dialog.Content
       {onOpenAutoFocus}
-      class="fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-popover bg-clip-padding pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 max-md:data-[state=open]:slide-in-from-bottom-6 md:inset-auto md:left-1/2 md:top-1/2 md:h-[min(720px,86vh)] md:w-[min(94vw,880px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-card md:border md:border-border md:pt-0 md:data-[state=open]:zoom-in-95"
+      class="fixed inset-0 z-50 flex h-dvh w-full flex-col overflow-hidden bg-popover bg-clip-padding pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] ps-[env(safe-area-inset-left)] pe-[env(safe-area-inset-right)] text-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0 md:inset-auto md:left-1/2 md:top-1/2 md:h-[min(720px,86vh)] md:w-[min(94vw,880px)] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-card md:border md:border-border md:pt-0"
     >
       <TooltipProvider delayDuration={400}>
         <div class="flex flex-none flex-col gap-3 px-4 py-4 md:px-6">
@@ -491,42 +491,8 @@
           </div>
         {:else}
         <div
-          class="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden border-t border-border md:grid-cols-[240px_minmax(0,1fr)]"
+          class="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden border-t border-border md:grid-cols-[240px_minmax(0,1fr)]"
         >
-          {#if !searchActive && recentRows.length > 0}
-            <section
-              data-recent-group
-              class="row-start-1 flex-none border-b border-border px-2 pb-2 md:col-span-2"
-            >
-              <h4 class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-                {recentLabel}
-              </h4>
-              <ul class="flex flex-col gap-1">
-                {#each recentRows as entry (entry.id)}
-                  {@const checked = isSelected(entry.id)}
-                  <TranslationRow
-                    {entry}
-                    withLanguage={true}
-                    list="recent"
-                    {picking}
-                    {checked}
-                    disabled={!picking && isFull && !checked}
-                    href={rowHref(entry)}
-                    cached={cachedIds.has(entry.id)}
-                    {copy}
-                    {offlineLabel}
-                    {downloadedLabel}
-                    {needsInternetLabel}
-                    onPick={pick}
-                    onToggle={toggle}
-                    onToggleSources={toggleAuthorSources}
-                    onNavigate={closeModal}
-                  />
-                {/each}
-              </ul>
-            </section>
-          {/if}
-
           <LanguageRail
             {languages}
             activeCode={activeGroup?.code}
@@ -541,10 +507,43 @@
           <section
             data-language-pane
             class={cn(
-              "row-start-2 min-h-0 flex-1 touch-manipulation flex-col overflow-x-hidden overflow-y-auto overscroll-contain md:col-start-2 md:flex",
+              "min-h-0 flex-1 touch-manipulation flex-col overflow-x-hidden overflow-y-auto overscroll-contain md:col-start-2 md:flex",
               paneVisible ? "flex" : "hidden",
             )}
           >
+            {#if !searchActive && recentRows.length > 0}
+              <section
+                data-recent-group
+                class="flex-none border-b border-border px-2 pb-2"
+              >
+                <h4 class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                  {recentLabel}
+                </h4>
+                <ul class="flex flex-col gap-1">
+                  {#each recentRows as entry (entry.id)}
+                    {@const checked = isSelected(entry.id)}
+                    <TranslationRow
+                      {entry}
+                      withLanguage={true}
+                      list="recent"
+                      {picking}
+                      {checked}
+                      disabled={!picking && isFull && !checked}
+                      href={rowHref(entry)}
+                      cached={cachedIds.has(entry.id)}
+                      {copy}
+                      {offlineLabel}
+                      {downloadedLabel}
+                      {needsInternetLabel}
+                      onPick={pick}
+                      onToggle={toggle}
+                      onToggleSources={toggleAuthorSources}
+                      onNavigate={closeModal}
+                    />
+                  {/each}
+                </ul>
+              </section>
+            {/if}
             {#snippet paneBack()}
               <button
                 type="button"
@@ -724,7 +723,7 @@
         {/if}
 
         <div
-          class="flex flex-none items-center justify-between gap-3 border-t border-border px-4 py-3 md:px-6"
+          class="flex flex-none items-center justify-between gap-3 border-t border-border px-4 py-3 md:hidden"
         >
           <p data-cap-note class="text-xs text-muted-foreground">
             {#if picking}

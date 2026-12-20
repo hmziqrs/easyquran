@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { IconTile, Notice, OutlineCard } from "@hmziqrs/brand-svelte";
+  import IconTile from "@hmziqrs/brand-svelte/components/icon-tile.svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import { Icon } from "#lib/components/icon/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {

@@ -13,15 +13,19 @@
 - **`bun run check` is warning-free and must stay that way** — `svelte-check` runs with `--fail-on-warnings`, so an a11y or Svelte compiler warning fails the build. Never relax the flag to land a warning: fix the markup, or add a scoped `<!-- svelte-ignore rule_name -->` with a comment saying why the exception is correct. `tsconfig.json` also sets `noUncheckedIndexedAccess`, `noImplicitOverride`, `noImplicitReturns`, `noFallthroughCasesInSwitch`, `noUnusedLocals`, `noUnusedParameters` on top of `strict`.
 - Prefer **es-toolkit** (`import { clamp } from "es-toolkit"` — named imports only, never `import * as`) over hand-rolling `clamp`/`groupBy`/`uniq`/`sumBy`-style utilities. It is `sideEffects: false` + ESM, so Vite tree-shakes per-function with no extra config. Check the real semantics before swapping — they are not always what the name implies: `inRange(v, min, max)` is **max-exclusive** and does no integer check, so it is NOT a drop-in for an inclusive `n >= 1 && n <= 114` bound, and 1-arg `clamp(v, max)` means *maximum*, not minimum. Keep the existing `trailingDebounce` (`$lib/storage`); do not swap it for es-toolkit `debounce`.
 - All web keyboard shortcuts (cmdk, reader nav, any key-based action) use **TanStack Hotkeys** (`@tanstack/hotkeys`, pinned `0.8.0` — alpha) via the shared wrapper `web/src/lib/hotkeys.svelte.ts` (`registerHotkey()` over the `HotkeyManager` singleton). Never hand-roll `keydown`/`addEventListener`/`metaKey`/`isPaletteChord`-style handlers for app shortcuts. The library MUST be dynamically imported (`await import("$lib/hotkeys.svelte")`) from its consumer — never statically imported into an always-mounted component — so it stays out of the initial bundle. Gotcha: TanStack does not guard IME composition; any shortcut clashing with an IME session keeps its own `event.isComposing` early-return. Register from a client-only Svelte `$effect`, `unregister()` on cleanup.
+- **Web UI invariants (`bun run brand:check` + pre-commit):** `h-9`/`size-9` + `rounded-control` on controls (`rounded-control-inner` inside segmented bars; never `rounded-pill` on icon buttons/inputs), `<Tooltip>` on every icon-only button, color-only hover/press/open feedback (zero `translate`/`scale`/`zoom-in`/`slide-in-from`), transparent bordered surfaces (no resting `bg-surface*`/`bg-card`/`bg-bg-2`).
 
 # Dynamic context loading
 Load relevant context ONLY when working on that area:
 
 - **Rust backend** (`rust/backend/api/`): load `rust/backend/api/AGENTS.md` + `rust/backend/api/README.md` if exists.
-- **Web** (`web/`): load `web/README.md` + Svelte skills (`svelte-core-bestpractices`, `svelte-code-writer`).
+- **Web** (`web/`): load `web/README.md` + Svelte skills (`svelte-core-bestpractices`, `svelte-code-writer`) + `brand-ui` before UI work (`bunx hmziq-brand find "<need>"` / `show <Name>` from `web/`; needs `@hmziqrs/brand-check` >= 0.3.0, until then `bun run brand:check` is the only brand CLI) + `code-comments` before any code edit.
+- **Native** (`native/`): load `nsh-native-ux` before any screen, list, menu, segment, shortcut, text field or overlay change.
 - **DB/migrations**: load `rust/backend/api/migration/README.md`.
 - **Deploy**: load `deploy/README.md`.
 
 Do NOT preload all context every session. Load on-demand based on files touched.
+
+Skills: `.agents/skills/` is canonical; `.claude/skills/<name>` is a relative symlink to it (`nsh-native-ux` is still a real dir under `.claude/skills/`). Third-party skills are pinned in `skills-lock.json`; `brand-ui`/`brand-migrate` are copied from `~/brand/skills` (or `hmziq-brand init`). Both skill dirs are gitignored.
 
 Always commit to the current branch unless I say otherwise.

@@ -1,5 +1,4 @@
-import { brandTextures } from "@hmziqrs/brand-core/vite";
-import { paraglideVitePlugin } from "@inlang/paraglide-js";
+import { brandI18n, brandTextures } from "@hmziqrs/brand-core/vite";
 import adapter from "@sveltejs/adapter-bun";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -25,6 +24,7 @@ export default defineConfig({
     ],
   },
   build: {
+    cssTarget: ["chrome120", "safari16.4", "firefox120"],
     // why: the CSP has no `font-src`, so a font inlined as a `data:` URL is blocked.
     assetsInlineLimit: (filePath) =>
       /\.(?:woff2?|ttf|otf|eot)$/iu.test(filePath) ? false : undefined,
@@ -47,7 +47,7 @@ export default defineConfig({
     quranArtifacts(),
     brandTextures({ emit: false }),
     tailwindcss(),
-    paraglideVitePlugin(paraglideOptions),
+    brandI18n({ paraglide: paraglideOptions, sources: false }),
     sveltekit({
       version: {
         pollInterval: 0,

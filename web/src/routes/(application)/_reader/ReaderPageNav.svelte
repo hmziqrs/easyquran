@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { OutlineCard } from "@hmziqrs/brand-svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import { Icon } from "#lib/components/icon/index.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { readerHrefFor } from "#lib/i18n/reader.js";
@@ -75,7 +75,7 @@
         <Icon
           name="arrow-right"
           size={16}
-          class="shrink-0 -scale-x-100 text-muted-foreground transition-colors group-hover:text-foreground rtl:scale-x-100"
+          class="shrink-0 -scale-x-100 text-muted-foreground transition-colors group-hover:text-foreground"
         />
         <span
           dir="ltr"
@@ -132,7 +132,7 @@
         <Icon
           name="arrow-right"
           size={16}
-          class="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+          class="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
         />
       </OutlineCard>
     {/if}

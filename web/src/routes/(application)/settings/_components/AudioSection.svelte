@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Segmented, SettingRow, SettingsSection } from "@hmziqrs/brand-svelte";
+  import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
+  import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
+  import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import * as Select from "#lib/components/ui/select/index.js";
   import { AUDIO_CATALOGUE, reciterById } from "#lib/audio/catalogue.js";
   import { audio } from "#lib/audio/engine.svelte.js";
@@ -59,9 +61,11 @@
       description={copy.placementHint}
       orientation="horizontal"
     >
-      <Segmented
+      <TabStrip
+        variant="segmented"
+        driver="pressed"
         label={copy.placementLabel}
-        options={placementOptions}
+        items={placementOptions}
         value={prefs.audioPlayer}
         onValueChange={onPlacementChange}
       />
@@ -88,9 +92,11 @@
     {/if}
 
     <SettingRow label={copy.speed} orientation="horizontal">
-      <Segmented
+      <TabStrip
+        variant="segmented"
+        driver="pressed"
         label={copy.speed}
-        options={speedOptions}
+        items={speedOptions}
         value={String(audio.rate)}
         onValueChange={onSpeedChange}
       />

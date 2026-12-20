@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { focusRing } from "@hmziqrs/brand-core/recipes";
   import { page } from "$app/state";
+  import { cn } from "#lib/utils.js";
   import { Bismillah, Button, Container, Icon } from "#lib/components/index.js";
   import { Nav } from "#lib/components/nav/index.js";
   import { Footer } from "#lib/components/footer/index.js";
@@ -106,8 +108,12 @@
 >
   <a
     href="#main"
-    class="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-[101] focus:rounded focus:bg-surface focus:px-3 focus:py-2 focus:text-body-s focus:text-foreground focus:shadow-md"
-  >{chrome.skipToContent}</a>
+    data-slot="skip-link"
+    class={cn(
+      "sr-only rounded-control border bg-background text-sm text-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:start-2 focus-visible:top-2 focus-visible:z-[101] focus-visible:m-0",
+      focusRing,
+    )}
+  ><span class="block px-3 py-2">{chrome.skipToContent}</span></a>
   <Nav
     copy={chrome.nav}
     brandCopy={chrome.brand}

@@ -79,47 +79,7 @@
     </div>
   {/if}
 {:else if selectedRows.length > 0}
-  <div data-stack-toggle class="flex flex-wrap items-center justify-between gap-3">
-    <span class="text-sm font-medium text-foreground">{copy.stacked.show}</span>
-    <div class="flex items-center gap-2">
-      <button
-        type="button"
-        data-lane-settings-toggle
-        aria-expanded={settingsOpen}
-        onclick={() => (settingsOpen = !settingsOpen)}
-        class={cn(
-          "inline-flex h-9 flex-none cursor-pointer touch-manipulation items-center gap-2 rounded-control border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-          settingsOpen
-            ? "border-brand bg-brand/10 text-brand-ink dark:bg-brand/20"
-            : "border-border bg-transparent text-foreground-secondary hover:border-border-strong hover:text-foreground",
-        )}
-      >
-        <SlidersHorizontalIcon size={14} aria-hidden="true" />
-        <span>{laneSettingsLabel}</span>
-        <ChevronDownIcon
-          size={14}
-          class={cn("transition-transform", settingsOpen && "rotate-180")}
-          aria-hidden="true"
-        />
-      </button>
-      <button
-        type="button"
-        data-show-toggle
-        aria-pressed={stackedTranslations.enabled}
-        onclick={onToggleEnabled}
-        class={cn(
-          "flex h-9 flex-none cursor-pointer touch-manipulation items-center rounded-control border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
-          stackedTranslations.enabled
-            ? "border-brand bg-brand/10 text-brand-ink dark:bg-brand/20"
-            : "border-border bg-transparent text-foreground-secondary hover:border-border-strong hover:text-foreground",
-        )}
-      >
-        {stackedTranslations.enabled ? copy.stacked.on : copy.stacked.off}
-      </button>
-    </div>
-  </div>
-
-  <div data-selected-chips class="flex items-center justify-between gap-3">
+  <div data-selected-chips class="flex flex-wrap items-center justify-between gap-2">
     <div
       class="flex min-w-0 flex-1 touch-manipulation items-center gap-2 overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
@@ -193,7 +153,7 @@
         </div>
       {/each}
     </div>
-    <div class="flex flex-none touch-manipulation items-center gap-3 text-xs text-muted-foreground">
+    <div data-stack-toggle class="flex flex-none touch-manipulation items-center gap-2 text-xs text-muted-foreground">
       <Tooltip>
         <TooltipTrigger>
           {#snippet child({ props })}
@@ -210,6 +170,40 @@
         class="relative inline-flex h-9 cursor-pointer touch-manipulation items-center rounded-control px-2 transition-colors before:absolute before:-inset-1 before:content-[''] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       >
         {copy.stacked.clear}
+      </button>
+      <button
+        type="button"
+        data-lane-settings-toggle
+        aria-expanded={settingsOpen}
+        onclick={() => (settingsOpen = !settingsOpen)}
+        class={cn(
+          "inline-flex h-9 flex-none cursor-pointer touch-manipulation items-center gap-2 rounded-control border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+          settingsOpen
+            ? "border-brand bg-brand/10 text-brand-ink dark:bg-brand/20"
+            : "border-border bg-transparent text-foreground-secondary hover:border-border-strong hover:text-foreground",
+        )}
+      >
+        <SlidersHorizontalIcon size={14} aria-hidden="true" />
+        <span>{laneSettingsLabel}</span>
+        <ChevronDownIcon
+          size={14}
+          class={cn("transition-transform", settingsOpen && "rotate-180")}
+          aria-hidden="true"
+        />
+      </button>
+      <button
+        type="button"
+        data-show-toggle
+        aria-pressed={stackedTranslations.enabled}
+        onclick={onToggleEnabled}
+        class={cn(
+          "flex h-9 flex-none cursor-pointer touch-manipulation items-center rounded-control border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+          stackedTranslations.enabled
+            ? "border-brand bg-brand/10 text-brand-ink dark:bg-brand/20"
+            : "border-border bg-transparent text-foreground-secondary hover:border-border-strong hover:text-foreground",
+        )}
+      >
+        {stackedTranslations.enabled ? copy.stacked.on : copy.stacked.off}
       </button>
     </div>
   </div>

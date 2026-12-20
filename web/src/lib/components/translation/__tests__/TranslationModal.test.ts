@@ -618,7 +618,7 @@ describe("TranslationModal — master-detail layout", () => {
   it("carries the quiet cap note and Done button in the footer; Done closes", async () => {
     await open();
     expect(document.querySelector("[data-cap-note]")?.textContent).toContain(
-      "Up to 5 translations",
+      "Up to 15 translations",
     );
     // SAFETY: selector matches only the footer Done button element
     const done = document.querySelector("button[data-done]") as HTMLButtonElement | null;

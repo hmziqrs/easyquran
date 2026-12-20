@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { OutlineCard } from "@hmziqrs/brand-svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import type { TranslationCatalogueEntry } from "#lib/data/quran-types.js";
   import type { SearchCopy } from "#lib/i18n/search-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";

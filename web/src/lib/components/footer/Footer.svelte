@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { SiteFooter, type FooterColumn } from "@hmziqrs/brand-svelte";
+  import SiteFooter from "@hmziqrs/brand-svelte/components/site-footer.svelte";
+  import type { FooterColumn } from "@hmziqrs/brand-core/vocabulary";
   import { focusRing } from "@hmziqrs/brand-core/recipes";
 
   import { SITE } from "#lib/config/site.js";

@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { BackLink, IconTile, Notice, OutlineCard, Tag } from "@hmziqrs/brand-svelte";
+  import PagerLink from "@hmziqrs/brand-svelte/components/pager-link.svelte";
+  import IconTile from "@hmziqrs/brand-svelte/components/icon-tile.svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -245,20 +249,20 @@
           <p class="text-body text-foreground-secondary">{h.notFound}</p>
         </div>
         <div>
-          <BackLink
+          <PagerLink
+            kind="prev"
             href={yoursBackHref()}
             label={h.back}
             data-sveltekit-preload-data="hover"
-            class="[&_svg]:rtl:-scale-x-100"
           />
         </div>
       </OutlineCard>
     {:else if view !== null && stats !== null}
-      <BackLink
+      <PagerLink
+        kind="prev"
         href={yoursBackHref()}
         label={h.back}
         data-sveltekit-preload-data="hover"
-        class="[&_svg]:rtl:-scale-x-100"
       />
 
       <div class="flex flex-wrap items-start justify-between gap-3">

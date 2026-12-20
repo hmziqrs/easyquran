@@ -2,7 +2,7 @@
   import "./layout.css";
   import { onMount, untrack } from "svelte";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
-  import { updated } from "$app/state";
+  import { page, updated } from "$app/state";
   import { prefs } from "#lib/stores/prefs.svelte.js";
   import { consent } from "#lib/stores/consent.svelte.js";
   import { notifications } from "#lib/stores/notifications.svelte.js";
@@ -16,16 +16,27 @@
   import { DownloadBar, UpdateToast } from "#lib/components/status/index.js";
   import { SITE } from "#lib/config/site.js";
   import { BRAND_SITE } from "#lib/config/brand-site.js";
-  import { setBrandSite } from "@hmziqrs/brand-svelte";
+  import { setBrandSite } from "@hmziqrs/brand-svelte/site";
+  import { focusRing } from "@hmziqrs/brand-core/recipes";
+  import { cn } from "#lib/utils.js";
   import { siteJsonLdGraph } from "#lib/seo/site-schema.js";
   import { startAnalytics } from "#lib/boot/analytics.js";
-  import { showAnalyticsNotice } from "#lib/boot/analytics-notice.js";
+  import ConsentBanner from "@hmziqrs/brand-svelte/components/consent-banner.svelte";
+  import { writeConsent } from "@hmziqrs/brand-core/consent";
+  import { DEFAULT_UI_LOCALE, isUiLocale } from "#lib/i18n/locales.js";
+  import { marketingHref } from "#lib/i18n/marketing.js";
+  import {
+    analytics_notice_body,
+    analytics_notice_ok,
+    analytics_notice_policy,
+    analytics_notice_title,
+  } from "#lib/i18n/m/analytics-notice.js";
   import { startMinorGate } from "#lib/boot/minor-gate.svelte.js";
   import { startNotesOwnerSync } from "#lib/boot/notes-owner.svelte.js";
   import { startPreferenceSync } from "#lib/preferences/sources.svelte.js";
   import { isAppealPath } from "#lib/appeal/route.js";
   import { startCrashReporting } from "#lib/boot/crash-reporting.js";
-  import { deLocalizeUrl } from "#lib/paraglide/runtime.js";
+  import { deLocalizeUrl, getLocale } from "#lib/paraglide/runtime.js";
   import { copyIndopakSelection } from "#lib/quran/view/indopak-copy.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { installPurgeHook } from "#lib/auth/purge-hook.js";
@@ -49,6 +60,7 @@
     "contact",
     "privacy",
     "terms",
+    "dmca",
     "login",
     "register",
     "forgot-password",
@@ -91,7 +103,21 @@
       });
   };
 
+  const ANALYTICS_NOTICE_KEY = "easyquran.analyticsNotice.v1";
+  const noticeLocale = $derived.by(() => {
+    const current = getLocale();
+    return isUiLocale(current) ? current : DEFAULT_UI_LOCALE;
+  });
+  const noticeOptions = $derived({ locale: noticeLocale } as const);
+  const noticePolicyHref = $derived(marketingHref("privacy", noticeLocale) ?? "/privacy");
+  const showConsentBanner = $derived(!isAppealPath(page.url.pathname));
+
   onMount(() => {
+    try {
+      if (localStorage.getItem(ANALYTICS_NOTICE_KEY) === "true") {
+        writeConsent({ analytics: true }, ANALYTICS_NOTICE_KEY);
+      }
+    } catch {}
     installPurgeHook(authState);
     authState.hydrate();
     bookmarks.hydrate();
@@ -106,7 +132,6 @@
     const thirdParty = isAppealPath(location.pathname)
       ? []
       : [startMinorGate(), startAnalytics(), startCrashReporting()];
-    if (!isAppealPath(location.pathname)) void showAnalyticsNotice();
     const cleanups = [
       ...thirdParty,
       startPreferenceSync(),
@@ -202,8 +227,11 @@
 
 <a
   href="#main"
-  class="sr-only focus:not-sr-only focus:absolute focus:start-3 focus:top-3 focus:z-[100] focus:rounded focus:bg-surface focus:px-3 focus:py-2 focus:text-body-s focus:text-foreground focus:shadow-md"
-  >Skip to content</a
+  data-slot="skip-link"
+  class={cn(
+    "sr-only rounded-control border bg-background text-sm text-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:start-2 focus-visible:top-2 focus-visible:z-[100] focus-visible:m-0",
+    focusRing,
+  )}><span class="block px-3 py-2">Skip to content</span></a
 >
 <NotificationToast />
 <UpdateToast />
@@ -215,5 +243,18 @@
 <DownloadBar />
 <GlobalSearch />
 <AuthModalShell />
+{#if showConsentBanner}
+  <ConsentBanner
+    mode="notice"
+    storageKey={ANALYTICS_NOTICE_KEY}
+    policy={noticePolicyHref}
+    title={analytics_notice_title(undefined, noticeOptions)}
+    lede={analytics_notice_body(undefined, noticeOptions)}
+    labels={{
+      acknowledge: analytics_notice_ok(undefined, noticeOptions),
+      policy: analytics_notice_policy(undefined, noticeOptions),
+    }}
+  />
+{/if}
 <LocaleSuggest />
 {@render children()}

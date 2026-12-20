@@ -1,8 +1,9 @@
 <script lang="ts">
+  import Wordmark from "@hmziqrs/brand-svelte/components/wordmark.svelte";
+  import { focusRing } from "@hmziqrs/brand-core/recipes";
   import { cn } from "#lib/utils.js";
   import { SITE } from "#lib/config/site.js";
   import { publicHref } from "#lib/i18n/public-href.js";
-  import BrandMark from "./BrandMark.svelte";
 
   let {
     class: className = "",
@@ -21,23 +22,12 @@
 </script>
 
 <a
-  class={cn("group inline-flex items-center gap-3", className)}
+  class={cn("inline-flex items-baseline gap-2 rounded-control text-xl", focusRing, className)}
   href={publicHref(homeHref)}
   aria-label={homeLabel}
 >
-  <span
-    class={cn(
-      "flex size-8 items-center justify-center rounded-control",
-      onAccent ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground",
-    )}
-    aria-hidden="true"><BrandMark class="size-7" /></span
-  >
-  <span
-    class={cn(
-      "text-lg font-semibold",
-      onAccent ? "text-primary-foreground" : "text-foreground",
-    )}
-    >{#if onAccent}{brand}{:else}{brand.slice(0, 4)}<span class="text-primary">{brand.slice(4)}</span
-      >{/if}</span
-  >
+  <Wordmark
+    name={brand}
+    class={onAccent ? "text-primary-foreground [&>i]:bg-primary-foreground" : undefined}
+  />
 </a>

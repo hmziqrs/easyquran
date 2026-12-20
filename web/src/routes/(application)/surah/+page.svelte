@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { OutlineCard } from "@hmziqrs/brand-svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import { Seo } from "#lib/components/index.js";
   import ReaderPrerenderLinks from "#lib/components/i18n/ReaderPrerenderLinks.svelte";
   import { resumeCtxFor, surahPathFor } from "#lib/data/quran.js";

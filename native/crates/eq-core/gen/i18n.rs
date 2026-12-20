@@ -44,7 +44,10 @@ pub fn generate(crate_dir: &Path, out_dir: &Path) -> Result<(), String> {
     for locale in LOCALES {
         let mut merged: BTreeMap<String, Message> = BTreeMap::new();
         let mut origin: BTreeMap<String, PathBuf> = BTreeMap::new();
-        for pattern in &patterns {
+        for pattern in patterns
+            .iter()
+            .filter(|p| !p.contains("node_modules/@hmziqrs/brand-core/messages"))
+        {
             let path = web.join(pattern.trim_start_matches("./").replace("{locale}", locale));
             println!("cargo:rerun-if-changed={}", path.display());
             let json = read_json(&path)?;

@@ -26,14 +26,6 @@
   import { Icon } from "#lib/components/index.js";
   import TimeSelect from "./TimeSelect.svelte";
 
-  /**
-   * Fixed-clock schedule editor (no geolocation, no astronomy): named
-   * `HH:MM` slots a card's due/next hints derive from. Slots are passive
-   * reminder hints — nothing here records a recite. Preset chips always
-   * insert (duplicates legal, fresh ids); at MAX_SCHEDULE_SLOTS the chips
-   * AND the add button hide and the muted cap line shows, matching the
-   * collection builder's cap pattern.
-   */
   interface Props {
     slots: ScheduleSlot[];
   }
@@ -43,8 +35,6 @@
   const locale = appLocale();
   const msgOptions = { locale };
 
-  // Preset labels are data strings in schedule.ts; map them onto localized
-  // chip copy, falling back to the raw label for an unrecognized one.
   function presetLabel(label: string): string {
     if (label === "Fajr") return reader_cards_slot_fajr(undefined, msgOptions);
     if (label === "Dhuhr") return reader_cards_slot_dhuhr(undefined, msgOptions);
@@ -104,15 +94,13 @@
 
   {#each slots as slot (slot.id)}
     <div class="flex flex-wrap items-center gap-2">
-      <!-- An empty label falls back to the slot's own time at save, so the row
-           always persists (decode drops empty labels). -->
       <Input
         type="text"
         bind:value={slot.label}
         maxlength={40}
         aria-label={reader_cards_schedule_name(undefined, msgOptions)}
         placeholder={reader_cards_schedule_name(undefined, msgOptions)}
-        class="h-9 min-w-0 flex-1 rounded-pill px-3 text-sm"
+        class="h-9 min-w-0 flex-1 rounded-control px-3 text-sm"
       />
       <TimeSelect
         bind:value={slot.time}

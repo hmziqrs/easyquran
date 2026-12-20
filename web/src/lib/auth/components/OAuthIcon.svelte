@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { siDiscord, siGithub, siGoogle, type SimpleIcon } from "simple-icons";
+  import { siDiscord, siGithub, type BrandIconGlyph } from "@hmziqrs/brand-core/brand-icons";
+  import { siGoogle } from "simple-icons";
   import type { OAuthProvider } from "#lib/auth/oauth-flow.svelte.js";
 
   type Props = {
@@ -14,7 +15,7 @@
     google: siGoogle,
     github: siGithub,
     discord: siDiscord,
-  } satisfies Record<OAuthProvider, SimpleIcon>;
+  } satisfies Record<OAuthProvider, BrandIconGlyph>;
 
   let icon = $derived(ICONS[provider]);
 </script>

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { SettingRow, SettingsSection } from "@hmziqrs/brand-svelte";
+  import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
+  import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import { toast } from "svelte-sonner";
   import { Button } from "#lib/components/ui/button/index.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";

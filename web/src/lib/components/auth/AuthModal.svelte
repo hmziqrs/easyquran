@@ -1,11 +1,6 @@
 <script lang="ts">
   import { Dialog as DialogPrimitive } from "bits-ui";
-  import {
-    Root as Tabs,
-    List as TabsList,
-    Trigger as TabsTrigger,
-    Content as TabsContent,
-  } from "#lib/components/ui/tabs/index.js";
+  import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
   import {
     Tooltip,
     TooltipContent,
@@ -76,26 +71,25 @@
         </Tooltip>
       </TooltipProvider>
       <div class="max-h-[82vh] overflow-y-auto p-6">
-        <Tabs value={tab} onValueChange={(v) => (tab = v as "login" | "register")} class="flex flex-col gap-6">
-          <TabsList class="h-9 self-start gap-1 rounded-control border border-border p-1">
-            <TabsTrigger
-              value="login"
-              class="h-full min-h-0 rounded-control-inner border-0 px-3 text-sm font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=active]:bg-brand/10 data-[state=active]:text-brand-ink data-[state=active]:hover:bg-brand/10 data-[state=active]:hover:text-brand-ink dark:data-[state=active]:bg-brand/20 dark:data-[state=active]:hover:bg-brand/20"
-              >{copy.signIn}</TabsTrigger
-            >
-            <TabsTrigger
-              value="register"
-              class="h-full min-h-0 rounded-control-inner border-0 px-3 text-sm font-medium text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=active]:bg-brand/10 data-[state=active]:text-brand-ink data-[state=active]:hover:bg-brand/10 data-[state=active]:hover:text-brand-ink dark:data-[state=active]:bg-brand/20 dark:data-[state=active]:hover:bg-brand/20"
-              >{copy.createAccount}</TabsTrigger
-            >
-          </TabsList>
-          <TabsContent value="login">
-            <SignInForm flow={loginFlow} variant="modal" onsuccess={onAuthSuccess} />
-          </TabsContent>
-          <TabsContent value="register">
-            <RegisterForm flow={registerFlow} variant="modal" onsuccess={onAuthSuccess} />
-          </TabsContent>
-        </Tabs>
+        <TabStrip
+          variant="segmented"
+          driver="panel"
+          label={copy.dialogTitle}
+          value={tab}
+          onvaluechange={(value) => (tab = value === "register" ? "register" : "login")}
+          items={[
+            { value: "login", label: copy.signIn },
+            { value: "register", label: copy.createAccount },
+          ]}
+        >
+          {#snippet panel(item)}
+            {#if item.value === "register"}
+              <RegisterForm flow={registerFlow} variant="modal" onsuccess={onAuthSuccess} />
+            {:else}
+              <SignInForm flow={loginFlow} variant="modal" onsuccess={onAuthSuccess} />
+            {/if}
+          {/snippet}
+        </TabStrip>
         <div class="mt-6">
           <OAuthButtons onPasskeySuccess={onAuthSuccess} />
         </div>

@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { IconTile, OutlineCard, PageIntro } from "@hmziqrs/brand-svelte";
+  import IconTile from "@hmziqrs/brand-svelte/components/icon-tile.svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
+  import PageIntro from "@hmziqrs/brand-svelte/blocks/site/page-intro.svelte";
   import { Container, Icon } from "#lib/components/index.js";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";

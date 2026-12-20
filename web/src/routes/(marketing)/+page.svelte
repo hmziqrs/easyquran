@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { IconTile, OutlineCard } from "@hmziqrs/brand-svelte";
+  import IconTile from "@hmziqrs/brand-svelte/components/icon-tile.svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import { page } from "$app/state";
   import { Bismillah, Container, Icon } from "#lib/components/index.js";
   import type { IconName } from "#lib/components/icon/icons.js";

@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { Notice, SettingRow, SettingsSection, Tag } from "@hmziqrs/brand-svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
+  import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
+  import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { onMount } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
@@ -75,7 +78,7 @@
     {/if}
 
     {#snippet footer()}
-      <p class="border-t border-border px-4 py-4 text-sm text-muted-foreground sm:px-6">
+      <p class="text-sm text-muted-foreground">
         {copy.syncNote}
       </p>
     {/snippet}

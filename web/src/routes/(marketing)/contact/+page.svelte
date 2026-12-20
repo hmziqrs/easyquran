@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { ContactPage, type ContactPageData } from "@hmziqrs/brand-svelte";
+  import ContactPage from "@hmziqrs/brand-svelte/blocks/content/contact-page.svelte";
+  import type { ContactPageData } from "@hmziqrs/brand-core/contact-page";
   import { page } from "$app/state";
   import { Seo } from "#lib/components/index.js";
-  import { SITE } from "#lib/config/site.js";
   import { resolveContactCopy } from "#lib/i18n/contact-copy.js";
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
 
@@ -23,13 +23,6 @@
         platform: "x",
         external: true,
         primary: true,
-      },
-      {
-        name: copy.emailTitle,
-        href: `mailto:${SITE.contactEmail}`,
-        value: SITE.contactEmail,
-        platform: "mail",
-        copyText: SITE.contactEmail,
       },
     ],
     elsewhere: [

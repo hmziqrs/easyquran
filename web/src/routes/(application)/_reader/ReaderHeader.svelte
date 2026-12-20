@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tag } from "@hmziqrs/brand-svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { surahMeta, type SurahLocalPageData } from "#lib/data/quran.js";
   import { ReadingTextPicker } from "#lib/components/translation/index.js";
   import { reader } from "#lib/stores/reader.svelte.js";

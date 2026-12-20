@@ -1,6 +1,6 @@
 <script lang="ts">
   import Trash2 from "@lucide/svelte/icons/trash-2";
-  import { Notice } from "@hmziqrs/brand-svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
   import { audio } from "#lib/audio/engine.svelte.js";
   import { REPEAT_LIMITS } from "#lib/audio/policy.js";
   import {

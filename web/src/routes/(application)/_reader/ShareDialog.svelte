@@ -4,7 +4,7 @@
   import type { VerseKey } from "#lib/data/quran.js";
   import { Icon } from "#lib/components/icon/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Segmented } from "@hmziqrs/brand-svelte";
+  import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -219,10 +219,12 @@
       <span class="text-caption text-foreground-secondary">
         {reader_share_format(undefined, msg)}
       </span>
-      <Segmented
+      <TabStrip
+        variant="segmented"
+        driver="pressed"
         label={reader_share_format(undefined, msg)}
         value={format}
-        options={formatOptions}
+        items={formatOptions}
         onValueChange={(next) => (format = next === "image" ? "image" : "text")}
       />
     </div>

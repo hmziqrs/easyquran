@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { AboutPage, type AboutIcon, type AboutPageData } from "@hmziqrs/brand-svelte";
+  import AboutPage from "@hmziqrs/brand-svelte/blocks/content/about-page.svelte";
+  import type { AboutIcon, AboutPageData } from "@hmziqrs/brand-core/about-page";
   import { page } from "$app/state";
   import { Seo } from "#lib/components/index.js";
   import { SITE } from "#lib/config/site.js";

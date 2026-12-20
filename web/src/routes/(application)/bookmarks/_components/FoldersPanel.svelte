@@ -12,7 +12,7 @@
   } from "#lib/components/ui/tooltip/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { Tag } from "@hmziqrs/brand-svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import type { BookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
   import type { BookmarkFolder } from "#lib/bookmarks/schema.js";
 

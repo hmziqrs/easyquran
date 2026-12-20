@@ -37,7 +37,7 @@
     inert={isInert || undefined}
     aria-hidden={isInert || undefined}
     class={cn(
-      "group flex h-10 min-w-0 flex-grow items-center gap-3 rounded-pill border border-border px-4 text-start transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+      "group flex h-10 min-w-0 flex-grow items-center gap-3 rounded-control border border-border px-4 text-start transition-colors duration-150 hover:border-border-strong hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring dark:hover:bg-muted/50",
       className,
     )}
   >
@@ -66,7 +66,7 @@
             inert={isInert || undefined}
             aria-hidden={isInert || undefined}
             class={cn(
-              "inline-flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+              "inline-flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring dark:hover:bg-muted/50",
               className,
             )}
           >

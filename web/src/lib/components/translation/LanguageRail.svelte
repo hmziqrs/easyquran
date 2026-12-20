@@ -45,7 +45,7 @@
   data-language-rail
   aria-label={label}
   class={cn(
-    "row-start-2 min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain border-border p-2 md:col-start-1 md:flex md:border-e",
+    "min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain border-border p-2 md:col-start-1 md:flex md:border-e",
     paneVisible ? "hidden" : "flex",
   )}
 >

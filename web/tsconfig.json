@@ -1,5 +1,5 @@
 {
-  "extends": "$app/tsconfig",
+  "extends": ["$app/tsconfig", "@hmziqrs/brand-check/tsconfig.strict.json"],
   "compilerOptions": {
     "rewriteRelativeImportExtensions": true,
     "sourceMap": true,

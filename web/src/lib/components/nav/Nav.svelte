@@ -148,9 +148,9 @@
   }
 
   const iconButton =
-    "inline-flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
+    "inline-flex size-9 items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring dark:hover:bg-muted/50";
   const panelRow =
-    "flex h-9 w-full items-center gap-3 rounded-control px-3 text-sm font-medium text-foreground-secondary transition-colors hover:bg-brand/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-[current=page]:bg-brand/10 aria-[current=page]:text-brand-ink dark:aria-[current=page]:bg-brand/20";
+    "flex h-9 w-full items-center gap-3 rounded-control px-3 text-sm font-medium text-foreground-secondary transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-[current=page]:bg-brand/10 aria-[current=page]:text-brand-ink dark:hover:bg-muted/50 dark:aria-[current=page]:bg-brand/20";
 </script>
 
 <svelte:window onscroll={onScroll} />

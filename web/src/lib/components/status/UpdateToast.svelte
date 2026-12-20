@@ -46,7 +46,7 @@
       <button
         type="button"
         onclick={reload}
-        class="mt-1.5 inline-flex items-center rounded-pill bg-primary px-2.5 py-1 text-caption font-medium text-primary-foreground transition-[filter] duration-150 hover:brightness-[0.96]"
+        class="mt-1.5 inline-flex items-center rounded-control bg-primary px-2.5 py-1 text-caption font-medium text-primary-foreground transition-[filter] duration-150 hover:brightness-[0.96]"
       >
         {copy.reload}
       </button>

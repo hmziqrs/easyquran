@@ -3,7 +3,7 @@
   import { saveToPicker } from "#lib/bookmarks/feedback.svelte.js";
   import { peekQuranData } from "#lib/data/quran-data-client.js";
   import { getBookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
-  import { Badge } from "#lib/components/ui/badge/index.js";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -66,9 +66,7 @@
             />
             <span class="min-w-0 flex-1 truncate text-sm text-foreground">{folder.name}</span>
             {#if folder.isDefault}
-              <Badge variant="outline" class="border-border bg-transparent text-muted-foreground">
-                {copy.defaultBadge}
-              </Badge>
+              <Tag variant="outline">{copy.defaultBadge}</Tag>
             {/if}
             <span class="text-xs text-muted-foreground">{bookmarks.countIn(folder.id)}</span>
           </Label>

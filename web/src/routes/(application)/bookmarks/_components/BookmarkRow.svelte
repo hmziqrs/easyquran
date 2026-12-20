@@ -2,7 +2,7 @@
   import { Icon } from "#lib/components/icon/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
-  import { Tag } from "@hmziqrs/brand-svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import type { BookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
   import type { BookmarkFolder } from "#lib/bookmarks/schema.js";
   import type { EntryLinkAttrs } from "#lib/sessions/entry.js";

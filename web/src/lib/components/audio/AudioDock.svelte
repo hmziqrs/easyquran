@@ -15,7 +15,8 @@
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import X from "@lucide/svelte/icons/x";
   import { clamp } from "es-toolkit";
-  import { LineTabs, Notice, Segmented } from "@hmziqrs/brand-svelte";
+  import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
   import { audio } from "#lib/audio/engine.svelte.js";
   import {
     AUDIO_CATALOGUE,
@@ -418,19 +419,33 @@
         </header>
 
         <div class="flex-1 overflow-y-auto px-4 py-4">
-          <LineTabs
-            bind:value={activeTab}
+          <TabStrip
+            variant="line"
+            driver="panel"
+            value={activeTab}
+            onvaluechange={(value) => (activeTab = value)}
             label={copy.options}
-            tabs={[
-              { value: "playback", label: copy.playbackTab, content: playbackTab },
-              { value: "queue", label: copy.queue, count: queue.items.length, content: queueTab },
-              { value: "repeat", label: copy.repeatTitle, content: repeatTab },
+            items={[
+              { value: "playback", label: copy.playbackTab },
+              { value: "queue", label: copy.queue, count: queue.items.length },
+              { value: "repeat", label: copy.repeatTitle },
             ]}
+            panel={dockPanel}
           />
         </div>
       </SheetContent>
     </Sheet>
   </TooltipProvider>
+
+  {#snippet dockPanel(item: { value: string })}
+    {#if item.value === "playback"}
+      {@render playbackTab()}
+    {:else if item.value === "queue"}
+      {@render queueTab()}
+    {:else}
+      {@render repeatTab()}
+    {/if}
+  {/snippet}
 
   {#snippet playbackTab()}
     <div class="flex flex-col gap-6">
@@ -490,11 +505,13 @@
 
       <div class="flex flex-col gap-2">
         <span class="text-sm font-medium text-foreground">{copy.speed}</span>
-        <Segmented
+        <TabStrip
+          variant="segmented"
+          driver="pressed"
           label={copy.speed}
-          options={speedOptions}
+          items={speedOptions}
           value={String(audio.rate)}
-          onValueChange={onSpeedChange}
+          onvaluechange={onSpeedChange}
           class="max-w-full flex-nowrap overflow-x-auto"
         />
       </div>

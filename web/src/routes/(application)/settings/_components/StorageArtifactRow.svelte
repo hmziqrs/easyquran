@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tag } from "@hmziqrs/brand-svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import type { StorageArtifactInfo } from "#lib/quran/protocol.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";

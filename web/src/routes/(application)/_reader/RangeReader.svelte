@@ -28,7 +28,7 @@
   import { TRANSLATION_CATALOGUE, TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
   import { loadArabicFont } from "#lib/fonts/arabic-fonts.js";
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
-  import { OutlineCard } from "@hmziqrs/brand-svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import { Icon } from "#lib/components/icon/index.js";
   import {
     Tooltip,
@@ -392,7 +392,7 @@
             <Icon
               name="arrow-right"
               size={16}
-              class="shrink-0 -scale-x-100 text-muted-foreground transition-colors group-hover:text-foreground rtl:scale-x-100"
+              class="shrink-0 -scale-x-100 text-muted-foreground transition-colors group-hover:text-foreground"
             />
             <span class="truncate text-sm font-medium text-foreground">
               {copy.range.item(data.kind, data.index - 1)}
@@ -414,7 +414,7 @@
             <Icon
               name="arrow-right"
               size={16}
-              class="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100"
+              class="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
             />
           </OutlineCard>
         {/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { groupBy } from "es-toolkit";
-  import { OutlineCard } from "@hmziqrs/brand-svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import { Icon, Seo } from "#lib/components/index.js";
   import { globalPagePathFor, resumeCtxFor } from "#lib/data/quran.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";

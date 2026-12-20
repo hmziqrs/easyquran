@@ -1,7 +1,14 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "oxlint";
 
 export default defineConfig({
-  jsPlugins: [{ name: "anti-slop", specifier: "./.cache/anti-slop/index.ts" }],
+  jsPlugins: [
+    {
+      name: "anti-slop",
+      specifier: fileURLToPath(new URL("./.cache/anti-slop/index.ts", import.meta.url)),
+    },
+  ],
   rules: {
     "no-nested-ternary": "error",
     "unicorn/no-nested-ternary": "error",

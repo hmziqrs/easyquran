@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LegalDocument } from "@hmziqrs/brand-svelte";
+  import LegalDocument from "@hmziqrs/brand-svelte/blocks/content/legal-document.svelte";
   import type { LegalDocument as LegalDocumentData } from "@hmziqrs/brand-core/legal-page";
   import { page } from "$app/state";
   import { Seo } from "#lib/components/index.js";

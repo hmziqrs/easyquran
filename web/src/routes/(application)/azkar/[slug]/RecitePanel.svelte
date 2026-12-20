@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tag } from "@hmziqrs/brand-svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { appLocale } from "#lib/i18n/app-locale.js";
   import {
     reader_cards_open,
@@ -93,7 +93,7 @@
               {...cardEntryAttrs(card)}
               href={publicHref(cardDetailHref(card.id))}
               aria-label={`${reader_cards_open(undefined, msgOptions)}: ${card.slug}`}
-              class="flex size-9 flex-none items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring rtl:[&>svg]:-scale-x-100"
+              class="flex size-9 flex-none items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
             >
               <Icon name="arrow-right" size={16} />
             </a>
@@ -141,7 +141,7 @@
         href={publicHref(nextHref)}
         data-next-zikr
         data-sveltekit-preload-data="hover"
-        class="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-control border px-4 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring rtl:[&>svg]:-scale-x-100 {done
+        class="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-control border px-4 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring {done
           ? 'border-transparent bg-primary-soft text-brand-ink hover:bg-primary/15'
           : 'border-border text-foreground-secondary hover:border-border-strong hover:text-foreground'}"
       >

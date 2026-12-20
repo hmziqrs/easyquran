@@ -43,8 +43,9 @@ describe("StackedTranslationsStore", () => {
   });
 
   it("setIds caps at STACKED_MAX_EXTRAS", () => {
-    store.setIds(["a", "b", "c", "d", "e", "f"]);
-    expect(store.ids).toEqual(["a", "b", "c", "d", "e"]);
+    const ids = Array.from({ length: STACKED_MAX_EXTRAS + 1 }, (_, i) => `t${i + 1}`);
+    store.setIds(ids);
+    expect(store.ids).toEqual(ids.slice(0, STACKED_MAX_EXTRAS));
     expect(store.ids.length).toBe(STACKED_MAX_EXTRAS);
   });
 

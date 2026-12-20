@@ -13,7 +13,7 @@
 
 <div data-slot="command-input-wrapper" class="border-b border-border p-3">
   <div
-    class="flex h-9 items-center gap-2 rounded-control border border-border bg-background px-3 focus-within:border-border-strong"
+    class="flex h-9 items-center gap-2 rounded-control border border-border bg-background/50 px-3 focus-within:border-border-strong"
   >
     <Icon name="search" size={16} class="shrink-0 text-muted-foreground" />
     <CommandPrimitive.Input

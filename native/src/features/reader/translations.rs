@@ -860,7 +860,7 @@ fn sources_disclosure(
 /// readers. The Selected one trails the count and Clear.
 fn section_heading(label: SharedString, stack: Option<StackStore>) -> AnyElement {
     let trailing = stack.map(|stack| {
-        let max = i64::try_from(STACKED_MAX_EXTRAS).unwrap_or(5);
+        let max = i64::try_from(STACKED_MAX_EXTRAS).unwrap_or(15);
         view()
             .flex_row()
             .items_center()

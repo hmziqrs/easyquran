@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { SettingRow, SettingsSection } from "@hmziqrs/brand-svelte";
+  import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
+  import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
@@ -54,7 +55,7 @@
     {/if}
 
     {#snippet footer()}
-      <p class="border-t border-border px-4 py-4 text-sm text-muted-foreground sm:px-6">
+      <p class="text-sm text-muted-foreground">
         {copy.deviceNote}
       </p>
     {/snippet}

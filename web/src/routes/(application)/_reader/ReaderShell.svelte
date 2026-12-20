@@ -240,7 +240,7 @@
       {:else if mounted && reader.arabicScript === "indopak" && indopakFont.status === "error"}
         <div role="alert" class="mb-4 flex flex-wrap items-center gap-3 rounded-card border border-border p-4 text-sm">
           <p>{copy.shell.indopakFontUnavailable}</p>
-          <button type="button" onclick={() => window.location.reload()} class="rounded-pill border border-border px-3 py-2 text-xs font-medium transition-colors hover:border-border-strong hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">{copy.shell.reloadPage}</button>
+          <button type="button" onclick={() => window.location.reload()} class="h-9 rounded-control border border-border px-3 text-xs font-medium transition-colors hover:border-border-strong hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">{copy.shell.reloadPage}</button>
         </div>
       {/if}
       {@render children()}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { BackLink, Tag } from "@hmziqrs/brand-svelte";
+  import PagerLink from "@hmziqrs/brand-svelte/components/pager-link.svelte";
+  import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { toast } from "svelte-sonner";
   import { Seo } from "#lib/components/index.js";
   import { Icon } from "#lib/components/icon/index.js";
@@ -317,10 +318,10 @@
 
   <div class="flex flex-col gap-8 py-6">
     <div class="flex max-w-[46rem] flex-col gap-6">
-      <BackLink
+      <PagerLink
+        kind="prev"
         href={publicHref(readerHrefFor(locale, "/azkar"))}
         label={localized(SNIPPET_INDEX_TITLE)}
-        class="rtl:[&>svg]:-scale-x-100"
       />
 
       <header class="flex flex-col gap-3">
@@ -382,7 +383,7 @@
             class="inline-flex flex-none items-center gap-2 rounded-control text-sm font-medium text-brand-ink underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
             <span>{extentLabel(group)}</span>
-            <Icon name="arrow-right" size={14} class="rtl:-scale-x-100" />
+            <Icon name="arrow-right" size={14} />
           </a>
         </div>
 

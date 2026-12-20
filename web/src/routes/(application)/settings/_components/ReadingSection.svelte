@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { Notice, Segmented, SettingRow, SettingsSection } from "@hmziqrs/brand-svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
+  import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
+  import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
+  import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import { onMount } from "svelte";
 
   import {
@@ -204,9 +207,11 @@
 
   <SettingsSection title={heading} description={copy.intro}>
     <SettingRow label={copy.mode} orientation="horizontal">
-      <Segmented
+      <TabStrip
+        variant="segmented"
+        driver="pressed"
         label={copy.mode}
-        options={modeOptions}
+        items={modeOptions}
         value={reader.mode}
         onValueChange={onModeChange}
       />
@@ -300,9 +305,11 @@
     </SettingRow>
 
     <SettingRow label={copy.translationFont} orientation="horizontal">
-      <Segmented
+      <TabStrip
+        variant="segmented"
+        driver="pressed"
         label={copy.translationFont}
-        options={familyOptions}
+        items={familyOptions}
         value={reader.translationFamily}
         onValueChange={onFamilyChange}
       />

@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { IconTile, Notice, OutlineCard } from "@hmziqrs/brand-svelte";
+  import IconTile from "@hmziqrs/brand-svelte/components/icon-tile.svelte";
+  import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
+  import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
+  import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import { onMount } from "svelte";
   import { loadQuranData, peekQuranData } from "#lib/data/quran-data-client.js";
   import type { QuranData } from "#lib/data/quran-data.js";
@@ -37,7 +40,6 @@
   import ReadingInsights from "./_components/ReadingInsights.svelte";
   import ReadingGoals from "./_components/ReadingGoals.svelte";
   import NotesLibrary from "./_components/NotesLibrary.svelte";
-  import { Tabs, TabsList, TabsTrigger } from "#lib/components/ui/tabs/index.js";
   import { homeCards, type HomeCard } from "#lib/home/cards.svelte.js";
   import CardTile from "#lib/home/CardTile.svelte";
   import CardForm from "#lib/home/CardForm.svelte";
@@ -173,6 +175,10 @@
   const notesRows = $derived(reader.noteEntries.slice(0, 5));
 
   let view = $state<"overview" | "notes">("overview");
+  const viewItems = [
+    { value: "overview", label: reader_yours_tab_overview(undefined, msgOptions) },
+    { value: "notes", label: reader_yours_tab_notes(undefined, msgOptions) },
+  ];
 
   let dailyAyah = $state<DailyAyah | null>(null);
   let dailyAyahLoaded = $state(false);
@@ -336,17 +342,16 @@
   <TooltipProvider delayDuration={300}>
   <div class="flex flex-col gap-8 pb-8">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <Tabs
+      <TabStrip
+        variant="segmented"
+        driver="pressed"
+        label={copy.index.yoursTitle}
+        items={viewItems}
         value={view}
-        onValueChange={(value) => {
+        onvaluechange={(value) => {
           view = value === "notes" ? "notes" : "overview";
         }}
-      >
-        <TabsList>
-          <TabsTrigger value="overview">{reader_yours_tab_overview(undefined, msgOptions)}</TabsTrigger>
-          <TabsTrigger value="notes">{reader_yours_tab_notes(undefined, msgOptions)}</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      />
       {#if view === "overview"}
         <button
           type="button"
@@ -454,7 +459,7 @@
               <div>
                 <a href={publicHref(bookmarksPageHref())} class={actionPill}>
                   {copy.index.yoursViewAll}
-                  <Icon name="arrow-right" size={14} class="rtl:-scale-x-100" />
+                  <Icon name="arrow-right" size={14} />
                 </a>
               </div>
             {:else}
