@@ -19,8 +19,6 @@ use crate::ui::{
 
 const OWNER_URL: &str = "https://hmziq.rs";
 const OWNER: &str = "hmziq.rs";
-const MAKER_URL: &str = "https://oxlabs.dev";
-const MAKER: &str = "oxlabs.dev";
 const TANZIL_URL: &str = "https://tanzil.net";
 const CONTACT_EMAIL: &str = "support@easyquran.fyi";
 const ABUSE_EMAIL: &str = "abuse@easyquran.fyi";
@@ -216,11 +214,6 @@ pub fn about_page() -> impl IntoElement {
                                 TextRole::Body,
                             ))
                             .child(link_out(OWNER_URL, OWNER))
-                            .child(secondary(
-                                format!(", {}", tr(l, keys::ABOUT_CREDIT_BUILT_BY)),
-                                TextRole::Body,
-                            ))
-                            .child(link_out(MAKER_URL, MAKER))
                             .child(secondary(".", TextRole::Body)),
                     )
                     .child(button::button_with(
@@ -727,8 +720,6 @@ fn footer_body(l: Locale) -> impl IntoElement {
                     )
                     .text_color(tokens::muted_text),
                 )
-                .child(link_out(MAKER_URL, MAKER))
-                .child(text::role("&", TextRole::Caption).text_color(tokens::muted_text))
                 .child(link_out(OWNER_URL, OWNER)),
         )
 }

@@ -62,7 +62,7 @@
     closing: [
       [
         "p",
-        `${copy.creditProjectBy} [hmziq.rs](${SITE.ownerUrl}), ${copy.creditBuiltBy} [oxlabs.dev](${SITE.makerUrl}). [${copy.cta}](${publicHref("/contact")})`,
+        `${copy.creditProjectBy} [hmziq.rs](${SITE.ownerUrl}). [${copy.cta}](${publicHref("/contact")})`,
       ],
     ],
   });

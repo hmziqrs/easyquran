@@ -3,8 +3,6 @@ export const SITE = {
   domain: "easyquran.fyi",
   url: "https://easyquran.fyi",
   github: "https://github.com/hmziqrs",
-  maker: "oxlabs",
-  makerUrl: "https://oxlabs.dev",
   owner: "hmziq.rs",
   ownerUrl: "https://hmziq.rs",
   contactEmail: "hello@easyquran.fyi",

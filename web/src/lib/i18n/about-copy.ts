@@ -1,5 +1,4 @@
 import {
-  about_credit_built_by,
   about_credit_project_by,
   about_cta,
   about_feature_scripts,
@@ -36,7 +35,6 @@ export interface AboutResolvedCopy {
   sourcesTranslations: string;
   sourcesNote: string;
   creditProjectBy: string;
-  creditBuiltBy: string;
   cta: string;
 }
 
@@ -66,7 +64,6 @@ export function resolveAboutCopy(locale: MarketingLocale, counts: AboutCounts): 
     sourcesTranslations: about_sources_translations(undefined, options),
     sourcesNote: about_sources_note(undefined, options),
     creditProjectBy: about_credit_project_by(undefined, options),
-    creditBuiltBy: about_credit_built_by(undefined, options),
     cta: about_cta(undefined, options),
   };
 }

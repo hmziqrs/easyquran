@@ -59,8 +59,6 @@
   legal={`© ${year} ${brand}. ${copy.builtBy} `}
 >
   {#snippet legalAfter()}
-    <a class={creditLink} href={SITE.makerUrl} {...externalLinkAttrs(SITE.makerUrl)}>oxlabs.dev</a>
-    &amp;
     <a class={creditLink} href={SITE.ownerUrl} {...externalLinkAttrs(SITE.ownerUrl, { me: true })}
       >{SITE.owner}</a
     >

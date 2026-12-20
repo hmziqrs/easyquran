@@ -5,6 +5,7 @@ import { color, readTheme, svgPaint } from "@hmziqrs/brand-core/color";
 import { ogCardFor, renderOgPng, type OgCtx, type OgEntryLike } from "@hmziqrs/brand-core/og";
 import { Resvg } from "@resvg/resvg-js";
 
+import openPagesSvg from "#lib/assets/open-pages.svg?raw";
 import { BRAND_SITE } from "#lib/config/brand-site.js";
 import { SITE } from "#lib/config/site.js";
 import { baseEnglishPageCopy } from "#lib/i18n/base-english-copy.js";
@@ -16,6 +17,8 @@ import paletteCss from "@hmziqrs/brand-core/palette.css?raw";
 import systemCss from "@hmziqrs/brand-core/system.css?raw";
 
 const PRIMARY_TOKEN = /--primary:\s*([^;]+);/;
+const OPEN_PAGES_PATH = openPagesSvg.match(/<path\b[^>]*\/>/u)?.[0]?.replace(/\s+id="[^"]*"/u, "") ?? "";
+const MARK_GROUP_RE = /<g transform="translate\(1096 526\)">[\s\S]*?<\/g>/u;
 
 const fontDir = dirname(
   createRequire(import.meta.url).resolve("@hmziqrs/brand-core/assets/fonts/onest-latin-400-normal.ttf"),
@@ -27,8 +30,7 @@ const fontFiles = ["onest-latin-400-normal.ttf", "onest-latin-500-normal.ttf", "
 const OG_SITE = {
   ...BRAND_SITE,
   wordmark: "easyquran",
-  symbol: "Eq",
-  maker: SITE.maker,
+  maker: false as const,
   description: baseEnglishPageCopy("home").description,
 };
 
@@ -130,8 +132,35 @@ function buildDarkTheme(): Record<string, string> {
 
 const DARK_THEME = buildDarkTheme();
 
+function buildOpenPagesMark(theme: Record<string, string>): string {
+  const tilePaint = svgPaint(color(theme, "brand"));
+  const iconPaint = svgPaint(color(theme, "foreground"));
+  const size = 60;
+  const radius = 13.125;
+  const inset = 3.75;
+  const scale = (size - inset * 2) / 64;
+  return (
+    `<g transform="translate(1096 526)">` +
+    `<rect width="${size}" height="${size}" rx="${radius}" ${tilePaint}/>` +
+    `<g ${iconPaint} transform="translate(${inset} ${inset}) scale(${scale})">${OPEN_PAGES_PATH}</g>` +
+    `</g>`
+  );
+}
+
+const OPEN_PAGES_MARK = buildOpenPagesMark(DARK_THEME);
+
+class BrandResvg extends Resvg {
+  constructor(svg: string | Buffer, options?: ConstructorParameters<typeof Resvg>[1]) {
+    const source = typeof svg === "string" ? svg : svg.toString("utf8");
+    const next = source.includes('transform="translate(1096 526)"')
+      ? source.replace(MARK_GROUP_RE, OPEN_PAGES_MARK)
+      : source;
+    super(next, options);
+  }
+}
+
 function ogCtx(): OgCtx {
-  return { Resvg, fontFiles, color, svgPaint };
+  return { Resvg: BrandResvg, fontFiles, color, svgPaint };
 }
 
 function normalizeSlug(pathname: string): string {

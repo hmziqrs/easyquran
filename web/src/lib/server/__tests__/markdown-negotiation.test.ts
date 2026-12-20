@@ -9,8 +9,6 @@ vi.mock("#lib/config/site.js", () => ({
     domain: "easyquran.fyi",
     url: "https://easyquran.fyi",
     github: "https://github.com/hmziqrs",
-    maker: "oxlabs",
-    makerUrl: "https://oxlabs.dev",
     owner: "hmziq.rs",
     ownerUrl: "https://hmziq.rs",
     tanzilUrl: "https://tanzil.net",
