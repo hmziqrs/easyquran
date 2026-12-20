@@ -6,11 +6,11 @@ import {
   selectTheme,
   type AppTheme,
   type CorePalette,
-  type DeepPartial,
   type MaterialSpec,
   type Mode,
   type SurfaceRole,
   type SurfaceSpec,
+  type ThemeSpec,
 } from "shadcn-nsh/theme";
 import { apple, material, nshGallery, shadcn, solidGlass, winui } from "shadcn-nsh/themes";
 import { nativeTheme } from "shadcn-nsh/themes/native";
@@ -80,12 +80,28 @@ const GLASS_GROUND: MaterialSpec = {
   native: { macos: { material: "sidebar", blending: "behindWindow", state: "followsWindowActiveState" } },
 };
 
-const GLASS_SURFACES: DeepPartial<Record<SurfaceRole, SurfaceSpec>> = {
-  chrome: { material: GLASS_GROUND, border: "line" },
-};
-
 const VAR_REF = /var\(--([a-z0-9-]+)\)/g;
 const MAX_VAR_DEPTH = 8;
+const OKLCH = /oklch\(\s*([\d.]+%?)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*([\d.]+%?))?\s*\)/g;
+const OPAQUE_OKLCH = /^oklch\(\s*[\d.]+%?\s+([\d.]+)\s+[\d.]+\s*\)$/;
+const CAST_CHROMA = 0.04;
+const LAYER_MODES = new Set(["light", "dark"]);
+
+type LayerInk = Partial<Record<"background" | "foreground" | "border", string>>;
+type Retint = (text: string, at: readonly string[]) => string;
+
+const SURFACE_INK = new Map<string, LayerInk>([
+  ["card", { background: "card", border: "border" }],
+  ["chrome", { background: "background", border: "border" }],
+  ["inset", { background: "muted", border: "border" }],
+  ["raised", { background: "secondary", border: "border" }],
+  ["overlay", { background: "popover", border: "border" }],
+  ["modal", { background: "popover", border: "border" }],
+  ["hint", { background: "foreground", foreground: "background", border: "foreground" }],
+  ["glass", { background: "popover", border: "border" }],
+]);
+
+const FEEDBACK_INK: LayerInk = { background: "secondary", foreground: "foreground", border: "border" };
 
 function record(value: unknown): Record<string, unknown> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -233,21 +249,91 @@ function basePresetTheme(preset: ThemePresetId): AppTheme {
   }
 }
 
+function uncast(text: string): string {
+  return text.replace(OKLCH, (match: string, lightness: string, chroma: string, _hue: string, alpha: string | undefined) => {
+    const amount = Number(chroma);
+    if (amount === 0 || amount >= CAST_CHROMA) return match;
+    if (alpha === undefined) return `oklch(${lightness} 0 0)`;
+    return `oklch(${lightness} 0 0 / ${alpha})`;
+  });
+}
+
+function layerInk(text: string, ink: string | undefined): string {
+  const opaque = OPAQUE_OKLCH.exec(text.trim());
+  if (ink === undefined || opaque === null) return uncast(text);
+  const chroma = Number(opaque[1]);
+  if (chroma === 0 || chroma >= CAST_CHROMA) return text;
+  return ink;
+}
+
+function layerField(at: readonly string[], start: number): string | null {
+  const rest = at.slice(start);
+  if (rest.length === 1) return rest[0] ?? null;
+  if (rest.length === 2 && LAYER_MODES.has(rest[0] ?? "")) return rest[1] ?? null;
+  return null;
+}
+
+function inkFor(ink: LayerInk | undefined, field: string | null): string | undefined {
+  if (ink === undefined) return undefined;
+  if (field === "background" || field === "foreground" || field === "border") return ink[field];
+  return undefined;
+}
+
+function surfaceRetint(text: string, at: readonly string[]): string {
+  return layerInk(text, inkFor(SURFACE_INK.get(at[0] ?? ""), layerField(at, 1)));
+}
+
+function feedbackRetint(text: string, at: readonly string[]): string {
+  if (at[1] !== "surface") return uncast(text);
+  return layerInk(text, inkFor(FEEDBACK_INK, layerField(at, 2)));
+}
+
+function retintTree(value: unknown, at: readonly string[], retint: Retint): unknown {
+  if (typeof value === "string") return retint(value, at);
+  if (Array.isArray(value)) return value.map((entry: unknown, index) => retintTree(entry, [...at, String(index)], retint));
+  const source = record(value);
+  if (source === null) return value;
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(source)) out[key] = retintTree(entry, [...at, key], retint);
+  return out;
+}
+
+function castFree<T>(value: T, retint: Retint): T {
+  return retintTree(value, [], retint) as T;
+}
+
+function edged(modal: SurfaceSpec): SurfaceSpec {
+  return { ...modal, light: { ...modal.light, border: "border" }, dark: { ...modal.dark, border: "border" } };
+}
+
+function groundChrome(chrome: SurfaceSpec): SurfaceSpec {
+  if (!glassGround) return chrome;
+  return { ...chrome, material: GLASS_GROUND, border: "line" };
+}
+
+function groundSurfaces(spec: ThemeSpec): Record<SurfaceRole, SurfaceSpec> {
+  const neutral = castFree(spec.surfaces, surfaceRetint);
+  return { ...neutral, modal: edged(neutral.modal), chrome: groundChrome(neutral.chrome) };
+}
+
+function paletteSource(id: PaletteId): Exclude<PaletteId, "default"> {
+  if (id === "default") return "sacred";
+  return id;
+}
+
 function buildTheme(preset: ThemePresetId, id: PaletteId): AppTheme {
-  const base = basePresetTheme(preset);
-  if (id === "default") {
-    const lightEq = easyQuranVars("sacred", "light");
-    const darkEq = easyQuranVars("sacred", "dark");
-    return withEasyQuranVars(base, lightEq, darkEq);
-  }
-  const light = easyQuranVars(id, "light");
-  const dark = easyQuranVars(id, "dark");
+  const base = basePresetTheme(preset).spec;
+  const source = paletteSource(id);
+  const light = easyQuranVars(source, "light");
+  const dark = easyQuranVars(source, "dark");
   const app = defineTheme({
     id: `easyquran-${preset}-${id}`,
     label: `EasyQuran ${PALETTE_LABELS[id]}`,
-    extends: base.spec,
+    extends: base,
     tokens: { light: corePalette(light), dark: corePalette(dark) },
-    surfaces: glassGround ? GLASS_SURFACES : undefined,
+    surfaces: groundSurfaces(base),
+    feedback: castFree(base.feedback, feedbackRetint),
+    controls: castFree(base.controls, uncast),
   });
   return withEasyQuranVars(app, light, dark);
 }
@@ -270,14 +356,7 @@ export function paletteIds(): PaletteId[] {
 
 export function palettes(): PaletteInfo[] {
   return paletteIds().map((id) => {
-    if (id === "default") {
-      return {
-        id,
-        label: PALETTE_LABELS.default,
-        swatch: { light: "#6366f1", dark: "#818cf8" },
-      };
-    }
-    const swatch = vars(record(eqPalettes()[id])?.swatch);
+    const swatch = vars(record(eqPalettes()[paletteSource(id)])?.swatch);
     return {
       id,
       label: PALETTE_LABELS[id],

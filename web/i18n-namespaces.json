@@ -85,6 +85,11 @@
       "prefixes": ["legal_terms"]
     },
     {
+      "id": "dmca",
+      "description": "DMCA takedown notice policy body.",
+      "prefixes": ["legal_dmca"]
+    },
+    {
       "id": "reader-settings",
       "description": "Reader appearance panel. Lazy: only downloaded once the panel is opened.",
       "keys": [

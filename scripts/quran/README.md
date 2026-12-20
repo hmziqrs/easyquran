@@ -44,3 +44,7 @@ catalogue from `web/src/lib/data/translations.json`; a downloaded catalogue is n
 Required environment variables: `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, plus
 `CLOUDFLARE_ACCOUNT_ID` (or legacy `R2_ACCOUNT_ID`) or `R2_ENDPOINT`. Optional: `R2_BUCKET`
 (default `easyquran`) and `R2_PUBLIC_BASE`.
+
+## Translations status & blocklist
+
+For what's done, what's left, missing sources, WBW/tafsir pipelines, permission contacts, and the permanent Qadiani/Lahori Ahmadiyya blocklist, see [translations.md](./translations.md).

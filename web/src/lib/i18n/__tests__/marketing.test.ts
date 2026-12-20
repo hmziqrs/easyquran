@@ -12,7 +12,7 @@ import {
   type MarketingPath,
 } from "#lib/i18n/marketing.js";
 
-const PAGE_IDS = ["home", "about", "faq", "contact", "privacy", "terms"] as const;
+const PAGE_IDS = ["home", "about", "faq", "contact", "privacy", "terms", "dmca"] as const;
 
 describe("marketing publication matrix", () => {
   it("owns every current canonical marketing page", () => {
@@ -23,11 +23,12 @@ describe("marketing publication matrix", () => {
       contact: "/contact",
       privacy: "/privacy",
       terms: "/terms",
+      dmca: "/dmca",
     });
     expect(Object.keys(MARKETING_PUBLICATIONS)).toEqual(PAGE_IDS);
     expectTypeOf<MarketingPageId>().toEqualTypeOf<(typeof PAGE_IDS)[number]>();
     expectTypeOf<MarketingPath>().toEqualTypeOf<
-      "/" | "/about" | "/faq" | "/contact" | "/privacy" | "/terms"
+      "/" | "/about" | "/faq" | "/contact" | "/privacy" | "/terms" | "/dmca"
     >();
   });
 

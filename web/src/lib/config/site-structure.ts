@@ -5,6 +5,7 @@ export const MARKETING_ROUTES = Object.freeze({
   contact: "/contact",
   privacy: "/privacy",
   terms: "/terms",
+  dmca: "/dmca",
 } as const);
 
 export type MarketingPageId = keyof typeof MARKETING_ROUTES;
@@ -22,4 +23,5 @@ export const MARKETING_PAGES = Object.freeze([
   { id: "contact", href: MARKETING_ROUTES.contact, nav: true },
   { id: "privacy", href: MARKETING_ROUTES.privacy },
   { id: "terms", href: MARKETING_ROUTES.terms },
+  { id: "dmca", href: MARKETING_ROUTES.dmca },
 ] as const satisfies readonly SitePage<MarketingPageId>[]);

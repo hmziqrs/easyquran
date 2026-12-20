@@ -8,6 +8,7 @@ import {
   footer_company_heading,
   footer_company_label,
   footer_contact,
+  footer_dmca,
   footer_faq,
   footer_legal_heading,
   footer_legal_label,
@@ -84,6 +85,7 @@ function footerLinkLabels(locale: MarketingLocale): FooterLinkLabels {
     contact: footer_contact(undefined, { locale }),
     privacy: footer_privacy(undefined, { locale }),
     terms: footer_terms(undefined, { locale }),
+    dmca: footer_dmca(undefined, { locale }),
   };
 }
 

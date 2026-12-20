@@ -18,6 +18,7 @@ export const MARKETING_PUBLICATIONS = Object.freeze({
   contact: ENGLISH_ONLY,
   privacy: ENGLISH_ONLY,
   terms: ENGLISH_ONLY,
+  dmca: ENGLISH_ONLY,
 } as const satisfies Readonly<Record<MarketingPageId, readonly UiLocale[]>>);
 
 // eslint-disable-next-line anti-slop/no-unknown-parameters -- exported runtime type guard; accepts opaque page IDs (URL params, user input) and parses via Object.hasOwn below.

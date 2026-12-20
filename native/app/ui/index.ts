@@ -1,7 +1,7 @@
 export * from "shadcn-nsh";
 
 export { ArabicAyah, plainSegments, type ArabicAyahProps, type AyahSegment, type TajweedClass } from "./ArabicAyah";
-export { symbolIcon } from "./icons";
+export { glyph, glyphSvg, symbolIcon, type GlyphName } from "./icons";
 export { MobileTabBar, mobileTabBarAvailable, type MobileTab, type MobileTabBarProps } from "./MobileTabBar";
 export {
   NativeActionMenu,

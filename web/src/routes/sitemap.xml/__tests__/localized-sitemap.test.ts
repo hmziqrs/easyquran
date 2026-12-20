@@ -29,6 +29,7 @@ const MARKETING_LOCS = new Set([
   "https://easyquran.fyi/contact",
   "https://easyquran.fyi/privacy",
   "https://easyquran.fyi/terms",
+  "https://easyquran.fyi/dmca",
 ]);
 
 function readerLocsOf(xml: string): string[] {

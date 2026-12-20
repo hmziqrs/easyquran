@@ -14,7 +14,7 @@ import { bootstrap, getSync, onDeepLink, reportRoute, tr } from "../stores/app";
 import { isDark } from "../theme";
 import { AudioDock } from "../features/audio";
 import { pageTransition } from "../features/settings/prefs";
-import { NativeIconButton } from "../ui";
+import { glyphSvg, NativeIconButton, type GlyphName } from "../ui";
 import { redo, undo } from "../stores/undo";
 import {
   activeTab,
@@ -51,17 +51,13 @@ const ANDROID_HEADER = IS_ANDROID ? "bg-background text-foreground tint-foregrou
 const paletteOpen = signal(false);
 const commandBarRequests = signal(0);
 
-const TAB_SVGS: Record<TabSpec["id"], string> = {
-  home: svg('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>'),
-  read: svg('<path d="M2 4h7a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h8z"/>'),
-  bookmarks: svg('<path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>'),
-  search: svg('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
-  settings: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'),
+const TAB_GLYPHS: Record<TabSpec["id"], { rest: GlyphName; selected: GlyphName }> = {
+  home: { rest: "house", selected: "house-fill" },
+  read: { rest: "book", selected: "book-fill" },
+  bookmarks: { rest: "bookmark", selected: "bookmark-fill" },
+  search: { rest: "search", selected: "search" },
+  settings: { rest: "gear", selected: "gear-fill" },
 };
-
-function svg(body: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-}
 
 function sidebarKey(): string {
   // why: mod is Ctrl off Apple platforms, so ctrl+mod would bind Ctrl twice and the keymap rejects the root.
@@ -190,12 +186,29 @@ function tabItems(): TabBarItem[] {
     if (IS_IOS) {
       return { title: tabLabel(tab), icon: Icon({ symbol: tab.symbol }), selectedIcon: Icon({ symbol: tab.selectedSymbol }) };
     }
-    return { title: tabLabel(tab), icon: Icon({ svg: TAB_SVGS[tab.id] }) };
+    const glyphs = TAB_GLYPHS[tab.id];
+    return {
+      title: tabLabel(tab),
+      icon: Icon({ svg: glyphSvg(glyphs.rest) }),
+      selectedIcon: Icon({ svg: glyphSvg(glyphs.selected) }),
+    };
   });
 }
 
 function statusBarStyle(): { foreground: "light" | "dark" } {
   return { foreground: isDark() ? "light" : "dark" };
+}
+
+function showsHeader(tab: TabSpec, index: number): boolean {
+  return index > 0 || tab.id === "read";
+}
+
+function RootInset(props: { inset: boolean; children: JSX.Element }): JSX.Element {
+  return (
+    <View class="flex-1 bg-background" style={{ paddingTop: props.inset ? safeArea().top : 0 }}>
+      {props.children}
+    </View>
+  );
 }
 
 function TabStack(props: { tab: TabSpec }): JSX.Element {
@@ -209,7 +222,7 @@ function TabStack(props: { tab: TabSpec }): JSX.Element {
     >
       {(route, index) => (
         <NavPage
-          title={screenTitle(route)}
+          title={showsHeader(props.tab, index()) ? screenTitle(route) : undefined}
           class="bg-background"
           animation={pageTransition()}
           headerClass={ANDROID_HEADER}
@@ -218,8 +231,9 @@ function TabStack(props: { tab: TabSpec }): JSX.Element {
           headerShadowVisible={IS_IOS ? false : undefined}
           statusBar={statusBarStyle()}
           hidesBottomBarWhenPushed={index() > 0}
+          headerVisible={showsHeader(props.tab, index())}
         >
-          {renderScreen(route)}
+          <RootInset inset={!showsHeader(props.tab, index())}>{renderScreen(route)}</RootInset>
         </NavPage>
       )}
     </NavStack>

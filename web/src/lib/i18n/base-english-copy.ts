@@ -47,6 +47,12 @@ export function baseEnglishPageCopy(pageId: BaseEnglishPageId): BaseEnglishPageC
         title: "Terms · EasyQuran",
         description: "The terms under which EasyQuran is provided.",
       };
+    case "dmca":
+      return {
+        label: "DMCA",
+        title: "DMCA · EasyQuran",
+        description: "How to request removal of a source or submit a copyright takedown notice.",
+      };
   }
 }
 

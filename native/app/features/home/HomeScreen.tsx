@@ -1,26 +1,39 @@
 import type { JSX } from "nsh";
-import { computed, effect, List, Scroll, signal, Text, View, windowSize } from "nsh";
+import { computed, effect, Image, List, signal, Text, token, View, windowSize } from "nsh";
 import { EqQuran, EqRoutes, EqShare, type EqSync } from "eq-native";
 import { Share } from "nsh-extra";
 import { Pressable } from "shadcn-nsh/pressable";
 import { colors } from "shadcn-nsh/theme";
 import { toast } from "shadcn-nsh/toast";
 
+import bismillah from "../../../assets/brand/bismillah.svg";
 import { activeTabHidesBar, isDesktopLayout, openRoute } from "../../shell/router";
 import { getSync, PlatformStore, QuranStore, SyncStore, tr } from "../../stores/app";
 import {
   ArabicAyah,
+  glyph,
   Icon,
   NativeActionMenu,
+  NativeIconButton,
   PlatformButton,
   plainSegments,
-  symbolIcon,
   tabBarBottomInset,
   type ActionMenuChoice,
   type ActionMenuItem,
+  type GlyphName,
 } from "../../ui";
 import { trArgs } from "../browse/copy";
-import { asRecord, decodeAyah, numberOf, openPath, surahInfo, surahName, verseLabel } from "../browse/data";
+import {
+  asRecord,
+  decodeAyah,
+  divisionList,
+  numberOf,
+  openPath,
+  surahInfo,
+  surahList,
+  surahName,
+  verseLabel,
+} from "../browse/data";
 import { snippetList } from "../azkar/snippets";
 import {
   cardKindLabel,
@@ -45,32 +58,59 @@ import {
 
 const CARD_ROW_HEIGHT = 72;
 const WIDE_MIN = 700;
+const BISMILLAH_WIDTH = 224;
+const BISMILLAH_HEIGHT = Math.round((BISMILLAH_WIDTH * 36) / 176);
+const MEANING_WIDTH = 260;
+const QURAN_FONT = "kfgqpc_hafs_uthmanic_script";
+const SURAH_TITLE_SIZE = 34;
+const SURAH_TITLE_LEADING = 64;
+const PROGRESS_HEIGHT = 3;
+const OFTEN_OPENED: readonly number[] = [1, 18, 36, 55, 67];
 
 type Mutate = (run: (sync: EqSync) => Promise<unknown>) => Promise<void>;
 
-interface QuickLink {
+interface IndexLink {
   id: string;
+  glyph: GlyphName;
   label: () => string;
+  count: () => number;
   path: string;
 }
 
-function surahLink(num: number): QuickLink {
-  const path = EqRoutes.surahPath(num) ?? `/${num}`;
-  return { id: path.slice(1), label: () => surahName(num), path };
-}
-
-const QUICK_LINKS: readonly QuickLink[] = [
-  surahLink(18),
-  surahLink(36),
-  surahLink(67),
-  { id: "surah", label: () => tr("reader_index_surahs_title", "Surahs"), path: "/surah" },
-  { id: "juz", label: () => tr("reader_index_juz_title", "Juz"), path: "/juz" },
-  { id: "pages", label: () => tr("reader_index_pages_title", "Pages"), path: "/pages" },
-  { id: "azkar", label: () => tr("native_route_azkar", "Azkar"), path: "/azkar" },
+const INDEX_LINKS: readonly IndexLink[] = [
+  {
+    id: "surah",
+    glyph: "book",
+    label: () => tr("reader_index_surahs_title", "Surahs"),
+    count: () => surahList().length,
+    path: "/surah",
+  },
+  {
+    id: "juz",
+    glyph: "continuous",
+    label: () => tr("reader_index_juz_title", "Juz"),
+    count: () => divisionList("juz").length,
+    path: "/juz",
+  },
+  {
+    id: "pages",
+    glyph: "files",
+    label: () => tr("reader_index_pages_title", "Pages"),
+    count: () => divisionList("page").length,
+    path: "/pages",
+  },
+  {
+    id: "azkar",
+    glyph: "sparkle",
+    label: () => tr("native_route_azkar", "Azkar"),
+    count: () => snippetList().length,
+    path: "/azkar",
+  },
 ];
 
 interface LibraryLink {
   id: string;
+  glyph: GlyphName;
   key: string;
   fallback: string;
   noteKey: string;
@@ -80,16 +120,9 @@ interface LibraryLink {
 
 const LIBRARY_LINKS: readonly LibraryLink[] = [
   {
-    id: "bookmarks",
-    key: "nav_bookmarks",
-    fallback: "Bookmarks",
-    noteKey: "native_home_library_bookmarks_note",
-    noteFallback: "Saved verses and folders",
-    path: "/bookmarks",
-  },
-  {
     id: "notes",
-    key: "nav_notes",
+    glyph: "note",
+    key: "reader_widget_notes_title",
     fallback: "Notes",
     noteKey: "native_home_library_notes_note",
     noteFallback: "Your reflections",
@@ -97,7 +130,8 @@ const LIBRARY_LINKS: readonly LibraryLink[] = [
   },
   {
     id: "history",
-    key: "nav_history",
+    glyph: "history",
+    key: "reader_threads_history",
     fallback: "History",
     noteKey: "native_home_library_history_note",
     noteFallback: "Where you've been reading",
@@ -105,8 +139,9 @@ const LIBRARY_LINKS: readonly LibraryLink[] = [
   },
   {
     id: "downloads",
+    glyph: "download",
     key: "native_home_library_offline",
-    fallback: "Offline Packs",
+    fallback: "Offline packs",
     noteKey: "native_home_library_offline_note",
     noteFallback: "Translations for reading offline",
     path: "/downloads",
@@ -174,10 +209,10 @@ function stepsToNeighbour(widgets: readonly HomeWidget[], id: HomeWidgetId, dire
   return 0;
 }
 
-function SectionTitle(props: { title: string; children?: JSX.Element }): JSX.Element {
+function Label(props: { title: string; children?: JSX.Element }): JSX.Element {
   return (
-    <View class="min-h-8 flex-row items-center justify-between gap-2 px-1">
-      <Text role="header" class="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+    <View class="min-h-9 flex-row items-center justify-between gap-2 ps-1">
+      <Text role="header" class="text-sm font-medium text-muted-foreground">
         {props.title}
       </Text>
       {props.children}
@@ -185,46 +220,70 @@ function SectionTitle(props: { title: string; children?: JSX.Element }): JSX.Ele
   );
 }
 
-function SearchPill(): JSX.Element {
+function Opening(): JSX.Element {
   return (
-    <Pressable
-      class="h-11 flex-row items-center gap-2.5 rounded-full border border-border bg-muted px-4"
-      accessibilityLabel={tr("landing_search_label", "Search the Qur'an")}
-      testID="home-search"
-      onPress={() => openRoute("/search")}
-    >
-      <Icon icon={symbolIcon("magnifyingglass")} size={16} tint={colors.mutedForeground} />
-      <Text class="flex-1 text-sm text-muted-foreground line-clamp-1">
-        {tr("landing_search_placeholder", "Try “Al-Kahf”, “Ya-Sin”, or “2:255”…")}
+    <View class="items-center gap-3 pt-6">
+      <Image
+        src={bismillah}
+        accessibilityLabel={tr("landing_bismillah", "")}
+        style={{ width: BISMILLAH_WIDTH, height: BISMILLAH_HEIGHT, tintColor: token("foreground"), objectFit: "contain" }}
+      />
+      <Text class="text-center text-sm text-muted-foreground" style={{ maxWidth: MEANING_WIDTH }}>
+        {tr("landing_bismillah_meaning", "In the Name of Allah, the Most Gracious, the Most Merciful.")}
       </Text>
-    </Pressable>
+    </View>
   );
 }
 
-function QuickJump(): JSX.Element {
+function SearchBar(props: { items: ActionMenuItem[]; onCustomize: (choice: ActionMenuChoice) => void }): JSX.Element {
   return (
-    <Scroll horizontal class="-mx-4" contentClass="flex-row gap-2 px-4 py-1" testID="home-quick-jump">
-      <Each of={QUICK_LINKS} key={(link) => link.id}>
-        {(link) => (
+    <View class="h-14 flex-row items-center rounded-full border border-border bg-card pe-1">
+      <Pressable
+        class="h-14 flex-1 flex-row items-center gap-3 rounded-full ps-5"
+        accessibilityLabel={tr("landing_search_label", "Search the Qur'an")}
+        testID="home-search"
+        onPress={() => openRoute("/search")}
+      >
+        <Icon icon={glyph("search")} size={20} tint={colors.mutedForeground} />
+        <Text class="flex-1 text-base text-muted-foreground line-clamp-1">
+          {tr("landing_search_placeholder", "Try “Al-Kahf”, “Ya-Sin”, or “2:255”…")}
+        </Text>
+      </Pressable>
+      <NativeActionMenu
+        label={tr("native_home_customize", "Customize Home")}
+        items={props.items}
+        testID="home-customize"
+        onSelect={props.onCustomize}
+      />
+    </View>
+  );
+}
+
+function OftenOpened(): JSX.Element {
+  return (
+    <View class="flex-row flex-wrap items-center justify-center gap-2" testID="home-quick-jump">
+      <Text class="me-1 text-sm text-muted-foreground">{tr("landing_often_opened", "Often opened")}</Text>
+      <Each of={OFTEN_OPENED}>
+        {(num) => (
           <Pressable
-            class="h-9 justify-center rounded-full border border-border bg-card px-4"
-            accessibilityLabel={link().label()}
-            testID={`home-link-${link().id}`}
-            onPress={() => openRoute(link().path)}
+            class="h-9 justify-center rounded-full border border-border px-3.5"
+            accessibilityLabel={surahName(num())}
+            testID={`home-link-${(EqRoutes.surahPath(num()) ?? String(num())).replace("/", "")}`}
+            onPress={() => openRoute(EqRoutes.surahPath(num()) ?? `/${num()}`)}
           >
-            <Text class="text-sm font-medium text-foreground">{link().label()}</Text>
+            <Text class="text-sm font-medium text-foreground-secondary">{surahName(num())}</Text>
           </Pressable>
         )}
       </Each>
-    </Scroll>
+    </View>
   );
 }
 
-function ProgressBar(props: { value: number }): JSX.Element {
+function ProgressLine(props: { value: number }): JSX.Element {
   const percent = (): number => Math.round(Math.min(1, Math.max(0, props.value)) * 100);
   return (
-    <View class="h-1.5 w-full overflow-hidden rounded-full bg-muted" accessibilityLabel={`${percent()}%`}>
-      <View class="h-full rounded-full bg-primary" style={{ width: `${percent()}%` }} />
+    <View class="w-full bg-border" style={{ height: PROGRESS_HEIGHT }} accessibilityLabel={`${percent()}%`}>
+      <View class="h-full bg-primary" style={{ width: `${percent()}%` }} />
     </View>
   );
 }
@@ -247,87 +306,112 @@ function heroCaption(place: HeroPlace): string {
   return parts.join(" · ");
 }
 
-function HeroCard(props: {
+function surahCaption(num: number): string {
+  const info = surahInfo(num);
+  if (info === undefined) return "";
+  const ayahs = trArgs("landing_surah_ayahs", "{count} ayahs", { count: info.ayahCount });
+  return `${info.meaning} · ${ayahs}`;
+}
+
+interface ReadingPanelProps {
   eyebrow: string;
   arabic: string;
   title: string;
-  subtitle: string;
+  detail: string;
   progress: number | null;
-  caption: string;
-  action: string;
   path: string;
   testID: string;
-}): JSX.Element {
+}
+
+function ReadingPanel(props: ReadingPanelProps): JSX.Element {
   return (
     <Pressable
-      class="gap-4 rounded-2xl border border-border bg-card p-5"
+      class="overflow-hidden rounded-xl border border-border bg-card"
       accessibilityLabel={`${props.eyebrow}: ${props.title}`}
       testID={props.testID}
       onPress={() => openRoute(props.path)}
     >
-      <View class="flex-row items-center justify-between gap-3">
-        <Text class="text-xs font-semibold uppercase tracking-widest text-primary">{props.eyebrow}</Text>
-        <If when={props.arabic}>
-          {(arabic) => (
-            <Text
-              class="text-2xl text-foreground"
-              style={{ fontFamily: "kfgqpc_hafs_uthmanic_script", writingDirection: "rtl" }}
-            >
-              {arabic()}
-            </Text>
-          )}
-        </If>
+      <View class="flex-row items-center justify-between gap-3 px-5 pt-4">
+        <Text class="flex-1 text-sm font-medium text-muted-foreground line-clamp-1">{props.eyebrow}</Text>
+        <Icon icon={glyph("book")} size={18} tint={colors.mutedForeground} />
       </View>
-      <View class="gap-1">
-        <Text class="text-2xl font-semibold text-foreground line-clamp-1">{props.title}</Text>
-        <If when={props.subtitle}>
-          <Text class="text-sm text-muted-foreground line-clamp-1">{props.subtitle}</Text>
-        </If>
+      <If when={props.arabic}>
+        {(arabic) => (
+          <Text
+            class="px-5 pt-3 pb-4 text-center text-foreground"
+            style={{ fontFamily: QURAN_FONT, writingDirection: "rtl", fontSize: SURAH_TITLE_SIZE, lineHeight: SURAH_TITLE_LEADING }}
+          >
+            {arabic()}
+          </Text>
+        )}
+      </If>
+      <View class="mx-5 border-t border-border" />
+      <View class="flex-row items-center gap-4 px-5 pt-4 pb-5">
+        <View class="flex-1 gap-1">
+          <Text class="text-lg font-semibold text-foreground line-clamp-1">{props.title}</Text>
+          <If when={props.detail}>
+            <Text class="text-sm text-muted-foreground line-clamp-1">{props.detail}</Text>
+          </If>
+        </View>
+        <View class="size-11 items-center justify-center rounded-full bg-primary">
+          <Icon icon={glyph("arrow-right")} size={20} tint={colors.primaryForeground} />
+        </View>
       </View>
       <If when={props.progress !== null}>
-        <View class="gap-2">
-          <ProgressBar value={props.progress ?? 0} />
-          <Text class="text-xs text-muted-foreground">{props.caption}</Text>
-        </View>
+        <ProgressLine value={props.progress ?? 0} />
       </If>
-      <View class="flex-row pt-1">
-        <PlatformButton variant="filled" symbol="book.closed" title={props.action} onPress={() => openRoute(props.path)} />
-      </View>
     </Pressable>
   );
 }
 
+function placeSurah(place: HeroPlace): number | null {
+  return place.surah;
+}
+
 function ContinueReading(props: { place: HeroPlace | null }): JSX.Element {
-  const startPath = EqRoutes.surahPath(1) ?? "/1";
+  const start = 1;
   return (
     <If
       when={props.place}
       else={
-        <HeroCard
+        <ReadingPanel
           eyebrow={tr("native_home_start_eyebrow", "Begin reading")}
-          arabic={surahInfo(1)?.arabic ?? ""}
-          title={surahName(1)}
-          subtitle={surahInfo(1)?.meaning ?? ""}
+          arabic={surahInfo(start)?.arabic ?? ""}
+          title={surahName(start)}
+          detail={surahCaption(start)}
           progress={null}
-          caption=""
-          action={tr("native_home_start", "Start")}
-          path={startPath}
+          path={EqRoutes.surahPath(start) ?? `/${start}`}
           testID="home-start"
         />
       }
     >
       {(place) => (
-        <HeroCard
-          eyebrow={widgetTitle("continue-reading")}
-          arabic={place().surah === null ? "" : (surahInfo(place().surah ?? 1)?.arabic ?? "")}
-          title={place().surah === null ? place().label : surahName(place().surah ?? 1)}
-          subtitle={place().surah === null ? "" : (surahInfo(place().surah ?? 1)?.meaning ?? "")}
-          progress={place().surah === null ? null : heroProgress(place())}
-          caption={heroCaption(place())}
-          action={tr("native_home_continue", "Continue")}
-          path={place().path}
-          testID="home-continue"
-        />
+        <If
+          when={placeSurah(place())}
+          else={
+            <ReadingPanel
+              eyebrow={widgetTitle("continue-reading")}
+              arabic=""
+              title={place().label}
+              detail=""
+              progress={null}
+              path={place().path}
+              testID="home-continue"
+            />
+          }
+        >
+          {(surah) => (
+            <ReadingPanel
+              eyebrow={widgetTitle("continue-reading")}
+              arabic={surahInfo(surah())?.arabic ?? ""}
+              title={surahName(surah())}
+              detail={heroCaption(place())}
+              progress={heroProgress(place())}
+              path={place().path}
+              testID="home-continue"
+            />
+          )}
+        </If>
       )}
     </If>
   );
@@ -343,46 +427,71 @@ async function shareVerse(verse: DailyVerse, meaning: string | null): Promise<vo
   }
 }
 
-function DailyAyahWidget(props: { verse: DailyVerse | null; meaning: string | null; failed: boolean }): JSX.Element {
+function DailyAyahPanel(props: { verse: DailyVerse | null; meaning: string | null; failed: boolean }): JSX.Element {
   return (
-    <View class="gap-3" testID="home-daily-ayah">
-      <SectionTitle title={widgetTitle("daily-ayah")} />
-      <View class="gap-4 rounded-3xl border border-border bg-card p-5">
-        <If when={props.failed}>
-          <Text class="text-sm text-muted-foreground">
-            {tr("reader_widget_daily_ayah_unavailable", "Couldn't load today's ayah. Check your connection.")}
-          </Text>
-        </If>
-        <If when={props.verse}>
-          {(verse) => (
-            <View class="gap-4">
-              <If when={verse().text}>
-                {(text) => <ArabicAyah segments={plainSegments(text())} number={verse().ayah} size={26} />}
-              </If>
-              <If when={props.meaning}>
-                {(meaning) => <Text class="text-base leading-relaxed text-foreground">{meaning()}</Text>}
-              </If>
-              <View class="flex-row items-center gap-2 border-t border-border pt-3">
-                <Text class="flex-1 text-xs font-medium text-muted-foreground line-clamp-1">
-                  {verseLabel(verse().surah, verse().ayah)}
-                </Text>
-                <PlatformButton
-                  variant="plain"
-                  symbol="square.and.arrow.up"
-                  title={tr("reader_share", "Share")}
-                  testID="home-daily-share"
-                  onPress={() => void shareVerse(verse(), props.meaning)}
-                />
-                <PlatformButton
-                  variant="plain"
-                  title={tr("reader_widget_daily_ayah_open", "Open")}
-                  testID="home-daily-open"
-                  onPress={() => openRoute("/daily-ayah")}
-                />
-              </View>
+    <View class="gap-4 rounded-xl border border-border bg-card px-5 pt-4 pb-2" testID="home-daily-ayah">
+      <Text role="header" class="text-sm font-medium text-muted-foreground">
+        {widgetTitle("daily-ayah")}
+      </Text>
+      <If when={props.failed}>
+        <Text class="pb-3 text-sm text-muted-foreground">
+          {tr("reader_widget_daily_ayah_unavailable", "Couldn't load today's ayah. Check your connection.")}
+        </Text>
+      </If>
+      <If when={props.verse}>
+        {(verse) => (
+          <View class="gap-4">
+            <If when={verse().text}>
+              {(text) => <ArabicAyah segments={plainSegments(text())} number={verse().ayah} size={26} />}
+            </If>
+            <If when={props.meaning}>
+              {(meaning) => <Text class="text-base leading-relaxed text-foreground-secondary">{meaning()}</Text>}
+            </If>
+            <View class="flex-row items-center gap-1 border-t border-border pt-1">
+              <Text class="flex-1 text-sm text-muted-foreground line-clamp-1">{verseLabel(verse().surah, verse().ayah)}</Text>
+              <NativeIconButton
+                symbol="square.and.arrow.up"
+                label={tr("reader_share", "Share")}
+                testID="home-daily-share"
+                onPress={() => void shareVerse(verse(), props.meaning)}
+              />
+              <PlatformButton
+                variant="plain"
+                title={tr("reader_widget_daily_ayah_open", "Open")}
+                testID="home-daily-open"
+                onPress={() => openRoute("/daily-ayah")}
+              />
             </View>
-          )}
-        </If>
+          </View>
+        )}
+      </If>
+    </View>
+  );
+}
+
+function IndexCell(props: { link: IndexLink; first: boolean }): JSX.Element {
+  return (
+    <Pressable
+      class={props.first ? "flex-1 items-center gap-1.5 py-4" : "flex-1 items-center gap-1.5 border-s border-border py-4"}
+      accessibilityLabel={`${props.link.count()} ${props.link.label()}`}
+      testID={`home-link-${props.link.id}`}
+      onPress={() => openRoute(props.link.path)}
+    >
+      <Icon icon={glyph(props.link.glyph)} size={20} tint={colors.mutedForeground} />
+      <Text class="text-xl font-semibold text-foreground">{String(props.link.count())}</Text>
+      <Text class="text-xs text-muted-foreground line-clamp-1">{props.link.label()}</Text>
+    </Pressable>
+  );
+}
+
+function Browse(): JSX.Element {
+  return (
+    <View class="gap-2" testID="home-browse">
+      <Label title={tr("landing_index_label", "Browse the Qur'an")} />
+      <View class="flex-row overflow-hidden rounded-xl border border-border bg-card">
+        <Each of={INDEX_LINKS} key={(link) => link.id}>
+          {(link, index) => <IndexCell link={link()} first={index() === 0} />}
+        </Each>
       </View>
     </View>
   );
@@ -395,12 +504,15 @@ function LibraryRow(props: { link: LibraryLink; last: boolean }): JSX.Element {
       testID={`home-library-${props.link.id}`}
       onPress={() => openRoute(props.link.path)}
     >
-      <View class={props.last ? "min-h-14 flex-row items-center gap-3 px-4 py-2.5" : "min-h-14 flex-row items-center gap-3 border-b border-border px-4 py-2.5"}>
-        <View class="flex-1 gap-0.5">
-          <Text class="text-base text-foreground">{tr(props.link.key, props.link.fallback)}</Text>
-          <Text class="text-xs text-muted-foreground line-clamp-1">{tr(props.link.noteKey, props.link.noteFallback)}</Text>
+      <View class="min-h-16 flex-row items-center gap-4 ps-5 pe-4">
+        <Icon icon={glyph(props.link.glyph)} size={20} tint={colors.mutedForeground} />
+        <View class={props.last ? "min-h-16 flex-1 flex-row items-center gap-3" : "min-h-16 flex-1 flex-row items-center gap-3 border-b border-border"}>
+          <View class="flex-1 gap-0.5 py-3">
+            <Text class="text-base font-medium text-foreground">{tr(props.link.key, props.link.fallback)}</Text>
+            <Text class="text-sm text-muted-foreground line-clamp-1">{tr(props.link.noteKey, props.link.noteFallback)}</Text>
+          </View>
+          <Icon icon={glyph("caret-right")} size={16} tint={colors.mutedForeground} />
         </View>
-        <Text class="text-lg text-muted-foreground">›</Text>
       </View>
     </Pressable>
   );
@@ -408,9 +520,9 @@ function LibraryRow(props: { link: LibraryLink; last: boolean }): JSX.Element {
 
 function Library(): JSX.Element {
   return (
-    <View class="gap-3" testID="home-library">
-      <SectionTitle title={tr("native_home_library", "Library")} />
-      <View class="overflow-hidden rounded-2xl border border-border bg-card">
+    <View class="gap-2" testID="home-library">
+      <Label title={tr("native_home_library", "Library")} />
+      <View class="overflow-hidden rounded-xl border border-border bg-card">
         <Each of={LIBRARY_LINKS} key={(link) => link.id}>
           {(link, index) => <LibraryRow link={link()} last={index() === LIBRARY_LINKS.length - 1} />}
         </Each>
@@ -429,21 +541,29 @@ interface SectionProps {
 
 const SECTION_VIEWS: Record<SectionProps["id"], (props: SectionProps) => JSX.Element> = {
   "continue-reading": (props) => <ContinueReading place={props.place} />,
-  "daily-ayah": (props) => <DailyAyahWidget verse={props.verse} meaning={props.meaning} failed={props.failed} />,
+  "daily-ayah": (props) => <DailyAyahPanel verse={props.verse} meaning={props.meaning} failed={props.failed} />,
 };
 
 function HomeSection(props: SectionProps): JSX.Element {
   return SECTION_VIEWS[props.id](props);
 }
 
-function SectionColumn(props: { ids: readonly SectionProps["id"][]; data: Omit<SectionProps, "id">; library: boolean }): JSX.Element {
+function SectionColumn(props: {
+  ids: readonly SectionProps["id"][];
+  data: Omit<SectionProps, "id">;
+  browse: boolean;
+  library: boolean;
+}): JSX.Element {
   return (
-    <View class="flex-1 gap-6">
+    <View class="flex-1 gap-7">
       <Each of={props.ids}>
         {(id) => (
           <HomeSection id={id()} place={props.data.place} verse={props.data.verse} meaning={props.data.meaning} failed={props.data.failed} />
         )}
       </Each>
+      <If when={props.browse}>
+        <Browse />
+      </If>
       <If when={props.library}>
         <Library />
       </If>
@@ -484,7 +604,7 @@ function CardsHeader(props: { cards: readonly HomeCard[]; mutate: Mutate }): JSX
   });
   return (
     <View class="gap-2">
-      <SectionTitle title={widgetTitle("cards")}>
+      <Label title={widgetTitle("cards")}>
         <NativeActionMenu
           symbol="plus"
           label={tr("reader_cards_add", "Add card")}
@@ -500,15 +620,16 @@ function CardsHeader(props: { cards: readonly HomeCard[]; mutate: Mutate }): JSX
             });
           }}
         />
-      </SectionTitle>
+      </Label>
       <If when={props.cards.length > 0}>
         <Pressable
-          class="rounded-md bg-muted px-3 py-2"
+          class="min-h-12 flex-row items-center gap-3 rounded-xl border border-border px-4 py-3"
           accessibilityLabel={nextLabel()}
           testID="home-next-zikr"
           onPress={() => openPath(nextPath())}
         >
-          <Text class="text-sm text-foreground line-clamp-1">{nextLabel()}</Text>
+          <Icon icon={glyph("sparkle")} size={18} tint={colors.mutedForeground} />
+          <Text class="flex-1 text-sm font-medium text-foreground-secondary line-clamp-1">{nextLabel()}</Text>
         </Pressable>
       </If>
     </View>
@@ -545,19 +666,34 @@ function pressCard(card: HomeCard, mutate: Mutate): void {
   void mutate((sync) => sync.incrementCard(card.id));
 }
 
+function CardTitle(props: { card: HomeCard }): JSX.Element {
+  return (
+    <If
+      when={props.card.kind === "zikr"}
+      else={<Text class="text-base font-medium text-foreground line-clamp-1">{cardTitle(props.card)}</Text>}
+    >
+      <Text class="text-lg text-foreground line-clamp-1" style={{ fontFamily: QURAN_FONT, textAlign: "start" }}>
+        {cardTitle(props.card)}
+      </Text>
+    </If>
+  );
+}
+
 function CardRow(props: { card: () => HomeCard; mutate: Mutate }): JSX.Element {
   return (
-    <View class="flex-row items-center gap-2 rounded-lg border border-border bg-card px-3" style={{ height: CARD_ROW_HEIGHT }}>
+    <View class="flex-row items-center gap-2 rounded-xl border border-border bg-card ps-4 pe-1" style={{ height: CARD_ROW_HEIGHT }}>
       <Pressable
-        class="flex-1 justify-center"
+        class="flex-1 flex-row items-center gap-4"
         style={{ height: CARD_ROW_HEIGHT }}
         accessibilityLabel={cardTitle(props.card())}
         onPress={() => pressCard(props.card(), props.mutate)}
       >
-        <View class="gap-0.5">
-          <Text class="text-xs text-muted-foreground line-clamp-1">{cardKindLabel(props.card().kind)}</Text>
-          <Text class="text-sm font-medium text-foreground line-clamp-1">{cardTitle(props.card())}</Text>
-          <Text class="text-xs text-muted-foreground line-clamp-1">{cardProgress(props.card())}</Text>
+        <Text class="min-w-8 text-center text-xl font-semibold text-foreground">{String(props.card().count)}</Text>
+        <View class="flex-1 gap-0.5">
+          <CardTitle card={props.card()} />
+          <Text class="text-sm text-muted-foreground line-clamp-1">
+            {`${cardKindLabel(props.card().kind)} · ${cardProgress(props.card())}`}
+          </Text>
         </View>
       </Pressable>
       <PlatformButton
@@ -677,31 +813,25 @@ export function HomeScreen(): JSX.Element {
     <List
       each={rows()}
       keyExtractor={(card) => card.id}
+      estimatedItemSize={CARD_ROW_HEIGHT}
       class="flex-1 bg-background"
-      contentClass={wide() ? "gap-2 px-6 pt-4" : "gap-2 px-4 pt-3"}
+      contentClass={wide() ? "gap-3 px-8 pt-2" : "gap-3 px-4"}
       footer={<View style={{ height: tabBarBottomInset(activeTabHidesBar(), isDesktopLayout()) }} />}
       testID="home-list"
       header={
-        <View class="gap-6 pb-2">
-          <View class="flex-row items-center gap-2">
-            <View class="flex-1">
-              <SearchPill />
-            </View>
-            <NativeActionMenu
-              label={tr("native_home_customize", "Customize Home")}
-              items={customizeItems(widgets())}
-              testID="home-customize"
-              onSelect={customize}
-            />
+        <View class="gap-7 pb-1">
+          <View class={wide() ? "w-full max-w-2xl gap-6 self-center" : "gap-6"}>
+            <Opening />
+            <SearchBar items={customizeItems(widgets())} onCustomize={customize} />
+            <OftenOpened />
           </View>
-          <QuickJump />
           <If
             when={wide()}
-            else={<SectionColumn ids={sections()} data={sectionData()} library />}
+            else={<SectionColumn ids={sections()} data={sectionData()} browse library />}
           >
-            <View class="flex-row items-start gap-6">
-              <SectionColumn ids={primaryIds()} data={sectionData()} library />
-              <SectionColumn ids={secondaryIds()} data={sectionData()} library={false} />
+            <View class="flex-row items-start gap-8">
+              <SectionColumn ids={primaryIds()} data={sectionData()} browse={false} library />
+              <SectionColumn ids={secondaryIds()} data={sectionData()} browse library={false} />
             </View>
           </If>
           <If when={showCards()}>
@@ -711,7 +841,7 @@ export function HomeScreen(): JSX.Element {
       }
       empty={
         <If when={showCards()}>
-          <Text class="text-sm text-muted-foreground">
+          <Text class="px-1 text-sm text-muted-foreground">
             {tr("reader_cards_empty", "Pin surahs, verses, ranges and zikr — they'll gather here.")}
           </Text>
         </If>

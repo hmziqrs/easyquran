@@ -21,6 +21,7 @@ export interface FooterLinkLabels {
   readonly contact: string;
   readonly privacy: string;
   readonly terms: string;
+  readonly dmca: string;
 }
 
 interface MarketingLinkSpec {
@@ -38,6 +39,7 @@ const COMPANY_LINKS = [
 const LEGAL_LINKS = [
   { id: "privacy", page: "privacy", label: "privacy" },
   { id: "terms", page: "terms", label: "terms" },
+  { id: "dmca", page: "dmca", label: "dmca" },
 ] as const satisfies readonly MarketingLinkSpec[];
 
 function marketingColumn(

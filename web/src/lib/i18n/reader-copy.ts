@@ -8,6 +8,7 @@ import {
   footer_company_heading,
   footer_company_label,
   footer_contact,
+  footer_dmca,
   footer_faq,
   footer_legal_heading,
   footer_legal_label,
@@ -621,6 +622,7 @@ function createReaderUiCopy(locale: UiLocale): ReaderUiCopy {
       contact: noArgs(footer_contact),
       privacy: noArgs(footer_privacy),
       terms: noArgs(footer_terms),
+      dmca: noArgs(footer_dmca),
     },
     offline: {
       label: noArgs(reader_offline_label),

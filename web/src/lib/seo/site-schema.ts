@@ -4,7 +4,7 @@ import { baseEnglishPageCopy } from "#lib/i18n/base-english-copy.js";
 export interface ContactPointNode {
   "@type": "ContactPoint";
   contactType: string;
-  email: string;
+  email?: string;
   url: string;
   availableLanguage: string[];
 }
@@ -73,7 +73,6 @@ export function siteJsonLdGraph(): SiteJsonLdGraph {
           {
             "@type": "ContactPoint",
             contactType: "customer support",
-            email: SITE.contactEmail,
             url: `${SITE.url}/contact`,
             availableLanguage: ["en", "ar"],
           },

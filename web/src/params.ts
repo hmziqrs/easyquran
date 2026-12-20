@@ -47,6 +47,7 @@ const REJECT = new Set([
   "contact",
   "privacy",
   "terms",
+  "dmca",
 ]);
 const SURAH_SEGMENT = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
