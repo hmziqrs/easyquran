@@ -1,3 +1,3 @@
 [install]
 minimumReleaseAge = 86400
-minimumReleaseAgeExcludes = ["@lucide/svelte"]
+minimumReleaseAgeExcludes = ["@lucide/svelte", "@hmziqrs/brand-core", "@hmziqrs/brand-svelte", "@hmziqrs/brand-check"]
