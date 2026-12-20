@@ -561,10 +561,7 @@ fn legal_page(legal: Legal) -> impl IntoElement {
                     .gap_2()
                     .child(eyebrow_over_heading(tr(l, keys::LEGAL_EYEBROW)))
                     .child(heading(tr(l, legal.heading)))
-                    .child(
-                        text::role(updated, TextRole::Caption)
-                            .text_color(tokens::muted_text),
-                    ),
+                    .child(text::role(updated, TextRole::Caption).text_color(tokens::muted_text)),
             )
             .children(legal.summary.map(|key| {
                 layout::panel(PanelVariant::Soft)
