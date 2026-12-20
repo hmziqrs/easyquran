@@ -534,7 +534,7 @@
               {@render editControls(widget.id)}
             </div>
             {#if dailyAyah}
-              {@const surah = quranData?.surahByNum(dailyAyah.surah)}
+              {const surah = $derived(quranData?.surahByNum(dailyAyah.surah))}
               <OutlineCard class="gap-4">
                 <p class="text-sm font-medium text-foreground">
                   {surah?.name ?? `Surah ${dailyAyah.surah}`}

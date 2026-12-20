@@ -62,10 +62,10 @@
 
 <TooltipProvider delayDuration={300}>
 <div
-  class="zikr-panel flex flex-col gap-4 rounded-card border p-6 transition-colors duration-150"
-  class:zikr-reached={done}
-  class:border-border-strong={done}
-  class:border-border={done === false}
+  class={[
+    "zikr-panel flex flex-col gap-4 rounded-card border p-6 transition-colors duration-150",
+    done ? "zikr-reached border-border-strong" : "border-border",
+  ]}
 >
   <div class="flex items-center justify-between gap-3">
     <span class="flex items-baseline gap-2">
@@ -109,7 +109,7 @@
   {/if}
 
   {#if card.target !== undefined}
-    {@const fraction = Math.min(1, card.count / card.target)}
+    {const fraction = $derived(Math.min(1, card.count / card.target))}
     <div
       class="h-px w-full overflow-hidden rounded-pill bg-border"
       role="progressbar"

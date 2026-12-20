@@ -205,7 +205,7 @@
   {#snippet rowList(rows: readonly Bookmark[])}
     <ul class="divide-y divide-border">
       {#each rows as bookmark (bookmark.id)}
-        {@const meta = rowMeta(bookmark)}
+        {const meta = $derived(rowMeta(bookmark))}
         {#if meta !== null}
           <BookmarkRow
             {copy}

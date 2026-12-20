@@ -387,9 +387,9 @@
       {:else}
         <ul class="flex flex-col gap-2">
           {#each devices as device (device.id)}
-            {@const title = deviceTitle(device, copy.deviceUnknown)}
-            {@const typeLabel = deviceTypeLabel(device, copy.deviceUnknown)}
-            {@const lastSeen = sessionLastSeenLabel(device.lastSeenAt, copy.locale)}
+            {const title = $derived(deviceTitle(device, copy.deviceUnknown))}
+            {const typeLabel = $derived(deviceTypeLabel(device, copy.deviceUnknown))}
+            {const lastSeen = $derived(sessionLastSeenLabel(device.lastSeenAt, copy.locale))}
             <li>
               <Card
                 size="sm"
@@ -491,8 +491,8 @@
             </li>
           {/each}
           {#each unboundSessions as s (s.id)}
-            {@const device = sessionDeviceLabel(s.userAgent, copy.deviceUnknown)}
-            {@const lastSeen = sessionLastSeenLabel(s.lastSeenAt, copy.locale)}
+            {const device = $derived(sessionDeviceLabel(s.userAgent, copy.deviceUnknown))}
+            {const lastSeen = $derived(sessionLastSeenLabel(s.lastSeenAt, copy.locale))}
             <li>
               <Card
                 size="sm"

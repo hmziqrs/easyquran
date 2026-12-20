@@ -157,7 +157,7 @@
             {@render coverBody()}
           </button>
         {:else}
-          {@const { type: _triggerType, tabindex: _tabindex, ...labelProps } = props}
+          {const { type: _triggerType, tabindex: _tabindex, ...labelProps } = $derived(props)}
           <label
             {...labelProps}
             onfocusin={labelProps.onfocus as ((event: FocusEvent) => void) | undefined}

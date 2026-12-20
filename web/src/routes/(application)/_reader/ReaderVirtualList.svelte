@@ -204,8 +204,8 @@
   onfocusout={onFocusOut}
 >
   {#each rows as row, position (row.key)}
-    {@const value = items[row.index]}
-    {@const gap = position === 0 ? 0 : Math.max(0, row.start - (rows[position - 1]?.end ?? row.start))}
+    {const value = $derived(items[row.index])}
+    {const gap = $derived(position === 0 ? 0 : Math.max(0, row.start - (rows[position - 1]?.end ?? row.start)))}
     {#if value}
       {@render item(value, row.index, gap, measure)}
     {/if}

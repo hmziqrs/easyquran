@@ -50,7 +50,7 @@
   )}
 >
   {#each languages as group, i (group.code)}
-    {@const active = group.code === activeCode}
+    {const active = $derived(group.code === activeCode)}
     {#if i > 0 && isSuggested(languages[i - 1]) && !isSuggested(group)}
       <div data-rail-divider class="mx-2 my-2 h-px flex-none bg-border" aria-hidden="true"></div>
     {/if}

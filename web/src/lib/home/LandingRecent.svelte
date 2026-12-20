@@ -77,9 +77,9 @@
 
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {#each threads as thread (thread.id)}
-          {@const surah = surahInfo(thread.surah)}
-          {@const total = surah?.ayahCount ?? 0}
-          {@const pct = total > 0 ? Math.min(100, Math.round((thread.ayah / total) * 100)) : 0}
+          {const surah = $derived(surahInfo(thread.surah))}
+          {const total = $derived(surah?.ayahCount ?? 0)}
+          {const pct = $derived(total > 0 ? Math.min(100, Math.round((thread.ayah / total) * 100)) : 0)}
           <button
             type="button"
             onclick={() => openThread(thread)}
@@ -136,9 +136,9 @@
         {/each}
 
         {#if fallbackLastRead !== null}
-          {@const surah = surahInfo(fallbackLastRead.num)}
-          {@const total = surah?.ayahCount ?? 0}
-          {@const pct = total > 0 ? Math.min(100, Math.round((fallbackLastRead.n / total) * 100)) : 0}
+          {const surah = $derived(surahInfo(fallbackLastRead.num))}
+          {const total = $derived(surah?.ayahCount ?? 0)}
+          {const pct = $derived(total > 0 ? Math.min(100, Math.round((fallbackLastRead.n / total) * 100)) : 0)}
           <button
             type="button"
             onclick={openLastRead}

@@ -178,11 +178,10 @@
         {/if}
         {#if badge !== null}
           <span
-            class="flex flex-none items-center rounded-pill border px-2 py-1 text-xs font-medium"
-            class:border-primary={badge.due}
-            class:text-primary={badge.due}
-            class:border-border={!badge.due}
-            class:text-muted-foreground={!badge.due}
+            class={[
+              "flex flex-none items-center rounded-pill border px-2 py-1 text-xs font-medium",
+              badge.due ? "border-primary text-primary" : "border-border text-muted-foreground",
+            ]}
           >
             {badge.label}
           </span>
@@ -219,7 +218,7 @@
     </div>
 
     {#if card.target !== undefined}
-      {@const fraction = Math.min(1, card.count / card.target)}
+      {const fraction = $derived(Math.min(1, card.count / card.target))}
       <div
         class="h-px w-full overflow-hidden rounded-pill bg-border"
         role="progressbar"

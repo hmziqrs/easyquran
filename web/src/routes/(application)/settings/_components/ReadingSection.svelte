@@ -178,7 +178,7 @@
         <div class="grid gap-6">
           {#each specimen as verse (verse.marker)}
             <div>
-              <p class:indopak-spec={specimenIsIndopak} class="spec-arabic" dir="rtl" lang="ar"
+              <p class={["spec-arabic", specimenIsIndopak && "indopak-spec"]} dir="rtl" lang="ar"
                 >{#if specimenIsTajweed}{#each parseTajweedSegments(verse.text) as segment}{#if segment.rule}<span
                       class="tajweed-run"
                       style:color={tajweedRuleColor(segment.rule)}>{segment.text}</span
@@ -190,7 +190,7 @@
           {/each}
         </div>
       {:else}
-        <p class:indopak-spec={specimenIsIndopak} class="spec-flow" dir="rtl" lang="ar">
+        <p class={["spec-flow", specimenIsIndopak && "indopak-spec"]} dir="rtl" lang="ar">
           {#each specimen as verse (verse.marker)}{#if specimenIsTajweed}{#each parseTajweedSegments(
               verse.text,
             ) as segment}{#if segment.rule}<span
@@ -220,7 +220,7 @@
     <SettingRow label={copy.arabicScript} orientation="vertical">
       <div class="flex flex-wrap gap-2 pt-1" role="group" aria-label={copy.arabicScript}>
         {#each SCRIPTS as script (script)}
-          {@const scriptEnabled = isScriptEnabled(script, environment)}
+          {const scriptEnabled = $derived(isScriptEnabled(script, environment))}
           <button
             type="button"
             class={choiceClass(reader.arabicScript === script, scriptEnabled)}

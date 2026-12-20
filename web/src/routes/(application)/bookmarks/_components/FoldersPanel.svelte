@@ -89,7 +89,7 @@
   <TooltipProvider delayDuration={300}>
   <ul class="divide-y divide-border overflow-hidden rounded-card border border-border">
     {#each folders as folder (folder.id)}
-      {@const slot = movable.findIndex((entry) => entry.id === folder.id)}
+      {const slot = $derived(movable.findIndex((entry) => entry.id === folder.id))}
       <li class="flex min-h-14 items-center gap-3 px-4 py-2 sm:px-6">
         {#if renamingId === folder.id}
           <form class="flex min-w-0 flex-1 items-center gap-2" onsubmit={(e) => submitRename(e, folder.id)}>

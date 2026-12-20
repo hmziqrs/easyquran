@@ -74,8 +74,8 @@
 
   <div class="flex flex-col gap-12">
     {#each sections as section (section.juz)}
-      {@const firstPage = section.pages[0]}
-      {@const lastPage = section.pages[section.pages.length - 1]}
+      {const firstPage = $derived(section.pages[0])}
+      {const lastPage = $derived(section.pages[section.pages.length - 1])}
       <section aria-labelledby={`juz-${section.juz}`} class="flex flex-col gap-4">
         <div class="flex items-baseline justify-between gap-4">
           <h2 id={`juz-${section.juz}`} class="text-sm font-medium text-muted-foreground">
@@ -90,8 +90,8 @@
 
         <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {#each section.pages as page (page.index)}
-            {@const opens = page.surahStarts.length > 0}
-            {@const lead = leadSurah(page)}
+            {const opens = $derived(page.surahStarts.length > 0)}
+            {const lead = $derived(leadSurah(page))}
             <li>
               <OutlineCard
                 href={publicHref(pageHref(page.index))}

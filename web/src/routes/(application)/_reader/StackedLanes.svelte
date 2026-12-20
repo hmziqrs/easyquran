@@ -86,8 +86,7 @@
 </script>
 
 <div
-  class="verse-lanes"
-  class:verse-lanes--parallel={parallel}
+  class={["verse-lanes", parallel && "verse-lanes--parallel"]}
   style:--lane-count={extraRows.length}
   data-lanes-layout={parallel ? "parallel" : "stacked"}
 >
@@ -106,11 +105,10 @@
         style:--lane-scale={stackedTranslations.laneScale(rowSourceId(row))}>{errorLabel}</span
       >
     {:else}
-      {@const tafsir = isTafsirTranslation(row.t.sourceId)}
-      {@const translit = laneTranslit(row.t)}
+      {const tafsir = $derived(isTafsirTranslation(row.t.sourceId))}
+      {const translit = $derived(laneTranslit(row.t))}
       <span
-        class="verse-extra"
-        class:verse-extra--tafsir={tafsir}
+        class={["verse-extra", tafsir && "verse-extra--tafsir"]}
         dir={row.t.direction}
         lang={row.t.languageCode}
         style:--lane-scale={stackedTranslations.laneScale(row.t.sourceId)}

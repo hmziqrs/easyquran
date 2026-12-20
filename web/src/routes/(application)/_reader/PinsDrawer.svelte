@@ -209,7 +209,7 @@
 
           <div class="pins-compare" data-pins-compare>
             {#each pins.list as pin (pin.key)}
-              {@const cell = compareCell(pin, activeSelection)}
+              {const cell = $derived(compareCell(pin, activeSelection))}
               <article class="flex min-w-0 flex-col gap-2 rounded-card border border-border p-3" data-pin-cell={pin.key}>
                 <span class="text-xs font-medium tabular-nums text-foreground-secondary">{pin.key}</span>
                 {#if cell.arabic !== null}

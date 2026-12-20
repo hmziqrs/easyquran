@@ -54,7 +54,7 @@
         class="flex min-w-0 flex-1 touch-manipulation items-center gap-2 overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {#each quickRows as entry (entry.id)}
-          {@const current = entry.id === currentPick}
+          {const current = $derived(entry.id === currentPick)}
           <button
             type="button"
             data-quick-pick={entry.id}
@@ -84,7 +84,7 @@
       class="flex min-w-0 flex-1 touch-manipulation items-center gap-2 overflow-x-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {#each selectedRows as entry (entry.id)}
-        {@const extraIndex = selectedIds.indexOf(entry.id)}
+        {const extraIndex = $derived(selectedIds.indexOf(entry.id))}
         <div
           data-chip={entry.id}
           class="group/chip inline-flex h-9 max-w-full flex-none touch-manipulation items-center gap-1 rounded-control border border-border bg-transparent ps-3 pe-1 transition-colors hover:border-border-strong"

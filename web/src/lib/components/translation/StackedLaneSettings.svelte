@@ -52,7 +52,7 @@
       class="flex h-9 flex-none items-center gap-1 rounded-control border border-border p-1"
     >
       {#each LAYOUTS as layout (layout)}
-        {@const active = stackedTranslations.layout === layout}
+        {const active = $derived(stackedTranslations.layout === layout)}
         <button
           type="button"
           data-layout={layout}
@@ -73,11 +73,11 @@
 
   <ul class="flex flex-col gap-2">
     {#each stackedTranslations.ids as id (id)}
-      {@const step = stackedTranslations.laneStep(id)}
-      {@const meta = laneMeta(id)}
-      {@const smallerLabel = reader_lanes_text_smaller({ name: meta.name }, msg)}
-      {@const resetLabel = reader_lanes_text_reset({ name: meta.name }, msg)}
-      {@const largerLabel = reader_lanes_text_larger({ name: meta.name }, msg)}
+      {const step = $derived(stackedTranslations.laneStep(id))}
+      {const meta = $derived(laneMeta(id))}
+      {const smallerLabel = $derived(reader_lanes_text_smaller({ name: meta.name }, msg))}
+      {const resetLabel = $derived(reader_lanes_text_reset({ name: meta.name }, msg))}
+      {const largerLabel = $derived(reader_lanes_text_larger({ name: meta.name }, msg))}
       <li data-lane-size={id} class="flex items-center justify-between gap-3">
         <span class={cn("min-w-0 truncate text-sm text-foreground", meta.fontClass)}>
           <bdi>{meta.name}</bdi>

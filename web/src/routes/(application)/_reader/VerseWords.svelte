@@ -85,7 +85,7 @@
         {:else if !resolves && table === null}
           <p class="word-popover__note">{reader_word_loading(undefined, locale())}</p>
         {:else}
-          {@const entry = entryFor(slice.word, slice.text)}
+          {const entry = $derived(entryFor(slice.word, slice.text))}
           {#if entry === undefined}
             <p class="word-popover__note">
               {reader_word_missing({ source: source.attribution }, locale())}

@@ -76,7 +76,7 @@
   }
 </script>
 
-<span id="ayah-{vKey.replace(':', '-')}" data-verse-key={vKey} class:revealed-ayah={revealed}>
+<span id="ayah-{vKey.replace(':', '-')}" data-verse-key={vKey} class={[revealed && "revealed-ayah"]}>
   {#if isTranslation}
     <span class="verse-text translation-text text-translation-foreground" lang={translationLang} dir={translationDir}>
       {#if pending}<span class="pending" aria-hidden="true"></span>
@@ -91,7 +91,7 @@
       {#if translit}<span class="translit-legend">{legend()}</span>{/if}
     </span>
   {:else}
-    <span class="verse-text arabic-text text-quran-foreground" class:indopak={script === QuranScript.IndoPak} dir="rtl" lang="ar">
+    <span class={["verse-text arabic-text text-quran-foreground", script === QuranScript.IndoPak && "indopak"]} dir="rtl" lang="ar">
       {#if segments}
         {#each segments as segment, index (index)}
           {#if segment.rule}<span style:color={tajweedRuleColor(segment.rule)}>{segment.text}</span>{:else}{segment.text}{/if}

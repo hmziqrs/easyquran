@@ -111,7 +111,7 @@
     <p class="text-body text-foreground-secondary">{reader_threads_empty(undefined, msg)}</p>
   </OutlineCard>
 {:else}
-  {@const progress = progressOf(lead)}
+  {const progress = $derived(progressOf(lead))}
   <TooltipProvider delayDuration={300}>
   <div class="overflow-hidden rounded-card border border-border">
     <div class="flex flex-col gap-4 p-6">

@@ -525,7 +525,7 @@
                 </h4>
                 <ul class="flex flex-col gap-1">
                   {#each recentRows as entry (entry.id)}
-                    {@const checked = isSelected(entry.id)}
+                    {const checked = $derived(isSelected(entry.id))}
                     <TranslationRow
                       {entry}
                       withLanguage={true}
@@ -576,7 +576,7 @@
               {:else}
                 <ul class="flex flex-col gap-1 p-2">
                   {#each searchGroups as group (group.key)}
-                    {@const repChecked = isSelected(group.representative.id)}
+                    {const repChecked = $derived(isSelected(group.representative.id))}
                     <TranslationRow
                       entry={group.representative}
                       withLanguage={true}
@@ -604,7 +604,7 @@
                     />
                     {#if group.rest.length > 0 && expandedAuthors.has(group.key)}
                       {#each group.rest as variant (variant.id)}
-                        {@const variantChecked = isSelected(variant.id)}
+                        {const variantChecked = $derived(isSelected(variant.id))}
                         <TranslationRow
                           entry={variant}
                           withLanguage={true}
@@ -640,7 +640,7 @@
               </div>
               <ul class="flex flex-col gap-1 p-2">
                 {#each activeGroups as group (group.key)}
-                  {@const repChecked = isSelected(group.representative.id)}
+                  {const repChecked = $derived(isSelected(group.representative.id))}
                   <TranslationRow
                     entry={group.representative}
                     withLanguage={false}
@@ -668,7 +668,7 @@
                   />
                   {#if group.rest.length > 0 && expandedAuthors.has(group.key)}
                     {#each group.rest as variant (variant.id)}
-                      {@const variantChecked = isSelected(variant.id)}
+                      {const variantChecked = $derived(isSelected(variant.id))}
                       <TranslationRow
                         entry={variant}
                         withLanguage={false}
@@ -698,7 +698,7 @@
                   </h4>
                   <ul class="flex flex-col gap-1">
                     {#each commentaryRows as entry (entry.id)}
-                      {@const checked = isSelected(entry.id)}
+                      {const checked = $derived(isSelected(entry.id))}
                       <TranslationRow
                         {entry}
                         withLanguage={false}

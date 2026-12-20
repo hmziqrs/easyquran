@@ -202,8 +202,10 @@
       <span
         dir="rtl"
         lang="ar"
-        class="verse-text verse-text--arabic text-quran-foreground"
-        class:indopak={script === QuranScript.IndoPak}
+        class={[
+          "verse-text verse-text--arabic text-quran-foreground",
+          script === QuranScript.IndoPak && "indopak",
+        ]}
         style="font-family: var(--font-arabic); font-size:var(--reader-arabic-size, 33px)"
       >
         {#if arabicPending}<span class="arabic-pending" aria-hidden="true"></span>{:else if tajweedSegments}

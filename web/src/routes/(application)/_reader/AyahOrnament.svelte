@@ -73,7 +73,7 @@
     class="flex-col items-start gap-1 rounded-card border border-border bg-popover px-4 py-3 text-start"
   >
     {#if meta()}
-      {@const m = meta()}
+      {const m = $derived(meta())}
       {#if m}
         <span class="flex flex-wrap items-baseline gap-2">
           <span class="text-sm font-medium text-foreground">{m.entry.name}</span>

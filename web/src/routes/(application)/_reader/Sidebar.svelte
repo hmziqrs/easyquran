@@ -284,9 +284,9 @@
           {copy.sidebar.loadingNavigation}
         </p>
       {:then quranData}
-        {@const current = ayahTabSurah(quranData, page.params, reader.current)}
+        {const current = $derived(ayahTabSurah(quranData, page.params, reader.current))}
         {#if reader.browseSurah}
-          {@const surahs = surahsInSortOrder(quranData.surahs, surahSort)}
+          {const surahs = $derived(surahsInSortOrder(quranData.surahs, surahSort))}
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarVirtualList
@@ -296,8 +296,8 @@
                 activeIndex={surahs.findIndex((s) => s.slug === page.params.surah)}
               >
                 {#snippet item(i)}
-                  {@const s = surahs[i]!}
-                  {@const active = page.params.surah === s.slug}
+                  {const s = $derived(surahs[i]!)}
+                  {const active = $derived(page.params.surah === s.slug)}
                   {#snippet body()}
                     {@render indexBadge(s.num, active)}
                     <span class="flex min-w-0 flex-1 flex-col gap-1">
@@ -322,9 +322,9 @@
             </SidebarGroupContent>
           </SidebarGroup>
         {:else if reader.browseAyah}
-          {@const cur = current}
-          {@const verses = reader.versesFor(cur.num)}
-          {@const routeVerse = routeAyah(quranData, cur)}
+          {const cur = $derived(current)}
+          {const verses = $derived(reader.versesFor(cur.num))}
+          {const routeVerse = $derived(routeAyah(quranData, cur))}
           {#key verses.length}
           <SidebarGroup>
             <SidebarGroupContent>
@@ -335,10 +335,10 @@
                 activeIndex={routeVerse - 1}
               >
                 {#snippet item(i)}
-                  {@const n = i + 1}
-                  {@const v = verses[i]}
+                  {const n = $derived(i + 1)}
+                  {const v = $derived(verses[i])}
                   {#if v}
-                    {@const active = n === routeVerse}
+                    {const active = $derived(n === routeVerse)}
                     {#snippet body()}
                       {@render indexBadge(n, active)}
                       <span dir="rtl" class="min-w-0 flex-1 truncate font-arabic text-base">
@@ -362,8 +362,8 @@
           </SidebarGroup>
           {/key}
         {:else if reader.browseMode === BrowseMode.Sajda}
-          {@const sajdas = quranData.sajdas()}
-          {@const cur = currentGlobal(quranData)}
+          {const sajdas = $derived(quranData.sajdas())}
+          {const cur = $derived(currentGlobal(quranData))}
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarVirtualList
@@ -373,10 +373,10 @@
                 activeIndex={sajdas.findIndex((s) => s.globalIndex === cur)}
               >
                 {#snippet item(i)}
-                  {@const sajda = sajdas[i]!}
-                  {@const target = verseTarget(quranData, `${sajda.surah}:${sajda.ayah}`)}
+                  {const sajda = $derived(sajdas[i]!)}
+                  {const target = $derived(verseTarget(quranData, `${sajda.surah}:${sajda.ayah}`))}
                   {#if target}
-                    {@const active = sajda.globalIndex === cur}
+                    {const active = $derived(sajda.globalIndex === cur)}
                     {#snippet body()}
                       {@render indexBadge(i + 1, active, `${copy.index.sajda} ${i + 1}`)}
                       <span class="flex min-w-0 flex-1 flex-col gap-1">
@@ -395,9 +395,9 @@
             </SidebarGroupContent>
           </SidebarGroup>
         {:else}
-          {@const rangeKind = rangeKindFor(reader.browseMode)}
-          {@const ranges = quranData.ranges(rangeKind)}
-          {@const activeRange = rangeRow(ranges, currentGlobal(quranData))}
+          {const rangeKind = $derived(rangeKindFor(reader.browseMode))}
+          {const ranges = $derived(quranData.ranges(rangeKind))}
+          {const activeRange = $derived(rangeRow(ranges, currentGlobal(quranData)))}
           {#key rangeKind}
           <SidebarGroup>
             <SidebarGroupContent>
@@ -408,10 +408,10 @@
                 activeIndex={activeRange}
               >
                 {#snippet item(i)}
-                  {@const rg = ranges[i]!}
-                  {@const { num } = parseKey(rg.first)}
-                  {@const href = rangeHref(rangeKind, rg, quranData)}
-                  {@const active = i === activeRange}
+                  {const rg = $derived(ranges[i]!)}
+                  {const { num } = $derived(parseKey(rg.first))}
+                  {const href = $derived(rangeHref(rangeKind, rg, quranData))}
+                  {const active = $derived(i === activeRange)}
                   {#if href}
                     {#snippet body()}
                       {@render indexBadge(rg.index, active, copy.sidebar.rangeItem(rangeKind, rg.index))}

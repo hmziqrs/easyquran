@@ -25,7 +25,7 @@
     <h2 class="text-sm font-medium text-muted-foreground">{copy.sectionSurahs}</h2>
     <ul class="flex flex-wrap gap-2">
       {#each suggestions as suggestion (suggestion.num)}
-        {@const href = hrefFor(suggestion.num)}
+        {const href = $derived(hrefFor(suggestion.num))}
         <li>
           {#if href !== null}
             <a

@@ -513,8 +513,8 @@
           <span class="text-sm font-medium text-foreground">{copy.reciter}</span>
           <div class="flex flex-col gap-2" role="radiogroup" aria-label={copy.reciter}>
             {#each AUDIO_CATALOGUE.recordings as rec (rec.id)}
-              {@const selected = rec.id === recording.id}
-              {@const name = reciterById(rec.reciterId)?.name ?? rec.label}
+              {const selected = $derived(rec.id === recording.id)}
+              {const name = $derived(reciterById(rec.reciterId)?.name ?? rec.label)}
               <button
                 type="button"
                 role="radio"
@@ -598,7 +598,7 @@
 
       <ol class="grid grid-cols-4 gap-2">
         {#each windowItems as row (row.index)}
-          {@const current = row.index === queue.index}
+          {const current = $derived(row.index === queue.index)}
           <li>
             <button
               type="button"

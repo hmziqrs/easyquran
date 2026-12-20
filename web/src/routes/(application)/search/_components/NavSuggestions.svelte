@@ -68,8 +68,8 @@
     <h2 class="text-sm font-medium text-muted-foreground">{copy.sectionNav}</h2>
     <ul class="flex flex-wrap gap-2">
       {#each matches as match (match.id)}
-        {@const target = match.target}
-        {@const href = target.kind === "place" ? null : hrefFor(match)}
+        {const target = $derived(match.target)}
+        {const href = $derived(target.kind === "place" ? null : hrefFor(match))}
         <li>
           {#if href !== null}
             <a

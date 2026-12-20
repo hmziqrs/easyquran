@@ -1012,7 +1012,7 @@
 
 {#snippet renderReaderItem(entry: ReaderRenderItem, index: number, gap: number, measure: Attachment<HTMLElement>)}
   {#if entry.kind === "ayah"}
-    {@const view = rowView(entry.ayah, entry.pageData)}
+    {const view = $derived(rowView(entry.ayah, entry.pageData))}
     <VerseRow
       text={view.text}
       isTranslation={view.isTranslation}
@@ -1057,7 +1057,7 @@
       {/if}
       <div class="reading-flow" dir={flowRtl ? "rtl" : undefined}>
         {#each entry.pageData.ayahs as ayah (ayah.key)}
-          {@const view = rowView(ayah, entry.pageData)}
+          {const view = $derived(rowView(ayah, entry.pageData))}
           <ReadingAyah text={view.text} n={ayah.ayah} vKey={ayah.key} isTranslation={view.isTranslation ?? showsTranslation} translationLang={view.translationLang ?? routeEntry?.languageCode} translationDirection={view.translationDirection} translationName={view.translationName} pending={view.pending} script={view.script} />
         {/each}
       </div>

@@ -36,11 +36,11 @@
 
 {#if notifications.lastMessage}
   {#key notifications.messageSeq}
-    {@const n = notifications.lastMessage.notification}
-    {@const data = notifications.lastMessage.data ?? {}}
-    {@const title = n?.title ?? "EasyQuran"}
-    {@const body = n?.body ?? ""}
-    {@const url = typeof data.url === "string" ? data.url : undefined}
+    {const n = $derived(notifications.lastMessage.notification)}
+    {const data = $derived(notifications.lastMessage.data ?? {})}
+    {const title = $derived(n?.title ?? "EasyQuran")}
+    {const body = $derived(n?.body ?? "")}
+    {const url = $derived(typeof data.url === "string" ? data.url : undefined)}
 
     <div
       {@attach autoDismiss}

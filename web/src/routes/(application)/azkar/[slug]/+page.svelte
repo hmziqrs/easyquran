@@ -369,7 +369,7 @@
     </div>
 
     {#each data.refs as group, gi (group.surah)}
-      {@const controller = controllers[gi]}
+      {const controller = $derived(controllers[gi])}
       <section aria-labelledby="snippet-ref-{group.surah}">
         <div class="flex items-center justify-between gap-3 border-b border-reader-divider py-3">
           <h2 id="snippet-ref-{group.surah}" class="text-sm font-medium text-foreground">
@@ -390,7 +390,7 @@
         <div data-source-kind={reader.isReadingMode && flowId !== null ? "translation" : "arabic"}>
           <ol class="ayah-list flex list-none flex-col p-0">
             {#each group.ayahs as row (row.key)}
-              {@const view = rowView(row)}
+              {const view = $derived(rowView(row))}
               <VerseRow
                 text={view.text}
                 n={row.ayah}

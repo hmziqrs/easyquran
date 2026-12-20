@@ -62,7 +62,7 @@
   >
     {#each $virtualizer.getVirtualItems() as row (row.index)}
       <li
-        use:measure
+        {@attach measure}
         data-index={row.index}
         aria-setsize={count}
         aria-posinset={row.index + 1}

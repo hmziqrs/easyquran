@@ -224,7 +224,7 @@
       {:else}
         <ul class="flex flex-col gap-3">
           {#each list as goal (goal.id)}
-            {@const progress = progressOf(goal)}
+            {const progress = $derived(progressOf(goal))}
             <li class="flex flex-col gap-2 rounded-card border border-border p-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="text-sm font-medium text-foreground">

@@ -202,7 +202,7 @@
 >
   <TooltipProvider delayDuration={400}>
   {#if open && copy && paletteCopy}
-    {@const closeLabel = copy.closePanel}
+    {const closeLabel = $derived(copy.closePanel)}
     <div
       id="tweaks-panel"
       bind:this={panelEl}
@@ -303,7 +303,7 @@
                   {prefs.custom[s.key] ?? copy.preset}
                 </span>
                 {#if prefs.custom[s.key]}
-                  {@const resetLabel = copy.resetToPresetLabel(copy.seedNames[s.key])}
+                  {const resetLabel = $derived(copy.resetToPresetLabel(copy.seedNames[s.key]))}
                   <Tooltip>
                     <TooltipTrigger>
                       {#snippet child({ props })}
