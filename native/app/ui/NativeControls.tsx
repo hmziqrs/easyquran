@@ -18,9 +18,9 @@ import { Button, IconButton, type ButtonVariant } from "shadcn-nsh/button";
 import { DatePicker, DatePickerContent, DatePickerTrigger, type DatePickerValue } from "shadcn-nsh/date-picker";
 import { Input } from "shadcn-nsh/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "shadcn-nsh/select";
-import { Slider, type SliderValue } from "shadcn-nsh/slider";
+import { Slider, type SliderNumbers } from "shadcn-nsh/slider";
 import { Switch } from "shadcn-nsh/switch";
-import type { SurfaceRole } from "shadcn-nsh/theme";
+import type { SurfaceLayerName, SurfaceRole } from "shadcn-nsh/theme";
 import { Tabs, TabsList, TabsTrigger } from "shadcn-nsh/tabs";
 
 import { symbolIcon } from "./icons";
@@ -153,7 +153,7 @@ export interface PlatformSliderProps extends HostProps {
   onChange?: (value: number) => void;
 }
 
-function sliderNumber(value: SliderValue): number {
+function sliderNumber(value: SliderNumbers): number {
   if (typeof value === "number") return value;
   return value[0];
 }
@@ -332,7 +332,7 @@ export function PlatformSearchField(props: PlatformSearchFieldProps) {
       class={props.class ? `rounded-full ${props.class}` : "rounded-full"}
       style={props.style}
       testID={props.testID}
-      onChange={(event) => props.onChange?.(event.value)}
+      onValueChange={(value) => props.onChange?.(value)}
     />
   );
 }
@@ -364,7 +364,7 @@ export function PlatformGlassBar(props: PlatformGlassBarProps) {
   }
   return (
     <ThemedSurface
-      role="glass"
+      layer="dock"
       class={`flex-row items-center gap-1 rounded-full p-1 ${props.class ?? ""}`}
       style={props.style}
       testID={props.testID}
@@ -389,6 +389,14 @@ export interface PlatformMaterialProps extends HostProps {
   children?: JSX.Element;
 }
 
+const LAYER_OF_ROLE: Record<Exclude<SurfaceRole, "card" | "inset">, SurfaceLayerName> = {
+  chrome: "chrome",
+  glass: "dock",
+  modal: "modal",
+  overlay: "toast",
+  hint: "tooltip",
+};
+
 export function PlatformMaterial(props: PlatformMaterialProps) {
   if (onMacos) {
     return (
@@ -398,8 +406,16 @@ export function PlatformMaterial(props: PlatformMaterialProps) {
       </View>
     );
   }
+  const role = props.role ?? "chrome";
+  if (role === "card" || role === "inset") {
+    return (
+      <ThemedSurface role={role} class={props.class} style={props.style} testID={props.testID}>
+        {props.children}
+      </ThemedSurface>
+    );
+  }
   return (
-    <ThemedSurface role={props.role ?? "chrome"} class={props.class} style={props.style} testID={props.testID}>
+    <ThemedSurface layer={LAYER_OF_ROLE[role]} class={props.class} style={props.style} testID={props.testID}>
       {props.children}
     </ThemedSurface>
   );

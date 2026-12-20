@@ -138,7 +138,7 @@ function NoteEditor(props: { note: Note; onClose: () => void }): JSX.Element {
         autoFocus
         value={draft()}
         placeholder={tr("reader_note_placeholder", "Write a reflection…")}
-        onChange={(event) => draft.set(event.value)}
+        onValueChange={(value) => draft.set(value)}
         testID="note-input"
       />
       <View class="flex-row items-center justify-end gap-2">
@@ -206,7 +206,7 @@ export function NotesScreen(): JSX.Element {
         value={query()}
         placeholder={tr("reader_notes_search_placeholder", "Search your notes")}
         accessibilityLabel={tr("reader_notes_search_label", "Search notes")}
-        onChange={(event) => query.set(event.value)}
+        onValueChange={(value) => query.set(value)}
         returnKeyType="search"
         testID="notes-search"
       />

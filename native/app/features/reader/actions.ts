@@ -1,10 +1,12 @@
 import { Clipboard } from "nsh";
 import { AlertDialog, type AlertDialogAction } from "nsh/base";
 import { EqShare } from "eq-native";
-import { Share } from "nsh-extra";
+import { Share } from "nsh-share";
 import { getSync, PlatformStore, SyncStore, tr } from "../../stores/app";
 import { describeError } from "./data";
 import { plainText, type LaneData, type VerseData } from "./model";
+
+const share = new Share();
 
 function verseLink(verse: VerseData, sourceId: string | null): string {
   return EqShare.verseLink(verse.surah, verse.ayah, sourceId);
@@ -67,7 +69,7 @@ export async function copyVerse(verse: VerseData, lanes: readonly LaneData[], so
 export async function shareVerseText(verse: VerseData, lanes: readonly LaneData[], sourceId: string | null): Promise<string | null> {
   const link = verseLink(verse, sourceId);
   try {
-    await Share.show({
+    await share.share({
       title: EqShare.verseRef(verse.surah, verse.ayah),
       text: EqShare.verseShareText(shareBody(verse, lanes), verse.surah, verse.ayah, link),
     });
@@ -94,7 +96,7 @@ export async function shareVerseCard(verse: VerseData, lanes: readonly LaneData[
     });
     const path = await EqShare.saveCard(bytes, `easyquran-${verse.surah}-${verse.ayah}.png`);
     try {
-      await Share.show({ title: reference, files: [path] });
+      await share.share({ title: reference, files: [{ path }] });
       return null;
     } catch (error) {
       PlatformStore.breadcrumb(`share card sheet failed: ${describeError(error)}`);

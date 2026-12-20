@@ -39,7 +39,7 @@ function AppealEntry(): JSX.Element {
           keyboardType="url"
           accessibilityLabel={tr("appeal_entry_label", "Appeal link or code")}
           testID="appeal-entry"
-          onChange={(event) => entry.set(event.value)}
+          onValueChange={(value) => entry.set(value)}
           onSubmit={submit}
         />
       </AuthField>
@@ -88,7 +88,7 @@ function AppealForm(props: { token: string }): JSX.Element {
               autoCorrect
               accessibilityLabel={tr("appeal_statement_label", "Your statement")}
               testID="appeal-statement"
-              onChange={(event) => statement.set(event.value)}
+              onValueChange={(value) => statement.set(value)}
             />
           </AuthField>
         }

@@ -48,27 +48,29 @@ export function TafsirSheet(props: { verse: VerseData; onClose: () => void }) {
         if (!open) props.onClose();
       }}
     >
-      <SheetContent side="bottom" bodyClass="gap-3 p-4" testID="tafsir-sheet">
+      <SheetContent side="bottom" testID="tafsir-sheet">
         <SheetHeader>
           <SheetTitle>{tr("reader_commentary_label", "Commentary")}</SheetTitle>
           <SheetDescription>{props.verse.key}</SheetDescription>
         </SheetHeader>
-        <If when={entries.length > 0} else={<Text class="text-sm text-muted-foreground">{tr("reader_translations_no_matches", "No commentary available")}</Text>}>
-          <PlatformPopup
-            items={entries.map((entry) => entry.name)}
-            selected={selected()}
-            label={tr("reader_translations_commentary", "Commentary")}
-            onChange={(index) => {
-              selected.set(index);
-              load(index);
-            }}
-          />
-          <View class="pb-6">
-            <Text class="text-base leading-relaxed text-foreground" testID="tafsir-text">
-              {message()}
-            </Text>
-          </View>
-        </If>
+        <View class="gap-3 p-4">
+          <If when={entries.length > 0} else={<Text class="text-sm text-muted-foreground">{tr("reader_translations_no_matches", "No commentary available")}</Text>}>
+            <PlatformPopup
+              items={entries.map((entry) => entry.name)}
+              selected={selected()}
+              label={tr("reader_translations_commentary", "Commentary")}
+              onChange={(index) => {
+                selected.set(index);
+                load(index);
+              }}
+            />
+            <View class="pb-6">
+              <Text class="text-base leading-relaxed text-foreground" testID="tafsir-text">
+                {message()}
+              </Text>
+            </View>
+          </If>
+        </View>
       </SheetContent>
     </Sheet>
   );

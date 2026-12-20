@@ -101,7 +101,7 @@ export function PressRow(props: {
     <Pressable
       role={props.role ?? "button"}
       accessibilityLabel={props.title}
-      selected={props.checked}
+      accessibilityState={{ selected: props.checked === true, disabled: props.disabled === true }}
       disabled={props.disabled}
       testID={props.testID}
       onPress={() => props.onPress()}

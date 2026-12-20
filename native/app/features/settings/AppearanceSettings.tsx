@@ -33,6 +33,7 @@ const TRANSITION_COPY: Record<ScreenAnimation, { key: string; fallback: string }
   slide: { key: "settings_transition_slide", fallback: "Slide" },
   default: { key: "settings_transition_system", fallback: "System" },
   none: { key: "settings_transition_none", fallback: "None" },
+  shared: { key: "settings_transition_shared", fallback: "Shared" },
 };
 
 function transitionLabel(animation: ScreenAnimation): string {
@@ -45,7 +46,7 @@ function ThemePresetRow(props: { preset: ThemePresetInfo; last: boolean }): JSX.
   return (
     <Pressable
       role="radio"
-      selected={selected()}
+      accessibilityState={{ selected: selected() }}
       accessibilityLabel={props.preset.label}
       testID={`theme-preset-${props.preset.id}`}
       onPress={() => setThemePreset(props.preset.id)}
@@ -68,7 +69,7 @@ function PaletteRow(props: { palette: PaletteInfo; last: boolean }): JSX.Element
   return (
     <Pressable
       role="radio"
-      selected={selected()}
+      accessibilityState={{ selected: selected() }}
       accessibilityLabel={paletteLabel(props.palette.id)}
       testID={`palette-${props.palette.id}`}
       onPress={() => setPalette(props.palette.id)}

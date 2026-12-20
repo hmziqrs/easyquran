@@ -1,7 +1,7 @@
 import type { JSX } from "nsh";
 import { computed, effect, Image, List, signal, Text, token, View, windowSize } from "nsh";
 import { EqQuran, EqRoutes, EqShare, type EqSync } from "eq-native";
-import { Share } from "nsh-extra";
+import { Share } from "nsh-share";
 import { Pressable } from "shadcn-nsh/pressable";
 import { colors } from "shadcn-nsh/theme";
 import { toast } from "shadcn-nsh/toast";
@@ -417,11 +417,13 @@ function ContinueReading(props: { place: HeroPlace | null }): JSX.Element {
   );
 }
 
+const share = new Share();
+
 async function shareVerse(verse: DailyVerse, meaning: string | null): Promise<void> {
   const link = EqShare.verseLink(verse.surah, verse.ayah, null);
   const body = [verse.text ?? "", meaning ?? ""].filter((part) => part !== "").join("\n\n");
   try {
-    await Share.show({ title: EqShare.verseRef(verse.surah, verse.ayah), text: EqShare.verseShareText(body, verse.surah, verse.ayah, link) });
+    await share.share({ title: EqShare.verseRef(verse.surah, verse.ayah), text: EqShare.verseShareText(body, verse.surah, verse.ayah, link) });
   } catch (error) {
     PlatformStore.breadcrumb(`daily ayah share failed: ${String(error)}`);
   }

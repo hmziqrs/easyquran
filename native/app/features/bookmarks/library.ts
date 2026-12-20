@@ -299,7 +299,7 @@ export function offerUndo(message: string, revert: () => Promise<unknown>): void
   toast(message, {
     action: {
       label: tr("reader_bookmarks_undo", "Undo"),
-      onClick: () => {
+      onPress: () => {
         void run();
       },
     },

@@ -35,7 +35,7 @@ libraries = ["../../src/services/push/android/fcm.jar"]
 eq-core = { path = "../../crates/eq-core" }
 nsh-core = { version = "0.10.1", features = ["svg"] }
 nsh-base = { version = "0.10.1", default-features = false }
-nsh-extra = { version = "0.10.1", features = ["push", "share", "speech"] }
+nsh-extra = { version = "0.10.1", features = ["push", "speech"] }
 nsh-http = "0.3.0"
 nsh-device-info = "0.3.0"
 nsh-firebase-core = { git = "https://github.com/SuperNSH/firebase", rev = "d4ce96725594c97ae483ec0d4cf0a993bbd5ec0f" }

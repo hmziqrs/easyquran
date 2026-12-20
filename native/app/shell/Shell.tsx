@@ -4,7 +4,7 @@ import { Dialog } from "nsh/base";
 import { currentWindow, isAvailable as desktopAvailable } from "nsh/desktop";
 import { BackHandler, Icon, TabBar, type TabBarItem } from "nsh/mobile";
 import { CommandBar, type CommandBarItem, KitGlassButton, KitMaterial, SoftEdges } from "eq-native";
-import { Button } from "shadcn-nsh/button";
+import { Toggle } from "shadcn-nsh/toggle";
 import { Command, type CommandItem } from "shadcn-nsh/command";
 import { NavPage, NavStack, type NavPageSlot } from "shadcn-nsh/nav-stack";
 import { Pressable } from "shadcn-nsh/pressable";
@@ -327,16 +327,17 @@ function routeInTab(route: string, tab: TabSpec): boolean {
 
 function SidebarRow(props: { tab: TabSpec }): JSX.Element {
   return (
-    <Button
-      variant="ghost"
+    <Toggle
+      variant="default"
       size="sm"
-      selected={routeInTab(currentRoute(), props.tab)}
+      text
+      pressed={routeInTab(currentRoute(), props.tab)}
       testID={`nav-row-${props.tab.id}`}
       class="w-full justify-start"
-      onPress={() => openRoute(props.tab.root)}
+      onPressedChange={() => openRoute(props.tab.root)}
     >
       {tabLabel(props.tab)}
-    </Button>
+    </Toggle>
   );
 }
 

@@ -134,7 +134,6 @@ function FallbackActionMenu(props: NativeActionMenuProps) {
   return (
     <Menu>
       <MenuTrigger
-        size="icon"
         variant={props.variant ?? "ghost"}
         icon={symbolIcon(props.symbol ?? DEFAULT_SYMBOL, props.icon)}
         accessibilityLabel={props.label}

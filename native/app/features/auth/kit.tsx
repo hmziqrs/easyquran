@@ -1,5 +1,5 @@
 import type { JSX } from "nsh";
-import { signal, Text, View } from "nsh";
+import { signal, split, Text, View } from "nsh";
 import { Button } from "shadcn-nsh/button";
 import { Input, type InputProps } from "shadcn-nsh/input";
 
@@ -58,8 +58,11 @@ export function AuthField(props: {
   );
 }
 
-export function AuthInput(props: InputProps): JSX.Element {
-  return <Input autoCapitalize="none" autoCorrect={false} {...props} />;
+type FormInputProps = InputProps & { onChange?: (event: { value: string }) => void };
+
+export function AuthInput(props: FormInputProps): JSX.Element {
+  const [own, rest] = split(props, ["onChange"]);
+  return <Input autoCapitalize="none" autoCorrect={false} {...rest} onValueChange={(value) => own.onChange?.({ value })} />;
 }
 
 export function SubmitButton(props: { title: string; pending: boolean; testID?: string; onPress: () => void }): JSX.Element {

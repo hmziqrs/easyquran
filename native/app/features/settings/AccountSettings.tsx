@@ -133,8 +133,8 @@ function SignedIn(): JSX.Element {
             autoCorrect={false}
             accessibilityLabel={tr("account_delete_field_email", "Type your email to confirm")}
             testID="account-delete-email"
-            onChange={(event) => {
-              deleteEmail.set(event.value);
+            onValueChange={(value) => {
+              deleteEmail.set(value);
               deleteError.set(null);
             }}
           />

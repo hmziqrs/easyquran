@@ -5,6 +5,7 @@ use eq_core::{
     device::{DeviceEnv, FormFactor, Platform},
     kv::{KeyValue, SecretStore},
 };
+use nsh_device_info::DeviceInfo;
 
 use super::{
     storage::{NshKv, PlatformSecrets, SharedSecrets},
@@ -30,22 +31,24 @@ pub fn device_env() -> DeviceEnv {
     DeviceEnv {
         platform,
         form_factor,
-        os_major: os_major(),
+        os_major: os_major(platform),
         app_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
         os_id: os_id(),
     }
 }
 
-fn os_major() -> Option<i32> {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
-    {
-        let version = objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion();
-        i32::try_from(version.majorVersion).ok().filter(|&v| v > 0)
+fn os_major(platform: Platform) -> Option<i32> {
+    if !matches!(platform, Platform::Ios | Platform::Macos) {
+        return None;
     }
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-    {
-        None
-    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .ok()?;
+    let info = DeviceInfo::new();
+    let version = runtime.block_on(info.os_version()).ok()?;
+    let major = i32::from(version.major);
+    (major > 0).then_some(major)
 }
 
 fn os_id() -> Option<String> {

@@ -111,101 +111,103 @@ export function RepeatSheet() {
     <Sheet open={RepeatSheetState.open()} onOpenChange={(open) => {
         if (!open) RepeatSheetState.hide();
       }}>
-      <SheetContent side="bottom" bodyClass="gap-3 p-4" testID="repeat-sheet">
+      <SheetContent side="bottom" testID="repeat-sheet">
         <SheetHeader>
           <SheetTitle>{tr("audio_repeat_title", "Repeat")}</SheetTitle>
           <SheetDescription>{tr("audio_repeat_awake", "The screen stays on while repeating.")}</SheetDescription>
         </SheetHeader>
-        <If when={recs.length > 0}>
-          <PlatformPopup
-            items={recs.map((rec) => rec.label)}
-            selected={Math.max(0, recIndex())}
-            label={tr("audio_now_playing", "Reciter")}
-            onChange={(index) => {
-              const rec = recs[index];
-              if (rec !== undefined) setRecording(rec.id);
+        <View class="gap-3 p-4">
+          <If when={recs.length > 0}>
+            <PlatformPopup
+              items={recs.map((rec) => rec.label)}
+              selected={Math.max(0, recIndex())}
+              label={tr("audio_now_playing", "Reciter")}
+              onChange={(index) => {
+                const rec = recs[index];
+                if (rec !== undefined) setRecording(rec.id);
+              }}
+            />
+          </If>
+          <Text class="text-sm font-semibold text-foreground">
+            {trArgs("audio_repeat_verse", "Surah {surah}", { surah: surahInfo(surah())?.transliteration ?? String(surah()) })}
+          </Text>
+          <StepperRow
+            label={tr("audio_repeat_from", "From")}
+            value={from()}
+            bounds={ayahBounds()}
+            testID="repeat-from"
+            onChange={(value) => {
+              from.set(value);
+              if (to() < value) to.set(value);
             }}
           />
-        </If>
-        <Text class="text-sm font-semibold text-foreground">
-          {trArgs("audio_repeat_verse", "Surah {surah}", { surah: surahInfo(surah())?.transliteration ?? String(surah()) })}
-        </Text>
-        <StepperRow
-          label={tr("audio_repeat_from", "From")}
-          value={from()}
-          bounds={ayahBounds()}
-          testID="repeat-from"
-          onChange={(value) => {
-            from.set(value);
-            if (to() < value) to.set(value);
-          }}
-        />
-        <StepperRow
-          label={tr("audio_repeat_to", "To")}
-          value={to()}
-          bounds={{ min: from(), max: ayahBounds().max }}
-          testID="repeat-to"
-          onChange={(value) => to.set(value)}
-        />
-        <StepperRow
-          label={tr("audio_repeat_ayah_count", "Repeat each ayah")}
-          value={ayahRepeat()}
-          bounds={ayahLimit}
-          testID="repeat-ayah"
-          onChange={(value) => ayahRepeat.set(value)}
-        />
-        <StepperRow
-          label={tr("audio_repeat_set_count", "Repeat the set")}
-          value={setRepeat()}
-          bounds={setLimit}
-          testID="repeat-set"
-          onChange={(value) => setRepeat.set(value)}
-        />
-        <StepperRow
-          label={tr("audio_repeat_delay", "Pause between (ms)")}
-          value={delayMs()}
-          bounds={delayLimit}
-          step={500}
-          testID="repeat-delay"
-          onChange={(value) => delayMs.set(value)}
-        />
-        <If when={invalid()}>
-          <Text class="text-sm text-destructive">{tr("audio_repeat_invalid", "That range can't be repeated.")}</Text>
-        </If>
-        <If when={AudioStore.repeating()}>
-          <Text class="text-sm text-muted-foreground">{progress()}</Text>
-        </If>
-        <View class="flex-row gap-2">
-          <PlatformButton
-            class="flex-1"
-            title={tr("audio_repeat_start", "Start")}
-            symbol="repeat"
-            testID="repeat-start"
-            onPress={begin}
+          <StepperRow
+            label={tr("audio_repeat_to", "To")}
+            value={to()}
+            bounds={{ min: from(), max: ayahBounds().max }}
+            testID="repeat-to"
+            onChange={(value) => to.set(value)}
           />
-          <If when={AudioStore.repeating()}>
-            <PlatformButton class="flex-1" variant="gray" title={tr("audio_repeat_stop", "Stop")} onPress={() => stopRepeat()} />
+          <StepperRow
+            label={tr("audio_repeat_ayah_count", "Repeat each ayah")}
+            value={ayahRepeat()}
+            bounds={ayahLimit}
+            testID="repeat-ayah"
+            onChange={(value) => ayahRepeat.set(value)}
+          />
+          <StepperRow
+            label={tr("audio_repeat_set_count", "Repeat the set")}
+            value={setRepeat()}
+            bounds={setLimit}
+            testID="repeat-set"
+            onChange={(value) => setRepeat.set(value)}
+          />
+          <StepperRow
+            label={tr("audio_repeat_delay", "Pause between (ms)")}
+            value={delayMs()}
+            bounds={delayLimit}
+            step={500}
+            testID="repeat-delay"
+            onChange={(value) => delayMs.set(value)}
+          />
+          <If when={invalid()}>
+            <Text class="text-sm text-destructive">{tr("audio_repeat_invalid", "That range can't be repeated.")}</Text>
           </If>
+          <If when={AudioStore.repeating()}>
+            <Text class="text-sm text-muted-foreground">{progress()}</Text>
+          </If>
+          <View class="flex-row gap-2">
+            <PlatformButton
+              class="flex-1"
+              title={tr("audio_repeat_start", "Start")}
+              symbol="repeat"
+              testID="repeat-start"
+              onPress={begin}
+            />
+            <If when={AudioStore.repeating()}>
+              <PlatformButton class="flex-1" variant="gray" title={tr("audio_repeat_stop", "Stop")} onPress={() => stopRepeat()} />
+            </If>
+          </View>
+          <Text class="pt-2 text-sm font-semibold text-foreground">{tr("audio_presets", "Presets")}</Text>
+          <Each of={presetList()} key={(preset) => preset.id}>
+            {(preset) => (
+              <View class="flex-row items-center gap-2">
+                <Text class="flex-1 text-sm text-foreground">{presetLabel(preset())}</Text>
+                <PlatformButton variant="plain" title={tr("audio_preset_load", "Load")} onPress={() => load(preset())} />
+                <NativeIconButton
+                  symbol="trash"
+                  label={tr("audio_preset_delete", "Delete preset")}
+                  onPress={() => presetList.set(deletePreset(preset().id))}
+                />
+              </View>
+            )}
+          </Each>
+          <PlatformButton
+            variant="tinted"
+            title={tr("audio_preset_save", "Save as preset")}
+            onPress={() => presetList.set(savePreset(`${surahInfo(surah())?.transliteration ?? surah()} ${from()}–${to()}`, input()))}
+          />
         </View>
-        <Text class="pt-2 text-sm font-semibold text-foreground">{tr("audio_presets", "Presets")}</Text>
-        <Each of={presetList()} key={(preset) => preset.id}>
-          {(preset) => (
-            <View class="flex-row items-center gap-2">
-              <Text class="flex-1 text-sm text-foreground">{presetLabel(preset())}</Text>
-              <PlatformButton variant="plain" title={tr("audio_preset_load", "Load")} onPress={() => load(preset())} />
-              <NativeIconButton
-                symbol="trash"
-                label={tr("audio_preset_delete", "Delete preset")}
-                onPress={() => presetList.set(deletePreset(preset().id))}
-              />
-            </View>
-          )}
-        </Each>
-        <PlatformButton
-          variant="tinted"
-          title={tr("audio_preset_save", "Save as preset")}
-          onPress={() => presetList.set(savePreset(`${surahInfo(surah())?.transliteration ?? surah()} ${from()}–${to()}`, input()))}
-        />
       </SheetContent>
     </Sheet>
   );

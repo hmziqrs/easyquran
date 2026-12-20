@@ -154,7 +154,13 @@ function onRowChoice(library: Library, mark: Bookmark, choice: ActionMenuChoice)
 
 function FolderChip(props: { label: string; selected: boolean; onPress: () => void; testID: string }): JSX.Element {
   return (
-    <Button size="sm" variant={props.selected ? "secondary" : "outline"} selected={props.selected} onPress={props.onPress} testID={props.testID}>
+    <Button
+      size="sm"
+      variant={props.selected ? "secondary" : "outline"}
+      accessibilityState={{ selected: props.selected }}
+      onPress={props.onPress}
+      testID={props.testID}
+    >
       {props.label}
     </Button>
   );
