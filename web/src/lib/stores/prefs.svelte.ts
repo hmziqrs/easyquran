@@ -218,11 +218,17 @@ class PrefsStore {
     const el = document.documentElement;
     el.dataset.palette = this.palette;
     el.dataset.mode = this.theme;
+    el.dataset.themeMode = this.mode;
     el.classList.toggle("dark", this.theme === "dark");
     el.classList.toggle("light", this.theme !== "dark");
     delete el.dataset.theme;
     delete el.dataset.surface;
     delete el.dataset.accent;
+    document.dispatchEvent(
+      new CustomEvent("brand:theme-change", {
+        detail: { mode: this.mode, resolved: this.theme },
+      }),
+    );
 
     const tokens = this.customTokens;
     for (const prop of CUSTOM_PROPS) {

@@ -154,11 +154,17 @@ pub async fn load_catalogue(path: &str) -> Result<Box<[CatalogueEntry]>, QuranLo
                 .any(|c| matches!(c, std::path::Component::ParentDir)),
             || format!("translation {} file.path must not contain '..'", r.id),
         )?;
+        // why: the immutable upstream index.min.json tags Roman Urdu (Latin script) as rtl.
+        let direction = if r.id == "qul.r831.maududi-roman-urdu" {
+            "ltr".to_string()
+        } else {
+            r.direction
+        };
         out.push(CatalogueEntry {
             id: r.id.into_boxed_str(),
             language: r.language.into_boxed_str(),
             language_code: r.language_code.into_boxed_str(),
-            direction: r.direction.into_boxed_str(),
+            direction: direction.into_boxed_str(),
             name: r.name.into_boxed_str(),
             translator: r.translator.map(|s| s.into_boxed_str()),
             path: r.file.path.into_boxed_str(),

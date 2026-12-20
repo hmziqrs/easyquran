@@ -167,11 +167,9 @@ export function createReader(): ReaderApi {
   const verseCache = createVerseCache(core);
   const share = createReaderShare();
 
-  return {
+  const api = {
     hydrate: (modeOverride?: ReaderMode) => persistence.hydrate(modeOverride),
     dispose: () => persistence.dispose(),
-    ...sessionMembers(session),
-    ...settingsMembers(settings),
     getNote: (key: VerseKey) => annotations.getNote(key),
     setNote: (key: VerseKey, v: string, sourceId: string | null = null) => annotations.setNote(key, v, sourceId),
     getNoteMeta: (key: VerseKey) => annotations.getNoteMeta(key),
@@ -195,7 +193,7 @@ export function createReader(): ReaderApi {
     },
     progressFor: (num: number) => annotations.progressFor(num),
     versesFor: (num: number) => verseCache.versesFor(num),
-    seedAyahs: (ayahs) => verseCache.seedAyahs(ayahs),
+    seedAyahs: (ayahs: Parameters<ReaderApi["seedAyahs"]>[0]) => verseCache.seedAyahs(ayahs),
     refreshFromWorker: (num: number) => verseCache.refreshFromWorker(num),
     copyVerse: (key: VerseKey, text: string) => share.copyVerse(key, text),
     shareVerse: (key: VerseKey, text: string) => share.shareVerse(key, text),
@@ -206,6 +204,11 @@ export function createReader(): ReaderApi {
       share.copyRange(from, to, verses, options),
     copyLink: (link: string) => share.copyLink(link),
   };
+
+  Object.defineProperties(api, Object.getOwnPropertyDescriptors(sessionMembers(session)));
+  Object.defineProperties(api, Object.getOwnPropertyDescriptors(settingsMembers(settings)));
+
+  return api as ReaderApi;
 }
 
 export const reader: ReaderApi = createReader();

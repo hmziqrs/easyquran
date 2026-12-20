@@ -35,6 +35,18 @@
           delete d.dataset.theme;
           delete d.dataset.surface;
           delete d.dataset.accent;
+          window.__brandTheme = {
+            key: "easyquran.prefs",
+            fallback: "dark",
+            get: function () {
+              var resolved = d.dataset.mode === "light" ? "light" : "dark";
+              var selected = d.dataset.themeMode;
+              var currentMode =
+                selected === "light" || selected === "dark" || selected === "system" ? selected : resolved;
+              return { mode: currentMode, resolved: resolved };
+            },
+          };
+          d.dataset.themeMode = p.mode === "light" || p.mode === "dark" || p.mode === "system" ? p.mode : mode;
           var c = p.custom || {};
           if (c.bg) d.style.setProperty("--background", c.bg);
           if (c.accent) d.style.setProperty("--primary", c.accent);

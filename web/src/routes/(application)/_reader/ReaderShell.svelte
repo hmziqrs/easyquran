@@ -23,21 +23,18 @@
   import { stickyNav } from "#lib/stores/sticky-nav.svelte.js";
   import AppSidebar from "./Sidebar.svelte";
   import { changeTypography } from "./typography-change";
-  import PositionIndicator from "./PositionIndicator.svelte";
   import TranslationButton from "./TranslationButton.svelte";
   import ReaderModeToggle from "./ReaderModeToggle.svelte";
   import PinsDrawer from "./PinsDrawer.svelte";
 
   let {
     header,
-    position = null,
     textTools = true,
     translationsTool = false,
     onStackChanged = null,
     children,
   }: {
     header: Snippet;
-    position?: { globalPage: number; juz?: number | null; hizb?: number | null } | null;
     textTools?: boolean;
     translationsTool?: boolean;
     onStackChanged?: (() => void) | null;
@@ -103,9 +100,6 @@
           {/if}
           <div class="flex min-w-0 flex-1 items-center gap-3 overflow-hidden whitespace-nowrap">
             {@render header()}
-            {#if position}
-              <PositionIndicator initial={position} />
-            {/if}
           </div>
           {#if mounted && (textTools || translationsTool)}
             <TranslationButton {routeTranslationId} {onStackChanged} />

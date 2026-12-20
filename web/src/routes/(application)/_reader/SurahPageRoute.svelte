@@ -31,6 +31,7 @@
   const copy = getReaderUiCopy();
   const surah = $derived(data.pageData.surah);
   let scrolledPage = $state<typeof data.pageData | null>(null);
+  let headerTitleVisible = $state(false);
   let anchorScrolling = $state(false);
   let readerView: SurahReader | null = $state(null);
   const activePage = $derived(scrolledPage ?? data.pageData);
@@ -203,6 +204,15 @@
     revealedAyah = ayah;
     void revealRequestedAyah(ayah);
   });
+
+  $effect(() => {
+    const syncHeaderTitle = (): void => {
+      headerTitleVisible = window.scrollY > 88;
+    };
+    syncHeaderTitle();
+    window.addEventListener("scroll", syncHeaderTitle, { passive: true });
+    return () => window.removeEventListener("scroll", syncHeaderTitle);
+  });
 </script>
 
 <Seo
@@ -220,9 +230,15 @@
   ]}
 />
 
-<ReaderShell position={{ globalPage: activePage.page.globalPage, juz: data.juz, hizb: data.hizb }}>
+<ReaderShell>
   {#snippet header()}
-    <span class="inline-flex min-w-0 items-baseline gap-2 truncate text-sm font-medium text-foreground">
+    <span
+      aria-hidden={!headerTitleVisible}
+      class={[
+        "inline-flex min-w-0 items-baseline gap-2 truncate text-sm font-medium text-foreground transition-opacity duration-150",
+        headerTitleVisible ? "opacity-100" : "pointer-events-none opacity-0",
+      ]}
+    >
       <span class="truncate">{surah.num}. {surah.name}</span>
       <span dir="rtl" lang="ar" class="hidden shrink-0 text-base leading-none text-muted-foreground sm:inline" style="font-family: var(--font-arabic)">{surah.arabic}</span>
     </span>
