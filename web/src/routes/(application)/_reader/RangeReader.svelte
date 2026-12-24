@@ -329,34 +329,52 @@
   <div class="sr-only" aria-live="polite">{stackedAnnouncement}</div>
   <ResumePill />
   <TooltipProvider delayDuration={300}>
-    {#each groups as g (g.surah.num)}
-      <div>
-        <div class="flex items-center justify-between gap-3 border-b border-reader-divider py-3">
-          <span class="min-w-0 truncate text-sm font-medium text-foreground">{g.surah.num}. {g.surah.name}</span>
-          <Tooltip>
-            <TooltipTrigger>
-              {#snippet child({ props })}
-                <button
-                  {...props}
-                  type="button"
-                  onclick={() => openSurah(g.surah)}
-                  aria-label={copy.range.fullSurah}
-                  class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-control px-3 text-xs font-medium text-brand-ink transition-colors hover:bg-brand/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+    {#each groups as g, groupIndex (g.surah.num)}
+      <section class={groupIndex > 0 ? "mt-12" : "pt-4"}>
+        <Tooltip>
+          <TooltipTrigger>
+            {#snippet child({ props })}
+              <button
+                {...props}
+                type="button"
+                onclick={() => openSurah(g.surah)}
+                aria-label={`${g.surah.num}. ${g.surah.name}`}
+                class="group flex w-full cursor-pointer items-center gap-4 rounded-card border border-brand/20 bg-brand/10 p-4 text-start transition-colors hover:border-brand/40 hover:bg-brand/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring sm:gap-6 sm:p-6 dark:bg-brand/15 dark:hover:bg-brand/20"
+              >
+                <span
+                  dir="rtl"
+                  lang="ar"
+                  class="shrink-0 text-headline text-brand-ink"
+                  style="font-family: var(--font-arabic)"
                 >
-                  <span dir="rtl" lang="ar" class="text-base" style="font-family: var(--font-arabic)">{g.surah.arabic}</span>
-                  <span>{copy.range.fullSurah}</span>
-                </button>
-              {/snippet}
-            </TooltipTrigger>
-            <TooltipContent>{copy.range.fullSurah}</TooltipContent>
-          </Tooltip>
-        </div>
+                  {g.surah.arabic}
+                </span>
+                <span class="flex min-w-0 flex-1 flex-col gap-1">
+                  <span class="truncate text-lg font-medium text-brand-ink tabular-nums">
+                    {g.surah.num}. {g.surah.name}
+                  </span>
+                  {#if g.surah.meaning}
+                    <span class="truncate text-sm text-foreground-secondary">
+                      {g.surah.meaning}
+                    </span>
+                  {/if}
+                </span>
+                <Icon
+                  name="arrow-right"
+                  size={16}
+                  class="shrink-0 text-brand-ink transition-colors group-hover:text-foreground rtl:rotate-180"
+                />
+              </button>
+            {/snippet}
+          </TooltipTrigger>
+          <TooltipContent>{copy.range.fullSurah}</TooltipContent>
+        </Tooltip>
         {#if g.opener}
-          <div
-            class="surah-opener-bismillah flex justify-center border-b border-reader-divider pb-6"
-          >
-            <Bismillah class="w-44 text-quran-foreground" title={g.opener} />
+          <div class="my-8 flex justify-center">
+            <Bismillah class="w-44 text-quran-foreground sm:w-48" title={g.opener} />
           </div>
+        {:else}
+          <div class="mb-6" aria-hidden="true"></div>
         {/if}
         <ol class="ayah-list flex list-none flex-col p-0">
           {#each g.ayahs as a (a.key)}
@@ -372,7 +390,7 @@
             />
           {/each}
         </ol>
-      </div>
+      </section>
     {/each}
   </TooltipProvider>
 
@@ -437,10 +455,6 @@
 </div>
 
 <style>
-  .surah-opener-bismillah {
-    margin-block: 48px;
-  }
-
   :global([data-reader-mode="reading"] [data-source-kind="arabic"]) .ayah-list {
     display: block;
     direction: rtl;

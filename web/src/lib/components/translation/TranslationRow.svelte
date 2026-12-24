@@ -31,6 +31,7 @@
     offlineLabel,
     downloadedLabel,
     needsInternetLabel,
+    recentLabel,
     sources,
     onPick,
     onToggle,
@@ -49,6 +50,7 @@
     offlineLabel: string;
     downloadedLabel: string;
     needsInternetLabel: string;
+    recentLabel?: string;
     sources?: { key: string; count: number; expanded: boolean };
     onPick: (id: string) => void;
     onToggle: (id: string) => void;
@@ -138,6 +140,14 @@
         <span data-row-source class="flex-none">
           {SOURCE_SHORT[source]}
         </span>
+        {#if recentLabel}
+          <Tag
+            data-row-recent
+            class="border border-border bg-transparent text-muted-foreground"
+          >
+            {recentLabel}
+          </Tag>
+        {/if}
       </span>
     </span>
   {/snippet}

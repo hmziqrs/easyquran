@@ -123,7 +123,7 @@
 <LandingCards />
 
 <Container class="pb-16">
-  <section aria-label={landing.indexLabel} class="flex flex-col gap-4">
+  <section id="surahs" aria-label={landing.indexLabel} class="flex flex-col gap-4">
     <h2 class="text-sm font-medium text-muted-foreground">{landing.indexLabel}</h2>
     <ul class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {#each exploreCards as card (card.id)}

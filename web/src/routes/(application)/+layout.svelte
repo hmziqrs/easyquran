@@ -62,7 +62,7 @@
     }
     if (pathname.startsWith("/azkar")) {
       const bare = pathname.slice(1);
-      return locale === "en" ? `/${bare}` : `/ar${bare}`;
+      return locale === "en" ? `/${bare}` : `/ar/${bare}`;
     }
     return readerHrefFor(locale, canonicalReaderHref);
   }

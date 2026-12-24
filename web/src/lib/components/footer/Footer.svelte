@@ -54,8 +54,6 @@
   lede={copy.blurb}
   {columns}
   family={false}
-  signature={false}
-  credit={false}
   legal={`© ${year} ${brand}. ${copy.builtBy} `}
 >
   {#snippet legalAfter()}

@@ -54,8 +54,6 @@
   import StackedLaneSettings from "./StackedLaneSettings.svelte";
   import TranslationRow from "./TranslationRow.svelte";
 
-  const RECENT_GROUP_MAX = 5;
-
   let {
     open = $bindable(false),
     readPick = null,
@@ -84,21 +82,6 @@
       return [entry];
     }),
   );
-
-  const recentRows = $derived.by(() => {
-    const seen = new Set<string>();
-    const rows: TranslationCatalogueEntry[] = [];
-    for (const id of translationRecents.ids) {
-      if (rows.length >= RECENT_GROUP_MAX) break;
-      const entry = TRANSLATION_CATALOGUE_BY_ID.get(id);
-      if (!entry || isTafsirTranslation(entry.id)) continue;
-      const key = translationAuthorKey(entry);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      rows.push(entry);
-    }
-    return rows;
-  });
 
   const commentaryRows = $derived(TRANSLATION_CATALOGUE.filter((t) => isTafsirTranslation(t.id)));
 
@@ -228,6 +211,10 @@
     return rank === -1 ? Number.MAX_SAFE_INTEGER : rank;
   }
 
+  function rowRecentLabel(id: string): string | undefined {
+    return translationRecents.rankOf(id) !== -1 ? recentLabel : undefined;
+  }
+
   const activeEntries = $derived.by(() => {
     const entries = activeGroup?.entries ?? [];
     return entries
@@ -293,10 +280,6 @@
     if (picking || searchActive || activeGroup === undefined) return false;
     return commentaryRows.some((t) => t.language === activeGroup.language);
   });
-
-  const paneRowCount = $derived(
-    activeEntries.length + (commentaryVisible ? commentaryRows.length : 0),
-  );
 
   const selectedRows = $derived.by(() => {
     const rows: TranslationCatalogueEntry[] = [];
@@ -515,39 +498,6 @@
               paneVisible ? "flex" : "hidden",
             )}
           >
-            {#if !searchActive && recentRows.length > 0}
-              <section
-                data-recent-group
-                class="flex-none border-b border-border px-2 pb-2"
-              >
-                <h4 class="px-3 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-                  {recentLabel}
-                </h4>
-                <ul class="flex flex-col gap-1">
-                  {#each recentRows as entry (entry.id)}
-                    {const checked = $derived(isSelected(entry.id))}
-                    <TranslationRow
-                      {entry}
-                      withLanguage={true}
-                      list="recent"
-                      {picking}
-                      {checked}
-                      disabled={!picking && isFull && !checked}
-                      href={rowHref(entry)}
-                      cached={cachedIds.has(entry.id)}
-                      {copy}
-                      {offlineLabel}
-                      {downloadedLabel}
-                      {needsInternetLabel}
-                      onPick={pick}
-                      onToggle={toggle}
-                      onToggleSources={toggleAuthorSources}
-                      onNavigate={closeModal}
-                    />
-                  {/each}
-                </ul>
-              </section>
-            {/if}
             {#snippet paneBack()}
               <button
                 type="button"
@@ -630,13 +580,9 @@
               {/if}
             {:else if activeGroup}
               <div
-                class="sticky top-0 z-10 flex h-12 flex-none items-center gap-2 border-b border-border bg-popover px-4"
+                class="sticky top-0 z-10 flex h-12 flex-none items-center gap-2 border-b border-border bg-popover px-4 md:hidden"
               >
                 {@render paneBack()}
-                <h3 class="text-sm font-medium text-foreground">{activeGroup.language}</h3>
-                <span data-results-count class="text-xs tabular-nums text-muted-foreground">
-                  {copy.translations.results(paneRowCount)}
-                </span>
               </div>
               <ul class="flex flex-col gap-1 p-2">
                 {#each activeGroups as group (group.key)}
@@ -654,6 +600,7 @@
                     {offlineLabel}
                     {downloadedLabel}
                     {needsInternetLabel}
+                    recentLabel={rowRecentLabel(group.representative.id)}
                     sources={group.rest.length > 0
                       ? {
                           key: group.key,
@@ -682,6 +629,7 @@
                         {offlineLabel}
                         {downloadedLabel}
                         {needsInternetLabel}
+                        recentLabel={rowRecentLabel(variant.id)}
                         onPick={pick}
                         onToggle={toggle}
                         onToggleSources={toggleAuthorSources}
@@ -712,6 +660,7 @@
                         {offlineLabel}
                         {downloadedLabel}
                         {needsInternetLabel}
+                        recentLabel={rowRecentLabel(entry.id)}
                         onPick={pick}
                         onToggle={toggle}
                         onToggleSources={toggleAuthorSources}
