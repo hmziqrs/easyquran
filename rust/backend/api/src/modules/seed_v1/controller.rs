@@ -523,6 +523,8 @@ pub async fn seed_forgot_passwords(
             code_hash,
             created_at: chrono::Utc::now().fixed_offset(),
             updated_at: chrono::Utc::now().fixed_offset(),
+            attempts: 0,
+            requested_at: Some(chrono::Utc::now().fixed_offset()),
         };
 
         let active_model = forgot_password::ActiveModel {
@@ -531,6 +533,8 @@ pub async fn seed_forgot_passwords(
             code_hash: Set(forgot_password.code_hash),
             created_at: Set(forgot_password.created_at),
             updated_at: Set(forgot_password.updated_at),
+            attempts: Set(forgot_password.attempts),
+            requested_at: Set(forgot_password.requested_at),
         };
 
         if let Err(err) = active_model.insert(&state.sea_db).await {

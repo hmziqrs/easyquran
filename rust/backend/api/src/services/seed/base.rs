@@ -745,6 +745,8 @@ async fn seed_forgot_passwords(db: &DatabaseConnection) -> SeedResult<()> {
                 code_hash,
                 created_at,
                 updated_at: created_at,
+                attempts: 0,
+                requested_at: Some(created_at),
             };
 
             let active_model = forgot_password::ActiveModel {
@@ -752,6 +754,8 @@ async fn seed_forgot_passwords(db: &DatabaseConnection) -> SeedResult<()> {
                 user_id: Set(forgot.user_id),
                 created_at: Set(forgot.created_at),
                 updated_at: Set(forgot.updated_at),
+                attempts: Set(forgot.attempts),
+                requested_at: Set(forgot.requested_at),
                 code_hash: Set(forgot.code_hash),
             };
 
