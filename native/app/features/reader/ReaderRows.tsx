@@ -25,6 +25,8 @@ export interface RowContext {
   words: () => boolean;
   arabicSize: () => number;
   laneSize: () => number;
+  arabicFont: () => string | undefined;
+  laneFont: (rtl: boolean) => string | undefined;
   playing: () => string | null;
   audio: () => boolean;
   play: (verse: VerseData) => void;
@@ -72,7 +74,7 @@ function AyahBadge(props: { label: string }) {
   );
 }
 
-function HeaderView(props: { row: HeaderRow }) {
+function HeaderView(props: { row: HeaderRow; ctx: RowContext }) {
   const info = (): ReturnType<typeof surahInfo> => surahInfo(props.row.surah);
   return (
     <View class="items-center gap-1.5 px-5 pb-6 pt-10" style={READING_COLUMN} testID={`surah-header-${props.row.surah}`}>
@@ -84,13 +86,21 @@ function HeaderView(props: { row: HeaderRow }) {
         {trArgs("reader_index_ayah_count", "{count} ayahs", { count: info()?.ayahCount ?? 0 })}
       </Text>
       <If when={props.row.opener}>
-        {(opener) => <ArabicAyah class="pt-5" segments={plainSegments(opener())} size={28} label={opener()} />}
+        {(opener) => (
+          <ArabicAyah
+            class="pt-5"
+            segments={plainSegments(opener())}
+            size={28}
+            font={props.ctx.arabicFont()}
+            label={opener()}
+          />
+        )}
       </If>
     </View>
   );
 }
 
-function LaneView(props: { lane: LaneData; size: number }) {
+function LaneView(props: { lane: LaneData; size: number; family: string | undefined }) {
   return (
     <View class="gap-1.5">
       <Text class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -98,7 +108,12 @@ function LaneView(props: { lane: LaneData; size: number }) {
       </Text>
       <Text
         class="text-foreground"
-        style={{ fontSize: props.size, lineHeight: props.size * 1.65, writingDirection: props.lane.rtl ? "rtl" : "ltr" }}
+        style={{
+          fontSize: props.size,
+          lineHeight: props.size * 1.65,
+          fontFamily: props.family,
+          writingDirection: props.lane.rtl ? "rtl" : "ltr",
+        }}
       >
         {props.lane.text === "" ? tr("reader_translation_empty_verse", "—") : props.lane.text}
       </Text>
@@ -121,6 +136,7 @@ function VerseView(props: { row: VerseRow; ctx: RowContext }) {
         segments={verseSegments(props.row.verse, props.ctx.tajweed())}
         number={props.row.verse.ayah}
         size={props.ctx.arabicSize()}
+        font={props.ctx.arabicFont()}
         script={props.row.verse.script}
         label={props.row.key}
         testID={`ayah-${props.row.key}`}
@@ -131,7 +147,7 @@ function VerseView(props: { row: VerseRow; ctx: RowContext }) {
         </Text>
       </If>
       <Each of={props.row.lanes} key={(lane) => lane.sourceId}>
-        {(lane) => <LaneView lane={lane()} size={props.ctx.laneSize()} />}
+        {(lane) => <LaneView lane={lane()} size={props.ctx.laneSize()} family={props.ctx.laneFont(lane().rtl)} />}
       </Each>
     </View>
   );
@@ -148,6 +164,7 @@ function FlowView(props: { row: FlowRow; ctx: RowContext }) {
       <ArabicAyah
         segments={flowSegments(props.row.verses, props.ctx.tajweed())}
         size={props.ctx.arabicSize()}
+        font={props.ctx.arabicFont()}
         lineHeight={2.15}
         script={first()?.script}
       />
@@ -156,7 +173,7 @@ function FlowView(props: { row: FlowRow; ctx: RowContext }) {
 }
 
 export function renderRow(row: ReaderRow, ctx: RowContext) {
-  if (row.kind === "header") return <HeaderView row={row} />;
+  if (row.kind === "header") return <HeaderView row={row} ctx={ctx} />;
   if (row.kind === "verse") return <VerseView row={row} ctx={ctx} />;
   return <FlowView row={row} ctx={ctx} />;
 }

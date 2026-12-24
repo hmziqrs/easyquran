@@ -1,39 +1,21 @@
-import { QURAN_DATA_URL } from "#lib/data/quran-data-client.js";
-import { createQuranData } from "#lib/data/quran-data.js";
+import { building } from "$app/env";
+
+import { publicHref, type PublicHref } from "#lib/i18n/public-href.js";
 
 import type { PageLoad } from "./$types";
+import { loadIndexRows } from "./load-index-rows";
+import { surahRows } from "./surah-rows";
 
 export const prerender = true;
 
-export interface SurahIndexRow {
-  num: number;
-  slug: string;
-  name: string;
-  arabic: string;
-  transliteration: string;
-  meaning: string;
-  place: "meccan" | "medinan";
-  ayahCount: number;
+async function prerenderLinks(fetcher: (url: string) => Promise<Response>): Promise<PublicHref[]> {
+  if (!building) return [];
+  const response = await fetcher(publicHref("/surah/prerender-links.json"));
+  if (!response.ok) throw new Error(`[surah index] prerender links returned ${response.status}`);
+  return (await response.json()) as PublicHref[];
 }
 
-export const load: PageLoad = async ({ fetch, data }) => {
-  const response = await fetch(QURAN_DATA_URL, {
-    headers: { accept: "application/json" },
-  });
-  if (!response.ok) {
-    throw new Error(`[surah index] quran-data fetch failed: ${response.status}`);
-  }
-  const json = (await response.json()) as Parameters<typeof createQuranData>[0];
-  const quran = createQuranData(json);
-  const surahs: SurahIndexRow[] = quran.surahs.map((surah) => ({
-    num: surah.num,
-    slug: surah.slug,
-    name: surah.name,
-    arabic: surah.arabic,
-    transliteration: surah.transliteration,
-    meaning: surah.meaning,
-    place: surah.place,
-    ayahCount: surah.ayahCount,
-  }));
-  return { ...data, surahs };
-};
+export const load: PageLoad = async ({ fetch }) => ({
+  surahs: await loadIndexRows(fetch, publicHref("/surah/rows.json"), surahRows),
+  readerPrerenderHrefs: await prerenderLinks(fetch),
+});

@@ -13,13 +13,14 @@ vi.mock("$app/env/public", () => ({
 import { matchMarketingText as marketingText, matchSurahSlug as surahSlug } from "../../params.js";
 
 describe("[slug=marketingText] matcher", () => {
-  it("admits exactly the six marketing text-variant slugs", () => {
+  it("admits exactly the marketing text-variant slugs", () => {
     expect(marketingText("index")).toBe("index");
     expect(marketingText("about")).toBe("about");
     expect(marketingText("faq")).toBe("faq");
     expect(marketingText("contact")).toBe("contact");
     expect(marketingText("privacy")).toBe("privacy");
     expect(marketingText("terms")).toBe("terms");
+    expect(marketingText("dmca")).toBe("dmca");
   });
 
   it("rejects reader slugs, reserved words, and junk", () => {
@@ -33,7 +34,7 @@ describe("[slug=marketingText] matcher", () => {
 
   it("admits exactly the prerendered textVariantEntries set", () => {
     const entries = textVariantEntries().map((entry) => entry.slug);
-    expect(entries).toHaveLength(6);
+    expect(entries).toEqual(["index", "about", "faq", "contact", "privacy", "terms", "dmca"]);
     for (const slug of entries) expect(marketingText(slug)).toBe(slug);
   });
 });

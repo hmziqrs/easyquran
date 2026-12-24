@@ -34,8 +34,8 @@ export function TotpScreen(): JSX.Element {
     attempted.set(true);
     void form.handleSubmit();
   };
-  const cancel = () => {
-    getAuth().cancelTotp();
+  const cancel = async () => {
+    await getAuth().cancelTotp();
     replaceRoute(AUTH_ROUTES.login);
   };
   return (

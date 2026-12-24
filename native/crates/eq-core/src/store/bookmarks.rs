@@ -26,6 +26,8 @@ pub const AYAH_MAX: i64 = 286;
 pub const FOLDER_NAME_MAX: usize = 100;
 pub const DEFAULT_FOLDER_NAME: &str = "Bookmarks";
 const DEFAULT_FOLDER_NAMESPACE: &str = "6f0e4c1a-2b7d-4e59-9a83-5c1d2e3f4a5b";
+const REIMPORTED_FOLDER_NAMESPACE: &str = "b1c5a7e2-93d4-4f0b-8a21-6de0f4c9b357";
+const IMPORTED_FROM: &str = "importedFrom";
 const SYNC_PAGE: usize = 200;
 const TOMBSTONE_CAP: usize = 500;
 const EPOCH_ISO: &str = "1970-01-01T00:00:00.000Z";
@@ -38,6 +40,11 @@ pub fn default_folder_id_for(owner: Option<i64>) -> String {
         Some(id) => uuid_v5(DEFAULT_FOLDER_NAMESPACE, &format!("user:{id}")),
         None => uuid_v5(DEFAULT_FOLDER_NAMESPACE, "local"),
     }
+}
+
+fn reimported_folder_id(owner: Option<i64>, backup_id: &str) -> String {
+    let owner = owner.map_or_else(|| "local".to_owned(), |id| id.to_string());
+    uuid_v5(REIMPORTED_FOLDER_NAMESPACE, &format!("{owner}:{backup_id}"))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -373,6 +380,10 @@ pub(crate) fn merge_folder_row(a: &BookmarkFolder, b: &BookmarkFolder) -> Bookma
         (stamp("name"), stamp("position"), stamp("deleted"));
     let mut extra = a.extra.clone();
     extra.extend(b.extra.clone());
+    let server_ack = a.server_ack.min(b.server_ack);
+    if server_ack == ServerAck::Known {
+        extra.remove(IMPORTED_FROM);
+    }
     let merged_stamps = [
         name_stamp.clone(),
         position_stamp.clone(),
@@ -394,7 +405,7 @@ pub(crate) fn merge_folder_row(a: &BookmarkFolder, b: &BookmarkFolder) -> Bookma
             &merged_stamps,
         ),
         rejected: a.rejected && b.rejected,
-        server_ack: a.server_ack.min(b.server_ack),
+        server_ack,
         name_stamp,
         position_stamp,
         deleted_stamp,
@@ -606,8 +617,14 @@ fn put_bookmark(store: &mut AppStore, row: Bookmark) -> Result<Bookmark, StoreEr
         store.track(result)?;
         return Ok(row);
     }
-    let stamp = store.stamp()?;
     let held = super::rows::get(store.owner_conn(), Bookmark::DOMAIN, &row.id)?;
+    let seen = held
+        .as_ref()
+        .and_then(Bookmark::decode)
+        .and_then(|b| b.stamp);
+    store.observe(seen.as_deref());
+    store.observe(row.stamp.as_deref());
+    let stamp = store.stamp()?;
     let stamped = Bookmark {
         stamp: stamp.or(row.stamp),
         dirty: true,
@@ -663,6 +680,11 @@ fn put_folder(store: &mut AppStore, folder: BookmarkFolder) -> Result<BookmarkFo
     let name_changed = prev.as_ref().is_none_or(|p| p.name != folder.name);
     let position_changed = prev.as_ref().is_some_and(|p| p.position != folder.position);
     let deleted_changed = prev.as_ref().is_some_and(|p| p.deleted != folder.deleted);
+    for row in prev.iter().chain(std::iter::once(&folder)) {
+        for stamp in folder_stamps(row) {
+            store.observe(stamp.as_deref());
+        }
+    }
     let mut stamped = folder;
     stamped.server_ack = prev.as_ref().map_or(stamped.server_ack, |p| p.server_ack);
     if name_changed {
@@ -1012,48 +1034,73 @@ pub fn import_rows(
 ) -> Result<ImportCounts, StoreError> {
     store.writable()?;
     let mut counts = ImportCounts::default();
+    let mut renumbered: HashMap<&str, String> = HashMap::new();
     for folder in incoming_folders {
-        let known = all_folders(store)?.iter().any(|f| f.id == folder.id);
         let Some(name) = valid_folder_name(&folder.name) else {
             continue;
         };
-        if folder.is_default || known {
+        if folder.is_default {
             continue;
         }
+        let stored = all_folders(store)?;
+        let held = |id: &str| stored.iter().find(|f| f.id == id);
+        let derived = reimported_folder_id(store.account_id(), &folder.id);
+        if held(&folder.id).is_some_and(|f| !f.deleted) {
+            continue;
+        }
+        if held(&derived).is_some_and(|f| !f.deleted) {
+            renumbered.insert(folder.id.as_str(), derived);
+            continue;
+        }
+        let id = [folder.id.as_str(), derived.as_str()]
+            .into_iter()
+            .find(|candidate| held(candidate).is_none())
+            .map_or_else(|| store.new_id(), str::to_owned);
         let updated_at = store.now_iso();
+        let deleted_stamp = store.stamp()?;
+        let mut extra = folder.extra.clone();
+        extra.insert(IMPORTED_FROM.into(), json!(folder.id));
         put_folder(
             store,
             BookmarkFolder {
+                id: id.clone(),
                 name,
                 deleted: false,
                 name_stamp: None,
                 position_stamp: None,
-                deleted_stamp: None,
+                deleted_stamp,
                 updated_at,
                 dirty: false,
                 rejected: false,
                 server_ack: ServerAck::Unseen,
                 position: None,
+                extra,
                 ..folder.clone()
             },
         )?;
         if folder.position.is_some() {
-            set_folder_position(store, &folder.id, folder.position)?;
+            set_folder_position(store, &id, folder.position)?;
         }
+        renumbered.insert(folder.id.as_str(), id);
         counts.folders += 1;
     }
     let fallback = default_folder_id(store);
     for row in incoming {
         let stored = all_bookmarks(store)?;
-        if stored.iter().any(|b| b.id == row.id) {
+        if stored.iter().any(|b| b.id == row.id && !b.deleted) {
             continue;
         }
+        let wanted = renumbered
+            .get(row.folder_id.as_str())
+            .unwrap_or(&row.folder_id);
         let target = all_folders(store)?
             .into_iter()
-            .find(|f| f.id == row.folder_id && !f.deleted)
+            .find(|f| &f.id == wanted && !f.deleted)
             .map_or_else(|| fallback.clone(), |f| f.id);
         let updated_at = store.now_iso();
         let candidate = Bookmark {
+            // why: the server ignores writes to the id of a row deleted over 24 hours ago, so a kept id loses the import.
+            id: store.new_id(),
             folder_id: target,
             stamp: None,
             deleted: false,
@@ -1190,22 +1237,33 @@ fn apply_result(
     };
     if held {
         mine.server_ack = ServerAck::Known;
+        mine.extra.remove(IMPORTED_FROM);
     }
     let unchanged = mine.name_stamp.as_deref() == str_of(sent, "nameStamp")
         && mine.position_stamp.as_deref() == str_of(sent, "positionStamp")
         && mine.deleted_stamp.as_deref() == str_of(sent, "deletedStamp");
-    if !unchanged {
-        return;
-    }
     match (status, stamps) {
-        ("rejected", _) => mine.rejected = true,
-        (_, None) => refused.push(id.to_owned()),
+        ("rejected", _) => mine.rejected |= unchanged,
+        (_, None) => {
+            if unchanged {
+                refused.push(id.to_owned());
+            }
+        }
         (_, Some(_)) => {
-            mine.name_stamp = lower_of(stamp("name"), &mine.name_stamp);
-            mine.position_stamp = lower_of(stamp("position"), &mine.position_stamp);
-            mine.deleted_stamp = lower_of(stamp("deleted"), &mine.deleted_stamp);
-            mine.dirty = false;
-            mine.rejected = false;
+            let adopt = |k: &str, field: &str, local: &Option<String>| {
+                if local.as_deref() == str_of(sent, field) {
+                    lower_of(stamp(k), local)
+                } else {
+                    local.clone()
+                }
+            };
+            mine.name_stamp = adopt("name", "nameStamp", &mine.name_stamp);
+            mine.position_stamp = adopt("position", "positionStamp", &mine.position_stamp);
+            mine.deleted_stamp = adopt("deleted", "deletedStamp", &mine.deleted_stamp);
+            if unchanged {
+                mine.dirty = false;
+                mine.rejected = false;
+            }
         }
     }
 }
@@ -1290,6 +1348,47 @@ fn bury_orphans(
     Ok(())
 }
 
+fn rekey_imported(
+    store: &mut AppStore,
+    old_id: &str,
+    members: &[String],
+    folders: &mut BTreeMap<String, BookmarkFolder>,
+    marks: &mut BTreeMap<String, Bookmark>,
+) -> Result<(), StoreError> {
+    let Some(mut folder) = folders.remove(old_id) else {
+        return Ok(());
+    };
+    let backup = str_of(&Value::Object(folder.extra.clone()), IMPORTED_FROM)
+        .unwrap_or_default()
+        .to_owned();
+    let derived = reimported_folder_id(store.account_id(), &backup);
+    folder.id = if old_id == backup && !folders.contains_key(&derived) {
+        derived
+    } else {
+        folder.extra.remove(IMPORTED_FROM);
+        store.new_id()
+    };
+    let stamp = store.stamp()?;
+    folder.name_stamp.clone_from(&stamp);
+    if folder.position_stamp.is_some() {
+        folder.position_stamp = stamp;
+    }
+    folder.deleted_stamp = None;
+    folder.dirty = true;
+    folder.rejected = false;
+    for id in members {
+        let Some(mark) = marks.get_mut(id).filter(|b| !b.deleted) else {
+            continue;
+        };
+        mark.folder_id.clone_from(&folder.id);
+        mark.stamp = store.stamp()?;
+        mark.dirty = true;
+        mark.rejected = false;
+    }
+    folders.insert(folder.id.clone(), folder);
+    Ok(())
+}
+
 fn restamp_refused(
     store: &mut AppStore,
     resend: &Resend,
@@ -1304,6 +1403,10 @@ fn restamp_refused(
         else {
             continue;
         };
+        if folder.extra.contains_key(IMPORTED_FROM) {
+            rekey_imported(store, folder_id, members, folders, marks)?;
+            continue;
+        }
         let stamp = store.stamp()?;
         folder.name_stamp.clone_from(&stamp);
         if folder.position_stamp.is_some() {
@@ -1596,8 +1699,13 @@ pub(crate) fn absorb_local(store: &mut AppStore) -> Result<usize, StoreError> {
             continue;
         }
         let stamp = store.stamp_at(at(&folder.updated_at))?;
+        let deleted_stamp = match folder.extra.contains_key(IMPORTED_FROM) {
+            true => stamp.clone(),
+            false => folder.deleted_stamp.clone(),
+        };
         incoming_folders.push(BookmarkFolder {
             name_stamp: stamp.clone(),
+            deleted_stamp,
             position_stamp: stamp,
             dirty: true,
             server_ack: ServerAck::Unseen,

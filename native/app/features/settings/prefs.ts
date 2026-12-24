@@ -15,8 +15,9 @@ import {
   type PaletteId,
   type ThemePresetId,
 } from "../../theme";
-import { AuthStore, PlatformStore } from "../../stores/app";
+import { AuthStore, getSync, PlatformStore, startedSync } from "../../stores/app";
 import { asRecord, describeError, flag, num, str } from "./shape";
+import { webEntries } from "./webSettings";
 
 export const ARABIC_FONTS: readonly string[] = [
   "hafs",
@@ -65,6 +66,7 @@ export interface SettingsPrefs {
 }
 
 const STORAGE_KEY = "easyquran.native.settings";
+const OFFERED_KEY = "easyquran.native.settings.offered";
 
 const DEFAULTS: SettingsPrefs = {
   themePreset: DEFAULT_THEME_PRESET,
@@ -168,18 +170,45 @@ export function loadPrefs(): Promise<void> {
   return loading;
 }
 
+function reportUnsynced(error: unknown): void {
+  PlatformStore.breadcrumb(`setting not synced: ${describeError(error)}`);
+}
+
+export function changePrefs(patch: Partial<SettingsPrefs>): void {
+  updatePrefs(patch);
+  const sync = startedSync();
+  if (sync === null) return;
+  for (const [key, value] of webEntries(patch)) {
+    sync.setPreference(key, value).catch(reportUnsynced);
+  }
+}
+
+function changedFromDefaults(saved: SettingsPrefs): Partial<SettingsPrefs> {
+  const changed = Object.entries(saved).filter(([key, value]) => DEFAULTS[key as keyof SettingsPrefs] !== value);
+  return Object.fromEntries(changed) as Partial<SettingsPrefs>;
+}
+
+export async function offerSavedSettings(): Promise<void> {
+  if ((await Storage.getItem(OFFERED_KEY)) !== null) return;
+  await loadPrefs();
+  for (const [key, value] of webEntries(changedFromDefaults(prefs()))) {
+    await getSync().offerPreference(key, value);
+  }
+  await Storage.setItem(OFFERED_KEY, "1");
+}
+
 export function setThemePreset(preset: ThemePresetId): void {
   updatePrefs({ themePreset: preset });
   applyThemePreset(preset);
 }
 
 export function setPalette(id: PaletteId): void {
-  updatePrefs({ palette: id });
+  changePrefs({ palette: id });
   applyPalette(id);
 }
 
 export function setMode(mode: ModePreference): void {
-  updatePrefs({ mode });
+  changePrefs({ mode });
   applyMode(mode);
 }
 

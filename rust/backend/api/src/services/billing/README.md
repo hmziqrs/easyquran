@@ -48,6 +48,12 @@ The billing system uses a trait-based provider pattern. Each payment provider im
 | Paddle | `billing-paddle` | Client token | Event type | N/A (Paddle portal) |
 | Crypto | `billing-crypto` | Wallet + API key | Confirmations | N/A |
 
+## Pricing
+
+- Revolut, Airwallex and Mercado Pago charge the plan's own `price_cents` (hundredths) in the plan's `currency`. Each accepts only configured currencies, comma-separated: `REVOLUT_CURRENCIES` (default `EUR`), `AIRWALLEX_CURRENCIES` (default `USD`), `MERCADO_PAGO_CURRENCIES` (default `BRL`). Zero- and three-decimal currencies are refused.
+- Stripe, Polar, Paddle, PayPal, Razorpay and LemonSqueezy take the plan slug as their own price, plan, product or variant id. The amount is whatever is set at the provider and is not compared with the plan.
+- Crypto cannot sell plans.
+
 ## Database Tables
 
 - `plans` — Subscription plan definitions (name, price, interval, features)

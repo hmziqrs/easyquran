@@ -564,7 +564,7 @@ describe("downloadBytes", () => {
     });
     const { downloadBytes } = await import("#lib/workers/download.js");
     await expect(downloadBytes({ url: "https://x.test/d", sizeBytes: 100, label: "d" })).rejects.toThrow(
-      /exceeded declared 100 bytes/,
+      /stream \d+ exceeds declared 100 bytes/,
     );
     expect(enqueued).toBeLessThan(5);
   });

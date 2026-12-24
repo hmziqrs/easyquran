@@ -1,9 +1,8 @@
 use crate::error::{DbResult, DbResultExt};
 use chrono::Utc;
 use eq_sync_core::{canonical_json, merge_folder, parse_stamp};
-use sea_orm::{
-    entity::prelude::*, DatabaseBackend, DatabaseTransaction, Order, QueryOrder, Statement,
-};
+use sea_orm::sea_query::{OnConflict, Query, SimpleExpr};
+use sea_orm::{entity::prelude::*, DatabaseTransaction, Order, QueryOrder};
 use serde_json::{json, Value};
 use tracing::instrument;
 use uuid::Uuid;
@@ -23,6 +22,7 @@ pub const DEFAULT_FOLDER_NAME: &str = "Bookmarks";
 const SEED_TS: &str = "1970-01-01T00:00:00.000000Z";
 
 pub const LIVE_FOLDER_QUOTA: u64 = 200;
+pub const FOLDERS_PURGE_DOMAIN: &str = "folders";
 
 pub fn default_folder_id(user_id: i32) -> String {
     Uuid::new_v5(
@@ -57,21 +57,25 @@ impl Entity {
             return Ok(());
         }
         let rev = sync_counter::next_rev(conn, user_id, bookmark::BOOKMARKS_DOMAIN).await?;
-        conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            r#"INSERT INTO bookmark_folders (user_id, id, name, is_default, created_at, updated_at, rev)
-               VALUES (?, ?, ?, 1, ?, ?, ?)"#,
-            [
-                user_id.into(),
-                id.into(),
-                DEFAULT_FOLDER_NAME.into(),
-                SEED_TS.into(),
-                SEED_TS.into(),
-                rev.into(),
-            ],
-        ))
-        .await
-        .map_err_to_response()?;
+        let (columns, values): (Vec<Column>, Vec<SimpleExpr>) = [
+            (Column::UserId, user_id.into()),
+            (Column::Id, id.into()),
+            (Column::Name, DEFAULT_FOLDER_NAME.into()),
+            (Column::IsDefault, true.into()),
+            (Column::CreatedAt, SEED_TS.into()),
+            (Column::UpdatedAt, SEED_TS.into()),
+            (Column::Rev, rev.into()),
+        ]
+        .into_iter()
+        .unzip();
+        let insert = Query::insert()
+            .into_table(Entity)
+            .columns(columns)
+            .values_panic(values)
+            .to_owned();
+        conn.execute(conn.get_database_backend().build(&insert))
+            .await
+            .map_err_to_response()?;
         Ok(())
     }
 
@@ -94,7 +98,6 @@ impl Entity {
         user_id: i32,
         id: &str,
         incoming: &Value,
-        clamped: &[&str],
         updated_at: &str,
     ) -> DbResult<FolderOutcome> {
         let is_default = id == default_folder_id(user_id);
@@ -110,7 +113,6 @@ impl Entity {
                     return Ok(FolderOutcome::SupersededUnstamped);
                 }
                 let current = registers_of(row);
-                sync_counter::absorb_rewritten_replays(&current, &mut write, clamped);
                 let merged = merge_folder(&current, &write);
                 if canonical_json(&merged) == canonical_json(&current) {
                     return Ok(FolderOutcome::Superseded(Box::new(row.clone())));
@@ -118,6 +120,9 @@ impl Entity {
                 merged
             }
             None => {
+                if sync_counter::is_purged(conn, user_id, FOLDERS_PURGE_DOMAIN, id).await? {
+                    return Ok(FolderOutcome::SupersededUnstamped);
+                }
                 if write.get("name").is_none() {
                     return Ok(FolderOutcome::Incomplete);
                 }
@@ -138,33 +143,57 @@ impl Entity {
         let deleted = merged["deleted"]["value"].as_bool().unwrap_or(false);
         let deleted_stamp = merged["deleted"]["stamp"].as_str().map(str::to_string);
         let rev = sync_counter::next_rev(conn, user_id, bookmark::BOOKMARKS_DOMAIN).await?;
-        conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            r#"INSERT INTO bookmark_folders (user_id, id, name, is_default, position, created_at,
-                   updated_at, deleted_at, name_stamp, position_stamp, deleted_stamp, rev)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (user_id, id) DO UPDATE SET
-                   name = excluded.name, position = excluded.position,
-                   updated_at = excluded.updated_at, deleted_at = excluded.deleted_at,
-                   name_stamp = excluded.name_stamp, position_stamp = excluded.position_stamp,
-                   deleted_stamp = excluded.deleted_stamp, rev = excluded.rev"#,
-            [
-                user_id.into(),
-                id.into(),
+        let (columns, values): (Vec<Column>, Vec<SimpleExpr>) = [
+            (Column::UserId, user_id.into()),
+            (Column::Id, id.into()),
+            (
+                Column::Name,
                 merged["name"]["value"].as_str().unwrap_or_default().into(),
-                is_default.into(),
+            ),
+            (Column::IsDefault, is_default.into()),
+            (
+                Column::Position,
                 merged["position"]["value"].as_i64().into(),
-                updated_at.into(),
-                updated_at.into(),
+            ),
+            (Column::CreatedAt, updated_at.into()),
+            (Column::UpdatedAt, updated_at.into()),
+            (
+                Column::DeletedAt,
                 deleted.then(|| Utc::now().to_rfc3339()).into(),
-                merged["name"]["stamp"].as_str().into(),
+            ),
+            (Column::NameStamp, merged["name"]["stamp"].as_str().into()),
+            (
+                Column::PositionStamp,
                 merged["position"]["stamp"].as_str().into(),
-                deleted_stamp.clone().into(),
-                rev.into(),
-            ],
-        ))
-        .await
-        .map_err_to_response()?;
+            ),
+            (Column::DeletedStamp, deleted_stamp.clone().into()),
+            (Column::Rev, rev.into()),
+        ]
+        .into_iter()
+        .unzip();
+        // why: an ActiveModel would re-encode the client's timestamp strings.
+        let upsert = Query::insert()
+            .into_table(Entity)
+            .columns(columns)
+            .values_panic(values)
+            .on_conflict(
+                OnConflict::columns([Column::UserId, Column::Id])
+                    .update_columns([
+                        Column::Name,
+                        Column::Position,
+                        Column::UpdatedAt,
+                        Column::DeletedAt,
+                        Column::NameStamp,
+                        Column::PositionStamp,
+                        Column::DeletedStamp,
+                        Column::Rev,
+                    ])
+                    .to_owned(),
+            )
+            .to_owned();
+        conn.execute(conn.get_database_backend().build(&upsert))
+            .await
+            .map_err_to_response()?;
         if deleted && !was_deleted {
             bookmark::Entity::apply_folder_delete(conn, user_id, id, deleted_stamp.as_deref())
                 .await?;

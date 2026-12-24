@@ -135,7 +135,15 @@ const scriptPattern = /<script>([\s\S]*?)<\/script>/gu;
 const prerenderedDir = handoff ? join(handoff.dir, "prerendered") : "build/prerendered";
 const clientDir = handoff ? join(handoff.dir, "client") : "build/client";
 
-async function scanPageScriptHashes(): Promise<Map<string, string[]>> {
+function pageHashKeys(file: string): string[] {
+  const path = `/${file}`;
+  if (!path.endsWith("/index.html")) return [path.slice(0, -".html".length), path];
+  const directory = path.slice(0, -"index.html".length);
+  if (directory === "/") return [directory, path];
+  return [directory, directory.slice(0, -1), path];
+}
+
+export async function scanPageScriptHashes(root: string = prerenderedDir): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();
   const addFile = async (file: string): Promise<void> => {
     const html = await readFile(file, "utf8").catch(() => null);
@@ -149,10 +157,8 @@ async function scanPageScriptHashes(): Promise<Map<string, string[]>> {
       );
     }
     if (hashes.length === 0) return;
-    const relative = file.slice(prerenderedDir.length).replace(/^\/+|\/+$/gu, "");
-    const base = relative.replace(/\.html$/u, "");
-    const keys = base === "index" ? ["/", "/index.html"] : [`/${base}`, `/${base}.html`];
-    for (const key of keys) map.set(key, hashes);
+    const relative = file.slice(root.length).replace(/^\/+|\/+$/gu, "");
+    for (const key of pageHashKeys(relative)) map.set(key, hashes);
   };
   const walk = async (directory: string): Promise<void> => {
     const entries = await readdir(directory, { withFileTypes: true }).catch(() => null);
@@ -163,7 +169,7 @@ async function scanPageScriptHashes(): Promise<Map<string, string[]>> {
       else if (entry.name.endsWith(".html")) await addFile(full);
     }
   };
-  await walk(prerenderedDir);
+  await walk(root);
   return map;
 }
 

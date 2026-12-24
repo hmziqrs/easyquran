@@ -3,16 +3,17 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sea_orm::{
-    ConnectOptions, ConnectionTrait, Database, DatabaseBackend, DatabaseConnection, DbErr,
-    Statement, TransactionTrait,
+    ColumnTrait, ConnectOptions, ConnectionTrait, Database, DatabaseBackend, DatabaseConnection,
+    DbErr, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set, Statement, TransactionTrait,
 };
 use serde_json::json;
 use tracing::{error, info, warn};
 
+use crate::db::sea_models::{erasure_receipt, job_run};
 use crate::services::audit::{self, AuditAction, AuditEvent};
 use crate::services::data_request::{self, ReplayAccount};
 use crate::services::job_log::{self, OUTCOME_ERROR, OUTCOME_OK};
-use crate::services::operator_alert;
+use crate::services::{legal_hold, operator_alert};
 use crate::state::AppState;
 
 pub const MODE_ENV: &str = "RETENTION_SWEEP_MODE";
@@ -540,35 +541,36 @@ pub async fn run_once(db: &DatabaseConnection, delete: bool, now: i64) -> Report
 }
 
 pub async fn insert_canary(db: &DatabaseConnection, now: i64) -> Result<(), DbErr> {
-    db.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Sqlite,
-        "INSERT INTO job_runs \
-         (job, started_at, finished_at, outcome, detail, expires_at, retention_class) \
-         VALUES (?, ?, ?, 'canary', NULL, ?, 'job_log_90d')",
-        [CANARY_JOB.into(), now.into(), now.into(), (now - 1).into()],
-    ))
+    job_run::Entity::insert(job_run::ActiveModel {
+        job: Set(CANARY_JOB.into()),
+        started_at: Set(now),
+        finished_at: Set(now),
+        outcome: Set("canary".into()),
+        detail: Set(None),
+        expires_at: Set(now - 1),
+        retention_class: Set(job_log::JOB_RUNS_RETENTION_CLASS.into()),
+        ..Default::default()
+    })
+    .exec(db)
     .await?;
     Ok(())
 }
 
 async fn dry_run_recorded(db: &DatabaseConnection) -> Result<bool, DbErr> {
-    let n = count(
-        db,
-        &format!(
-            "SELECT COUNT(*) FROM job_runs WHERE job = '{JOB}' AND outcome = '{OUTCOME_OK}' \
-             AND detail LIKE 'mode=dry_run%'"
-        ),
-    )
-    .await?;
+    let n = job_run::Entity::find()
+        .filter(job_run::Column::Job.eq(JOB))
+        .filter(job_run::Column::Outcome.eq(OUTCOME_OK))
+        .filter(job_run::Column::Detail.like("mode=dry_run%"))
+        .count(db)
+        .await?;
     Ok(n > 0)
 }
 
 async fn canary_survived(db: &DatabaseConnection) -> Result<bool, DbErr> {
-    let n = count(
-        db,
-        &format!("SELECT COUNT(*) FROM job_runs WHERE job = '{CANARY_JOB}'"),
-    )
-    .await?;
+    let n = job_run::Entity::find()
+        .filter(job_run::Column::Job.eq(CANARY_JOB))
+        .count(db)
+        .await?;
     Ok(n > 0)
 }
 
@@ -651,7 +653,7 @@ const ERASE_EVIDENCE: &[&str] = &[
     "media_deletions",
     "appeals",
 ];
-const NEVER_EXPIRES: i64 = 253_402_300_799;
+pub(crate) const NEVER_EXPIRES: i64 = 253_402_300_799;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ErasureReport {
@@ -686,7 +688,74 @@ const ERASE_EXTRA_TABLES: &[Table] = &[
     account_table("reading_ayah_totals"),
     account_table("user_device_salts"),
     account_table("sync_counters"),
+    account_table("billing_checkout_intents"),
 ];
+
+const FINANCIAL_RECORDS: &[(&str, &[&str])] = &[
+    ("subscriptions", &["provider_customer_id", "metadata"]),
+    ("payments", &["metadata"]),
+    ("post_purchases", &[]),
+    ("invoices", &["pdf_url", "metadata"]),
+];
+
+struct Financial {
+    scrubbed: u64,
+    kept: Vec<(&'static str, i64)>,
+}
+
+async fn scrub_financial_records<C: ConnectionTrait>(
+    conn: &C,
+    user_id: i32,
+    held: bool,
+) -> Result<Financial, DbErr> {
+    let mut done = Financial {
+        scrubbed: 0,
+        kept: Vec::new(),
+    };
+    for &(table, private) in FINANCIAL_RECORDS {
+        let exists = scalar(
+            conn,
+            Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
+                [table.into()],
+            ),
+        )
+        .await?;
+        if exists == 0 {
+            continue;
+        }
+        if !held && !private.is_empty() {
+            let cleared: Vec<String> = private.iter().map(|c| format!("{c} = NULL")).collect();
+            let filled: Vec<String> = private.iter().map(|c| format!("{c} IS NOT NULL")).collect();
+            done.scrubbed += conn
+                .execute(Statement::from_sql_and_values(
+                    DatabaseBackend::Sqlite,
+                    format!(
+                        "UPDATE {table} SET {} WHERE user_id = ? AND ({})",
+                        cleared.join(", "),
+                        filled.join(" OR ")
+                    ),
+                    [user_id.into()],
+                ))
+                .await?
+                .rows_affected();
+        }
+        let rows = scalar(
+            conn,
+            Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                format!("SELECT COUNT(*) FROM {table} WHERE user_id = ?"),
+                [user_id.into()],
+            ),
+        )
+        .await?;
+        if rows > 0 {
+            done.kept.push((table, rows));
+        }
+    }
+    Ok(done)
+}
 
 fn erase_tables() -> impl Iterator<Item = &'static Table> {
     TABLES
@@ -702,6 +771,46 @@ async fn scalar<C: ConnectionTrait>(conn: &C, stmt: Statement) -> Result<i64, Db
     row.try_get_by_index::<i64>(0)
 }
 
+fn erasable_clause(table: &Table, col: &str, now: i64) -> String {
+    let mut clause = format!("CAST(t.{col} AS TEXT) = ?");
+    clause.push_str(&hold_clause(
+        "user",
+        &format!("s.subject_id = CAST(t.{col} AS TEXT)"),
+        now,
+    ));
+    if let Some(hold) = &table.hold {
+        clause.push_str(&hold_clause(hold.kind, hold.match_sql, now));
+    }
+    clause
+}
+
+pub(crate) async fn has_erasable_rows<C: ConnectionTrait>(
+    conn: &C,
+    user_id: i32,
+    now: i64,
+) -> Result<bool, DbErr> {
+    for table in erase_tables() {
+        let Some(col) = table.user_col else {
+            continue;
+        };
+        let name = table.name;
+        let clause = erasable_clause(table, col, now);
+        let found = scalar(
+            conn,
+            Statement::from_sql_and_values(
+                DatabaseBackend::Sqlite,
+                format!("SELECT EXISTS (SELECT 1 FROM {name} AS t WHERE {clause})"),
+                [user_id.to_string().into()],
+            ),
+        )
+        .await?;
+        if found != 0 {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 async fn delete_subject_rows<C: ConnectionTrait>(
     conn: &C,
     table: &Table,
@@ -712,15 +821,7 @@ async fn delete_subject_rows<C: ConnectionTrait>(
         return Ok(0);
     };
     let name = table.name;
-    let mut clause = format!("CAST(t.{col} AS TEXT) = ?");
-    clause.push_str(&hold_clause(
-        "user",
-        &format!("s.subject_id = CAST(t.{col} AS TEXT)"),
-        now,
-    ));
-    if let Some(hold) = &table.hold {
-        clause.push_str(&hold_clause(hold.kind, hold.match_sql, now));
-    }
+    let clause = erasable_clause(table, col, now);
     let res = conn
         .execute(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
@@ -805,6 +906,11 @@ pub async fn erase_subject_in<C: ConnectionTrait>(
 ) -> Result<ErasureReport, DbErr> {
     let subject = user_id.to_string();
     let hold_expiry = user_hold_expiry(conn, &subject, now).await?;
+    let row_expiry = if hold_expiry != 0 {
+        hold_expiry
+    } else {
+        legal_hold::content_hold_expiry(conn, user_id, now).await?
+    };
     let mut deleted = 0;
     let mut retained = Vec::new();
     for table in erase_tables() {
@@ -815,9 +921,17 @@ pub async fn erase_subject_in<C: ConnectionTrait>(
                 "table": table.name,
                 "rows": left,
                 "basis": "legal_hold",
-                "expires_at": hold_expiry,
+                "expires_at": row_expiry,
             }));
         }
+    }
+    let financial = scrub_financial_records(conn, user_id, hold_expiry != 0).await?;
+    for (table, rows) in financial.kept {
+        retained.push(json!({
+            "table": table,
+            "rows": rows,
+            "basis": "financial_record",
+        }));
     }
     if hold_expiry != 0 {
         retained.push(json!({
@@ -830,23 +944,19 @@ pub async fn erase_subject_in<C: ConnectionTrait>(
     retained.extend(extra_retained);
     let retained_tables = retained.len();
     let retained_json = serde_json::Value::Array(retained).to_string();
-    let res = conn
-        .execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "INSERT INTO erasure_receipts \
-             (subject_kind, subject_id, scope, retained, created_at, expires_at, retention_class) \
-             VALUES ('user', ?, ?, ?, ?, ?, ?)",
-            [
-                subject.into(),
-                ERASURE_SCOPE_USER.into(),
-                retained_json.into(),
-                now.into(),
-                (now + ERASURE_RETENTION_DAYS * 86_400).into(),
-                ERASURE_RETENTION_CLASS.into(),
-            ],
-        ))
-        .await?;
-    let receipt_id = res.last_insert_id() as i64;
+    let res = erasure_receipt::Entity::insert(erasure_receipt::ActiveModel {
+        subject_kind: Set(SUBJECT_KIND_USER.into()),
+        subject_id: Set(subject),
+        scope: Set(ERASURE_SCOPE_USER.into()),
+        retained: Set(retained_json),
+        created_at: Set(now),
+        expires_at: Set(now + ERASURE_RETENTION_DAYS * 86_400),
+        retention_class: Set(ERASURE_RETENTION_CLASS.into()),
+        ..Default::default()
+    })
+    .exec(conn)
+    .await?;
+    let receipt_id = res.last_insert_id;
     audit::record(
         conn,
         AuditEvent {
@@ -879,24 +989,21 @@ fn keeps_account(retained: &str) -> bool {
 }
 
 async fn user_receipts(db: &DatabaseConnection, now: i64) -> Result<Vec<Receipt>, DbErr> {
-    let rows = db
-        .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "SELECT id, subject_id, created_at, retained FROM erasure_receipts \
-             WHERE subject_kind = 'user' AND expires_at > ? ORDER BY id",
-            [now.into()],
-        ))
+    let rows = erasure_receipt::Entity::find()
+        .filter(erasure_receipt::Column::SubjectKind.eq(SUBJECT_KIND_USER))
+        .filter(erasure_receipt::Column::ExpiresAt.gt(now))
+        .order_by_asc(erasure_receipt::Column::Id)
+        .all(db)
         .await?;
-    rows.iter()
-        .map(|row| {
-            Ok(Receipt {
-                id: row.try_get_by_index::<i64>(0)?,
-                subject: row.try_get_by_index::<String>(1)?,
-                created_at: row.try_get_by_index::<i64>(2)?,
-                keeps_account: keeps_account(&row.try_get_by_index::<String>(3)?),
-            })
+    Ok(rows
+        .into_iter()
+        .map(|row| Receipt {
+            id: row.id,
+            keeps_account: keeps_account(&row.retained),
+            subject: row.subject_id,
+            created_at: row.created_at,
         })
-        .collect()
+        .collect())
 }
 
 async fn surface_partial_receipt(db: &DatabaseConnection, receipt: &Receipt) -> Result<(), DbErr> {
@@ -912,7 +1019,7 @@ async fn surface_partial_receipt(db: &DatabaseConnection, receipt: &Receipt) -> 
     }
     warn!(
         receipt_id = receipt.id,
-        "erasure receipt kept the account; nothing replayed, operator must open a new request"
+        "erasure receipt kept the account; nothing replayed until the data request clock retries it"
     );
     Ok(())
 }
@@ -938,8 +1045,9 @@ async fn replay_one(db: &DatabaseConnection, receipt: &Receipt, now: i64) -> Res
         deleted += delete_subject_rows(&txn, table, &receipt.subject, now).await?;
     }
     let posts = data_request::replay_account_scrub(&txn, user_id, account, now).await?;
+    let financial = scrub_financial_records(&txn, user_id, false).await?;
     let restored = account == ReplayAccount::Restored;
-    if deleted > 0 || posts > 0 || restored {
+    if deleted > 0 || posts > 0 || financial.scrubbed > 0 || restored {
         audit::record(
             &txn,
             AuditEvent {

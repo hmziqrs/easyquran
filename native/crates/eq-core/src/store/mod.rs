@@ -2,6 +2,7 @@ pub mod bookmarks;
 pub mod export;
 pub mod goals;
 pub mod home;
+mod legacy;
 pub mod notes;
 pub(crate) mod position;
 pub mod preferences;
@@ -242,6 +243,8 @@ impl AppStore {
             self.tab = sessions::Tab::default();
             return Ok(report);
         }
+        let marked = legacy::mark_unsent_rows(self.owner_conn());
+        self.track(marked)?;
         let now = self.local_now();
         self.track(kv_set(self.owner_conn(), LAST_SEEN_KEY, &now.to_string()))?;
         if from_local && !self.local_future {

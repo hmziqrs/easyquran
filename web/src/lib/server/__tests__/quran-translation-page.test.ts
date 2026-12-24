@@ -20,7 +20,6 @@ vi.mock("$app/env/private", () => ({
   get INTERNAL_QURAN_API_TOKEN() {
     return internalEnv.INTERNAL_QURAN_API_TOKEN;
   },
-  OWNER_SOURCE_URL: undefined,
 }));
 
 vi.mock("$app/env/public", () => ({

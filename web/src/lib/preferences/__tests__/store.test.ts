@@ -52,18 +52,21 @@ class FakeServer {
   }
 }
 
-function device(server: FakeServer, userId: number | null = 7, local = new Map<string, string>()) {
-  vi.stubGlobal("localStorage", {
+function storageOf(local: Map<string, string>) {
+  return {
+    get length() {
+      return local.size;
+    },
+    key: (index: number) => [...local.keys()][index] ?? null,
     getItem: (key: string) => local.get(key) ?? null,
     setItem: (key: string, value: string) => void local.set(key, value),
     removeItem: (key: string) => void local.delete(key),
-  });
-  const swap = () =>
-    vi.stubGlobal("localStorage", {
-      getItem: (key: string) => local.get(key) ?? null,
-      setItem: (key: string, value: string) => void local.set(key, value),
-      removeItem: (key: string) => void local.delete(key),
-    });
+  };
+}
+
+function device(server: FakeServer, userId: number | null = 7, local = new Map<string, string>()) {
+  const swap = () => vi.stubGlobal("localStorage", storageOf(local));
+  swap();
   const registered: RegisteredSyncDomain[] = [];
   const auth: {
     authenticated: boolean;
@@ -146,6 +149,20 @@ describe("preference sync", () => {
     await a.sync();
     expect(a.values.get("settings.appearance.theme")).toBe("dark");
     expect(b.values.get("settings.reading.fontSize")).toBe(40);
+  });
+
+  it("an edit outranks the value it replaces even when this device's clock is behind it", async () => {
+    const server = new FakeServer();
+    const ahead = `${String(Date.now() + 30_000).padStart(13, "0")}-0000-other`;
+    server.rows.set("k", { value: "old", stamp: ahead, rev: 1 });
+    server.rev = 1;
+    const held = { key: "k", value: "old", stamp: ahead, dirty: false, rejected: false };
+    const local = new Map([["easyquran.preferences.7", JSON.stringify({ v: 1, rows: [held], since: 1, epoch: "1" })]]);
+    const a = device(server, 7, local);
+    a.swap();
+    a.store.set("k", "new");
+    await a.sync();
+    expect(server.rows.get("k")?.value).toBe("new");
   });
 
   it("a layout change on one device shows on the other", async () => {
@@ -371,5 +388,107 @@ describe("reading bookmark", () => {
     a.store.onAuthTransition();
     expect(currentReadingBookmark(a.store)).toMatchObject({ surah: 36 });
     expect(a.store.dirtyRows()).toHaveLength(1);
+  });
+});
+
+describe("what a shared browser keeps after sign-out", () => {
+  beforeEach(() => vi.unstubAllGlobals());
+
+  const THEME = "settings.appearance.theme";
+  const SIZE = "settings.reading.fontSize";
+
+  it("gives the guest back their own settings, and the account its settings at the next sign-in", async () => {
+    const server = new FakeServer();
+    const a = device(server, null);
+    a.defaults.set(THEME, "dark");
+    a.defaults.set(SIZE, 33);
+    a.values.set(THEME, "dark");
+    a.values.set(SIZE, 27);
+    a.signIn(7);
+    await a.sync();
+    await a.sync();
+    a.values.set(THEME, "light");
+    a.values.set(SIZE, 45);
+    a.swap();
+    a.store.capture();
+    await a.sync();
+
+    a.signOut();
+    expect(a.values.get(SIZE)).toBe(27);
+    expect(a.values.get(THEME)).toBe("dark");
+
+    a.signIn(8);
+    expect(a.values.get(SIZE)).toBe(27);
+    a.signOut();
+
+    a.signIn(7);
+    expect(a.values.get(SIZE)).toBe(45);
+    expect(a.values.get(THEME)).toBe("light");
+  });
+
+  it("keeps an account change that had not been captured when the session ended", async () => {
+    const server = new FakeServer();
+    const a = device(server);
+    await a.sync();
+    await a.sync();
+    a.values.set(THEME, "light");
+    a.swap();
+    a.store.noteChanged();
+    a.signOut();
+    a.signIn(7);
+    await a.sync();
+    expect(server.rows.get(THEME)?.value).toBe("light");
+  });
+
+  it("another tab's sign-out is never captured into the account", async () => {
+    const server = new FakeServer();
+    const shared = new Map<string, string>();
+    const a = device(server, 7, shared);
+    a.defaults.set(THEME, "dark");
+    a.values.set(THEME, "dark");
+    await a.sync();
+    a.values.set(THEME, "light");
+    a.swap();
+    a.store.capture();
+    await a.sync();
+    const b = device(server, 7, shared);
+    b.values.set(THEME, "light");
+    b.defaults.set(THEME, "dark");
+    await b.sync();
+
+    a.signOut();
+    b.swap();
+    b.values.set(THEME, "dark");
+    b.store.capture();
+    expect(b.store.dirtyRows()).toEqual([]);
+  });
+
+  it("an unproven guest bookmark stays behind when a different account signs in", () => {
+    const server = new FakeServer();
+    const local = new Map<string, string>([
+      ["easyquran.sync.clock.7", "{}"],
+      [
+        "easyquran.preferences.local",
+        JSON.stringify({
+          v: 1,
+          rows: [{ key: READING_BOOKMARK_KEY, value: { surah: 2, ayah: 5, sourceId: null, setAt: 1 } }],
+        }),
+      ],
+    ]);
+    const a = device(server, null, local);
+    a.signIn(8);
+    expect(currentReadingBookmark(a.store)).toBeNull();
+    a.signOut();
+    expect(currentReadingBookmark(a.store)).toMatchObject({ surah: 2, ayah: 5 });
+    a.signIn(7);
+    expect(currentReadingBookmark(a.store)).toMatchObject({ surah: 2, ayah: 5 });
+  });
+
+  it("a bookmark set while signed out still folds in beside another account's traces", () => {
+    const server = new FakeServer();
+    const a = device(server, null, new Map([["easyquran.sync.clock.7", "{}"]]));
+    setReadingBookmark({ surah: 36, ayah: 1, sourceId: null }, a.store);
+    a.signIn(8);
+    expect(currentReadingBookmark(a.store)).toMatchObject({ surah: 36 });
   });
 });

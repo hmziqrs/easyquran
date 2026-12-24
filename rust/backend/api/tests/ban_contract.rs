@@ -1,8 +1,9 @@
 mod reading_common;
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use axum::body::{to_bytes, Body};
@@ -428,7 +429,9 @@ async fn renew_needs_self_review_and_extends_only() {
     );
 }
 
-static LAST_HTML: Mutex<Option<String>> = Mutex::new(None);
+thread_local! {
+    static LAST_HTML: RefCell<Option<String>> = const { RefCell::new(None) };
+}
 
 struct RecordingProvider {
     accept: bool,
@@ -443,7 +446,7 @@ impl MailProvider for RecordingProvider {
 
     async fn send(&self, msg: OutboundEmail) -> Result<SendReceipt, MailError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        *LAST_HTML.lock().unwrap() = msg.html.clone();
+        LAST_HTML.replace(msg.html.clone());
         Ok(SendReceipt {
             delivered: u32::from(self.accept),
             ..SendReceipt::default()
@@ -716,9 +719,7 @@ async fn lookup_error_fails_closed_for_enforcement_only() {
 
 fn token_from_last_mail() -> String {
     let html = LAST_HTML
-        .lock()
-        .unwrap()
-        .clone()
+        .with_borrow(Clone::clone)
         .expect("notice body captured");
     let start = html.find("/appeal/").expect("appeal link in notice") + "/appeal/".len();
     html[start..start + appeal_v1::controller::TOKEN_HEX_LEN].to_string()

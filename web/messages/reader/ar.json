@@ -606,5 +606,9 @@
   "reader_download_script_simple_clean": "مبسّط",
   "reader_download_script_indopak": "إندوباكي",
   "reader_download_script_tajweed": "تجويد",
-  "reader_download_script_translation": "ترجمة"
+  "reader_download_script_translation": "ترجمة",
+  "reader_export_account_cached": "تعذّر التحقّق من تسجيل دخولك، لذا لا يحتوي ملفك إلا على بيانات حسابك المحفوظة على هذا الجهاز، وقد تكون قديمة أو ناقصة. تحقّق من اتصالك ثم صدّر مرة أخرى.",
+  "reader_export_account_unconfirmed": "حُفظ ملفك دون بيانات حسابك لأنه تعذّر التحقّق من تسجيل دخولك. تحقّق من اتصالك ثم صدّر مرة أخرى.",
+  "reader_export_history_preparing": "جارٍ تجهيز ملفك مع سجل القراءة المحفوظ في حسابك…",
+  "reader_export_history_incomplete": "حُفظ ملفك دون كامل سجل القراءة المحفوظ في حسابك لأنه تعذّر جلبه. تحقّق من اتصالك ثم صدّر مرة أخرى."
 }

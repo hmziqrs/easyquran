@@ -34,12 +34,11 @@ const { siteConfig, apiReads, wireMocks } = vi.hoisted(() => ({
   wireMocks: { decodeArabicRange: vi.fn() },
 }));
 
-const { nav, loadQuranDataStub, gotoSpy, verseRowStub, tooltipStub } = vi.hoisted(() => ({
+const { nav, loadQuranDataStub, gotoSpy, verseRowStub } = vi.hoisted(() => ({
   nav: { params: { lang: "en", translator: "sahih" } },
   loadQuranDataStub: vi.fn(),
   gotoSpy: vi.fn().mockResolvedValue(undefined),
   verseRowStub: () => {},
-  tooltipStub: () => {},
 }));
 
 vi.mock("#lib/config/site.js", () => ({ QURAN: siteConfig }));
@@ -70,7 +69,6 @@ vi.mock("#lib/quran/worker-client.js", async (importOriginal) => {
   return { ...real, quranWorker: workerProxy };
 });
 vi.mock("../VerseRow.svelte", () => ({ default: verseRowStub }));
-vi.mock("@hmziqrs/brand-svelte/ui/tooltip", () => ({ TooltipProvider: tooltipStub }));
 
 function ayah(surahNum: number, n: number, globalIndex: number): Ayah {
   return {

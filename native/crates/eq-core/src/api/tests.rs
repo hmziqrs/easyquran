@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, VecDeque},
     future::Future,
     rc::Rc,
@@ -16,7 +16,7 @@ use super::{
 use crate::{
     clock::ManualClock,
     device::{DeviceEnv, FormFactor, Platform, RegisterOutcome, ensure_device_registered},
-    kv::{KeyStoreKind, KeyValue, KvError, MemoryKv, SecretStore},
+    kv::{Flushed, KeyStoreKind, KeyValue, KvError, MemoryKv, SecretStore},
     net::{NetError, NetFuture, Request, Response, Transport},
     sync::transport::SyncPost,
 };
@@ -34,6 +34,8 @@ fn block_on<F: Future>(fut: F) -> F::Output {
 struct MemorySecrets {
     map: RefCell<BTreeMap<String, String>>,
     kind: Option<KeyStoreKind>,
+    writes: Cell<u32>,
+    failing_flushes: Cell<u32>,
 }
 
 impl SecretStore for MemorySecrets {
@@ -41,10 +43,20 @@ impl SecretStore for MemorySecrets {
         self.map.borrow().get(key).cloned()
     }
     fn set(&self, key: &str, value: &str) -> Result<(), KvError> {
+        self.writes.set(self.writes.get() + 1);
         self.map
             .borrow_mut()
             .insert(key.to_owned(), value.to_owned());
         Ok(())
+    }
+    fn flushed(&self) -> Flushed<'_> {
+        let left = self.failing_flushes.get();
+        self.failing_flushes.set(left.saturating_sub(1));
+        let out = match left {
+            0 => Ok(()),
+            _ => Err(KvError::Write("locked".into())),
+        };
+        Box::pin(std::future::ready(out))
     }
     fn remove(&self, key: &str) {
         self.map.borrow_mut().remove(key);
@@ -103,7 +115,12 @@ impl Transport for Script {
         if let Some(run) = meanwhile {
             run();
         }
-        Box::pin(async move { Ok(response) })
+        Box::pin(async move {
+            if response.status == 0 {
+                return Err(NetError::Offline("no network".into()));
+            }
+            Ok(response)
+        })
     }
 }
 
@@ -252,6 +269,73 @@ fn log_out_clears_the_stored_value() {
             session_expired: false
         }
     );
+}
+
+#[test]
+fn signing_out_offline_drops_the_token_and_revokes_it_later() {
+    let (script, secrets, client) = setup(KeyStoreKind::File);
+    let machine = AuthMachine::new(client.clone(), Rc::new(MemoryKv::new()));
+    let lost = Rc::new(RefCell::new(0));
+    let seen = lost.clone();
+    client.on_session_lost(move || *seen.borrow_mut() += 1);
+    secrets.set(SESSION_KEY, "old").unwrap();
+    script.reply(
+        "/auth/v1/login/totp/pending",
+        200,
+        &[],
+        json!({"status": "none"}),
+    );
+    script.reply("/user/v1/get", 200, &[], user(3));
+    block_on(machine.hydrate());
+
+    script.reply("/csrf/v1/generate", 0, &[], Value::Null);
+    block_on(machine.log_out(None)).unwrap();
+    assert!(matches!(machine.phase(), AuthPhase::SignedOut { .. }));
+    assert_eq!(secrets.get(SESSION_KEY), None);
+    assert!(client.has_pending_revocations());
+
+    secrets.set(SESSION_KEY, "new").unwrap();
+    script.reply("/csrf/v1/generate", 503, &[], Value::Null);
+    assert!(!block_on(client.revoke_pending_sessions()));
+
+    script.reply("/csrf/v1/generate", 200, &[], json!({"token": "c"}));
+    script.reply(
+        "/auth/v1/log_out",
+        401,
+        &[(SESSION_HEADER, "")],
+        json!({"error": {"code": "AUTH_UNAUTHENTICATED"}}),
+    );
+    assert!(block_on(client.revoke_pending_sessions()));
+    let revoke = script.sent().pop().unwrap();
+    assert_eq!(header(&revoke, SESSION_HEADER), Some("old"));
+    assert_eq!(header(&revoke, CSRF_HEADER), Some("c"));
+    assert_eq!(secrets.get(SESSION_KEY).as_deref(), Some("new"));
+    assert!(!client.has_csrf());
+    assert_eq!(*lost.borrow(), 0);
+}
+
+#[test]
+fn a_session_that_cannot_be_stored_is_retried_then_reported() {
+    let (script, secrets, client) = setup(KeyStoreKind::OsKeystore);
+    let reports = Rc::new(Cell::new(0));
+    let seen = reports.clone();
+    client.on_session_unsaved(move || seen.set(seen.get() + 1));
+
+    secrets.failing_flushes.set(1);
+    script.reply("/user/v1/get", 200, &[(SESSION_HEADER, "first")], user(3));
+    block_on(client.get_user()).unwrap();
+    assert!(client.session_saved());
+    assert_eq!((secrets.writes.get(), reports.get()), (2, 0));
+
+    secrets.failing_flushes.set(2);
+    script.reply("/user/v1/get", 200, &[(SESSION_HEADER, "second")], user(3));
+    block_on(client.get_user()).unwrap();
+    assert!(!client.session_saved());
+    assert_eq!(reports.get(), 1);
+    assert_eq!(secrets.get(SESSION_KEY).as_deref(), Some("second"));
+
+    client.clear_session();
+    assert!(client.session_saved());
 }
 
 #[test]

@@ -12,13 +12,13 @@ vi.mock("$app/env/public", () => ({
 
 import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
 
-import StackedLaneSettings from "../StackedLaneSettings.svelte";
+import StackedLaneSettingsHost from "./StackedLaneSettingsHost.svelte";
 
 let target: HTMLElement;
 let app: ReturnType<typeof mount> | null = null;
 
 async function render(): Promise<void> {
-  app = mount(StackedLaneSettings, { target });
+  app = mount(StackedLaneSettingsHost, { target });
   await tick();
 }
 

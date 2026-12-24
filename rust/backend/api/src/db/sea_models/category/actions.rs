@@ -7,6 +7,7 @@ use sea_orm::{
 
 use super::*;
 use crate::db::sea_models::media_usage::EntityType;
+use crate::services::legal_hold::{refuse_if_posts_held, PostScope};
 use crate::utils::color::{derive_text_color, DEFAULT_BG_COLOR};
 
 impl Entity {
@@ -254,6 +255,7 @@ impl Entity {
     ) -> DbResult<u64> {
         let txn = conn.begin().await?;
 
+        refuse_if_posts_held(&txn, PostScope::Category(category_id), true).await?;
         super::super::media_usage::Entity::delete_by_entity(
             &txn,
             EntityType::Category,

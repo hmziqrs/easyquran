@@ -1,5 +1,6 @@
 import { browser } from "$app/env";
 
+import { accountIdsOnDevice } from "#lib/auth/account-traces.js";
 import { authClient, type AuthRequestResult, type UnsafeRequestInit } from "#lib/auth/auth-client.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
 import { deviceIdFor } from "#lib/device/identity.js";
@@ -26,6 +27,8 @@ import {
 import { canonicalJson, compareStamps } from "#lib/sync/merge.js";
 import { SYNC_CLIENT, throwForFailure } from "#lib/sync/round-status.js";
 
+import { readDeviceOwner, readDeviceView, writeDeviceOwner, writeDeviceView, type DeviceView } from "./device-view";
+
 export const READING_BOOKMARK_KEY = "reading.bookmark";
 const SYNC_PATH = "/preference/v1/sync";
 const SYNC_PAGE = 200;
@@ -39,6 +42,7 @@ export interface PreferenceRow {
   readonly stamp: string | null;
   readonly dirty: boolean;
   readonly rejected: boolean;
+  readonly accounts?: readonly number[];
 }
 
 export interface PreferenceSource {
@@ -84,17 +88,29 @@ interface RoundResult {
   readonly stamp: string | null;
 }
 
+function decodeAccounts(raw: unknown): readonly number[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return asArray(raw, (id) => asNumber(id, 1, Number.MAX_SAFE_INTEGER));
+}
+
 function decodeRow(raw: unknown): PreferenceRow | undefined {
   const obj = asObject(raw);
   const key = asString(obj?.key);
   if (obj === undefined || key === undefined) return undefined;
+  const accounts = decodeAccounts(obj.accounts);
   return {
     key,
     value: obj.value ?? null,
     stamp: asString(obj.stamp) ?? null,
     dirty: obj.dirty === true,
     rejected: obj.rejected === true,
+    ...(accounts !== undefined && { accounts }),
   };
+}
+
+function markUnprovenBookmark(row: PreferenceRow): PreferenceRow {
+  if (row.key !== READING_BOOKMARK_KEY || row.accounts !== undefined) return row;
+  return { ...row, accounts: accountIdsOnDevice() };
 }
 
 function decodeResult(raw: unknown): RoundResult | undefined {
@@ -171,9 +187,11 @@ export class PreferencesStore {
   onAuthTransition(): void {
     if (!browser) return;
     const next = this.#resolveOwner();
-    if (next !== this.#owner) {
-      this.#capture.cancel();
+    if (next === this.#owner) this.#showDeviceView();
+    else {
+      this.capturePending();
       this.#load(next);
+      this.#showDeviceView();
       this.#applyStored();
     }
     this.#bind();
@@ -182,13 +200,15 @@ export class PreferencesStore {
   capturePending(): void {
     if (!this.#capture.pending) return;
     this.#capture.cancel();
-    if (this.#captureRows()) this.#persist();
+    const sessionEnded = this.#resolveOwner() === LOCAL_OWNER;
+    if (this.#captureRows(sessionEnded)) this.#persist();
   }
 
   hydrate(): void {
     if (!browser || this.#hydrated) return;
     this.#hydrated = true;
     this.#load(this.#resolveOwner());
+    this.#showDeviceView();
     this.#applyStored();
     this.#bind();
     window.addEventListener("storage", (event) => {
@@ -283,8 +303,9 @@ export class PreferencesStore {
     rows.set(result.id, { ...mine, stamp: lower ? result.stamp : mine.stamp, dirty: false });
   }
 
-  #captureRows(): boolean {
-    if (this.#accountId() === null || !this.#baselined || this.#resolveOwner() !== this.#owner) return false;
+  #captureRows(sessionEnded = false): boolean {
+    if (this.#accountId() === null || !this.#baselined) return false;
+    if (!sessionEnded && this.#resolveOwner() !== this.#owner) return false;
     let changed = false;
     for (const source of this.#liveSources()) {
       const defaults = source.defaults?.();
@@ -302,8 +323,46 @@ export class PreferencesStore {
 
   #liveSources(): readonly PreferenceSource[] {
     const accountId = this.#accountId();
-    if (accountId !== null && accountId === this.#signedInId()) return this.#sources;
+    const signedIn = accountId !== null && accountId === this.#signedInId();
+    const shown = readDeviceOwner();
+    const showsOwner = shown === null || shown === this.#owner;
+    return this.#sources.filter((source) => (source.signedInOnly === true ? signedIn : showsOwner));
+  }
+
+  #deviceSources(): readonly PreferenceSource[] {
     return this.#sources.filter((source) => source.signedInOnly !== true);
+  }
+
+  #showDeviceView(): void {
+    const target = this.#deviceTarget();
+    const shown = readDeviceOwner();
+    if (target === null || shown === target) return;
+    if (shown === null) {
+      writeDeviceOwner(target);
+      return;
+    }
+    if (shown === LOCAL_OWNER || accountIdsOnDevice().includes(Number(shown))) {
+      writeDeviceView(shown, new Map(this.#deviceSources().flatMap((source) => [...source.read()])));
+    }
+    const view = readDeviceView(target) ?? this.#viewWithoutHistory(shown, target);
+    writeDeviceOwner(target);
+    if (view !== null) this.#applyToSources(view);
+  }
+
+  #viewWithoutHistory(shown: string, target: string): DeviceView | null {
+    const defaults = (): DeviceView =>
+      new Map(this.#deviceSources().flatMap((source) => [...(source.defaults?.() ?? [])]));
+    if (target !== LOCAL_OWNER && this.#baselined) return defaults();
+    if (shown === LOCAL_OWNER) return null;
+    return readDeviceView(LOCAL_OWNER) ?? defaults();
+  }
+
+  #deviceTarget(): string | null {
+    const signedIn = this.#signedInId();
+    if (signedIn !== null) return String(signedIn);
+    const hint = this.#state.unknown === true ? (this.#state.sessionHint ?? null) : null;
+    if (hint === null) return LOCAL_OWNER;
+    return hint.userId === null ? null : String(hint.userId);
   }
 
   #applyStored(): void {
@@ -343,12 +402,14 @@ export class PreferencesStore {
 
   #put(key: string, value: JsonValue): void {
     const account = this.#accountId() !== null;
+    this.#clock?.observe(this.#rows.get(key)?.stamp ?? null);
     const row: PreferenceRow = {
       key,
       value,
       stamp: account ? (this.#clock?.stamp() ?? null) : null,
       dirty: account,
       rejected: false,
+      ...(!account && { accounts: this.#state.unknown === true ? accountIdsOnDevice() : [] }),
     };
     this.#rows = new Map(this.#rows).set(key, row);
   }
@@ -378,11 +439,13 @@ export class PreferencesStore {
     this.#owner = owner;
     this.#clock = owner === LOCAL_OWNER ? null : createClock(deviceIdFor(owner), localClockStorage(owner));
     const stored = asObject(readJSON(storageKey(owner)));
-    const rows = asArray(stored?.rows, decodeRow);
+    const decoded = asArray(stored?.rows, decodeRow);
+    const rows = owner === LOCAL_OWNER ? decoded.map((row) => markUnprovenBookmark(row)) : decoded;
     this.#rows = new Map(rows.map((row) => [row.key, row]));
     this.#since = asNumber(stored?.since, 0, Number.MAX_SAFE_INTEGER) ?? 0;
     this.#epoch = asString(stored?.epoch) ?? null;
     this.#baselined = stored?.baselined === true;
+    if (rows.some((row, index) => row !== decoded[index])) this.#persist();
   }
 
   #mergeStored(): void {
@@ -412,13 +475,19 @@ export class PreferencesStore {
     this.#applyToSources(updated);
   }
 
-  #absorbLocalBookmark(): void {
+  #absorbLocalBookmark(accountId: number): void {
     const local = asArray(asObject(readJSON(storageKey(LOCAL_OWNER)))?.rows, decodeRow);
-    const bookmark = local.find((row) => row.key === READING_BOOKMARK_KEY);
+    const marked = local.map((row) => markUnprovenBookmark(row));
+    const bookmark = marked.find((row) => row.key === READING_BOOKMARK_KEY);
     if (bookmark === undefined || bookmark.value === null) return;
+    const { accounts = [], ...held } = bookmark;
+    if (accounts.some((id) => id !== accountId)) {
+      tryWriteJSON(storageKey(LOCAL_OWNER), { v: STORE_VERSION, rows: marked });
+      return;
+    }
     const setAt = asNumber(asObject(bookmark.value)?.setAt, 0, Number.MAX_SAFE_INTEGER) ?? 0;
     const row: PreferenceRow = {
-      ...bookmark,
+      ...held,
       stamp: this.#clock?.stampAt(setAt) ?? null,
       dirty: true,
     };
@@ -448,7 +517,7 @@ export class PreferencesStore {
     }
     if (this.#registered !== null) return;
     this.#capture.flush();
-    this.#absorbLocalBookmark();
+    this.#absorbLocalBookmark(accountId);
     this.#applyStored();
     this.#registerFor(accountId);
   }

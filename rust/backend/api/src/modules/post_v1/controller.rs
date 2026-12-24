@@ -7,7 +7,7 @@ use axum::{
 use axum_client_ip::ClientIp;
 
 use crate::db::sea_models::post::UpdatePost;
-use crate::db::sea_models::{post_revision, post_series, post_series_post, scheduled_post};
+use crate::db::sea_models::{post_revision, post_series, post_series_post};
 use axum_macros::debug_handler;
 use sea_orm::{ConnectionTrait, EntityTrait, TransactionTrait};
 use serde_json::json;
@@ -22,6 +22,7 @@ use crate::{
     modules::post_v1::validator::V1UpdatePostPayload,
     services::{
         auth::AuthSession,
+        legal_hold::{self, PostScope},
         paywall::{self, PostAccessPolicy},
     },
     AppState,
@@ -296,17 +297,19 @@ pub async fn delete(
     })?;
     require_post_ownership(&state, post_id, &user).await?;
 
-    match post::Entity::delete(&state.sea_db, post_id).await {
-        Ok(1) => Ok((
+    let txn = state.sea_db.begin().await?;
+    legal_hold::refuse_if_posts_held(&txn, PostScope::Post(post_id), user.is_admin()).await?;
+    let deleted = post::Entity::delete(&txn, post_id).await?;
+    txn.commit().await?;
+
+    match deleted {
+        1 => Ok((
             StatusCode::OK,
             Json(json!({ "message": "Post deleted successfully" })),
         )),
-        Ok(0) => {
-            Err(ErrorResponse::new(ErrorCode::RecordNotFound).with_message("Post does not exist"))
-        }
-        Ok(_) => Err(ErrorResponse::new(ErrorCode::InternalServerError)
+        0 => Err(ErrorResponse::new(ErrorCode::RecordNotFound).with_message("Post does not exist")),
+        _ => Err(ErrorResponse::new(ErrorCode::InternalServerError)
             .with_message("Internal server error occurred while deleting post")),
-        Err(err) => Err(err),
     }
 }
 
@@ -460,7 +463,7 @@ pub async fn autosave(
                 featured_image_id: None,
                 status: None,
                 published_at: None,
-                updated_at: p.updated_at,
+                updated_at: chrono::Utc::now().fixed_offset(),
                 category_id: None,
                 view_count: None,
                 likes_count: None,
@@ -594,10 +597,11 @@ pub async fn schedule(
 
     require_post_ownership(&state, p.post_id, &user).await?;
 
-    match scheduled_post::Entity::upsert(&state.sea_db, p.post_id, p.publish_at).await {
-        Ok(model) => Ok((StatusCode::OK, Json(json!(model)))),
-        Err(err) => Err(err),
-    }
+    post::Entity::schedule(&state.sea_db, p.post_id, p.publish_at).await?;
+    Ok((
+        StatusCode::OK,
+        Json(json!({ "post_id": p.post_id, "publish_at": p.publish_at })),
+    ))
 }
 
 #[debug_handler]

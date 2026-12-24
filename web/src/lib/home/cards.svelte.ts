@@ -2,7 +2,7 @@ import { browser } from "$app/env";
 
 import { snippetForSlug } from "#lib/data/snippets.js";
 import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
-import type { JsonRecord } from "#lib/storage/decoders.js";
+import { asNumberRecord, type JsonRecord } from "#lib/storage/decoders.js";
 import {
   asArray,
   asLiteral,
@@ -14,7 +14,7 @@ import {
   tryWriteJSON,
 } from "#lib/storage/index.js";
 
-import { dayKeyOf } from "./card-stats.js";
+import { dayKeyOf, daysOf, type DayCounts } from "./card-stats.js";
 import { parseTimeHHMM, type ScheduleSlot } from "./schedule.js";
 
 const STORAGE_KEY = "easyquran.home.cards";
@@ -30,6 +30,7 @@ export interface CardBase {
   readonly target?: number;
   readonly createdAt: string;
   readonly events?: readonly number[];
+  readonly days?: DayCounts;
   readonly schedule?: readonly ScheduleSlot[];
 }
 
@@ -97,6 +98,8 @@ const CREATED_AT_MAX = 32;
 export const MAX_CARDS = 24;
 export const MAX_COLLECTION_ITEMS = 12;
 export const EVENTS_CAP = 500;
+export const DAYS_CAP = 3660;
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/u;
 export const MAX_SCHEDULE_SLOTS = 8;
 const SLOT_LABEL_MAX = 40;
 const EVENT_MS_MAX = 4_102_444_800_000;
@@ -138,6 +141,19 @@ function capEvents(events: readonly number[]): number[] {
 function decodeEvents(raw: unknown): number[] | undefined {
   const events = capEvents(asArray(raw, decodeEventMs));
   return events.length > 0 ? events : undefined;
+}
+
+function decodeDays(raw: unknown): DayCounts | undefined {
+  const entries = Object.entries(asNumberRecord(raw, 1, COUNT_MAX))
+    .filter(([day]) => DAY_KEY.test(day))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-DAYS_CAP);
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
+function addTap(days: DayCounts, ms: number): DayCounts {
+  const day = dayKeyOf(ms);
+  return { ...days, [day]: (days[day] ?? 0) + 1 };
 }
 
 function decodeSlot(row: unknown): ScheduleSlot | undefined {
@@ -190,6 +206,7 @@ function decodeBase<K extends CardKind>(row: JsonRecord, kind: K): (Omit<CardBas
     target: decodeTarget(row.target),
     createdAt: createdAt.length > 0 && createdAt.length <= CREATED_AT_MAX ? createdAt : nowStamp(),
     events: decodeEvents(row.events),
+    days: decodeDays(row.days),
     schedule: decodeSchedule(row.schedule),
   };
 }
@@ -259,6 +276,7 @@ function duplicateCard(card: HomeCard): HomeCard {
       count: 0,
       createdAt: nowStamp(),
       events: undefined,
+      days: undefined,
       schedule: card.schedule?.map((slot) => ({ ...slot })),
       items: card.items.map((item) => ({ ...item })),
     };
@@ -269,12 +287,13 @@ function duplicateCard(card: HomeCard): HomeCard {
     count: 0,
     createdAt: nowStamp(),
     events: undefined,
+    days: undefined,
     schedule: card.schedule?.map((slot) => ({ ...slot })),
   };
 }
 
 function withTally(next: HomeCard, held: HomeCard): HomeCard {
-  const kept = { ...next, count: held.count, events: held.events };
+  const kept = { ...next, count: held.count, events: held.events, days: held.days };
   if (kept.kind !== "zikr" || held.kind !== "zikr" || kept.text !== held.text) return kept;
   return { ...kept, zikrId: kept.zikrId ?? held.zikrId };
 }
@@ -353,8 +372,9 @@ class HomeCardsStore {
       cards.map((card) => {
         if (card.id !== id) return card;
         const events = capEvents([...(card.events ?? []), now]);
-        if (card.count >= COUNT_MAX) return { ...card, events };
-        return { ...card, count: card.count + 1, events };
+        const days = addTap(daysOf(card), now);
+        if (card.count >= COUNT_MAX) return { ...card, events, days };
+        return { ...card, count: card.count + 1, events, days };
       }),
     );
   }

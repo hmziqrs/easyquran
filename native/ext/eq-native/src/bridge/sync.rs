@@ -48,6 +48,7 @@ type Db = Arc<Mutex<AppStore>>;
 const EDIT_FLUSH_DELAY: Duration = Duration::from_secs(2);
 const SESSION_FLUSH_DELAY: Duration = Duration::from_secs(4);
 const POLL_TICK: Duration = Duration::from_secs(5);
+const REVOKE_RETRY_MS: i64 = 60_000;
 const LOCAL_OWNER: &str = "local";
 
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -114,7 +115,10 @@ struct Shared {
     wanted: RefCell<Option<Option<UserProfile>>>,
     bound: Cell<Option<Option<i64>>>,
     early_notes: RefCell<HashSet<String>>,
+    early_settings: RefCell<Vec<(String, JsonValue)>>,
     registering: Cell<bool>,
+    revoking: Cell<bool>,
+    revoke_after: Cell<i64>,
     listener: RefCell<Option<Callback<JsonValue>>>,
 }
 
@@ -215,11 +219,34 @@ fn schedule_flush(shared: &Rc<Shared>, domain: SyncDomain) {
     });
 }
 
+fn revoke_signed_out(shared: &Rc<Shared>) {
+    let Some(client) = shared.post.borrow().clone() else {
+        return;
+    };
+    if !shared.online.get()
+        || now_ms() < shared.revoke_after.get()
+        || !client.has_pending_revocations()
+        || shared.revoking.replace(true)
+    {
+        return;
+    }
+    let task_shared = shared.clone();
+    Owner::detached().run(|| {
+        spawn(async move {
+            if !client.revoke_pending_sessions().await {
+                task_shared.revoke_after.set(now_ms() + REVOKE_RETRY_MS);
+            }
+            task_shared.revoking.set(false);
+        });
+    });
+}
+
 async fn poll(shared: &Rc<Shared>) {
     let state = lifecycle().name();
     if state == "background" {
         return;
     }
+    revoke_signed_out(shared);
     let due = should_run(
         &engine_of(shared).borrow(),
         PollInput {
@@ -296,6 +323,7 @@ fn adopt_binding(shared: &Shared, account: Option<i64>) {
     let before = shared.bound.replace(Some(account));
     if before.is_none() {
         move_early_notes(shared, account);
+        shared.early_settings.borrow_mut().clear();
     }
     if before.flatten() == account {
         return;
@@ -307,25 +335,41 @@ fn adopt_binding(shared: &Shared, account: Option<i64>) {
     notify(shared, json!({ "kind": "account", "userId": account }));
 }
 
-async fn switch_to(
-    shared: &Shared,
-    target: Option<(i64, String)>,
-) -> Result<SignInReport, String> {
+async fn switch_to(shared: &Shared, target: Option<(i64, String)>) -> Result<SignInReport, String> {
     let account = target.as_ref().map(|(id, _)| *id);
-    let report = run(shared, move |store| {
-        if store.account_id() == account {
-            return Ok(SignInReport::default());
-        }
-        match target {
-            Some((user_id, device_id)) => store.sign_in(user_id, &device_id),
+    let early = match (shared.bound.get(), account) {
+        (None, Some(_)) => shared.early_settings.borrow().clone(),
+        _ => Vec::new(),
+    };
+    // why: a launch restoring the same session is not a sign-in, and this device's choices are already applied.
+    let signing_in = account.is_some() && shared.bound.get().is_some_and(|was| was != account);
+    let (report, held) = run(shared, move |store| {
+        let report = match target {
+            _ if store.account_id() == account => SignInReport::default(),
+            Some((user_id, device_id)) => store.sign_in(user_id, &device_id)?,
             None => {
                 store.sign_out();
-                Ok(SignInReport::default())
+                SignInReport::default()
             }
+        };
+        if report.future_schema {
+            return Ok((report, Vec::new()));
         }
+        for (key, value) in early {
+            preferences::set(store, &key, value)?;
+        }
+        let held = match signing_in {
+            true => preferences::held_settings(store)?,
+            false => Vec::new(),
+        };
+        Ok((report, held))
     })
     .await?;
     adopt_binding(shared, account);
+    if !held.is_empty() {
+        let settings: Map<String, JsonValue> = held.into_iter().collect();
+        notify(shared, json!({ "kind": "settings", "settings": settings }));
+    }
     Ok(report)
 }
 
@@ -372,15 +416,9 @@ fn register_device(shared: &Rc<Shared>) {
                 let Ok(env) = off_thread(device_env).await else {
                     break;
                 };
-                if let Err(e) = ensure_device_registered(
-                    &client,
-                    &BridgeKv,
-                    &SystemClock,
-                    &env,
-                    &user,
-                    None,
-                )
-                .await
+                if let Err(e) =
+                    ensure_device_registered(&client, &BridgeKv, &SystemClock, &env, &user, None)
+                        .await
                 {
                     log::warn!("device registration failed: {e}");
                 }
@@ -490,18 +528,42 @@ fn notes_key(owner: &str) -> String {
     format!("easyquran.notes.{owner}")
 }
 
+fn parse_envelope(raw: &str) -> Option<JsonValue> {
+    serde_json::from_str::<JsonValue>(raw)
+        .ok()
+        .filter(JsonValue::is_object)
+}
+
 fn notes_envelope(owner: &str) -> JsonValue {
     BridgeKv
         .get(&notes_key(owner))
-        .and_then(|raw| serde_json::from_str::<JsonValue>(&raw).ok())
-        .filter(JsonValue::is_object)
+        .and_then(|raw| parse_envelope(&raw))
         .unwrap_or_else(|| json!({ "v": 1, "notes": {}, "meta": {} }))
 }
 
+fn kept_notes_prefix(owner: &str) -> String {
+    format!("{}.corrupt-", notes_key(owner))
+}
+
 fn save_envelope(owner: &str, envelope: &JsonValue) -> Result<(), String> {
-    BridgeKv
-        .set(&notes_key(owner), &envelope.to_string())
-        .map_err(err)
+    let key = notes_key(owner);
+    if let Some(raw) = BridgeKv.get(&key)
+        && parse_envelope(&raw).is_none()
+    {
+        let kept = format!("{}{}", kept_notes_prefix(owner), now_ms());
+        BridgeKv.set(&kept, &raw).map_err(err)?;
+    }
+    BridgeKv.set(&key, &envelope.to_string()).map_err(err)
+}
+
+fn erase_notes(owner: &str) {
+    let prefix = kept_notes_prefix(owner);
+    for key in BridgeKv.keys() {
+        if key == notes_key(owner) || key.starts_with(&prefix) {
+            BridgeKv.remove(&key);
+        }
+    }
+    crate::services::storage::kv_erase_set_aside();
 }
 
 fn section<'a>(envelope: &'a mut JsonValue, name: &str) -> Option<&'a mut Map<String, JsonValue>> {
@@ -534,7 +596,10 @@ impl EqSync {
                 wanted: RefCell::new(None),
                 bound: Cell::new(None),
                 early_notes: RefCell::new(HashSet::new()),
+                early_settings: RefCell::new(Vec::new()),
                 registering: Cell::new(false),
+                revoking: Cell::new(false),
+                revoke_after: Cell::new(0),
                 listener: RefCell::new(None),
             }),
         }
@@ -545,20 +610,21 @@ impl EqSync {
         let shared = self.shared.clone();
         auth.machine
             .subscribe(move |phase| follow_auth(&shared, phase));
-        follow_auth(&self.shared, &auth.machine.phase());
-        start_polling(&self.shared);
     }
 
     pub fn on_change(&self, #[args(change)] listener: Callback<JsonValue>) {
         *self.shared.listener.borrow_mut() = Some(listener);
     }
 
-    pub fn set_online(&self, online: bool) {
-        let was = self.shared.online.replace(online);
+    pub async fn set_online(this: Instance<Self>, online: bool) {
+        let shared = this.with(|s| s.shared.clone());
+        let was = shared.online.replace(online);
         if online && !was {
-            engine_of(&self.shared).borrow_mut().note_online();
-            register_device(&self.shared);
-            kick(&self.shared);
+            shared.revoke_after.set(0);
+            revoke_signed_out(&shared);
+            engine_of(&shared).borrow_mut().note_online();
+            register_device(&shared);
+            kick(&shared);
         }
     }
 
@@ -573,6 +639,10 @@ impl EqSync {
 
     pub async fn open(this: Instance<Self>, in_memory: Option<bool>) -> Result<(), String> {
         let shared = this.with(|s| s.shared.clone());
+        // why: spawning panics in a synchronous class method such as attach, which has no reactive runtime.
+        if shared.db.borrow().is_none() {
+            start_polling(&shared);
+        }
         let dir = match in_memory.unwrap_or(false) {
             true => None,
             false => nsh_core::data_dir().map(|d| d.join("sync")),
@@ -659,7 +729,7 @@ impl EqSync {
             adopt_binding(&shared, *account);
         }
         let _ = turn.send(());
-        BridgeKv.remove(&notes_key(&user_id.to_string()));
+        erase_notes(&user_id.to_string());
         out.map(|_| ())
     }
 
@@ -897,7 +967,10 @@ impl EqSync {
             notes.insert(key.clone(), JsonValue::from(text));
         }
         if let Some(meta) = section(&mut envelope, "meta") {
-            meta.insert(key.clone(), json!({ "updatedAt": now_ms(), "sourceId": source_id }));
+            meta.insert(
+                key.clone(),
+                json!({ "updatedAt": now_ms(), "sourceId": source_id }),
+            );
         }
         if self.shared.bound.get().is_none() {
             self.shared.early_notes.borrow_mut().insert(key);
@@ -1063,7 +1136,10 @@ impl EqSync {
     pub async fn clear_history(this: Instance<Self>) -> Result<u32, String> {
         let shared = this.with(|s| s.shared.clone());
         let (owner, cleared) = write(&shared, SyncDomain::Sessions, |store| {
-            Ok((store.account_id(), sessions::clear_history(store, Some(&[]))?))
+            Ok((
+                store.account_id(),
+                sessions::clear_history(store, Some(&[]))?,
+            ))
         })
         .await?;
         let count = cleared.as_ref().map_or(0, |c| c.threads.len());
@@ -1097,10 +1173,35 @@ impl EqSync {
         value: JsonValue,
     ) -> Result<(), String> {
         let shared = this.with(|s| s.shared.clone());
-        write(&shared, SyncDomain::Preferences, move |store| {
+        // why: a turn keeps rapid changes to one setting in the order they were made.
+        let turn = account_turn(&shared).await;
+        if shared.bound.get().is_none() && key.starts_with(preferences::SETTINGS_PREFIX) {
+            shared
+                .early_settings
+                .borrow_mut()
+                .push((key.clone(), value.clone()));
+        }
+        let out = write(&shared, SyncDomain::Preferences, move |store| {
             preferences::set(store, &key, value)
         })
-        .await
+        .await;
+        let _ = turn.send(());
+        out
+    }
+
+    pub async fn offer_preference(
+        this: Instance<Self>,
+        key: String,
+        value: JsonValue,
+    ) -> Result<(), String> {
+        let shared = this.with(|s| s.shared.clone());
+        let turn = account_turn(&shared).await;
+        let out = write(&shared, SyncDomain::Preferences, move |store| {
+            preferences::offer(store, &key, value)
+        })
+        .await;
+        let _ = turn.send(());
+        out
     }
 
     pub async fn reading_bookmark(this: Instance<Self>) -> Result<JsonValue, String> {

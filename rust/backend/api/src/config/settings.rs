@@ -988,7 +988,7 @@ pub fn verification_identity_key() -> &'static [u8] {
     VERIFICATION_IDENTITY_KEY
         .get_or_init(|| match verification_identity_key_from_env() {
             Ok(key) => key,
-            Err(_) if !matches!(env_class(), EnvClass::Production) => {
+            Err(_) if cfg!(test) || !matches!(env_class(), EnvClass::Production) => {
                 VERIFICATION_IDENTITY_DEV_KEY.to_vec()
             }
             Err(err) => panic!("{err}"),

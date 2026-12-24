@@ -189,6 +189,7 @@ pub struct V1ReadingSessionSyncPayload {
     pub since: Option<i64>,
     #[validate(range(min = -1))]
     pub after: Option<i64>,
+    pub history: Option<bool>,
     #[validate(nested)]
     pub client: Option<ClientInfo>,
 }

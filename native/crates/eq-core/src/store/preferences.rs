@@ -74,20 +74,49 @@ pub fn get(store: &AppStore, key: &str) -> Result<Value, StoreError> {
 fn put(store: &mut AppStore, key: &str, value: Value) -> Result<(), StoreError> {
     store.writable()?;
     let account = store.account_id().is_some();
+    let replaced = row(store, key)?.and_then(|r| r.stamp);
+    store.observe(replaced.as_deref());
     let stamp = store.stamp()?;
-    let row = PreferenceRow {
+    let next = PreferenceRow {
         key: key.to_owned(),
         value,
         stamp,
         dirty: account,
         rejected: false,
     };
-    let result = save(store.owner_conn(), &row);
+    let result = save(store.owner_conn(), &next);
     store.track(result)
 }
 
 pub fn set(store: &mut AppStore, key: &str, value: Value) -> Result<(), StoreError> {
     put(store, key, value)
+}
+
+pub fn held_settings(store: &AppStore) -> Result<Vec<(String, Value)>, StoreError> {
+    Ok(load_all::<PreferenceRow>(store.owner_conn())?
+        .into_iter()
+        .filter(|r| r.key.starts_with(SETTINGS_PREFIX))
+        .map(|r| (r.key, r.value))
+        .collect())
+}
+
+pub fn offer(store: &mut AppStore, key: &str, value: Value) -> Result<(), StoreError> {
+    store.writable()?;
+    if row(store, key)?.is_some() {
+        return Ok(());
+    }
+    let dirty = store.account_id().is_some();
+    // why: the lowest stamp fills a key the account lacks and loses to any value it already holds.
+    let stamp = store.stamp_at(0)?;
+    let filler = PreferenceRow {
+        key: key.to_owned(),
+        value,
+        stamp,
+        dirty,
+        rejected: false,
+    };
+    let result = save(store.owner_conn(), &filler);
+    store.track(result)
 }
 
 fn baselined(store: &AppStore) -> Result<bool, StoreError> {
@@ -372,6 +401,9 @@ pub(crate) fn apply_round(
 
 pub(crate) fn absorb_local(store: &mut AppStore) -> Result<(), StoreError> {
     let local: Vec<PreferenceRow> = load_all(store.local_conn())?;
+    for setting in local.iter().filter(|r| r.key.starts_with(SETTINGS_PREFIX)) {
+        offer(store, &setting.key, setting.value.clone())?;
+    }
     let Some(bookmark) = local
         .into_iter()
         .find(|r| r.key == READING_BOOKMARK_KEY && !r.value.is_null())
@@ -428,6 +460,53 @@ mod tests {
         apply_settings_entries(&mut other, &entries);
         assert_eq!(other["appearance"]["theme"], "dark");
         assert_eq!(other["reading"]["fontSize"], 32);
+    }
+
+    #[test]
+    fn device_settings_fill_gaps_and_never_overwrite_the_account() {
+        let (mut store, clock) = memory_store(2);
+        set(&mut store, "settings.appearance.palette", json!("ink")).unwrap();
+        set(&mut store, "settings.appearance.mode", json!("light")).unwrap();
+        store.sign_in(3, "dev").unwrap();
+        let offered = row(&store, "settings.appearance.palette").unwrap().unwrap();
+        assert!(offered.dirty);
+        assert!(offered.stamp.unwrap().starts_with("0000000000000-"));
+        let round = json!({
+            "syncEpoch": "e1", "rev": 3, "latestRev": 3, "more": false, "results": [],
+            "preferences": [{
+                "key": "settings.appearance.palette",
+                "value": "sepia",
+                "stamp": crate::merge::format_stamp(1, 0, "dev-b"),
+            }],
+        });
+        apply_round(&mut store, &round, &[]).unwrap();
+        assert_eq!(get(&store, "settings.appearance.palette").unwrap(), "sepia");
+        offer(&mut store, "settings.appearance.palette", json!("ink")).unwrap();
+        assert_eq!(get(&store, "settings.appearance.palette").unwrap(), "sepia");
+
+        clock.advance(10);
+        set(&mut store, "settings.appearance.mode", json!("dark")).unwrap();
+        store.sign_out();
+        set(&mut store, "settings.appearance.mode", json!("system")).unwrap();
+        store.sign_in(3, "dev").unwrap();
+        assert_eq!(get(&store, "settings.appearance.mode").unwrap(), "dark");
+    }
+
+    #[test]
+    fn a_new_edit_outranks_the_value_it_replaces_after_a_fast_clock() {
+        let (mut store, _clock) = memory_store(4);
+        store.sign_in(3, "dev").unwrap();
+        let key = "settings.appearance.mode";
+        set(&mut store, key, json!("light")).unwrap();
+        let mut held = row(&store, key).unwrap().unwrap();
+        let ahead = (store.local_now() + 3_600_000) as u64;
+        held.stamp = Some(crate::merge::format_stamp(ahead, 0, "dev"));
+        save(store.owner_conn(), &held).unwrap();
+        let now = store.local_now();
+        store.on_server_time(now);
+        set(&mut store, key, json!("dark")).unwrap();
+        let next = row(&store, key).unwrap().unwrap().stamp;
+        assert!(compare_stamps(next.as_deref(), held.stamp.as_deref()).is_gt());
     }
 
     #[test]

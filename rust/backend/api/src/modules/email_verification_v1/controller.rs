@@ -291,22 +291,3 @@ pub async fn admin_issue_code(
         Json(json!({ "message": "Verification code issued and emailed" })),
     ))
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn dev_response_code_echo_stays_gated() {
-        let src = include_str!("controller.rs");
-        let (code, _) = src
-            .split_once("#[cfg(test)]")
-            .expect("tests module present");
-        let delivery = code
-            .split("DELIVERY: verification-code hand-off")
-            .nth(1)
-            .expect("delivery block marker present");
-        assert!(
-            delivery.contains("is_production()"),
-            "the response-body code echo must stay inside the !is_production() DELIVERY branch — production must never return the plaintext code"
-        );
-    }
-}

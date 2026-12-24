@@ -48,8 +48,10 @@
       return;
     }
     const summary = applyImport(outcome.value, livePorts());
-    const message = copy.imported(summary.added, summary.skipped);
-    toast(summary.invalid > 0 ? `${message} ${copy.invalid(summary.invalid)}` : message);
+    const parts = [copy.imported(summary.added, summary.skipped)];
+    if (summary.notKept > 0) parts.push(copy.notKept(summary.notKept));
+    if (summary.invalid > 0) parts.push(copy.invalid(summary.invalid));
+    toast(parts.join(" "));
   }
 </script>
 

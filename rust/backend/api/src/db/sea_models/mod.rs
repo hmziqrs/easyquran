@@ -1,13 +1,18 @@
 pub mod appeal;
+pub mod billing_checkout_intent;
+pub mod billing_provider_state;
 pub mod category;
 pub mod comment_flag;
+pub mod data_request;
 pub mod discount_code;
 pub mod email_change_pending;
 pub mod email_suppression;
 pub mod email_verification;
 pub mod enforcement_notice;
+pub mod erasure_receipt;
 pub mod forgot_password;
 pub mod invoice;
+pub mod job_run;
 pub mod newsletter_subscriber;
 
 pub mod app_constant;
@@ -50,7 +55,11 @@ pub mod user_oauth_identity;
 
 pub mod bookmark;
 pub mod bookmark_folder;
+pub mod reading_progress;
 pub mod reading_session;
+pub mod sync_clamped_stamp;
 pub mod sync_counter;
+pub mod sync_purged_id;
+pub mod user_preference;
 
 pub use crate::utils::color as color_utils;

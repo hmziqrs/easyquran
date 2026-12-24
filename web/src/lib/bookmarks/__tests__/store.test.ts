@@ -611,9 +611,59 @@ describe("signed in: synced folders", () => {
     const backup = source.store.bookmarks;
     window.localStorage.clear();
     const { store } = setup(account());
-    expect(store.importRows([], backup)).toEqual({ folders: 0, bookmarks: 1 });
+    expect(store.importRows([], backup)).toEqual({ folders: 0, bookmarks: 1, notKept: 0 });
     expect(store.dirtyRows().map((r) => r.id)).not.toContain(backup[0]?.id);
-    expect(store.importRows([], backup)).toEqual({ folders: 0, bookmarks: 0 });
+    expect(store.importRows([], backup)).toEqual({ folders: 0, bookmarks: 0, notKept: 0 });
+  });
+
+  it("a re-imported folder the server refuses under its old id keeps its bookmarks under a new one", async () => {
+    const source = setup();
+    const hifz = must(source.store.createFolder("Hifz"));
+    source.store.setInFolder(2, 255, hifz.id, true);
+    const folders = source.store.folders.filter((f) => !f.isDefault);
+    const marks = source.store.bookmarks;
+    window.localStorage.clear();
+    const { store, answers, round, bodies } = setup(account());
+    expect(store.importRows(folders, marks)).toEqual({ folders: 1, bookmarks: 1, notKept: 0 });
+    expect(store.dirtyRows()[0]).toMatchObject({ id: hifz.id, deletedStamp: expect.any(String) });
+    answers.push({
+      results: (mutations) =>
+        mutations.map((m) =>
+          m.kind === "folder.upsert"
+            ? { id: m.id, status: "superseded" }
+            : { id: m.id, status: "applied", stamps: { row: m.stamp } },
+        ),
+    });
+    await round();
+    const kept = must(store.folders.find((f) => f.name === "Hifz"));
+    expect(kept.id).not.toBe(hifz.id);
+    expect(store.rowsFor(2, 255).map((b) => b.folderId)).toEqual([kept.id]);
+    await round();
+    expect(bodies.at(-1)?.mutations).toContainEqual(expect.objectContaining({ kind: "folder.upsert", id: kept.id }));
+    expect(store.importRows(folders, marks)).toEqual({ folders: 0, bookmarks: 0, notKept: 0 });
+  });
+
+  it("a failed account write at sign-in keeps the guest copy", () => {
+    const auth: FakeAuth = { authenticated: false, user: null, notifySessionLost: vi.fn() };
+    const { store } = setup(auth);
+    store.toggle(2, 255);
+    const real = localStorage;
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => real.getItem(key),
+      setItem: (key: string, value: string) => {
+        if (key === "easyquran.bookmarks.user.7") throw new DOMException("full", "QuotaExceededError");
+        real.setItem(key, value);
+      },
+      removeItem: (key: string) => real.removeItem(key),
+    });
+    try {
+      auth.authenticated = true;
+      auth.user = { id: 7 };
+      store.onAuthChanged();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(localStorage.getItem("easyquran.bookmarks.local")).toContain('"ayah":255');
   });
 
   it("changes queued by an older build are sent, then removed from the old queue", async () => {

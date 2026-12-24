@@ -2,7 +2,7 @@
 //
 // Settings page: storage, reading, privacy and account sections. Lazy: downloaded whole when the settings route loads or the reader appearance panel opens (offline-pack + notification toggle copy). The marketing appearance panel and the settings privacy section reuse reader_* notifications strings instead and never pull this namespace.
 //
-// 175 messages. Import this barrel, never
+// 176 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { settings_account_device_note } from "#lib/paraglide/messages/settings_account_device_note.js";
@@ -37,6 +37,7 @@ export { settings_data_export_note } from "#lib/paraglide/messages/settings_data
 export { settings_data_import } from "#lib/paraglide/messages/settings_data_import.js";
 export { settings_data_import_done } from "#lib/paraglide/messages/settings_data_import_done.js";
 export { settings_data_import_invalid } from "#lib/paraglide/messages/settings_data_import_invalid.js";
+export { settings_data_import_not_kept } from "#lib/paraglide/messages/settings_data_import_not_kept.js";
 export { settings_data_import_note } from "#lib/paraglide/messages/settings_data_import_note.js";
 export { settings_data_intro } from "#lib/paraglide/messages/settings_data_intro.js";
 export { settings_language } from "#lib/paraglide/messages/settings_language.js";

@@ -2,12 +2,19 @@ use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use axum_macros::debug_handler;
 use chrono::Utc;
 use eq_sync_core::{canonical_json, format_stamp, merge_settings, parse_stamp};
-use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseTransaction, Statement, TransactionTrait};
+use sea_orm::sea_query::OnConflict;
+use sea_orm::{
+    ColumnTrait, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set,
+    TransactionTrait,
+};
 use serde_json::{json, Value};
 use tracing::instrument;
 
 use crate::{
-    db::sea_models::sync_counter,
+    db::sea_models::{
+        sync_counter::{self, SyncRow},
+        user_preference,
+    },
     error::{DbResult, DbResultExt, ErrorCode, ErrorResponse},
     extractors::ValidatedJson,
     services::{
@@ -40,8 +47,8 @@ fn rejected(key: &str, reason: &str) -> Value {
 struct Accepted {
     key: String,
     stamp: String,
+    raw_stamp: String,
     value: Value,
-    clamped: bool,
 }
 
 fn precheck(raw: &Value, server_ms: i64) -> Result<Accepted, Value> {
@@ -50,8 +57,8 @@ fn precheck(raw: &Value, server_ms: i64) -> Result<Accepted, Value> {
     if !valid_key(key) {
         return Err(rejected(&shown, "unknown preference key"));
     }
-    let sent = raw.get("stamp").and_then(Value::as_str);
-    let Some(stamp) = sent.and_then(|s| bounded_stamp(s, server_ms)) else {
+    let sent = raw.get("stamp").and_then(Value::as_str).unwrap_or_default();
+    let Some(stamp) = bounded_stamp(sent, server_ms) else {
         return Err(rejected(&shown, "stamp fails the format"));
     };
     let value = raw.get("value").cloned().unwrap_or(Value::Null);
@@ -60,43 +67,45 @@ fn precheck(raw: &Value, server_ms: i64) -> Result<Accepted, Value> {
     }
     Ok(Accepted {
         key: key.to_string(),
-        clamped: sent != Some(stamp.as_str()),
+        raw_stamp: sent.to_string(),
         stamp,
         value,
     })
 }
 
 async fn load(tx: &DatabaseTransaction, user_id: i32, key: &str) -> DbResult<Option<Value>> {
-    let row = tx
-        .query_one(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "SELECT value, stamp FROM user_preferences WHERE user_id = ? AND key = ?",
-            [user_id.into(), key.into()],
-        ))
+    let row = user_preference::Entity::find()
+        .filter(user_preference::Column::UserId.eq(user_id))
+        .filter(user_preference::Column::Key.eq(key))
+        .one(tx)
         .await
         .map_err_to_response()?;
     let Some(row) = row else {
         return Ok(None);
     };
-    let stored: String = row.try_get("", "value").map_err_to_response()?;
-    let stamp: String = row.try_get("", "stamp").map_err_to_response()?;
-    let value: Value = serde_json::from_str(&stored).unwrap_or(Value::Null);
-    Ok(Some(json!({ "stamp": stamp, "value": value })))
+    let value: Value = serde_json::from_str(&row.value).unwrap_or(Value::Null);
+    Ok(Some(json!({ "stamp": row.stamp, "value": value })))
 }
 
 async fn apply(tx: &DatabaseTransaction, user_id: i32, row: &Accepted) -> DbResult<Value> {
     let Accepted {
         key,
         stamp,
+        raw_stamp,
         value,
-        clamped,
     } = row;
     let mut incoming = json!({ key: { "stamp": stamp, "value": value } });
+    let clamped = sync_counter::pin_clamped_stamps(
+        tx,
+        user_id,
+        DOMAIN,
+        key,
+        &mut incoming,
+        &[(key.as_str(), Some(raw_stamp.as_str()))],
+    )
+    .await?;
     let current = load(tx, user_id, key).await?;
     let current_row = current.map(|register| json!({ key: register }));
-    if let (true, Some(row)) = (*clamped, &current_row) {
-        sync_counter::absorb_rewritten_replays(row, &mut incoming, &[key.as_str()]);
-    }
     let merged = match &current_row {
         Some(row) => merge_settings(row, &incoming),
         None => incoming,
@@ -107,53 +116,67 @@ async fn apply(tx: &DatabaseTransaction, user_id: i32, row: &Accepted) -> DbResu
         .as_ref()
         .is_some_and(|row| canonical_json(row) == canonical_json(&merged));
     if unchanged {
-        return Ok(json!({ "id": key, "status": "superseded", "stamps": { "row": held } }));
+        let mut verdict = json!({ "id": key, "status": "superseded", "stamps": { "row": held } });
+        let clamped: Vec<(&str, &str)> = clamped
+            .iter()
+            .map(|(_, assigned)| ("row", assigned.as_str()))
+            .collect();
+        let row = SyncRow {
+            user_id,
+            domain: DOMAIN,
+            table: "user_preferences",
+            key_column: "key",
+            key,
+        };
+        sync_counter::report_clamped(tx, row, &clamped, &mut verdict).await?;
+        return Ok(verdict);
     }
     let rev = sync_counter::next_rev(tx, user_id, DOMAIN).await?;
-    tx.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Sqlite,
-        "INSERT INTO user_preferences (user_id, key, value, stamp, rev, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?) \
-         ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value, \
-         stamp = excluded.stamp, rev = excluded.rev, updated_at = excluded.updated_at",
-        [
-            user_id.into(),
-            key.into(),
-            register["value"].to_string().into(),
-            held.clone().into(),
-            rev.into(),
-            Utc::now().to_rfc3339().into(),
-        ],
-    ))
+    user_preference::Entity::insert(user_preference::ActiveModel {
+        user_id: Set(user_id),
+        key: Set(key.to_string()),
+        value: Set(register["value"].to_string()),
+        stamp: Set(held.clone()),
+        rev: Set(rev),
+        updated_at: Set(Utc::now().to_rfc3339()),
+    })
+    .on_conflict(
+        OnConflict::columns([
+            user_preference::Column::UserId,
+            user_preference::Column::Key,
+        ])
+        .update_columns([
+            user_preference::Column::Value,
+            user_preference::Column::Stamp,
+            user_preference::Column::Rev,
+            user_preference::Column::UpdatedAt,
+        ])
+        .to_owned(),
+    )
+    .exec_without_returning(tx)
     .await
     .map_err_to_response()?;
     Ok(json!({ "id": key, "status": "applied", "stamps": { "row": held }, "rev": rev }))
 }
 
 async fn pull(tx: &DatabaseTransaction, user_id: i32, since: i64) -> DbResult<(Vec<Value>, bool)> {
-    let sql = format!(
-        "SELECT key, value, stamp, rev FROM user_preferences \
-         WHERE user_id = ? AND rev > ? ORDER BY rev ASC LIMIT {}",
-        PULL_PAGE + 1
-    );
-    let rows = tx
-        .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            &sql,
-            [user_id.into(), since.into()],
-        ))
+    let rows = user_preference::Entity::find()
+        .filter(user_preference::Column::UserId.eq(user_id))
+        .filter(user_preference::Column::Rev.gt(since))
+        .order_by_asc(user_preference::Column::Rev)
+        .limit(PULL_PAGE + 1)
+        .all(tx)
         .await
         .map_err_to_response()?;
     let more = rows.len() as u64 > PULL_PAGE;
-    let mut out = Vec::with_capacity(rows.len());
-    for row in rows.iter().take(PULL_PAGE as usize) {
-        let key: String = row.try_get("", "key").map_err_to_response()?;
-        let stored: String = row.try_get("", "value").map_err_to_response()?;
-        let stamp: String = row.try_get("", "stamp").map_err_to_response()?;
-        let rev: i64 = row.try_get("", "rev").map_err_to_response()?;
-        let value: Value = serde_json::from_str(&stored).unwrap_or(Value::Null);
-        out.push(json!({ "key": key, "value": value, "stamp": stamp, "rev": rev }));
-    }
+    let out = rows
+        .into_iter()
+        .take(PULL_PAGE as usize)
+        .map(|row| {
+            let value: Value = serde_json::from_str(&row.value).unwrap_or(Value::Null);
+            json!({ "key": row.key, "value": value, "stamp": row.stamp, "rev": row.rev })
+        })
+        .collect();
     Ok((out, more))
 }
 

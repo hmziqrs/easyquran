@@ -22,6 +22,14 @@
 
   const INITIAL_DELAY_MS = 1500;
 
+  let dialogElement = $state<HTMLElement | null>(null);
+
+  // why: the close button is a tooltip trigger, so auto-focusing it opens a tooltip that swallows the first Escape.
+  function focusDialog(event: Event): void {
+    event.preventDefault();
+    dialogElement?.focus();
+  }
+
   const copy = $derived.by(() => {
     const target = localeSuggest.target;
     const name = { locale: target === null ? "" : UI_LOCALES[target].endonym };
@@ -68,6 +76,8 @@
         class="fixed inset-0 z-[92] bg-background/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
       />
       <DialogPrimitive.Content
+        bind:ref={dialogElement}
+        onOpenAutoFocus={focusDialog}
         data-slot="locale-suggest-dialog"
         lang={localeSuggest.current}
         dir={copy.direction}

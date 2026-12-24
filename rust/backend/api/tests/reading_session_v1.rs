@@ -4,9 +4,10 @@ use axum::http::StatusCode;
 use chrono::Utc;
 use serde_json::{json, Value};
 
-use eq_sync_core::format_stamp;
+use eq_sync_core::{format_stamp, parse_stamp};
 use reading_common::{harness, send, Harness};
 use ruxlog::modules::reading_session_v1;
+use sea_orm::ConnectionTrait;
 
 const S1: &str = "c1c1c1c1-c1c1-7c1c-8c1c-c1c1c1c1c1c1";
 const S2: &str = "c2c2c2c2-c2c2-7c2c-8c2c-c2c2c2c2c2c2";
@@ -173,6 +174,168 @@ async fn delete_beats_a_stale_reader_and_undo_restores() {
     let stored = row(&res, S1).unwrap();
     assert_eq!(stored["state"], "open");
     assert_eq!(stored["ayah"], 9);
+}
+
+fn parse_ms(stamp: &str) -> u64 {
+    parse_stamp(stamp).unwrap().ms
+}
+
+fn finished(id: &str, stamp: &str, at: &str) -> Value {
+    let mut row = lifecycle(id, "ended", stamp);
+    row["endedAt"] = json!(at);
+    row
+}
+
+#[tokio::test]
+async fn a_stale_finish_cannot_revive_a_deleted_thread_and_undo_still_can() {
+    let h = setup().await;
+    push(&h, vec![thread(S1, 2, 1, &st(30, "a"))]).await;
+    push(&h, vec![lifecycle(S1, "deleted", &st(20, "a"))]).await;
+    let res = pull(&h, 1, vec![finished(S1, &st(10, "b"), ISO)]).await;
+    assert_eq!(status_of(&res, S1), "superseded");
+    assert!(res["results"][0].get("stamps").is_none());
+    assert_eq!(row(&res, S1).unwrap()["state"], "deleted");
+
+    push(&h, vec![thread(S2, 3, 1, &st(30, "a"))]).await;
+    push(&h, vec![finished(S2, &st(25, "a"), ISO)]).await;
+    let mut gone = lifecycle(S2, "deleted", &st(20, "a"));
+    gone["endedAt"] = json!(ISO);
+    push(&h, vec![gone]).await;
+    let res = pull(&h, 1, vec![finished(S2, &st(5, "a"), ISO)]).await;
+    assert_eq!(status_of(&res, S2), "applied");
+    assert_eq!(row(&res, S2).unwrap()["state"], "ended");
+}
+
+#[tokio::test]
+async fn a_delete_made_without_seeing_a_finish_still_deletes() {
+    let h = setup().await;
+    push(&h, vec![thread(S1, 2, 1, &st(30, "a"))]).await;
+    let ended = st(10, "b");
+    push(&h, vec![finished(S1, &ended, ISO)]).await;
+    let res = pull(&h, 1, vec![lifecycle(S1, "deleted", &st(20, "a"))]).await;
+    let stored = row(&res, S1).unwrap();
+    assert_eq!(stored["state"], "deleted");
+    assert!(stored["lifecycleStamp"].as_str().unwrap() > ended.as_str());
+}
+
+#[tokio::test]
+async fn a_purged_thread_is_not_recreated_by_a_restamped_copy() {
+    let h = setup().await;
+    push(&h, vec![thread(S1, 2, 1, &st(30, "a"))]).await;
+    push(&h, vec![lifecycle(S1, "deleted", &st(20, "a"))]).await;
+    h.state
+        .sea_db
+        .execute_unprepared("DELETE FROM reading_sessions")
+        .await
+        .unwrap();
+    let res = push(&h, vec![thread(S1, 2, 1, &st(0, "a"))]).await;
+    assert_eq!(status_of(&res, S1), "superseded");
+    assert!(res["results"][0].get("stamps").is_none());
+    assert!(row(&res, S1).is_none());
+}
+
+#[tokio::test]
+async fn a_new_row_older_than_the_purge_horizon_is_refused_once_anything_was_purged() {
+    let h = setup().await;
+    let ancient = st(181 * 24 * 60, "a");
+    assert_eq!(
+        status_of(&push(&h, vec![thread(S1, 2, 1, &ancient)]).await, S1),
+        "applied"
+    );
+    h.state
+        .sea_db
+        .execute_unprepared(&format!(
+            "UPDATE sync_counters SET floor_rev = 1 WHERE user_id = {} AND domain = 'sessions'",
+            h.uid_a
+        ))
+        .await
+        .unwrap();
+    let res = push(&h, vec![thread(S2, 3, 1, &ancient)]).await;
+    assert_eq!(status_of(&res, S2), "superseded");
+    assert!(row(&res, S2).is_none());
+}
+
+#[tokio::test]
+async fn pruning_keeps_a_clamped_stamp_while_its_raw_time_is_still_recent() {
+    let h = setup().await;
+    let ahead = format_stamp(now_ms() + 3_600_000, 0, "fast");
+    push(&h, vec![thread(S1, 2, 1, &ahead)]).await;
+    let pins = || async {
+        h.state
+            .sea_db
+            .query_all(sea_orm::Statement::from_string(
+                sea_orm::DatabaseBackend::Sqlite,
+                "SELECT raw FROM sync_clamped_stamps",
+            ))
+            .await
+            .unwrap()
+            .len()
+    };
+    let recorded = pins().await;
+    assert!(recorded > 0);
+
+    let age = "UPDATE sync_clamped_stamps SET created_at = 0";
+    h.state.sea_db.execute_unprepared(age).await.unwrap();
+    ruxlog::services::sync_sweep::scrub_tombstones(&h.state.sea_db)
+        .await
+        .unwrap();
+    assert_eq!(pins().await, recorded);
+
+    let long_past =
+        "UPDATE sync_clamped_stamps SET raw = replace(raw, substr(raw, 1, 13), '0000000000001')";
+    h.state.sea_db.execute_unprepared(long_past).await.unwrap();
+    ruxlog::services::sync_sweep::scrub_tombstones(&h.state.sea_db)
+        .await
+        .unwrap();
+    assert_eq!(pins().await, 0);
+}
+
+#[tokio::test]
+async fn a_replayed_fast_clock_write_neither_returns_nor_strands_its_sender() {
+    let h = setup().await;
+    let ahead = format_stamp(now_ms() + 3_600_000, 0, "fast");
+    let sent = thread(S1, 2, 1, &ahead);
+    let first = push(&h, vec![sent.clone()]).await;
+    let assigned = row(&first, S1).unwrap()["lifecycleStamp"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let delete = format_stamp(parse_ms(&assigned), 1, "b");
+    let deleted = pull(&h, 1, vec![lifecycle(S1, "deleted", &delete)]).await;
+    std::thread::sleep(std::time::Duration::from_millis(20));
+
+    let res = pull(&h, deleted["rev"].as_i64().unwrap(), vec![sent]).await;
+    assert_eq!(status_of(&res, S1), "superseded");
+    assert_eq!(res["results"][0]["stamps"]["lifecycle"], assigned.as_str());
+    assert_eq!(row(&res, S1).unwrap()["state"], "deleted");
+}
+
+#[tokio::test]
+async fn a_full_pull_that_asks_for_history_names_ended_threads() {
+    let h = setup().await;
+    push(
+        &h,
+        vec![
+            thread(S1, 2, 1, &st(30, "a")),
+            thread(S2, 3, 1, &st(30, "a")),
+        ],
+    )
+    .await;
+    push(
+        &h,
+        vec![
+            lifecycle(S1, "ended", &st(10, "a")),
+            lifecycle(S2, "deleted", &st(10, "a")),
+        ],
+    )
+    .await;
+    let body = json!({ "expectedUserId": h.uid_a, "mutations": [], "since": 0, "history": true });
+    let (status, res) = send(&h.app, "POST", "/sync", Some(&h.cookie_a), Some(&body)).await;
+    assert_eq!(status, StatusCode::OK, "{res}");
+    assert_eq!(res["history"], true);
+    assert_eq!(row(&res, S1).unwrap()["state"], "ended");
+    assert!(row(&res, S2).is_none());
+    assert_eq!(push(&h, vec![]).await["history"], false);
 }
 
 #[tokio::test]

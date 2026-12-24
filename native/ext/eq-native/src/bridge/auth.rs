@@ -115,6 +115,14 @@ impl EqAuth {
         self.client.on_session_lost(move || listener.post(()));
     }
 
+    pub fn session_saved(&self) -> bool {
+        self.client.session_saved()
+    }
+
+    pub fn on_session_unsaved(&self, listener: Callback<()>) {
+        self.client.on_session_unsaved(move || listener.post(()));
+    }
+
     pub fn device_id(&self, user_id: i32, is_minor: bool) -> String {
         device_id_for(self.kv.as_ref(), user_id, is_minor)
     }
@@ -129,8 +137,8 @@ impl EqAuth {
         })
     }
 
-    pub fn cancel_totp(&self) {
-        self.machine.cancel_totp();
+    pub async fn cancel_totp(this: Instance<Self>) {
+        this.with(|s| s.machine.clone()).cancel_totp();
     }
 
     pub async fn hydrate(this: Instance<Self>) -> JsonValue {

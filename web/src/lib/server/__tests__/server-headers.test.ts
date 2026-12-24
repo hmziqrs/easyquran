@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -9,6 +12,7 @@ import {
   envModuleResponse,
   isMissingModule,
   isStaticMethod,
+  scanPageScriptHashes,
 } from "../../../../server";
 import { variables } from "../../../env";
 
@@ -88,6 +92,23 @@ describe("applyHeaders CSP stamping", () => {
       "Content-Type": "text/html; charset=utf-8",
     });
     expect(response.headers.get("content-security-policy")).toBe(inner);
+  });
+});
+
+describe("prerendered page script hashes", () => {
+  it("covers a nested index.html at the directory URLs a browser requests", async () => {
+    const root = await mkdtemp(join(tmpdir(), "eq-prerendered-"));
+    try {
+      await mkdir(join(root, "ar"));
+      await writeFile(join(root, "ar", "index.html"), `<script>${THEME_SCRIPT}</script>`);
+      const hashes = await scanPageScriptHashes(root);
+      for (const path of ["/ar", "/ar/"]) {
+        const response = pageResponse(200, { "Content-Type": "text/html; charset=utf-8" }, hashes, path);
+        expect(response.headers.get("content-security-policy"), path).toContain(hash(THEME_SCRIPT));
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
 

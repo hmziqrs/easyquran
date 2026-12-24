@@ -38,6 +38,7 @@ struct Device {
     after: i64,
     rows: BTreeMap<String, Value>,
     dirty: BTreeSet<String>,
+    pulled: BTreeSet<String>,
     progress: BTreeMap<i64, i64>,
     progress_dirty: BTreeSet<i64>,
 }
@@ -55,6 +56,7 @@ impl Device {
             after: -1,
             rows: BTreeMap::new(),
             dirty: BTreeSet::new(),
+            pulled: BTreeSet::new(),
             progress: BTreeMap::new(),
             progress_dirty: BTreeSet::new(),
         }
@@ -262,6 +264,10 @@ fn apply(dev: &mut Device, res: &Value, sent: &[Value]) {
             continue;
         }
         let Some(stamps) = result.get("stamps") else {
+            if result["status"] == "superseded" {
+                dev.rows.remove(&id);
+                dev.dirty.remove(&id);
+            }
             continue;
         };
         for (name, key) in [
@@ -308,7 +314,14 @@ fn apply(dev: &mut Device, res: &Value, sent: &[Value]) {
             Some(mine) => merge_thread(mine, &incoming),
             None => incoming,
         };
+        dev.pulled.insert(id.clone());
         dev.rows.insert(id, merged);
+    }
+    if dev.since == 0 && res["more"] != true {
+        let (dirty, pulled) = (&dev.dirty, &dev.pulled);
+        dev.rows
+            .retain(|id, row| state_of(row) != "open" || dirty.contains(id) || pulled.contains(id));
+        dev.pulled.clear();
     }
     for row in res["progress"].as_array().unwrap() {
         let surah = row["surah"].as_i64().unwrap();
@@ -511,7 +524,13 @@ async fn run_seed(seed: u64) {
         for (id, row) in &dev.rows {
             for name in ["identity", "cursor", "lifecycle"] {
                 let skip_cursor = name == "cursor" && state_of(row) == "deleted";
-                if name == "identity" || skip_cursor || row[name].is_null() {
+                let refused_finish = name == "lifecycle"
+                    && state_of(row) == "deleted"
+                    && oracle
+                        .lifecycle_writes
+                        .get(id)
+                        .is_some_and(|set| set.contains("ended"));
+                if name == "identity" || skip_cursor || refused_finish || row[name].is_null() {
                     continue;
                 }
                 let held = row[name]["stamp"].as_str();

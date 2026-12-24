@@ -41,8 +41,9 @@ const resolveAny = resolve as unknown;
 const resolvePath = resolveAny as (pathname: string) => string;
 const SHELL_HOME = resolvePath("");
 const SHELL_SURAH = resolvePath("surah");
+const SHELL_HOME_AR = resolvePath("ar/");
 const CRITICAL_SHELLS: readonly string[] = [SHELL_HOME, SHELL_SURAH];
-const OPTIONAL_SHELLS: readonly string[] = [resolvePath("ar"), resolvePath("ar/surah")];
+const OPTIONAL_SHELLS: readonly string[] = [SHELL_HOME_AR, resolvePath("ar/surah")];
 const SHELLS = new Set<string>([...CRITICAL_SHELLS, ...OPTIONAL_SHELLS]);
 const ENV_MODULE = resolvePath("_app/env.js");
 const QURAN_DATA = resolvePath("quran-meta/quran-data.json");
@@ -721,7 +722,7 @@ const OFFLINE_COPY = {
     body: "هذه الصفحة غير محفوظة على هذا الجهاز بعد. الصفحات التي فتحتها من قبل تعمل دون اتصال.",
     home: "الرئيسية",
     surahs: "قائمة السور",
-    homeHref: resolvePath("ar"),
+    homeHref: SHELL_HOME_AR,
     surahsHref: resolvePath("ar/surah"),
   },
 } as const;
@@ -734,6 +735,17 @@ export function offlineFallback(pathname: string): Response {
     status: 503,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
+}
+
+async function offlineCopy(url: URL): Promise<Response | undefined> {
+  return (await cachedShell(url.pathname)) ?? (await cachedPage(normalizeDataKey(url), url.pathname));
+}
+
+// why: a prerendered page links its assets relative to its own URL, so the browser has to move to the cached form.
+async function slashTwinRedirect(rawUrl: string): Promise<Response | undefined> {
+  const url = new URL(rawUrl);
+  url.pathname = url.pathname.endsWith("/") ? url.pathname.slice(0, -1) : `${url.pathname}/`;
+  return (await offlineCopy(url)) ? Response.redirect(url.href, 308) : undefined;
 }
 
 export async function handleNavigation(req: Request): Promise<Response> {
@@ -757,8 +769,7 @@ export async function handleNavigation(req: Request): Promise<Response> {
   }
   if (network) return network;
 
-  const pathname = new URL(req.url).pathname;
-  const cached = (await cachedShell(pathname)) ?? (await cachedPage(key, pathname));
+  const cached = await offlineCopy(new URL(req.url));
   if (cached) {
     await touchRecency(req.url);
     return cached;
@@ -772,7 +783,7 @@ export async function handleNavigation(req: Request): Promise<Response> {
     }
     return retry;
   } catch {
-    return offlineFallback(pathname);
+    return (await slashTwinRedirect(req.url)) ?? offlineFallback(new URL(req.url).pathname);
   }
 }
 

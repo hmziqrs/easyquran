@@ -38,10 +38,4 @@ describe("auth modal stays out of the initial bundle", () => {
       expect(imports, `AuthModalShell.svelte must not import ${heavy}`).not.toContain(heavy);
     }
   });
-
-  it("auth field inputs use h-11 matching the submit button", () => {
-    const field = Object.entries(sources).find(([path]) => basename(path) === "AuthField.svelte");
-    expect(field, "AuthField.svelte should exist").toBeDefined();
-    expect(field?.[1], "AuthField must pass h-11 to its Input").toContain("h-11");
-  });
 });

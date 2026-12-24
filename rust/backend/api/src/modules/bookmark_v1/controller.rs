@@ -8,7 +8,11 @@ use tracing::instrument;
 use validator::Validate;
 
 use crate::{
-    db::sea_models::{bookmark, bookmark_folder, sync_counter},
+    db::sea_models::{
+        bookmark::{self, BOOKMARKS_DOMAIN},
+        bookmark_folder::{self, FOLDERS_PURGE_DOMAIN},
+        sync_counter::{self, SyncRow},
+    },
     error::{DbResult, DbResultExt, ErrorCode, ErrorResponse},
     extractors::ValidatedJson,
     quran::QuranStore,
@@ -110,22 +114,26 @@ async fn apply_folder(
     server_ms: i64,
 ) -> DbResult<Value> {
     use bookmark_folder::FolderOutcome as Out;
-    let incoming = folder_registers(m, server_ms);
-    let clamped = sync_counter::clamped_registers(
-        &incoming,
-        [
+    let mut incoming = folder_registers(m, server_ms);
+    let clamped = sync_counter::pin_clamped_stamps(
+        tx,
+        user_id,
+        FOLDERS_PURGE_DOMAIN,
+        &m.id,
+        &mut incoming,
+        &[
             ("name", m.name_stamp.as_deref()),
             ("position", m.position_stamp.as_deref()),
             ("deleted", m.deleted_stamp.as_deref()),
         ],
-    );
+    )
+    .await?;
     let updated_at = updated_at_of(raw);
-    let verdict = match bookmark_folder::Entity::merge_write(
+    let mut verdict = match bookmark_folder::Entity::merge_write(
         tx,
         user_id,
         &m.id,
         &incoming,
-        &clamped,
         &updated_at,
     )
     .await?
@@ -140,6 +148,18 @@ async fn apply_folder(
         Out::SupersededUnstamped => json!({ "id": m.id, "status": "superseded" }),
         Out::Incomplete => rejected(m.id.clone(), "a new folder needs a name"),
     };
+    let clamped: Vec<(&str, &str)> = clamped
+        .iter()
+        .map(|(register, assigned)| (register.as_str(), assigned.as_str()))
+        .collect();
+    let row = SyncRow {
+        user_id,
+        domain: BOOKMARKS_DOMAIN,
+        table: "bookmark_folders",
+        key_column: "id",
+        key: &m.id,
+    };
+    sync_counter::report_clamped(tx, row, &clamped, &mut verdict).await?;
     Ok(verdict)
 }
 
@@ -151,16 +171,27 @@ async fn apply_bookmark(
     server_ms: i64,
 ) -> DbResult<Value> {
     use bookmark::BookmarkOutcome as Out;
-    let Some(stamp) = m.stamp.as_deref().and_then(|s| bounded_stamp(s, server_ms)) else {
+    let Some(bounded) = m.stamp.as_deref().and_then(|s| bounded_stamp(s, server_ms)) else {
         return Ok(rejected(m.id.clone(), "bookmark.upsert needs a stamp"));
     };
+    let mut register = json!({ "register": { "stamp": bounded } });
+    let clamped = sync_counter::pin_clamped_stamps(
+        tx,
+        user_id,
+        BOOKMARKS_DOMAIN,
+        &m.id,
+        &mut register,
+        &[("register", m.stamp.as_deref())],
+    )
+    .await?;
+    let stamp = register["register"]["stamp"].as_str().unwrap_or_default();
     let default_id = bookmark_folder::default_folder_id(user_id);
     let surah = m.surah.unwrap_or_default();
     let ayah = m.ayah.unwrap_or_default();
     let updated_at = updated_at_of(raw);
     let write = bookmark::BookmarkWrite {
         id: &m.id,
-        stamp: &stamp,
+        stamp,
         folder_id: m.folder_id.as_deref().unwrap_or(&default_id),
         source_id: m.source_id.as_deref(),
         surah,
@@ -169,9 +200,8 @@ async fn apply_bookmark(
         end_ayah: m.end_ayah.unwrap_or(ayah),
         deleted: m.deleted.unwrap_or(false),
         updated_at: &updated_at,
-        clamped: m.stamp.as_deref() != Some(stamp.as_str()),
     };
-    let verdict = match bookmark::Entity::merge_write(tx, user_id, &write).await? {
+    let mut verdict = match bookmark::Entity::merge_write(tx, user_id, &write).await? {
         Out::Applied(row) => {
             json!({ "id": m.id, "status": "applied", "stamps": { "row": row.stamp }, "rev": row.rev })
         }
@@ -181,6 +211,18 @@ async fn apply_bookmark(
         Out::Capped => json!({ "id": m.id, "status": "capped" }),
         Out::SupersededUnstamped => json!({ "id": m.id, "status": "superseded" }),
     };
+    let clamped: Vec<(&str, &str)> = clamped
+        .iter()
+        .map(|(_, assigned)| ("row", assigned.as_str()))
+        .collect();
+    let row = SyncRow {
+        user_id,
+        domain: BOOKMARKS_DOMAIN,
+        table: "bookmarks",
+        key_column: "id",
+        key: &m.id,
+    };
+    sync_counter::report_clamped(tx, row, &clamped, &mut verdict).await?;
     Ok(verdict)
 }
 

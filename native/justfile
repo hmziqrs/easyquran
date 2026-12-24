@@ -7,6 +7,8 @@ check:
 
 test:
     cargo test --workspace
+    nsh --version | grep -q '^nsh 0\.10\.1 ' || { echo "nsh test needs CLI 0.10.1, the version nsh.lock and CI use" >&2; exit 1; }
+    nsh test
 
 run:
     cargo run

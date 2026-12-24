@@ -1,9 +1,8 @@
 use crate::error::{DbResult, DbResultExt};
 use chrono::Utc;
 use eq_sync_core::{canonical_json, compare_stamps, merge_bookmark, parse_stamp};
-use sea_orm::{
-    entity::prelude::*, DatabaseBackend, DatabaseTransaction, Order, QueryOrder, Statement,
-};
+use sea_orm::sea_query::{OnConflict, Query, SimpleExpr};
+use sea_orm::{entity::prelude::*, DatabaseTransaction, Order, QueryOrder};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
 use tracing::instrument;
@@ -25,7 +24,6 @@ pub struct BookmarkWrite<'a> {
     pub end_ayah: i32,
     pub deleted: bool,
     pub updated_at: &'a str,
-    pub clamped: bool,
 }
 
 pub enum BookmarkOutcome {
@@ -105,18 +103,14 @@ impl Entity {
         id: &str,
     ) -> DbResult<()> {
         let rev = sync_counter::next_rev(conn, user_id, BOOKMARKS_DOMAIN).await?;
-        conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "UPDATE bookmarks SET deleted_at = ?, rev = ? WHERE user_id = ? AND id = ?",
-            [
-                Utc::now().to_rfc3339().into(),
-                rev.into(),
-                user_id.into(),
-                id.into(),
-            ],
-        ))
-        .await
-        .map_err_to_response()?;
+        Self::update_many()
+            .col_expr(Column::DeletedAt, Expr::value(Utc::now().to_rfc3339()))
+            .col_expr(Column::Rev, Expr::value(rev))
+            .filter(Column::UserId.eq(user_id))
+            .filter(Column::Id.eq(id))
+            .exec(conn)
+            .await
+            .map_err_to_response()?;
         Ok(())
     }
 
@@ -127,16 +121,13 @@ impl Entity {
         w: &BookmarkWrite<'_>,
     ) -> DbResult<BookmarkOutcome> {
         let existing = Self::load(conn, user_id, w.id).await?;
-        let mut incoming = registers_of_write(w);
+        let incoming = registers_of_write(w);
         let mut merged = match &existing {
             Some(row) => {
                 if row.scrubbed_at.is_some() {
                     return Ok(BookmarkOutcome::SupersededUnstamped);
                 }
                 let current = registers_of(row);
-                if w.clamped {
-                    sync_counter::absorb_rewritten_replays(&current, &mut incoming, &["register"]);
-                }
                 let merged = merge_bookmark(&current, &incoming);
                 if canonical_json(&merged) == canonical_json(&current) {
                     return Ok(BookmarkOutcome::Superseded(Box::new(row.clone())));
@@ -144,6 +135,9 @@ impl Entity {
                 merged
             }
             None => {
+                if sync_counter::is_purged(conn, user_id, BOOKMARKS_DOMAIN, w.id).await? {
+                    return Ok(BookmarkOutcome::SupersededUnstamped);
+                }
                 let floor = sync_counter::floor_ms(conn, user_id, BOOKMARKS_DOMAIN).await?;
                 let ms = parse_stamp(w.stamp).map_or(0, |p| p.ms as i64);
                 if floor > 0 && ms < floor {
@@ -207,35 +201,48 @@ impl Entity {
 
         let rev = sync_counter::next_rev(conn, user_id, BOOKMARKS_DOMAIN).await?;
         let deleted_at = deleted.then(|| Utc::now().to_rfc3339());
-        conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            r#"INSERT INTO bookmarks (user_id, id, folder_id, source_id, surah, ayah,
-                   end_surah, end_ayah, created_at, updated_at, deleted_at, stamp, rev)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (user_id, id) DO UPDATE SET
-                   folder_id = excluded.folder_id, source_id = excluded.source_id,
-                   surah = excluded.surah, ayah = excluded.ayah,
-                   end_surah = excluded.end_surah, end_ayah = excluded.end_ayah,
-                   updated_at = excluded.updated_at, deleted_at = excluded.deleted_at,
-                   stamp = excluded.stamp, rev = excluded.rev"#,
-            [
-                user_id.into(),
-                w.id.into(),
-                folder_id.into(),
-                source_id.into(),
-                surah.into(),
-                ayah.into(),
-                end_surah.into(),
-                end_ayah.into(),
-                w.updated_at.into(),
-                w.updated_at.into(),
-                deleted_at.into(),
-                stamp.into(),
-                rev.into(),
-            ],
-        ))
-        .await
-        .map_err_to_response()?;
+        let (columns, values): (Vec<Column>, Vec<SimpleExpr>) = [
+            (Column::UserId, user_id.into()),
+            (Column::Id, w.id.into()),
+            (Column::FolderId, folder_id.into()),
+            (Column::SourceId, source_id.into()),
+            (Column::Surah, surah.into()),
+            (Column::Ayah, ayah.into()),
+            (Column::EndSurah, end_surah.into()),
+            (Column::EndAyah, end_ayah.into()),
+            (Column::CreatedAt, w.updated_at.into()),
+            (Column::UpdatedAt, w.updated_at.into()),
+            (Column::DeletedAt, deleted_at.into()),
+            (Column::Stamp, stamp.into()),
+            (Column::Rev, rev.into()),
+        ]
+        .into_iter()
+        .unzip();
+        // why: an ActiveModel would re-encode the client's timestamp strings.
+        let upsert = Query::insert()
+            .into_table(Entity)
+            .columns(columns)
+            .values_panic(values)
+            .on_conflict(
+                OnConflict::columns([Column::UserId, Column::Id])
+                    .update_columns([
+                        Column::FolderId,
+                        Column::SourceId,
+                        Column::Surah,
+                        Column::Ayah,
+                        Column::EndSurah,
+                        Column::EndAyah,
+                        Column::UpdatedAt,
+                        Column::DeletedAt,
+                        Column::Stamp,
+                        Column::Rev,
+                    ])
+                    .to_owned(),
+            )
+            .to_owned();
+        conn.execute(conn.get_database_backend().build(&upsert))
+            .await
+            .map_err_to_response()?;
         let stored = Self::load(conn, user_id, w.id).await?;
         stored
             .map(|row| BookmarkOutcome::Applied(Box::new(row)))
@@ -280,18 +287,14 @@ impl Entity {
                 Self::tombstone_keeping_stamp(conn, user_id, &rival.id).await?;
             }
             let rev = sync_counter::next_rev(conn, user_id, BOOKMARKS_DOMAIN).await?;
-            conn.execute(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "UPDATE bookmarks SET folder_id = ?, rev = ? WHERE user_id = ? AND id = ?",
-                [
-                    default_id.as_str().into(),
-                    rev.into(),
-                    user_id.into(),
-                    row.id.as_str().into(),
-                ],
-            ))
-            .await
-            .map_err_to_response()?;
+            Self::update_many()
+                .col_expr(Column::FolderId, Expr::value(default_id.as_str()))
+                .col_expr(Column::Rev, Expr::value(rev))
+                .filter(Column::UserId.eq(user_id))
+                .filter(Column::Id.eq(row.id.as_str()))
+                .exec(conn)
+                .await
+                .map_err_to_response()?;
         }
         Ok(())
     }

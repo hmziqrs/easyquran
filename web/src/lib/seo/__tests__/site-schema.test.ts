@@ -27,11 +27,11 @@ describe("siteJsonLdGraph", () => {
     }
   });
 
-  it("exposes a customer support contact point with email and contact url", () => {
+  it("exposes a customer support contact point with a contact url and no email to scrape", () => {
     const contact = organization.contactPoint[0];
     expect(contact?.["@type"]).toBe("ContactPoint");
     expect(contact?.contactType).toBe("customer support");
-    expect(contact?.email).toContain("@");
+    expect(contact?.email).toBeUndefined();
     expect(contact?.url.endsWith("/contact")).toBe(true);
   });
 

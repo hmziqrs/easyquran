@@ -9,7 +9,6 @@ pub struct Model {
     #[sea_orm(primary_key)]
     pub id: i32,
     pub post_id: i32,
-    #[sea_orm(select_as = "text")]
     pub access_type: PostAccessType,
     pub price_cents: Option<i32>,
     pub currency: Option<String>,

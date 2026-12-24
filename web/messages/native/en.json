@@ -67,5 +67,6 @@
   "native_search_offer_more": "More translations",
   "native_search_idle": "Search the Quran and the translations you pick.",
   "native_search_remove_translation": "Remove {name}",
-  "native_page_jump_placeholder": "Page 1–604"
+  "native_page_jump_placeholder": "Page 1–604",
+  "native_session_not_saved": "Your sign-in couldn't be saved on this device. You'll need to sign in again after closing the app."
 }

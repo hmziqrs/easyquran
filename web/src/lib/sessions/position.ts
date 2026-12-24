@@ -5,10 +5,14 @@ export interface RoundVerdict {
   readonly belowFloor: boolean;
 }
 
-export const FIRST_PAGE: SyncPosition = { since: 0, after: -1, base: 0, sweep: false, epoch: null };
+export const FIRST_PAGE: SyncPosition = { since: 0, after: -1, base: 0, sweep: false, history: false, epoch: null };
 
-export function positionOf({ since, after, base, sweep, epoch }: SyncPosition): SyncPosition {
-  return { since, after, base, sweep, epoch };
+export function positionOf({ since, after, base, sweep, history, epoch }: SyncPosition): SyncPosition {
+  return { since, after, base, sweep, history, epoch };
+}
+
+export function hasWholeHistory(requested: SyncPosition, held: SyncPosition, round: SessionRound): boolean {
+  return round.history && (requested.after < 0 || held.history);
 }
 
 export function isSamePage(a: SyncPosition, b: SyncPosition): boolean {
@@ -34,6 +38,9 @@ export function nextPosition(
   if (!isSamePage(requested, held)) return held;
   if (requested.since > 0) return { ...FIRST_PAGE, since: round.rev, epoch };
   const base = requested.after < 0 ? round.latestRev : held.base;
-  if (round.more) return { since: 0, after: round.rev, base, sweep: held.sweep, epoch };
+  if (round.more) {
+    const history = hasWholeHistory(requested, held, round);
+    return { since: 0, after: round.rev, base, sweep: held.sweep, history, epoch };
+  }
   return { ...FIRST_PAGE, since: base, epoch };
 }

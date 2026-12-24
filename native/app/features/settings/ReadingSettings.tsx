@@ -4,8 +4,9 @@ import { EqQuran } from "eq-native";
 
 import { tr } from "../../stores/app";
 import { ArabicAyah, plainSegments } from "../../ui";
+import { ReaderPrefs } from "../reader/prefs";
 import { ChoiceRow, Intro, Section, SegmentRow, SettingsPage, SliderRow, SwitchRow } from "./kit";
-import { ARABIC_FONTS, ARABIC_SIZE, prefs, TRANSLATION_FONTS, TRANSLATION_SIZE, updatePrefs } from "./prefs";
+import { ARABIC_FONTS, ARABIC_SIZE, changePrefs, prefs, TRANSLATION_FONTS, TRANSLATION_SIZE } from "./prefs";
 
 function scripts(): string[] {
   return EqQuran.enabledScripts();
@@ -37,7 +38,7 @@ export function ReadingSettings(): JSX.Element {
             items={scripts().map(scriptLabel)}
             selected={scriptIndex()}
             testID="reading-script"
-            onSelect={(index) => updatePrefs({ script: scripts()[index] ?? null })}
+            onSelect={(index) => changePrefs({ script: scripts()[index] ?? null })}
           />
         </If>
         <ChoiceRow
@@ -45,7 +46,7 @@ export function ReadingSettings(): JSX.Element {
           items={ARABIC_FONTS.map(fontLabel)}
           selected={Math.max(0, ARABIC_FONTS.indexOf(prefs().arabicFont))}
           testID="reading-arabic-font"
-          onSelect={(index) => updatePrefs({ arabicFont: ARABIC_FONTS[index] ?? prefs().arabicFont })}
+          onSelect={(index) => changePrefs({ arabicFont: ARABIC_FONTS[index] ?? prefs().arabicFont })}
         />
         <SliderRow
           title={tr("reader_arabic_text_size", "Arabic text size")}
@@ -55,7 +56,7 @@ export function ReadingSettings(): JSX.Element {
           step={ARABIC_SIZE.step}
           last
           testID="reading-arabic-size"
-          onChange={(value) => updatePrefs({ arabicSize: value })}
+          onChange={(value) => changePrefs({ arabicSize: value })}
         />
       </Section>
       <Section title={tr("settings_reading_translation_font", "Translation font")} bare>
@@ -64,7 +65,7 @@ export function ReadingSettings(): JSX.Element {
           items={TRANSLATION_FONTS.map(fontLabel)}
           selected={Math.max(0, TRANSLATION_FONTS.indexOf(prefs().translationFont))}
           testID="reading-translation-font"
-          onChange={(index) => updatePrefs({ translationFont: TRANSLATION_FONTS[index] ?? prefs().translationFont })}
+          onChange={(index) => changePrefs({ translationFont: TRANSLATION_FONTS[index] ?? prefs().translationFont })}
         />
       </Section>
       <Section>
@@ -76,13 +77,17 @@ export function ReadingSettings(): JSX.Element {
           step={TRANSLATION_SIZE.step}
           last
           testID="reading-translation-size"
-          onChange={(value) => updatePrefs({ translationSize: value })}
+          onChange={(value) => changePrefs({ translationSize: value })}
         />
       </Section>
       <Section title={tr("settings_reading_preview", "Preview")}>
         <View class="gap-3 px-4 py-4">
-          <ArabicAyah segments={plainSegments(tr("landing_bismillah", ""))} size={prefs().arabicSize} />
-          <Text class="text-foreground" style={{ fontSize: prefs().translationSize }}>
+          <ArabicAyah
+            segments={plainSegments(tr("landing_bismillah", ""))}
+            size={prefs().arabicSize}
+            font={ReaderPrefs.arabicFont()}
+          />
+          <Text class="text-foreground" style={{ fontSize: prefs().translationSize, fontFamily: ReaderPrefs.laneFont(false) }}>
             {tr("settings_reading_sample", "Surely, with hardship comes ease.")}
           </Text>
         </View>
@@ -94,7 +99,7 @@ export function ReadingSettings(): JSX.Element {
           on={prefs().instantResume}
           last
           testID="reading-resume"
-          onChange={(on) => updatePrefs({ instantResume: on })}
+          onChange={(on) => changePrefs({ instantResume: on })}
         />
       </Section>
     </SettingsPage>

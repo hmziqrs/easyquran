@@ -1,14 +1,65 @@
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, mpsc},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use eq_core::kv::{KeyStoreKind, KeyValue, KvError, SecretStore};
+use eq_core::kv::{Flushed, KeyStoreKind, KeyValue, KvError, SecretStore};
+
+const SET_ASIDE_PREFIX: &str = "kv.json.corrupt-";
 
 struct DiskKv {
     path: Option<PathBuf>,
     map: BTreeMap<String, String>,
+    held: bool,
+}
+
+impl DiskKv {
+    fn load(path: Option<PathBuf>) -> Self {
+        let mut state = DiskKv {
+            path,
+            map: BTreeMap::new(),
+            held: false,
+        };
+        let Some(path) = &state.path else {
+            return state;
+        };
+        match std::fs::read(path) {
+            Ok(raw) => match serde_json::from_slice(&raw) {
+                Ok(map) => state.map = map,
+                Err(_) => {
+                    log::warn!("kv.json does not parse; keeping it aside");
+                    state.held = !set_aside(path);
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                log::warn!("kv.json unreadable, not overwriting it: {}", e.kind());
+                state.held = true;
+            }
+        }
+        state
+    }
+}
+
+fn set_aside(path: &Path) -> bool {
+    let at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    std::fs::rename(path, path.with_file_name(format!("{SET_ASIDE_PREFIX}{at}"))).is_ok()
+}
+
+fn remove_set_aside(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with(SET_ASIDE_PREFIX) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 static KV: OnceLock<Mutex<DiskKv>> = OnceLock::new();
@@ -16,13 +67,9 @@ static KV: OnceLock<Mutex<DiskKv>> = OnceLock::new();
 fn kv_lock() -> std::sync::MutexGuard<'static, DiskKv> {
     KV.get_or_init(|| {
         // why: nsh_core::storage::Storage reads reactive ambient storage and panics in sync QuickJS #[module]/#[class] calls.
-        let path = nsh_core::data_dir().map(|d| d.join("kv.json"));
-        let map = path
-            .as_ref()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|raw| serde_json::from_str::<BTreeMap<String, String>>(&raw).ok())
-            .unwrap_or_default();
-        Mutex::new(DiskKv { path, map })
+        Mutex::new(DiskKv::load(
+            nsh_core::data_dir().map(|d| d.join("kv.json")),
+        ))
     })
     .lock()
     .unwrap_or_else(|e| e.into_inner())
@@ -32,12 +79,15 @@ fn persist_kv(state: &DiskKv) -> Result<(), KvError> {
     let Some(path) = &state.path else {
         return Ok(());
     };
+    if state.held {
+        return Err(KvError::Write("kv.json is unreadable".into()));
+    }
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
     let body = serde_json::to_string(&state.map).map_err(|e| KvError::Write(e.to_string()))?;
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, body).map_err(|e| KvError::Write(e.to_string()))?;
+    write_private(&tmp, body.as_bytes()).map_err(|e| KvError::Write(e.to_string()))?;
     std::fs::rename(&tmp, path).map_err(|e| KvError::Write(e.to_string()))
 }
 
@@ -60,6 +110,13 @@ pub fn kv_remove(key: &str) {
 
 pub fn kv_keys() -> Vec<String> {
     kv_lock().map.keys().cloned().collect()
+}
+
+pub fn kv_erase_set_aside() {
+    let state = kv_lock();
+    if let Some(dir) = state.path.as_deref().and_then(Path::parent) {
+        remove_set_aside(dir);
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -139,7 +196,7 @@ impl FileBackend {
         }
     }
 
-    fn persist(&self, cache: &BTreeMap<String, String>) {
+    fn persist(&self, cache: &BTreeMap<String, String>) -> bool {
         let saved = if cache.is_empty() {
             self.save(None)
         } else {
@@ -147,9 +204,10 @@ impl FileBackend {
                 .map_err(|e| e.to_string())
                 .and_then(|blob| self.save(Some(&blob)))
         };
-        if let Err(e) = saved {
-            log::warn!("secret file write failed: {}", redact(&e));
+        if let Err(e) = &saved {
+            log::warn!("secret file write failed: {}", redact(e));
         }
+        saved.is_ok()
     }
 }
 
@@ -168,7 +226,10 @@ fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(not(unix))]
 fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    std::fs::write(path, bytes)
+    use std::io::Write;
+    let mut file = std::fs::File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 fn parse_blob(blob: &str) -> BTreeMap<String, String> {
@@ -179,9 +240,14 @@ fn redact(error: &str) -> String {
     error.chars().take(120).collect()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+const FLUSH_TIMEOUT: Duration = Duration::from_secs(10);
+
 enum Command {
     Set(String, String),
     Remove(String),
+    #[cfg(not(target_arch = "wasm32"))]
+    Flush(mpsc::SyncSender<bool>),
 }
 
 pub struct PlatformSecrets {
@@ -300,8 +366,14 @@ mod worker {
             if loaded.send((cache, kind, true)).is_err() {
                 return;
             }
+            let mut lost = false;
             while let Ok(command) = commands.recv() {
-                apply(&mut sink, command).await;
+                match command {
+                    Command::Flush(reply) => {
+                        let _ = reply.send(!std::mem::take(&mut lost));
+                    }
+                    write => lost |= !apply(&mut sink, write).await,
+                }
             }
         });
     }
@@ -333,7 +405,7 @@ mod worker {
         }
     }
 
-    async fn apply(sink: &mut Sink, command: Command) {
+    async fn apply(sink: &mut Sink, command: Command) -> bool {
         match sink {
             Sink::Library(store) => {
                 let done = match &command {
@@ -341,10 +413,12 @@ mod worker {
                         store.write(key, Some(value), &Default::default()).await
                     }
                     Command::Remove(key) => store.delete(key, &Default::default()).await,
+                    Command::Flush(_) => return true,
                 };
-                if let Err(e) = done {
+                if let Err(e) = &done {
                     log::warn!("secret write failed: {}", e.code());
                 }
+                done.is_ok()
             }
             Sink::File(file, cache) => {
                 match command {
@@ -354,8 +428,9 @@ mod worker {
                     Command::Remove(key) => {
                         cache.remove(&key);
                     }
+                    Command::Flush(_) => return true,
                 }
-                file.persist(cache);
+                file.persist(cache)
             }
         }
     }
@@ -491,6 +566,26 @@ impl SecretStore for PlatformSecrets {
     fn kind(&self) -> KeyStoreKind {
         self.kind
     }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn flushed(&self) -> Flushed<'_> {
+        let (reply, done) = mpsc::sync_channel(1);
+        let queued = self.writer.as_ref().map(|w| w.send(Command::Flush(reply)));
+        Box::pin(async move {
+            match queued {
+                None => Err(KvError::Write("no persistent secret store".into())),
+                Some(Err(_)) => Err(KvError::Write("secret writer stopped".into())),
+                Some(Ok(())) => {
+                    let stored =
+                        nsh_core::prelude::blocking(move || done.recv_timeout(FLUSH_TIMEOUT)).await;
+                    match stored {
+                        Ok(Ok(true)) => Ok(()),
+                        _ => Err(KvError::Write("secret was not stored".into())),
+                    }
+                }
+            }
+        })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -508,6 +603,9 @@ impl SecretStore for SharedSecrets {
     }
     fn kind(&self) -> KeyStoreKind {
         self.0.kind()
+    }
+    fn flushed(&self) -> Flushed<'_> {
+        self.0.flushed()
     }
 }
 
@@ -532,6 +630,59 @@ mod tests {
         std::fs::set_permissions(&backend.path, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert_eq!(backend.load().unwrap(), None, "exposed file is dropped");
         assert!(!backend.path.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_broken_kv_file_is_kept_and_an_unreadable_one_is_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("eq-kv-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("kv.json");
+        std::fs::write(&path, "{\"easyquran.notes.local\":").unwrap();
+        let mut state = DiskKv::load(Some(path.clone()));
+        assert!(state.map.is_empty());
+        state.map.insert("k".into(), "v".into());
+        persist_kv(&state).unwrap();
+        let kept: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.to_string_lossy().contains(SET_ASIDE_PREFIX))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(
+            std::fs::read_to_string(&kept[0]).unwrap(),
+            "{\"easyquran.notes.local\":"
+        );
+        assert_eq!(DiskKv::load(Some(path.clone())).map["k"], "v");
+
+        remove_set_aside(&dir);
+        assert!(!kept[0].exists() && path.exists());
+
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let blocked = DiskKv::load(Some(path.clone()));
+        assert!(persist_kv(&blocked).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(all(debug_assertions, target_os = "macos"))]
+    #[test]
+    fn flushed_means_the_session_is_already_on_disk() {
+        let dir = std::env::temp_dir().join(format!("eq-flush-{}", std::process::id()));
+        let store = PlatformSecrets::open(Some(dir.clone()));
+        store.set("eq.session", "SESSION-VALUE").unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime.block_on(store.flushed()).unwrap();
+        let saved = std::fs::read_to_string(dir.join("secrets.json")).unwrap();
+        assert!(saved.contains("SESSION-VALUE"));
+        assert!(
+            runtime
+                .block_on(PlatformSecrets::memory().flushed())
+                .is_err()
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

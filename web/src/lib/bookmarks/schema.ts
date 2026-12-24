@@ -9,9 +9,14 @@ export const FOLDER_NAME_MAX = 100;
 export const DEFAULT_FOLDER_NAME = "Bookmarks";
 
 const DEFAULT_FOLDER_NAMESPACE = "6f0e4c1a-2b7d-4e59-9a83-5c1d2e3f4a5b";
+const REIMPORTED_FOLDER_NAMESPACE = "b1c5a7e2-93d4-4f0b-8a21-6de0f4c9b357";
 
 export function defaultFolderIdFor(owner: number | "local"): string {
   return uuidV5(DEFAULT_FOLDER_NAMESPACE, owner === "local" ? "local" : `user:${owner}`);
+}
+
+export function reimportedFolderId(owner: string, backupId: string): string {
+  return uuidV5(REIMPORTED_FOLDER_NAMESPACE, `${owner}:${backupId}`);
 }
 
 export interface BookmarkFolder {
@@ -29,6 +34,7 @@ export interface BookmarkFolder {
   readonly rejected: boolean;
   readonly acked?: boolean;
   readonly restamped?: boolean;
+  readonly importedFrom?: string;
 }
 
 export interface Bookmark {
@@ -195,6 +201,7 @@ export function decodeBookmarkFolder(raw: unknown): BookmarkFolder | null {
     dirty: obj.dirty === true,
     rejected: obj.rejected === true,
     ...decodeSyncFlags(obj),
+    ...(typeof obj.importedFrom === "string" && { importedFrom: obj.importedFrom }),
   };
 }
 

@@ -71,6 +71,9 @@ pub fn prepare_round(
     if domain != SyncDomain::Preferences {
         body["after"] = json!(position.after);
     }
+    if domain == SyncDomain::Sessions {
+        body["history"] = json!(true);
+    }
     Ok(Some(PreparedRound {
         user_id,
         body,

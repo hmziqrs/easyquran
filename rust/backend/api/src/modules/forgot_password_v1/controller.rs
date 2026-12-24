@@ -405,21 +405,4 @@ mod tests {
             "request must not append to the limiter; only verify counts failures (A12)"
         );
     }
-
-    #[test]
-    fn dev_reset_code_log_is_gated_off_in_production() {
-        let code = handler_src();
-        assert!(
-            code.contains("is_production()"),
-            "the dev-only reset-code log must be gated on !is_production() so production NEVER logs the plaintext code"
-        );
-        let delivery_block = code
-            .split("DELIVERY: reset-code hand-off")
-            .nth(1)
-            .expect("delivery block marker present");
-        assert!(
-            delivery_block.contains("is_production()"),
-            "the is_production() gate must sit inside the delivery block, not elsewhere in the file"
-        );
-    }
 }

@@ -584,16 +584,55 @@ What is not built: off-host encrypted copy (needs the O2 destination), the physi
 (O15). Until the swap ships, deleted content can remain in the live file's free pages
 and in backups for up to 30 days. Do not claim more than that.
 
-Restore rehearsal (owner-run, on a copy, never the live volume):
+Restore (owner-run). Rehearse on copies; never write over the live volume during a
+rehearsal. A backup is older than the live file, so booting it alone would bring
+erased accounts back and drop legal holds placed since. Carry that state over
+before the first boot.
 
-1. Stop the api. Copy the backup to a scratch path. Do not write it over the live DB.
-2. Point `DATABASE_URL` at the copy and remove any `-wal` and `-shm` beside it.
-3. Boot once. Check the log for `erasure replay removed rows` (or none) and that
-   `erasure_receipts` rows match the expected erasures.
-4. Gap: a backup taken before an erasure has no receipt for it, so boot
-   replay cannot catch that subject. Before restoring an older backup, copy the
-   current `erasure_receipts` table into the restored copy, then boot.
-5. Record the rehearsal date and result here.
+1. Stop the api. Copy the current database, with its `-wal` and `-shm`, to
+   `current.db` (`current.db-wal`, `current.db-shm`). Keep it until the restore is
+   signed off.
+2. Copy the backup to `restored.db`. No `-wal` or `-shm` beside it.
+3. Bring the copy to the current schema without booting:
+   `DATABASE_URL=sqlite:restored.db ruxlog migrate`.
+4. Carry the erasure state over: `sqlite3 -bail restored.db < carry.sql`, run in the
+   directory that holds both files, with `carry.sql` containing:
+
+<!-- restore-carry-sql -->
+
+```sql
+ATTACH 'current.db' AS live;
+PRAGMA foreign_keys = ON;
+BEGIN IMMEDIATE;
+DELETE FROM legal_hold_subjects;
+DELETE FROM legal_holds;
+INSERT INTO legal_holds SELECT * FROM live.legal_holds;
+INSERT INTO legal_hold_subjects SELECT * FROM live.legal_hold_subjects;
+DELETE FROM erasure_receipts;
+INSERT INTO erasure_receipts SELECT * FROM live.erasure_receipts;
+DELETE FROM data_requests;
+INSERT INTO data_requests SELECT * FROM live.data_requests;
+DELETE FROM media_deletions;
+INSERT INTO media_deletions SELECT * FROM live.media_deletions;
+DELETE FROM media WHERE id IN (SELECT media_id FROM media_deletions);
+UPDATE sqlite_sequence SET seq = MAX(seq, IFNULL(
+  (SELECT l.seq FROM live.sqlite_sequence AS l WHERE l.name = sqlite_sequence.name), 0));
+INSERT INTO sqlite_sequence (name, seq) SELECT name, seq FROM live.sqlite_sequence
+  WHERE name NOT IN (SELECT name FROM main.sqlite_sequence);
+COMMIT;
+DETACH live;
+```
+
+5. `DATABASE_URL=sqlite:restored.db ruxlog bump-sync-epoch`. Signed-in clients then
+   drop their sync cursors and sync again from scratch.
+6. Boot on `restored.db` (for a real restore, move it into place first, with no old
+   `-wal` or `-shm`). Check the log for `erasure replay removed rows` (or none) and
+   that `erasure_receipts` and `data_requests` match the expected erasures.
+7. Record the date and result here.
+
+If the current database is unreadable, use the newest backup as `current.db`.
+Erasures and holds after it are lost from the database: redo them by hand from the
+request mailbox and case records before the api goes public.
 
 Manual backup: `just db-backup` (default paths, or pass `db` and `dir`).
 

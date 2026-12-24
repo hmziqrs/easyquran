@@ -8,7 +8,7 @@
   import ReaderShell from "../_reader/ReaderShell.svelte";
   import IndexTabs from "../_reader/IndexTabs.svelte";
   import { reader } from "#lib/stores/reader.svelte.js";
-  import type { JuzBound, JuzSajdaRef } from "./+page";
+  import type { JuzBound, JuzSajdaRef } from "./juz-rows";
 
   let { data } = $props();
 

@@ -25,18 +25,19 @@ impl EqPlatform {
         env::NAMES.iter().map(|name| (*name).to_owned()).collect()
     }
 
-    pub fn track(event: String, properties: Option<String>) {
+    // why: analytics spawns its send, which panics in a synchronous module call.
+    pub async fn track(event: String, properties: Option<String>) {
         let properties = properties
             .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
             .unwrap_or(Value::Object(Default::default()));
         analytics::track(&event, properties);
     }
 
-    pub fn screen_view(path: String) {
+    pub async fn screen_view(path: String) {
         analytics::screen_view(&path);
     }
 
-    pub fn exception(description: String, fatal: bool) {
+    pub async fn exception(description: String, fatal: bool) {
         analytics::exception(&monitoring::crash_description(&description, None), fatal);
     }
 

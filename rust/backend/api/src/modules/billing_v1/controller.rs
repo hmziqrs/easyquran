@@ -6,83 +6,61 @@ use axum::{
 };
 use axum_client_ip::ClientIp;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
+    ActiveModelTrait, ColumnTrait, DbErr, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
+    Set, SqlErr,
 };
-use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::future::Future;
+use std::sync::Arc;
 
 use crate::db::sea_models::discount_code;
 use crate::db::sea_models::invoice;
 use crate::db::sea_models::payment;
 use crate::db::sea_models::plan;
 use crate::db::sea_models::post_access;
-use crate::db::sea_models::post_purchase;
 use crate::db::sea_models::subscription;
 use crate::error::codes::ErrorCode;
 use crate::error::response::ErrorResponse;
 use crate::services::auth::AuthSession;
+use crate::services::billing::cancel;
+use crate::services::billing::ledger::{self, NewCheckoutIntent};
 use crate::services::paywall;
 use crate::AppState;
 
 use crate::services::billing::provider::{
-    canonical, canonical_subscription_status, is_refund_or_dispute_event, BillingProvider,
-    ParsedWebhook, WebhookEvent,
+    BillingError, BillingProvider, CheckoutSession, PlanCharge, WebhookEvent,
 };
 
 use super::validator::*;
 
-mod checkout_intent {
-    use super::*;
-    use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock};
-    use std::time::Instant;
-
-    #[derive(Debug, Clone, Serialize, Deserialize)]
-    pub struct CheckoutIntent {
-        pub user_id: i32,
-        pub post_id: Option<i32>,
-        pub amount_cents: Option<i32>,
-        pub currency: Option<String>,
-        pub plan_id: Option<i32>,
+async fn remember_checkout(
+    state: &AppState,
+    provider: &str,
+    session: &CheckoutSession,
+    intent: NewCheckoutIntent,
+) -> Result<(), ErrorResponse> {
+    if session.session_id.is_empty() {
+        return Err(ErrorResponse::new(ErrorCode::ExternalServiceError)
+            .with_message("Checkout failed: the provider returned no session id"));
     }
+    ledger::record_checkout_intent(&state.sea_db, provider, &session.session_id, intent)
+        .await
+        .map_err(|error| {
+            tracing::error!(%error, provider, "failed to store the checkout intent");
+            ErrorResponse::new(ErrorCode::QueryError)
+        })
+}
 
-    const INTENT_TTL_SECS: u64 = 3600;
+fn checkout_failed(what: &str, error: BillingError) -> ErrorResponse {
+    let code = match error {
+        BillingError::Config(_) => ErrorCode::OperationNotAllowed,
+        _ => ErrorCode::ExternalServiceError,
+    };
+    ErrorResponse::new(code).with_message(format!("{what}: {error}"))
+}
 
-    static INTENT_STORE: OnceLock<Mutex<HashMap<String, (CheckoutIntent, Instant)>>> =
-        OnceLock::new();
-
-    fn intent_store() -> &'static Mutex<HashMap<String, (CheckoutIntent, Instant)>> {
-        INTENT_STORE.get_or_init(|| Mutex::new(HashMap::new()))
-    }
-
-    fn reap_stale(map: &mut HashMap<String, (CheckoutIntent, Instant)>) {
-        map.retain(|_, (_, at)| at.elapsed().as_secs() < INTENT_TTL_SECS);
-    }
-
-    pub fn store(session_id: &str, intent: &CheckoutIntent) -> Result<(), ErrorResponse> {
-        let mut map = match intent_store().lock() {
-            Ok(guard) => guard,
-            Err(e) => {
-                tracing::error!(error = %e, "checkout intent store lock poisoned");
-                return Err(ErrorResponse::new(ErrorCode::InternalServerError));
-            }
-        };
-        reap_stale(&mut map);
-        map.insert(session_id.to_string(), (intent.clone(), Instant::now()));
-        Ok(())
-    }
-
-    pub fn take(session_id: &str) -> Result<Option<CheckoutIntent>, ErrorResponse> {
-        let mut map = match intent_store().lock() {
-            Ok(guard) => guard,
-            Err(e) => {
-                tracing::error!(error = %e, "checkout intent store lock poisoned");
-                return Err(ErrorResponse::new(ErrorCode::InternalServerError));
-            }
-        };
-        reap_stale(&mut map);
-        Ok(map.remove(session_id).map(|(intent, _)| intent))
-    }
+fn is_duplicate(error: &DbErr) -> bool {
+    matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_)))
 }
 
 pub async fn admin_list_plans(
@@ -135,7 +113,7 @@ pub async fn admin_create_plan(
     };
 
     let model = active_model.insert(&state.sea_db).await.map_err(|e| {
-        if e.to_string().contains("duplicate") || e.to_string().contains("unique") {
+        if is_duplicate(&e) {
             ErrorResponse::new(ErrorCode::DuplicateEntry)
                 .with_message("A plan with this slug already exists")
         } else {
@@ -249,28 +227,31 @@ pub async fn admin_cancel_subscription(
             ErrorResponse::new(ErrorCode::RecordNotFound).with_message("Subscription not found")
         })?;
 
+    let mut immediately = payload.immediately.unwrap_or(false);
     if let Some(provider_sub_id) = &sub.provider_subscription_id {
-        let immediately = payload.immediately.unwrap_or(false);
-        let provider_name = sub.provider.clone();
-        if let Err(e) = state
-            .billing_router
-            .cancel_subscription_for_provider(&provider_name, provider_sub_id, immediately)
-            .await
-        {
-            tracing::warn!(error = %e, provider = %provider_name, "Failed to cancel subscription at provider");
-        }
+        immediately = cancel::cancel_at_provider(
+            &state.billing_router,
+            &sub.provider,
+            provider_sub_id,
+            immediately,
+        )
+        .await
+        .map_err(|_| {
+            ErrorResponse::new(ErrorCode::ExternalServiceError)
+                .with_message("The provider did not cancel the subscription; nothing was changed")
+        })?;
     }
 
-    let mut active: subscription::ActiveModel = sub.into();
-    active.status = Set(subscription::model::SubscriptionStatus::Canceled);
-    active.cancel_at_period_end = Set(false);
-    active.updated_at = Set(chrono::Utc::now().fixed_offset());
-    active
-        .update(&state.sea_db)
+    ledger::record_admin_cancel(&state.sea_db, sub, immediately)
         .await
         .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
 
-    Ok(Json(json!({ "message": "Subscription canceled" })))
+    let message = if immediately {
+        "Subscription canceled"
+    } else {
+        "Subscription will cancel at the end of the period"
+    };
+    Ok(Json(json!({ "message": message })))
 }
 
 pub async fn admin_list_payments(
@@ -332,7 +313,7 @@ pub async fn admin_create_discount_code(
     };
 
     let model = active_model.insert(&state.sea_db).await.map_err(|e| {
-        if e.to_string().contains("duplicate") || e.to_string().contains("unique") {
+        if is_duplicate(&e) {
             ErrorResponse::new(ErrorCode::DuplicateEntry)
                 .with_message("A discount code with this code already exists")
         } else {
@@ -400,30 +381,35 @@ pub async fn create_checkout(
         .unwrap_or_else(|| "/billing/cancel".to_string());
 
     {
-        let session = state
+        let charge = PlanCharge {
+            slug: plan.slug.clone(),
+            price_cents: plan.price_cents,
+            currency: plan.currency.clone(),
+        };
+        let (provider, session) = state
             .billing_router
             .create_checkout_for_ip(
                 client_ip,
-                &plan.slug,
+                &charge,
                 &user_email,
                 user_id,
                 &success_url,
                 &cancel_url,
             )
             .await
-            .map_err(|e| {
-                ErrorResponse::new(ErrorCode::ExternalServiceError)
-                    .with_message(format!("Checkout failed: {}", e))
-            })?;
+            .map_err(|e| checkout_failed("Checkout failed", e))?;
 
-        let intent = checkout_intent::CheckoutIntent {
+        let quoted = state.billing_router.charges_stored_price(&provider);
+        let intent = NewCheckoutIntent {
             user_id,
             post_id: None,
-            amount_cents: None,
-            currency: None,
+            amount_cents: quoted.then_some(plan.price_cents),
+            currency: quoted.then(|| plan.currency.trim().to_ascii_uppercase()),
+            interval: Some(plan.interval),
             plan_id: Some(plan.id),
+            product_ref: Some(plan.slug.clone()),
         };
-        checkout_intent::store(&session.session_id, &intent)?;
+        remember_checkout(&state, &provider, &session, intent).await?;
 
         Ok(Json(json!({
             "data": {
@@ -454,7 +440,13 @@ pub async fn create_post_checkout(
                 .with_message("This post is not available for one-time purchase"));
         }
     };
-    let currency = policy.currency.unwrap_or_else(|| "usd".to_string());
+    let currency = policy
+        .currency
+        .filter(|currency| !currency.trim().is_empty())
+        .ok_or_else(|| {
+            ErrorResponse::new(ErrorCode::OperationNotAllowed)
+                .with_message("This post has a price but no currency")
+        })?;
 
     let success_url = payload
         .success_url
@@ -464,7 +456,7 @@ pub async fn create_post_checkout(
         .unwrap_or_else(|| "/billing/cancel".to_string());
 
     {
-        let session = state
+        let (provider, session) = state
             .billing_router
             .create_post_checkout_for_ip(
                 client_ip,
@@ -477,19 +469,18 @@ pub async fn create_post_checkout(
                 &cancel_url,
             )
             .await
-            .map_err(|e| {
-                ErrorResponse::new(ErrorCode::ExternalServiceError)
-                    .with_message(format!("Post checkout failed: {}", e))
-            })?;
+            .map_err(|e| checkout_failed("Post checkout failed", e))?;
 
-        let intent = checkout_intent::CheckoutIntent {
+        let intent = NewCheckoutIntent {
             user_id,
             post_id: Some(payload.post_id),
             amount_cents: Some(amount_cents),
             currency: Some(currency),
+            interval: None,
             plan_id: None,
+            product_ref: None,
         };
-        checkout_intent::store(&session.session_id, &intent)?;
+        remember_checkout(&state, &provider, &session, intent).await?;
 
         Ok(Json(json!({
             "data": {
@@ -565,11 +556,26 @@ pub async fn webhook_receiver(
         hasher.update(body.as_ref());
         let body_hash = hex::encode(hasher.finalize());
         let dedup_key = format!("webhook:{provider}:{body_hash}");
-        match dedup_process_commit(&state.gate_store, &dedup_key, || {
-            process_webhook_event(&state, &parsed, &provider)
-        })
-        .await?
-        {
+        let db = state.sea_db.clone();
+        let router = state.billing_router.clone();
+        let name = provider.clone();
+        let apply = async move {
+            let failed = |error: sea_orm::DbErr| {
+                tracing::error!(%error, provider = %name, "billing webhook was not applied");
+                ErrorResponse::new(ErrorCode::QueryError)
+            };
+            ledger::apply_event(&db, &name, &parsed)
+                .await
+                .map_err(failed)?;
+            let settled = cancel::cancel_for_departed_account(&db, &router, &name, &parsed)
+                .await
+                .map_err(failed)?;
+            if !settled {
+                return Err(ErrorResponse::new(ErrorCode::ServiceUnavailable));
+            }
+            Ok(())
+        };
+        match dedup_process_commit(state.gate_store.clone(), dedup_key, apply).await? {
             WebhookDedup::Duplicate => tracing::info!(
                 provider = %provider,
                 "Replay webhook (already processed within 24h); acknowledging"
@@ -581,556 +587,59 @@ pub async fn webhook_receiver(
     }
 }
 
+const WEBHOOK_DEDUP_TTL_SECS: usize = 86_400;
+const WEBHOOK_BUSY_TTL_SECS: usize = 60;
+
 #[derive(Debug, Clone, Copy)]
 enum WebhookDedup {
     Processed,
     Duplicate,
 }
 
-async fn dedup_process_commit<F, Fut>(
-    gate_store: &rux_request_gate::InMemoryStore,
-    dedup_key: &str,
-    process: F,
+fn task_failed(error: tokio::task::JoinError) -> ErrorResponse {
+    tracing::error!(%error, "billing webhook task failed");
+    ErrorResponse::new(ErrorCode::InternalServerError)
+}
+
+async fn dedup_process_commit<Fut>(
+    gate_store: Arc<rux_request_gate::InMemoryStore>,
+    dedup_key: String,
+    process: Fut,
 ) -> Result<WebhookDedup, ErrorResponse>
 where
-    F: FnOnce() -> Fut,
-    Fut: std::future::Future<Output = Result<(), ErrorResponse>>,
+    Fut: Future<Output = Result<(), ErrorResponse>> + Send + 'static,
 {
-    if !rux_request_gate::dedup_nx(gate_store, dedup_key, 86_400).await {
-        return Ok(WebhookDedup::Duplicate);
-    }
-    if let Err(e) = process().await {
-        rux_request_gate::release_dedup(gate_store, dedup_key).await;
-        return Err(e);
-    }
-    Ok(WebhookDedup::Processed)
+    tokio::spawn(apply_once(gate_store, dedup_key, process))
+        .await
+        .map_err(task_failed)?
 }
 
-fn resolve_intent_session_id(event: &ParsedWebhook) -> &str {
-    event
-        .checkout_session_id
-        .as_deref()
-        .filter(|s| !s.is_empty())
-        .or_else(|| event.payment_id.as_deref().filter(|s| !s.is_empty()))
-        .or_else(|| event.subscription_id.as_deref().filter(|s| !s.is_empty()))
-        .unwrap_or("")
-}
-
-async fn process_webhook_event(
-    state: &AppState,
-    event: &ParsedWebhook,
-    provider_name: &str,
-) -> Result<(), ErrorResponse> {
-    match event.event_type.as_str() {
-        "checkout.session.completed" => {
-            let session_id = event
-                .checkout_session_id
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .or_else(|| event.subscription_id.as_deref().filter(|s| !s.is_empty()))
-                .or_else(|| event.payment_id.as_deref().filter(|s| !s.is_empty()))
-                .unwrap_or("");
-
-            let intent = if !session_id.is_empty() {
-                checkout_intent::take(session_id).unwrap_or_else(|e| {
-                    tracing::warn!(error = ?e, "Failed to read checkout intent");
-                    None
-                })
-            } else {
-                None
-            };
-
-            let metadata_user_id: i32 = event.user_id.unwrap_or(0);
-
-            let intent = match intent {
-                Some(i) => i,
-                None => {
-                    tracing::warn!(
-                        metadata_user_id,
-                        session_id,
-                        provider = provider_name,
-                        "checkout.session.completed with no resolvable server-bound \
-                         intent; refusing to grant (audit F#2/F#10)"
-                    );
-                    return Ok(());
-                }
-            };
-            let user_id = intent.user_id;
-
-            if user_id == 0 {
-                tracing::warn!("checkout.session.completed with no resolvable user_id");
-                return Ok(());
-            }
-
-            if let Some(post_id) = intent.post_id {
-                let amount_cents = intent.amount_cents.unwrap_or(0);
-                let currency = intent.currency.clone().unwrap_or_else(|| "usd".to_string());
-
-                let already = post_purchase::Entity::find()
-                    .filter(post_purchase::Column::UserId.eq(user_id))
-                    .filter(post_purchase::Column::PostId.eq(post_id))
-                    .one(&state.sea_db)
-                    .await
-                    .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-                if already.is_some() {
-                    tracing::info!(
-                        user_id,
-                        post_id,
-                        "Post purchase already exists, skipping (idempotent)"
-                    );
-                    return Ok(());
-                }
-
-                let active_model = post_purchase::model::ActiveModel {
-                    user_id: Set(user_id),
-                    post_id: Set(post_id),
-                    payment_id: Set(None),
-                    provider: Set(provider_name.to_string()),
-                    amount_cents: Set(amount_cents),
-                    currency: Set(currency),
-                    ..Default::default()
-                };
-                match active_model.insert(&state.sea_db).await {
-                    Ok(_) => {
-                        tracing::info!(
-                            user_id,
-                            post_id,
-                            "Post purchase granted from verified webhook"
-                        );
-                    }
-                    Err(e) => {
-                        let s = e.to_string();
-                        if s.contains("duplicate") || s.contains("unique") {
-                            tracing::info!(
-                                user_id,
-                                post_id,
-                                "Concurrent post purchase raced; already granted"
-                            );
-                        } else {
-                            return Err(ErrorResponse::new(ErrorCode::QueryError));
-                        }
-                    }
-                }
-                return Ok(());
-            }
-
-            let subscription_id = event.subscription_id.clone().unwrap_or_default();
-            let customer_id = event.customer_id.clone();
-
-            let existing = if !subscription_id.is_empty() {
-                subscription::Entity::find()
-                    .filter(subscription::Column::ProviderSubscriptionId.eq(&subscription_id))
-                    .filter(subscription::Column::Provider.eq(provider_name))
-                    .one(&state.sea_db)
-                    .await
-                    .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?
-            } else {
-                None
-            };
-
-            if existing.is_some() {
-                tracing::info!(
-                    subscription_id = %subscription_id,
-                    "Subscription already exists, skipping"
-                );
-                return Ok(());
-            }
-
-            let plan_id = match intent.plan_id {
-                Some(id) => id,
-                None => {
-                    tracing::error!(
-                        user_id,
-                        "checkout.session.completed (subscription) with no \
-                         server-bound plan_id; refusing to grant a guessed plan \
-                         (audit F#3)"
-                    );
-                    return Ok(());
-                }
-            };
-
-            let active_model = subscription::ActiveModel {
-                user_id: Set(user_id),
-                plan_id: Set(plan_id),
-                provider: Set(provider_name.to_string()),
-                provider_customer_id: Set(if customer_id.is_empty() {
-                    None
-                } else {
-                    Some(customer_id)
-                }),
-                provider_subscription_id: Set(if subscription_id.is_empty() {
-                    None
-                } else {
-                    Some(subscription_id.clone())
-                }),
-                status: Set(subscription::model::SubscriptionStatus::Active),
-                current_period_start: Set(Some(chrono::Utc::now().fixed_offset())),
-                current_period_end: Set(event.current_period_end.and_then(|ts| {
-                    chrono::DateTime::<chrono::Utc>::from_timestamp(ts, 0)
-                        .map(|dt| dt.fixed_offset())
-                })),
-                cancel_at_period_end: Set(false),
-                trial_ends_at: Set(None),
-                metadata: Set(Some(event.data.clone())),
-                ..Default::default()
-            };
-            match active_model.insert(&state.sea_db).await {
-                Ok(_) => {
-                    tracing::info!(user_id, "Subscription created from checkout");
-                }
-                Err(e) => {
-                    let s = e.to_string();
-                    if s.contains("duplicate") || s.contains("unique") {
-                        tracing::info!(
-                            user_id,
-                            subscription_id = %subscription_id,
-                            "Concurrent subscription grant raced; already granted (idempotent)"
-                        );
-                    } else {
-                        return Err(ErrorResponse::new(ErrorCode::QueryError));
-                    }
-                }
-            }
-        }
-        "customer.subscription.updated" | "customer.subscription.deleted" => {
-            if let Some(provider_sub_id) = &event.subscription_id {
-                let sub = subscription::Entity::find()
-                    .filter(subscription::Column::ProviderSubscriptionId.eq(provider_sub_id))
-                    .filter(subscription::Column::Provider.eq(provider_name))
-                    .one(&state.sea_db)
-                    .await
-                    .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-
-                if let Some(existing) = sub {
-                    let existing_period_end = existing.current_period_end;
-                    let mut active: subscription::ActiveModel = existing.into();
-
-                    let mut status_changed = true;
-                    let new_status = if event.event_type == canonical::SUBSCRIPTION_DELETED {
-                        subscription::model::SubscriptionStatus::Canceled
-                    } else {
-                        match canonical_subscription_status(event.subscription_status.as_deref()) {
-                            Some(status) => status,
-                            None => {
-                                status_changed = false;
-                                subscription::model::SubscriptionStatus::Active
-                            }
-                        }
-                    };
-                    if status_changed {
-                        active.status = Set(new_status);
-                    }
-                    if let Some(ts) = event.current_period_end {
-                        let new_end = chrono::DateTime::<chrono::Utc>::from_timestamp(ts, 0)
-                            .map(|dt| dt.fixed_offset());
-                        let extend = match (existing_period_end.as_ref(), new_end) {
-                            (Some(prior), Some(new_dt)) => new_dt > *prior,
-                            (None, Some(_)) => true,
-                            _ => false,
-                        };
-                        if extend {
-                            active.current_period_end = Set(new_end);
-                        }
-                    }
-                    active.updated_at = Set(chrono::Utc::now().fixed_offset());
-                    active
-                        .update(&state.sea_db)
-                        .await
-                        .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-
-                    tracing::info!(
-                        subscription_id = %provider_sub_id,
-                        status_changed,
-                        status = ?new_status,
-                        "Subscription updated from webhook"
-                    );
-                }
-            }
-        }
-        "invoice.payment_succeeded" => {
-            let mut user_id: i32 = event.user_id.unwrap_or(0);
-            if user_id == 0 {
-                if let Some(sid) = event.subscription_id.as_deref().filter(|s| !s.is_empty()) {
-                    if let Ok(Some(owner)) = subscription::Entity::find()
-                        .filter(subscription::Column::ProviderSubscriptionId.eq(sid))
-                        .filter(subscription::Column::Provider.eq(provider_name))
-                        .one(&state.sea_db)
-                        .await
-                    {
-                        user_id = owner.user_id;
-                    }
-                }
-            }
-
-            let amount = event.amount_cents.unwrap_or(0) as i32;
-            let currency = event.currency.clone().unwrap_or_else(|| "usd".to_string());
-
-            if let Some(pid) = event.payment_id.as_deref().filter(|p| !p.is_empty()) {
-                let dup = payment::Entity::find()
-                    .filter(payment::Column::Provider.eq(provider_name))
-                    .filter(payment::Column::ProviderPaymentId.eq(pid))
-                    .one(&state.sea_db)
-                    .await
-                    .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-                if dup.is_some() {
-                    tracing::info!(
-                        provider = provider_name,
-                        payment_id = pid,
-                        "Payment already recorded, skipping (idempotent)"
-                    );
-                    return Ok(());
-                }
-            }
-
-            let active_model = payment::ActiveModel {
-                user_id: Set(user_id),
-                subscription_id: Set(None),
-                plan_id: Set(None),
-                provider: Set(provider_name.to_string()),
-                provider_payment_id: Set(event.payment_id.clone()),
-                amount_cents: Set(amount),
-                currency: Set(currency),
-                status: Set(payment::model::PaymentStatus::Completed),
-                description: Set(Some(format!("Invoice payment: {}", event.event_type))),
-                metadata: Set(Some(event.data.clone())),
-                ..Default::default()
-            };
-            active_model
-                .insert(&state.sea_db)
-                .await
-                .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-
-            if let (Some(sid), Some(new_end_ts)) = (
-                event.subscription_id.as_deref().filter(|s| !s.is_empty()),
-                event.current_period_end,
-            ) {
-                if let Ok(Some(sub)) = subscription::Entity::find()
-                    .filter(subscription::Column::ProviderSubscriptionId.eq(sid))
-                    .filter(subscription::Column::Provider.eq(provider_name))
-                    .one(&state.sea_db)
-                    .await
-                {
-                    let new_end = chrono::DateTime::<chrono::Utc>::from_timestamp(new_end_ts, 0)
-                        .map(|dt| dt.fixed_offset());
-                    let extend = match (sub.current_period_end.as_ref(), new_end) {
-                        (Some(existing), Some(new_dt)) => new_dt > *existing,
-                        (None, Some(_)) => true,
-                        _ => false,
-                    };
-                    if extend {
-                        let mut active: subscription::ActiveModel = sub.into();
-                        active.current_period_end = Set(new_end);
-                        active.updated_at = Set(chrono::Utc::now().fixed_offset());
-                        if let Err(e) = active.update(&state.sea_db).await {
-                            tracing::warn!(
-                                error = ?e,
-                                subscription_id = %sid,
-                                "Failed to refresh period on renewal (best-effort)"
-                            );
-                        }
-                    }
-                }
-            }
-
-            tracing::info!(user_id, amount, "Payment recorded from invoice webhook");
-        }
-        "payment.confirmed" | "payment.pending" => {
-            if provider_name == "mercado_pago" && event.event_type == canonical::PAYMENT_PENDING {
-                return Ok(());
-            }
-            let session_id = resolve_intent_session_id(event);
-
-            let intent = if !session_id.is_empty() {
-                checkout_intent::take(session_id).unwrap_or_else(|e| {
-                    tracing::warn!(error = ?e, "Failed to read checkout intent");
-                    None
-                })
-            } else {
-                None
-            };
-
-            let memo_user_id: i32 = event
-                .data
-                .get("memo")
-                .and_then(|v| v.as_str())
-                .and_then(|m| m.strip_prefix("rux-"))
-                .and_then(|rest| rest.split('-').next())
-                .and_then(|id| id.parse().ok())
-                .unwrap_or(0);
-
-            let intent = match intent {
-                Some(i) => i,
-                None => {
-                    tracing::warn!(
-                        memo_user_id,
-                        session_id,
-                        provider = provider_name,
-                        "{} with no resolvable server-bound intent; refusing to \
-                         record payment (audit V-MED-12)",
-                        event.event_type,
-                    );
-                    return Ok(());
-                }
-            };
-            let user_id = intent.user_id;
-
-            if user_id == 0 {
-                tracing::warn!("{} with resolvable intent but no user_id", event.event_type);
-                return Ok(());
-            }
-
-            let status = if event.event_type == canonical::PAYMENT_CONFIRMED {
-                payment::model::PaymentStatus::Completed
-            } else {
-                payment::model::PaymentStatus::Pending
-            };
-
-            let amount_cents: i32 = intent
-                .amount_cents
-                .or_else(|| event.amount_cents.map(|c| c as i32))
-                .unwrap_or(0);
-            let currency = intent
-                .currency
-                .clone()
-                .or_else(|| event.currency.clone())
-                .unwrap_or_else(|| "usd".to_string());
-
-            if let Some(pid) = event.payment_id.as_deref().filter(|p| !p.is_empty()) {
-                let dup = payment::Entity::find()
-                    .filter(payment::Column::Provider.eq(provider_name))
-                    .filter(payment::Column::ProviderPaymentId.eq(pid))
-                    .one(&state.sea_db)
-                    .await
-                    .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-                if dup.is_some() {
-                    tracing::info!(
-                        provider = provider_name,
-                        payment_id = pid,
-                        "Payment already recorded, skipping (idempotent)"
-                    );
-                    return Ok(());
-                }
-            }
-
-            let active_model = payment::ActiveModel {
-                user_id: Set(user_id),
-                subscription_id: Set(None),
-                plan_id: Set(intent.plan_id),
-                provider: Set(provider_name.to_string()),
-                provider_payment_id: Set(event.payment_id.clone()),
-                amount_cents: Set(amount_cents),
-                currency: Set(currency.clone()),
-                status: Set(status),
-                description: Set(Some(format!(
-                    "Payment via {}: {} {}",
-                    provider_name, amount_cents, currency
-                ))),
-                metadata: Set(Some(event.data.clone())),
-                ..Default::default()
-            };
-            active_model
-                .insert(&state.sea_db)
-                .await
-                .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-
-            tracing::info!(
-                user_id,
-                amount_cents,
-                currency = %currency,
-                provider = provider_name,
-                status = %event.event_type,
-                "Payment recorded from webhook (server-bound intent)"
-            );
-        }
-        _ if is_refund_or_dispute_event(event) => {
-            process_refund_or_dispute(state, event, provider_name).await?;
-        }
-        _ => {
-            tracing::info!(event_type = %event.event_type, "Unhandled billing webhook event");
-        }
-    }
-    Ok(())
-}
-
-fn refund_post_target(event: &ParsedWebhook) -> Option<(i32, i32)> {
-    let user_id = event.user_id?;
-    let post_id = event.data["data"]["object"]["metadata"]["post_id"]
-        .as_str()
-        .and_then(|s| s.parse().ok())?;
-    Some((user_id, post_id))
-}
-
-async fn process_refund_or_dispute(
-    state: &AppState,
-    event: &ParsedWebhook,
-    provider_name: &str,
-) -> Result<(), ErrorResponse> {
-    if let Some((user_id, post_id)) = refund_post_target(event) {
-        let res = post_purchase::Entity::delete_many()
-            .filter(post_purchase::Column::UserId.eq(user_id))
-            .filter(post_purchase::Column::PostId.eq(post_id))
-            .filter(post_purchase::Column::Provider.eq(provider_name))
-            .exec(&state.sea_db)
-            .await
-            .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-        if res.rows_affected > 0 {
-            tracing::warn!(
-                user_id,
-                post_id,
-                provider = provider_name,
-                "Refund/dispute revoked a one-time post purchase"
-            );
-        }
+async fn apply_once<Fut>(
+    gate_store: Arc<rux_request_gate::InMemoryStore>,
+    dedup_key: String,
+    process: Fut,
+) -> Result<WebhookDedup, ErrorResponse>
+where
+    Fut: Future<Output = Result<(), ErrorResponse>> + Send + 'static,
+{
+    let gate = gate_store.as_ref();
+    let busy_key = format!("{dedup_key}:busy");
+    if !rux_request_gate::dedup_nx(gate, &busy_key, WEBHOOK_BUSY_TTL_SECS).await {
+        return Err(ErrorResponse::new(ErrorCode::ServiceUnavailable));
     }
 
-    if let Some(payment_id) = event.payment_id.as_deref().filter(|p| !p.is_empty()) {
-        let found = payment::Entity::find()
-            .filter(payment::Column::Provider.eq(provider_name))
-            .filter(payment::Column::ProviderPaymentId.eq(payment_id))
-            .one(&state.sea_db)
-            .await
-            .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-        if let Some(row) = found {
-            let mut active: payment::ActiveModel = row.into();
-            active.status = Set(payment::model::PaymentStatus::Refunded);
-            active.updated_at = Set(chrono::Utc::now().fixed_offset());
-            active
-                .update(&state.sea_db)
-                .await
-                .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-            tracing::warn!(
-                payment_id,
-                provider = provider_name,
-                "Payment flagged refunded from webhook"
-            );
+    let mut outcome = Ok(WebhookDedup::Duplicate);
+    if rux_request_gate::dedup_nx(gate, &dedup_key, WEBHOOK_DEDUP_TTL_SECS).await {
+        outcome = match tokio::spawn(process).await {
+            Ok(applied) => applied.map(|()| WebhookDedup::Processed),
+            Err(error) => Err(task_failed(error)),
+        };
+        if outcome.is_err() {
+            rux_request_gate::release_dedup(gate, &dedup_key).await;
         }
     }
-
-    if let Some(sub_id) = event.subscription_id.as_deref().filter(|s| !s.is_empty()) {
-        let found = subscription::Entity::find()
-            .filter(subscription::Column::ProviderSubscriptionId.eq(sub_id))
-            .filter(subscription::Column::Provider.eq(provider_name))
-            .one(&state.sea_db)
-            .await
-            .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-        if let Some(row) = found {
-            let mut active: subscription::ActiveModel = row.into();
-            active.status = Set(subscription::model::SubscriptionStatus::Canceled);
-            active.cancel_at_period_end = Set(false);
-            active.updated_at = Set(chrono::Utc::now().fixed_offset());
-            active
-                .update(&state.sea_db)
-                .await
-                .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
-            tracing::warn!(
-                subscription_id = sub_id,
-                provider = provider_name,
-                "Subscription canceled after refund/dispute"
-            );
-        }
-    }
-
-    Ok(())
+    rux_request_gate::release_dedup(gate, &busy_key).await;
+    outcome
 }
 
 pub async fn check_post_access(
@@ -1189,12 +698,10 @@ pub async fn admin_set_post_access(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::billing::provider::is_refund_or_dispute_event_type;
-    use crate::services::billing::provider::BillingProvider;
     use crate::services::billing::revolut::RevolutProvider;
-    use crate::services::billing::stripe::StripeProvider;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::sync::Notify;
 
     #[tokio::test]
     async fn per_post_checkout_defaults_to_not_supported_for_non_overriding_provider() {
@@ -1214,226 +721,59 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn per_post_checkout_is_overridden_by_stripe() {
-        let provider = StripeProvider::new("sk_test".into(), "whsec".into());
-        assert_eq!(provider.provider_name(), "stripe");
-    }
-
-    #[test]
-    fn checkout_intent_roundtrip_preserves_grant_fields() {
-        let intent = checkout_intent::CheckoutIntent {
-            user_id: 42,
-            post_id: Some(7),
-            amount_cents: Some(499),
-            currency: Some("usd".to_string()),
-            plan_id: None,
-        };
-        let s = serde_json::to_string(&intent).unwrap();
-        let back: checkout_intent::CheckoutIntent = serde_json::from_str(&s).unwrap();
-        assert_eq!(back.user_id, 42);
-        assert_eq!(back.post_id, Some(7));
-        assert_eq!(back.amount_cents, Some(499));
-        assert_eq!(back.currency.as_deref(), Some("usd"));
-        assert!(back.plan_id.is_none());
-
-        let sub = checkout_intent::CheckoutIntent {
-            user_id: 5,
-            post_id: None,
-            amount_cents: None,
-            currency: None,
-            plan_id: Some(3),
-        };
-        let ss = serde_json::to_string(&sub).unwrap();
-        let sub_back: checkout_intent::CheckoutIntent = serde_json::from_str(&ss).unwrap();
-        assert_eq!(sub_back.user_id, 5);
-        assert!(sub_back.post_id.is_none());
-        assert_eq!(sub_back.plan_id, Some(3));
-    }
-
-    fn payment_confirmed_event_with_memo(memo: &str) -> ParsedWebhook {
-        ParsedWebhook {
-            event_type: canonical::PAYMENT_CONFIRMED.to_string(),
-            customer_id: String::new(),
-            subscription_id: None,
-            payment_id: None,
-            current_period_end: None,
-            checkout_session_id: None,
-            subscription_status: None,
-            user_id: None,
-            amount_cents: Some(4999),
-            currency: Some("usd".to_string()),
-            data: serde_json::json!({ "memo": memo }),
-        }
-    }
-
-    #[test]
-    fn payment_confirmed_with_memo_but_no_intent_is_refused() {
-        let event = payment_confirmed_event_with_memo("rux-1337-deadbeef-uuid");
-        let session_id = resolve_intent_session_id(&event);
-        assert!(
-            session_id.is_empty(),
-            "a memo-only event must not resolve to an intent key (got {session_id:?})"
-        );
-    }
-
-    #[test]
-    fn payment_confirmed_with_intent_key_resolves_to_it() {
-        let mut event = payment_confirmed_event_with_memo("rux-1337-deadbeef-uuid");
-        event.checkout_session_id = Some("cs_live_abc123".to_string());
-        assert_eq!(resolve_intent_session_id(&event), "cs_live_abc123");
-
-        event.checkout_session_id = None;
-        event.payment_id = Some("pay_456".to_string());
-        assert_eq!(resolve_intent_session_id(&event), "pay_456");
-
-        event.payment_id = None;
-        event.subscription_id = Some("sub_789".to_string());
-        assert_eq!(resolve_intent_session_id(&event), "sub_789");
-
-        event.subscription_id = None;
-        event.checkout_session_id = Some(String::new());
-        event.payment_id = Some("pay_000".to_string());
-        assert_eq!(resolve_intent_session_id(&event), "pay_000");
+    async fn deliver(
+        gate: &Arc<rux_request_gate::InMemoryStore>,
+        attempts: &Arc<AtomicUsize>,
+        result: Result<(), ErrorCode>,
+    ) -> Result<WebhookDedup, ErrorResponse> {
+        let attempts = attempts.clone();
+        dedup_process_commit(gate.clone(), "webhook:stripe:body".into(), async move {
+            attempts.fetch_add(1, Ordering::SeqCst);
+            result.map_err(ErrorResponse::new)
+        })
+        .await
     }
 
     #[tokio::test]
-    async fn stripe_refund_webhook_is_detected_and_yields_revocation_targets() {
-        let secret = "whsec_refund".to_string();
-        let provider = StripeProvider::new("sk_test".into(), secret.clone());
-        let body = br#"{"type":"charge.refunded","data":{"object":{"id":"ch_1","payment_intent":"pi_r1","metadata":{"user_id":"42","post_id":"7"}}}}"#;
-        let now = chrono::Utc::now().timestamp();
-        let ts_str = now.to_string();
-        let mut signed = Vec::with_capacity(ts_str.len() + 1 + body.len());
-        signed.extend_from_slice(ts_str.as_bytes());
-        signed.push(b'.');
-        signed.extend_from_slice(body);
-        let v1 =
-            crate::services::billing::webhook_util::hmac_sha256_hex(secret.as_bytes(), &signed);
+    async fn a_failed_delivery_is_processed_again_and_a_successful_one_is_not() {
+        let gate = Arc::new(rux_request_gate::InMemoryStore::default());
+        let attempts = Arc::new(AtomicUsize::new(0));
 
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "Stripe-Signature",
-            format!("t={now},v1={v1}").parse().unwrap(),
-        );
-        let parsed = provider
-            .verify_webhook(WebhookEvent {
-                provider: "stripe".into(),
-                payload: body.to_vec(),
-                headers,
-                query: None,
-            })
+        assert!(deliver(&gate, &attempts, Err(ErrorCode::QueryError))
             .await
-            .expect("genuine refund webhook must verify");
-
-        assert!(is_refund_or_dispute_event_type(&parsed.event_type));
-        assert_eq!(parsed.event_type, "charge.refunded");
-        assert_eq!(parsed.payment_id.as_deref(), Some("pi_r1"));
-        assert_eq!(refund_post_target(&parsed), Some((42, 7)));
-    }
-
-    #[test]
-    fn refund_without_metadata_targets_no_post_entitlement() {
-        let event = ParsedWebhook {
-            event_type: "PAYMENT.SALE.REFUNDED".to_string(),
-            customer_id: String::new(),
-            subscription_id: Some("I-SUB1".to_string()),
-            payment_id: Some("S-1".to_string()),
-            current_period_end: None,
-            checkout_session_id: None,
-            subscription_status: None,
-            user_id: None,
-            amount_cents: None,
-            currency: None,
-            data: serde_json::json!({ "resource": { "billing_agreement_id": "I-SUB1" } }),
-        };
-        assert!(is_refund_or_dispute_event_type(&event.event_type));
-        assert_eq!(refund_post_target(&event), None);
-        assert_eq!(event.subscription_id.as_deref(), Some("I-SUB1"));
+            .is_err());
+        let retry = deliver(&gate, &attempts, Ok(())).await;
+        assert!(matches!(retry, Ok(WebhookDedup::Processed)));
+        let replay = deliver(&gate, &attempts, Ok(())).await;
+        assert!(matches!(replay, Ok(WebhookDedup::Duplicate)));
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
-    async fn failed_webhook_processing_releases_dedup_so_provider_retry_reprocesses() {
+    async fn a_dropped_handler_does_not_swallow_the_retry() {
         let gate = Arc::new(rux_request_gate::InMemoryStore::default());
-        let dedup_key = "webhook:stripe:deadbeef";
         let attempts = Arc::new(AtomicUsize::new(0));
+        let finish = Arc::new(Notify::new());
 
-        let fail_attempts = attempts.clone();
-        let first = dedup_process_commit(&gate, dedup_key, || async move {
-            fail_attempts.fetch_add(1, Ordering::SeqCst);
-            Err(ErrorResponse::new(ErrorCode::QueryError))
-        })
-        .await;
-        assert!(first.is_err(), "first delivery must surface the failure");
+        let release = finish.clone();
+        let handler =
+            dedup_process_commit(gate.clone(), "webhook:stripe:body".into(), async move {
+                release.notified().await;
+                Err(ErrorResponse::new(ErrorCode::QueryError))
+            });
+        assert!(tokio::time::timeout(Duration::from_millis(50), handler)
+            .await
+            .is_err());
 
-        let retry_attempts = attempts.clone();
-        let second = dedup_process_commit(&gate, dedup_key, || async move {
-            retry_attempts.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        })
-        .await;
         assert!(
-            matches!(second, Ok(WebhookDedup::Processed)),
-            "provider retry after failure must reprocess, not hit the dedup wall"
+            deliver(&gate, &attempts, Ok(())).await.is_err(),
+            "a retry during processing must not be acknowledged"
         );
+        finish.notify_one();
+        tokio::time::sleep(Duration::from_millis(50)).await;
 
-        assert_eq!(
-            attempts.load(Ordering::SeqCst),
-            2,
-            "both deliveries must have invoked processing"
-        );
-    }
-
-    #[tokio::test]
-    async fn successful_webhook_processing_keeps_dedup_claimed() {
-        let gate = Arc::new(rux_request_gate::InMemoryStore::default());
-        let dedup_key = "webhook:paypal:cafef00d";
-        let attempts = Arc::new(AtomicUsize::new(0));
-
-        let first_attempts = attempts.clone();
-        let first = dedup_process_commit(&gate, dedup_key, || async move {
-            first_attempts.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        })
-        .await;
-        assert!(matches!(first, Ok(WebhookDedup::Processed)));
-
-        let replay_attempts = attempts.clone();
-        let replay = dedup_process_commit(&gate, dedup_key, || async move {
-            replay_attempts.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        })
-        .await;
-        assert!(
-            matches!(replay, Ok(WebhookDedup::Duplicate)),
-            "a replayed delivery must be deduped away after success"
-        );
+        let retry = deliver(&gate, &attempts, Ok(())).await;
+        assert!(matches!(retry, Ok(WebhookDedup::Processed)));
         assert_eq!(attempts.load(Ordering::SeqCst), 1);
-    }
-
-    #[tokio::test]
-    async fn paddle_refund_adjustment_dispatches_to_revocation() {
-        let event = ParsedWebhook {
-            event_type: "adjustment.created".to_string(),
-            customer_id: String::new(),
-            subscription_id: Some("sub_2".to_string()),
-            payment_id: Some("txn_9".to_string()),
-            current_period_end: None,
-            checkout_session_id: None,
-            subscription_status: None,
-            user_id: None,
-            amount_cents: None,
-            currency: None,
-            data: serde_json::json!({
-                "data": { "id": "adj_1", "action": "refund", "transaction_id": "txn_9" }
-            }),
-        };
-        assert!(is_refund_or_dispute_event(&event));
-
-        let credit = ParsedWebhook {
-            data: serde_json::json!({ "data": { "id": "adj_2", "action": "credit" } }),
-            ..event
-        };
-        assert!(!is_refund_or_dispute_event(&credit));
     }
 }

@@ -123,7 +123,7 @@ pub async fn log_out(
     }
 }
 
-fn banned_error(status: &rux_auth::BanStatus) -> ErrorResponse {
+pub(crate) fn banned_error(status: &rux_auth::BanStatus) -> ErrorResponse {
     let reason_code = match status {
         rux_auth::BanStatus::Banned { reason, .. } => reason.clone(),
         rux_auth::BanStatus::NotBanned => None,
@@ -456,14 +456,13 @@ pub async fn confirm_password_authentication(
         settle_credential(gate, &reauth_key, Attempt::Rejected).await;
         return Err(ErrorResponse::new(ErrorCode::InvalidCredentials));
     };
-    if auth
+    let ban_status = auth
         .backend()
         .check_ban(&owner.id)
         .await
-        .map_err(ErrorResponse::from)?
-        .is_banned()
-    {
-        return Err(ErrorResponse::new(ErrorCode::AccountLocked));
+        .map_err(ErrorResponse::from)?;
+    if ban_status.is_banned() {
+        return Err(banned_error(&ban_status));
     }
     if authenticated.two_fa_enabled {
         let code = payload.code.ok_or_else(|| {

@@ -1,3 +1,4 @@
+import { range, sumBy } from "es-toolkit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { verseKeyOf, type Bookmark, type BookmarkFolder } from "#lib/bookmarks/schema.js";
@@ -15,6 +16,7 @@ import {
 } from "#lib/settings/settings-document.js";
 import { asObject } from "#lib/storage/decoders.js";
 import type { Prefs } from "#lib/stores/prefs.svelte.js";
+import { newEntityId } from "#lib/sync/ids.js";
 import type { SyncStatus } from "#lib/sync/index.js";
 
 import {
@@ -272,10 +274,13 @@ function fakePorts(existing: Partial<FakeState> = {}) {
           written.bookmarks.push(row.id);
           rowCount += 1;
         }
-        return { folders: folderCount, bookmarks: rowCount };
+        return { folders: folderCount, bookmarks: rowCount, notKept: 0 };
       },
     },
     sessions: {
+      get all() {
+        return [...state.threads].map((id) => thread({ id }));
+      },
       importThreads(list) {
         let added = 0;
         for (const row of list) {
@@ -321,7 +326,7 @@ describe("applyImport", () => {
     expect(written.bookmarks).toEqual([]);
     expect(written.threads).toEqual([ID.thread]);
     expect(written.settings).toBe(1);
-    expect(summary).toEqual({ added: 3, skipped: 1, invalid: 0 });
+    expect(summary).toEqual({ added: 3, skipped: 1, notKept: 0, invalid: 0 });
   });
 
   it("never overwrites an existing note", () => {
@@ -344,13 +349,13 @@ describe("applyImport", () => {
     window.localStorage.clear();
   });
 
-  it("stops adding cards at the cap and counts the rest as skipped", () => {
+  it("stops adding cards at the cap and counts the rest as not kept", () => {
     const incoming = [surahCard("c1"), surahCard("c2"), surahCard("c3")];
     const value = parsed(exportRecord({ cards: incoming }));
     const { ports } = fakePorts();
     const summary = applyImport(value, ports);
     expect(ports.cards.list.map((c) => c.id)).toEqual(["c1", "c2"]);
-    expect(summary.skipped).toBe(1);
+    expect(summary).toMatchObject({ skipped: 0, notKept: 1 });
   });
 });
 
@@ -393,6 +398,7 @@ describe("settings import", () => {
 
 describe("local stores", () => {
   beforeEach(() => {
+    vi.unstubAllGlobals();
     window.localStorage.clear();
     window.sessionStorage.clear();
   });
@@ -440,10 +446,10 @@ describe("local stores", () => {
       bookmark({ id: ID.twin }),
       bookmark({ id: ID.card, folderId: ID.deletedFolder }),
     ];
-    expect(store.importRows(incomingFolders, incomingItems)).toEqual({ folders: 1, bookmarks: 2 });
+    expect(store.importRows(incomingFolders, incomingItems)).toEqual({ folders: 1, bookmarks: 2, notKept: 0 });
     expect(store.folderById(ID.folder)?.name).toBe("Hifz");
     expect(store.bookmarks.map((b) => b.folderId).sort()).toEqual([ID.folder, defaultId].sort());
-    expect(store.importRows(incomingFolders, incomingItems)).toEqual({ folders: 0, bookmarks: 0 });
+    expect(store.importRows(incomingFolders, incomingItems)).toEqual({ folders: 0, bookmarks: 0, notKept: 0 });
   });
 
   it("sessions: imports absent threads, skips existing ids, uses this device's id", () => {
@@ -452,6 +458,60 @@ describe("local stores", () => {
     expect(store.importThreads([thread()])).toBe(0);
     expect(store.all.map((t) => t.id)).toEqual([ID.thread]);
     expect(store.all[0]?.deviceId).toBeNull();
+  });
+
+  function quotaStorage(limit: number) {
+    const data = new Map<string, string>();
+    const usedBesides = (skip: string): number =>
+      sumBy([...data], ([key, value]) => (key === skip ? 0 : key.length + value.length));
+    return {
+      get length() {
+        return data.size;
+      },
+      key: (index: number) => [...data.keys()][index] ?? null,
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (usedBesides(key) + key.length + value.length > limit) throw new DOMException("full", "QuotaExceededError");
+        data.set(key, value);
+      },
+      removeItem: (key: string) => void data.delete(key),
+    };
+  }
+
+  function endedThread(at: string): ReadingThread {
+    return thread({ id: newEntityId(), state: "ended", updatedAt: at, endedAt: at });
+  }
+
+  it("sessions: a large signed-in import keeps what fits, reports the rest and leaves room to save", () => {
+    const storage = quotaStorage(600_000);
+    vi.stubGlobal("localStorage", storage);
+    const store = new SessionsStore({
+      engine: { flush: () => Promise.resolve(undefined), start: () => () => undefined },
+      auth: {
+        unsafeRequest: () => Promise.reject(new Error("no requests")),
+        get: () => Promise.reject(new Error("no requests")),
+      },
+      state: { authenticated: true, user: { id: 7 } },
+      register: () => undefined,
+      unregister: () => undefined,
+    });
+    const incoming = range(500).map(() => endedThread(NOW));
+    const summary = applyImport(parsed(exportRecord({ threads: incoming })), { ...fakePorts().ports, sessions: store });
+    const written = asObject(JSON.parse(storage.getItem("easyquran.sessions.7") ?? "{}"))?.threads;
+    expect(store.storageFailed).toBe(false);
+    expect(store.all.length).toBeGreaterThan(0);
+    expect(store.all.length).toBeLessThan(500);
+    expect(Array.isArray(written) ? written.length : 0).toBe(store.all.length);
+    expect((storage.getItem("easyquran.sessions.7") ?? "").length).toBeLessThan(600_000 - 500_000);
+    expect(summary.notKept).toBe(500 - store.all.length);
+  });
+
+  it("sessions: a signed-out import never pushes out history this device already has", () => {
+    const store = sessionStore();
+    expect(store.importThreads(range(60).map(() => endedThread("2025-01-01T00:00:00.000Z")))).toBe(60);
+    const mine = store.all.map((t) => t.id);
+    expect(store.importThreads(range(5).map(() => endedThread(NOW)))).toBe(0);
+    expect(store.all.map((t) => t.id)).toEqual(mine);
   });
 
   it("round trip: export a populated device, import into a clean one, nothing lost", () => {

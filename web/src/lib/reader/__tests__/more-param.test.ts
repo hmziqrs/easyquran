@@ -84,15 +84,16 @@ describe("cold deep-link convergence (adopts ?more without flicker)", () => {
   });
 
   it("normalizes an over-cap ?more down to STACKED_MAX_EXTRAS in the bar", () => {
-    let u = url("/1?more=a,b,c,d,e,f");
+    const full = Array.from({ length: STACKED_MAX_EXTRAS }, (_, i) => `t${i + 1}`);
+    let u = url(`/1?more=${[...full, "over"].join(",")}`);
     let ids: string[] = [];
     for (let i = 0; i < 4; i++) {
       const r = reconcile(u, ids);
       ids = r.ids;
       u = r.url;
     }
-    expect(ids).toEqual(["a", "b", "c", "d", "e"]);
-    expect(parseMoreParam(u)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(ids).toEqual(full);
+    expect(parseMoreParam(u)).toEqual(full);
   });
 
   it("re-adds ?more after internal nav dropped it (store -> url sync)", () => {

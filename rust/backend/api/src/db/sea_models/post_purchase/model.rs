@@ -13,6 +13,7 @@ pub struct Model {
     pub amount_cents: i32,
     pub currency: String,
     pub created_at: DateTimeWithTimeZone,
+    pub refunded_at: Option<DateTimeWithTimeZone>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -26,14 +27,6 @@ pub enum Relation {
     )]
     User,
     #[sea_orm(
-        belongs_to = "super::super::post::Entity",
-        from = "Column::PostId",
-        to = "super::super::post::Column::Id",
-        on_update = "Cascade",
-        on_delete = "Cascade"
-    )]
-    Post,
-    #[sea_orm(
         belongs_to = "super::super::payment::Entity",
         from = "Column::PaymentId",
         to = "super::super::payment::Column::Id",
@@ -46,12 +39,6 @@ pub enum Relation {
 impl Related<super::super::user::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::User.def()
-    }
-}
-
-impl Related<super::super::post::Entity> for Entity {
-    fn to() -> RelationDef {
-        Relation::Post.def()
     }
 }
 

@@ -39,8 +39,10 @@ let warnedReaderFallback = false;
 function warnReaderFallbackOnce(preferred: QuranSourceIdValue, fallback: QuranSourceIdValue): void {
   if (warnedReaderFallback) return;
   warnedReaderFallback = true;
-  void preferred;
-  void fallback;
+  const missing = sourceProfile(preferred).artifact.repositoryPath;
+  process.emitWarning(
+    `[quran-sqlite] ${preferred} DB missing at ${missing}; serving ${fallback} for default-source reads`,
+  );
 }
 
 function resolveReaderSeat(sourceId: QuranSourceIdValue): QuranSourceIdValue {

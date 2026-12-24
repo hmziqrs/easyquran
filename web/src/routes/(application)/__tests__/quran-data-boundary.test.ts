@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 const SELF = fileURLToPath(import.meta.url);
 const WEB = path.resolve(path.dirname(SELF), "../../../..");
 const BUILD = path.join(WEB, "build");
+const CLIENT = path.join(BUILD, "client");
+const PRERENDERED = path.join(BUILD, "prerendered");
 const META = path.join(WEB, "static/quran-meta");
 const SNAPSHOT_NAME = "quran-data.json";
 const SNAPSHOT = path.join(META, SNAPSHOT_NAME);
@@ -72,12 +74,14 @@ describe("quran data boundary", () => {
 
   it.skipIf(!existsSync(BUILD))("copies snapshot verbatim into build output without leaking into bundles", () => {
     const digest = readSnapshotDigest();
-    const builtSnapshot = path.join(BUILD, `quran-meta/${SNAPSHOT_NAME}`);
-    expect(existsSync(builtSnapshot), `build/quran-meta/${SNAPSHOT_NAME} is missing`).toBe(true);
-    expect(readFileSync(builtSnapshot).equals(readFileSync(SNAPSHOT))).toBe(true);
+    const builtSnapshot = path.join(CLIENT, `quran-meta/${SNAPSHOT_NAME}`);
+    expect(existsSync(builtSnapshot), `build/client/quran-meta/${SNAPSHOT_NAME} is missing`).toBe(true);
+    const prerenderedSnapshot = path.join(PRERENDERED, `quran-meta/${SNAPSHOT_NAME}`);
+    const copies = [builtSnapshot, prerenderedSnapshot].filter((file) => existsSync(file));
+    for (const copy of copies) expect(readFileSync(copy).equals(readFileSync(SNAPSHOT))).toBe(true);
 
     const leaked = filesUnder(BUILD).filter((file) => {
-      if (file === builtSnapshot) return false;
+      if (copies.includes(file)) return false;
       if (!TEXT_EXTENSIONS.has(path.extname(file))) return false;
       return readFileSync(file, "utf8").includes(digest);
     });
@@ -86,12 +90,12 @@ describe("quran data boundary", () => {
       "source snapshot leaked into build output",
     ).toEqual([]);
 
-    const serviceWorker = path.join(BUILD, "service-worker.js");
-    expect(existsSync(serviceWorker), "build/service-worker.js is missing").toBe(true);
+    const serviceWorker = path.join(CLIENT, "service-worker.js");
+    expect(existsSync(serviceWorker), "build/client/service-worker.js is missing").toBe(true);
     expect(readFileSync(serviceWorker, "utf8").includes(digest)).toBe(false);
 
     for (const routeFile of ["al-fatihah.html", "al-fatihah/__data.json"]) {
-      const routePath = path.join(BUILD, routeFile);
+      const routePath = path.join(PRERENDERED, routeFile);
       expect(existsSync(routePath), `representative route output is missing: ${routeFile}`).toBe(true);
       expect(readFileSync(routePath, "utf8").includes(SNAPSHOT_NAME)).toBe(false);
     }

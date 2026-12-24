@@ -3,23 +3,15 @@ import { EqQuran } from "eq-native";
 import {
   ARABIC_SIZE,
   loadPrefs,
-  setMode,
+  prefs,
   TRANSLATION_FONTS,
   TRANSLATION_SIZE,
   updatePrefs,
   type SettingsPrefs,
 } from "../features/settings/prefs";
 import { asRecord, num, str, type Json } from "../features/settings/shape";
-
-const FONT_BY_WEB_ID: Record<string, string> = {
-  amiri: "amiri",
-  "digitalkhatt-indopak": "digitalkhatt_indopak",
-  "kfgqpc-hafs": "hafs",
-  "kfgqpc-taha-v1": "taha_v1",
-  "kfgqpc-taha-v1-bold": "taha_v1_bold",
-  "noto-naskh-arabic": "noto",
-  "scheherazade-new": "scheherazade",
-};
+import { FONT_BY_WEB_ID, WEB_ARABIC_SIZE_MIN } from "../features/settings/webSettings";
+import { applyMode, applyPalette, isModePreference, isPaletteId, type ModePreference } from "../theme";
 
 function sized(values: Json, key: string, range: { min: number; max: number }): number | null {
   const value = num(values, key);
@@ -27,9 +19,23 @@ function sized(values: Json, key: string, range: { min: number; max: number }): 
   return Math.min(range.max, Math.max(range.min, value));
 }
 
+function pulledMode(values: Json): ModePreference | null {
+  const mode = values["settings.appearance.mode"];
+  const theme = values["settings.appearance.theme"];
+  if (mode !== "system" && (theme === "dark" || theme === "light")) return theme;
+  return isModePreference(mode) ? mode : null;
+}
+
+function pulledArabicSize(values: Json): number | null {
+  const size = sized(values, "settings.reading.fontSize", ARABIC_SIZE);
+  // why: the account holds the web's minimum for any smaller size chosen on this phone.
+  if (size === WEB_ARABIC_SIZE_MIN && prefs().arabicSize < WEB_ARABIC_SIZE_MIN) return null;
+  return size;
+}
+
 function prefsPatch(values: Json): Partial<SettingsPrefs> {
   const patch: Partial<SettingsPrefs> = {};
-  const arabicSize = sized(values, "settings.reading.fontSize", ARABIC_SIZE);
+  const arabicSize = pulledArabicSize(values);
   if (arabicSize !== null) patch.arabicSize = arabicSize;
   const translationSize = sized(values, "settings.reading.translationSize", TRANSLATION_SIZE);
   if (translationSize !== null) patch.translationSize = translationSize;
@@ -41,6 +47,10 @@ function prefsPatch(values: Json): Partial<SettingsPrefs> {
   if (family !== null && TRANSLATION_FONTS.includes(family)) patch.translationFont = family;
   const instant = values["settings.appearance.instantResume"];
   if (typeof instant === "boolean") patch.instantResume = instant;
+  const palette = values["settings.appearance.palette"];
+  if (isPaletteId(palette)) patch.palette = palette;
+  const mode = pulledMode(values);
+  if (mode !== null) patch.mode = mode;
   return patch;
 }
 
@@ -48,7 +58,8 @@ export async function applyPulledSettings(settings: unknown): Promise<void> {
   const values = asRecord(settings);
   if (values === null) return;
   await loadPrefs();
-  updatePrefs(prefsPatch(values));
-  const theme = values["settings.appearance.theme"];
-  if (theme === "dark" || theme === "light") setMode(theme);
+  const patch = prefsPatch(values);
+  updatePrefs(patch);
+  if (patch.palette !== undefined) applyPalette(patch.palette);
+  if (patch.mode !== undefined) applyMode(patch.mode);
 }

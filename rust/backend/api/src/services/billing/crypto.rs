@@ -2,7 +2,8 @@ use async_trait::async_trait;
 use secrecy::SecretString;
 
 use super::provider::{
-    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, SubscriptionInfo, WebhookEvent,
+    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, PlanCharge, SubscriptionInfo,
+    WebhookEvent,
 };
 
 use crate::state::build_http_client;
@@ -31,7 +32,7 @@ impl CryptoProvider {
         self
     }
 
-    fn payment_uri(&self, amount: &str, memo: &str) -> String {
+    pub fn payment_uri(&self, amount: &str, memo: &str) -> String {
         match self.currency.as_str() {
             "BTC" => {
                 let encoded = urlencoding::encode(memo);
@@ -76,14 +77,6 @@ impl CryptoProvider {
         }
     }
 
-    fn parse_amount(slug: &str) -> &str {
-        if let Some(pos) = slug.find('_') {
-            &slug[..pos]
-        } else {
-            slug
-        }
-    }
-
     #[allow(dead_code)]
     fn required_confirmations(&self) -> u64 {
         match self.currency.as_str() {
@@ -108,6 +101,13 @@ impl std::fmt::Debug for CryptoProvider {
     }
 }
 
+fn unsellable(plan: &PlanCharge) -> BillingError {
+    BillingError::Config(format!(
+        "crypto cannot sell plan '{}': its price is not in a crypto unit and no rate is applied",
+        plan.slug
+    ))
+}
+
 #[async_trait]
 impl BillingProvider for CryptoProvider {
     fn provider_name(&self) -> &'static str {
@@ -116,20 +116,13 @@ impl BillingProvider for CryptoProvider {
 
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         _customer_email: &str,
-        user_id: i32,
+        _user_id: i32,
         _success_url: &str,
         _cancel_url: &str,
     ) -> Result<CheckoutSession, BillingError> {
-        let payment_id = format!("rux-{}-{}", user_id, uuid::Uuid::new_v4());
-        let amount = Self::parse_amount(plan_slug);
-        let checkout_url = self.payment_uri(amount, &payment_id);
-
-        Ok(CheckoutSession {
-            session_id: payment_id,
-            checkout_url,
-        })
+        Err(unsellable(plan))
     }
 
     async fn cancel_subscription(
@@ -178,12 +171,6 @@ pub struct ChainConfig {
     pub api_url: Option<String>,
     #[serde(default)]
     pub api_key: Option<String>,
-}
-
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct MultiChainCheckout {
-    pub payment_ref: String,
-    pub options: std::collections::HashMap<String, String>,
 }
 
 pub struct MultiChainCryptoProvider {
@@ -258,31 +245,13 @@ impl BillingProvider for MultiChainCryptoProvider {
 
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         _customer_email: &str,
-        user_id: i32,
+        _user_id: i32,
         _success_url: &str,
         _cancel_url: &str,
     ) -> Result<CheckoutSession, BillingError> {
-        let payment_ref = format!("rux-{}-{}", user_id, uuid::Uuid::new_v4());
-        let amount = CryptoProvider::parse_amount(plan_slug);
-
-        let mut options = std::collections::HashMap::new();
-        for (chain, provider) in &self.chains {
-            options.insert(chain.clone(), provider.payment_uri(amount, &payment_ref));
-        }
-
-        let multi = MultiChainCheckout {
-            payment_ref: payment_ref.clone(),
-            options,
-        };
-        let checkout_url = serde_json::to_string(&multi)
-            .map_err(|e| BillingError::Other(format!("Serialize error: {}", e)))?;
-
-        Ok(CheckoutSession {
-            session_id: payment_ref,
-            checkout_url,
-        })
+        Err(unsellable(plan))
     }
 
     async fn cancel_subscription(&self, _id: &str, _imm: bool) -> Result<(), BillingError> {
@@ -428,68 +397,24 @@ mod tests {
         assert!(uri.contains("amount=1000"));
     }
 
-    #[test]
-    fn test_parse_amount_plain_number() {
-        assert_eq!(CryptoProvider::parse_amount("0.001"), "0.001");
-    }
-
-    #[test]
-    fn test_parse_amount_fiat_suffix() {
-        assert_eq!(CryptoProvider::parse_amount("100_USD"), "100");
-    }
-
-    #[tokio::test]
-    async fn test_create_checkout_btc() {
-        let p = btc_provider();
-        let result = p
-            .create_checkout(
-                "0.001",
-                "user@example.com",
-                42,
-                "https://s.cx/s",
-                "https://s.cx/c",
-            )
-            .await
-            .expect("checkout should succeed");
-
-        assert!(result.session_id.starts_with("rux-42-"));
-        assert!(result.checkout_url.starts_with("bitcoin:bc1qexampleaddr?"));
-        assert!(result.checkout_url.contains("amount=0.001"));
+    fn charge() -> PlanCharge {
+        PlanCharge {
+            slug: "100_USD".into(),
+            price_cents: 900,
+            currency: "usd".into(),
+        }
     }
 
     #[tokio::test]
-    async fn test_create_checkout_eth() {
-        let p = eth_provider();
-        let result = p
-            .create_checkout(
-                "0.5",
-                "user@example.com",
-                7,
-                "https://s.cx/s",
-                "https://s.cx/c",
-            )
-            .await
-            .expect("checkout should succeed");
-
-        assert!(result.session_id.starts_with("rux-7-"));
-        assert!(result.checkout_url.starts_with("ethereum:0xDeadBeef1234?"));
-    }
-
-    #[tokio::test]
-    async fn test_create_checkout_fiat_slug() {
-        let p = btc_provider();
-        let result = p
-            .create_checkout(
-                "100_USD",
-                "user@example.com",
-                1,
-                "https://s.cx/s",
-                "https://s.cx/c",
-            )
-            .await
-            .expect("checkout should succeed");
-
-        assert!(result.checkout_url.contains("amount=100"));
+    async fn a_plan_is_never_priced_from_its_slug() {
+        let refused = btc_provider()
+            .create_checkout(&charge(), "u@t.com", 1, "https://s", "https://c")
+            .await;
+        assert!(matches!(refused, Err(BillingError::Config(_))));
+        let refused = multi_provider()
+            .create_checkout(&charge(), "u@t.com", 1, "https://s", "https://c")
+            .await;
+        assert!(matches!(refused, Err(BillingError::Config(_))));
     }
 
     #[tokio::test]
@@ -572,28 +497,6 @@ mod tests {
         let p = multi_provider();
         let chains = p.available_chains();
         assert_eq!(chains, vec!["BTC", "ETH", "SOL"]);
-    }
-
-    #[tokio::test]
-    async fn test_multi_chain_checkout_returns_all_options() {
-        let p = multi_provider();
-        let result = p
-            .create_checkout("0.001", "u@t.com", 42, "https://s.cx/s", "https://s.cx/c")
-            .await
-            .expect("ok");
-
-        assert!(result.session_id.starts_with("rux-42-"));
-
-        let multi: MultiChainCheckout =
-            serde_json::from_str(&result.checkout_url).expect("should parse");
-
-        assert!(multi.options.contains_key("BTC"));
-        assert!(multi.options.contains_key("ETH"));
-        assert!(multi.options.contains_key("SOL"));
-
-        assert!(multi.options["BTC"].starts_with("bitcoin:bc1qtest?"));
-        assert!(multi.options["ETH"].starts_with("ethereum:0xEthTest?"));
-        assert!(multi.options["SOL"].starts_with("solana:SolTestAddr?"));
     }
 
     #[tokio::test]

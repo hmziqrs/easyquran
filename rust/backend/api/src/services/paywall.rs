@@ -98,7 +98,7 @@ pub async fn load_post_access_map(
     Ok(map)
 }
 
-const BILLING_MOUNTED: bool = false;
+pub(crate) const BILLING_MOUNTED: bool = false;
 
 pub async fn user_has_post_purchase(
     db: &DatabaseConnection,
@@ -111,6 +111,7 @@ pub async fn user_has_post_purchase(
     let count = post_purchase::Entity::find()
         .filter(post_purchase::Column::UserId.eq(user_id))
         .filter(post_purchase::Column::PostId.eq(post_id))
+        .filter(post_purchase::Column::RefundedAt.is_null())
         .count(db)
         .await
         .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;
@@ -129,6 +130,7 @@ pub async fn user_purchased_post_ids(
     let rows = post_purchase::Entity::find()
         .filter(post_purchase::Column::UserId.eq(user_id))
         .filter(post_purchase::Column::PostId.is_in(post_ids.to_vec()))
+        .filter(post_purchase::Column::RefundedAt.is_null())
         .all(db)
         .await
         .map_err(|_| ErrorResponse::new(ErrorCode::QueryError))?;

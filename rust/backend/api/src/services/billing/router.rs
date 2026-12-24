@@ -8,7 +8,8 @@ use rux_provider_core::ProviderRegistry;
 use serde::Deserialize;
 
 use super::provider::{
-    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, SubscriptionInfo, WebhookEvent,
+    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, PlanCharge, SubscriptionInfo,
+    WebhookEvent,
 };
 
 #[derive(Debug, Clone, Deserialize)]
@@ -191,12 +192,12 @@ impl BillingRouter {
     pub async fn create_checkout_for_ip(
         &self,
         client_ip: IpAddr,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
         user_id: i32,
         success_url: &str,
         cancel_url: &str,
-    ) -> Result<CheckoutSession, BillingError> {
+    ) -> Result<(String, CheckoutSession), BillingError> {
         let provider_name = self
             .geo_router
             .resolve(client_ip, self.registry.providers());
@@ -207,9 +208,15 @@ impl BillingRouter {
             user_id,
             "Geo-routed checkout"
         );
-        provider
-            .create_checkout(plan_slug, customer_email, user_id, success_url, cancel_url)
-            .await
+        let session = provider
+            .create_checkout(plan, customer_email, user_id, success_url, cancel_url)
+            .await?;
+        Ok((provider_name, session))
+    }
+
+    pub fn charges_stored_price(&self, provider_name: &str) -> bool {
+        self.get_provider(provider_name)
+            .is_ok_and(|provider| provider.charges_stored_price())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -223,7 +230,7 @@ impl BillingRouter {
         user_id: i32,
         success_url: &str,
         cancel_url: &str,
-    ) -> Result<CheckoutSession, BillingError> {
+    ) -> Result<(String, CheckoutSession), BillingError> {
         let provider_name = self
             .geo_router
             .resolve(client_ip, self.registry.providers());
@@ -235,7 +242,7 @@ impl BillingRouter {
             post_id,
             "Geo-routed per-post checkout"
         );
-        provider
+        let session = provider
             .create_post_checkout(
                 post_id,
                 amount_cents,
@@ -245,7 +252,8 @@ impl BillingRouter {
                 success_url,
                 cancel_url,
             )
-            .await
+            .await?;
+        Ok((provider_name, session))
     }
 
     pub async fn cancel_subscription_for_provider(
@@ -300,9 +308,13 @@ impl BillingProvider for BillingRouter {
         "router"
     }
 
+    fn charges_stored_price(&self) -> bool {
+        BillingRouter::charges_stored_price(self, self.registry.default_provider())
+    }
+
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
         user_id: i32,
         success_url: &str,
@@ -310,7 +322,7 @@ impl BillingProvider for BillingRouter {
     ) -> Result<CheckoutSession, BillingError> {
         let provider = self.get_provider(self.registry.default_provider())?;
         provider
-            .create_checkout(plan_slug, customer_email, user_id, success_url, cancel_url)
+            .create_checkout(plan, customer_email, user_id, success_url, cancel_url)
             .await
     }
 

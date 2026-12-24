@@ -1,7 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
+use sea_orm::{
+    prelude::DateTimeWithTimeZone, ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set,
+};
 use tracing::{error, info, instrument, warn};
 
 use crate::db::sea_models::post::{ActiveModel, Column, Entity, Model as Post, PostStatus};
@@ -162,8 +164,9 @@ async fn run(state: AppState) {
     }
 }
 
-fn scheduled_ahead(post: &Post) -> bool {
-    post.published_at.is_some_and(|at| at > post.updated_at)
+fn due_for_publish(post: &Post, now: DateTimeWithTimeZone) -> bool {
+    post.published_at
+        .is_some_and(|at| at <= now && at > post.updated_at)
 }
 
 #[instrument(skip_all)]
@@ -173,11 +176,10 @@ async fn publish_due_posts(state: &AppState) -> Result<(usize, usize), sea_orm::
     let due_posts: Vec<Post> = Entity::find()
         .filter(Column::Status.eq(PostStatus::Draft))
         .filter(Column::PublishedAt.is_not_null())
-        .filter(Column::PublishedAt.lte(now))
         .all(&state.sea_db)
         .await?
         .into_iter()
-        .filter(scheduled_ahead)
+        .filter(|post| due_for_publish(post, now))
         .collect();
 
     if due_posts.is_empty() {

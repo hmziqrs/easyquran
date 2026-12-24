@@ -1,13 +1,16 @@
 use crate::error::{DbResult, DbResultExt};
 use chrono::Utc;
-use eq_sync_core::{canonical_json, format_stamp, merge_thread};
+use eq_sync_core::{canonical_json, format_stamp, merge_thread, parse_stamp};
 use sea_orm::entity::prelude::*;
-use sea_orm::{DatabaseBackend, DatabaseTransaction, QueryResult, Statement};
+use sea_orm::sea_query::{Func, OnConflict, Query, SimpleExpr};
+use sea_orm::{
+    Condition, DatabaseTransaction, FromQueryResult, Order, QueryOrder, QuerySelect, Set,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tracing::instrument;
 
-use super::sync_counter;
+use super::{reading_progress, sync_counter};
 
 const LIVE_SESSION_QUOTA: u64 = 10_000;
 pub const STALE_AFTER_DAYS: i64 = 30;
@@ -62,7 +65,7 @@ impl Related<super::user::Entity> for Entity {
 
 impl ActiveModelBehavior for ActiveModel {}
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, FromQueryResult, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionListItem {
     pub id: String,
@@ -89,32 +92,6 @@ pub struct SessionListItem {
 }
 
 impl SessionListItem {
-    fn from_row(row: &QueryResult) -> Result<Self, DbErr> {
-        Ok(Self {
-            id: row.try_get("", "id")?,
-            origin: row.try_get("", "origin")?,
-            origin_ref: row.try_get("", "origin_ref")?,
-            scope: row.try_get("", "scope")?,
-            bound_end: row.try_get("", "bound_end")?,
-            surah: row.try_get("", "surah")?,
-            ayah: row.try_get("", "ayah")?,
-            local_page: row.try_get("", "local_page")?,
-            ratio: row.try_get("", "ratio")?,
-            source_id: row.try_get("", "source_id")?,
-            device: row.try_get("", "device")?,
-            device_id: row.try_get("", "device_id")?,
-            started_at: row.try_get("", "started_at")?,
-            updated_at: row.try_get("", "updated_at")?,
-            ended_at: row.try_get("", "ended_at")?,
-            end_reason: row.try_get("", "end_reason")?,
-            state: row.try_get("", "state")?,
-            identity_stamp: row.try_get("", "identity_stamp")?,
-            cursor_stamp: row.try_get("", "cursor_stamp")?,
-            lifecycle_stamp: row.try_get("", "lifecycle_stamp")?,
-            rev: row.try_get("", "rev")?,
-        })
-    }
-
     pub fn registers(&self) -> Value {
         json!({
             "id": self.id,
@@ -161,6 +138,13 @@ pub struct ProgressListItem {
     pub rev: i64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullScope {
+    Changes,
+    Open,
+    Kept,
+}
+
 pub enum ThreadOutcome {
     Applied(Box<SessionListItem>),
     Superseded(Box<SessionListItem>),
@@ -169,9 +153,37 @@ pub enum ThreadOutcome {
     Incomplete,
 }
 
-const SELECT_COLUMNS: &str = "id, origin, origin_ref, scope, bound_end, surah, ayah, local_page, \
-     ratio, source_id, device, device_id, started_at, updated_at, ended_at, end_reason, state, \
-     identity_stamp, cursor_stamp, lifecycle_stamp, rev";
+const LIST_COLUMNS: [Column; 21] = [
+    Column::Id,
+    Column::Origin,
+    Column::OriginRef,
+    Column::Scope,
+    Column::BoundEnd,
+    Column::Surah,
+    Column::Ayah,
+    Column::LocalPage,
+    Column::Ratio,
+    Column::SourceId,
+    Column::Device,
+    Column::DeviceId,
+    Column::StartedAt,
+    Column::UpdatedAt,
+    Column::EndedAt,
+    Column::EndReason,
+    Column::State,
+    Column::IdentityStamp,
+    Column::CursorStamp,
+    Column::LifecycleStamp,
+    Column::Rev,
+];
+
+fn cursor_or_blank() -> SimpleExpr {
+    Func::coalesce([Expr::col(Column::CursorStamp).into(), Expr::val("").into()]).into()
+}
+
+fn list_query() -> Select<Entity> {
+    Entity::find().select_only().columns(LIST_COLUMNS)
+}
 
 fn stale_cutoff_stamp() -> String {
     let cutoff = Utc::now() - chrono::Duration::days(STALE_AFTER_DAYS);
@@ -188,8 +200,41 @@ fn stamp(register: &Value) -> Option<String> {
 
 fn stamp_ms(register: &Value) -> i64 {
     stamp(register)
-        .and_then(|s| eq_sync_core::parse_stamp(&s))
+        .and_then(|s| parse_stamp(&s))
         .map_or(0, |p| p.ms as i64)
+}
+
+fn stamp_above(floor: &str, mine: &str) -> Option<String> {
+    let floor = parse_stamp(floor)?;
+    let mine = parse_stamp(mine)?;
+    let (ms, counter) = match floor.counter {
+        0xffff => (floor.ms + 1, 0),
+        counter => (floor.ms, counter + 1),
+    };
+    Some(format_stamp(ms, counter, &mine.device))
+}
+
+fn finishes_a_deleted_thread(current: &Value, incoming: &Value) -> bool {
+    text(current, "state").as_deref() == Some("deleted")
+        && text(incoming, "state").as_deref() == Some("ended")
+        && text(incoming, "endedAt") != text(current, "endedAt")
+}
+
+fn outrank_unseen_end(current: &Value, incoming: &mut Value) {
+    let deletes_unseen_end = text(current, "state").as_deref() == Some("ended")
+        && text(incoming, "state").as_deref() == Some("deleted")
+        && text(incoming, "endedAt") != text(current, "endedAt");
+    if !deletes_unseen_end {
+        return;
+    }
+    let (Some(end), Some(delete)) = (stamp(current), stamp(incoming)) else {
+        return;
+    };
+    if delete < end {
+        if let Some(above) = stamp_above(&end, &delete) {
+            incoming["stamp"] = Value::String(above);
+        }
+    }
 }
 
 impl Entity {
@@ -198,20 +243,26 @@ impl Entity {
         user_id: i32,
         id: &str,
     ) -> DbResult<Option<SessionListItem>> {
-        let sql =
-            format!("SELECT {SELECT_COLUMNS} FROM reading_sessions WHERE user_id = ? AND id = ?");
-        let row = conn
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                &sql,
-                [user_id.into(), id.into()],
-            ))
+        list_query()
+            .filter(Column::UserId.eq(user_id))
+            .filter(Column::Id.eq(id))
+            .into_model::<SessionListItem>()
+            .one(conn)
+            .await
+            .map_err_to_response()
+    }
+
+    async fn is_scrubbed<C: ConnectionTrait>(conn: &C, user_id: i32, id: &str) -> DbResult<bool> {
+        let at = Self::find()
+            .select_only()
+            .column(Column::ScrubbedAt)
+            .filter(Column::UserId.eq(user_id))
+            .filter(Column::Id.eq(id))
+            .into_tuple::<Option<String>>()
+            .one(conn)
             .await
             .map_err_to_response()?;
-        row.as_ref()
-            .map(SessionListItem::from_row)
-            .transpose()
-            .map_err_to_response()
+        Ok(at.flatten().is_some())
     }
 
     #[instrument(skip(conn, incoming, updated_at), fields(user_id = user_id, session_id = id))]
@@ -220,18 +271,23 @@ impl Entity {
         user_id: i32,
         id: &str,
         incoming: &Value,
-        clamped: &[&str],
         updated_at: &str,
     ) -> DbResult<ThreadOutcome> {
         let existing = Self::load(conn, user_id, id).await?;
         let merged = match &existing {
             Some(row) => {
-                if sync_counter::is_scrubbed(conn, "reading_sessions", user_id, id).await? {
+                if Self::is_scrubbed(conn, user_id, id).await? {
                     return Ok(ThreadOutcome::SupersededUnstamped);
                 }
                 let current = row.registers();
                 let mut incoming = incoming.clone();
-                sync_counter::absorb_rewritten_replays(&current, &mut incoming, clamped);
+                if incoming.get("lifecycle").is_some() {
+                    let lifecycle = &current["lifecycle"];
+                    if finishes_a_deleted_thread(lifecycle, &incoming["lifecycle"]) {
+                        return Ok(ThreadOutcome::SupersededUnstamped);
+                    }
+                    outrank_unseen_end(lifecycle, &mut incoming["lifecycle"]);
+                }
                 let merged = merge_thread(&current, &incoming);
                 if canonical_json(&merged) == canonical_json(&current) {
                     return Ok(ThreadOutcome::Superseded(Box::new(row.clone())));
@@ -239,6 +295,9 @@ impl Entity {
                 merged
             }
             None => {
+                if sync_counter::is_purged(conn, user_id, SESSIONS_DOMAIN, id).await? {
+                    return Ok(ThreadOutcome::SupersededUnstamped);
+                }
                 if incoming.get("identity").is_none() || incoming.get("cursor").is_none() {
                     return Ok(ThreadOutcome::Incomplete);
                 }
@@ -264,53 +323,56 @@ impl Entity {
             (&merged["identity"], &merged["cursor"], &merged["lifecycle"]);
         let state = text(lifecycle, "state").unwrap_or_else(|| "open".to_string());
         let deleted_at = (state == "deleted").then(|| Utc::now().to_rfc3339());
-        conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            r#"INSERT INTO reading_sessions (user_id, id, origin, origin_ref, scope, bound_end,
-                   surah, ayah, local_page, ratio, source_id, device, device_id,
-                   started_at, updated_at, ended_at, end_reason, deleted_at, state,
-                   identity_stamp, cursor_stamp, lifecycle_stamp, rev)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (user_id, id) DO UPDATE SET
-                   origin = excluded.origin, origin_ref = excluded.origin_ref,
-                   scope = excluded.scope, bound_end = excluded.bound_end,
-                   surah = excluded.surah, ayah = excluded.ayah,
-                   local_page = excluded.local_page, ratio = excluded.ratio,
-                   source_id = excluded.source_id, device = excluded.device,
-                   device_id = excluded.device_id, started_at = excluded.started_at,
-                   updated_at = excluded.updated_at, ended_at = excluded.ended_at,
-                   end_reason = excluded.end_reason, deleted_at = excluded.deleted_at,
-                   state = excluded.state, identity_stamp = excluded.identity_stamp,
-                   cursor_stamp = excluded.cursor_stamp,
-                   lifecycle_stamp = excluded.lifecycle_stamp, rev = excluded.rev"#,
-            [
-                user_id.into(),
-                id.into(),
-                text(identity, "origin").into(),
-                text(identity, "originRef").into(),
-                text(identity, "scope").into(),
-                text(identity, "boundEnd").into(),
+        let (columns, values): (Vec<Column>, Vec<SimpleExpr>) = [
+            (Column::UserId, user_id.into()),
+            (Column::Id, id.into()),
+            (Column::Origin, text(identity, "origin").into()),
+            (Column::OriginRef, text(identity, "originRef").into()),
+            (Column::Scope, text(identity, "scope").into()),
+            (Column::BoundEnd, text(identity, "boundEnd").into()),
+            (
+                Column::Surah,
                 cursor["value"]["surah"].as_i64().unwrap_or(1).into(),
+            ),
+            (
+                Column::Ayah,
                 cursor["value"]["ayah"].as_i64().unwrap_or(1).into(),
+            ),
+            (
+                Column::LocalPage,
                 cursor["value"]["localPage"].as_i64().into(),
-                cursor["value"]["ratio"].as_f64().into(),
-                text(cursor, "sourceId").into(),
-                text(cursor, "device").into(),
-                text(cursor, "deviceId").into(),
-                text(identity, "startedAt").into(),
-                updated_at.into(),
-                text(lifecycle, "endedAt").into(),
-                text(lifecycle, "endReason").into(),
-                deleted_at.into(),
-                state.into(),
-                stamp(identity).into(),
-                stamp(cursor).into(),
-                stamp(lifecycle).into(),
-                rev.into(),
-            ],
-        ))
-        .await
-        .map_err_to_response()?;
+            ),
+            (Column::Ratio, cursor["value"]["ratio"].as_f64().into()),
+            (Column::SourceId, text(cursor, "sourceId").into()),
+            (Column::Device, text(cursor, "device").into()),
+            (Column::DeviceId, text(cursor, "deviceId").into()),
+            (Column::StartedAt, text(identity, "startedAt").into()),
+            (Column::UpdatedAt, updated_at.into()),
+            (Column::EndedAt, text(lifecycle, "endedAt").into()),
+            (Column::EndReason, text(lifecycle, "endReason").into()),
+            (Column::DeletedAt, deleted_at.into()),
+            (Column::State, state.into()),
+            (Column::IdentityStamp, stamp(identity).into()),
+            (Column::CursorStamp, stamp(cursor).into()),
+            (Column::LifecycleStamp, stamp(lifecycle).into()),
+            (Column::Rev, rev.into()),
+        ]
+        .into_iter()
+        .unzip();
+        // why: an ActiveModel would re-encode the client's timestamp strings, which are compared as text.
+        let upsert = Query::insert()
+            .into_table(Entity)
+            .columns(columns.clone())
+            .values_panic(values)
+            .on_conflict(
+                OnConflict::columns([Column::UserId, Column::Id])
+                    .update_columns(columns.into_iter().skip(2))
+                    .to_owned(),
+            )
+            .to_owned();
+        conn.execute(conn.get_database_backend().build(&upsert))
+            .await
+            .map_err_to_response()?;
         let stored = Self::load(conn, user_id, id).await?;
         stored
             .map(|row| ThreadOutcome::Applied(Box::new(row)))
@@ -321,32 +383,25 @@ impl Entity {
         conn: &C,
         user_id: i32,
         after: i64,
-        full: bool,
+        scope: PullScope,
         limit: u64,
     ) -> DbResult<Vec<SessionListItem>> {
-        let (filter, values): (&str, Vec<sea_orm::Value>) = if full {
-            (
-                "AND state = 'open' AND COALESCE(cursor_stamp, '') >= ?",
-                vec![user_id.into(), after.into(), stale_cutoff_stamp().into()],
-            )
-        } else {
-            ("", vec![user_id.into(), after.into()])
+        let query = list_query()
+            .filter(Column::UserId.eq(user_id))
+            .filter(Column::Rev.gt(after));
+        let query = match scope {
+            PullScope::Changes => query,
+            PullScope::Open => query
+                .filter(Column::State.eq("open"))
+                .filter(Expr::expr(cursor_or_blank()).gte(stale_cutoff_stamp())),
+            PullScope::Kept => query.filter(Column::State.ne("deleted")),
         };
-        let sql = format!(
-            "SELECT {SELECT_COLUMNS} FROM reading_sessions \
-             WHERE user_id = ? AND rev > ? {filter} ORDER BY rev ASC LIMIT {limit}"
-        );
-        let rows = conn
-            .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                &sql,
-                values,
-            ))
+        query
+            .order_by_asc(Column::Rev)
+            .limit(limit)
+            .into_model::<SessionListItem>()
+            .all(conn)
             .await
-            .map_err_to_response()?;
-        rows.iter()
-            .map(SessionListItem::from_row)
-            .collect::<Result<_, _>>()
             .map_err_to_response()
     }
 
@@ -356,31 +411,31 @@ impl Entity {
         before: Option<(&str, &str)>,
         limit: u64,
     ) -> DbResult<Vec<SessionListItem>> {
-        let mut values: Vec<sea_orm::Value> = vec![user_id.into(), stale_cutoff_stamp().into()];
-        let cursor = match before {
-            Some((ts, id)) => {
-                values.extend([ts.into(), ts.into(), id.into()]);
-                "AND (COALESCE(cursor_stamp, '') < ? OR (COALESCE(cursor_stamp, '') = ? AND id < ?))"
-            }
-            None => "",
-        };
-        let sql = format!(
-            "SELECT {SELECT_COLUMNS} FROM reading_sessions \
-             WHERE user_id = ? AND state != 'deleted' \
-               AND (state = 'ended' OR COALESCE(cursor_stamp, '') < ?) {cursor} \
-             ORDER BY COALESCE(cursor_stamp, '') DESC, id DESC LIMIT {limit}"
-        );
-        let rows = conn
-            .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                &sql,
-                values,
-            ))
+        let mut query = list_query()
+            .filter(Column::UserId.eq(user_id))
+            .filter(Column::State.ne("deleted"))
+            .filter(
+                Condition::any()
+                    .add(Column::State.eq("ended"))
+                    .add(Expr::expr(cursor_or_blank()).lt(stale_cutoff_stamp())),
+            );
+        if let Some((ts, id)) = before {
+            let same_time = Condition::all()
+                .add(Expr::expr(cursor_or_blank()).eq(ts))
+                .add(Column::Id.lt(id));
+            query = query.filter(
+                Condition::any()
+                    .add(Expr::expr(cursor_or_blank()).lt(ts))
+                    .add(same_time),
+            );
+        }
+        query
+            .order_by(cursor_or_blank(), Order::Desc)
+            .order_by_desc(Column::Id)
+            .limit(limit)
+            .into_model::<SessionListItem>()
+            .all(conn)
             .await
-            .map_err_to_response()?;
-        rows.iter()
-            .map(SessionListItem::from_row)
-            .collect::<Result<_, _>>()
             .map_err_to_response()
     }
 
@@ -391,37 +446,39 @@ impl Entity {
         furthest_ayah: i32,
         updated_at: &str,
     ) -> DbResult<bool> {
-        let current = conn
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "SELECT furthest_ayah FROM reading_progress WHERE user_id = ? AND surah = ?",
-                [user_id.into(), surah.into()],
-            ))
+        let stored = reading_progress::Entity::find()
+            .select_only()
+            .column(reading_progress::Column::FurthestAyah)
+            .filter(reading_progress::Column::UserId.eq(user_id))
+            .filter(reading_progress::Column::Surah.eq(surah))
+            .into_tuple::<i32>()
+            .one(conn)
             .await
             .map_err_to_response()?;
-        if let Some(row) = current {
-            let stored: i32 = row.try_get("", "furthest_ayah").map_err_to_response()?;
-            if stored >= furthest_ayah {
-                return Ok(false);
-            }
+        if stored.is_some_and(|ayah| ayah >= furthest_ayah) {
+            return Ok(false);
         }
         let rev = sync_counter::next_rev(conn, user_id, SESSIONS_DOMAIN).await?;
-        conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            r#"INSERT INTO reading_progress (user_id, surah, furthest_ayah, updated_at, rev)
-               VALUES (?, ?, ?, ?, ?)
-               ON CONFLICT (user_id, surah) DO UPDATE SET
-                   furthest_ayah = excluded.furthest_ayah,
-                   updated_at = excluded.updated_at,
-                   rev = excluded.rev"#,
-            [
-                user_id.into(),
-                surah.into(),
-                furthest_ayah.into(),
-                updated_at.into(),
-                rev.into(),
-            ],
-        ))
+        reading_progress::Entity::insert(reading_progress::ActiveModel {
+            user_id: Set(user_id),
+            surah: Set(surah),
+            furthest_ayah: Set(furthest_ayah),
+            updated_at: Set(updated_at.to_string()),
+            rev: Set(rev),
+        })
+        .on_conflict(
+            OnConflict::columns([
+                reading_progress::Column::UserId,
+                reading_progress::Column::Surah,
+            ])
+            .update_columns([
+                reading_progress::Column::FurthestAyah,
+                reading_progress::Column::UpdatedAt,
+                reading_progress::Column::Rev,
+            ])
+            .to_owned(),
+        )
+        .exec_without_returning(conn)
         .await
         .map_err_to_response()?;
         Ok(true)
@@ -433,29 +490,23 @@ impl Entity {
         after: i64,
         limit: u64,
     ) -> DbResult<Vec<ProgressListItem>> {
-        let sql = format!(
-            "SELECT surah, furthest_ayah, updated_at, rev FROM reading_progress \
-             WHERE user_id = ? AND rev > ? ORDER BY rev ASC LIMIT {limit}"
-        );
-        let rows = conn
-            .query_all(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                &sql,
-                [user_id.into(), after.into()],
-            ))
+        let rows = reading_progress::Entity::find()
+            .filter(reading_progress::Column::UserId.eq(user_id))
+            .filter(reading_progress::Column::Rev.gt(after))
+            .order_by_asc(reading_progress::Column::Rev)
+            .limit(limit)
+            .all(conn)
             .await
             .map_err_to_response()?;
-        rows.iter()
-            .map(|r| {
-                Ok(ProgressListItem {
-                    surah: r.try_get("", "surah")?,
-                    furthest_ayah: r.try_get("", "furthest_ayah")?,
-                    updated_at: r.try_get("", "updated_at")?,
-                    rev: r.try_get("", "rev")?,
-                })
+        Ok(rows
+            .into_iter()
+            .map(|row| ProgressListItem {
+                surah: row.surah,
+                furthest_ayah: row.furthest_ayah,
+                updated_at: row.updated_at,
+                rev: row.rev,
             })
-            .collect::<Result<_, DbErr>>()
-            .map_err_to_response()
+            .collect())
     }
 
     async fn count_live_for_user(conn: &DatabaseTransaction, user_id: i32) -> DbResult<u64> {

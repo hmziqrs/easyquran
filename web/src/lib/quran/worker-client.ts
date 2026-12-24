@@ -274,7 +274,8 @@ async function attemptLocal<T>(
   if (force) {
     if (!isReady && startPromise) await quranWorker.whenReady().catch(() => undefined);
   } else {
-    const local = await resolveHasLocal(args, state);
+    const probe = args.hasLocal();
+    const local = typeof probe === "boolean" ? probe : await settleHasLocal(probe, state);
     if (!local) return null;
   }
   try {
@@ -454,9 +455,7 @@ function recordWorkerFailure(state: FallbackState, error: unknown): void {
   }
 }
 
-async function resolveHasLocal<T>(args: SourceFallbackArgs<T>, state: FallbackState): Promise<boolean> {
-  const probe = args.hasLocal();
-  if (typeof probe === "boolean") return probe;
+async function settleHasLocal(probe: Promise<boolean>, state: FallbackState): Promise<boolean> {
   try {
     return await probe;
   } catch (e) {

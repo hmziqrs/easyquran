@@ -8,7 +8,8 @@ import { audioAvailable, currentAyah, playFrom, RepeatSheetState } from "../audi
 import { isArabicSource, trArgs } from "./data";
 import { copyVerse, editNote, shareVerseCard, shareVerseText, toggleBookmark } from "./actions";
 import { buildRows, loadScope, neighbourPath, retargetPath, rowIndexOf, type Failure, type LoadedScope } from "./model";
-import { ARABIC_SIZE, ReaderPrefs, type ReaderMode } from "./prefs";
+import { ARABIC_SIZE } from "../settings/prefs";
+import { ReaderPrefs, type ReaderMode } from "./prefs";
 import { READING_COLUMN, renderRow, type RowContext, type VerseAction } from "./ReaderRows";
 import { createSheetState } from "./sheets";
 import { TafsirSheet } from "./TafsirSheet";
@@ -186,6 +187,8 @@ export function ReaderScreen(props: { route: ReaderRoute; path?: string }) {
     words: () => ReaderPrefs.words(),
     arabicSize: () => ReaderPrefs.arabicSize(),
     laneSize: () => ReaderPrefs.laneSize(),
+    arabicFont: () => ReaderPrefs.arabicFont(),
+    laneFont: (rtl) => ReaderPrefs.laneFont(rtl),
     playing: () => {
       const entry = currentAyah();
       if (entry === null) return null;

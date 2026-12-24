@@ -25,6 +25,58 @@ pub struct PaymentRecord {
     pub status: String,
 }
 
+#[derive(Debug, Clone)]
+pub struct PlanCharge {
+    pub slug: String,
+    pub price_cents: i32,
+    pub currency: String,
+}
+
+// why: price_cents has no agreed meaning for a currency that does not divide into hundredths.
+const NOT_IN_HUNDREDTHS: &[&str] = &[
+    "BHD", "BIF", "CLF", "CLP", "DJF", "GNF", "IQD", "ISK", "JOD", "JPY", "KMF", "KRW", "KWD",
+    "LYD", "OMR", "PYG", "RWF", "TND", "UGX", "UYI", "UYW", "VND", "VUV", "XAF", "XOF", "XPF",
+];
+
+impl PlanCharge {
+    pub fn checked_currency(
+        &self,
+        provider: &str,
+        accepted: &[String],
+    ) -> Result<String, BillingError> {
+        let slug = &self.slug;
+        if self.price_cents <= 0 {
+            return Err(BillingError::Config(format!("plan '{slug}' has no price")));
+        }
+        let currency = self.currency.trim().to_ascii_uppercase();
+        if !accepted.contains(&currency) || NOT_IN_HUNDREDTHS.contains(&currency.as_str()) {
+            return Err(BillingError::Config(format!(
+                "{provider} is not configured to charge '{currency}' for plan '{slug}'"
+            )));
+        }
+        Ok(currency)
+    }
+
+    pub fn major_units(&self) -> f64 {
+        f64::from(self.price_cents) / 100.0
+    }
+}
+
+pub fn accepted_currencies(variable: &str, default: &str) -> Vec<String> {
+    std::env::var(variable)
+        .ok()
+        .filter(|list| !list.trim().is_empty())
+        .unwrap_or_else(|| default.to_string())
+        .split(',')
+        .map(|code| code.trim().to_ascii_uppercase())
+        .filter(|code| !code.is_empty())
+        .collect()
+}
+
+pub fn major_to_cents(major: f64) -> i64 {
+    (major * 100.0).round() as i64
+}
+
 pub use rux_provider_core::WebhookEvent;
 
 pub mod canonical {
@@ -115,8 +167,28 @@ pub fn period_end_to_unix(value: Option<&serde_json::Value>) -> Option<i64> {
         if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(trimmed) {
             return Some(dt.timestamp());
         }
+        // why: Airwallex writes the offset as +0000, which RFC 3339 does not allow.
+        if let Ok(dt) = chrono::DateTime::parse_from_str(trimmed, "%Y-%m-%dT%H:%M:%S%.f%z") {
+            return Some(dt.timestamp());
+        }
     }
     None
+}
+
+pub fn event_time(provider: &str, data: &serde_json::Value) -> Option<i64> {
+    let paths: &[&str] = match provider {
+        "stripe" => &["/created"],
+        "lemon_squeezy" => &["/data/attributes/updated_at"],
+        "paddle" => &["/occurred_at"],
+        "polar" => &["/data/modified_at", "/data/created_at"],
+        "paypal" => &["/create_time"],
+        "razorpay" | "airwallex" => &["/created_at"],
+        "mercado_pago" => &["/data/date_last_updated", "/data/last_modified"],
+        _ => &[],
+    };
+    paths
+        .iter()
+        .find_map(|path| period_end_to_unix(data.pointer(path)))
 }
 
 #[async_trait]
@@ -125,12 +197,16 @@ pub trait BillingProvider: Send + Sync {
 
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
         user_id: i32,
         success_url: &str,
         cancel_url: &str,
     ) -> Result<CheckoutSession, BillingError>;
+
+    fn charges_stored_price(&self) -> bool {
+        false
+    }
 
     #[allow(clippy::too_many_arguments)]
     async fn create_post_checkout(

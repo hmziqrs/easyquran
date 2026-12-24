@@ -153,6 +153,9 @@ pub fn scrub(properties: Value) -> Value {
 }
 
 fn pump(remote: Arc<Remote>) {
+    if try_os().is_none() {
+        return;
+    }
     spawn(async move {
         remote.set_consent(consent(allowed()));
         let now = u64::try_from(chrono::Utc::now().timestamp_millis()).unwrap_or(0);
@@ -223,6 +226,19 @@ pub fn exception(description: &str, fatal: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sending_from_outside_a_runtime_does_not_panic() {
+        let app = initialize_app(FirebaseOptions::demo(), "pump-test").unwrap();
+        let (remote, _) = Remote::recording(
+            &app,
+            Arc::new(nsh_firebase_analytics::SystemClock),
+            Arc::new(NshStorage),
+            AnalyticsConfig::default(),
+        )
+        .unwrap();
+        pump(Arc::new(remote));
+    }
 
     #[test]
     fn device_and_session_keys_never_leave() {

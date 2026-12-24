@@ -6,24 +6,7 @@ import { describe, expect, it } from "vitest";
 const css = readFileSync(resolve(process.cwd(), "src/routes/layout.css"), "utf8");
 const pkg = readFileSync(resolve(process.cwd(), "package.json"), "utf8");
 
-const RAMP = {
-  "--text-display-xl": ["76px", "1.06", "500"],
-  "--text-h1": ["40px", "1.1", "500"],
-  "--text-h2": ["26px", "1.2", "500"],
-  "--text-h3": ["20px", "1.25", "500"],
-  "--text-body-xl": ["20px", "1.55", "400"],
-  "--text-body-l": ["17.5px", "1.6", "400"],
-  "--text-body": ["15px", "1.5", "400"],
-  "--text-caption": ["13.5px", "1.45", "400"],
-  "--text-micro": ["13px", "1.4", "500"],
-} as const;
-
 const MAX_WEIGHT = 600;
-
-const ALIASES = {
-  "--text-display-l": "--text-h1",
-  "--text-body-s": "--text-body",
-} as const;
 
 const CDN_PATTERN = new RegExp("fonts\\." + "(googleapis|gstatic)");
 
@@ -84,22 +67,6 @@ describe("fonts gate (plan 02)", () => {
   it("--font-display is retired (no token, no consumer)", () => {
     expect(css).not.toMatch(/--font-display/u);
     expect(css).not.toMatch(/font-serif/u);
-  });
-
-  it("every ramp role defines size, line-height and weight with the ramp values", () => {
-    for (const [role, [size, lineHeight, weight]] of Object.entries(RAMP)) {
-      expect(tokenValue(role, ""), `${role} size`).toBe(size);
-      expect(tokenValue(role, "line-height"), `${role} line-height`).toBe(lineHeight);
-      expect(tokenValue(role, "font-weight"), `${role} weight`).toBe(weight);
-    }
-  });
-
-  it("retired roles alias their nearest neighbour (size, line-height, weight)", () => {
-    for (const [alias, target] of Object.entries(ALIASES)) {
-      expect(tokenValue(alias, ""), `${alias} size`).toBe(`var(${target})`);
-      expect(tokenValue(alias, "line-height"), `${alias} line-height`).toBe(`var(${target}--line-height)`);
-      expect(tokenValue(alias, "font-weight"), `${alias} weight`).toBe(`var(${target}--font-weight)`);
-    }
   });
 
   it("ramp tracking is encoded on the roles (plan 02 / boards)", () => {

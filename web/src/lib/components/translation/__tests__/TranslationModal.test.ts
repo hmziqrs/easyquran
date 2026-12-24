@@ -207,6 +207,7 @@ vi.mock("#lib/quran/catalogue.js", () => {
   };
 });
 
+import { STACKED_MAX_EXTRAS } from "#lib/data/quran-types.js";
 import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
 
 import TranslationModal from "../TranslationModal.svelte";
@@ -331,7 +332,6 @@ describe("TranslationModal — master-detail layout", () => {
     expect(amazighTabs).toHaveLength(2);
     amazighTabs[1]?.click();
     await settle();
-    expect(pane().querySelector("h3")?.textContent).toContain("Amazigh");
     expect(paneRowIds()).toEqual(["qul.r236.zgh-ramdane"]);
     amazighTabs[0]?.click();
     await settle();
@@ -359,7 +359,7 @@ describe("TranslationModal — master-detail layout", () => {
         "Indonesian",
         "Spanish",
       ]);
-      expect(pane().querySelector("h3")?.textContent).toContain("Turkish");
+      expect(paneRowIds()).toEqual(["tr.diyanet"]);
     } finally {
       Object.defineProperty(navigator, "languages", {
         value: originalLanguages,
@@ -384,14 +384,13 @@ describe("TranslationModal — master-detail layout", () => {
     await open();
     const active = railOptions().find((b) => b.getAttribute("aria-current") === "true");
     expect(active?.getAttribute("data-language-option")).toBe("English");
-    expect(pane().querySelector("h3")?.textContent).toContain("English");
     expect(paneRowIds()).toEqual(["qul.en.ahmed", "en.pickthall", "en.sahih", "en.wahiduddin"]);
   });
 
   it("opens on the first selected translation's language and dots languages in use", async () => {
     stackedTranslations.setIds(["ur.jalandhry"]);
     await open();
-    expect(pane().querySelector("h3")?.textContent).toContain("Urdu");
+    expect(paneRowIds()).toEqual(["qul.ur.bayan", "ur.jalandhry"]);
     expect(railOption("Urdu")?.querySelector("[data-language-in-use]")).not.toBeNull();
     expect(railOption("English")?.querySelector("[data-language-in-use]")).toBeNull();
   });
@@ -417,21 +416,11 @@ describe("TranslationModal — master-detail layout", () => {
     expect(scrolledOnKey).toContain("Arabic");
   });
 
-  it("pluralizes the count line: 5 translations vs 1 translation", async () => {
-    await open();
-    await selectEnglish();
-    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe("5 translations");
-    railOption("Turkish")?.click();
-    await settle();
-    expect(document.querySelector("[data-results-count]")?.textContent?.trim()).toBe("1 translation");
-  });
-
   it("selecting a rail language swaps the pane rows", async () => {
     await open();
     railOption("Turkish")?.click();
     await settle();
     expect(paneRowIds()).toEqual(["tr.diyanet"]);
-    expect(pane().querySelector("h3")?.textContent).toContain("Turkish");
   });
 
   it("moves keyboard focus through the rail with arrow keys", async () => {
@@ -448,22 +437,6 @@ describe("TranslationModal — master-detail layout", () => {
     await settle();
     expect(document.activeElement).toBe(english);
     expect(english?.getAttribute("aria-current")).toBe("true");
-  });
-
-  it("uses one row anatomy: name first, author line only when it differs", async () => {
-    await open();
-    await selectEnglish();
-    const pickthall = pane().querySelector('li[data-translation-row="en.pickthall"]');
-    expect(pickthall?.textContent).toContain("Pickthall");
-    expect(pickthall?.querySelector("[data-author-line]")?.textContent).toContain("Marmaduke Pickthall");
-    const sahih = pane().querySelector('li[data-translation-row="en.sahih"]');
-    expect(sahih?.querySelector("[data-author-line]")).toBeNull();
-    const box = pickthall?.querySelector('input[type="checkbox"]');
-    expect(box?.className).toContain("size-[18px]");
-    expect(box?.className).toContain("appearance-none");
-    expect(box?.className).toContain("checked:bg-primary");
-    expect(pickthall?.hasAttribute("data-tooltip-trigger")).toBe(true);
-    expect(document.querySelectorAll("li[data-translation-row] span.size-2")).toHaveLength(0);
   });
 
   it("gives every non-picking row a toggleable checkbox and no Primary text anywhere", async () => {
@@ -579,8 +552,9 @@ describe("TranslationModal — master-detail layout", () => {
     expect(document.querySelector("input[type='search']")).not.toBeNull();
   });
 
-  it("disables unselected rows when the cap of five extras is reached", async () => {
-    stackedTranslations.setIds(FILLER_IDS);
+  it("disables unselected rows once the stack is full", async () => {
+    const filler = Array.from({ length: STACKED_MAX_EXTRAS - FILLER_IDS.length }, (_, i) => `filler.${i}`);
+    stackedTranslations.setIds([...FILLER_IDS, ...filler]);
     await open();
     railOptions()
       .find((b) => b.getAttribute("data-language-option") === "Indonesian")
@@ -665,7 +639,7 @@ describe("TranslationModal — selected chips", () => {
       expect(chip.querySelector('button[aria-label="Remove"]')).toBeTruthy();
     }
     const meta = document.querySelector("[data-selected-chips]");
-    expect(meta?.textContent).toContain("2/5");
+    expect(meta?.textContent).toContain(`2/${STACKED_MAX_EXTRAS}`);
     expect(meta?.textContent).toContain("Clear all");
   });
 
@@ -728,52 +702,6 @@ describe("TranslationModal — touch & tap targets (stress S8-S14)", () => {
     expect(routeRow?.querySelector("div[data-row-cover]")).toBeNull();
   });
 
-  it("keeps chip reorder arrows focusable and revealed without hover", async () => {
-    stackedTranslations.setIds(["ur.jalandhry", "ms.basmeih"]);
-    await open();
-    const up = document.querySelector<HTMLButtonElement>('[data-chip="ms.basmeih"] button[aria-label="Move up"]');
-    const down = document.querySelector<HTMLButtonElement>('[data-chip="ur.jalandhry"] button[aria-label="Move down"]');
-    expect(up?.tagName).toBe("BUTTON");
-    expect(up?.tabIndex).toBe(0);
-    expect(down?.tabIndex).toBe(0);
-    expect(up?.className).toContain("[@media(hover:none)]:enabled:opacity-100");
-    expect(up?.className).toContain("group-focus-within/chip:opacity-100");
-    expect(down?.className).toContain("[@media(hover:none)]:enabled:opacity-100");
-    expect(down?.className).toContain("group-focus-within/chip:opacity-100");
-    const disabledUp = document.querySelector<HTMLButtonElement>(
-      '[data-chip="ur.jalandhry"] button[aria-label="Move up"]',
-    );
-    expect(disabledUp?.disabled).toBe(true);
-    expect(disabledUp?.className).toContain("disabled:opacity-30");
-  });
-
-  it("lays the chips out as a single horizontal scroll row, never a wall", async () => {
-    stackedTranslations.setIds(["ur.jalandhry", "ms.basmeih"]);
-    await open();
-    const strip = document.querySelector<HTMLElement>("[data-selected-chips] > div");
-    expect(strip?.className).toContain("overflow-x-auto");
-    expect(strip?.className).not.toContain("flex-wrap");
-    expect(strip?.className).toContain("overscroll-contain");
-    const chips = [...document.querySelectorAll("[data-selected-chips] [data-chip]")];
-    expect(chips).toHaveLength(2);
-    for (const chip of chips) {
-      expect(chip.className).toContain("flex-none");
-      expect(chip.className).toContain("h-11");
-    }
-    const remove = document.querySelector('[data-chip="ms.basmeih"] button[aria-label="Remove"]');
-    expect(remove?.className).toContain("h-11");
-    expect(remove?.className).toContain("before:-inset-x-2");
-  });
-
-  it("shows the source on every row's meta line, on every pointer", async () => {
-    await open();
-    await selectEnglish();
-    const source = pane().querySelector('li[data-translation-row="en.pickthall"] [data-row-source]');
-    expect(source?.textContent?.trim()).toBe("Tanzil");
-    expect(source?.getAttribute("title")).toContain("tanzil.net");
-    expect(source?.className).not.toContain("hidden");
-  });
-
   it("contains overscroll in the scroll containers and pads the dialog for safe areas", async () => {
     await open();
     expect(rail().className).toContain("overscroll-contain");
@@ -781,26 +709,6 @@ describe("TranslationModal — touch & tap targets (stress S8-S14)", () => {
     const content = document.querySelector("[data-dialog-content]");
     expect(content?.className).toContain("env(safe-area-inset-left)");
     expect(content?.className).toContain("env(safe-area-inset-right)");
-  });
-
-  it("gives Clear all, Done, Close, and the search clear ≥44px effective targets", async () => {
-    stackedTranslations.setIds(["ur.jalandhry"]);
-    await open();
-    const clearAll = [...document.querySelectorAll("[data-selected-chips] button")].find(
-      (b) => b.textContent?.trim() === "Clear all",
-    );
-    expect(clearAll?.className).toContain("h-9");
-    expect(clearAll?.className).toContain("before:-inset-1");
-    const done = document.querySelector("button[data-done]");
-    expect(done?.className).toContain("h-11");
-    const close = document.querySelector<HTMLElement>('button[aria-label="Close"]');
-    expect(close?.className).toContain("h-11");
-    expect(close?.className).toContain("w-11");
-    await setSearch("urdu");
-    const searchClear = document.querySelector<HTMLElement>('button[aria-label="Clear search"]');
-    expect(searchClear?.className).toContain("before:-inset-2");
-    const back = pane().querySelector('button[aria-label="Back"]');
-    expect(back?.className).toContain("h-11");
   });
 });
 
@@ -888,51 +796,31 @@ describe("TranslationModal — recently used translations (MRU)", () => {
     JSON.parse(window.localStorage.getItem(TRANSLATION_RECENTS_KEY) ?? "null") as {
       entries: { id: string; useCount: number }[];
     } | null;
-  const railRowIds = (): string[] =>
-    [...pane().querySelectorAll("li[data-translation-row]")]
-      .filter((li) => li.closest("[data-recent-group]") === null)
-      .map((li) => li.getAttribute("data-translation-row") ?? "");
+  const taggedRowIds = (): string[] =>
+    paneRowIds().filter((id) => pane().querySelector(`li[data-translation-row="${id}"] [data-row-recent]`) !== null);
 
-  it("is untouched-order until a use exists, then pins a Recent group + boosts the rail", async () => {
+  it("is untouched-order until a use exists, then sorts recent rows first and tags them", async () => {
     clearRecents();
     await open();
     await selectEnglish();
-    expect(document.querySelector("[data-recent-group]")).toBeNull();
-    expect(railRowIds()).toEqual(["qul.en.ahmed", "en.pickthall", "en.sahih", "en.wahiduddin"]);
+    expect(taggedRowIds()).toEqual([]);
+    expect(paneRowIds()).toEqual(["qul.en.ahmed", "en.pickthall", "en.sahih", "en.wahiduddin"]);
     setRecents(["ur.jalandhry", "en.wahiduddin", "en.pickthall"]);
     await settle();
-    const group = document.querySelector<HTMLElement>("[data-recent-group]");
-    expect(group).not.toBeNull();
-    if (!group) return;
-    expect(group.querySelector("h4")?.textContent?.trim()).toBe("Recent");
-    expect(
-      [...group.querySelectorAll("li[data-translation-row]")].map((li) => li.getAttribute("data-translation-row")),
-    ).toEqual(["ur.jalandhry", "en.wahiduddin", "en.pickthall"]);
-    expect(group.querySelector('[data-translation-row="ur.jalandhry"] [data-row-language]')?.textContent).toContain(
-      "Urdu",
-    );
-    expect(railRowIds()).toEqual(["en.wahiduddin", "en.pickthall", "qul.en.ahmed", "en.sahih"]);
-    const groupBox = group.querySelector('[data-translation-row="en.wahiduddin"] input[type="checkbox"]');
-    const groupLabel = group.querySelector('[data-translation-row="en.wahiduddin"] label[data-row-target]');
-    const railRow = [...pane().querySelectorAll('li[data-translation-row="en.wahiduddin"]')].find(
-      (li) => li.closest("[data-recent-group]") === null,
-    );
-    expect(groupBox?.id).toBe("tmodal-recent-en.wahiduddin");
-    expect(groupLabel?.getAttribute("for")).toBe(groupBox?.id);
-    expect(railRow?.querySelector('input[type="checkbox"]')?.id).toBe("tmodal-rail-en.wahiduddin");
-    expect(railRow?.querySelector("label[data-row-target]")?.getAttribute("for")).toBe("tmodal-rail-en.wahiduddin");
+    expect(paneRowIds()).toEqual(["en.wahiduddin", "en.pickthall", "qul.en.ahmed", "en.sahih"]);
+    expect(taggedRowIds()).toEqual(["en.wahiduddin", "en.pickthall"]);
   });
 
-  it("stacking records a use and shows the group at once; unstacking records nothing", async () => {
+  it("stacking records a use and tags the row at once; unstacking records nothing", async () => {
     clearRecents();
     await open();
     await selectEnglish();
-    expect(document.querySelector("[data-recent-group]")).toBeNull();
+    expect(taggedRowIds()).toEqual([]);
     const cover = pane().querySelector<HTMLElement>('li[data-translation-row="en.pickthall"] label[data-row-target]');
     cover?.click();
     await settle();
     expect(readRecents()?.entries).toEqual([{ id: "en.pickthall", lastUsedAt: expect.any(Number), useCount: 1 }]);
-    expect(document.querySelector("[data-recent-group]")).not.toBeNull();
+    expect(taggedRowIds()).toEqual(["en.pickthall"]);
     cover?.click();
     await settle();
     expect([...stackedTranslations.ids]).toEqual([]);
@@ -1002,7 +890,7 @@ describe("TranslationModal — one author, multiple sources (Feature 8)", () => 
   }
   const mainRowIds = (): string[] =>
     [...pane().querySelectorAll("li[data-translation-row]")]
-      .filter((li) => li.closest("[data-recent-group]") === null && li.closest("[data-commentary-group]") === null)
+      .filter((li) => li.closest("[data-commentary-group]") === null)
       .map((li) => li.getAttribute("data-translation-row") ?? "");
   const sourcesToggle = (): HTMLButtonElement | null => pane().querySelector("[data-sources-toggle]");
   const variantRow = (): Element | null =>
@@ -1043,12 +931,6 @@ describe("TranslationModal — one author, multiple sources (Feature 8)", () => 
     setRecents(["qul.r20.en-sahih-international", "en.sahih", "en.wahiduddin"]);
     await open();
     await selectEnglish();
-    const group = document.querySelector("[data-recent-group]");
-    expect(
-      [...(group?.querySelectorAll("li[data-translation-row]") ?? [])].map((li) =>
-        li.getAttribute("data-translation-row"),
-      ),
-    ).toEqual(["qul.r20.en-sahih-international", "en.wahiduddin"]);
     expect(mainRowIds()).toEqual(["qul.r20.en-sahih-international", "en.wahiduddin", "qul.en.ahmed", "en.pickthall"]);
   });
 

@@ -23,10 +23,10 @@ describe("prefs cross-tab wiring", () => {
     prefs.hydrate();
   });
 
-  it("defaults to the sacred palette with system appearance", () => {
+  it("defaults to the sacred palette with dark appearance", () => {
     expect(prefs.palette).toBe("sacred");
-    expect(prefs.mode).toBe("system");
-    expect(prefs.theme).toBe("light");
+    expect(prefs.mode).toBe("dark");
+    expect(prefs.theme).toBe("dark");
     expect(document.documentElement.dataset.palette).toBe(undefined);
   });
 
@@ -81,7 +81,7 @@ describe("prefs cross-tab wiring", () => {
     );
     window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
     expect(prefs.palette).toBe("sacred");
-    expect(prefs.mode).toBe("system");
+    expect(prefs.mode).toBe("dark");
     expect(prefs.accent).toBe("emerald");
     expect(prefs.hasCustom).toBe(false);
   });

@@ -8,7 +8,7 @@ use rux_auth::AuthBackend as AuthBackendTrait;
 use crate::{
     db::sea_models::{user, user_oauth_identity, user_session},
     error::{ErrorCode, ErrorResponse},
-    modules::auth_v1::controller::create_bound_session,
+    modules::auth_v1::controller::{banned_error, create_bound_session},
     services::{
         auth::AuthSession,
         registration_admission::{admit_creation, CreationCaps, CreationSite},
@@ -343,8 +343,7 @@ pub async fn finish_oauth_login_with_db(
     match auth.backend().check_ban(&user.id).await {
         Ok(ban_status) if ban_status.is_banned() => {
             warn!(user_id = user.id, "Banned user attempted OAuth login");
-            return Err(ErrorResponse::new(ErrorCode::AccountLocked)
-                .with_message("This account has been banned"));
+            return Err(banned_error(&ban_status));
         }
         Ok(_) => {}
         Err(_) => {

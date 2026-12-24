@@ -1,8 +1,10 @@
 import { browser } from "$app/env";
+import { uniqBy } from "es-toolkit";
 
 import { authClient } from "#lib/auth/auth-client.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
 import { deviceIdFor } from "#lib/device/identity.js";
+import { fittingCount } from "#lib/storage/data-export-room.js";
 import {
   asNumber,
   asObject,
@@ -41,6 +43,7 @@ import {
   isSingleVerseBookmark,
   liveKeyOf,
   parseVerseKey,
+  reimportedFolderId,
   type Bookmark,
   type BookmarkFolder,
   type BookmarkRowResult,
@@ -86,9 +89,20 @@ export interface DeletedFolder {
   readonly bookmarks: readonly Bookmark[];
 }
 
+interface ImportedFolder {
+  readonly id: string;
+  readonly added: boolean;
+}
+
 export interface BookmarkImportCounts {
   readonly folders: number;
   readonly bookmarks: number;
+  readonly notKept: number;
+}
+
+export interface CachedBookmarks {
+  readonly folders: readonly BookmarkFolder[];
+  readonly bookmarks: readonly Bookmark[];
 }
 
 const LOCAL_OWNER = "local";
@@ -211,6 +225,7 @@ function mergeFolderRow(a: BookmarkFolder, b: BookmarkFolder): BookmarkFolder {
     rejected: a.rejected && b.rejected,
     acked: isAcked(a) || isAcked(b),
     restamped: a.restamped === true || b.restamped === true,
+    importedFrom: isAcked(a) || isAcked(b) ? undefined : (a.importedFrom ?? b.importedFrom),
   };
 }
 
@@ -238,6 +253,51 @@ function isResult(result: BookmarkRowResult): boolean {
 
 function markDirty<T extends { readonly dirty: boolean }>(row: T): T {
   return { ...row, dirty: true };
+}
+
+function shownFolders(folders: readonly BookmarkFolder[], defaultId: string): readonly BookmarkFolder[] {
+  const live = folders.filter((f) => !f.deleted);
+  const withDefault = live.some((f) => f.id === defaultId) ? live : [...live, seedDefault(defaultId)];
+  return [...withDefault].sort(compareFolders);
+}
+
+function deletedFoldersIn(folders: readonly BookmarkFolder[]): ReadonlyMap<string, string | null> {
+  return new Map(folders.filter((f) => f.deleted).map((f) => [f.id, f.deletedStamp]));
+}
+
+function placedIn(
+  row: Bookmark,
+  deletedFolders: ReadonlyMap<string, string | null>,
+  defaultId: string,
+): Bookmark | null {
+  if (!deletedFolders.has(row.folderId)) return row;
+  const stamp = deletedFolders.get(row.folderId) ?? null;
+  if (compareStamps(row.stamp, stamp) <= 0) return null;
+  return { ...row, folderId: defaultId };
+}
+
+function outranks(a: Bookmark, b: Bookmark): boolean {
+  const order = compareStamps(a.stamp, b.stamp);
+  if (order !== 0) return order > 0;
+  return a.updatedAt > b.updatedAt;
+}
+
+function shownBookmarks(
+  folders: readonly BookmarkFolder[],
+  rows: readonly Bookmark[],
+  defaultId: string,
+): readonly Bookmark[] {
+  const deletedFolders = deletedFoldersIn(folders);
+  const byKey = new Map<string, Bookmark>();
+  for (const stored of rows) {
+    if (stored.deleted) continue;
+    const row = placedIn(stored, deletedFolders, defaultId);
+    if (row === null) continue;
+    const key = liveKeyOf(row);
+    const prev = byKey.get(key);
+    if (prev === undefined || outranks(row, prev)) byKey.set(key, row);
+  }
+  return [...byKey.values()].sort((a, b) => (a.updatedAt > b.updatedAt ? -1 : 1));
 }
 
 export class BookmarksStore {
@@ -293,41 +353,29 @@ export class BookmarksStore {
   }
 
   get folders(): readonly BookmarkFolder[] {
-    const live = this.#folders.filter((f) => !f.deleted);
-    const defaultId = this.defaultFolderId;
-    const withDefault = live.some((f) => f.id === defaultId) ? live : [...live, seedDefault(defaultId)];
-    return [...withDefault].sort(compareFolders);
+    return shownFolders(this.#folders, this.defaultFolderId);
   }
 
   get bookmarks(): readonly Bookmark[] {
-    const deletedFolders = this.#deletedFolders();
-    const byKey = new Map<string, Bookmark>();
-    for (const stored of this.#bookmarks) {
-      if (stored.deleted) continue;
-      const row = this.#placed(stored, deletedFolders);
-      if (row === null) continue;
-      const key = liveKeyOf(row);
-      const prev = byKey.get(key);
-      if (prev === undefined || this.#outranks(row, prev)) byKey.set(key, row);
-    }
-    return [...byKey.values()].sort((a, b) => (a.updatedAt > b.updatedAt ? -1 : 1));
+    return shownBookmarks(this.#folders, this.#bookmarks, this.defaultFolderId);
+  }
+
+  cachedFor(ownerId: number): CachedBookmarks | null {
+    const stored = decodeBookmarksStored(readJSON(cacheKeyFor(ownerId)));
+    if (stored === null) return null;
+    const defaultId = this.#defaultIdFor(String(ownerId));
+    return {
+      folders: shownFolders(stored.folders, defaultId),
+      bookmarks: shownBookmarks(stored.folders, stored.bookmarks, defaultId),
+    };
   }
 
   #deletedFolders(): ReadonlyMap<string, string | null> {
-    return new Map(this.#folders.filter((f) => f.deleted).map((f) => [f.id, f.deletedStamp]));
+    return deletedFoldersIn(this.#folders);
   }
 
   #placed(row: Bookmark, deletedFolders: ReadonlyMap<string, string | null>): Bookmark | null {
-    if (!deletedFolders.has(row.folderId)) return row;
-    const stamp = deletedFolders.get(row.folderId) ?? null;
-    if (compareStamps(row.stamp, stamp) <= 0) return null;
-    return { ...row, folderId: this.defaultFolderId };
-  }
-
-  #outranks(a: Bookmark, b: Bookmark): boolean {
-    const order = compareStamps(a.stamp, b.stamp);
-    if (order !== 0) return order > 0;
-    return a.updatedAt > b.updatedAt;
+    return placedIn(row, deletedFolders, this.defaultFolderId);
   }
 
   get targetFolder(): BookmarkFolder {
@@ -601,28 +649,33 @@ export class BookmarksStore {
   }
 
   importRows(incomingFolders: readonly BookmarkFolder[], incomingBookmarks: readonly Bookmark[]): BookmarkImportCounts {
-    if (this.#suspended) return { folders: 0, bookmarks: 0 };
+    if (this.#suspended) return { folders: 0, bookmarks: 0, notKept: 0 };
     this.#syncOwner();
     let folders = 0;
     const renumbered = new Map<string, string>();
     for (const folder of incomingFolders) {
-      const id = this.#importFolder(folder);
-      if (id === null) continue;
-      renumbered.set(folder.id, id);
-      folders += 1;
+      const imported = this.#importFolder(folder);
+      if (imported === null) continue;
+      renumbered.set(folder.id, imported.id);
+      if (imported.added) folders += 1;
     }
-    let added = 0;
-    for (const row of incomingBookmarks) {
-      if (this.#importBookmark(row, renumbered.get(row.folderId) ?? row.folderId)) added += 1;
-    }
-    return { folders, bookmarks: added };
+    const candidates = incomingBookmarks
+      .map((row) => this.#importCandidate(row, renumbered.get(row.folderId) ?? row.folderId))
+      .filter((row) => row !== null);
+    const fresh = uniqBy(candidates, (row) => liveKeyOf(row));
+    const fitting = fresh.slice(0, fittingCount(fresh));
+    for (const row of fitting) this.#putBookmark(row);
+    return { folders, bookmarks: fitting.length, notKept: fresh.length - fitting.length };
   }
 
-  #importFolder(folder: BookmarkFolder): string | null {
+  #importFolder(folder: BookmarkFolder): ImportedFolder | null {
     const name = validFolderName(folder.name);
-    const known = this.#folders.find((f) => f.id === folder.id);
-    if (folder.isDefault || name === null || known?.deleted === false) return null;
-    const id = known === undefined ? folder.id : newEntityId();
+    if (folder.isDefault || name === null) return null;
+    const derived = reimportedFolderId(this.#owner, folder.id);
+    const held = (id: string): BookmarkFolder | undefined => this.#folders.find((f) => f.id === id);
+    if (held(folder.id)?.deleted === false) return null;
+    if (held(derived)?.deleted === false) return { id: derived, added: false };
+    const id = [folder.id, derived].find((candidate) => held(candidate) === undefined) ?? newEntityId();
     this.#putFolder({
       ...folder,
       id,
@@ -631,22 +684,23 @@ export class BookmarksStore {
       deleted: false,
       nameStamp: null,
       positionStamp: null,
-      deletedStamp: null,
+      deletedStamp: this.#clock?.stamp() ?? null,
       updatedAt: nowIso(),
       dirty: false,
       rejected: false,
       acked: false,
       restamped: false,
+      importedFrom: folder.id,
     });
     if (folder.position !== null) this.setFolderPosition(id, folder.position);
-    return id;
+    return { id, added: true };
   }
 
-  #importBookmark(row: Bookmark, folderId: string): boolean {
+  #importCandidate(row: Bookmark, folderId: string): Bookmark | null {
     const deletedFolders = this.#deletedFolders();
     const shown = (b: Bookmark): boolean => !b.deleted && this.#placed(b, deletedFolders) !== null;
     const known = this.#bookmarks.find((b) => b.id === row.id);
-    if (known !== undefined && shown(known)) return false;
+    if (known !== undefined && shown(known)) return null;
     const target = this.#folders.find((f) => f.id === folderId && !f.deleted);
     const candidate: Bookmark = {
       ...row,
@@ -661,9 +715,8 @@ export class BookmarksStore {
       restamped: false,
       updatedAt: nowIso(),
     };
-    if (this.#bookmarks.some((b) => shown(b) && liveKeyOf(b) === liveKeyOf(candidate))) return false;
-    this.#putBookmark(candidate);
-    return true;
+    if (this.#bookmarks.some((b) => shown(b) && liveKeyOf(b) === liveKeyOf(candidate))) return null;
+    return candidate;
   }
 
   hydrate(): void {
@@ -961,7 +1014,7 @@ export class BookmarksStore {
     const current = folders.get(result.id);
     if (current === undefined) return false;
     const stored = isResult(result) && result.stamps !== null;
-    const mine = stored ? { ...current, acked: true, restamped: false } : current;
+    const mine = stored ? { ...current, acked: true, restamped: false, importedFrom: undefined } : current;
     folders.set(mine.id, mine);
     const unchanged =
       mine.nameStamp === sent.nameStamp &&
@@ -979,6 +1032,9 @@ export class BookmarksStore {
         dirty: false,
         rejected: false,
       });
+    } else if (mine.importedFrom !== undefined && !mine.deleted && !isAcked(mine)) {
+      this.#rekeyImported(mine, mine.importedFrom, folders, marks);
+      return true;
     } else if (mine.deleted || isAcked(mine) || mine.restamped === true) {
       this.#dropFolder(mine, folders, marks);
     } else {
@@ -1001,6 +1057,32 @@ export class BookmarksStore {
     for (const [id, row] of marks) {
       if (row.folderId !== folder.id || row.deleted) continue;
       marks.set(id, { ...row, stamp: this.#clock?.stamp() ?? row.stamp, dirty: true });
+    }
+  }
+
+  #rekeyImported(
+    folder: BookmarkFolder,
+    backupId: string,
+    folders: Map<string, BookmarkFolder>,
+    marks: Map<string, Bookmark>,
+  ): void {
+    const derived = reimportedFolderId(this.#owner, backupId);
+    const reusable = folder.id === backupId && !folders.has(derived);
+    const id = reusable ? derived : newEntityId();
+    const stamp = this.#clock?.stamp() ?? folder.nameStamp;
+    folders.delete(folder.id);
+    folders.set(id, {
+      ...folder,
+      id,
+      nameStamp: stamp,
+      positionStamp: folder.positionStamp === null ? null : stamp,
+      deletedStamp: null,
+      dirty: true,
+      importedFrom: reusable ? backupId : undefined,
+    });
+    for (const [key, row] of marks) {
+      if (row.folderId !== folder.id || row.deleted) continue;
+      marks.set(key, { ...row, folderId: id, stamp: this.#clock?.stamp() ?? row.stamp, dirty: true });
     }
   }
 
@@ -1324,7 +1406,8 @@ export class BookmarksStore {
     for (const folder of local.folders) {
       if (folder.isDefault) continue;
       const stamp = at(folder.updatedAt);
-      folders.push({ ...folder, nameStamp: stamp, positionStamp: stamp, dirty: true, acked: false });
+      const deletedStamp = folder.importedFrom === undefined ? folder.deletedStamp : stamp;
+      folders.push({ ...folder, nameStamp: stamp, positionStamp: stamp, deletedStamp, dirty: true, acked: false });
     }
     const renamed = local.folders.find((f) => f.isDefault && f.name !== DEFAULT_FOLDER_NAME);
     if (renamed !== undefined) {

@@ -2,7 +2,8 @@ use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
 
 use super::provider::{
-    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, SubscriptionInfo, WebhookEvent,
+    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, PlanCharge, SubscriptionInfo,
+    WebhookEvent,
 };
 
 use crate::state::build_http_client;
@@ -116,7 +117,7 @@ impl BillingProvider for PaddleProvider {
 
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
         user_id: i32,
         success_url: &str,
@@ -124,7 +125,7 @@ impl BillingProvider for PaddleProvider {
     ) -> Result<CheckoutSession, BillingError> {
         let client = self.http_client.clone();
         let body = serde_json::json!({
-            "items": [{ "price_id": plan_slug, "quantity": 1 }],
+            "items": [{ "price_id": plan.slug, "quantity": 1 }],
             "custom_data": { "user_id": user_id.to_string() },
             "customer_email": customer_email,
             "urls": {
@@ -170,15 +171,16 @@ impl BillingProvider for PaddleProvider {
     ) -> Result<(), BillingError> {
         let client = self.http_client.clone();
         let url = format!(
-            "{}/subscriptions/{}",
+            "{}/subscriptions/{}/cancel",
             self.base_url, provider_subscription_id
         );
 
-        let body = if immediately {
-            serde_json::json!({ "status": "canceled" })
+        let effective_from = if immediately {
+            "immediately"
         } else {
-            serde_json::json!({ "scheduled_change": { "action": "cancel" } })
+            "next_billing_period"
         };
+        let body = serde_json::json!({ "effective_from": effective_from });
 
         let resp = client
             .post(&url)

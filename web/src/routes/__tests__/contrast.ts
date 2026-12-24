@@ -22,8 +22,8 @@ const huePairs: PairSpec[] = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({
 export const CONTRAST_PAIRS: PairSpec[] = [
   { fg: "--foreground", bg: "--background", min: 7 },
   { fg: "--foreground-secondary", bg: "--background", min: 4.5 },
-  { fg: "--muted", bg: "--background", min: 4.5 },
-  { fg: "--muted", bg: "--surface", min: 4.5 },
+  { fg: "--muted-foreground", bg: "--background", min: 4.5 },
+  { fg: "--muted-foreground", bg: "--surface", min: 4.5 },
   { fg: "--primary-foreground", bg: "--primary", min: 4.5 },
   ...huePairs,
   { fg: "--quran-foreground", bg: "--reader-background", min: 7 },

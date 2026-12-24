@@ -1,5 +1,5 @@
 import { browser } from "$app/env";
-import { mapValues, union } from "es-toolkit";
+import { mapValues, partition, union } from "es-toolkit";
 
 import { authClient } from "#lib/auth/auth-client.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
@@ -7,7 +7,9 @@ import { hizbRange } from "#lib/data/mushaf-divisions.js";
 import { peekQuranData } from "#lib/data/quran-data-client.js";
 import { RangeKind } from "#lib/data/quran-data.js";
 import { deviceIdFor } from "#lib/device/identity.js";
+import { fittingCount } from "#lib/storage/data-export-room.js";
 import {
+  asNumber,
   asObject,
   asString,
   onPageHide,
@@ -27,9 +29,10 @@ import { mergedDirty } from "#lib/sync/round-status.js";
 import { deviceKind } from "./device";
 import { createSessionsDomain, sessionsDomainFor, type SessionsAuthLike, type SessionsAuthStateLike } from "./domain";
 import { cameFromReader, consumeEntry, markEntry, type EntryIntent } from "./entry";
-import { isSamePage, judgeRound, nextPosition, positionOf, type RoundVerdict } from "./position";
+import { hasWholeHistory, isSamePage, judgeRound, nextPosition, positionOf, type RoundVerdict } from "./position";
 import {
   LOCAL_THREAD_CAP,
+  STALE_AFTER_MS,
   byNewest,
   compareVerse,
   decodeArchivePage,
@@ -39,6 +42,7 @@ import {
   isNewerStore,
   isOpen,
   parseVerseKey,
+  touchedAt,
   type EndReason,
   type ReadingThread,
   type RowResult,
@@ -53,6 +57,11 @@ import {
   type ThreadTombstone,
 } from "./schema";
 
+export interface CachedHistory {
+  readonly threads: readonly ReadingThread[];
+  readonly progress: readonly ({ readonly surah: number } & SurahProgress)[];
+}
+
 export interface HistoryClear {
   readonly owner: string;
   readonly threads: readonly ReadingThread[];
@@ -62,6 +71,8 @@ export interface SessionsEngineLike {
   flush(domain?: string): Promise<void>;
   start(): () => void;
   setStorageDegraded?(on: boolean): void;
+  queued?(domain: string): Promise<readonly { readonly payload: unknown }[]>;
+  clear?(domain: string): Promise<void>;
 }
 
 export interface SessionsStoreDeps {
@@ -120,6 +131,7 @@ interface PullState {
   readonly reset: boolean;
   readonly completes: boolean;
   readonly sweeping: boolean;
+  readonly whole: boolean;
 }
 
 type RowFate = "kept" | "dropped" | "restamped";
@@ -142,6 +154,7 @@ function pullStateOf(
     reset,
     completes: current && requested.since === 0 && !round.more,
     sweeping: current && held.sweep,
+    whole: current && hasWholeHistory(requested, held, round),
   };
 }
 
@@ -156,10 +169,16 @@ function sameStamps(
   );
 }
 
-function unpulled(threads: Iterable<ReadingThread>, pulled: ReadonlySet<string>, nowMs: number): string[] {
+function unpulled(
+  threads: Iterable<ReadingThread>,
+  pulled: ReadonlySet<string>,
+  nowMs: number,
+  whole: boolean,
+): string[] {
   const later = nowMs + SWEEP_CLOCK_MARGIN_MS;
+  const named = (t: ReadingThread): boolean => (whole ? t.state !== "deleted" : isOpen(t, later));
   return [...threads]
-    .filter((t) => !t.dirty && t.cursorStamp !== null && isOpen(t, later) && !pulled.has(t.id))
+    .filter((t) => !t.dirty && t.cursorStamp !== null && named(t) && !pulled.has(t.id))
     .map((t) => t.id);
 }
 
@@ -225,6 +244,21 @@ function pickUnstampedWinner(a: ReadingThread, b: ReadingThread): ReadingThread 
   return a;
 }
 
+function deletesUnseenEnd(deleted: ReadingThread, ended: ReadingThread): boolean {
+  return deleted.state === "deleted" && ended.state === "ended" && ended.endedAt !== deleted.endedAt;
+}
+
+function standingDeletion(a: ReadingThread, b: ReadingThread): Partial<ReadingThread> {
+  let deleted: ReadingThread | null = null;
+  // why: a clean row that ended after a clean delete is one the server accepted, such as another device's Undo.
+  if (!a.dirty && !b.dirty) return {};
+  if (deletesUnseenEnd(a, b)) deleted = a;
+  if (deletesUnseenEnd(b, a)) deleted = b;
+  if (deleted === null) return {};
+  const { state, endedAt, endReason, lifecycleStamp } = deleted;
+  return { state, endedAt, endReason, lifecycleStamp };
+}
+
 function mergeRow(a: ReadingThread, b: ReadingThread): ReadingThread {
   const acked = a.acked === true || b.acked === true;
   const restamped = a.restamped === true || b.restamped === true;
@@ -240,7 +274,7 @@ function mergeRow(a: ReadingThread, b: ReadingThread): ReadingThread {
       extras: { ...a.extras, ...b.extras },
     };
   }
-  const merged = decodeMerged(mergeThread(registersOf(a), registersOf(b)));
+  const merged = { ...decodeMerged(mergeThread(registersOf(a), registersOf(b))), ...standingDeletion(a, b) };
   const dirty = mergedDirty({ dirty: a.dirty, stamps: stampsOf(a) }, { dirty: b.dirty, stamps: stampsOf(b) }, [
     merged.identityStamp ?? null,
     merged.cursorStamp ?? null,
@@ -304,6 +338,14 @@ function mergeThreads(
   const pinned = all.filter((t) => t.dirty || isOpen(t, now));
   const rest = all.filter((t) => !t.dirty && !isOpen(t, now));
   return [...pinned, ...rest].slice(0, Math.max(LOCAL_THREAD_CAP, pinned.length)).sort(byNewest);
+}
+
+function listProgress(progress: ProgressBySurah): ({ readonly surah: number } & SurahProgress)[] {
+  return Object.entries(progress).map(([surah, row]) => ({
+    surah: Number(surah),
+    furthestAyah: row.furthestAyah,
+    updatedAt: row.updatedAt,
+  }));
 }
 
 function mergeProgress(a: ProgressBySurah, b: ProgressBySurah): ProgressBySurah {
@@ -464,16 +506,12 @@ export class SessionsStore {
 
   get unsyncedCount(): number {
     if (this.#accountOwnerId() === null) return 0;
-    const threads = this.#env.threads.filter((t) => t.dirty).length;
+    const threads = this.#env.threads.filter((t) => t.dirty).length + this.#env.pendingDeletes.length;
     return threads + Object.values(this.#env.progress).filter((row) => row.dirty === true).length;
   }
 
   get progressRows(): readonly ({ readonly surah: number } & SurahProgress)[] {
-    return Object.entries(this.#env.progress).map(([surah, row]) => ({
-      surah: Number(surah),
-      furthestAyah: row.furthestAyah,
-      updatedAt: row.updatedAt,
-    }));
+    return listProgress(this.#env.progress);
   }
 
   get archive(): ArchiveView {
@@ -726,6 +764,7 @@ export class SessionsStore {
 
   importThreads(threads: readonly ReadingThread[]): number {
     this.syncOwner();
+    if (this.#futureStore) return 0;
     const known = new Set(this.#env.threads.map((t) => t.id));
     const added: ReadingThread[] = [];
     for (const thread of threads) {
@@ -734,10 +773,30 @@ export class SessionsStore {
       added.push(this.#backdated(thread));
     }
     if (added.length === 0) return 0;
-    this.#env = { ...this.#env, threads: mergeThreads(this.#env.threads, added, this.#now()) };
+    this.#writeNow();
+    const fitting = this.#importable(added);
+    if (fitting.length === 0) return 0;
+    this.#env = { ...this.#env, threads: mergeThreads(this.#env.threads, fitting, this.#now()) };
     this.#writeNow();
     if (this.#accountOwnerId() !== null) this.#schedulePush.schedule();
-    return added.length;
+    return fitting.length;
+  }
+
+  cachedFor(ownerId: number): CachedHistory | null {
+    const env = decodeEnvelope(readJSON(keyFor(String(ownerId))));
+    if (env === undefined) return null;
+    return { threads: env.threads.filter((t) => t.state !== "deleted"), progress: listProgress(env.progress) };
+  }
+
+  #importable(added: readonly ReadingThread[]): readonly ReadingThread[] {
+    const now = this.#now();
+    const openFirst = [...added].sort((a, b) => Number(isOpen(b, now)) - Number(isOpen(a, now)) || byNewest(a, b));
+    let offered = openFirst;
+    if (this.#accountOwnerId() === null) {
+      const open = openFirst.filter((t) => isOpen(t, now)).length;
+      offered = openFirst.slice(0, Math.max(open, LOCAL_THREAD_CAP - this.#env.threads.length));
+    }
+    return offered.slice(0, fittingCount(offered));
   }
 
   importProgress(rows: readonly ({ readonly surah: number } & SurahProgress)[]): void {
@@ -850,6 +909,12 @@ export class SessionsStore {
     const ready = dirty.filter((t) => !this.#cappedIds.has(t.id));
     const waiting = dirty.filter((t) => this.#cappedIds.has(t.id));
     const threads = [...ready, ...waiting].map((t) => wireOf(t));
+    const deletes = this.#env.pendingDeletes.map(({ id, stamp }) => ({
+      kind: "session.upsert" as const,
+      id,
+      state: "deleted" as const,
+      lifecycleStamp: stamp,
+    }));
     const progress = Object.entries(this.#env.progress)
       .filter(([, row]) => row.dirty === true)
       .map(([surah, row]) => ({
@@ -858,7 +923,7 @@ export class SessionsStore {
         furthestAyah: row.furthestAyah,
         updatedAt: row.updatedAt,
       }));
-    return [...threads, ...progress].slice(0, SYNC_PAGE);
+    return [...threads, ...deletes, ...progress].slice(0, SYNC_PAGE);
   }
 
   #mergeRoundRows(
@@ -912,7 +977,7 @@ export class SessionsStore {
     const pull = pullStateOf(requested, held, round, verdict);
     const gone = [...dropped];
     if (pull.sweeping && pull.completes) {
-      gone.push(...unpulled(byId.values(), new Set([...this.#env.seen, ...arrived]), this.#now()));
+      gone.push(...unpulled(byId.values(), new Set([...this.#env.seen, ...arrived]), this.#now(), pull.whole));
     }
     for (const id of gone) {
       byId.delete(id);
@@ -927,11 +992,17 @@ export class SessionsStore {
       progress: Object.fromEntries(progressNow),
       seen: seenAfter(this.#env.seen, arrived, pull),
       purged: this.#env.purged + Number(gone.length > 0),
+      pendingDeletes: this.#unanswered(round),
     };
     this.#store();
 
     const behind = pull.completes && next.since < round.latestRev;
     return { more: pull.reset || round.more || behind || restamped || this.#hasMoreDirty(round, sent) };
+  }
+
+  #unanswered(round: SessionRound): SessionsEnvelope["pendingDeletes"] {
+    const answered = new Set(round.results.filter((r) => r.status !== "capped").map((r) => r.id));
+    return this.#env.pendingDeletes.filter((d) => !answered.has(d.id));
   }
 
   #markAllDirty(byId: Map<string, ReadingThread>, progressNow: Map<number, SurahProgress>): void {
@@ -967,35 +1038,37 @@ export class SessionsStore {
       this.#rejected = [...byId.values()].filter((t) => t.rejected).length;
       return "kept";
     }
-    const acked = mine.acked === true || result.stamps !== null;
-    if (!unchanged) {
-      byId.set(result.id, { ...mine, acked });
-      return "kept";
-    }
     if (result.stamps === null) {
+      if (!unchanged) return "kept";
       return result.status === "superseded" ? this.#refused(mine, byId) : "kept";
     }
-    const adopt = (stamp: string | null | undefined, local: string | null): string | null =>
-      stamp !== null && stamp !== undefined && local !== null && stamp < local ? stamp : local;
-    const adopted = {
+    const adopt = (
+      stamp: string | null | undefined,
+      local: string | null,
+      was: string | null | undefined,
+    ): string | null =>
+      stamp !== null && stamp !== undefined && local !== null && local === was && stamp < local ? stamp : local;
+    byId.set(result.id, {
       ...mine,
-      identityStamp: adopt(result.stamps.identity, mine.identityStamp),
-      cursorStamp: adopt(result.stamps.cursor, mine.cursorStamp),
-      lifecycleStamp: adopt(result.stamps.lifecycle, mine.lifecycleStamp),
-      dirty: false,
-      rejected: false,
+      identityStamp: adopt(result.stamps.identity, mine.identityStamp, sent.identityStamp),
+      cursorStamp: adopt(result.stamps.cursor, mine.cursorStamp, sent.cursorStamp),
+      lifecycleStamp: adopt(result.stamps.lifecycle, mine.lifecycleStamp, sent.lifecycleStamp),
+      dirty: unchanged ? false : mine.dirty,
+      rejected: unchanged ? false : mine.rejected,
       acked: true,
-    };
-    byId.set(result.id, adopted);
+    });
     return "kept";
   }
 
   #refused(thread: ReadingThread, byId: Map<string, ReadingThread>): RowFate {
     if (thread.acked === true || thread.restamped === true) return "dropped";
+    const stillStaleAt = this.#now() - STALE_AFTER_MS - SWEEP_CLOCK_MARGIN_MS;
+    const recent = touchedAt(thread) > stillStaleAt;
+    const restamp = (): string | undefined => (recent ? this.#clock?.stamp() : this.#clock?.stampAt(stillStaleAt));
     byId.set(thread.id, {
       ...thread,
-      cursorStamp: this.#clock?.stamp() ?? thread.cursorStamp,
-      lifecycleStamp: this.#clock?.stamp() ?? thread.lifecycleStamp,
+      cursorStamp: restamp() ?? thread.cursorStamp,
+      lifecycleStamp: restamp() ?? thread.lifecycleStamp,
       dirty: true,
       restamped: true,
     });
@@ -1135,6 +1208,7 @@ export class SessionsStore {
   #stamped(thread: ReadingThread, prev: ReadingThread | undefined, lifecycleMoved: boolean): ReadingThread {
     const clock = this.#clock;
     if (clock === null) return thread;
+    this.#observeRow(prev ?? thread);
     const cursorMoved = hasCursorMoved(thread, prev);
     const deviceId = cursorMoved ? (this.#deviceId ?? thread.deviceId) : thread.deviceId;
     return {
@@ -1295,6 +1369,7 @@ export class SessionsStore {
       ...this.#env,
       ...positionOf(latest),
       seen: latest.seen,
+      pendingDeletes: latest.pendingDeletes,
       purged: Math.max(this.#env.purged, stored.purged),
       threads: restored ? threads.map((t) => dirtied(t)) : threads,
       progress: restored ? mapValues(progress, (row) => dirtied(row)) : progress,
@@ -1361,6 +1436,51 @@ export class SessionsStore {
     } catch {}
   }
 
+  async #drainQueued(ownerId: number): Promise<void> {
+    const domain = sessionsDomainFor(ownerId);
+    const queued = (await this.#engine.queued?.(domain)) ?? [];
+    if (queued.length === 0 || this.#registered !== domain || this.#accountOwnerId() !== ownerId) return;
+    this.#reloadFromStorage(this.#owner);
+    for (const { payload } of queued) this.#replayQueued(asObject(payload));
+    this.#store();
+    if (!this.#storageFailed && !this.#futureStore) await this.#engine.clear?.(domain);
+  }
+
+  #replayQueued(op: Record<string, unknown> | undefined): void {
+    const updatedAt = asString(op?.updatedAt) ?? "";
+    const at = Date.parse(updatedAt);
+    if (op === undefined || !Number.isFinite(at)) return;
+    const kind = asString(op.kind);
+    if (kind === "progress.upsert") this.#replayProgress(op, updatedAt);
+    const id = asString(op.id);
+    const stamp = this.#clock?.stampAt(at);
+    if (kind !== "session.delete" || id === undefined || stamp === undefined || !isUuidV7(id)) return;
+    this.#replayDelete(id, stamp);
+  }
+
+  #replayProgress(op: Record<string, unknown>, updatedAt: string): void {
+    const surah = asNumber(op.surah, 1, 114);
+    const furthestAyah = asNumber(op.furthestAyah, 1, 286);
+    if (surah === undefined || furthestAyah === undefined) return;
+    if ((this.#env.progress[surah]?.furthestAyah ?? 0) > furthestAyah) return;
+    const row: SurahProgress = { furthestAyah, updatedAt, dirty: true };
+    this.#env = { ...this.#env, progress: { ...this.#env.progress, [surah]: row } };
+  }
+
+  #replayDelete(id: string, stamp: string): void {
+    const [mine, others] = partition(this.#env.threads, (t) => t.id === id);
+    const row = mine[0];
+    if (row === undefined) {
+      const rest = this.#env.pendingDeletes.filter((d) => d.id !== id);
+      this.#env = { ...this.#env, pendingDeletes: [...rest, { id, stamp }] };
+      return;
+    }
+    if (compareStamps(row.lifecycleStamp, stamp) > 0) return;
+    const deleted: ReadingThread = { ...row, state: "deleted", lifecycleStamp: stamp, dirty: true, rejected: false };
+    this.#env = { ...this.#env, threads: [...others, deleted].sort(byNewest) };
+    if (this.#tabId === id) this.#clearTab();
+  }
+
   #unregisterCurrent(): void {
     if (this.#registered === null) return;
     this.#unregister(this.#registered);
@@ -1373,7 +1493,7 @@ export class SessionsStore {
     this.#unregisterCurrent();
     if (this.#futureStore) return;
     const isCurrent = (): boolean => this.#registered === name && this.#accountOwnerId() === ownerId;
-    const adapter = createSessionsDomain(
+    const domain = createSessionsDomain(
       this.#auth,
       this.#state,
       ownerId,
@@ -1397,6 +1517,19 @@ export class SessionsStore {
         },
       },
     );
+    const roundOf = domain.round?.bind(domain);
+    let drained: Promise<void> | null = null;
+    const adapter: RegisteredSyncDomain = {
+      ...domain,
+      round: async (signal, options) => {
+        if (roundOf === undefined) return { more: false };
+        if (this.#engine.queued !== undefined) {
+          drained ??= this.#drainQueued(ownerId).catch(() => undefined);
+          await drained;
+        }
+        return roundOf(signal, options);
+      },
+    };
     this.#register(adapter);
     this.#registered = name;
     this.#engine.start();

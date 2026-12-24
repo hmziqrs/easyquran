@@ -1,6 +1,10 @@
+import { countBy } from "es-toolkit";
+
 import type { CardBase } from "./cards.svelte.js";
 
 const DAY_MS = 86_400_000;
+
+export type DayCounts = Readonly<Record<string, number>>;
 
 export interface ActivityDay {
   readonly day: string;
@@ -25,6 +29,10 @@ function pad(n: number): string {
 export function dayKeyOf(ms: number): string {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function daysOf(card: Pick<CardBase, "events" | "days">): DayCounts {
+  return card.days ?? countBy(card.events ?? [], (ms) => dayKeyOf(ms));
 }
 
 function utcDayKeyOf(ms: number): string {
@@ -80,16 +88,11 @@ function bestStreak(days: readonly string[]): number {
   return best;
 }
 
-export function cardStats(card: Pick<CardBase, "count" | "events">, nowMs: number): CardStats {
+export function cardStats(card: Pick<CardBase, "count" | "events" | "days">, nowMs: number): CardStats {
   const events = card.events ?? [];
   const todayKey = dayKeyOf(nowMs);
-  const counts = new Map<string, number>();
-  let lastRecitedAt: number | null = null;
-  for (const ms of events) {
-    const key = dayKeyOf(ms);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-    if (lastRecitedAt === null || ms > lastRecitedAt) lastRecitedAt = ms;
-  }
+  const counts = new Map(Object.entries(daysOf(card)));
+  const lastRecitedAt = events.length === 0 ? null : Math.max(...events);
   const days = [...counts.keys()].sort();
   return {
     total: card.count,

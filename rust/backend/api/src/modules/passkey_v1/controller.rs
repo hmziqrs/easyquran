@@ -9,7 +9,9 @@ use tracing::{info, instrument, warn};
 use crate::db::sea_models::{passkey_credential, user::Entity as UserEntity, user_oauth_identity};
 use crate::error::{ErrorCode, ErrorResponse};
 use crate::extractors::ValidatedJson;
-use crate::modules::auth_v1::controller::{create_bound_session, session_rotated_headers};
+use crate::modules::auth_v1::controller::{
+    banned_error, create_bound_session, session_rotated_headers,
+};
 use crate::modules::passkey_v1::validator::{
     V1LoginFinishPayload, V1RegisterFinishPayload, V1RemovePasskeyPayload,
 };
@@ -260,8 +262,7 @@ pub async fn complete_passkey_login(
     match auth.backend().check_ban(&user.id).await {
         Ok(ban_status) if ban_status.is_banned() => {
             warn!(user_id = user.id, "passkey login: banned user");
-            return Err(ErrorResponse::new(ErrorCode::AccountLocked)
-                .with_message("This account has been banned"));
+            return Err(banned_error(&ban_status));
         }
         Ok(_) => {}
         Err(_) => {

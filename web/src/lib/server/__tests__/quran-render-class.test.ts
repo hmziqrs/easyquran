@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("$app/env/private", () => ({
   INTERNAL_QURAN_API_BASE: "https://api.test",
   INTERNAL_QURAN_API_TOKEN: undefined,
-  OWNER_SOURCE_URL: undefined,
 }));
 
 vi.mock("$app/env/public", () => ({

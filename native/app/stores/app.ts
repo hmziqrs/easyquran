@@ -16,7 +16,9 @@ import {
   UNKNOWN_STATE,
 } from "nsh-connectivity";
 import { DeepLinks, RouteTable } from "nsh-deep-links";
+import { toast } from "shadcn-nsh/toast";
 
+import { offerSavedSettings } from "../features/settings/prefs";
 import { followDeviceTimeZone } from "../features/settings/reminder";
 import { applyPulledSettings } from "./pulledSettings";
 import { clearUndo } from "./undo";
@@ -50,6 +52,21 @@ function followSync(change: unknown): void {
   dataVersion.update((n) => n + 1);
 }
 
+let warnedUnsaved = false;
+
+function warnIfSessionUnsaved(auth: EqAuth): void {
+  if (auth.user() === null) {
+    warnedUnsaved = false;
+    return;
+  }
+  if (warnedUnsaved || auth.sessionSaved()) return;
+  warnedUnsaved = true;
+  toast.error(
+    tr("native_session_not_saved", "Your sign-in couldn't be saved on this device. You'll need to sign in again after closing the app."),
+    { duration: 20000 },
+  );
+}
+
 function ensureClients(): { auth: EqAuth; sync: EqSync } {
   if (authInstance === null || syncInstance === null) {
     // why: EqAuth touches NSH reactive storage, so it must construct inside the mounted runtime rather than module eval.
@@ -62,8 +79,10 @@ function ensureClients(): { auth: EqAuth; sync: EqSync } {
     nextAuth.subscribe((phase) => {
       authPhase.set(phase);
       authUser.set(nextAuth.user());
+      warnIfSessionUnsaved(nextAuth);
     });
     nextAuth.onSessionLost(() => sessionLost.set(true));
+    nextAuth.onSessionUnsaved(() => warnIfSessionUnsaved(nextAuth));
     authInstance = nextAuth;
     syncInstance = nextSync;
   }
@@ -76,6 +95,10 @@ export function getAuth(): EqAuth {
 
 export function getSync(): EqSync {
   return ensureClients().sync;
+}
+
+export function startedSync(): EqSync | null {
+  return syncInstance;
 }
 
 export const AuthStore = {
@@ -158,10 +181,10 @@ export const PlatformStore = {
   analyticsAllowed: (): boolean => EqPlatform.analyticsAllowed(),
   track(event: string, properties?: Record<string, unknown>): void {
     if (!EqPlatform.analyticsAllowed()) return;
-    EqPlatform.track(event, properties === undefined ? null : JSON.stringify(properties));
+    void EqPlatform.track(event, properties === undefined ? null : JSON.stringify(properties));
   },
   report(error: unknown, fatal = false): void {
-    EqPlatform.exception(describe(error), fatal);
+    void EqPlatform.exception(describe(error), fatal);
   },
   breadcrumb: (message: string): void => EqPlatform.breadcrumb(message),
 };
@@ -178,7 +201,7 @@ function describe(error: unknown): string {
 
 function applyNetwork(state: NetworkState): void {
   network.set(state);
-  getSync().setOnline(state.isConnected && state.isInternetReachable !== "unreachable");
+  void getSync().setOnline(state.isConnected && state.isInternetReachable !== "unreachable");
 }
 
 function watchNetwork(): void {
@@ -262,7 +285,7 @@ export function reportRoute(path: string): void {
       PlatformStore.breadcrumb(`handoff url refused: ${describe(error)}`);
     }
   }
-  if (EqPlatform.analyticsAllowed()) EqPlatform.screenView(path);
+  if (EqPlatform.analyticsAllowed()) void EqPlatform.screenView(path);
 }
 
 async function step(name: string, run: () => Promise<void>): Promise<boolean> {
@@ -294,6 +317,7 @@ export function bootstrap(): Promise<void> {
       authPhase.set(auth.phase());
       authUser.set(auth.user());
     });
+    void step("settings.offer", offerSavedSettings);
     void followDeviceTimeZone();
     await step("quran.seed", async () => {
       await EqQuran.seedBundled();

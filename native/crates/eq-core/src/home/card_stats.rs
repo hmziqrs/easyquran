@@ -1,8 +1,9 @@
-use std::collections::BTreeMap;
-
 use serde_json::Value;
 
-use crate::store::goals::{add_days, days_between, local_day};
+use crate::store::{
+    goals::{add_days, days_between, local_day},
+    home::days_of,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardStats {
@@ -60,10 +61,9 @@ pub fn card_stats(card: &Value, now_ms: i64, offset_minutes: i64) -> CardStats {
         .filter_map(Value::as_i64)
         .collect();
     let today = local_day(now_ms, offset_minutes);
-    let mut counts: BTreeMap<String, i64> = BTreeMap::new();
-    for ms in &events {
-        *counts.entry(local_day(*ms, offset_minutes)).or_default() += 1;
-    }
+    let counts = days_of(card.get("days"), card.get("events"), |ms| {
+        local_day(ms, offset_minutes)
+    });
     let days: Vec<&String> = counts.keys().collect();
     let window = |n| -> i64 {
         days_ending(&today, n)
@@ -112,5 +112,11 @@ mod tests {
         assert_eq!(s.activity30.last().map(|d| d.1), Some(0));
         let stale = serde_json::json!({ "count": 1, "events": [at(90)] });
         assert_eq!(card_stats(&stale, now, 300).current_streak, 0);
+        let capped = serde_json::json!({
+            "count": 901, "events": [at(100)],
+            "days": {"1970-04-10": 450, "1970-04-11": 451},
+        });
+        let s = card_stats(&capped, now, 300);
+        assert_eq!((s.last7, s.today, s.best_streak), (901, 451, 2));
     }
 }

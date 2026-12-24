@@ -51,7 +51,7 @@ describe("quran-sqlite fail-soft reader seat", () => {
     const directory = await stagingDirectory();
     await stage(directory, [QuranSourceId.TanzilUthmani]);
     process.chdir(directory);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
     try {
       const { readSurahText } = await importSqliteModule();
 
@@ -64,7 +64,7 @@ describe("quran-sqlite fail-soft reader seat", () => {
       expect(named.sourceId).toBe(QuranSourceId.TanzilUthmani);
 
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0]?.join(" ")).toContain("uthmani-annotated");
+      expect(String(warn.mock.calls[0]?.[0])).toContain("uthmani-annotated");
     } finally {
       warn.mockRestore();
     }

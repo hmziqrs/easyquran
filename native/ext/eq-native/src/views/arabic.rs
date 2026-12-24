@@ -528,7 +528,9 @@ pub fn ArabicAyah(props: ArabicAyahProps) -> impl IntoElement {
             .collect();
         let style = ArabicStyle {
             script,
-            font: ArabicFont::from_id(&props.font.get()).unwrap_or_default(),
+            font: ArabicFont::from_id(&props.font.get())
+                .filter(|font| font.shipped())
+                .unwrap_or_default(),
             size: props.size.get(),
             line_height: props.line_height.get(),
         };

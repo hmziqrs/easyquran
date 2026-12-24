@@ -6,6 +6,7 @@
   import { Input } from "@hmziqrs/brand-svelte/ui/input";
   import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@hmziqrs/brand-svelte/ui/tooltip";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import { SUNNAH_COUNT_MAX, sunnahCounts } from "#lib/azkar/sunnah-counts.svelte.js";
   import { Icon } from "#lib/components/icon/index.js";
   import {
     SUNNAH_AZKAR,
@@ -43,11 +44,11 @@
   let activeCategory = $state<CategoryFilter>("all");
   let searchQuery = $state("");
   let combosOnly = $state(false);
-  let counts = $state<Record<string, number>>({});
   let copiedId = $state<string | null>(null);
 
   onMount(() => {
     homeCards.hydrate();
+    return sunnahCounts.watch();
   });
 
   function localized(text: SnippetText): string {
@@ -204,22 +205,21 @@
     filteredGroups.reduce((sum, group) => sum + group.items.length, 0),
   );
 
-  function currentCount(id: string): number {
-    return counts[id] ?? 0;
+  function isOpenCount(item: SunnahZikr): boolean {
+    return item.countLabel !== undefined && item.count <= 1;
   }
 
-  function increment(id: string, target: number): void {
-    const next = currentCount(id) + 1;
-    counts[id] = target > 1 && next > target ? target : next;
+  function countLimit(item: SunnahZikr): number {
+    return isOpenCount(item) ? SUNNAH_COUNT_MAX : item.count;
   }
 
-  function resetCount(id: string): void {
-    counts[id] = 0;
+  function currentCount(item: SunnahZikr): number {
+    return Math.min(sunnahCounts.count(item.id), countLimit(item));
   }
 
   function isDone(item: SunnahZikr): boolean {
-    if (item.countLabel && item.count <= 1) return false;
-    return currentCount(item.id) >= item.count;
+    if (isOpenCount(item)) return false;
+    return currentCount(item) >= item.count;
   }
 
   async function copyArabic(item: SunnahZikr): Promise<void> {
@@ -241,8 +241,8 @@
   }
 
   function counterButtonLabel(item: SunnahZikr): string {
-    const cur = currentCount(item.id);
-    if (item.countLabel && item.count <= 1) return `${cur}`;
+    const cur = currentCount(item);
+    if (isOpenCount(item)) return `${cur}`;
     return `${cur} / ${item.count}`;
   }
 
@@ -511,7 +511,7 @@
                       <TooltipContent>{copyTooltipLabel(item.id)}</TooltipContent>
                     </Tooltip>
 
-                    {#if currentCount(item.id) > 0}
+                    {#if currentCount(item) > 0}
                       <Tooltip>
                         <TooltipTrigger>
                           {#snippet child({ props })}
@@ -522,7 +522,7 @@
                               size="icon"
                               class="size-9 rounded-control"
                               aria-label={locale === "ar" ? "إعادة العد" : "Reset count"}
-                              onclick={() => resetCount(item.id)}
+                              onclick={() => sunnahCounts.reset(item.id)}
                             >
                               <RotateCcw class="size-4" aria-hidden="true" />
                             </Button>
@@ -534,7 +534,7 @@
 
                     <button
                       type="button"
-                      onclick={() => increment(item.id, item.count)}
+                      onclick={() => sunnahCounts.increment(item.id, countLimit(item))}
                       aria-label={locale === "ar" ? `تسبيح ${counterButtonLabel(item)}` : `Count ${counterButtonLabel(item)}`}
                       class={counterClass(done)}
                     >

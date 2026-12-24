@@ -1,9 +1,11 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
 use super::{
-    AppStore, StoreError, preferences,
+    AppStore, StoreError,
+    goals::local_day,
+    preferences,
     rows::{int_in, kv_json, kv_set_json, str_of},
 };
 use crate::sync::clock::iso_from_ms;
@@ -168,6 +170,7 @@ pub const CARD_KINDS: &[&str] = &["surah", "ayah", "range", "zikr", "snippet", "
 pub const MAX_CARDS: usize = 24;
 pub const MAX_COLLECTION_ITEMS: usize = 12;
 pub const EVENTS_CAP: usize = 500;
+pub const DAYS_CAP: usize = 3660;
 pub const MAX_SCHEDULE_SLOTS: usize = 8;
 const RANGE_SPAN_MAX: i64 = 50;
 const TARGET_MAX: i64 = 10_000;
@@ -188,6 +191,58 @@ fn source_of(catalog: &dyn CardCatalog, v: &Value) -> Value {
         Some(id) if catalog.known_source(id) => json!(id),
         _ => Value::Null,
     }
+}
+
+fn is_day_key(key: &str) -> bool {
+    key.len() == 10
+        && key.bytes().enumerate().all(|(at, byte)| match at {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
+fn newest_days(mut days: BTreeMap<String, i64>) -> BTreeMap<String, i64> {
+    while days.len() > DAYS_CAP {
+        days.pop_first();
+    }
+    days
+}
+
+fn stored_days(raw: Option<&Value>) -> BTreeMap<String, i64> {
+    let Some(fields) = raw.and_then(Value::as_object) else {
+        return BTreeMap::new();
+    };
+    let days = fields
+        .iter()
+        .filter(|(day, _)| is_day_key(day))
+        .filter_map(|(day, count)| {
+            let count = count.as_i64().filter(|n| (1..=COUNT_MAX).contains(n))?;
+            Some((day.clone(), count))
+        })
+        .collect();
+    newest_days(days)
+}
+
+pub(crate) fn days_of(
+    days: Option<&Value>,
+    events: Option<&Value>,
+    day_of: impl Fn(i64) -> String,
+) -> BTreeMap<String, i64> {
+    let mut out = stored_days(days);
+    if !out.is_empty() {
+        return out;
+    }
+    let events = events.and_then(Value::as_array).into_iter().flatten();
+    for ms in events.filter_map(Value::as_i64) {
+        *out.entry(day_of(ms)).or_default() += 1;
+    }
+    out
+}
+
+fn system_day(ms: i64) -> String {
+    let offset = jiff::Timestamp::from_millisecond(ms)
+        .map_or(0, |at| jiff::tz::TimeZone::system().to_offset(at).seconds());
+    local_day(ms, i64::from(offset) / 60)
 }
 
 fn valid_time(t: &str) -> bool {
@@ -305,6 +360,10 @@ pub fn decode_card(catalog: &dyn CardCatalog, v: &Value, now_ms: i64) -> Option<
         let skip = events.len().saturating_sub(EVENTS_CAP);
         card.insert("events".into(), json!(events[skip..]));
     }
+    let days = stored_days(v.get("days"));
+    if !days.is_empty() {
+        card.insert("days".into(), json!(days));
+    }
     let slots: Vec<Value> = v
         .get("schedule")
         .and_then(Value::as_array)
@@ -397,6 +456,10 @@ pub fn remove_card(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
 pub fn increment_card(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     let now = store.local_now();
     edit_card(store, id, |c| {
+        let mut days = days_of(c.get("days"), c.get("events"), system_day);
+        let today = days.entry(system_day(now)).or_default();
+        *today = (*today + 1).min(COUNT_MAX);
+        c.insert("days".into(), json!(newest_days(days)));
         let mut events: Vec<Value> = c
             .get("events")
             .and_then(Value::as_array)
@@ -418,12 +481,24 @@ pub fn reset_card(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     })
 }
 
+fn keep_tally(next: &mut Value, held: &Value) {
+    let Some(fields) = next.as_object_mut() else {
+        return;
+    };
+    for key in ["count", "events", "days"] {
+        match held.get(key) {
+            Some(value) => fields.insert(key.into(), value.clone()),
+            None => fields.remove(key),
+        };
+    }
+}
+
 pub fn replace_card(
     store: &mut AppStore,
     catalog: &dyn CardCatalog,
     next: &Value,
 ) -> Result<(), StoreError> {
-    let Some(next) = decode_card(catalog, next, store.local_now()) else {
+    let Some(mut next) = decode_card(catalog, next, store.local_now()) else {
         return Ok(());
     };
     let id = str_of(&next, "id").unwrap_or_default().to_owned();
@@ -434,6 +509,7 @@ pub fn replace_card(
     else {
         return Ok(());
     };
+    keep_tally(&mut next, slot);
     *slot = next;
     write_cards(store, list)
 }
@@ -456,6 +532,7 @@ pub fn duplicate_card(
         fields.insert("count".into(), json!(0));
         fields.insert("createdAt".into(), json!(created));
         fields.remove("events");
+        fields.remove("days");
     }
     add_card(store, catalog, &copy)
 }
@@ -542,5 +619,31 @@ mod tests {
         assert_eq!(cards(&store, &All).unwrap().len(), 2);
         let bad = json!({"id": "x", "kind": "range", "surah": 2, "ayahStart": 1, "ayahEnd": 200});
         assert!(!add_card(&mut store, &All, &bad).unwrap());
+    }
+
+    #[test]
+    fn day_counts_survive_import_taps_and_edits() {
+        let (mut store, clock) = memory_store(3);
+        let now = store.local_now();
+        let old = json!({"id": "a", "kind": "zikr", "text": "t", "count": 2, "events": [now, now]});
+        assert!(add_card(&mut store, &All, &old).unwrap());
+        increment_card(&mut store, "a").unwrap();
+        let tapped = cards(&store, &All).unwrap().remove(0);
+        assert_eq!(tapped["days"][system_day(now)], 3);
+
+        let full = json!({
+            "id": "b", "kind": "zikr", "text": "t", "count": 901,
+            "events": [now], "days": {"2020-01-01": 900, "bad": 4, "2020-01-02": 0},
+        });
+        assert!(add_card(&mut store, &All, &full).unwrap());
+        clock.advance(1);
+        increment_card(&mut store, "b").unwrap();
+        let edit = json!({"id": "b", "kind": "zikr", "text": "edited", "count": 0});
+        replace_card(&mut store, &All, &edit).unwrap();
+        let kept = cards(&store, &All).unwrap().remove(1);
+        assert_eq!(kept["text"], "edited");
+        assert_eq!(kept["count"], 902);
+        assert_eq!(kept["days"].as_object().unwrap().len(), 2);
+        assert_eq!(kept["days"]["2020-01-01"], 900);
     }
 }

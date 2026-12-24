@@ -2,7 +2,8 @@ use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
 
 use super::provider::{
-    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, SubscriptionInfo, WebhookEvent,
+    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, PlanCharge, SubscriptionInfo,
+    WebhookEvent,
 };
 
 use crate::state::build_http_client;
@@ -51,8 +52,32 @@ impl StripeProvider {
             return None;
         }
         let data: serde_json::Value = resp.json().await.ok()?;
-        super::provider::period_end_to_unix(data.get("current_period_end"))
+        period_end(&data)
     }
+}
+
+// why: Stripe API 2025-03-31 moved current_period_end from the subscription onto its items.
+fn period_end(object: &serde_json::Value) -> Option<i64> {
+    super::provider::period_end_to_unix(object.get("current_period_end")).or_else(|| {
+        super::provider::period_end_to_unix(object.pointer("/items/data/0/current_period_end"))
+    })
+}
+
+fn webhook_event_type(native: &str, object: &serde_json::Value) -> String {
+    let completes = matches!(
+        native,
+        "checkout.session.completed" | "checkout.session.async_payment_succeeded"
+    );
+    if !completes {
+        return native.to_string();
+    }
+    if matches!(
+        object["payment_status"].as_str(),
+        Some("paid" | "no_payment_required")
+    ) {
+        return super::provider::canonical::CHECKOUT_COMPLETED.to_string();
+    }
+    "checkout.session.unpaid".to_string()
 }
 
 impl std::fmt::Debug for StripeProvider {
@@ -73,7 +98,7 @@ impl BillingProvider for StripeProvider {
 
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
         user_id: i32,
         success_url: &str,
@@ -84,7 +109,7 @@ impl BillingProvider for StripeProvider {
             ("mode", "subscription"),
             ("payment_method_types[0]", "card"),
             ("customer_email", customer_email),
-            ("line_items[0][price]", plan_slug),
+            ("line_items[0][price]", plan.slug.as_str()),
             ("line_items[0][quantity]", "1"),
             ("success_url", success_url),
             ("cancel_url", cancel_url),
@@ -310,29 +335,45 @@ impl BillingProvider for StripeProvider {
         let data: serde_json::Value = serde_json::from_str(payload_str)
             .map_err(|e| BillingError::WebhookVerification(e.to_string()))?;
 
-        let event_type = data["type"].as_str().unwrap_or_default().to_string();
-        let is_checkout = event_type == super::provider::canonical::CHECKOUT_COMPLETED;
         let obj = &data["data"]["object"];
+        let native_event = data["type"].as_str().unwrap_or_default();
+        let event_type = webhook_event_type(native_event, obj);
+        let is_checkout = event_type == super::provider::canonical::CHECKOUT_COMPLETED;
 
-        let current_period_end =
-            match super::provider::period_end_to_unix(obj.get("current_period_end")) {
-                Some(ts) => Some(ts),
-                None => match obj.get("subscription").and_then(|v| v.as_str()) {
-                    Some(sub_id) => self.fetch_subscription_period_end(sub_id).await,
-                    None => None,
-                },
-            };
+        let subscription_id = if event_type.starts_with("customer.subscription.") {
+            obj["id"].as_str()
+        } else {
+            obj["subscription"].as_str().or_else(|| {
+                obj.pointer("/parent/subscription_details/subscription")
+                    .and_then(|v| v.as_str())
+            })
+        }
+        .map(String::from);
+
+        let current_period_end = match period_end(obj) {
+            Some(ts) => Some(ts),
+            None => match subscription_id.as_deref() {
+                Some(sub_id) if !event_type.starts_with("customer.subscription.") => {
+                    self.fetch_subscription_period_end(sub_id).await
+                }
+                _ => None,
+            },
+        };
 
         Ok(ParsedWebhook {
             event_type,
             customer_id: obj["customer"].as_str().unwrap_or_default().to_string(),
-            subscription_id: obj["subscription"].as_str().map(String::from),
+            subscription_id,
             payment_id: obj["payment_intent"].as_str().map(String::from),
             current_period_end,
             checkout_session_id: is_checkout
                 .then(|| obj["id"].as_str().map(String::from))
                 .flatten(),
-            subscription_status: obj["status"].as_str().map(String::from),
+            // why: Stripe timestamps are whole seconds, so "incomplete" can arrive after "active".
+            subscription_status: obj["status"]
+                .as_str()
+                .filter(|status| *status != "incomplete")
+                .map(String::from),
             user_id: obj["metadata"]["user_id"]
                 .as_str()
                 .and_then(|s| s.parse().ok()),
@@ -469,7 +510,7 @@ mod tests {
     async fn verify_webhook_checkout_completed_round_trips_session_id() {
         let secret = "whsec_abc".to_string();
         let provider = StripeProvider::new("sk_test".into(), secret.clone());
-        let body = br#"{"type":"checkout.session.completed","data":{"object":{"id":"cs_test_1","customer":"cus_1","subscription":"sub_1","status":"complete","metadata":{"user_id":"42"},"amount_total":9999,"currency":"usd"}}}"#;
+        let body = br#"{"type":"checkout.session.completed","data":{"object":{"id":"cs_test_1","customer":"cus_1","subscription":"sub_1","status":"complete","payment_status":"paid","metadata":{"user_id":"42"},"amount_total":9999,"currency":"usd"}}}"#;
         let now = chrono::Utc::now().timestamp();
         let evt = signed_stripe_event(body, now, &secret);
 

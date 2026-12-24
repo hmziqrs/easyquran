@@ -3,7 +3,8 @@ use base64::Engine;
 use secrecy::{ExposeSecret, SecretString};
 
 use super::provider::{
-    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, SubscriptionInfo, WebhookEvent,
+    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, PlanCharge, SubscriptionInfo,
+    WebhookEvent,
 };
 
 use crate::state::build_http_client;
@@ -58,7 +59,7 @@ impl BillingProvider for RazorpayProvider {
 
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
         user_id: i32,
         _success_url: &str,
@@ -72,13 +73,13 @@ impl BillingProvider for RazorpayProvider {
             .unwrap_or(12);
 
         let body = serde_json::json!({
-            "plan_id": plan_slug,
+            "plan_id": plan.slug,
             "total_count": total_count,
             "quantity": 1,
             "customer_notify": 1,
             "notes": {
                 "user_id": user_id.to_string(),
-                "plan_slug": plan_slug,
+                "plan_slug": plan.slug,
                 "email": customer_email,
             },
         });

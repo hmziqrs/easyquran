@@ -14,6 +14,7 @@ pub(crate) struct Position {
     pub after: i64,
     pub base: i64,
     pub sweep: bool,
+    pub history: bool,
     pub epoch: Option<String>,
 }
 
@@ -24,6 +25,7 @@ impl Default for Position {
             after: -1,
             base: 0,
             sweep: false,
+            history: false,
             epoch: None,
         }
     }
@@ -72,6 +74,7 @@ impl Position {
             after: num("after", -1)?.max(-1),
             base: num("base", 0)?.max(0),
             sweep: num("sweep", 0)? == 1,
+            history: num("history", 0)? == 1,
             epoch: kv_get(conn, &key(domain, "epoch"))?.filter(|e| !e.is_empty()),
         })
     }
@@ -80,10 +83,12 @@ impl Position {
         kv_set(conn, &key(domain, "since"), &self.since.to_string())?;
         kv_set(conn, &key(domain, "after"), &self.after.to_string())?;
         kv_set(conn, &key(domain, "base"), &self.base.to_string())?;
-        if self.sweep {
-            kv_set(conn, &key(domain, "sweep"), "1")?;
-        } else {
-            kv_remove(conn, &key(domain, "sweep"))?;
+        for (field, on) in [("sweep", self.sweep), ("history", self.history)] {
+            if on {
+                kv_set(conn, &key(domain, field), "1")?;
+            } else {
+                kv_remove(conn, &key(domain, field))?;
+            }
         }
         match &self.epoch {
             Some(epoch) => kv_set(conn, &key(domain, "epoch"), epoch),
@@ -100,6 +105,7 @@ pub(crate) struct PageMeta {
     pub latest_rev: i64,
     pub more: bool,
     pub tombstone_floor: i64,
+    pub history: bool,
 }
 
 impl PageMeta {
@@ -116,7 +122,12 @@ impl PageMeta {
             latest_rev: num("latestRev").unwrap_or(0).max(0),
             more: round.get("more").and_then(serde_json::Value::as_bool) == Some(true),
             tombstone_floor: num("tombstoneFloor").unwrap_or(0).max(0),
+            history: round.get("history").and_then(serde_json::Value::as_bool) == Some(true),
         }
+    }
+
+    pub(crate) fn whole_history(&self, position: &Position) -> bool {
+        self.history && (position.after < 0 || position.history)
     }
 }
 
@@ -173,6 +184,7 @@ impl PageVerdict {
                 after: meta.rev,
                 base,
                 sweep: self.sweeping(position),
+                history: meta.whole_history(position),
                 epoch,
                 ..Position::default()
             };

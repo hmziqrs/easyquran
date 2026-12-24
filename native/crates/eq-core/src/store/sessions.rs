@@ -340,6 +340,10 @@ fn registers_of(t: &ReadingThread) -> Value {
     })
 }
 
+fn deletes_unseen_end(deleted: &ReadingThread, ended: &ReadingThread) -> bool {
+    deleted.state == "deleted" && ended.state == "ended" && ended.ended_at != deleted.ended_at
+}
+
 pub(crate) fn merge_row(a: &ReadingThread, b: &ReadingThread) -> ReadingThread {
     let server_ack = a.server_ack.min(b.server_ack);
     if a.cursor_stamp.is_none() && b.cursor_stamp.is_none() {
@@ -361,10 +365,19 @@ pub(crate) fn merge_row(a: &ReadingThread, b: &ReadingThread) -> ReadingThread {
     let Some(decoded) = decode_thread(&flat) else {
         return a.clone();
     };
-    let merged_stamps = [stamp("identity"), stamp("cursor"), stamp("lifecycle")];
+    // why: a clean row that ended after a clean delete is one the server accepted, such as another device's Undo.
+    let pending = a.dirty || b.dirty;
+    let standing = [(a, b), (b, a)]
+        .into_iter()
+        .find_map(|(x, y)| (pending && deletes_unseen_end(x, y)).then_some(x));
+    let lifecycle_stamp = match standing {
+        Some(deleted) => deleted.lifecycle_stamp.clone(),
+        None => stamp("lifecycle"),
+    };
+    let merged_stamps = [stamp("identity"), stamp("cursor"), lifecycle_stamp];
     let mut extra = a.extra.clone();
     extra.extend(b.extra.clone());
-    ReadingThread {
+    let mut row = ReadingThread {
         updated_at: a.updated_at.clone().max(b.updated_at.clone()),
         dirty: merged_dirty(
             (a.dirty, &stamps_of(a)),
@@ -379,7 +392,13 @@ pub(crate) fn merge_row(a: &ReadingThread, b: &ReadingThread) -> ReadingThread {
         device_name: a.device_name.clone(),
         extra,
         ..decoded
+    };
+    if let Some(deleted) = standing {
+        row.state.clone_from(&deleted.state);
+        row.ended_at.clone_from(&deleted.ended_at);
+        row.end_reason.clone_from(&deleted.end_reason);
     }
+    row
 }
 
 pub(crate) fn merge_threads(
@@ -635,6 +654,9 @@ fn stamped(
 ) -> Result<ReadingThread, StoreError> {
     if store.account_id().is_none() {
         return Ok(thread);
+    }
+    for stamp in stamps_of(prev.as_ref().unwrap_or(&thread)) {
+        store.observe(stamp.as_deref());
     }
     let cursor_moved = prev.as_ref().is_none_or(|p| {
         p.surah != thread.surah
@@ -1281,26 +1303,29 @@ fn apply_result(
     if stamps.is_some() && status != "rejected" {
         mine.server_ack = ServerAck::Known;
     }
-    if !unchanged {
-        return;
-    }
     if status == "rejected" {
-        mine.rejected = true;
+        mine.rejected |= unchanged;
         return;
     }
     let Some(stamps) = stamps else {
-        refused.push(id.to_owned());
+        if unchanged {
+            refused.push(id.to_owned());
+        }
         return;
     };
-    let adopt = |k: &str, local: &Option<String>| match (str_of(stamps, k), local) {
-        (Some(r), Some(l)) if r < l.as_str() => Some(r.to_owned()),
+    let adopt = |k: &str, field: &str, local: &Option<String>| match (str_of(stamps, k), local) {
+        (Some(r), Some(l)) if r < l.as_str() && str_of(sent, field) == Some(l.as_str()) => {
+            Some(r.to_owned())
+        }
         _ => local.clone(),
     };
-    mine.identity_stamp = adopt("identity", &mine.identity_stamp);
-    mine.cursor_stamp = adopt("cursor", &mine.cursor_stamp);
-    mine.lifecycle_stamp = adopt("lifecycle", &mine.lifecycle_stamp);
-    mine.dirty = false;
-    mine.rejected = false;
+    mine.identity_stamp = adopt("identity", "identityStamp", &mine.identity_stamp);
+    mine.cursor_stamp = adopt("cursor", "cursorStamp", &mine.cursor_stamp);
+    mine.lifecycle_stamp = adopt("lifecycle", "lifecycleStamp", &mine.lifecycle_stamp);
+    if unchanged {
+        mine.dirty = false;
+        mine.rejected = false;
+    }
 }
 
 fn may_restamp(thread: &ReadingThread) -> bool {
@@ -1472,14 +1497,17 @@ pub(crate) fn apply_round(
         let mut pulled = pulled_ids(store.owner_conn(), SyncDomain::Sessions)?;
         pulled.extend(arrived.iter().cloned());
         let not_stale_at = store.now() + SWEEP_CLOCK_MARGIN_MS;
+        let whole = meta.whole_history(&position);
+        let named = |t: &ReadingThread| {
+            if whole {
+                t.state != "deleted"
+            } else {
+                is_open(t, not_stale_at)
+            }
+        };
         let missing: Vec<String> = by_id
             .values()
-            .filter(|t| {
-                !t.dirty
-                    && t.cursor_stamp.is_some()
-                    && is_open(t, not_stale_at)
-                    && !pulled.contains(&t.id)
-            })
+            .filter(|t| !t.dirty && t.cursor_stamp.is_some() && named(t) && !pulled.contains(&t.id))
             .map(|t| t.id.clone())
             .collect();
         for id in missing {
@@ -1790,5 +1818,29 @@ mod tests {
             all(&store).unwrap().is_empty(),
             "local rows moved, not copied"
         );
+    }
+
+    #[test]
+    fn a_delete_stands_against_an_unsent_finish_but_not_an_accepted_one() {
+        let (mut store, _) = memory_store(9);
+        enter(&mut store, &target("surah:2", 2, 1, false), None, true).unwrap();
+        note_read(&mut store, 2, 5).unwrap();
+        let open = all(&store).unwrap().remove(0);
+        let at = |ms: u64| Some(crate::merge::format_stamp(ms, 0, "other"));
+        let row = |state: &str, ended: Option<&str>, ms: u64, dirty: bool| ReadingThread {
+            state: state.into(),
+            ended_at: ended.map(str::to_owned),
+            identity_stamp: at(1),
+            cursor_stamp: at(1),
+            lifecycle_stamp: at(ms),
+            dirty,
+            ..open.clone()
+        };
+        let deleted = row("deleted", None, 10, false);
+        let finished = row("ended", Some("2026-11-01T00:00:00.000Z"), 20, true);
+        assert_eq!(merge_row(&deleted, &finished).state, "deleted");
+        assert_eq!(merge_row(&finished, &deleted).state, "deleted");
+        let accepted = row("ended", Some("2026-11-01T00:00:00.000Z"), 20, false);
+        assert_eq!(merge_row(&deleted, &accepted).state, "ended");
     }
 }

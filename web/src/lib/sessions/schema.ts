@@ -61,7 +61,13 @@ export interface SyncPosition {
   readonly after: number;
   readonly base: number;
   readonly sweep: boolean;
+  readonly history: boolean;
   readonly epoch: string | null;
+}
+
+export interface PendingDelete {
+  readonly id: string;
+  readonly stamp: string;
 }
 
 export interface SessionsEnvelope extends SyncPosition {
@@ -71,6 +77,7 @@ export interface SessionsEnvelope extends SyncPosition {
   readonly seen: readonly string[];
   readonly purged: number;
   readonly lastSeenAt: number;
+  readonly pendingDeletes: readonly PendingDelete[];
 }
 
 export type SessionWireRow =
@@ -105,6 +112,7 @@ export interface SessionRound {
   readonly latestRev: number;
   readonly more: boolean;
   readonly tombstoneFloor: number;
+  readonly history: boolean;
 }
 
 export interface ArchivePage {
@@ -121,11 +129,20 @@ export function emptyEnvelope(): SessionsEnvelope {
     after: -1,
     base: 0,
     sweep: false,
+    history: false,
     epoch: null,
     seen: [],
     purged: 0,
     lastSeenAt: 0,
+    pendingDeletes: [],
   };
+}
+
+function decodePendingDelete(raw: unknown): PendingDelete | undefined {
+  const obj = asObject(raw);
+  const id = asString(obj?.id);
+  const stamp = asString(obj?.stamp);
+  return id === undefined || stamp === undefined ? undefined : { id, stamp };
 }
 
 export function isOpen(thread: ReadingThread, nowMs: number = Date.now()): boolean {
@@ -324,10 +341,12 @@ export function decodeEnvelope(raw: unknown): SessionsEnvelope | undefined {
     after: asNumber(obj.after, -1, Number.MAX_SAFE_INTEGER) ?? -1,
     base: asNumber(obj.base, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     sweep: obj.sweep === true,
+    history: obj.history === true,
     epoch: stringOrNull(obj.epoch),
     seen: asArray(obj.seen, asString),
     purged: asNumber(obj.purged, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     lastSeenAt: asNumber(obj.lastSeenAt, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    pendingDeletes: asArray(obj.pendingDeletes, decodePendingDelete),
   };
 }
 
@@ -372,6 +391,7 @@ export function decodeSessionRound(raw: unknown): SessionRound | null {
     latestRev: asNumber(obj.latestRev, 0, bound) ?? 0,
     more: obj.more === true,
     tombstoneFloor: asNumber(obj.tombstoneFloor, 0, bound) ?? 0,
+    history: obj.history === true,
   };
 }
 

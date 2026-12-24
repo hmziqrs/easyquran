@@ -379,7 +379,7 @@ pub struct V1AutosavePayload {
     pub post_id: i32,
     #[validate(nested)]
     pub content: EditorJsDocument,
-    pub updated_at: DateTimeWithTimeZone,
+    pub updated_at: Option<DateTimeWithTimeZone>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Validate)]

@@ -606,5 +606,9 @@
   "reader_download_script_simple_clean": "Simple-clean",
   "reader_download_script_indopak": "IndoPak",
   "reader_download_script_tajweed": "Tajweed",
-  "reader_download_script_translation": "Translation"
+  "reader_download_script_translation": "Translation",
+  "reader_export_account_cached": "Your sign-in could not be confirmed, so your file has only the account data already saved on this device. It may be out of date or incomplete. Check your connection and export again.",
+  "reader_export_account_unconfirmed": "Your file was saved without your account's data, because your sign-in could not be confirmed. Check your connection and export again.",
+  "reader_export_history_preparing": "Preparing your export with the reading history saved in your account…",
+  "reader_export_history_incomplete": "Your file was saved without all of your account's reading history, because it could not be fetched. Check your connection and export again."
 }

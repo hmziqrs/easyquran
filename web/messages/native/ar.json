@@ -67,5 +67,6 @@
   "native_search_offer_more": "ترجمات أخرى",
   "native_search_idle": "ابحث في القرآن وفي الترجمات التي تختارها.",
   "native_search_remove_translation": "إزالة {name}",
-  "native_page_jump_placeholder": "صفحة 1–604"
+  "native_page_jump_placeholder": "صفحة 1–604",
+  "native_session_not_saved": "تعذّر حفظ تسجيل دخولك على هذا الجهاز. ستحتاج إلى تسجيل الدخول مجددًا بعد إغلاق التطبيق."
 }

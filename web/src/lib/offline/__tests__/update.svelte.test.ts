@@ -1,16 +1,6 @@
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const SVELTE_INTERNAL_CLIENT_ID = String("svelte/internal/client");
-interface SvelteInternalClient {
-  effect: (fn: () => void) => void;
-  effect_root: (fn: () => void) => () => void;
-}
-// why: svelte/internal/client has no type declarations, so load through a string specifier.
-async function loadSvelteInternalClient(): Promise<SvelteInternalClient> {
-  return (await import(/* @vite-ignore */ SVELTE_INTERNAL_CLIENT_ID)) as SvelteInternalClient;
-}
-
 import {
   PREPARE_RELOAD,
   PREPARE_RELOAD_EVENT,
@@ -648,9 +638,8 @@ describe("UpdateStore fresh-tab silent adoption", () => {
     installHarness(new FakeWorker("app-1"), new FakeWorker("app-2"));
     const store = createUpdate();
     const seen: boolean[] = [];
-    const { effect, effect_root } = await loadSvelteInternalClient();
-    const stop = effect_root(() => {
-      effect(() => {
+    const stop = $effect.root(() => {
+      $effect(() => {
         seen.push(store.available);
       });
     });

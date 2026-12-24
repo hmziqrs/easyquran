@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::BTreeMap};
+use std::{cell::RefCell, collections::BTreeMap, future::Future, pin::Pin};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum KvError {
@@ -34,11 +34,17 @@ impl KeyStoreKind {
     }
 }
 
+pub type Flushed<'a> = Pin<Box<dyn Future<Output = Result<(), KvError>> + 'a>>;
+
 pub trait SecretStore {
     fn get(&self, key: &str) -> Option<String>;
     fn set(&self, key: &str, value: &str) -> Result<(), KvError>;
     fn remove(&self, key: &str);
     fn kind(&self) -> KeyStoreKind;
+
+    fn flushed(&self) -> Flushed<'_> {
+        Box::pin(std::future::ready(Ok(())))
+    }
 }
 
 #[derive(Debug, Default)]

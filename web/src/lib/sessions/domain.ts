@@ -65,6 +65,7 @@ export function createSessionsDomain(
           client: SYNC_CLIENT,
           since: requested.since,
           after: requested.after,
+          history: true,
           mutations: sent,
         },
         signal,

@@ -36,11 +36,11 @@ describe("marketing localization boundaries", () => {
   });
 
   it("loads both appearance panels lazily", () => {
-    const marketingTweaks = source("../../../routes/(marketing)/_components/MarketingTweaks.svelte");
+    const marketingLayout = source("../../../routes/(marketing)/+layout.svelte");
     const readerLayout = source("../../../routes/(application)/+layout.svelte");
     const tweaks = source("../../components/tweaks/Tweaks.svelte");
 
-    expect(marketingTweaks).toContain('await import("#lib/i18n/appearance-copy.js")');
+    expect(marketingLayout).toContain('await import("#lib/i18n/appearance-copy.js")');
     expect(readerLayout).toContain('await import("#lib/i18n/reader-settings-copy.js")');
     expect(tweaks).toContain("loadCopy");
     expect(tweaks).not.toContain("DEFAULT_COPY");

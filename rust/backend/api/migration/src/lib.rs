@@ -44,6 +44,9 @@ mod m000210_user_age_declared;
 mod m000220_retention_sweep_indexes;
 mod m000230_reset_code_attempts;
 mod m000240_data_request_deferral;
+mod m000260_sync_purged_and_clamped;
+mod m000270_billing_durable_intents;
+mod m000280_billing_tables;
 
 pub struct Migrator;
 
@@ -95,6 +98,9 @@ impl MigratorTrait for Migrator {
             Box::new(m000220_retention_sweep_indexes::Migration),
             Box::new(m000230_reset_code_attempts::Migration),
             Box::new(m000240_data_request_deferral::Migration),
+            Box::new(m000260_sync_purged_and_clamped::Migration),
+            Box::new(m000270_billing_durable_intents::Migration),
+            Box::new(m000280_billing_tables::Migration),
         ]
     }
 }

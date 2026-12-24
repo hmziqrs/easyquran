@@ -2,7 +2,8 @@ use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
 
 use super::provider::{
-    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, SubscriptionInfo, WebhookEvent,
+    accepted_currencies, major_to_cents, BillingError, BillingProvider, CheckoutSession,
+    ParsedWebhook, PlanCharge, SubscriptionInfo, WebhookEvent,
 };
 
 use crate::state::build_http_client;
@@ -11,6 +12,7 @@ pub struct MercadoPagoProvider {
     pub access_token: SecretString,
     pub webhook_secret: SecretString,
     pub base_url: String,
+    pub currencies: Vec<String>,
     pub http_client: reqwest::Client,
 }
 
@@ -87,6 +89,7 @@ impl MercadoPagoProvider {
             webhook_secret: webhook_secret.into(),
             base_url: std::env::var("MERCADO_PAGO_API_BASE_URL")
                 .unwrap_or_else(|_| "https://api.mercadopago.com".to_string()),
+            currencies: accepted_currencies("MERCADO_PAGO_CURRENCIES", "BRL"),
             http_client: build_http_client(),
         }
     }
@@ -98,6 +101,11 @@ impl MercadoPagoProvider {
 
     pub fn with_http_client(mut self, client: reqwest::Client) -> Self {
         self.http_client = client;
+        self
+    }
+
+    pub fn with_currencies(mut self, currencies: &[&str]) -> Self {
+        self.currencies = currencies.iter().map(|c| c.to_ascii_uppercase()).collect();
         self
     }
 }
@@ -118,14 +126,19 @@ impl BillingProvider for MercadoPagoProvider {
         "mercado_pago"
     }
 
+    fn charges_stored_price(&self) -> bool {
+        true
+    }
+
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
-        user_id: i32,
+        _user_id: i32,
         success_url: &str,
         cancel_url: &str,
     ) -> Result<CheckoutSession, BillingError> {
+        let currency = plan.checked_currency("mercado_pago", &self.currencies)?;
         let client = self.http_client.clone();
 
         let notification_url = std::env::var("MERCADO_PAGO_WEBHOOK_URL")
@@ -141,13 +154,15 @@ impl BillingProvider for MercadoPagoProvider {
                 })
             });
 
+        // why: a payment carries the preference's external_reference, not the preference id.
+        let checkout_ref = uuid::Uuid::new_v4().to_string();
         let mut body = serde_json::json!({
             "items": [
                 {
-                    "title": format!("Plan: {}", plan_slug),
+                    "title": format!("Plan: {}", plan.slug),
                     "quantity": 1,
-                    "unit_price": plan_slug.parse::<f64>().unwrap_or(99.90),
-                    "currency_id": "BRL",
+                    "unit_price": plan.major_units(),
+                    "currency_id": currency,
                 }
             ],
             "payer": {
@@ -159,7 +174,7 @@ impl BillingProvider for MercadoPagoProvider {
                 "pending": success_url,
             },
             "auto_return": "approved",
-            "external_reference": user_id.to_string(),
+            "external_reference": checkout_ref,
         });
         if let Some(url) = notification_url {
             body["notification_url"] = serde_json::Value::String(url);
@@ -188,7 +203,7 @@ impl BillingProvider for MercadoPagoProvider {
             .map_err(|e| BillingError::ProviderApi(e.to_string()))?;
 
         Ok(CheckoutSession {
-            session_id: data["id"].as_str().unwrap_or_default().to_string(),
+            session_id: checkout_ref,
             checkout_url: data["init_point"].as_str().unwrap_or_default().to_string(),
         })
     }
@@ -431,7 +446,7 @@ impl MercadoPagoProvider {
             resource_id(&resource["id"])
         };
         let checkout_session_id =
-            resource_id(&resource["preference_id"]).or_else(|| subscription_id.clone());
+            resource_id(&resource["external_reference"]).or_else(|| subscription_id.clone());
         let payment_id = if payment {
             resource_id(&resource["id"])
         } else {
@@ -462,7 +477,7 @@ impl MercadoPagoProvider {
                 .and_then(|s| s.parse().ok()),
             amount_cents: billing_details["transaction_amount"]
                 .as_f64()
-                .map(|f| (f * 100.0) as i64),
+                .map(major_to_cents),
             currency: billing_details["currency_id"].as_str().map(String::from),
             data,
         })
@@ -528,7 +543,7 @@ mod tests {
         assert_eq!(parsed.user_id, Some(7));
         assert_eq!(parsed.customer_id, "42");
         assert_eq!(parsed.amount_cents, Some(100));
-        assert_eq!(parsed.checkout_session_id, None);
+        assert_eq!(parsed.checkout_session_id.as_deref(), Some("7"));
         assert_ne!(parsed.subscription_id.as_deref(), Some("victim_checkout"));
     }
 

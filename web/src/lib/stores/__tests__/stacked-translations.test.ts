@@ -61,9 +61,10 @@ describe("StackedTranslationsStore", () => {
   });
 
   it("toggle beyond the cap is ignored", () => {
-    store.setIds(["a", "b", "c", "d", "e"]);
-    store.toggle("f");
-    expect(store.ids).toEqual(["a", "b", "c", "d", "e"]);
+    const full = Array.from({ length: STACKED_MAX_EXTRAS }, (_, i) => `t${i + 1}`);
+    store.setIds(full);
+    store.toggle("over");
+    expect(store.ids).toEqual(full);
   });
 
   it("reorder moves an id up and down", () => {

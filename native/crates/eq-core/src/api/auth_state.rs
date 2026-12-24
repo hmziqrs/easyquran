@@ -405,12 +405,14 @@ impl AuthMachine {
         {
             crate::device::register::forget_registered_token(self.kv.as_ref(), user_id);
         }
-        self.client.log_out().await?;
+        let departed = self.client.end_session();
+        let _ = self.client.secrets().flushed().await;
         *self.totp.borrow_mut() = None;
         self.transition(TransitionKind::Logout, previous);
         self.set_phase(AuthPhase::SignedOut {
             session_expired: false,
         });
+        self.client.revoke_departed(departed).await;
         Ok(())
     }
 

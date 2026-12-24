@@ -147,7 +147,7 @@ describe("decodeSettingsDoc", () => {
         translationSize: 15,
         translationFamily: "serif",
       },
-      privacy: { analytics: false, advertising: true },
+      privacy: { analytics: true, advertising: true },
     };
     expect(decodeSettingsDoc(doc)).toEqual(doc);
   });
@@ -164,7 +164,7 @@ describe("decodeSettingsDoc", () => {
         translationSize: 17,
         translationFamily: "sans",
       },
-      privacy: { analytics: false, advertising: false },
+      privacy: { analytics: true, advertising: false },
     });
     const out = decodeSettingsDoc({
       v: 1,
@@ -194,7 +194,7 @@ describe("decodeSettingsDoc", () => {
       translationFamily: "sans",
     });
     expect(out?.privacy).toEqual({
-      analytics: false,
+      analytics: true,
       advertising: false,
     });
   });

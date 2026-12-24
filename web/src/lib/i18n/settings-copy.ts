@@ -186,6 +186,7 @@ import {
   settings_data_import,
   settings_data_import_done,
   settings_data_import_invalid,
+  settings_data_import_not_kept,
   settings_data_import_note,
   settings_data_intro,
   settings_section_data,
@@ -228,6 +229,7 @@ export interface SettingsCopy {
     readonly importNote: string;
     readonly imported: (added: number, skipped: number) => string;
     readonly invalid: (count: number) => string;
+    readonly notKept: (count: number) => string;
     readonly errors: {
       readonly malformed: string;
       readonly notExport: string;
@@ -673,6 +675,7 @@ export function getSettingsCopy(locale: UiLocale = getLocale()): SettingsCopy {
       importNote: noArgs(settings_data_import_note),
       imported: (added, skipped) => settings_data_import_done({ added, skipped }, options),
       invalid: (count) => settings_data_import_invalid({ count }, options),
+      notKept: (count) => settings_data_import_not_kept({ count }, options),
       errors: {
         malformed: noArgs(settings_data_error_malformed),
         notExport: noArgs(settings_data_error_not_export),

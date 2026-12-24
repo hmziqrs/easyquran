@@ -1,16 +1,21 @@
 use async_trait::async_trait;
+use reqwest::Method;
 use secrecy::{ExposeSecret, SecretString};
 
 use super::provider::{
-    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, SubscriptionInfo, WebhookEvent,
+    accepted_currencies, BillingError, BillingProvider, CheckoutSession, ParsedWebhook, PlanCharge,
+    SubscriptionInfo, WebhookEvent,
 };
 
 use crate::state::build_http_client;
+
+const API_VERSION: &str = "2026-10-06";
 
 pub struct RevolutProvider {
     pub api_key: SecretString,
     pub webhook_secret: SecretString,
     pub base_url: String,
+    pub currencies: Vec<String>,
     pub http_client: reqwest::Client,
 }
 
@@ -20,7 +25,8 @@ impl RevolutProvider {
             api_key: api_key.into(),
             webhook_secret: webhook_secret.into(),
             base_url: std::env::var("REVOLUT_API_BASE_URL")
-                .unwrap_or_else(|_| "https://merchant.revolut.com/api/1.0".to_string()),
+                .unwrap_or_else(|_| "https://merchant.revolut.com/api".to_string()),
+            currencies: accepted_currencies("REVOLUT_CURRENCIES", "EUR"),
             http_client: build_http_client(),
         }
     }
@@ -33,6 +39,47 @@ impl RevolutProvider {
     pub fn with_http_client(mut self, client: reqwest::Client) -> Self {
         self.http_client = client;
         self
+    }
+
+    pub fn with_currencies(mut self, currencies: &[&str]) -> Self {
+        self.currencies = currencies.iter().map(|c| c.to_ascii_uppercase()).collect();
+        self
+    }
+
+    fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
+        self.http_client
+            .request(method, format!("{}{path}", self.base_url))
+            .bearer_auth(self.api_key.expose_secret())
+            .header("Revolut-Api-Version", API_VERSION)
+    }
+
+    async fn completed_order(&self, order_id: &str) -> Result<(i64, String), BillingError> {
+        let well_formed = !order_id.is_empty()
+            && order_id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'));
+        if !well_formed {
+            return Err(BillingError::WebhookVerification(
+                "Invalid Revolut order id".into(),
+            ));
+        }
+        let order: serde_json::Value = self
+            .request(Method::GET, &format!("/orders/{order_id}"))
+            .send()
+            .await
+            .map_err(|e| BillingError::ProviderApi(e.to_string()))?
+            .error_for_status()
+            .map_err(|e| BillingError::ProviderApi(e.to_string()))?
+            .json()
+            .await
+            .map_err(|e| BillingError::ProviderApi(e.to_string()))?;
+        let paid = order["state"].as_str() == Some("completed");
+        match (order["amount"].as_i64(), order["currency"].as_str()) {
+            (Some(amount), Some(currency)) if paid => Ok((amount, currency.to_string())),
+            _ => Err(BillingError::ProviderApi(format!(
+                "Revolut order {order_id} does not read back as completed"
+            ))),
+        }
     }
 }
 
@@ -52,36 +99,34 @@ impl BillingProvider for RevolutProvider {
         "revolut"
     }
 
+    fn charges_stored_price(&self) -> bool {
+        true
+    }
+
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
         user_id: i32,
         success_url: &str,
-        cancel_url: &str,
+        _cancel_url: &str,
     ) -> Result<CheckoutSession, BillingError> {
-        let client = self.http_client.clone();
+        let currency = plan.checked_currency("revolut", &self.currencies)?;
 
         let body = serde_json::json!({
-            "amount": plan_slug.parse::<i64>().unwrap_or(9999),
-            "currency": "EUR",
-            "description": format!("Plan: {}", plan_slug),
+            "amount": plan.price_cents,
+            "currency": currency,
+            "description": format!("Plan: {}", plan.slug),
             "metadata": {
                 "user_id": user_id.to_string(),
                 "customer_email": customer_email,
-                "plan_slug": plan_slug,
+                "plan_slug": plan.slug,
             },
             "redirect_url": success_url,
-            "cancel_url": cancel_url,
         });
 
-        let resp = client
-            .post(format!("{}/orders", self.base_url))
-            .header(
-                "Authorization",
-                format!("Bearer {}", self.api_key.expose_secret()),
-            )
-            .header("Content-Type", "application/json")
+        let resp = self
+            .request(Method::POST, "/orders")
             .json(&body)
             .send()
             .await
@@ -111,18 +156,9 @@ impl BillingProvider for RevolutProvider {
         provider_subscription_id: &str,
         _immediately: bool,
     ) -> Result<(), BillingError> {
-        let client = self.http_client.clone();
-        let url = format!(
-            "{}/subscriptions/{}/cancel",
-            self.base_url, provider_subscription_id
-        );
-
-        let resp = client
-            .post(&url)
-            .header(
-                "Authorization",
-                format!("Bearer {}", self.api_key.expose_secret()),
-            )
+        let path = format!("/subscriptions/{provider_subscription_id}/cancel");
+        let resp = self
+            .request(Method::POST, &path)
             .send()
             .await
             .map_err(|e| BillingError::ProviderApi(e.to_string()))?;
@@ -139,18 +175,9 @@ impl BillingProvider for RevolutProvider {
         &self,
         provider_subscription_id: &str,
     ) -> Result<SubscriptionInfo, BillingError> {
-        let client = self.http_client.clone();
-        let url = format!(
-            "{}/subscriptions/{}",
-            self.base_url, provider_subscription_id
-        );
-
-        let resp = client
-            .get(&url)
-            .header(
-                "Authorization",
-                format!("Bearer {}", self.api_key.expose_secret()),
-            )
+        let path = format!("/subscriptions/{provider_subscription_id}");
+        let resp = self
+            .request(Method::GET, &path)
             .send()
             .await
             .map_err(|e| BillingError::ProviderApi(e.to_string()))?;
@@ -213,7 +240,8 @@ impl BillingProvider for RevolutProvider {
 
         let payload_str = std::str::from_utf8(&event.payload)
             .map_err(|e| BillingError::WebhookVerification(e.to_string()))?;
-        let mut manifest = Vec::with_capacity(ts.len() + 1 + event.payload.len());
+        let mut manifest = Vec::with_capacity(ts.len() + 4 + event.payload.len());
+        manifest.extend_from_slice(b"v1.");
         manifest.extend_from_slice(ts.as_bytes());
         manifest.push(b'.');
         manifest.extend_from_slice(&event.payload);
@@ -241,6 +269,13 @@ impl BillingProvider for RevolutProvider {
         .to_string();
 
         let order_id = data["order_id"].as_str().map(String::from);
+        let paid = match native_event {
+            "ORDER_COMPLETED" => Some(
+                self.completed_order(order_id.as_deref().unwrap_or_default())
+                    .await?,
+            ),
+            _ => None,
+        };
 
         Ok(ParsedWebhook {
             event_type,
@@ -251,8 +286,8 @@ impl BillingProvider for RevolutProvider {
             current_period_end: None,
             subscription_status: None,
             user_id: None,
-            amount_cents: None,
-            currency: None,
+            amount_cents: paid.as_ref().map(|(amount, _)| *amount),
+            currency: paid.map(|(_, currency)| currency),
             data,
         })
     }
@@ -285,7 +320,7 @@ mod tests {
         let provider = RevolutProvider::new("rev_test_key".into(), "whsec_test".into());
         assert_eq!(provider.api_key.expose_secret(), "rev_test_key");
         assert_eq!(provider.webhook_secret.expose_secret(), "whsec_test");
-        assert_eq!(provider.base_url, "https://merchant.revolut.com/api/1.0");
+        assert_eq!(provider.base_url, "https://merchant.revolut.com/api");
     }
 
     #[test]
@@ -299,7 +334,7 @@ mod tests {
 
     fn signed_revolut(payload: &[u8], ts: i64, secret: &str) -> WebhookEvent {
         let ts_str = ts.to_string();
-        let mut msg = Vec::with_capacity(ts_str.len() + 1 + payload.len());
+        let mut msg = b"v1.".to_vec();
         msg.extend_from_slice(ts_str.as_bytes());
         msg.push(b'.');
         msg.extend_from_slice(payload);
@@ -317,7 +352,21 @@ mod tests {
 
     #[tokio::test]
     async fn verify_webhook_normalizes_native_events_to_canonical() {
-        let provider = RevolutProvider::new("k".into(), "whsec".into());
+        let server = wiremock::MockServer::start().await;
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path("/orders/ord_1"))
+            .and(wiremock::matchers::header(
+                "Revolut-Api-Version",
+                API_VERSION,
+            ))
+            .respond_with(
+                wiremock::ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "id": "ord_1", "state": "completed", "amount": 900, "currency": "EUR"
+                })),
+            )
+            .mount(&server)
+            .await;
+        let provider = RevolutProvider::new("k".into(), "whsec".into()).with_base_url(server.uri());
         let now = chrono::Utc::now().timestamp();
 
         let cases: &[(&str, &str)] = &[
@@ -355,7 +404,8 @@ mod tests {
         assert_eq!(parsed.payment_id.as_deref(), Some("ord_1"));
         assert_eq!(parsed.customer_id, "");
         assert_eq!(parsed.user_id, None);
-        assert_eq!(parsed.amount_cents, None);
+        assert_eq!(parsed.amount_cents, Some(900));
+        assert_eq!(parsed.currency.as_deref(), Some("EUR"));
 
         let mut evt = signed_revolut(
             br#"{"event":"ORDER_COMPLETED","order_id":"ord_1"}"#,

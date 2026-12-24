@@ -12,9 +12,10 @@ use validator::Validate;
 use crate::{
     db::sea_models::{
         reading_session::{
-            self, ProgressListItem, SessionListItem, ThreadOutcome, SESSIONS_DOMAIN,
+            self, ProgressListItem, PullScope, SessionListItem, ThreadOutcome, SESSIONS_DOMAIN,
         },
-        sync_counter, user_device,
+        sync_counter::{self, SyncRow},
+        user_device,
     },
     error::{DbResult, DbResultExt, ErrorCode, ErrorResponse},
     extractors::{ValidatedJson, ValidatedQuery},
@@ -210,21 +211,25 @@ async fn apply_valid(
     }
 
     let id = m.id.as_deref().unwrap_or_default();
-    let incoming = registers_of(m, raw, server_ms);
-    let clamped = sync_counter::clamped_registers(
-        &incoming,
-        [
+    let mut incoming = registers_of(m, raw, server_ms);
+    let clamped = sync_counter::pin_clamped_stamps(
+        tx,
+        user_id,
+        SESSIONS_DOMAIN,
+        id,
+        &mut incoming,
+        &[
             ("identity", m.identity_stamp.as_deref()),
             ("cursor", m.cursor_stamp.as_deref()),
             ("lifecycle", m.lifecycle_stamp.as_deref()),
         ],
-    );
-    let verdict = match reading_session::Entity::merge_write(
+    )
+    .await?;
+    let mut verdict = match reading_session::Entity::merge_write(
         tx,
         user_id,
         id,
         &incoming,
-        &clamped,
         &updated_at,
     )
     .await?
@@ -239,6 +244,18 @@ async fn apply_valid(
         ThreadOutcome::SupersededUnstamped => json!({ "id": id, "status": "superseded" }),
         ThreadOutcome::Incomplete => rejected(id.to_string(), "a new thread needs all registers"),
     };
+    let clamped: Vec<(&str, &str)> = clamped
+        .iter()
+        .map(|(register, assigned)| (register.as_str(), assigned.as_str()))
+        .collect();
+    let row = SyncRow {
+        user_id,
+        domain: SESSIONS_DOMAIN,
+        table: "reading_sessions",
+        key_column: "id",
+        key: id,
+    };
+    sync_counter::report_clamped(tx, row, &clamped, &mut verdict).await?;
     Ok(verdict)
 }
 
@@ -253,10 +270,10 @@ async fn pull_page(
     tx: &DatabaseTransaction,
     user_id: i32,
     after: i64,
-    full: bool,
+    scope: PullScope,
 ) -> DbResult<PullPage> {
     let sessions =
-        reading_session::Entity::page_since(tx, user_id, after, full, PULL_PAGE + 1).await?;
+        reading_session::Entity::page_since(tx, user_id, after, scope, PULL_PAGE + 1).await?;
     let progress =
         reading_session::Entity::progress_since(tx, user_id, after, PULL_PAGE + 1).await?;
     let mut revs: Vec<i64> = sessions
@@ -373,12 +390,17 @@ pub async fn sync(
             results.push(apply_valid(&tx, user.id, &m, raw, server_ms).await?);
         }
         let full = since == 0;
+        let scope = match (full, payload.history) {
+            (false, _) => PullScope::Changes,
+            (true, Some(true)) => PullScope::Kept,
+            (true, _) => PullScope::Open,
+        };
         let after = if full {
             payload.after.unwrap_or(-1)
         } else {
             since
         };
-        let page = pull_page(&tx, user.id, after, full).await?;
+        let page = pull_page(&tx, user.id, after, scope).await?;
         let names = page_device_names(&tx, user.id, &page).await?;
         let latest = sync_counter::current_rev(&tx, user.id, SESSIONS_DOMAIN).await?;
         let floor = sync_counter::floor_rev(&tx, user.id, SESSIONS_DOMAIN).await?;
@@ -444,6 +466,7 @@ pub async fn sync(
             "latestRev": latest,
             "more": page.more,
             "tombstoneFloor": floor,
+            "history": since == 0 && payload.history == Some(true),
         })),
     ))
 }

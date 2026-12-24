@@ -2,7 +2,8 @@ use async_trait::async_trait;
 use secrecy::{ExposeSecret, SecretString};
 
 use super::provider::{
-    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, SubscriptionInfo, WebhookEvent,
+    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, PlanCharge, SubscriptionInfo,
+    WebhookEvent,
 };
 
 use crate::state::build_http_client;
@@ -73,7 +74,7 @@ impl BillingProvider for PolarProvider {
 
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
         user_id: i32,
         success_url: &str,
@@ -81,7 +82,7 @@ impl BillingProvider for PolarProvider {
     ) -> Result<CheckoutSession, BillingError> {
         let client = self.http_client.clone();
         let body = serde_json::json!({
-            "product_id": plan_slug,
+            "product_id": plan.slug,
             "customer_email": customer_email,
             "metadata": { "user_id": user_id },
             "success_url": success_url,
@@ -118,16 +119,22 @@ impl BillingProvider for PolarProvider {
     async fn cancel_subscription(
         &self,
         provider_subscription_id: &str,
-        _immediately: bool,
+        immediately: bool,
     ) -> Result<(), BillingError> {
         let client = self.http_client.clone();
         let url = format!(
-            "{}/v1/subscriptions/{}/cancel",
+            "{}/v1/subscriptions/{}",
             self.base_url, provider_subscription_id
         );
 
-        let resp = client
-            .post(&url)
+        let request = if immediately {
+            client.delete(&url)
+        } else {
+            client
+                .patch(&url)
+                .json(&serde_json::json!({ "cancel_at_period_end": true }))
+        };
+        let resp = request
             .header(
                 "Authorization",
                 format!("Bearer {}", self.access_token.expose_secret()),
@@ -209,12 +216,10 @@ impl BillingProvider for PolarProvider {
             "checkout.updated" | "checkout.created" if checkout_succeeded => {
                 super::provider::canonical::CHECKOUT_COMPLETED
             }
-            "subscription.updated" | "subscription.active" => {
+            "subscription.updated" | "subscription.active" | "subscription.canceled" => {
                 super::provider::canonical::SUBSCRIPTION_UPDATED
             }
-            "subscription.revoked" | "subscription.canceled" => {
-                super::provider::canonical::SUBSCRIPTION_DELETED
-            }
+            "subscription.revoked" => super::provider::canonical::SUBSCRIPTION_DELETED,
             other => other,
         }
         .to_string();
@@ -229,15 +234,23 @@ impl BillingProvider for PolarProvider {
                 },
             };
 
+        let own_id = obj["id"].as_str();
+        let is_subscription = native_event.starts_with("subscription.");
+        let subscription_id = obj["subscription_id"]
+            .as_str()
+            .or_else(|| own_id.filter(|_| is_subscription));
+        let checkout_id = if is_subscription {
+            obj["checkout_id"].as_str()
+        } else {
+            own_id
+        };
+
         Ok(ParsedWebhook {
             event_type,
             customer_id: obj["customer_id"].as_str().unwrap_or_default().to_string(),
-            subscription_id: obj["subscription_id"]
-                .as_str()
-                .or_else(|| obj["id"].as_str())
-                .map(String::from),
+            subscription_id: subscription_id.map(String::from),
             payment_id: obj["order_id"].as_str().map(String::from),
-            checkout_session_id: obj["id"].as_str().map(String::from),
+            checkout_session_id: checkout_id.map(String::from),
             current_period_end,
             subscription_status: obj["status"].as_str().map(String::from),
             user_id: obj["metadata"]["user_id"]
@@ -460,8 +473,8 @@ mod tests {
                 "customer.subscription.deleted",
             ),
             (
-                r#"{"type":"subscription.canceled","data":{"id":"sub_1","status":"canceled"}}"#,
-                "customer.subscription.deleted",
+                r#"{"type":"subscription.canceled","data":{"id":"sub_1","status":"active"}}"#,
+                "customer.subscription.updated",
             ),
             (
                 r#"{"type":"refund.created","data":{"id":"ref_1","order_id":"o_1","subscription_id":"sub_1"}}"#,

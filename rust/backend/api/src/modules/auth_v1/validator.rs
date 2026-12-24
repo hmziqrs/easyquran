@@ -151,6 +151,7 @@ mod tests {
 
     #[test]
     fn validate_email_valid_addresses() {
+        let _env = crate::config::settings::TEST_ENV_MUTEX.lock().unwrap();
         assert!(validate_email("user@example.com").is_ok());
         assert!(validate_email("test.user@domain.org").is_ok());
         assert!(validate_email("a+b@c.co").is_ok());

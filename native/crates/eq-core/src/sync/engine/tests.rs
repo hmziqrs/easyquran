@@ -1565,3 +1565,71 @@ fn a_full_pull_drops_a_pushed_row_it_does_not_name() {
     let kept: Vec<i64> = a.marks().iter().map(|m| m.1).collect();
     assert_eq!(kept, [256]);
 }
+
+#[test]
+fn a_full_pull_drops_a_finished_thread_the_server_lost_only_when_it_names_history() {
+    for history in [false, true] {
+        let server = Server::new();
+        let (device, _) = synced_reader(&server, 70);
+        let id = device.threads()[0].0.clone();
+        sessions::dismiss(&mut device.store.borrow_mut(), &id).unwrap();
+        device.sync(&server);
+        apply_sessions(&device, &round(json!([]), "e1", 100, 100, false, 50));
+        let mut full = round(json!([]), "e1", 100, 100, false, 50);
+        full["history"] = json!(history);
+        apply_sessions(&device, &full);
+        assert_eq!(
+            device.threads().len(),
+            usize::from(!history),
+            "history={history}"
+        );
+    }
+}
+
+#[test]
+fn a_reimported_folder_refused_under_its_old_id_keeps_its_bookmarks() {
+    let source = Device::signed_in(71, 7, "dev-a");
+    let folder = bookmarks::create_folder(&mut source.store.borrow_mut(), "Hifz")
+        .unwrap()
+        .unwrap();
+    bookmarks::set_in_folder(
+        &mut source.store.borrow_mut(),
+        2,
+        255,
+        &folder.id,
+        true,
+        None,
+    )
+    .unwrap();
+    let rows = stored_marks(&source);
+    let device = Device::signed_in(72, 7, "dev-b");
+    bookmarks::import_rows(
+        &mut device.store.borrow_mut(),
+        std::slice::from_ref(&folder),
+        &rows,
+    )
+    .unwrap();
+    let sent = bookmarks::dirty_rows(&device.store.borrow()).unwrap();
+    let results: Vec<Value> = sent
+        .iter()
+        .map(|m| match m["kind"] == "folder.upsert" {
+            true => json!({ "id": m["id"], "status": "superseded" }),
+            false => json!({ "id": m["id"], "status": "applied", "stamps": { "row": m["stamp"] } }),
+        })
+        .collect();
+    let response = json!({
+        "syncEpoch": "e1", "rev": 1, "latestRev": 1, "more": false, "tombstoneFloor": 0,
+        "folders": [], "bookmarks": [], "results": results,
+    });
+    bookmarks::apply_round(&mut device.store.borrow_mut(), &response, &sent).unwrap();
+    let marks = device.marks();
+    assert_eq!(marks.len(), 1);
+    assert_ne!(marks[0].2, folder.id);
+    assert_eq!(
+        bookmarks::folder_by_id(&device.store.borrow(), &marks[0].2)
+            .unwrap()
+            .map(|f| f.name),
+        Some("Hifz".to_owned())
+    );
+    assert!(device.pending() > 0);
+}

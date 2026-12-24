@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 
-use crate::{db::sea_models::tag, error::DbResult};
+use crate::{
+    db::sea_models::tag,
+    error::{DbResult, ErrorCode, ErrorResponse},
+};
 use ruxlog_types::PaginatedList;
 use sea_orm::{
     entity::prelude::*, prelude::Expr, sea_query::Alias, Condition, JoinType, Order, QueryOrder,
@@ -291,6 +294,18 @@ impl Entity {
         let post: Option<Model> = Self::find_by_id(post_id).one(conn).await?;
 
         if let Some(post_model) = post {
+            let pending = post_model.status == PostStatus::Draft
+                && post_model
+                    .published_at
+                    .is_some_and(|at| at > post_model.updated_at);
+            let cancels = pending && matches!(update_post.status, Some(PostStatus::Draft));
+            let overdue = pending
+                && post_model
+                    .published_at
+                    .is_some_and(|at| at <= update_post.updated_at);
+            let retimed = update_post
+                .published_at
+                .filter(|at| Some(*at) != post_model.published_at);
             let mut post_active: ActiveModel = post_model.into();
 
             if let Some(title) = update_post.title {
@@ -317,8 +332,13 @@ impl Entity {
                 post_active.status = Set(status);
             }
 
-            if let Some(published_at) = update_post.published_at {
+            if let Some(published_at) = retimed {
                 post_active.published_at = Set(Some(published_at));
+            } else if cancels {
+                post_active.published_at = Set(None);
+            } else if overdue {
+                let after_edit = update_post.updated_at + chrono::Duration::microseconds(1);
+                post_active.published_at = Set(Some(after_edit));
             }
 
             if let Some(category_id) = update_post.category_id {
@@ -358,7 +378,34 @@ impl Entity {
     }
 
     #[instrument(skip(conn), fields(post_id))]
-    pub async fn delete(conn: &DbConn, post_id: i32) -> DbResult<u64> {
+    pub async fn schedule<C: ConnectionTrait>(
+        conn: &C,
+        post_id: i32,
+        publish_at: DateTimeWithTimeZone,
+    ) -> DbResult<()> {
+        let now = chrono::Utc::now().fixed_offset();
+        if publish_at <= now {
+            return Err(ErrorResponse::new(ErrorCode::InvalidInput)
+                .with_message("publish_at must be in the future"));
+        }
+        let res = Self::update_many()
+            .col_expr(
+                Column::PublishedAt,
+                Expr::value(publish_at.to_utc().fixed_offset()),
+            )
+            .col_expr(Column::UpdatedAt, Expr::value(now))
+            .filter(Column::Id.eq(post_id))
+            .filter(Column::Status.eq(PostStatus::Draft))
+            .exec(conn)
+            .await?;
+        if res.rows_affected == 0 {
+            return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
+                .with_message("Only a draft can be scheduled"));
+        }
+        Ok(())
+    }
+
+    pub async fn delete<C: ConnectionTrait>(conn: &C, post_id: i32) -> DbResult<u64> {
         match Self::delete_by_id(post_id).exec(conn).await {
             Ok(result) => {
                 info!(

@@ -1,19 +1,9 @@
+import { ACCOUNT_KEY_PREFIXES } from "#lib/auth/account-traces.js";
 import { deleteDeviceKey } from "#lib/device/key-store.js";
 import { removeJSON } from "#lib/storage/safe-storage.js";
 import { destroyAllSyncRecords } from "#lib/sync/outbox.js";
 
-export const ACCOUNT_KEY_PREFIXES: readonly string[] = [
-  "easyquran.preferences.",
-  "easyquran.goals.",
-  "easyquran.notes.",
-  "easyquran.sessions.",
-  "easyquran.bookmarks.user.",
-  "easyquran.bookmarks.last-folder.",
-  "easyquran.sync.clock.",
-  "easyquran.device.registered.",
-  "easyquran.device.id.",
-  "easyquran.analytics.queue.",
-];
+export { ACCOUNT_KEY_PREFIXES };
 
 export async function purgeAccountLocalData(userId: number): Promise<void> {
   const owner = String(userId);

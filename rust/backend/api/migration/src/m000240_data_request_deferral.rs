@@ -8,7 +8,8 @@ async fn has_deferred_at<C: ConnectionTrait>(conn: &C) -> Result<bool, DbErr> {
     let row = conn
         .query_one(Statement::from_string(
             DatabaseBackend::Sqlite,
-            "SELECT 1 FROM pragma_table_info('data_requests') WHERE name = 'deferred_at'".to_string(),
+            "SELECT 1 FROM pragma_table_info('data_requests') WHERE name = 'deferred_at'"
+                .to_string(),
         ))
         .await?;
     Ok(row.is_some())

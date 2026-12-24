@@ -74,16 +74,6 @@ impl ApiClient {
         Ok(pending_totp_token(&reply.body))
     }
 
-    pub async fn log_out(&self) -> Result<(), ApiError> {
-        let result = self.post_empty("/auth/v1/log_out").await;
-        let gone = matches!(&result, Err(ApiError::Http(e)) if matches!(e.status, 401 | 403));
-        if result.is_ok() || gone {
-            self.clear_session();
-            return Ok(());
-        }
-        result.map(|_| ())
-    }
-
     pub async fn twofa_setup(&self, code: Option<&Secret>) -> Result<TwoFaSetup, ApiError> {
         let reply = match code {
             Some(code) => {

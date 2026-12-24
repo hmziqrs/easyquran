@@ -1,3 +1,13 @@
+use ruxlog::services::billing::provider::PlanCharge;
+
+fn plan(slug: &str) -> PlanCharge {
+    PlanCharge {
+        slug: slug.into(),
+        price_cents: 1234,
+        currency: "usd".into(),
+    }
+}
+
 mod billing_mock_tests {
     use base64::Engine;
     use hmac::{Hmac, Mac};
@@ -110,9 +120,7 @@ mod billing_mock_tests {
             }
             "revolut" => {
                 let ts = now.to_string();
-                let mut msg = Vec::with_capacity(ts.len() + 1 + payload.len());
-                msg.extend_from_slice(ts.as_bytes());
-                msg.push(b'.');
+                let mut msg = format!("v1.{ts}.").into_bytes();
                 msg.extend_from_slice(payload);
                 let v1 = sign_payload(secret, &msg);
                 headers.insert("Revolut-Request-Timestamp", ts.parse().unwrap());
@@ -156,7 +164,7 @@ mod billing_mock_tests {
 
         let result = provider
             .create_checkout(
-                "price_123",
+                &crate::plan("price_123"),
                 "user@example.com",
                 42,
                 "https://app.example.com/success",
@@ -185,7 +193,7 @@ mod billing_mock_tests {
 
         let result = provider
             .create_checkout(
-                "price_invalid",
+                &crate::plan("price_invalid"),
                 "user@example.com",
                 1,
                 "https://s.cx/s",
@@ -281,6 +289,7 @@ mod billing_mock_tests {
                     "customer": "cus_abc",
                     "subscription": "sub_xyz",
                     "payment_intent": "pi_123",
+                    "payment_status": "paid",
                     "metadata": { "user_id": "42" }
                 }
             }
@@ -435,7 +444,7 @@ mod billing_mock_tests {
 
             let result = polar_mock(&server)
                 .create_checkout(
-                    "prod_abc",
+                    &crate::plan("prod_abc"),
                     "user@test.com",
                     5,
                     "https://s.cx/s",
@@ -449,8 +458,8 @@ mod billing_mock_tests {
         #[tokio::test]
         async fn cancel_subscription() {
             let server = MockServer::start().await;
-            Mock::given(method("POST"))
-                .and(path("/v1/subscriptions/sub_pol/cancel"))
+            Mock::given(method("DELETE"))
+                .and(path("/v1/subscriptions/sub_pol"))
                 .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id": "sub_pol"})))
                 .mount(&server)
                 .await;
@@ -557,7 +566,7 @@ mod billing_mock_tests {
 
             let result = lemon_mock(&server)
                 .create_checkout(
-                    "var_123",
+                    &crate::plan("var_123"),
                     "user@test.com",
                     3,
                     "https://s.cx/s",
@@ -565,7 +574,14 @@ mod billing_mock_tests {
                 )
                 .await
                 .expect("ok");
-            assert_eq!(result.session_id, "ls_sess_1");
+            let sent: serde_json::Value = serde_json::from_slice(
+                &server.received_requests().await.expect("recorded")[0].body,
+            )
+            .expect("json");
+            assert_eq!(
+                sent["data"]["attributes"]["checkout_data"]["custom"]["checkout_ref"],
+                json!(result.session_id)
+            );
         }
 
         #[tokio::test]
@@ -658,7 +674,7 @@ mod billing_mock_tests {
 
             let result = paddle_mock(&server)
                 .create_checkout(
-                    "pri_123",
+                    &crate::plan("pri_123"),
                     "user@test.com",
                     9,
                     "https://s.cx/s",
@@ -673,7 +689,10 @@ mod billing_mock_tests {
         async fn cancel_subscription() {
             let server = MockServer::start().await;
             Mock::given(method("POST"))
-                .and(path("/subscriptions/sub_pad"))
+                .and(path("/subscriptions/sub_pad/cancel"))
+                .and(wiremock::matchers::body_json(
+                    json!({ "effective_from": "immediately" }),
+                ))
                 .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                     "data": { "id": "sub_pad", "status": "canceled" }
                 })))
@@ -786,7 +805,7 @@ mod billing_mock_tests {
 
             let result = razorpay_mock(&server)
                 .create_checkout(
-                    "plan_test",
+                    &crate::plan("plan_test"),
                     "user@test.com",
                     5,
                     "https://s.cx/s",
@@ -810,7 +829,13 @@ mod billing_mock_tests {
                 .await;
 
             let result = razorpay_mock(&server)
-                .create_checkout("bad_plan", "u@t.com", 1, "https://s", "https://c")
+                .create_checkout(
+                    &crate::plan("bad_plan"),
+                    "u@t.com",
+                    1,
+                    "https://s",
+                    "https://c",
+                )
                 .await;
             assert!(result.is_err());
             assert!(matches!(result.unwrap_err(), BillingError::ProviderApi(_)));
@@ -932,6 +957,7 @@ mod billing_mock_tests {
         fn mp_mock(server: &MockServer) -> MercadoPagoProvider {
             MercadoPagoProvider::new("mp_token".into(), "mp_whsec".into())
                 .with_base_url(server.uri())
+                .with_currencies(&["USD"])
         }
 
         #[tokio::test]
@@ -949,7 +975,7 @@ mod billing_mock_tests {
 
             let result = mp_mock(&server)
                 .create_checkout(
-                    "99.90",
+                    &crate::plan("99.90"),
                     "user@test.com",
                     3,
                     "https://s.cx/s",
@@ -957,7 +983,10 @@ mod billing_mock_tests {
                 )
                 .await
                 .expect("ok");
-            assert_eq!(result.session_id, "mp_pref_1");
+            let sent = &server.received_requests().await.expect("requests")[0];
+            let sent: serde_json::Value = serde_json::from_slice(&sent.body).expect("json");
+            assert_eq!(sent["external_reference"], result.session_id.as_str());
+            assert!(!result.session_id.is_empty());
             assert!(result.checkout_url.contains("/mp/checkout"));
         }
 
@@ -1009,7 +1038,7 @@ mod billing_mock_tests {
                 .and(header("Authorization", "Bearer tok"))
                 .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                     "id": 1234567890_i64, "status": "approved", "payer": {"id": "cus_mp1"},
-                    "preapproval_id": "sub_mp_w", "preference_id": "mp_preference"
+                    "preapproval_id": "sub_mp_w", "external_reference": "mp_checkout_ref"
                 })))
                 .expect(1)
                 .mount(&server)
@@ -1029,7 +1058,10 @@ mod billing_mock_tests {
             assert_eq!(parsed.customer_id, "cus_mp1");
             assert_eq!(parsed.subscription_id, Some("sub_mp_w".to_string()));
             assert_eq!(parsed.payment_id, Some("1234567890".to_string()));
-            assert_eq!(parsed.checkout_session_id.as_deref(), Some("mp_preference"));
+            assert_eq!(
+                parsed.checkout_session_id.as_deref(),
+                Some("mp_checkout_ref")
+            );
         }
 
         #[tokio::test]
@@ -1097,7 +1129,7 @@ mod billing_mock_tests {
 
             let result = awx_mock(&server)
                 .create_checkout(
-                    "99.00",
+                    &crate::plan("99.00"),
                     "user@test.com",
                     7,
                     "https://s.cx/s",
@@ -1166,9 +1198,9 @@ mod billing_mock_tests {
             let secret = "awx_secret_123";
             let provider = AirwallexProvider::new("c".into(), "k".into(), secret.into());
             let payload = json!({
-                "event_type": "payment_intent.created",
+                "name": "payment_intent.created",
                 "data": {
-                    "entity": {
+                    "object": {
                         "customer_id": "cus_awx",
                         "subscription_id": "sub_awx_w",
                         "payment_intent_id": "pi_awx_1",
@@ -1215,6 +1247,7 @@ mod billing_mock_tests {
         fn rev_mock(server: &MockServer) -> RevolutProvider {
             RevolutProvider::new("rev_api_key".into(), "rev_whsec".into())
                 .with_base_url(server.uri())
+                .with_currencies(&["USD"])
         }
 
         #[tokio::test]
@@ -1232,7 +1265,7 @@ mod billing_mock_tests {
 
             let result = rev_mock(&server)
                 .create_checkout(
-                    "9999",
+                    &crate::plan("9999"),
                     "user@test.com",
                     4,
                     "https://s.cx/s",
@@ -1283,7 +1316,16 @@ mod billing_mock_tests {
         #[tokio::test]
         async fn verify_webhook_valid_signature() {
             let secret = "rev_secret_123";
-            let provider = RevolutProvider::new("k".into(), secret.into());
+            let server = MockServer::start().await;
+            Mock::given(method("GET"))
+                .and(path("/orders/ord_rev_w"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "id": "ord_rev_w", "state": "completed", "amount": 1234, "currency": "USD"
+                })))
+                .mount(&server)
+                .await;
+            let provider =
+                RevolutProvider::new("k".into(), secret.into()).with_base_url(server.uri());
             let payload = json!({
                 "event": "ORDER_COMPLETED",
                 "order_id": "ord_rev_w",
@@ -1297,6 +1339,8 @@ mod billing_mock_tests {
             assert_eq!(parsed.event_type, "checkout.session.completed");
             assert_eq!(parsed.payment_id, Some("ord_rev_w".to_string()));
             assert_eq!(parsed.checkout_session_id.as_deref(), Some("ord_rev_w"));
+            assert_eq!(parsed.amount_cents, Some(1234));
+            assert_eq!(parsed.currency.as_deref(), Some("USD"));
             assert_eq!(parsed.customer_id, "");
             assert_eq!(parsed.subscription_id, None);
         }
@@ -1372,7 +1416,7 @@ mod billing_mock_tests {
 
             let result = paypal_mock(&server)
                 .create_checkout(
-                    "P_TESTPLAN",
+                    &crate::plan("P_TESTPLAN"),
                     "user@test.com",
                     8,
                     "https://s.cx/s",
@@ -1531,6 +1575,160 @@ mod billing_mock_tests {
         }
     }
 
+    mod outgoing_amount_tests {
+        use super::*;
+        use ruxlog::services::billing::airwallex::AirwallexProvider;
+        use ruxlog::services::billing::mercado_pago::MercadoPagoProvider;
+        use ruxlog::services::billing::paypal::PayPalProvider;
+        use ruxlog::services::billing::provider::PlanCharge;
+        use ruxlog::services::billing::razorpay::RazorpayProvider;
+        use ruxlog::services::billing::revolut::RevolutProvider;
+
+        fn priced(price_cents: i32, currency: &str) -> PlanCharge {
+            PlanCharge {
+                slug: "pro_monthly".into(),
+                price_cents,
+                currency: currency.into(),
+            }
+        }
+
+        async fn accepting_server() -> MockServer {
+            let server = MockServer::start().await;
+            Mock::given(method("POST"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "id": "x", "token": "t", "access_token": "t", "data": { "id": "x" }
+                })))
+                .mount(&server)
+                .await;
+            server
+        }
+
+        async fn order_body(provider: &dyn BillingProvider, server: &MockServer) -> String {
+            server.reset().await;
+            Mock::given(method("POST"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "id": "x", "token": "t", "access_token": "t", "data": { "id": "x" }
+                })))
+                .mount(server)
+                .await;
+            provider
+                .create_checkout(
+                    &priced(987_654, "gbp"),
+                    "u@t.com",
+                    1,
+                    "https://s",
+                    "https://c",
+                )
+                .await
+                .expect("checkout");
+            let sent = server.received_requests().await.expect("recorded");
+            String::from_utf8(sent.last().expect("request").body.clone()).expect("utf8")
+        }
+
+        fn quoting(server: &MockServer, accepted: &[&str]) -> Vec<Box<dyn BillingProvider>> {
+            vec![
+                Box::new(
+                    RevolutProvider::new("k".into(), "w".into())
+                        .with_base_url(server.uri())
+                        .with_currencies(accepted),
+                ),
+                Box::new(
+                    AirwallexProvider::new("c".into(), "k".into(), "w".into())
+                        .with_base_url(server.uri())
+                        .with_currencies(accepted),
+                ),
+                Box::new(
+                    MercadoPagoProvider::new("t".into(), "w".into())
+                        .with_base_url(server.uri())
+                        .with_currencies(accepted),
+                ),
+            ]
+        }
+
+        #[tokio::test]
+        async fn the_stored_price_is_what_each_provider_is_asked_to_charge() {
+            let server = accepting_server().await;
+            let mut sent = Vec::new();
+            for provider in quoting(&server, &["GBP"]) {
+                assert!(provider.charges_stored_price());
+                let body = order_body(provider.as_ref(), &server).await;
+                sent.push(serde_json::from_str::<serde_json::Value>(&body).expect("json"));
+            }
+            assert_eq!(sent[0]["amount"], json!(987_654));
+            assert_eq!(sent[0]["currency"], "GBP");
+            assert_eq!(sent[1]["amount"], json!(9876.54));
+            assert_eq!(sent[1]["currency"], "GBP");
+            assert_eq!(sent[2]["items"][0]["unit_price"], json!(9876.54));
+            assert_eq!(sent[2]["items"][0]["currency_id"], "GBP");
+        }
+
+        #[tokio::test]
+        async fn no_price_or_an_unconfigured_currency_sends_nothing() {
+            let server = accepting_server().await;
+            let cases = [
+                (0, "gbp"),
+                (-5, "gbp"),
+                (900, "usd"),
+                (900, ""),
+                (900, "jpy"),
+            ];
+            for provider in quoting(&server, &["GBP", "JPY"]) {
+                for (price, currency) in cases {
+                    let refused = provider
+                        .create_checkout(
+                            &priced(price, currency),
+                            "u@t.com",
+                            1,
+                            "https://s",
+                            "https://c",
+                        )
+                        .await;
+                    assert!(
+                        matches!(refused, Err(BillingError::Config(_))),
+                        "{} {price} {currency}",
+                        provider.provider_name()
+                    );
+                }
+            }
+            assert!(server
+                .received_requests()
+                .await
+                .expect("recorded")
+                .is_empty());
+        }
+
+        #[tokio::test]
+        async fn catalog_providers_send_their_price_id_and_no_amount_of_ours() {
+            let server = accepting_server().await;
+            let catalog: Vec<Box<dyn BillingProvider>> = vec![
+                Box::new(StripeProvider::new("k".into(), "w".into()).with_base_url(server.uri())),
+                Box::new(PolarProvider::new("k".into(), "w".into()).with_base_url(server.uri())),
+                Box::new(PaddleProvider::new("k".into(), "w".into()).with_base_url(server.uri())),
+                Box::new(
+                    PayPalProvider::new("c".into(), "s".into(), "w".into())
+                        .with_base_url(server.uri()),
+                ),
+                Box::new(
+                    RazorpayProvider::new("i".into(), "s".into(), "w".into())
+                        .with_base_url(server.uri()),
+                ),
+                Box::new(
+                    LemonSqueezyProvider::new("k".into(), "w".into(), "s".into())
+                        .with_base_url(server.uri()),
+                ),
+            ];
+            for provider in catalog {
+                let name = provider.provider_name();
+                assert!(!provider.charges_stored_price(), "{name}");
+                let body = order_body(provider.as_ref(), &server).await;
+                assert!(body.contains("pro_monthly"), "{name}: {body}");
+                for ours in ["987654", "9876.54", "amount", "unit_price"] {
+                    assert!(!body.contains(ours), "{name}: {body}");
+                }
+            }
+        }
+    }
+
     mod router_tests {
         use super::*;
         use ruxlog::services::billing::router::{BillingRouter, GeoRouter, GeoRulesConfig};
@@ -1584,7 +1782,7 @@ mod billing_mock_tests {
 
             let payload = json!({
                 "type": "checkout.session.completed",
-                "data": { "object": { "customer": "cus_1", "subscription": "sub_1" } }
+                "data": { "object": { "customer": "cus_1", "subscription": "sub_1", "payment_status": "paid" } }
             });
             let bytes = serde_json::to_vec(&payload).unwrap();
             let parsed = router
@@ -1629,7 +1827,13 @@ mod billing_mock_tests {
             let router = make_router(providers, "stripe");
 
             let session = router
-                .create_checkout("plan_1", "u@t.com", 1, "https://s", "https://c")
+                .create_checkout(
+                    &crate::plan("plan_1"),
+                    "u@t.com",
+                    1,
+                    "https://s",
+                    "https://c",
+                )
                 .await
                 .expect("ok");
             assert_eq!(session.session_id, "cs_fallback");
@@ -1642,37 +1846,11 @@ mod billing_mock_tests {
             let router = make_router(providers, "stripe");
 
             let result = router
-                .create_checkout("plan", "u@t.com", 1, "https://s", "https://c")
+                .create_checkout(&crate::plan("plan"), "u@t.com", 1, "https://s", "https://c")
                 .await;
             assert!(result.is_err());
             assert!(matches!(result.unwrap_err(), BillingError::Config(_)));
         }
-    }
-
-    #[tokio::test]
-    async fn crypto_checkout_generates_bip21_uri() {
-        let provider = CryptoProvider::new(
-            "bc1qtestwallet".into(),
-            "https://api.blockcypher.com/v1".into(),
-            "bcy_key".into(),
-            "BTC".into(),
-        );
-
-        let session = provider
-            .create_checkout(
-                "0.001",
-                "user@test.com",
-                42,
-                "https://s.cx/s",
-                "https://s.cx/c",
-            )
-            .await
-            .expect("ok");
-
-        assert!(session.session_id.starts_with("rux-42-"));
-        assert!(session.checkout_url.starts_with("bitcoin:bc1qtestwallet?"));
-        assert!(session.checkout_url.contains("amount=0.001"));
-        assert!(session.checkout_url.contains("label=rux-42-"));
     }
 
     #[tokio::test]
@@ -1729,40 +1907,5 @@ mod billing_mock_tests {
             result.unwrap_err(),
             BillingError::WebhookVerification(_)
         ));
-    }
-
-    #[tokio::test]
-    async fn crypto_multi_chain_uris() {
-        let btc = CryptoProvider::new("bc1qaddr".into(), "url".into(), "k".into(), "BTC".into());
-        let eth = CryptoProvider::new("0xAddr".into(), "url".into(), "k".into(), "ETH".into());
-        let xmr = CryptoProvider::new(
-            "4AMoneroAddr".into(),
-            "url".into(),
-            "k".into(),
-            "XMR".into(),
-        );
-        let sol = CryptoProvider::new("SolAddr".into(), "url".into(), "k".into(), "SOL".into());
-
-        let btc_session = btc
-            .create_checkout("0.01", "u@t.com", 1, "https://s", "https://c")
-            .await
-            .expect("ok");
-        let eth_session = eth
-            .create_checkout("0.5", "u@t.com", 2, "https://s", "https://c")
-            .await
-            .expect("ok");
-        let xmr_session = xmr
-            .create_checkout("1.0", "u@t.com", 3, "https://s", "https://c")
-            .await
-            .expect("ok");
-        let sol_session = sol
-            .create_checkout("10", "u@t.com", 4, "https://s", "https://c")
-            .await
-            .expect("ok");
-
-        assert!(btc_session.checkout_url.starts_with("bitcoin:"));
-        assert!(eth_session.checkout_url.starts_with("ethereum:"));
-        assert!(xmr_session.checkout_url.starts_with("monero:"));
-        assert!(sol_session.checkout_url.starts_with("solana:"));
     }
 }

@@ -1233,7 +1233,7 @@ fn parity_full_app_exercise() -> Result<(), String> {
         ),
         (Route::Faq, "text:Is easyquran free?"),
         (Route::Contact, "text:support@easyquran.fyi"),
-        (Route::Privacy, "text:1. What we collect"),
+        (Route::Privacy, "text:What we collect"),
         (Route::Terms, "text:Terms"),
     ] {
         send_drive(&mut app, move |d| d.route = Some(route));

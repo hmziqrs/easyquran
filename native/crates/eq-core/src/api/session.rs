@@ -1,11 +1,14 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use serde_json::Value;
 
 use super::{ApiError, ApiFuture, HttpError, Secret, config::ApiConfig};
 use crate::{
     kv::SecretStore,
-    net::{HttpFailure, Method, NetError, NetFuture, Request, Transport},
+    net::{HttpFailure, Method, NetError, NetFuture, Request, Response, Transport},
     sync::transport::{SyncGet, SyncPost},
 };
 
@@ -13,8 +16,11 @@ pub const SESSION_HEADER: &str = "x-eq-session";
 pub const ROTATED_HEADER: &str = "x-eq-session-rotated";
 pub const CSRF_HEADER: &str = "csrf-token";
 pub const SESSION_KEY: &str = "eq.session";
+pub const REVOKE_KEY: &str = "eq.session.revoke";
 pub const CSRF_PATH: &str = "/csrf/v1/generate";
+const LOG_OUT_PATH: &str = "/auth/v1/log_out";
 pub const MAX_SESSION_BYTES: usize = 4096;
+const REVOKE_CAP: usize = 4;
 
 const CSRF_EXEMPT: &[&str] = &[
     CSRF_PATH,
@@ -34,6 +40,21 @@ pub fn valid_session_value(value: &str) -> bool {
         })
 }
 
+fn refuses_csrf(response: &Response) -> bool {
+    let body = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
+    !response.ok() && HttpError::decode(response.status, &body, None).is_csrf_refusal()
+}
+
+fn ends_session(response: &Response) -> bool {
+    response.ok() || (response.status == 401 && !refuses_csrf(response))
+}
+
+#[derive(Debug)]
+pub struct Departed {
+    token: Secret,
+    csrf: Option<Secret>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ApiReply {
     pub status: u16,
@@ -49,6 +70,8 @@ pub struct ApiClient {
     secrets: Rc<dyn SecretStore>,
     csrf: RefCell<Option<Secret>>,
     lost: RefCell<Vec<Listener>>,
+    unsaved: Cell<bool>,
+    unsaved_listeners: RefCell<Vec<Listener>>,
 }
 
 impl std::fmt::Debug for ApiClient {
@@ -73,6 +96,8 @@ impl ApiClient {
             secrets,
             csrf: RefCell::new(None),
             lost: RefCell::new(Vec::new()),
+            unsaved: Cell::new(false),
+            unsaved_listeners: RefCell::new(Vec::new()),
         }
     }
 
@@ -95,21 +120,155 @@ impl ApiClient {
             .map(Secret::from)
     }
 
-    fn keep_session(&self, value: &str) {
+    fn keep_session(&self, value: &str) -> bool {
         if value.is_empty() {
+            let held = self.secrets.get(SESSION_KEY).is_some();
             self.secrets.remove(SESSION_KEY);
-            return;
+            return held;
         }
-        if !valid_session_value(value) {
+        if !valid_session_value(value) || self.secrets.get(SESSION_KEY).as_deref() == Some(value) {
+            return false;
+        }
+        let _ = self.secrets.set(SESSION_KEY, value);
+        true
+    }
+
+    async fn confirm_stored(&self, value: &str) {
+        if self.secrets.flushed().await.is_ok() || value.is_empty() {
+            self.unsaved.set(false);
             return;
         }
         if self.secrets.get(SESSION_KEY).as_deref() != Some(value) {
-            let _ = self.secrets.set(SESSION_KEY, value);
+            return;
         }
+        let _ = self.secrets.set(SESSION_KEY, value);
+        let stored = self.secrets.flushed().await.is_ok();
+        self.unsaved.set(!stored);
+        if !stored {
+            let listeners: Vec<Listener> = self.unsaved_listeners.borrow().clone();
+            for listener in listeners {
+                listener();
+            }
+        }
+    }
+
+    pub fn session_saved(&self) -> bool {
+        !self.unsaved.get()
+    }
+
+    pub fn on_session_unsaved(&self, listener: impl Fn() + 'static) {
+        self.unsaved_listeners.borrow_mut().push(Rc::new(listener));
+    }
+
+    fn pending_revocations(&self) -> Vec<String> {
+        self.secrets
+            .get(REVOKE_KEY)
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default()
+    }
+
+    fn keep_revocations(&self, tokens: &[String]) {
+        if tokens.is_empty() {
+            self.secrets.remove(REVOKE_KEY);
+            return;
+        }
+        if let Ok(raw) = serde_json::to_string(tokens) {
+            let _ = self.secrets.set(REVOKE_KEY, &raw);
+        }
+    }
+
+    fn forget_revocation(&self, token: &str) {
+        let mut tokens = self.pending_revocations();
+        tokens.retain(|t| t != token);
+        self.keep_revocations(&tokens);
+    }
+
+    pub fn has_pending_revocations(&self) -> bool {
+        !self.pending_revocations().is_empty()
+    }
+
+    pub fn end_session(&self) -> Option<Departed> {
+        let departed = self.session().map(|token| Departed {
+            token,
+            csrf: self.csrf.borrow().clone(),
+        });
+        if let Some(departed) = &departed {
+            let token = departed.token.expose();
+            let mut tokens = self.pending_revocations();
+            tokens.retain(|t| t != token);
+            tokens.push(token.to_owned());
+            let excess = tokens.len().saturating_sub(REVOKE_CAP);
+            self.keep_revocations(&tokens[excess..]);
+        }
+        self.clear_session();
+        departed
+    }
+
+    pub async fn revoke_departed(&self, departed: Option<Departed>) {
+        let Some(Departed { token, csrf }) = departed else {
+            return;
+        };
+        if self.revoke(token.expose(), csrf).await {
+            self.forget_revocation(token.expose());
+        }
+    }
+
+    pub async fn revoke_pending_sessions(&self) -> bool {
+        for token in self.pending_revocations() {
+            if self.revoke(&token, None).await {
+                self.forget_revocation(&token);
+            }
+        }
+        !self.has_pending_revocations()
+    }
+
+    // why: a signed-out token must never reach the stored session, the CSRF cache or the session-lost listeners.
+    async fn send_as(
+        &self,
+        token: &str,
+        path: &str,
+        csrf: Option<&str>,
+    ) -> Result<Response, NetError> {
+        let mut request = Request::new(Method::Post, self.config.url(path))
+            .header("accept", "application/json")
+            .header(SESSION_HEADER, token);
+        if let Some(csrf) = csrf {
+            request = request.header(CSRF_HEADER, csrf);
+        }
+        self.transport.send(request).await
+    }
+
+    async fn revoke(&self, token: &str, cached: Option<Secret>) -> bool {
+        if let Some(csrf) = cached {
+            match self.send_as(token, LOG_OUT_PATH, Some(csrf.expose())).await {
+                Ok(reply) if refuses_csrf(&reply) => {}
+                Ok(reply) => return ends_session(&reply),
+                Err(_) => return false,
+            }
+        }
+        let Ok(generated) = self.send_as(token, CSRF_PATH, None).await else {
+            return false;
+        };
+        if !generated.ok() {
+            return ends_session(&generated);
+        }
+        let body: Value = serde_json::from_slice(&generated.body).unwrap_or(Value::Null);
+        let Some(csrf) = body.get("token").and_then(Value::as_str) else {
+            return false;
+        };
+        let session = match generated.header(SESSION_HEADER) {
+            Some("") => return true,
+            Some(renewed) if valid_session_value(renewed) => renewed,
+            _ => token,
+        };
+        self.send_as(session, LOG_OUT_PATH, Some(csrf))
+            .await
+            .is_ok_and(|reply| ends_session(&reply))
     }
 
     pub fn clear_session(&self) {
         self.secrets.remove(SESSION_KEY);
+        self.unsaved.set(false);
         self.clear_csrf();
     }
 
@@ -215,8 +374,12 @@ impl ApiClient {
 
         let response = self.transport.send(request).await?;
         let current = self.session() == session;
-        if current && let Some(value) = response.header(SESSION_HEADER) {
-            self.keep_session(value);
+        if current
+            && let Some(value) = response.header(SESSION_HEADER)
+            && self.keep_session(value)
+        {
+            // why: sign-in must not finish before the token would survive the app being killed.
+            self.confirm_stored(value).await;
         }
         let rotated = response.header(ROTATED_HEADER) == Some("1");
         let parsed: Value = if response.body.is_empty() {

@@ -8,7 +8,7 @@ import { SyncPausedError, SyncRetryAfterError } from "#lib/sync/index.js";
 
 import { noteLeaving } from "../entry";
 import { decodeThread } from "../schema";
-import type { ReaderTarget } from "../store.svelte";
+import type { ReaderTarget, SessionsEngineLike } from "../store.svelte";
 import { SessionsStore } from "../store.svelte";
 
 vi.mock("$app/env", () => ({ browser: true }));
@@ -48,7 +48,7 @@ function roundBody(over: Row = {}) {
   };
 }
 
-function harness(userId = 7, archive: Row[] = []) {
+function harness(userId = 7, archive: Row[] = [], engine: Partial<SessionsEngineLike> = {}) {
   const bodies: Row[] = [];
   const answers: Array<FakeResponse | "throw"> = [];
   const respond = (body: Row): AuthRequestResult<never> => {
@@ -81,7 +81,7 @@ function harness(userId = 7, archive: Row[] = []) {
   const registered: RegisteredSyncDomain[] = [];
   const auth = { authenticated: true, user: { id: userId } };
   const store = new SessionsStore({
-    engine: { flush: () => Promise.resolve(undefined), start: () => () => undefined },
+    engine: { flush: () => Promise.resolve(undefined), start: () => () => undefined, ...engine },
     auth: {
       unsafeRequest: <T>(_path: string, init: UnsafeRequestInit) => {
         const body = init.body as Row;
@@ -768,5 +768,123 @@ describe("legacy thread ids", () => {
     expect(isUuidV7(id)).toBe(true);
     expect(id.replaceAll("-", "").slice(0, 12)).toBe(Date.parse(startedAt).toString(16).padStart(12, "0"));
     expect(store.dirtyRows().some((r) => r.kind === "session.upsert" && r.id === LEGACY)).toBe(false);
+  });
+});
+
+describe("what a device must not undo or lose", () => {
+  const RID = "019a0000-0000-7000-8000-00000000000c";
+  const at = (ms: number) => `${String(ms).padStart(13, "0")}-0000-other`;
+  const tombstone = (id: string, lifecycleStamp: string) => ({
+    id,
+    state: "deleted",
+    rev: 9,
+    identityStamp: at(1),
+    cursorStamp: at(1),
+    lifecycleStamp,
+  });
+
+  it("a delete another tab has not sent yet stands against this tab's unsent finish", async () => {
+    const { store, round } = harness();
+    const id = read(store, 2, 10);
+    await round();
+    store.dismiss(id);
+    const env = JSON.parse(localStorage.getItem("easyquran.sessions.7") ?? "{}") as { threads: Row[] };
+    const threads = env.threads.map((t) => ({
+      ...t,
+      state: "deleted",
+      endedAt: null,
+      endReason: null,
+      lifecycleStamp: at(Date.now() - 60_000),
+      dirty: true,
+    }));
+    localStorage.setItem("easyquran.sessions.7", JSON.stringify({ ...env, threads }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "easyquran.sessions.7" }));
+    expect(store.dirtyRows()).toContainEqual(expect.objectContaining({ id, state: "deleted" }));
+  });
+
+  it("an accepted end that follows an accepted delete wins, as another device's Undo", async () => {
+    const { store, answers, round } = harness();
+    const id = read(store, 2, 10);
+    await round();
+    answers.push({ body: roundBody({ sessions: [tombstone(id, at(Date.now()))], rev: 9, latestRev: 9 }) });
+    await round();
+    const stamp = at(Date.now() + 1000);
+    const restored = {
+      id,
+      origin: "index",
+      scope: "surah:2",
+      surah: 2,
+      ayah: 10,
+      device: "phone",
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      state: "ended",
+      endedAt: new Date().toISOString(),
+      endReason: "completed",
+      identityStamp: at(1),
+      cursorStamp: stamp,
+      lifecycleStamp: stamp,
+    };
+    answers.push({ body: roundBody({ sessions: [restored], rev: 10, latestRev: 10 }) });
+    await round();
+    expect(storedRow(id)).toMatchObject({ state: "ended" });
+  });
+
+  it("a delete queued by an older build is sent, then removed from the old queue", async () => {
+    const queued = [{ payload: { kind: "session.delete", id: RID, updatedAt: "2026-11-01T00:00:00.000Z" } }];
+    const clear = vi.fn(() => Promise.resolve());
+    const { round, bodies } = harness(7, [], { queued: () => Promise.resolve(queued), clear });
+    await round();
+    expect(bodies[0]?.mutations).toEqual([
+      { kind: "session.upsert", id: RID, state: "deleted", lifecycleStamp: expect.any(String) },
+    ]);
+    expect(clear).toHaveBeenCalledWith("sessions.user:7");
+  });
+
+  it.each([
+    { history: true, kept: false },
+    { history: false, kept: true },
+  ])("a full pull drops a finished thread the server lost only when it names history", async ({ history, kept }) => {
+    const { store, answers, round } = harness();
+    const id = read(store, 3, 4);
+    store.dismiss(id);
+    await round();
+    answers.push({ body: roundBody({ rev: 50, latestRev: 50, tombstoneFloor: 40 }) });
+    await round();
+    answers.push({ body: roundBody({ rev: 50, latestRev: 50, tombstoneFloor: 40, history }) });
+    await round();
+    expect(storedRow(id) !== undefined).toBe(kept);
+  });
+
+  it("a failed account write at sign-in keeps the guest copy", () => {
+    const auth = signedOut();
+    const store = new SessionsStore({
+      engine: { flush: () => Promise.resolve(undefined), start: () => () => undefined },
+      auth: {
+        unsafeRequest: () => Promise.resolve({ ok: false, status: 500, data: null, error: null, rotated: false }),
+        get: <T>(): Promise<{ ok: boolean; data?: T | null }> => Promise.resolve({ ok: false }),
+      },
+      state: auth,
+      register: () => undefined,
+      unregister: () => undefined,
+    });
+    const id = read(store, 18, 10);
+    const real = localStorage;
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => real.getItem(key),
+      setItem: (key: string, value: string) => {
+        if (key === "easyquran.sessions.9") throw new DOMException("full", "QuotaExceededError");
+        real.setItem(key, value);
+      },
+      removeItem: (key: string) => real.removeItem(key),
+    });
+    try {
+      auth.authenticated = true;
+      auth.user = { id: 9 };
+      store.onAuthTransition();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(storedRow(id, "local")).toMatchObject({ surah: 18, ayah: 10 });
   });
 });

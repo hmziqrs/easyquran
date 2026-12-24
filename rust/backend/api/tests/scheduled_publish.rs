@@ -2,14 +2,16 @@ mod reading_common;
 
 use std::time::Duration;
 
+use axum::http::StatusCode;
 use chrono::{DateTime, Duration as ChronoDuration, FixedOffset, Utc};
 use migration::{Migrator, MigratorTrait};
-use reading_common::{seed_user, state};
+use reading_common::{harness, seed_user, send, state};
 use ruxlog::db::sea_models::user::{self, UserRole};
-use ruxlog::db::sea_models::{category, post};
+use ruxlog::db::sea_models::{category, post, scheduled_post};
+use ruxlog::modules::post_v1;
 use ruxlog::services::scheduler;
 use ruxlog::AppState;
-use sea_orm::{ActiveModelTrait, EntityTrait, Set};
+use sea_orm::{ActiveModelTrait, ConnectionTrait, EntityTrait, Set};
 use serde_json::json;
 
 async fn seed_draft(
@@ -17,7 +19,7 @@ async fn seed_draft(
     author_id: i32,
     category_id: i32,
     slug: &str,
-    published_at: DateTime<FixedOffset>,
+    published_at: Option<DateTime<FixedOffset>>,
     updated_at: DateTime<FixedOffset>,
 ) -> i32 {
     post::ActiveModel {
@@ -27,7 +29,7 @@ async fn seed_draft(
         author_id: Set(author_id),
         category_id: Set(category_id),
         status: Set(post::PostStatus::Draft),
-        published_at: Set(Some(published_at)),
+        published_at: Set(published_at),
         view_count: Set(0),
         likes_count: Set(0),
         tag_ids: Set(post::TagIds(vec![])),
@@ -85,7 +87,7 @@ async fn the_scheduler_publishes_a_due_schedule_but_not_an_unpublished_post() {
         author.id,
         cat.id,
         "scheduled",
-        now - hour,
+        Some(now - hour),
         now - hour * 2,
     )
     .await;
@@ -94,7 +96,7 @@ async fn the_scheduler_publishes_a_due_schedule_but_not_an_unpublished_post() {
         author.id,
         cat.id,
         "unpublished",
-        now - hour * 2,
+        Some(now - hour * 2),
         now - hour,
     )
     .await;
@@ -110,4 +112,140 @@ async fn the_scheduler_publishes_a_due_schedule_but_not_an_unpublished_post() {
         status_of(&state, unpublished).await,
         post::PostStatus::Draft
     );
+}
+
+#[tokio::test]
+async fn scheduling_publishes_at_its_time_and_unpublishing_cancels() {
+    let h = harness(post_v1::routes()).await;
+    let state = &h.state;
+    let cookie = Some(h.cookie_a.as_str());
+    state
+        .sea_db
+        .execute_unprepared(&format!(
+            "UPDATE users SET role = 'author' WHERE id = {}",
+            h.uid_a
+        ))
+        .await
+        .expect("promote to author");
+    let now = Utc::now().fixed_offset();
+    let cat = category::ActiveModel {
+        name: Set("Schedule".into()),
+        slug: Set("schedule".into()),
+        color: Set("#ffffff".into()),
+        text_color: Set("#000000".into()),
+        is_active: Set(true),
+        created_at: Set(now),
+        updated_at: Set(now),
+        ..Default::default()
+    }
+    .insert(&state.sea_db)
+    .await
+    .expect("category seeded")
+    .id;
+    let draft = |slug: &'static str, published_at| {
+        seed_draft(
+            state,
+            h.uid_a,
+            cat,
+            slug,
+            published_at,
+            now - ChronoDuration::hours(1),
+        )
+    };
+    let due = draft("due", None).await;
+    let edited = draft("edited", None).await;
+    let cancelled = draft("cancelled", None).await;
+    let skewed = draft("skewed", None).await;
+    let legacy = draft("legacy", None).await;
+    let west = FixedOffset::west_opt(5 * 3_600).unwrap();
+    let offset = draft(
+        "offset",
+        Some((now + ChronoDuration::hours(1)).with_timezone(&west)),
+    )
+    .await;
+    scheduled_post::Entity::upsert(&state.sea_db, legacy, now - ChronoDuration::hours(1))
+        .await
+        .expect("legacy row");
+
+    let soon = (Utc::now() + ChronoDuration::seconds(2)).to_rfc3339();
+    for id in [due, edited, cancelled, skewed] {
+        let body = json!({ "post_id": id, "publish_at": soon });
+        let (status, reply) = send(&h.app, "POST", "/schedule", cookie, Some(&body)).await;
+        assert_eq!(status, StatusCode::OK, "{reply}");
+    }
+    let (status, reply) = send(
+        &h.app,
+        "POST",
+        &format!("/update/{cancelled}"),
+        cookie,
+        Some(&json!({ "status": "Draft" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    let autosave = json!({
+        "post_id": skewed,
+        "content": {
+            "time": 0,
+            "blocks": [{"type": "paragraph", "data": {"text": "kept"}}],
+            "version": "2.30.7",
+        },
+        "updated_at": "2100-01-01T00:00:00Z",
+    });
+    let (status, reply) = send(&h.app, "POST", "/autosave", cookie, Some(&autosave)).await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    let past = json!({ "post_id": due, "publish_at": "2019-01-01T00:00:00Z" });
+    let (status, reply) = send(&h.app, "POST", "/schedule", cookie, Some(&past)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{reply}");
+
+    tokio::time::sleep(Duration::from_millis(2_200)).await;
+    let late_edit = json!({ "title": "edited after its time" });
+    let (status, reply) = send(
+        &h.app,
+        "POST",
+        &format!("/update/{edited}"),
+        cookie,
+        Some(&late_edit),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    scheduler::start_scheduler(state.clone());
+    tokio::time::sleep(Duration::from_millis(400)).await;
+
+    for (id, expected) in [
+        (due, post::PostStatus::Published),
+        (edited, post::PostStatus::Published),
+        (skewed, post::PostStatus::Published),
+        (cancelled, post::PostStatus::Draft),
+        (legacy, post::PostStatus::Draft),
+        (offset, post::PostStatus::Draft),
+    ] {
+        assert_eq!(status_of(state, id).await, expected, "post {id}");
+    }
+    let unpublish = json!({ "status": "Draft" });
+    let (status, reply) = send(
+        &h.app,
+        "POST",
+        &format!("/update/{edited}"),
+        cookie,
+        Some(&unpublish),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    let retitle = json!({ "title": "still a draft" });
+    let (status, reply) = send(
+        &h.app,
+        "POST",
+        &format!("/update/{edited}"),
+        cookie,
+        Some(&retitle),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    scheduler::start_scheduler(state.clone());
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(status_of(state, edited).await, post::PostStatus::Draft);
+    let again = json!({ "post_id": due, "publish_at": "2099-01-01T00:00:00Z" });
+    let (status, reply) = send(&h.app, "POST", "/schedule", cookie, Some(&again)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{reply}");
 }

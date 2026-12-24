@@ -4,7 +4,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use super::provider::{
-    BillingError, BillingProvider, CheckoutSession, ParsedWebhook, SubscriptionInfo, WebhookEvent,
+    major_to_cents, BillingError, BillingProvider, CheckoutSession, ParsedWebhook, PlanCharge,
+    SubscriptionInfo, WebhookEvent,
 };
 
 use crate::state::build_http_client;
@@ -165,7 +166,7 @@ impl BillingProvider for PayPalProvider {
 
     async fn create_checkout(
         &self,
-        plan_slug: &str,
+        plan: &PlanCharge,
         customer_email: &str,
         user_id: i32,
         success_url: &str,
@@ -175,7 +176,7 @@ impl BillingProvider for PayPalProvider {
         let client = self.http_client.clone();
 
         let body = serde_json::json!({
-            "plan_id": plan_slug,
+            "plan_id": plan.slug,
             "custom_id": user_id.to_string(),
             "subscriber": { "email_address": customer_email },
             "application_context": {
@@ -290,11 +291,18 @@ impl BillingProvider for PayPalProvider {
             .as_str()
             .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok());
 
+        let mut status = data["status"].as_str().unwrap_or_default();
+        // why: a cancelled PayPal subscription stops billing but its paid period still runs.
+        let cancelled = status.eq_ignore_ascii_case("CANCELLED");
+        if cancelled {
+            status = "ACTIVE";
+        }
+
         Ok(SubscriptionInfo {
             provider_subscription_id: data["id"].as_str().unwrap_or_default().to_string(),
-            status: data["status"].as_str().unwrap_or_default().to_string(),
+            status: status.to_string(),
             current_period_end: current_end,
-            cancel_at_period_end: false,
+            cancel_at_period_end: cancelled,
         })
     }
 
@@ -375,8 +383,8 @@ impl BillingProvider for PayPalProvider {
         let native_event = webhook_event["event_type"].as_str().unwrap_or_default();
         let event_type = match native_event {
             "BILLING.SUBSCRIPTION.ACTIVATED" => super::provider::canonical::CHECKOUT_COMPLETED,
-            "BILLING.SUBSCRIPTION.CANCELLED" => super::provider::canonical::SUBSCRIPTION_DELETED,
-            "BILLING.SUBSCRIPTION.UPDATED"
+            "BILLING.SUBSCRIPTION.CANCELLED"
+            | "BILLING.SUBSCRIPTION.UPDATED"
             | "BILLING.SUBSCRIPTION.EXPIRED"
             | "BILLING.SUBSCRIPTION.SUSPENDED" => super::provider::canonical::SUBSCRIPTION_UPDATED,
             "PAYMENT.SALE.COMPLETED" | "PAYMENT.CAPTURE.COMPLETED" => {
@@ -403,14 +411,19 @@ impl BillingProvider for PayPalProvider {
             resource_id.clone()
         };
 
+        let cancelled = resource["status"]
+            .as_str()
+            .is_some_and(|status| status.eq_ignore_ascii_case("CANCELLED"));
         let inline_period_end = super::provider::period_end_to_unix(
             resource
                 .get("billing_info")
                 .and_then(|b| b.get("next_billing_time")),
         );
-        let current_period_end = match inline_period_end {
-            Some(ts) => Some(ts),
-            None => match subscription_id.as_deref() {
+        // why: a cancellation must leave the stored paid-until date alone.
+        let current_period_end = match (cancelled, inline_period_end) {
+            (true, _) => None,
+            (false, Some(ts)) => Some(ts),
+            (false, None) => match subscription_id.as_deref() {
                 Some(sub_id) if !sub_id.is_empty() => {
                     self.fetch_subscription_period_end(sub_id).await
                 }
@@ -428,18 +441,19 @@ impl BillingProvider for PayPalProvider {
             payment_id: resource_id.clone(),
             checkout_session_id: resource_id,
             current_period_end,
-            subscription_status: resource["status"].as_str().map(String::from),
+            subscription_status: resource["status"]
+                .as_str()
+                .filter(|_| !cancelled)
+                .map(String::from),
             user_id: resource["custom_id"].as_str().and_then(|s| s.parse().ok()),
             amount_cents: resource["amount"]["total"]
                 .as_str()
-                .and_then(|s| s.parse::<f64>().ok().map(|f| (f * 100.0) as i64))
-                .or_else(|| {
-                    resource["amount"]["value"]
-                        .as_str()
-                        .and_then(|s| s.parse().ok())
-                }),
+                .or_else(|| resource["amount"]["value"].as_str())
+                .and_then(|s| s.parse::<f64>().ok())
+                .map(major_to_cents),
             currency: resource["amount"]["currency_code"]
                 .as_str()
+                .or_else(|| resource["amount"]["currency"].as_str())
                 .map(String::from),
             data: webhook_event,
         })

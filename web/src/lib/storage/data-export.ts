@@ -1,3 +1,8 @@
+import { delay, sortBy, uniqBy } from "es-toolkit";
+import { toast } from "svelte-sonner";
+
+import { authClient, type AuthClient } from "#lib/auth/auth-client.js";
+import { authState } from "#lib/auth/auth-state.svelte.js";
 import {
   decodeBookmark,
   decodeBookmarkFolder,
@@ -5,7 +10,7 @@ import {
   type Bookmark,
   type BookmarkFolder,
 } from "#lib/bookmarks/schema.js";
-import { bookmarks, type BookmarkImportCounts } from "#lib/bookmarks/store.svelte.js";
+import { bookmarks, type BookmarkImportCounts, type CachedBookmarks } from "#lib/bookmarks/store.svelte.js";
 import type { VerseKey } from "#lib/data/quran.js";
 import {
   decodeCards,
@@ -13,20 +18,39 @@ import {
   SCHEMA_VERSION as CARDS_SCHEMA_VERSION,
   type HomeCard,
 } from "#lib/home/cards.svelte.js";
-import { decodeProgressRow, decodeThread, type ReadingThread, type SurahProgress } from "#lib/sessions/schema.js";
-import { sessions } from "#lib/sessions/store.svelte.js";
+import {
+  reader_export_account_cached,
+  reader_export_account_unconfirmed,
+  reader_export_history_incomplete,
+  reader_export_history_preparing,
+} from "#lib/i18n/m/reader.js";
+import {
+  decodeArchivePage,
+  decodeProgressRow,
+  decodeThread,
+  type ReadingThread,
+  type SurahProgress,
+} from "#lib/sessions/schema.js";
+import { sessions, type CachedHistory } from "#lib/sessions/store.svelte.js";
 import {
   decodeSettingsDoc,
   toSettingsDoc,
   applySettingsDoc,
   type SettingsDoc,
 } from "#lib/settings/settings-document.js";
+import { fittingCount, holdingRoomFor } from "#lib/storage/data-export-room.js";
 import { asArray, asNumber, asObject, asString } from "#lib/storage/decoders.js";
 import { reader } from "#lib/stores/reader.svelte.js";
 
 export const EXPORT_FORMAT = "easyquran.export";
 export const EXPORT_VERSION = 1;
 const NOTE_TEXT_MAX = 20_000;
+const ARCHIVE_PAGE = 50;
+const ARCHIVE_PAGES_MAX = 1_000;
+const THROTTLE_WAITS_MAX = 10;
+const THROTTLE_WAIT_MAX_S = 60;
+const THROTTLE_WAIT_DEFAULT_S = 5;
+const INCOMPLETE_TOAST_MS = 15_000;
 
 export interface ExportNote {
   readonly surah: number;
@@ -67,6 +91,7 @@ export interface ExportBundle {
   readonly progress: readonly ExportProgress[];
   readonly notes: readonly ExportNote[];
   readonly cards: readonly HomeCard[];
+  readonly accountData?: "device-cache";
 }
 
 export interface ExportSources {
@@ -77,6 +102,7 @@ export interface ExportSources {
   readonly progress?: readonly ExportProgress[];
   readonly notes: readonly ExportNote[];
   readonly cards: readonly HomeCard[];
+  readonly accountData?: "device-cache";
 }
 
 export function buildExportBundle(sources: ExportSources, now: Date): ExportBundle {
@@ -135,6 +161,7 @@ export function buildExportBundle(sources: ExportSources, now: Date): ExportBund
     })),
     notes: [...sources.notes],
     cards: [...sources.cards],
+    ...(sources.accountData !== undefined && { accountData: sources.accountData }),
   };
 }
 
@@ -216,6 +243,7 @@ export interface ImportPorts {
     importRows(folders: readonly BookmarkFolder[], items: readonly Bookmark[]): BookmarkImportCounts;
   };
   readonly sessions: {
+    readonly all: readonly ReadingThread[];
     importThreads(threads: readonly ReadingThread[]): number;
     importProgress(rows: readonly ExportProgress[]): void;
   };
@@ -233,33 +261,60 @@ export interface ImportPorts {
 export interface ImportSummary {
   readonly added: number;
   readonly skipped: number;
+  readonly notKept: number;
   readonly invalid: number;
+}
+
+interface Tally {
+  readonly added: number;
+  readonly notKept: number;
+}
+
+function importThreadRows(port: ImportPorts["sessions"], threads: readonly ReadingThread[]): Tally {
+  const before = new Set(port.all.map((thread) => thread.id));
+  const fresh = uniqBy(
+    threads.filter((thread) => !before.has(thread.id)),
+    (thread) => thread.id,
+  );
+  port.importThreads(fresh);
+  const after = new Set(port.all.map((thread) => thread.id));
+  const added = fresh.filter((thread) => after.has(thread.id)).length;
+  return { added, notKept: fresh.length - added };
+}
+
+function pickNotes(port: ImportPorts["notes"], notes: readonly ExportNote[]) {
+  const unwritten = notes.filter((note) => port.getNote(verseKeyOf(note.surah, note.ayah)) === "");
+  const fresh = uniqBy(unwritten, (note) => verseKeyOf(note.surah, note.ayah));
+  const fitting = fresh.slice(0, fittingCount(fresh));
+  return { fitting, notKept: fresh.length - fitting.length };
+}
+
+function importCards(port: ImportPorts["cards"], cards: readonly HomeCard[]): Tally {
+  const known = new Set(port.list.map((card) => card.id));
+  const fresh = uniqBy(
+    cards.filter((card) => !known.has(card.id)),
+    (card) => card.id,
+  );
+  const added = fresh.filter((card) => port.add(card)).length;
+  return { added, notKept: fresh.length - added };
 }
 
 export function applyImport(parsed: ParsedImport, ports: ImportPorts): ImportSummary {
   ports.applySettings(parsed.settings);
   const fromBookmarks = ports.bookmarks.importRows(parsed.folders, parsed.bookmarks);
-  const threads = ports.sessions.importThreads(parsed.threads);
+  const notes = pickNotes(ports.notes, parsed.notes);
+  const cards = importCards(ports.cards, parsed.cards);
   ports.sessions.importProgress(parsed.progress);
-  let notes = 0;
-  for (const note of parsed.notes) {
-    const key = verseKeyOf(note.surah, note.ayah);
-    if (ports.notes.getNote(key) !== "") continue;
-    ports.notes.setNote(key, note.text, note.sourceId);
-    notes += 1;
-  }
-  let cards = 0;
-  const known = new Set(ports.cards.list.map((card) => card.id));
-  for (const card of parsed.cards) {
-    if (known.has(card.id)) continue;
-    if (!ports.cards.add(card)) break;
-    known.add(card.id);
-    cards += 1;
+  // why: note writes are debounced, so the history import must not take the room they are about to use.
+  const threads = holdingRoomFor(notes.fitting, () => importThreadRows(ports.sessions, parsed.threads));
+  for (const note of notes.fitting) {
+    ports.notes.setNote(verseKeyOf(note.surah, note.ayah), note.text, note.sourceId);
   }
   const offered =
     parsed.folders.length + parsed.bookmarks.length + parsed.threads.length + parsed.notes.length + parsed.cards.length;
-  const added = fromBookmarks.folders + fromBookmarks.bookmarks + threads + notes + cards;
-  return { added, skipped: offered - added, invalid: parsed.invalid };
+  const added = fromBookmarks.folders + fromBookmarks.bookmarks + threads.added + notes.fitting.length + cards.added;
+  const notKept = fromBookmarks.notKept + threads.notKept + notes.notKept + cards.notKept;
+  return { added, skipped: offered - added - notKept, notKept, invalid: parsed.invalid };
 }
 
 function hydrateLocalStores(): void {
@@ -269,6 +324,7 @@ function hydrateLocalStores(): void {
 
 export function livePorts(): ImportPorts {
   hydrateLocalStores();
+  sessions.syncOwner();
   return {
     bookmarks,
     sessions,
@@ -299,8 +355,102 @@ export function collectExportSources(): ExportSources {
   };
 }
 
-export function downloadExportFile(now: Date = new Date()): void {
-  const bundle = buildExportBundle(collectExportSources(), now);
+type ExportGap = "none" | "history" | "account" | "cached";
+
+interface ServerHistory {
+  readonly threads: readonly ReadingThread[];
+  readonly gap: ExportGap;
+}
+
+const GAP_MESSAGES = {
+  history: reader_export_history_incomplete,
+  account: reader_export_account_unconfirmed,
+  cached: reader_export_account_cached,
+} satisfies Record<Exclude<ExportGap, "none">, unknown>;
+
+async function requestArchive(client: Pick<AuthClient, "get">, before: string | null) {
+  const query = new URLSearchParams({ limit: String(ARCHIVE_PAGE) });
+  if (before !== null) query.set("before", before);
+  try {
+    return await client.get<unknown>(`/reading-session/v1/archive?${query}`);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchServerHistory(client: Pick<AuthClient, "get">): Promise<ServerHistory> {
+  const threads: ReadingThread[] = [];
+  let before: string | null = null;
+  let waits = 0;
+  let pages = 0;
+  while (pages < ARCHIVE_PAGES_MAX) {
+    const res = await requestArchive(client, before);
+    if (res?.status === 429 && waits < THROTTLE_WAITS_MAX) {
+      waits += 1;
+      await delay(Math.min(res.retryAfter ?? THROTTLE_WAIT_DEFAULT_S, THROTTLE_WAIT_MAX_S) * 1_000);
+      continue;
+    }
+    const page = res?.ok ? decodeArchivePage(res.data) : null;
+    if (page === null) break;
+    threads.push(...page.sessions);
+    if (page.next === null) return { threads, gap: "none" };
+    if (page.next === before) break;
+    before = page.next;
+    pages += 1;
+  }
+  return { threads, gap: "history" };
+}
+
+function signedInId(): number | null {
+  const user = authState.authenticated ? authState.user : null;
+  if (user === null) return null;
+  const otherTab = authState.sessionHint?.userId ?? user.id;
+  return otherTab === user.id ? user.id : null;
+}
+
+async function accountHistory(): Promise<ServerHistory> {
+  if (authState.unknown && authState.sessionHint !== null) await authState.probe();
+  const owner = signedInId();
+  if (owner === null) return { threads: [], gap: authState.sessionHint === null ? "none" : "account" };
+  const preparing = toast.loading(reader_export_history_preparing());
+  const history = await fetchServerHistory(authClient);
+  toast.dismiss(preparing);
+  return signedInId() === owner ? history : { threads: [], gap: "history" };
+}
+
+function withServerHistory(sources: ExportSources, history: ServerHistory): ExportSources {
+  return { ...sources, threads: uniqBy([...sources.threads, ...history.threads], (thread) => thread.id) };
+}
+
+interface CachedAccount {
+  readonly marks: CachedBookmarks;
+  readonly history: CachedHistory;
+}
+
+function unconfirmedAccount(): CachedAccount | null {
+  const owner = authState.unknown ? (authState.sessionHint?.userId ?? null) : null;
+  if (owner === null) return null;
+  const marks = bookmarks.cachedFor(owner);
+  const history = sessions.cachedFor(owner);
+  if (marks === null && history === null) return null;
+  return { marks: marks ?? { folders: [], bookmarks: [] }, history: history ?? { threads: [], progress: [] } };
+}
+
+function withCachedAccount(sources: ExportSources, { marks, history }: CachedAccount): ExportSources {
+  const hasDefault = marks.folders.some((folder) => folder.isDefault);
+  const guestFolders = sources.folders.filter((folder) => !hasDefault || !folder.isDefault);
+  const progress = sortBy([...history.progress, ...(sources.progress ?? [])], [(row) => -row.furthestAyah]);
+  return {
+    ...sources,
+    folders: uniqBy([...marks.folders, ...guestFolders], (folder) => folder.id),
+    bookmarks: uniqBy([...marks.bookmarks, ...sources.bookmarks], (bookmark) => bookmark.id),
+    threads: uniqBy([...history.threads, ...sources.threads], (thread) => thread.id),
+    progress: uniqBy(progress, (row) => row.surah),
+    accountData: "device-cache",
+  };
+}
+
+function saveBundle(bundle: ExportBundle, now: Date): void {
   const blob = new Blob([JSON.stringify(bundle)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -310,4 +460,23 @@ export function downloadExportFile(now: Date = new Date()): void {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+async function runExport(now: Date): Promise<void> {
+  const history = await accountHistory().catch((): ServerHistory => ({ threads: [], gap: "history" }));
+  const shown = collectExportSources();
+  const cached = unconfirmedAccount();
+  const sources = cached === null ? shown : withCachedAccount(shown, cached);
+  const gap = cached === null ? history.gap : "cached";
+  saveBundle(buildExportBundle(withServerHistory(sources, history), now), now);
+  if (gap !== "none") toast.error(GAP_MESSAGES[gap](), { duration: INCOMPLETE_TOAST_MS });
+}
+
+let exporting: Promise<void> | null = null;
+
+export function downloadExportFile(now: Date = new Date()): Promise<void> {
+  exporting ??= runExport(now).finally(() => {
+    exporting = null;
+  });
+  return exporting;
 }

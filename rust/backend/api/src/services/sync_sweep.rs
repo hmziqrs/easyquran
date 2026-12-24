@@ -1,9 +1,11 @@
 use chrono::Utc;
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, Statement, TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, EntityTrait,
+    QueryFilter, Statement, TransactionTrait,
 };
 
-use super::retention::hold_clause;
+use super::retention::{hold_clause, TOMBSTONE_DAYS};
+use crate::db::sea_models::sync_clamped_stamp;
 
 const SCRUB_AFTER_HOURS: i64 = 24;
 
@@ -56,6 +58,14 @@ pub async fn scrub_older_than(
             .await?;
         total += res.rows_affected();
     }
+    let horizon = at.timestamp() - TOMBSTONE_DAYS * 86_400;
+    // why: a stamp opens with 13 digits of milliseconds, so text order against them is time order.
+    let horizon_stamp = format!("{:013}", horizon * 1_000);
+    sync_clamped_stamp::Entity::delete_many()
+        .filter(sync_clamped_stamp::Column::CreatedAt.lt(horizon))
+        .filter(sync_clamped_stamp::Column::Raw.lt(horizon_stamp))
+        .exec(&txn)
+        .await?;
     txn.commit().await?;
     Ok(total)
 }
