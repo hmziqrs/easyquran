@@ -165,7 +165,7 @@ pub enum ThreadOutcome {
     Applied(Box<SessionListItem>),
     Superseded(Box<SessionListItem>),
     Capped,
-    SupersededBelowFloor,
+    SupersededUnstamped,
     Incomplete,
 }
 
@@ -220,17 +220,18 @@ impl Entity {
         user_id: i32,
         id: &str,
         incoming: &Value,
+        clamped: &[&str],
         updated_at: &str,
     ) -> DbResult<ThreadOutcome> {
         let existing = Self::load(conn, user_id, id).await?;
         let merged = match &existing {
             Some(row) => {
                 if sync_counter::is_scrubbed(conn, "reading_sessions", user_id, id).await? {
-                    return Ok(ThreadOutcome::Superseded(Box::new(row.clone())));
+                    return Ok(ThreadOutcome::SupersededUnstamped);
                 }
                 let current = row.registers();
                 let mut incoming = incoming.clone();
-                sync_counter::absorb_rewritten_replays(&current, &mut incoming);
+                sync_counter::absorb_rewritten_replays(&current, &mut incoming, clamped);
                 let merged = merge_thread(&current, &incoming);
                 if canonical_json(&merged) == canonical_json(&current) {
                     return Ok(ThreadOutcome::Superseded(Box::new(row.clone())));
@@ -243,7 +244,7 @@ impl Entity {
                 }
                 let floor = sync_counter::floor_ms(conn, user_id, SESSIONS_DOMAIN).await?;
                 if floor > 0 && stamp_ms(&incoming["cursor"]) < floor {
-                    return Ok(ThreadOutcome::SupersededBelowFloor);
+                    return Ok(ThreadOutcome::SupersededUnstamped);
                 }
                 if Self::count_live_for_user(conn, user_id).await? >= LIVE_SESSION_QUOTA {
                     return Ok(ThreadOutcome::Capped);

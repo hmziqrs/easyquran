@@ -2,7 +2,26 @@ use eq_sync_core::{canonical_json, parse_stamp};
 use sea_orm::{ConnectionTrait, DatabaseBackend, Statement};
 use serde_json::Value;
 
-use crate::error::{DbResult, DbResultExt};
+use crate::error::{DbResult, DbResultExt, ErrorCode, ErrorResponse};
+use crate::services::data_request;
+
+pub async fn ensure_account_open<C: ConnectionTrait>(conn: &C, user_id: i32) -> DbResult<()> {
+    let row = conn
+        .query_one(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT 1 FROM users WHERE id = ? AND email <> 'erased-' || id || '@erased.invalid'",
+            [user_id.into()],
+        ))
+        .await
+        .map_err_to_response()?;
+    let pending = data_request::erasure_pending(conn, user_id)
+        .await
+        .map_err_to_response()?;
+    if row.is_none() || pending {
+        return Err(ErrorResponse::new(ErrorCode::Unauthorized));
+    }
+    Ok(())
+}
 
 pub async fn next_rev<C: ConnectionTrait>(conn: &C, user_id: i32, domain: &str) -> DbResult<i64> {
     let row = conn
@@ -57,11 +76,30 @@ pub async fn floor_ms<C: ConnectionTrait>(conn: &C, user_id: i32, domain: &str) 
     read_i64(conn, user_id, domain, "floor_ms").await
 }
 
-pub fn absorb_rewritten_replays(current: &Value, incoming: &mut Value) {
+pub fn clamped_registers(
+    bounded: &Value,
+    sent: [(&'static str, Option<&str>); 3],
+) -> Vec<&'static str> {
+    sent.into_iter()
+        .filter(|(name, raw)| {
+            raw.is_some_and(|raw| {
+                bounded[*name]["stamp"]
+                    .as_str()
+                    .is_some_and(|held| held != raw)
+            })
+        })
+        .map(|(name, _)| name)
+        .collect()
+}
+
+pub fn absorb_rewritten_replays(current: &Value, incoming: &mut Value, clamped: &[&str]) {
     let Some(fields) = incoming.as_object_mut() else {
         return;
     };
     for (name, register) in fields.iter_mut() {
+        if !clamped.contains(&name.as_str()) {
+            continue;
+        }
         let Some(stored) = current.get(name) else {
             continue;
         };
@@ -101,6 +139,20 @@ pub async fn is_scrubbed<C: ConnectionTrait>(
         }
         None => Ok(false),
     }
+}
+
+pub async fn bump_sync_epoch<C: ConnectionTrait>(conn: &C) -> Result<String, sea_orm::DbErr> {
+    let epoch = uuid::Uuid::new_v4().to_string();
+    let now = chrono::Utc::now().to_rfc3339();
+    conn.execute(Statement::from_sql_and_values(
+        DatabaseBackend::Sqlite,
+        "INSERT INTO app_constants (key, value, source, created_at, updated_at) \
+         VALUES ('sync_epoch', ?, 'ops', ?, ?) \
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        [epoch.clone().into(), now.clone().into(), now.into()],
+    ))
+    .await?;
+    Ok(epoch)
 }
 
 pub async fn sync_epoch<C: ConnectionTrait>(conn: &C) -> DbResult<String> {

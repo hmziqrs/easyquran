@@ -123,8 +123,8 @@ function thread(over: Partial<ReadingThread> = {}): ReadingThread {
   };
 }
 
-function surahCard(id: string): SurahCard {
-  return { id, kind: "surah", count: 0, createdAt: NOW, surah: 36, sourceId: null };
+function surahCard(id: string, count = 0): SurahCard {
+  return { id, kind: "surah", count, createdAt: NOW, surah: 36, sourceId: null };
 }
 
 function note(over: Partial<ExportNote> = {}): ExportNote {
@@ -286,6 +286,7 @@ function fakePorts(existing: Partial<FakeState> = {}) {
         }
         return added;
       },
+      importProgress: () => undefined,
     },
     cards: {
       get list() {
@@ -328,6 +329,19 @@ describe("applyImport", () => {
     const { ports, written } = fakePorts({ notes: new Set([verseKeyOf(1, 1)]) });
     applyImport(value, ports);
     expect(written.notes).toEqual([]);
+  });
+
+  it("keeps the cards and counts already on a device that never loaded them", async () => {
+    window.localStorage.setItem("easyquran.home.cards", JSON.stringify({ v: 1, cards: [surahCard("mine", 40)] }));
+    vi.resetModules();
+    const fresh = await import("../data-export");
+    expect(fresh.collectExportSources().cards.map((c) => c.id)).toEqual(["mine"]);
+    vi.resetModules();
+    const again = await import("../data-export");
+    again.applyImport(parsed(exportRecord({ cards: [surahCard("mine"), surahCard("other")] })), again.livePorts());
+    const stored: unknown = JSON.parse(window.localStorage.getItem("easyquran.home.cards") ?? "{}");
+    expect(stored).toMatchObject({ cards: [{ id: "mine", count: 40 }, { id: "other" }] });
+    window.localStorage.clear();
   });
 
   it("stops adding cards at the cap and counts the rest as skipped", () => {

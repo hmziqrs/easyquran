@@ -25,10 +25,16 @@ use super::validator::{
 use {
     crate::{
         db::sea_models::email_suppression::{SuppressionReason, SuppressionUpsert},
-        services::{abuse_limiter::limiter, mail::provider::WebhookEvent},
+        services::{
+            abuse_limiter::limiter,
+            mail::provider::{canonical, ParsedMailEvent, WebhookEvent},
+        },
     },
     sha2::{Digest, Sha256},
 };
+
+const WEBHOOK_DEDUP_TTL_SECS: usize = 86_400;
+const WEBHOOK_BUSY_TTL_SECS: usize = 60;
 
 fn webhook_limit_config() -> crate::services::abuse_limiter::AbuseLimiterConfig {
     crate::services::abuse_limiter::AbuseLimiterConfig {
@@ -169,8 +175,6 @@ pub async fn mail_webhook_receiver(
             crate::services::mail::mail_error_to_response(&e)
         })?;
 
-        apply_mail_event(&state, &parsed).await?;
-
         let mut hasher = Sha256::new();
         hasher.update(body.as_ref());
         let dedup_key = format!(
@@ -178,7 +182,13 @@ pub async fn mail_webhook_receiver(
             provider,
             hex::encode(hasher.finalize())
         );
-        if !rux_request_gate::dedup_nx(&state.gate_store, &dedup_key, 86_400).await {
+
+        let applying = tokio::spawn(apply_once(state.clone(), parsed, dedup_key));
+        let duplicate = applying.await.map_err(|err| {
+            tracing::error!(error = %err, "mail webhook task failed");
+            ErrorResponse::new(ErrorCode::InternalServerError)
+        })??;
+        if duplicate {
             tracing::info!(%provider, "Duplicate mail webhook (already processed); acknowledging");
             return Ok(Json(json!({ "received": true, "duplicate": true })));
         }
@@ -187,12 +197,32 @@ pub async fn mail_webhook_receiver(
     }
 }
 
-async fn apply_mail_event(
-    state: &AppState,
-    ev: &crate::services::mail::provider::ParsedMailEvent,
-) -> Result<(), ErrorResponse> {
-    use crate::services::mail::provider::canonical;
+async fn apply_once(
+    state: AppState,
+    ev: ParsedMailEvent,
+    dedup_key: String,
+) -> Result<bool, ErrorResponse> {
+    let gate = state.gate_store.as_ref();
+    let busy_key = format!("{dedup_key}:busy");
+    if !rux_request_gate::dedup_nx(gate, &busy_key, WEBHOOK_BUSY_TTL_SECS).await {
+        return Err(ErrorResponse::new(ErrorCode::ServiceUnavailable));
+    }
 
+    let mut duplicate = false;
+    let mut outcome = Ok(());
+    if rux_request_gate::dedup_nx(gate, &dedup_key, WEBHOOK_DEDUP_TTL_SECS).await {
+        outcome = apply_mail_event(&state, &ev).await;
+        if outcome.is_err() {
+            rux_request_gate::release_dedup(gate, &dedup_key).await;
+        }
+    } else {
+        duplicate = true;
+    }
+    rux_request_gate::release_dedup(gate, &busy_key).await;
+    outcome.map(|()| duplicate)
+}
+
+async fn apply_mail_event(state: &AppState, ev: &ParsedMailEvent) -> Result<(), ErrorResponse> {
     let recipient_domain = ev.recipient.split('@').nth(1).unwrap_or("unknown");
     match ev.event_type.as_str() {
         canonical::BOUNCED => {
@@ -209,7 +239,6 @@ async fn apply_mail_event(
                 },
             )
             .await?;
-            state.mailer.note_bounce().await;
             audit::record(
                 &state.sea_db,
                 AuditEvent {
@@ -220,6 +249,7 @@ async fn apply_mail_event(
                 },
             )
             .await?;
+            state.mailer.note_bounce().await;
         }
         canonical::COMPLAINED => {
             tracing::info!(%recipient_domain, "mail complaint event -> suppressing (permanent)");

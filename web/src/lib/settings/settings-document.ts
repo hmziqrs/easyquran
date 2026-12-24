@@ -1,3 +1,5 @@
+import { clamp } from "es-toolkit";
+
 import {
   ARABIC_FONT_IDS,
   DEFAULT_ARABIC_FONT,
@@ -21,6 +23,7 @@ import {
   TRANSLATION_FONT_MIN,
   type ReaderMode,
 } from "#lib/stores/reader-core.svelte.js";
+import { setReaderSizes, type ReaderSizes } from "#lib/stores/reader-persistence.svelte.js";
 import { applyReaderPresentation } from "#lib/stores/reader-presentation.js";
 import { reader } from "#lib/stores/reader.svelte.js";
 import type { CustomSeeds } from "#lib/theme/derive.js";
@@ -78,6 +81,7 @@ export interface SettingsDocStores {
   readonly prefs: SettingsPrefsPort;
   readonly consent: SettingsConsentPort;
   readonly reader: SettingsReaderPort;
+  setReaderSizes?(sizes: ReaderSizes): void;
 }
 
 const KNOWN_DOC_KEYS = new Set(["v", "appearance", "reading", "privacy"]);
@@ -212,24 +216,39 @@ function applyTranslationSize(store: SettingsReaderPort, target: number): void {
   );
 }
 
+function applySizes(stores: SettingsDocStores, reading: SettingsReadingDoc): void {
+  if (stores.setReaderSizes === undefined) {
+    applyFontSize(stores.reader, reading.fontSize);
+    applyTranslationSize(stores.reader, reading.translationSize);
+    return;
+  }
+  stores.setReaderSizes({
+    fontSize: clamp(reading.fontSize, ARABIC_FONT_MIN, ARABIC_FONT_MAX),
+    translationSize: clamp(reading.translationSize, TRANSLATION_FONT_MIN, TRANSLATION_FONT_MAX),
+  });
+}
+
+function liveStores(): SettingsDocStores {
+  return { prefs, consent, reader, setReaderSizes };
+}
+
 function applyArabicScript(store: SettingsReaderPort, sourceId: QuranSourceId): void {
   if (!isScriptEnabled(sourceId, clientQuranEnvironment())) return;
   store.setArabicScript(sourceId);
 }
 
-export function applySettingsDoc(doc: SettingsDoc, stores: SettingsDocStores = { prefs, consent, reader }): void {
+export function applySettingsDoc(doc: SettingsDoc, stores: SettingsDocStores = liveStores()): void {
   stores.consent.set({ advertising: false });
   applySyncedSettings(doc, stores);
 }
 
-export function applySyncedSettings(doc: SettingsDoc, stores: SettingsDocStores = { prefs, consent, reader }): void {
+export function applySyncedSettings(doc: SettingsDoc, stores: SettingsDocStores = liveStores()): void {
   stores.prefs.set({ ...doc.appearance, custom: { ...doc.appearance.custom } });
   stores.reader.setMode(doc.reading.mode);
   stores.reader.setArabicFont(doc.reading.arabicFont);
   applyArabicScript(stores.reader, doc.reading.arabicScript);
   stores.reader.setTranslationFamily(doc.reading.translationFamily);
-  applyFontSize(stores.reader, doc.reading.fontSize);
-  applyTranslationSize(stores.reader, doc.reading.translationSize);
+  applySizes(stores, doc.reading);
   stores.prefs.apply();
   applyReaderPresentation(
     stores.reader.mode,

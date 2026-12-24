@@ -626,37 +626,6 @@ impl Entity {
         }
     }
 
-    pub async fn admin_delete(
-        conn: &DbConn,
-        user_id: i32,
-        actor_id: i32,
-        snapshot: serde_json::Value,
-    ) -> DbResult<u64> {
-        let txn = conn.begin().await?;
-
-        super::super::media_usage::Entity::delete_by_entity(&txn, EntityType::User, user_id)
-            .await?;
-
-        let result = Self::delete_by_id(user_id).exec(&txn).await?;
-
-        if result.rows_affected > 0 {
-            crate::services::audit::record(
-                &txn,
-                crate::services::audit::AuditEvent {
-                    actor_id: Some(actor_id),
-                    action: crate::services::audit::AuditAction::UserDelete,
-                    resource_id: user_id.to_string(),
-                    metadata: snapshot,
-                },
-            )
-            .await?;
-        }
-
-        txn.commit().await?;
-
-        Ok(result.rows_affected)
-    }
-
     pub async fn find_by_id_with_relations(
         conn: &DbConn,
         public_url: &str,

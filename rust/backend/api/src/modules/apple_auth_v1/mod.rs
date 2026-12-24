@@ -14,7 +14,7 @@ use crate::{config, middlewares::auth_guard, AppState};
 pub fn routes() -> Router<AppState> {
     let linked = Router::new()
         .route("/token/link", post(controller::apple_token_link))
-        .route_layer(middleware::from_fn(auth_guard::authenticated));
+        .route_layer(middleware::from_fn(auth_guard::verified));
     Router::new()
         .route("/login", get(controller::apple_login))
         .route("/callback", get(controller::apple_callback))

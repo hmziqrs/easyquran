@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use chrono::Utc;
-use sea_orm::{entity::prelude::*, Order, QueryOrder, Set};
+use sea_orm::{entity::prelude::*, sea_query::Expr, Condition, Order, QueryOrder, Set};
 
 use crate::error::{DbResult, DbResultExt};
 
@@ -110,11 +110,21 @@ impl Entity {
         row: Model,
         name: String,
         stamp: String,
-    ) -> DbResult<Model> {
-        let mut am: ActiveModel = row.into();
-        am.display_name = Set(Some(name));
-        am.name_stamp = Set(Some(stamp));
-        am.update(conn).await.map_err_to_response()
+    ) -> DbResult<bool> {
+        let updated = Self::update_many()
+            .col_expr(Column::DisplayName, Expr::value(Some(name)))
+            .col_expr(Column::NameStamp, Expr::value(Some(stamp.clone())))
+            .filter(Column::UserId.eq(row.user_id))
+            .filter(Column::Id.eq(row.id))
+            .filter(
+                Condition::any()
+                    .add(Column::NameStamp.is_null())
+                    .add(Column::NameStamp.lt(stamp)),
+            )
+            .exec(conn)
+            .await
+            .map_err_to_response()?;
+        Ok(updated.rows_affected == 1)
     }
 
     pub async fn retire<C: ConnectionTrait>(conn: &C, row: Model) -> DbResult<Model> {

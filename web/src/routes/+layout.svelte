@@ -2,6 +2,7 @@
   import "./layout.css";
   import { onMount, untrack } from "svelte";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
+  import { version as buildVersion } from "$app/env";
   import { page, updated } from "$app/state";
   import { prefs } from "#lib/stores/prefs.svelte.js";
   import { consent } from "#lib/stores/consent.svelte.js";
@@ -41,6 +42,7 @@
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { installPurgeHook } from "#lib/auth/purge-hook.js";
   import { bookmarks } from "#lib/bookmarks/store.svelte.js";
+  import { preferences } from "#lib/preferences/store.svelte.js";
   import { sessions } from "#lib/sessions/store.svelte.js";
   import { installEntryTagging, isReaderRouteId, noteLeaving } from "#lib/sessions/entry.js";
   import { localeSuggest } from "#lib/i18n/locale-suggest.svelte.js";
@@ -48,6 +50,8 @@
   import { Toaster } from "@hmziqrs/brand-svelte/ui/sonner";
   import { toast } from "svelte-sonner";
   import { getBookmarksCopy } from "#lib/i18n/bookmarks-copy.js";
+  import { reader_notes_save_failed } from "#lib/i18n/m/reader.js";
+  import { onNoteWriteFailed } from "#lib/stores/reader-persistence.svelte.js";
 
   let { children } = $props();
 
@@ -137,11 +141,12 @@
       startNotesOwnerSync(),
       installEntryTagging(),
       bookmarks.onMerged((count) => toast(getBookmarksCopy().merged(count))),
+      onNoteWriteFailed(() => toast.error(reader_notes_save_failed(undefined, noticeOptions), { id: "notes-save-failed" })),
     ];
 
     const postAppReady = (): void => {
       const ctrl = navigator.serviceWorker?.controller;
-      if (ctrl) ctrl.postMessage({ type: APP_READY });
+      if (ctrl) ctrl.postMessage({ type: APP_READY, version: buildVersion });
     };
     postAppReady();
     // why: a new service worker takes over without a reload, and old caches are pruned only after this tab ACKs it.
@@ -177,6 +182,7 @@
     const user = authState.user;
     untrack(() => bookmarks.onAuthChanged());
     untrack(() => sessions.onAuthTransition());
+    untrack(() => preferences.onAuthTransition());
     untrack(() => { void notifications.onAuthChanged(status, user?.id ?? null); });
   });
 

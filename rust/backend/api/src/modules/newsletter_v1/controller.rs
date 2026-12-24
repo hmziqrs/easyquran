@@ -6,6 +6,7 @@ use axum::{
 };
 use axum_client_ip::ClientIp;
 use axum_macros::debug_handler;
+use rux_request_gate::canonical_unit_key;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serde_json::json;
 use subtle::ConstantTimeEq;
@@ -14,7 +15,7 @@ use uuid::Uuid;
 
 use crate::{
     db::sea_models::newsletter_subscriber::{
-        Column as SubscriberColumn, Entity as SubscriberEntity, NewSubscriber, SubscriberStatus,
+        Column as SubscriberColumn, Entity as SubscriberEntity, SubscriberStatus,
     },
     error::{ErrorCode, ErrorResponse},
     extractors::ValidatedJson,
@@ -22,6 +23,10 @@ use crate::{
         abuse_limiter::{limiter, AbuseLimiterConfig},
         audit::{self, AuditAction, AuditEvent},
         auth::AuthSession,
+        mail::{
+            mail_error_kind,
+            provider::{TEMPLATE_NEWSLETTER, TEMPLATE_NEWSLETTER_CONFIRMATION},
+        },
     },
     AppState,
 };
@@ -37,6 +42,10 @@ fn email_domain(email: &str) -> &str {
     email.split('@').nth(1).unwrap_or("unknown")
 }
 
+fn confirm_token(secret: &[u8], email: &str) -> String {
+    crate::utils::code_hash::hash_code(secret, &format!("newsletter-confirm:{email}"))
+}
+
 fn token_hash(secret: &[u8], token: &str) -> String {
     crate::utils::code_hash::hash_code(secret, &format!("newsletter-token:{token}"))
 }
@@ -47,20 +56,21 @@ fn one_click_token(secret: &[u8], subscriber_id: i32) -> String {
 
 async fn send_mail(
     mailer: &crate::services::mail::MailRouter,
+    template: &'static str,
     to_email: &str,
     subject: &str,
     html: Option<&str>,
     text: Option<&str>,
     list_unsubscribe: Option<String>,
 ) -> Result<(), crate::services::mail::MailError> {
-    use crate::services::mail::{provider::TEMPLATE_NEWSLETTER, MailProvider, OutboundEmail};
+    use crate::services::mail::{MailProvider, OutboundEmail};
 
     let msg = OutboundEmail {
         to: to_email.to_string(),
         subject: subject.to_string(),
         html: html.map(|s| s.to_string()),
         text: text.map(|s| s.to_string()),
-        template: Some(TEMPLATE_NEWSLETTER),
+        template: Some(template),
         list_unsubscribe,
     };
     mailer.send(msg).await.map(|_| ())
@@ -74,7 +84,7 @@ pub async fn subscribe(
     payload: ValidatedJson<V1SubscribePayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
     let email = payload.email.trim().to_lowercase();
-    let token = Uuid::new_v4().to_string();
+    let token = confirm_token(&state.secret_key, &email);
 
     let key = format!("newsletter:subscribe:{}", email);
     let config = AbuseLimiterConfig {
@@ -89,7 +99,7 @@ pub async fn subscribe(
 
     limiter(
         &state.gate_store,
-        &format!("newsletter:subscribe:ip:{client_ip}"),
+        &format!("newsletter:subscribe:ip:{}", canonical_unit_key(client_ip)),
         AbuseLimiterConfig {
             temp_block_attempts: 20,
             temp_block_range: 60,
@@ -101,39 +111,58 @@ pub async fn subscribe(
     )
     .await?;
 
-    let new_sub = NewSubscriber {
-        email: email.clone(),
-        status: SubscriberStatus::Pending,
-        token: token_hash(&state.secret_key, &token),
-    };
+    let stored = token_hash(&state.secret_key, &token);
+    let awaiting_confirmation =
+        SubscriberEntity::request_confirmation(&state.sea_db, &email, stored)
+            .await
+            .inspect_err(|err| {
+                error!(email_domain = %email_domain(&email), "Failed to create newsletter subscription: {}", err);
+            })?;
 
-    match SubscriberEntity::create(&state.sea_db, new_sub).await {
-        Ok(_model) => {
-            info!(email_domain = %email_domain(&email), "Newsletter subscription created");
-            let site_url = state.settings.site.url.clone();
-
-            let confirm_url = format!(
-                "{}/newsletter/confirm#email={}&token={}",
-                site_url.trim_end_matches('/'),
-                urlencoding::encode(&email),
-                urlencoding::encode(&token)
-            );
-
-            let subject = "Confirm your subscription";
-            let html = format!(
-                "<p>Thanks for subscribing!</p><p>Please confirm your subscription by clicking the link below:</p><p><a href=\"{0}\">{0}</a></p>",
-                confirm_url
-            );
-            let _ = send_mail(&state.mailer, &email, subject, Some(&html), None, None).await;
-
-            let body = json!({ "message": "Please check your email to confirm your subscription" });
-            Ok((StatusCode::CREATED, Json(body)))
-        }
-        Err(err) => {
-            error!(email_domain = %email_domain(&email), "Failed to create newsletter subscription: {}", err);
-            Err(err)
-        }
+    if awaiting_confirmation {
+        info!(email_domain = %email_domain(&email), "Newsletter confirmation requested");
+        let confirm_url = format!(
+            "{}/newsletter/confirm#email={}&token={}",
+            state.settings.site.url.trim_end_matches('/'),
+            urlencoding::encode(&email),
+            urlencoding::encode(&token)
+        );
+        spawn_confirmation_mail(state.mailer.clone(), email, confirm_url);
     }
+
+    let body = json!({ "message": "Please check your email to confirm your subscription" });
+    Ok((StatusCode::CREATED, Json(body)))
+}
+
+fn spawn_confirmation_mail(
+    mailer: std::sync::Arc<crate::services::mail::MailRouter>,
+    email: String,
+    confirm_url: String,
+) {
+    tokio::spawn(async move {
+        let html = format!(
+            "<p>Thanks for subscribing!</p><p>Please confirm your subscription by clicking the link below:</p><p><a href=\"{0}\">{0}</a></p>",
+            confirm_url
+        );
+        let subject = "Confirm your subscription";
+        let sent = send_mail(
+            &mailer,
+            TEMPLATE_NEWSLETTER_CONFIRMATION,
+            &email,
+            subject,
+            Some(&html),
+            None,
+            None,
+        )
+        .await;
+        if let Err(err) = sent {
+            warn!(
+                email_domain = %email_domain(&email),
+                error_kind = mail_error_kind(&err),
+                "Newsletter confirmation mail not sent"
+            );
+        }
+    });
 }
 
 #[debug_handler]
@@ -222,6 +251,7 @@ pub async fn send(
                     loop {
                         match send_mail(
                             &state_cloned.mailer,
+                            TEMPLATE_NEWSLETTER,
                             &sub.email,
                             &subject,
                             html.as_deref(),

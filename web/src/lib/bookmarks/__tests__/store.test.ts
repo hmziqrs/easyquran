@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthRequestResult, UnsafeRequestInit } from "#lib/auth/auth-client.js";
 import type { JsonRecord } from "#lib/storage/decoders.js";
 import type { RegisteredSyncDomain, SyncStatus } from "#lib/sync/index.js";
-import { SyncPausedError } from "#lib/sync/index.js";
+import { SyncPausedError, SyncSnapshotTooLargeError } from "#lib/sync/index.js";
 
 import { defaultFolderIdFor } from "../schema";
 import { BookmarksStore, type SyncEngineLike } from "../store.svelte";
@@ -29,6 +29,7 @@ interface FakeResponse {
   readonly body?: Row;
   readonly during?: () => void;
   readonly message?: string;
+  readonly results?: (mutations: Row[]) => readonly unknown[];
 }
 
 const STATUS: SyncStatus = { phase: "idle", pending: 0, lastSyncAt: null, lastError: null };
@@ -58,7 +59,10 @@ function roundBody(over: Row = {}) {
   };
 }
 
-function setup(auth: FakeAuth = { authenticated: false, user: null, notifySessionLost: vi.fn() }) {
+function setup(
+  auth: FakeAuth = { authenticated: false, user: null, notifySessionLost: vi.fn() },
+  extra: Partial<SyncEngineLike> = {},
+) {
   const registered: RegisteredSyncDomain[] = [];
   const bodies: Row[] = [];
   const answers: Array<FakeResponse | "throw"> = [];
@@ -69,14 +73,15 @@ function setup(auth: FakeAuth = { authenticated: false, user: null, notifySessio
     const status = next?.status ?? 200;
     const mutations: Row[] = Array.isArray(body.mutations) ? plain(body.mutations) : [];
     const results: Row[] = plain(
-      mutations.map((m) => ({
-        id: m.id,
-        status: "applied",
-        stamps:
-          m.kind === "bookmark.upsert"
-            ? { row: m.stamp }
-            : { name: m.nameStamp, position: m.positionStamp, deleted: m.deletedStamp },
-      })),
+      next?.results?.(mutations) ??
+        mutations.map((m) => ({
+          id: m.id,
+          status: "applied",
+          stamps:
+            m.kind === "bookmark.upsert"
+              ? { row: m.stamp }
+              : { name: m.nameStamp, position: m.positionStamp, deleted: m.deletedStamp },
+        })),
     );
     return {
       ok: status < 400,
@@ -90,6 +95,7 @@ function setup(auth: FakeAuth = { authenticated: false, user: null, notifySessio
     flush: () => Promise.resolve(undefined),
     start: () => () => undefined,
     status: STATUS,
+    ...extra,
   };
   const store = new BookmarksStore({
     engine,
@@ -466,6 +472,174 @@ describe("signed in: synced folders", () => {
     await expect(round()).rejects.toBeInstanceOf(SyncPausedError);
     expect(store.authed).toBe(false);
     expect(auth.notifySessionLost).toHaveBeenCalledOnce();
+  });
+
+  const refuseAll = (mutations: Row[]) => mutations.map((m) => ({ id: m.id, status: "superseded" }));
+
+  it("a full pull resumed after a reload still drops rows the server no longer has", async () => {
+    const first = setup(account());
+    first.answers.push({
+      body: roundBody({ folders: [serverFolder()], bookmarks: [serverMark()], rev: 5, latestRev: 5 }),
+    });
+    await first.round();
+    first.answers.push({ body: roundBody({ rev: 50, latestRev: 50, tombstoneFloor: 40 }) });
+    await first.round();
+    const page = serverMark({ id: MARK2, ayah: 1, endAyah: 1, rev: 10 });
+    first.answers.push({
+      body: roundBody({
+        folders: [serverFolder()],
+        bookmarks: [page],
+        rev: 10,
+        latestRev: 50,
+        more: true,
+        tombstoneFloor: 40,
+      }),
+    });
+    await first.round();
+
+    const second = setup(account());
+    second.answers.push({ body: roundBody({ rev: 50, latestRev: 50, tombstoneFloor: 40 }) });
+    await second.round();
+
+    expect(second.bodies[0]).toMatchObject({ since: 0, after: 10 });
+    expect(second.store.bookmarks.map((b) => b.id)).toEqual([MARK2]);
+  });
+
+  it("a pushed row the server kept only as a tombstone is dropped, so removing the verse removes it", async () => {
+    const { store, answers, round } = setup(account());
+    store.toggle(2, 255);
+    const winner = serverMark({ folderId: defaultFolderIdFor(7), stamp: stamp(NOW + 60_000) });
+    answers.push({ body: roundBody({ bookmarks: [winner] }) });
+    await round();
+    store.toggle(2, 255);
+    expect(store.isBookmarked(2, 255)).toBe(false);
+  });
+
+  it("below the floor a never-synced folder and its bookmarks are resent once; synced rows are dropped", async () => {
+    const { store, answers, round, bodies } = setup(account());
+    store.toggle(1, 1);
+    await round();
+    const hifz = must(store.createFolder("Hifz"));
+    store.setInFolder(36, 1, hifz.id, true);
+    store.toggle(1, 1);
+
+    answers.push({
+      results: (mutations) =>
+        mutations.map((m) => {
+          if (m.surah === 36) return { id: m.id, status: "applied", stamps: { row: m.stamp } };
+          return { id: m.id, status: "superseded" };
+        }),
+    });
+    expect((await round()).more).toBe(true);
+    await round();
+
+    const resent = plain<Row[]>(bodies.at(-1)?.mutations);
+    expect(resent.map((m) => m.kind)).toEqual(["folder.upsert", "bookmark.upsert"]);
+    expect(store.folderById(hifz.id)).toBeDefined();
+    expect(store.rowsFor(36, 1).map((b) => b.folderId)).toEqual([hifz.id]);
+    expect(store.pending).toBe(0);
+  });
+
+  it("a row refused a second time is dropped", async () => {
+    const { store, answers, round } = setup(account());
+    store.toggle(2, 255);
+    answers.push({ results: refuseAll }, { results: refuseAll });
+    await round();
+    expect(store.isBookmarked(2, 255)).toBe(true);
+    await round();
+    expect(store.isBookmarked(2, 255)).toBe(false);
+    expect(store.pending).toBe(0);
+  });
+
+  it("after a 507 it pushes past the end of the history until clean, then pulls in full again", async () => {
+    const { store, answers, round, bodies } = setup(account());
+    store.toggle(2, 255);
+    answers.push({ status: 507 });
+    await expect(round()).rejects.toBeInstanceOf(SyncSnapshotTooLargeError);
+    expect((await round()).more).toBe(true);
+    expect(bodies.at(-1)).toMatchObject({ since: Number.MAX_SAFE_INTEGER });
+    expect(store.pending).toBe(0);
+    await round();
+    expect(bodies.at(-1)).toMatchObject({ since: 0 });
+  });
+
+  it("a server restore noticed by another tab marks this tab's rows for re-push too", async () => {
+    const { store, round } = setup(account());
+    store.toggle(2, 255);
+    await round();
+    const key = "easyquran.bookmarks.user.7";
+    const cached = JSON.parse(localStorage.getItem(key) ?? "{}");
+    localStorage.setItem(key, JSON.stringify({ ...cached, epoch: "2" }));
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+    expect(store.pending).toBe(1);
+  });
+
+  it("an Undo held from one account does nothing after another signs in", () => {
+    const auth = account();
+    const { store } = setup(auth);
+    store.toggle(2, 255);
+    const removed = store.toggle(2, 255);
+    auth.user = { id: 9 };
+    store.onAuthChanged();
+    if (removed.kind === "removed") store.restore(removed.bookmarks);
+    expect(removed.kind).toBe("removed");
+    expect(store.bookmarks).toEqual([]);
+    expect(store.dirtyRows()).toEqual([]);
+  });
+
+  it("pruning an idle account restarts its pull and spares the account signing in", () => {
+    const idle = {
+      v: 3,
+      folders: [],
+      bookmarks: [serverMark({ dirty: false })],
+      since: 9,
+      after: -1,
+      epoch: "1",
+      lastSeenAt: NOW - 200 * 86_400_000,
+    };
+    localStorage.setItem("easyquran.bookmarks.user.7", JSON.stringify(idle));
+    localStorage.setItem("easyquran.bookmarks.user.8", JSON.stringify(idle));
+    const { store } = setup(account());
+    const other = JSON.parse(localStorage.getItem("easyquran.bookmarks.user.8") ?? "{}");
+    expect(other).toMatchObject({ since: 0, after: -1, bookmarks: [] });
+    expect(store.isBookmarked(2, 255)).toBe(true);
+  });
+
+  it("an imported bookmark is sent under a new id, so a server-scrubbed one cannot swallow it", () => {
+    const source = setup();
+    source.store.toggle(2, 255);
+    const backup = source.store.bookmarks;
+    window.localStorage.clear();
+    const { store } = setup(account());
+    expect(store.importRows([], backup)).toEqual({ folders: 0, bookmarks: 1 });
+    expect(store.dirtyRows().map((r) => r.id)).not.toContain(backup[0]?.id);
+    expect(store.importRows([], backup)).toEqual({ folders: 0, bookmarks: 0 });
+  });
+
+  it("changes queued by an older build are sent, then removed from the old queue", async () => {
+    const queued = [
+      {
+        seq: 1,
+        id: "q1",
+        domain: "bookmarks.user:7",
+        payload: {
+          kind: "bookmark.upsert",
+          id: MARK,
+          folderId: defaultFolderIdFor(7),
+          surah: 2,
+          ayah: 255,
+          endSurah: 2,
+          endAyah: 255,
+          sourceId: null,
+          updatedAt: "2026-11-01T00:00:00.000Z",
+        },
+      },
+    ];
+    const clear = vi.fn(() => Promise.resolve());
+    const { round, bodies } = setup(account(), { queued: () => Promise.resolve(queued as never), clear });
+    await round();
+    expect(bodies[0]?.mutations).toEqual([expect.objectContaining({ id: MARK, deleted: false })]);
+    expect(clear).toHaveBeenCalledWith("bookmarks.user:7");
   });
 });
 

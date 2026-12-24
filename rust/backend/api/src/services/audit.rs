@@ -46,6 +46,7 @@ pub enum AuditAction {
     ErasureReplay,
     DataRequestOpen,
     DataRequestClose,
+    DataRequestDefer,
     ReportStatusSet,
     AppealDecision,
 }
@@ -89,6 +90,7 @@ impl AuditAction {
         Self::ErasureReplay,
         Self::DataRequestOpen,
         Self::DataRequestClose,
+        Self::DataRequestDefer,
         Self::ReportStatusSet,
         Self::AppealDecision,
     ];
@@ -132,6 +134,7 @@ impl AuditAction {
             Self::ErasureReplay => "erasure.replay",
             Self::DataRequestOpen => "data_request.open",
             Self::DataRequestClose => "data_request.close",
+            Self::DataRequestDefer => "data_request.defer",
             Self::ReportStatusSet => "report.status_set",
             Self::AppealDecision => "appeal.decision",
         }
@@ -167,7 +170,9 @@ impl AuditAction {
             }
             Self::RetentionSweep => "retention",
             Self::ErasureRecord | Self::ErasureReplay => "erasure",
-            Self::DataRequestOpen | Self::DataRequestClose => "data_request",
+            Self::DataRequestOpen | Self::DataRequestClose | Self::DataRequestDefer => {
+                "data_request"
+            }
             Self::ReportStatusSet => "report",
             Self::AppealDecision => "appeal",
         }

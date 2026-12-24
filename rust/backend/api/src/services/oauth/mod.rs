@@ -29,7 +29,10 @@ pub async fn consume_oauth_state_guarded(
 ) -> Result<ConsumedOauthState, ErrorResponse> {
     use crate::services::abuse_limiter::{self, FailureMode, FINISH_FAILURE_CONFIG};
 
-    let key = format!("oauth_finish:{client_ip}");
+    let key = format!(
+        "oauth_finish:{}",
+        rux_request_gate::canonical_unit_key(client_ip)
+    );
     abuse_limiter::gate(
         &state.gate_store,
         &key,

@@ -182,7 +182,7 @@ export class AuthClient {
     return { headers, body, sentCsrf };
   }
 
-  async #fetchWithTimeout(url: string, init: RequestInit, opts: RequestOpts): Promise<Response> {
+  async #exchange<T>(url: string, init: RequestInit, opts: RequestOpts): Promise<{ res: Response; raw: T | null }> {
     const external = opts.signal;
     const ctrl = new AbortController();
     const onAbort = (): void => ctrl.abort();
@@ -192,7 +192,8 @@ export class AuthClient {
     }
     const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     try {
-      return await fetch(url, { ...init, signal: ctrl.signal, credentials: "include" });
+      const res = await fetch(url, { ...init, signal: ctrl.signal, credentials: "include" });
+      return { res, raw: await readBody<T>(res) };
     } catch {
       throw new AuthTransportError();
     } finally {
@@ -208,10 +209,9 @@ export class AuthClient {
     allowCsrfRetry = true,
   ): Promise<AuthRequestResult<T>> {
     const { headers, body, sentCsrf } = this.#buildHeadersAndBody(method, opts);
-    const res = await this.#fetchWithTimeout(this.#url(path), { method, headers, body }, opts);
+    const { res, raw } = await this.#exchange<T>(this.#url(path), { method, headers, body }, opts);
     const status = res.status;
     const rotated = res.headers.get(ROTATED_HEADER) === "1";
-    const raw = await readBody<T>(res);
     if (!res.ok) {
       const error = decodeErrorEnvelope(raw);
       if (allowCsrfRetry && sentCsrf && status === 401 && error?.type === "AUTH_009") {

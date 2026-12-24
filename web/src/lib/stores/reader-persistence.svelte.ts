@@ -1,4 +1,6 @@
-import { type AuthStatus, authState } from "#lib/auth/auth-state.svelte.js";
+import { browser } from "$app/env";
+
+import { type AuthStatus, authState, type SessionHint } from "#lib/auth/auth-state.svelte.js";
 import { ARABIC_FONT_IDS, type ArabicFontId, type TranslationFamily } from "#lib/config/reader-fonts.js";
 import type { QuranSourceId } from "#lib/data/quran-types.js";
 import type { VerseKey } from "#lib/data/quran.js";
@@ -14,7 +16,9 @@ import {
   onStorageKey,
   readJSON,
   readRaw,
+  removeJSON,
   trailingDebounce,
+  tryWriteJSON,
   writeJSON,
   writeRaw,
 } from "#lib/storage/index.js";
@@ -40,7 +44,27 @@ const STORAGE_KEY = "easyquran.reader";
 
 const NOTES_SCHEMA_VERSION = 1;
 const LOCAL_NOTES_OWNER = "local";
+const PENDING_NOTES_OWNER = "pending";
 const LEGACY_NOTES_SEEDED_KEY = "eq.notes.legacy-seeded";
+const SIZES_EVENT = "easyquran:reader-sizes";
+
+let noteWriteFailed: (() => void) | null = null;
+
+export function onNoteWriteFailed(listener: () => void): () => void {
+  noteWriteFailed = listener;
+  return () => {
+    noteWriteFailed = null;
+  };
+}
+
+export interface ReaderSizes {
+  readonly fontSize: number;
+  readonly translationSize: number;
+}
+
+export function setReaderSizes(sizes: ReaderSizes): void {
+  if (browser) window.dispatchEvent(new CustomEvent<ReaderSizes>(SIZES_EVENT, { detail: sizes }));
+}
 
 function notesKeyFor(owner: string): string {
   return `easyquran.notes.${owner}`;
@@ -55,6 +79,7 @@ export interface NotesEnvelope {
 export interface NotesOwnerSource {
   readonly status: AuthStatus;
   readonly user: { readonly id: number } | null;
+  readonly sessionHint: SessionHint | null;
 }
 
 function decodeNoteMeta(raw: unknown): NoteMeta | null {
@@ -176,10 +201,36 @@ function mergePreAuthNotes(
   return true;
 }
 
-function resolveNotesOwner(auth: NotesOwnerSource): string | null {
-  if (auth.status === "unknown") return null;
+function resolveNotesOwner(auth: NotesOwnerSource): string {
   if (auth.status === "authenticated" && auth.user !== null) return String(auth.user.id);
-  return LOCAL_NOTES_OWNER;
+  const hint = auth.status === "unknown" ? auth.sessionHint : null;
+  if (hint === null) return LOCAL_NOTES_OWNER;
+  return hint.userId === null ? PENDING_NOTES_OWNER : String(hint.userId);
+}
+
+function mergeNotes(held: NotesEnvelope | undefined, typed: NotesEnvelope): NotesEnvelope {
+  const notes: NotesEnvelope["notes"] = { ...held?.notes };
+  const meta: NotesEnvelope["meta"] = { ...held?.meta };
+  for (const key of Object.keys(typed.notes)) {
+    const text = typed.notes[key];
+    const typedMeta = typed.meta[key];
+    if (text === undefined || (meta[key]?.updatedAt ?? 0) > (typedMeta?.updatedAt ?? 0)) continue;
+    notes[key] = text;
+    if (typedMeta !== undefined) meta[key] = typedMeta;
+  }
+  return { v: NOTES_SCHEMA_VERSION, notes, meta };
+}
+
+function settlePendingNotes(owner: string, nonce: string | null): void {
+  const pendingKey = notesKeyFor(PENDING_NOTES_OWNER);
+  const raw = asObject(readJSON(pendingKey));
+  const pending = decodeNotes(raw);
+  if (pending === undefined) return;
+  const sameSession = (asString(raw?.nonce) ?? nonce) === nonce;
+  if (owner === PENDING_NOTES_OWNER && sameSession) return;
+  const target = notesKeyFor(sameSession ? owner : LOCAL_NOTES_OWNER);
+  if (tryWriteJSON(target, mergeNotes(decodeNotes(readJSON(target)), pending))) removeJSON(pendingKey);
+  else noteWriteFailed?.();
 }
 
 function seedLegacyNotesIfEligible(
@@ -192,13 +243,25 @@ function seedLegacyNotesIfEligible(
   }
   core.s.notes = { ...legacy };
   core.s.noteMeta = {};
-  writeJSON(key, { v: NOTES_SCHEMA_VERSION, notes: core.s.notes, meta: core.s.noteMeta });
-  writeRaw("local", LEGACY_NOTES_SEEDED_KEY, "1");
+  if (tryWriteJSON(key, { v: NOTES_SCHEMA_VERSION, notes: core.s.notes, meta: core.s.noteMeta })) {
+    writeRaw("local", LEGACY_NOTES_SEEDED_KEY, "1");
+  } else noteWriteFailed?.();
   return true;
+}
+
+function listenForSizes(core: ReaderCore): () => void {
+  const onSizes = (event: Event): void => {
+    applyPersisted(core.s, decodeReader((event as CustomEvent<unknown>).detail));
+    applyPresentation(core.s);
+    writeCoreBlob(core);
+  };
+  window.addEventListener(SIZES_EVENT, onSizes);
+  return () => window.removeEventListener(SIZES_EVENT, onSizes);
 }
 
 function bindPersistenceListeners(core: ReaderCore, onNotesFlush: () => void): Array<() => void> {
   return [
+    listenForSizes(core),
     onStorageKey(STORAGE_KEY, () => {
       applyPersisted(core.s, decodeReader(readJSON(STORAGE_KEY)));
       applyPresentation(core.s);
@@ -207,22 +270,23 @@ function bindPersistenceListeners(core: ReaderCore, onNotesFlush: () => void): A
   ];
 }
 
-function writeOwnerNotes(core: ReaderCore, owner: string | null): void {
+function writeOwnerNotes(core: ReaderCore, owner: string | null, nonce: string | null): void {
   if (owner === null) return;
-  writeJSON(notesKeyFor(owner), {
+  const landed = tryWriteJSON(notesKeyFor(owner), {
     v: NOTES_SCHEMA_VERSION,
     notes: core.s.notes,
     meta: core.s.noteMeta,
+    ...(owner === PENDING_NOTES_OWNER && { nonce }),
   });
+  if (!landed) noteWriteFailed?.();
 }
 
 function loadOwnerNotes(
   core: ReaderCore,
-  owner: string | null,
+  owner: string,
   legacy: Record<VerseKey, string> | undefined,
   listen: (owner: string) => void,
 ): void {
-  if (owner === null) return;
   const key = notesKeyFor(owner);
   const envelope = decodeNotes(readJSON(key));
   if (envelope) {
@@ -239,11 +303,12 @@ function loadOwnerNotes(
 }
 
 export function createReaderPersistence(core: ReaderCore, auth: NotesOwnerSource = authState): ReaderPersistence {
-  const noteWriter = trailingDebounce(() => writeOwnerNotes(core, notesOwner), NOTE_PERSIST_DEBOUNCE_MS);
+  const noteWriter = trailingDebounce(() => writeOwnerNotes(core, notesOwner, pendingNonce), NOTE_PERSIST_DEBOUNCE_MS);
   let hydrated = false;
   let dirty = false;
   let teardowns: Array<() => void> = [];
   let notesOwner: string | null = null;
+  let pendingNonce: string | null = null;
   let legacyNotes: Record<VerseKey, string> | undefined;
   let notesListener: (() => void) | null = null;
 
@@ -262,19 +327,19 @@ export function createReaderPersistence(core: ReaderCore, auth: NotesOwnerSource
   function syncNotesOwner(): void {
     if (!hydrated) return;
     const next = resolveNotesOwner(auth);
-    if (next === null || next === notesOwner) return;
-    if (notesOwner === null) {
-      notesOwner = next;
-      const preAuth = { ...core.s.notes };
-      const preAuthMeta = { ...core.s.noteMeta };
-      loadOwnerNotes(core, notesOwner, legacyNotes, listenForNotes);
-      if (mergePreAuthNotes(core, preAuth, preAuthMeta)) writeOwnerNotes(core, notesOwner);
-      return;
-    }
-    writeOwnerNotes(core, notesOwner);
+    if (next === notesOwner) return;
+    const previous = notesOwner;
+    const preAuth = { ...core.s.notes };
+    const preAuthMeta = { ...core.s.noteMeta };
+    if (previous !== null) writeOwnerNotes(core, previous, pendingNonce);
     noteWriter.cancel();
+    const nonce = auth.sessionHint?.nonce ?? null;
+    settlePendingNotes(next, nonce);
     notesOwner = next;
-    loadOwnerNotes(core, notesOwner, undefined, listenForNotes);
+    pendingNonce = nonce;
+    const inherits = previous === null || previous === PENDING_NOTES_OWNER;
+    loadOwnerNotes(core, next, inherits ? legacyNotes : undefined, listenForNotes);
+    if (previous === null && mergePreAuthNotes(core, preAuth, preAuthMeta)) writeOwnerNotes(core, next, nonce);
   }
 
   function writeBlob(): void {

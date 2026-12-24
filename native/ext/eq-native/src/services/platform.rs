@@ -48,6 +48,10 @@ impl EqPlatform {
         ConsentStore::get().analytics_allowed()
     }
 
+    pub fn analytics_consent() -> bool {
+        ConsentStore::get().current().analytics
+    }
+
     pub fn set_consent(analytics: Option<bool>, advertising: Option<bool>) {
         ConsentStore::get().set(analytics, advertising);
     }

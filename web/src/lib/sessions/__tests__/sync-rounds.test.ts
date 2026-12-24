@@ -7,6 +7,7 @@ import type { RegisteredSyncDomain } from "#lib/sync/index.js";
 import { SyncPausedError, SyncRetryAfterError } from "#lib/sync/index.js";
 
 import { noteLeaving } from "../entry";
+import { decodeThread } from "../schema";
 import type { ReaderTarget } from "../store.svelte";
 import { SessionsStore } from "../store.svelte";
 
@@ -584,6 +585,156 @@ describe("accounts", () => {
     const { store } = harness();
     read(store, 2, 5);
     expect(localStorage.getItem("easyquran.sessions.7")).toBe(newer);
+  });
+});
+
+describe("protocol repairs", () => {
+  const RID = "019a0000-0000-7000-8000-00000000000b";
+  const fromServer = () => ({
+    id: RID,
+    origin: "index",
+    scope: "surah:9",
+    surah: 9,
+    ayah: 4,
+    device: "phone",
+    startedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    state: "open",
+    identityStamp: `${Date.now()}-0000-other`,
+    cursorStamp: `${Date.now()}-0000-other`,
+    lifecycleStamp: `${Date.now()}-0000-other`,
+  });
+  const refuseAll = (store: SessionsStore) =>
+    plain<Row[]>(
+      store.dirtyRows().flatMap((row) => (row.kind === "session.upsert" ? [{ id: row.id, status: "superseded" }] : [])),
+    );
+
+  function signedOutReload() {
+    const auth = signedOut();
+    const store = new SessionsStore({
+      engine: { flush: () => Promise.resolve(undefined), start: () => () => undefined },
+      auth: {
+        unsafeRequest: () => Promise.resolve({ ok: false, status: 500, data: null, error: null, rotated: false }),
+        get: <T>(): Promise<{ ok: boolean; data?: T | null }> => Promise.resolve({ ok: false }),
+      },
+      state: auth,
+      register: () => undefined,
+      unregister: () => undefined,
+    });
+    const signIn = () => {
+      auth.authenticated = true;
+      auth.user = { id: 7 };
+      store.onAuthTransition();
+    };
+    return { store, signIn };
+  }
+
+  it("a reload that entered before the auth probe resumes the account thread", () => {
+    const id = read(harness().store, 2, 120);
+    sessionStorage.clear();
+
+    const { store, signIn } = signedOutReload();
+    store.enter(surah(2));
+    signIn();
+    expect(store.current?.id).toBe(id);
+    expect(store.open.map((t) => t.id)).toEqual([id]);
+    expect(store.lateResume).toMatchObject({ id, ayah: 120 });
+    expect(store.offer).toBe(id);
+    store.cursor(2, 122, null);
+    expect(store.open).toHaveLength(1);
+  });
+
+  it("a draft that already holds reading survives the account loading", () => {
+    const id = read(harness().store, 2, 120);
+    sessionStorage.clear();
+
+    const { store, signIn } = signedOutReload();
+    const draft = store.enter(surah(2)).thread;
+    store.noteRead(2, 3);
+    signIn();
+    expect(store.current?.id).toBe(draft.id);
+    expect(store.open.map((t) => t.id).sort()).toEqual([id, draft.id].sort());
+  });
+
+  it("a capped progress row is still waiting", async () => {
+    const { store, answers, round } = harness();
+    read(store, 2, 10);
+    answers.push({ body: roundBody({ results: [{ id: "progress:2", status: "capped" }] }) });
+    await round();
+    expect(store.dirtyRows().some((r) => r.kind === "progress.upsert")).toBe(true);
+    expect(store.unsyncedCount).toBe(2);
+  });
+
+  it("a paged full pull sweeps only unseen open rows, and resumes from page one's revision", async () => {
+    const { store, answers, round, bodies } = harness();
+    const gone = read(store, 2, 10);
+    const ended = read(store, 3, 4);
+    store.dismiss(ended);
+    await round();
+    await round();
+
+    answers.push({ body: roundBody({ rev: 50, latestRev: 50, tombstoneFloor: 40 }) });
+    await round();
+    answers.push({
+      body: roundBody({ sessions: [fromServer()], rev: 45, latestRev: 50, more: true, tombstoneFloor: 40 }),
+    });
+    await round();
+    expect(store.all.map((t) => t.id)).toContain(gone);
+    answers.push({ body: roundBody({ rev: 55, latestRev: 55, tombstoneFloor: 40 }) });
+    const last = await round();
+    expect(last.more).toBe(true);
+    expect(store.all.map((t) => t.id).sort()).toEqual([RID, ended].sort());
+    expect(store.dirtyRows()).toEqual([]);
+    expect(storedRow(gone)).toBeUndefined();
+    await round();
+    expect(bodies.at(-1)).toMatchObject({ since: 50 });
+  });
+
+  it("a row refused below the floor is restamped once, then let go", async () => {
+    const { store, answers, round } = harness();
+    const id = read(store, 2, 10);
+    const first = storedRow(id)?.cursorStamp;
+    answers.push({ body: roundBody({ results: refuseAll(store) }) });
+    const retry = await round();
+    expect(retry.more).toBe(true);
+    expect(store.open.map((t) => t.id)).toEqual([id]);
+    expect(storedRow(id)).toMatchObject({ dirty: true, restamped: true });
+    expect(storedRow(id)?.cursorStamp).not.toBe(first);
+    answers.push({ body: roundBody({ results: refuseAll(store) }) });
+    await round();
+    expect(store.all).toEqual([]);
+  });
+
+  it("a refused row the server once had is let go, not restamped", async () => {
+    const { store, answers, round } = harness();
+    const id = read(store, 2, 10);
+    await round();
+    store.cursor(2, 11, null);
+    answers.push({ body: roundBody({ results: refuseAll(store) }) });
+    await round();
+    expect(store.all.map((t) => t.id)).not.toContain(id);
+  });
+
+  it("a tab that learns of a restore from storage marks its own rows again", async () => {
+    const { store, round } = harness();
+    read(store, 2, 10);
+    await round();
+    expect(store.unsyncedCount).toBe(0);
+    const env = JSON.parse(localStorage.getItem("easyquran.sessions.7") ?? "{}") as Row;
+    localStorage.setItem("easyquran.sessions.7", JSON.stringify({ ...env, epoch: "2", since: 0 }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "easyquran.sessions.7" }));
+    expect(store.unsyncedCount).toBe(2);
+  });
+
+  it("an imported thread keeps its own age, so it cannot rewind a newer copy", () => {
+    const { store } = harness();
+    const updatedAt = "2026-10-01T00:00:00.000Z";
+    const donor = decodeThread({ ...fromServer(), updatedAt, startedAt: updatedAt });
+    if (donor === null) throw new Error("fixture thread must decode");
+    expect(store.importThreads([donor])).toBe(1);
+    const sent = store.dirtyRows()[0];
+    const stamp = sent?.kind === "session.upsert" ? sent.cursorStamp : "";
+    expect(stamp?.startsWith(String(Date.parse(updatedAt)))).toBe(true);
   });
 });
 

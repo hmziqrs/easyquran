@@ -111,12 +111,21 @@ async fn apply_folder(
 ) -> DbResult<Value> {
     use bookmark_folder::FolderOutcome as Out;
     let incoming = folder_registers(m, server_ms);
+    let clamped = sync_counter::clamped_registers(
+        &incoming,
+        [
+            ("name", m.name_stamp.as_deref()),
+            ("position", m.position_stamp.as_deref()),
+            ("deleted", m.deleted_stamp.as_deref()),
+        ],
+    );
     let updated_at = updated_at_of(raw);
     let verdict = match bookmark_folder::Entity::merge_write(
         tx,
         user_id,
         &m.id,
         &incoming,
+        &clamped,
         &updated_at,
     )
     .await?
@@ -128,7 +137,7 @@ async fn apply_folder(
             json!({ "id": m.id, "status": "superseded", "stamps": folder_stamps(&row), "rev": row.rev })
         }
         Out::Capped => json!({ "id": m.id, "status": "capped" }),
-        Out::SupersededBelowFloor => json!({ "id": m.id, "status": "superseded" }),
+        Out::SupersededUnstamped => json!({ "id": m.id, "status": "superseded" }),
         Out::Incomplete => rejected(m.id.clone(), "a new folder needs a name"),
     };
     Ok(verdict)
@@ -160,6 +169,7 @@ async fn apply_bookmark(
         end_ayah: m.end_ayah.unwrap_or(ayah),
         deleted: m.deleted.unwrap_or(false),
         updated_at: &updated_at,
+        clamped: m.stamp.as_deref() != Some(stamp.as_str()),
     };
     let verdict = match bookmark::Entity::merge_write(tx, user_id, &write).await? {
         Out::Applied(row) => {
@@ -169,7 +179,7 @@ async fn apply_bookmark(
             json!({ "id": m.id, "status": "superseded", "stamps": { "row": row.stamp }, "rev": row.rev })
         }
         Out::Capped => json!({ "id": m.id, "status": "capped" }),
-        Out::SupersededBelowFloor => json!({ "id": m.id, "status": "superseded" }),
+        Out::SupersededUnstamped => json!({ "id": m.id, "status": "superseded" }),
     };
     Ok(verdict)
 }
@@ -307,7 +317,8 @@ pub async fn sync(
     let user = auth.user_required()?;
     if payload.expected_user_id != user.id {
         return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
-            .with_message("Bookmark sync account changed"));
+            .with_message("Bookmark sync account changed")
+            .with_context(json!({ "reason": "account_changed" })));
     }
     if payload.client.as_ref().map_or(MIN_PROTOCOL, |c| c.protocol) < MIN_PROTOCOL {
         return Ok((
@@ -323,6 +334,7 @@ pub async fn sync(
     let mut ledger = CeilingLedger::default();
     let tx = state.sea_db.begin().await.map_err_to_response()?;
     let round = async {
+        sync_counter::ensure_account_open(&tx, user.id).await?;
         bookmark_folder::Entity::ensure_default(&tx, user.id).await?;
         let mut results = Vec::with_capacity(mutations.len());
         let mut granted = false;
@@ -379,10 +391,10 @@ pub async fn sync(
             let _ = tx.rollback().await;
             Err(ceiling_error(retry_after))
         }
-        Ok(Round::TooLarge) => {
-            let _ = tx.rollback().await;
-            Err(snapshot_too_large_error())
-        }
+        Ok(Round::TooLarge) => match tx.commit().await.map_err_to_response() {
+            Ok(()) => Err(snapshot_too_large_error()),
+            Err(err) => Err(err),
+        },
         Err(err) => {
             let _ = tx.rollback().await;
             Err(err)

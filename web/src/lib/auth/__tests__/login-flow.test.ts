@@ -168,15 +168,15 @@ describe("LoginFlow credentials", () => {
     expect(flow.genericError).toMatch(/network/i);
   });
 
-  it("409 AUTH_ALREADY_AUTHENTICATED -> adopts the live session and completes", async () => {
+  it("409 AUTH_ALREADY_AUTHENTICATED -> adopts the live session of the typed email", async () => {
     const client = mockClient();
     const state = mockState();
-    state.probe.mockResolvedValue({ kind: "authenticated", user: PROFILE });
+    client.getUser.mockResolvedValue({ kind: "authenticated", user: PROFILE });
     client.unsafeRequest.mockResolvedValueOnce(
       err(409, { type: "AUTH_ALREADY_AUTHENTICATED", message: "Already authenticated" }),
     );
     const flow = createLoginFlow({ client, state });
-    flow.email = "x@y.z";
+    flow.email = " Sara@EQ.test ";
     flow.password = "whatever-12345";
     const res = await flow.submitCredentials();
     expect(res).toBe(true);
@@ -186,10 +186,29 @@ describe("LoginFlow credentials", () => {
     expect(state.setUser).toHaveBeenCalledWith(PROFILE);
   });
 
+  it("409 with someone else's session -> ends it and signs in with the typed credentials", async () => {
+    const client = mockClient();
+    const state = mockState();
+    const typed: UserProfile = { ...PROFILE, id: 12, email: "omar@eq.test" };
+    client.getUser.mockResolvedValue({ kind: "authenticated", user: PROFILE });
+    client.unsafeRequest
+      .mockResolvedValueOnce(err(409, { type: "AUTH_ALREADY_AUTHENTICATED" }))
+      .mockResolvedValueOnce(ok(null, true))
+      .mockResolvedValueOnce(ok(typed, true));
+    const flow = createLoginFlow({ client, state });
+    flow.email = typed.email;
+    flow.password = "whatever-12345";
+    await expect(flow.submitCredentials()).resolves.toBe(true);
+    const paths = client.unsafeRequest.mock.calls.map((call) => call[0] as string);
+    expect(paths).toEqual(["/auth/v1/log_in", "/auth/v1/log_out", "/auth/v1/log_in"]);
+    expect(state.setUser).not.toHaveBeenCalledWith(PROFILE);
+    expect(state.setUser).toHaveBeenLastCalledWith(typed);
+  });
+
   it("409 with a dead session -> falls through to the classified copy", async () => {
     const client = mockClient();
     const state = mockState();
-    state.probe.mockResolvedValue({ kind: "anonymous" });
+    client.getUser.mockResolvedValue({ kind: "anonymous" });
     client.unsafeRequest.mockResolvedValueOnce(
       err(409, { type: "AUTH_ALREADY_AUTHENTICATED", message: "Already authenticated" }),
     );

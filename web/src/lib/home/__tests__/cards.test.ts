@@ -486,6 +486,24 @@ describe("homeCards store — hydrate, mutate, persist", () => {
     expect(store.duplicate("ghost")).toBe(false);
   });
 
+  it("counts on top of another tab's tap that this tab has not heard about", () => {
+    store.increment("card-1");
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope([row({ id: "card-1", count: 9 })])));
+    store.increment("card-1");
+    expect(store.list[0]?.count).toBe(10);
+  });
+
+  it("keeps one tap per day when a heavy counter outgrows the ring", async () => {
+    const day = 86_400_000;
+    const start = Date.parse("2026-10-01T12:00:00.000Z");
+    const events = Array.from({ length: 30 * 100 }, (_, i) => start + Math.floor(i / 100) * day + (i % 100));
+    await reseed([row({ id: "card-1", events })]);
+    store.increment("card-1");
+    const days = new Set((store.list[0]?.events ?? []).map((ms) => new Date(ms).toDateString()));
+    expect(days.size).toBe(31);
+    expect(store.list[0]?.events).toHaveLength(EVENTS_CAP);
+  });
+
   it("reconciles a foreign-tab write — add, tally and removal land", () => {
     window.localStorage.setItem(
       STORAGE_KEY,

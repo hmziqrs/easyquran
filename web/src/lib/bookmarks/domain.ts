@@ -2,7 +2,7 @@ import type { AuthRequestResult, UnsafeRequestInit } from "#lib/auth/auth-client
 import { SyncPausedError, type RowRoundResult, type SyncDomain, type SyncRoundOptions } from "#lib/sync/index.js";
 import { SYNC_CLIENT, throwForFailure } from "#lib/sync/round-status.js";
 
-import { decodeBookmarksRound, type BookmarksRound, type BookmarksWireRow } from "./schema";
+import { decodeBookmarksRound, type BookmarksRequest, type BookmarksRound, type BookmarksWireRow } from "./schema";
 
 export interface BookmarkAuthLike {
   unsafeRequest<T>(path: string, init: UnsafeRequestInit): Promise<AuthRequestResult<T>>;
@@ -15,8 +15,12 @@ export interface BookmarkAuthStateLike {
 
 export interface BookmarksRoundPort {
   dirtyRows(): readonly BookmarksWireRow[];
-  position(): { readonly since: number; readonly after: number };
-  applyRound(round: BookmarksRound, sent: readonly BookmarksWireRow[]): { readonly more: boolean };
+  request(sent: readonly BookmarksWireRow[]): BookmarksRequest;
+  applyRound(
+    round: BookmarksRound,
+    sent: readonly BookmarksWireRow[],
+    request: BookmarksRequest,
+  ): { readonly more: boolean };
   onUpgradeRequired?(): void;
 }
 
@@ -57,12 +61,14 @@ export function createBookmarksDomain(
       assertCurrent(signal);
       // why: a pull-only round sends no rows so it never consumes a server daily-ceiling slot.
       const sent = roundOptions?.pullOnly === true ? [] : port.dirtyRows();
+      const request = port.request(sent);
       const res = await auth.unsafeRequest<unknown>(SYNC_PATH, {
         method: "POST",
         body: {
           expectedUserId: ownerId,
           client: SYNC_CLIENT,
-          ...port.position(),
+          since: request.since,
+          after: request.after,
           mutations: sent,
         },
         signal,
@@ -77,7 +83,7 @@ export function createBookmarksDomain(
       }
       const round = decodeBookmarksRound(res.data);
       if (round === null) throw new Error("bookmarks sync returned an unreadable round");
-      return port.applyRound(round, sent);
+      return port.applyRound(round, sent, request);
     },
   };
 }

@@ -340,7 +340,7 @@ pub async fn discord_exchange(
 
     if let Some(body) = crate::services::pending_login::response(&auth).await? {
         tracing::Span::current().record("result", "totp_required");
-        return Ok((StatusCode::OK, session_rotated_headers(false), Json(body)));
+        return Ok((StatusCode::OK, session_rotated_headers(true), Json(body)));
     }
 
     Ok((
@@ -389,7 +389,7 @@ pub async fn discord_token(
 
     if let Some(body) = crate::services::pending_login::response(&auth).await? {
         tracing::Span::current().record("result", "totp_required");
-        return Ok((StatusCode::OK, session_rotated_headers(false), Json(body)));
+        return Ok((StatusCode::OK, session_rotated_headers(true), Json(body)));
     }
 
     Ok((

@@ -1,5 +1,6 @@
 import type { AuthErrorEnvelope } from "#lib/auth/auth-client.js";
 import {
+  auth_account_deletion_pending,
   auth_account_exists_resend,
   auth_already_signed_in_reset,
   auth_credential_failure,
@@ -29,6 +30,7 @@ export const passkeyUnavailable = (): string => auth_passkey_unavailable();
 export type ErrorKind = "field" | "credential" | "banned" | "verified-only" | "rate-limit" | "transport" | "server";
 
 export const BANNED_TYPE = "AUTH_006";
+export const DELETION_PENDING_REASON = "account_deletion_pending";
 
 export interface BanNotice {
   readonly reasonCode: string | null;
@@ -109,7 +111,7 @@ export function extractFieldErrors(error: AuthErrorEnvelope | null, fields: Read
 const CREDENTIAL_STATUSES = new Set([401, 403, 404]);
 const CREDENTIAL_TYPES = new Set(["AUTH_001", "AUTH_002", "AUTH_003", "AUTH_004", "AUTH_009"]);
 const RATE_LIMIT_TYPES = new Set(["AUTH_007", "SRV_004"]);
-export const VERIFIED_ONLY_TYPES = new Set(["AUTH_008"]);
+export const VERIFIED_ONLY_TYPES = new Set(["AUTH_008", "AUTH_VERIFICATION_REQUIRED"]);
 
 export function isVerifiedOnlyError(error: AuthErrorEnvelope | null): boolean {
   if (!error?.type) return false;
@@ -160,7 +162,11 @@ export function classifyAuthError(
     return { kind: "server", fieldErrors: {}, message: genericTryAgain() };
   }
   if (error?.type === BANNED_TYPE) {
-    return { kind: "banned", fieldErrors: {}, message: "", banNotice: readBanNotice(error) };
+    const banNotice = readBanNotice(error);
+    if (banNotice.reasonCode === DELETION_PENDING_REASON) {
+      return { kind: "server", fieldErrors: {}, message: auth_account_deletion_pending() };
+    }
+    return { kind: "banned", fieldErrors: {}, message: "", banNotice };
   }
   const fieldErrors = extractFieldErrors(error, fields);
   if (status === 400 && Object.keys(fieldErrors).length > 0) {

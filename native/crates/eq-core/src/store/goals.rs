@@ -1,3 +1,4 @@
+use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::{
@@ -330,14 +331,16 @@ pub fn entries(store: &AppStore) -> Result<Vec<ReadingGoal>, StoreError> {
     Ok(kv_json(store.owner_conn(), DOC_KEY)?.map_or_else(Vec::new, |doc| decode_goals(&doc)))
 }
 
+fn document_of(goals: &[ReadingGoal]) -> Value {
+    json!({ "goals": goals.iter().map(ReadingGoal::to_json).collect::<Vec<_>>() })
+}
+
 pub(crate) fn document(store: &AppStore) -> Result<Value, StoreError> {
-    let goals: Vec<Value> = entries(store)?.iter().map(ReadingGoal::to_json).collect();
-    Ok(json!({ "goals": goals }))
+    Ok(document_of(&entries(store)?))
 }
 
 fn write(store: &mut AppStore, goals: &[ReadingGoal]) -> Result<(), StoreError> {
-    let doc = json!({ "goals": goals.iter().map(ReadingGoal::to_json).collect::<Vec<_>>() });
-    let result = kv_set_json(store.writable()?, DOC_KEY, &doc);
+    let result = kv_set_json(store.writable()?, DOC_KEY, &document_of(goals));
     store.track(result)
 }
 
@@ -346,8 +349,24 @@ fn write_and_capture(store: &mut AppStore, goals: &[ReadingGoal]) -> Result<(), 
     preferences::capture_documents(store)
 }
 
-pub(crate) fn replace(store: &mut AppStore, raw: &Value) -> Result<(), StoreError> {
-    write(store, &decode_goals(raw))
+pub(crate) fn incoming_document(
+    store: &AppStore,
+    remote: &Value,
+    keep_local: bool,
+) -> Result<Value, StoreError> {
+    let mut goals = decode_goals(remote);
+    if keep_local {
+        for goal in entries(store)? {
+            if goals.len() < GOAL_LIMIT && !goals.iter().any(|g| g.id == goal.id) {
+                goals.push(goal);
+            }
+        }
+    }
+    Ok(document_of(&goals))
+}
+
+pub(crate) fn save_document(conn: &Connection, doc: &Value) -> Result<(), StoreError> {
+    kv_set_json(conn, DOC_KEY, doc)
 }
 
 pub fn add(store: &mut AppStore, draft: &GoalDraft) -> Result<Option<GoalDraftError>, StoreError> {

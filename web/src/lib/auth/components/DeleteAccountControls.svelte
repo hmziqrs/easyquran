@@ -5,7 +5,7 @@
   import { Input } from "@hmziqrs/brand-svelte/ui/input";
   import { Label } from "@hmziqrs/brand-svelte/ui/label";
   import { authState } from "#lib/auth/auth-state.svelte.js";
-  import { accountClient } from "#lib/auth/account-client.js";
+  import { accountClient, isErasurePending } from "#lib/auth/account-client.js";
   import { purgeAccountLocalData } from "#lib/auth/account-purge.js";
   import { createLogoutFlow } from "#lib/auth/flows.svelte.js";
   import { isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
@@ -32,9 +32,11 @@
     error = null;
     try {
       const res = await accountClient.deleteAccount(typed.trim());
-      if (res.status === "ok") {
+      const unfinished = isErasurePending(res.error);
+      if (res.status === "ok" || unfinished) {
         typed = "";
-        toast.success(copy.deleteDone);
+        if (unfinished) toast(copy.deletePending);
+        else toast.success(copy.deleteDone);
         await logout.run();
         // why: logout hooks can write account-keyed state, so local purge must run after logout.
         if (userId !== null) await purgeAccountLocalData(userId);

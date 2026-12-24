@@ -116,6 +116,7 @@ async fn a_scrubbed_tombstone_ignores_writes_and_undo_works_before_it() {
     });
     let (_, res) = post(&h, json!({ "mutations": [undo], "since": 1 })).await;
     assert_eq!(res["results"][0]["status"], "superseded");
+    assert!(res["results"][0].get("stamps").is_none());
     assert_eq!(res["sessions"][0]["state"], "deleted");
     assert!(res["sessions"][0].get("surah").is_none());
 }

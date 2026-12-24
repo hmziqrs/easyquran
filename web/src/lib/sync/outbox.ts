@@ -45,6 +45,7 @@ export interface QueueStorage {
   erase(seqs: number[]): Promise<void>;
   clear(domain: string): Promise<number>;
   deadWrite<P>(record: SyncMutationDraft<P>): Promise<void>;
+  reassign(from: string, to: string): Promise<number>;
 }
 
 export function memoryQueueStorage(): QueueStorage {
@@ -83,6 +84,23 @@ export function memoryQueueStorage(): QueueStorage {
       deadRows.set(nextKey, dead);
       nextKey += 1;
       return Promise.resolve();
+    },
+    reassign(from, to) {
+      if (from === to) return Promise.resolve(0);
+      const matched = readInto(from, Number.POSITIVE_INFINITY);
+      for (const mutation of matched) {
+        const stored: SyncMutation = {
+          id: mutation.id,
+          domain: to,
+          seq: nextKey,
+          payload: mutation.payload,
+          queuedAt: mutation.queuedAt,
+        };
+        rows.set(nextKey, stored);
+        nextKey += 1;
+        rows.delete(mutation.seq);
+      }
+      return Promise.resolve(matched.length);
     },
   };
 }
@@ -132,6 +150,37 @@ function putAutoKey<P>(db: IDBDatabase, storeName: string, record: SyncMutationD
     };
     tx.onerror = () => reject(idbError(tx.error, "outbox put"));
     tx.onabort = () => reject(idbError(tx.error, "outbox put abort"));
+  });
+}
+
+function reassignInStore(db: IDBDatabase, from: string, to: string): Promise<number> {
+  return new Promise<number>((resolve, reject) => {
+    let moved = 0;
+    const tx = db.transaction(OUTBOX_STORE, "readwrite");
+    const store = tx.objectStore(OUTBOX_STORE);
+    const request = store.index(BY_DOMAIN_INDEX).openCursor(IDBKeyRange.only(from));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor === null) return;
+      const seq = asNumber(cursor.primaryKey, 1, Number.MAX_SAFE_INTEGER);
+      const decoded = seq === undefined ? null : decodeMutation(cursor.value, seq);
+      if (decoded !== null) {
+        store.put({
+          id: decoded.id,
+          domain: to,
+          payload: decoded.payload,
+          queuedAt: decoded.queuedAt,
+        });
+        cursor.delete();
+        moved += 1;
+      } else if (seq !== undefined) {
+        cursor.delete();
+      }
+      cursor.continue();
+    };
+    tx.oncomplete = () => resolve(moved);
+    tx.onerror = () => reject(idbError(tx.error, "outbox reassign"));
+    tx.onabort = () => reject(idbError(tx.error, "outbox reassign abort"));
   });
 }
 
@@ -218,6 +267,10 @@ export function idbQueueStorage(): QueueStorage {
         tx.onabort = () => reject(idbError(tx.error, "outbox clear abort"));
       });
     },
+    async reassign(from, to) {
+      if (from === to) return 0;
+      return reassignInStore(await db(), from, to);
+    },
   };
 }
 
@@ -248,6 +301,7 @@ export function resilientQueueStorage(
     deadWrite: <P>(record: SyncMutationDraft<P>) => attempt((storage) => storage.deadWrite(record)),
     erase: (seqs) => attempt((storage) => storage.erase(seqs)),
     clear: (domain) => attempt((storage) => storage.clear(domain)),
+    reassign: (from, to) => attempt((storage) => storage.reassign(from, to)),
   };
 }
 
@@ -349,23 +403,11 @@ export class Outbox {
   }
 
   reassign(from: string, to: string): Promise<number> {
-    return this.#serialized(async () => {
-      const queued = await this.storage.read(from, Number.POSITIVE_INFINITY);
-      for (const mutation of queued) {
-        await this.storage.write({
-          id: mutation.id,
-          domain: to,
-          payload: mutation.payload,
-          queuedAt: mutation.queuedAt,
-        });
-      }
-      if (queued.length > 0) await this.storage.erase(queued.map((m) => m.seq));
-      return queued.length;
-    });
+    return this.#serialized(() => this.storage.reassign(from, to));
   }
 
-  async count(domain: string): Promise<number> {
-    return (await this.storage.read(domain, Number.POSITIVE_INFINITY)).length;
+  count(domain: string): Promise<number> {
+    return this.#serialized(async () => (await this.storage.read(domain, Number.POSITIVE_INFINITY)).length);
   }
 
   all(): Promise<SyncMutation[]> {

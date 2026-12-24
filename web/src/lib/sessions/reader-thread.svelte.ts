@@ -19,6 +19,14 @@ export function trackReaderThread(opts: {
       if (result.resumed) opts.onResume(result.thread);
     });
   });
+  $effect(() => {
+    const thread = sessions.lateResume;
+    if (thread === null) return;
+    untrack(() => {
+      sessions.clearLateResume();
+      opts.onResume(thread);
+    });
+  });
 }
 
 export async function revealVerseMarker(surah: number, ayah: number): Promise<boolean> {

@@ -115,7 +115,7 @@ impl Device {
     fn move_cursor(&mut self, id: &str, ayah: i64) {
         let stamp = self.stamp();
         let name = self.name.clone();
-        if let Some(row) = self.rows.get_mut(id) {
+        if let Some(row) = self.rows.get_mut(id).filter(|row| !row["cursor"].is_null()) {
             let surah = row["cursor"]["value"]["surah"].clone();
             row["cursor"] = json!({ "stamp": stamp, "value": {
                 "surah": surah, "ayah": ayah, "localPage": null, "ratio": null,
@@ -208,10 +208,36 @@ fn registers_from_wire(row: &Value) -> Value {
 
 #[derive(Default)]
 struct Oracle {
-    acked: BTreeMap<(String, String), String>,
+    ceiling_ms: u64,
+    written: BTreeMap<(String, String), String>,
     lifecycle_writes: BTreeMap<String, BTreeSet<String>>,
     progress: BTreeMap<i64, i64>,
     trace: Vec<String>,
+}
+
+impl Oracle {
+    fn wrote(&mut self, dev: &Device, id: &str, names: &[&str]) {
+        let Some(row) = dev.rows.get(id) else {
+            return;
+        };
+        for name in names {
+            let Some(parsed) = row[*name]["stamp"].as_str().and_then(parse_stamp) else {
+                continue;
+            };
+            let stamp = format_stamp(
+                parsed.ms.min(self.ceiling_ms),
+                parsed.counter,
+                &parsed.device,
+            );
+            let entry = self
+                .written
+                .entry((id.to_string(), name.to_string()))
+                .or_default();
+            if stamp > *entry {
+                *entry = stamp;
+            }
+        }
+    }
 }
 
 async fn post(h: &Harness, body: Value) -> Value {
@@ -220,7 +246,7 @@ async fn post(h: &Harness, body: Value) -> Value {
     res
 }
 
-fn apply(dev: &mut Device, res: &Value, sent: &[Value], oracle: &mut Oracle) {
+fn apply(dev: &mut Device, res: &Value, sent: &[Value]) {
     dev.on_server_time(res["serverTime"].as_i64().unwrap());
     for result in res["results"].as_array().unwrap() {
         let id = result["id"].as_str().unwrap().to_string();
@@ -248,13 +274,6 @@ fn apply(dev: &mut Device, res: &Value, sent: &[Value], oracle: &mut Oracle) {
             };
             let sent_row = sent.iter().find(|m| m["id"] == id.as_str());
             let sent_stamp = sent_row.and_then(|m| m[key].as_str());
-            let entry = oracle
-                .acked
-                .entry((id.clone(), name.to_string()))
-                .or_default();
-            if sent_stamp.is_some() && stamp > entry.as_str() {
-                *entry = stamp.to_string();
-            }
             if let Some(row) = dev.rows.get_mut(&id) {
                 let current = row[name]["stamp"].as_str().map(str::to_string);
                 if current.as_deref() == sent_stamp && sent_stamp.is_some_and(|s| stamp < s) {
@@ -320,7 +339,7 @@ async fn round(h: &Harness, dev: &mut Device, oracle: &mut Oracle, lose: bool, r
         oracle.trace.push(format!("{} lost a response", dev.name));
         return;
     }
-    apply(dev, &res, &sent, oracle);
+    apply(dev, &res, &sent);
 }
 
 async fn settle(h: &Harness, devices: &mut [Device], oracle: &mut Oracle) {
@@ -363,7 +382,10 @@ async fn run_seed(seed: u64) {
             Device::new(&format!("dev{i}"), skew)
         })
         .collect();
-    let mut oracle = Oracle::default();
+    let mut oracle = Oracle {
+        ceiling_ms: Utc::now().timestamp_millis() as u64 + 59_999,
+        ..Oracle::default()
+    };
     let mut ids: Vec<String> = Vec::new();
 
     let other = json!({
@@ -392,18 +414,21 @@ async fn run_seed(seed: u64) {
             (0..=19, _) | (_, None) => {
                 let id = format!("c1c1c1c1-c1c1-7c1c-8c1c-{:012x}", ids.len() + 1);
                 devices[d].create(&id, 2);
+                oracle.wrote(&devices[d], &id, &["cursor", "lifecycle"]);
                 oracle.trace.push(format!("{step} {dev_name} create {id}"));
                 ids.push(id);
             }
             (20..=59, Some(id)) => {
                 let ayah = 1 + r.next(200) as i64;
                 devices[d].move_cursor(&id, ayah);
+                oracle.wrote(&devices[d], &id, &["cursor"]);
                 oracle
                     .trace
                     .push(format!("{step} {dev_name} cursor {id} {ayah}"));
             }
             (60..=69, Some(id)) if devices[d].rows.contains_key(&id) => {
                 devices[d].set_state(&id, "ended");
+                oracle.wrote(&devices[d], &id, &["lifecycle"]);
                 oracle
                     .lifecycle_writes
                     .entry(id.clone())
@@ -413,6 +438,7 @@ async fn run_seed(seed: u64) {
             }
             (70..=79, Some(id)) if devices[d].rows.contains_key(&id) => {
                 devices[d].set_state(&id, "deleted");
+                oracle.wrote(&devices[d], &id, &["lifecycle"]);
                 oracle
                     .lifecycle_writes
                     .entry(id.clone())
@@ -422,6 +448,7 @@ async fn run_seed(seed: u64) {
             }
             (80..=84, Some(id)) if devices[d].rows.contains_key(&id) => {
                 devices[d].set_state(&id, "open");
+                oracle.wrote(&devices[d], &id, &["lifecycle"]);
                 oracle
                     .lifecycle_writes
                     .entry(id.clone())
@@ -488,13 +515,13 @@ async fn run_seed(seed: u64) {
                     continue;
                 }
                 let held = row[name]["stamp"].as_str();
-                if let Some(acked) = oracle.acked.get(&(id.clone(), name.to_string())) {
-                    let order = compare_stamps(held, Some(acked));
+                if let Some(written) = oracle.written.get(&(id.clone(), name.to_string())) {
+                    let order = compare_stamps(held, Some(written));
                     assert_ne!(
                         order,
                         std::cmp::Ordering::Less,
                         "{}",
-                        fail("lost an ack", &oracle)
+                        fail("lost a write", &oracle)
                     );
                 }
             }
@@ -542,4 +569,30 @@ async fn a_cloned_device_sharing_an_id_still_converges() {
     let mut devices = [a, b];
     settle(&h, &mut devices, &mut oracle).await;
     assert_eq!(visible(&devices[0]), visible(&devices[1]));
+}
+
+#[tokio::test]
+async fn reopening_a_thread_beats_an_older_offline_delete() {
+    let h = harness(reading_session_v1::routes()).await;
+    let mut oracle = Oracle::default();
+    let mut a = Device::new("phone", 0);
+    let mut b = Device::new("tablet", 0);
+    let id = "c1c1c1c1-c1c1-7c1c-8c1c-000000000001";
+    let tick = || std::thread::sleep(std::time::Duration::from_millis(100));
+    a.create(id, 2);
+    round(&h, &mut a, &mut oracle, false, false).await;
+    round(&h, &mut b, &mut oracle, false, false).await;
+    tick();
+    b.set_state(id, "deleted");
+    tick();
+    a.set_state(id, "ended");
+    tick();
+    a.set_state(id, "open");
+    round(&h, &mut a, &mut oracle, false, false).await;
+    round(&h, &mut b, &mut oracle, false, false).await;
+    let mut devices = [a, b];
+    settle(&h, &mut devices, &mut oracle).await;
+    for dev in &devices {
+        assert_eq!(state_of(&dev.rows[id]), "open", "{}", dev.name);
+    }
 }

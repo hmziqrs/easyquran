@@ -211,11 +211,20 @@ async fn apply_valid(
 
     let id = m.id.as_deref().unwrap_or_default();
     let incoming = registers_of(m, raw, server_ms);
+    let clamped = sync_counter::clamped_registers(
+        &incoming,
+        [
+            ("identity", m.identity_stamp.as_deref()),
+            ("cursor", m.cursor_stamp.as_deref()),
+            ("lifecycle", m.lifecycle_stamp.as_deref()),
+        ],
+    );
     let verdict = match reading_session::Entity::merge_write(
         tx,
         user_id,
         id,
         &incoming,
+        &clamped,
         &updated_at,
     )
     .await?
@@ -227,7 +236,7 @@ async fn apply_valid(
             json!({ "id": id, "status": "superseded", "stamps": row.stamps(), "rev": row.rev })
         }
         ThreadOutcome::Capped => json!({ "id": id, "status": "capped" }),
-        ThreadOutcome::SupersededBelowFloor => json!({ "id": id, "status": "superseded" }),
+        ThreadOutcome::SupersededUnstamped => json!({ "id": id, "status": "superseded" }),
         ThreadOutcome::Incomplete => rejected(id.to_string(), "a new thread needs all registers"),
     };
     Ok(verdict)
@@ -322,7 +331,8 @@ pub async fn sync(
     let user = auth.user_required()?;
     if payload.expected_user_id != user.id {
         return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
-            .with_message("Reading session sync account changed"));
+            .with_message("Reading session sync account changed")
+            .with_context(json!({ "reason": "account_changed" })));
     }
     if payload.client.as_ref().map_or(MIN_PROTOCOL, |c| c.protocol) < MIN_PROTOCOL {
         return Ok((
@@ -338,6 +348,7 @@ pub async fn sync(
     let mut ledger = CeilingLedger::default();
     let tx = state.sea_db.begin().await.map_err_to_response()?;
     let round = async {
+        sync_counter::ensure_account_open(&tx, user.id).await?;
         let mut results = Vec::with_capacity(mutations.len());
         let mut granted = false;
         for raw in mutations {

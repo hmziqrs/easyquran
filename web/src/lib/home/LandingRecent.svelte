@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { uniqBy } from "es-toolkit";
   import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
 
   import { Container, Icon } from "#lib/components/index.js";
@@ -42,7 +43,7 @@
     }
   });
 
-  const threads = $derived(mounted ? sessions.open.slice(0, LIMIT) : []);
+  const threads = $derived(mounted ? uniqBy(sessions.open, (thread) => thread.scope).slice(0, LIMIT) : []);
   const fallbackLastRead = $derived(mounted && threads.length === 0 ? reader.lastRead : null);
   const title = $derived(reader_threads_title(undefined, msgOptions));
 

@@ -37,24 +37,33 @@ fn rejected(key: &str, reason: &str) -> Value {
     json!({ "id": key, "status": "rejected", "reason": reason })
 }
 
-fn precheck(raw: &Value, server_ms: i64) -> Result<(String, String, Value), Value> {
+struct Accepted {
+    key: String,
+    stamp: String,
+    value: Value,
+    clamped: bool,
+}
+
+fn precheck(raw: &Value, server_ms: i64) -> Result<Accepted, Value> {
     let key = raw.get("key").and_then(Value::as_str).unwrap_or_default();
     let shown: String = key.chars().take(64).collect();
     if !valid_key(key) {
         return Err(rejected(&shown, "unknown preference key"));
     }
-    let Some(stamp) = raw
-        .get("stamp")
-        .and_then(Value::as_str)
-        .and_then(|s| bounded_stamp(s, server_ms))
-    else {
+    let sent = raw.get("stamp").and_then(Value::as_str);
+    let Some(stamp) = sent.and_then(|s| bounded_stamp(s, server_ms)) else {
         return Err(rejected(&shown, "stamp fails the format"));
     };
     let value = raw.get("value").cloned().unwrap_or(Value::Null);
     if canonical_json(&value).len() > VALUE_MAX_BYTES {
         return Err(rejected(&shown, "value too large"));
     }
-    Ok((key.to_string(), stamp, value))
+    Ok(Accepted {
+        key: key.to_string(),
+        clamped: sent != Some(stamp.as_str()),
+        stamp,
+        value,
+    })
 }
 
 async fn load(tx: &DatabaseTransaction, user_id: i32, key: &str) -> DbResult<Option<Value>> {
@@ -75,18 +84,18 @@ async fn load(tx: &DatabaseTransaction, user_id: i32, key: &str) -> DbResult<Opt
     Ok(Some(json!({ "stamp": stamp, "value": value })))
 }
 
-async fn apply(
-    tx: &DatabaseTransaction,
-    user_id: i32,
-    key: &str,
-    stamp: &str,
-    value: &Value,
-) -> DbResult<Value> {
+async fn apply(tx: &DatabaseTransaction, user_id: i32, row: &Accepted) -> DbResult<Value> {
+    let Accepted {
+        key,
+        stamp,
+        value,
+        clamped,
+    } = row;
     let mut incoming = json!({ key: { "stamp": stamp, "value": value } });
     let current = load(tx, user_id, key).await?;
     let current_row = current.map(|register| json!({ key: register }));
-    if let Some(row) = &current_row {
-        sync_counter::absorb_rewritten_replays(row, &mut incoming);
+    if let (true, Some(row)) = (*clamped, &current_row) {
+        sync_counter::absorb_rewritten_replays(row, &mut incoming, &[key.as_str()]);
     }
     let merged = match &current_row {
         Some(row) => merge_settings(row, &incoming),
@@ -158,7 +167,8 @@ pub async fn sync(
     let user = auth.user_required()?;
     if payload.expected_user_id != user.id {
         return Err(ErrorResponse::new(ErrorCode::OperationNotAllowed)
-            .with_message("Preference sync account changed"));
+            .with_message("Preference sync account changed")
+            .with_context(json!({ "reason": "account_changed" })));
     }
     if payload.client.as_ref().map_or(MIN_PROTOCOL, |c| c.protocol) < MIN_PROTOCOL {
         return Ok((
@@ -172,7 +182,7 @@ pub async fn sync(
     let server_ms = now.timestamp_millis();
 
     let mut ledger = CeilingLedger::default();
-    let mut verdicts: Vec<Result<(String, String, Value), Value>> = Vec::new();
+    let mut verdicts: Vec<Result<Accepted, Value>> = Vec::new();
     let mut refused_after = None;
     for raw in mutations {
         match precheck(raw, server_ms) {
@@ -183,7 +193,7 @@ pub async fn sync(
                     verdicts.push(Ok(row));
                 } else {
                     refused_after = Some(charge.retry_after);
-                    verdicts.push(Err(json!({ "id": row.0, "status": "capped" })));
+                    verdicts.push(Err(json!({ "id": row.key, "status": "capped" })));
                 }
             }
         }
@@ -200,10 +210,11 @@ pub async fn sync(
 
     let tx = state.sea_db.begin().await.map_err_to_response()?;
     let round = async {
+        sync_counter::ensure_account_open(&tx, user.id).await?;
         let mut results = Vec::with_capacity(verdicts.len());
         for verdict in &verdicts {
             results.push(match verdict {
-                Ok((key, stamp, value)) => apply(&tx, user.id, key, stamp, value).await?,
+                Ok(row) => apply(&tx, user.id, row).await?,
                 Err(refused) => refused.clone(),
             });
         }

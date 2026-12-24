@@ -43,6 +43,8 @@ export interface ReadingThread extends ThreadStamps {
   readonly deviceName: string | null;
   readonly dirty: boolean;
   readonly rejected: boolean;
+  readonly acked?: boolean;
+  readonly restamped?: boolean;
   readonly extras: Readonly<Record<string, JsonValue>>;
 }
 
@@ -54,13 +56,20 @@ export interface SurahProgress {
 
 export type ProgressBySurah = Readonly<Record<number, SurahProgress>>;
 
-export interface SessionsEnvelope {
+export interface SyncPosition {
+  readonly since: number;
+  readonly after: number;
+  readonly base: number;
+  readonly sweep: boolean;
+  readonly epoch: string | null;
+}
+
+export interface SessionsEnvelope extends SyncPosition {
   readonly v: number;
   readonly threads: readonly ReadingThread[];
   readonly progress: ProgressBySurah;
-  readonly since: number;
-  readonly after: number;
-  readonly epoch: string | null;
+  readonly seen: readonly string[];
+  readonly purged: number;
   readonly lastSeenAt: number;
 }
 
@@ -110,7 +119,11 @@ export function emptyEnvelope(): SessionsEnvelope {
     progress: {},
     since: 0,
     after: -1,
+    base: 0,
+    sweep: false,
     epoch: null,
+    seen: [],
+    purged: 0,
     lastSeenAt: 0,
   };
 }
@@ -187,6 +200,8 @@ const KNOWN_THREAD_FIELDS = new Set([
   "lifecycleStamp",
   "dirty",
   "rejected",
+  "acked",
+  "restamped",
   "rev",
   "extras",
 ]);
@@ -201,6 +216,20 @@ function stateOf(obj: JsonRecord): ThreadState {
   const state = asLiteral<ThreadState>(obj.state, THREAD_STATES);
   if (state !== undefined) return state;
   return stringOrNull(obj.endedAt) === null ? "open" : "ended";
+}
+
+function verseKeyOrNull(raw: unknown): string | null {
+  const key = stringOrNull(raw);
+  return key !== null && parseVerseKey(key) !== null ? key : null;
+}
+
+function syncFlagsOf(obj: JsonRecord) {
+  return {
+    dirty: obj.dirty === true,
+    rejected: obj.rejected === true,
+    acked: obj.acked === true || (obj.acked === undefined && obj.dirty !== true),
+    restamped: obj.restamped === true,
+  };
 }
 
 export function decodeThread(raw: unknown): ReadingThread | null {
@@ -223,7 +252,6 @@ export function decodeThread(raw: unknown): ReadingThread | null {
   ) {
     return null;
   }
-  const boundEnd = stringOrNull(obj.boundEnd);
   const endedAt = stringOrNull(obj.endedAt);
   const endReason = asLiteral<EndReason>(obj.endReason, END_REASONS) ?? "dismissed";
   return {
@@ -231,7 +259,7 @@ export function decodeThread(raw: unknown): ReadingThread | null {
     origin: asLiteral<SessionOrigin>(obj.origin, SESSION_ORIGINS) ?? "link",
     originRef: stringOrNull(obj.originRef),
     scope,
-    boundEnd: boundEnd !== null && parseVerseKey(boundEnd) !== null ? boundEnd : null,
+    boundEnd: verseKeyOrNull(obj.boundEnd),
     surah,
     ayah,
     localPage: numberOrNull(obj.localPage, 1, 10_000),
@@ -248,8 +276,7 @@ export function decodeThread(raw: unknown): ReadingThread | null {
     identityStamp: stringOrNull(obj.identityStamp),
     cursorStamp: stringOrNull(obj.cursorStamp),
     lifecycleStamp: stringOrNull(obj.lifecycleStamp),
-    dirty: obj.dirty === true,
-    rejected: obj.rejected === true,
+    ...syncFlagsOf(obj),
     extras: extrasOf(obj),
   };
 }
@@ -266,7 +293,7 @@ function decodeTombstone(raw: unknown): ThreadTombstone | undefined {
   };
 }
 
-function decodeProgressRow(raw: unknown): ({ surah: number } & SurahProgress) | undefined {
+export function decodeProgressRow(raw: unknown): ({ surah: number } & SurahProgress) | undefined {
   const obj = asObject(raw);
   if (!obj) return undefined;
   const surah = asNumber(obj.surah, 1, 114);
@@ -295,7 +322,11 @@ export function decodeEnvelope(raw: unknown): SessionsEnvelope | undefined {
     progress,
     since: asNumber(obj.since, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     after: asNumber(obj.after, -1, Number.MAX_SAFE_INTEGER) ?? -1,
+    base: asNumber(obj.base, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    sweep: obj.sweep === true,
     epoch: stringOrNull(obj.epoch),
+    seen: asArray(obj.seen, asString),
+    purged: asNumber(obj.purged, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     lastSeenAt: asNumber(obj.lastSeenAt, 0, Number.MAX_SAFE_INTEGER) ?? 0,
   };
 }

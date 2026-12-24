@@ -132,6 +132,9 @@ function clearWait(): void {
 }
 
 function fail(message: string): void {
+  generation += 1;
+  clearWait();
+  releasePlayer();
   errorState.set(message);
   retrying.set(false);
   setPlayback("error");
@@ -140,6 +143,11 @@ function fail(message: string): void {
 function finishSegment(): void {
   if (segmentDone) return;
   segmentDone = true;
+  if (playback() === "paused") return;
+  advance();
+}
+
+function advance(): void {
   if (run !== null) {
     stepRepeat();
     return;
@@ -164,7 +172,7 @@ function attach(next: AudioPlayer): void {
   next.on("buffer", (buffer) => {
     if (next !== player) return;
     if (buffer.buffering) {
-      setPlayback("loading");
+      if (playback() === "playing") setPlayback("loading");
       return;
     }
     if (playback() === "loading") setPlayback("playing");
@@ -173,7 +181,12 @@ function attach(next: AudioPlayer): void {
     if (next === player) finishSegment();
   });
   next.on("error", (info) => {
-    if (next === player) retryOrFail(info.message);
+    if (next !== player) return;
+    if (playback() === "paused") {
+      releasePlayer();
+      return;
+    }
+    retryOrFail(info.message);
   });
 }
 
@@ -186,6 +199,7 @@ function retryOrFail(message: string): void {
   }
   releasePlayer();
   retrying.set(true);
+  generation += 1;
   const token = generation;
   clearWait();
   waitTimer = setTimeout(() => {
@@ -199,6 +213,7 @@ async function playCurrent(): Promise<void> {
   if (queue === null || recording === null) return;
   const entry = EqAudio.queueCurrent(queue);
   if (entry === null) return;
+  segmentDone = false;
   const resolved = EqAudio.resolve(recording, entry.surah, entry.ayah);
   if (resolved === null || !EqAudio.isAllowedUrl(resolved.url)) {
     fail(`no audio for ${entry.surah}:${entry.ayah}`);
@@ -209,7 +224,6 @@ async function playCurrent(): Promise<void> {
   errorState.set(null);
   segmentStart = resolved.startSec;
   segmentEnd = resolved.endSec ?? null;
-  segmentDone = false;
   setPlayback("loading");
   try {
     if (player === null || playerUrl !== resolved.url) {
@@ -253,21 +267,36 @@ export function playSurah(surah: number): void {
 }
 
 export function pause(): void {
-  if (player === null) return;
-  player.pause();
+  if (playback() !== "playing" && playback() !== "loading") return;
+  generation += 1;
+  clearWait();
+  retrying.set(false);
+  if (player !== null) player.pause();
   setPlayback("paused");
 }
 
 export function resume(): void {
+  if (playback() !== "paused" && playback() !== "error") return;
+  attempt = 0;
+  if (segmentDone) {
+    advance();
+    return;
+  }
   if (player === null) {
     void playCurrent();
     return;
   }
+  generation += 1;
+  const token = generation;
   const active = player;
   setPlayback("loading");
   active.play().then(
-    () => setPlayback("playing"),
-    (error: unknown) => retryOrFail(describeError(error)),
+    () => {
+      if (token === generation) setPlayback("playing");
+    },
+    (error: unknown) => {
+      if (token === generation) retryOrFail(describeError(error));
+    },
   );
 }
 
@@ -285,6 +314,7 @@ export function step(forward: boolean): void {
   const next = EqAudio.queueStep(queue, forward);
   if (next === null) return;
   cancelRepeat();
+  attempt = 0;
   queueState.set(next);
   void playCurrent();
 }
@@ -297,12 +327,14 @@ export function stepSurah(forward: boolean): void {
   const next = EqAudio.queueAt(queue, index);
   if (next === null) return;
   cancelRepeat();
+  attempt = 0;
   queueState.set(next);
   void playCurrent();
 }
 
 export function seekTo(seconds: number): void {
   if (player === null) return;
+  if (playback() === "paused") segmentDone = false;
   player.seek(Math.max(0, seconds));
 }
 
@@ -316,7 +348,10 @@ export function setRecording(id: string): void {
   if (id === recordingState()) return;
   recordingState.set(id);
   releasePlayer();
-  if (queueState() !== null && playback() !== "idle") void playCurrent();
+  if (segmentDone) return;
+  if (playback() !== "playing" && playback() !== "loading") return;
+  attempt = 0;
+  void playCurrent();
 }
 
 export function stop(): void {
@@ -355,6 +390,7 @@ function stepRepeat(): void {
   }
   if (next.action === "wait") {
     const token = generation;
+    setPlayback("playing");
     if (player !== null) player.pause();
     clearWait();
     waitTimer = setTimeout(() => {

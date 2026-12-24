@@ -103,11 +103,11 @@
   async function loadDevices(): Promise<void> {
     devicesLoading = true;
     devicesError = null;
-    const res = await accountClient.listDevices();
+    const res = await accountClient.listDevices().catch(() => null);
     devicesLoading = false;
-    if (res.status === "ok" && res.data) {
+    if (res?.status === "ok" && res.data) {
       devices = res.data;
-    } else if (res.status === "anonymous") {
+    } else if (res?.status === "anonymous") {
       await goto(ANONYMOUS_CTA_HREF);
     } else {
       devicesError = copy.genericError;
@@ -121,11 +121,11 @@
   async function loadSessions(): Promise<void> {
     sessionsLoading = true;
     sessionsError = null;
-    const res = await accountClient.listSessions();
+    const res = await accountClient.listSessions().catch(() => null);
     sessionsLoading = false;
-    if (res.status === "ok" && res.data) {
+    if (res?.status === "ok" && res.data) {
       sessions = res.data;
-    } else if (res.status === "anonymous") {
+    } else if (res?.status === "anonymous") {
       await goto(ANONYMOUS_CTA_HREF);
     } else {
       sessionsError = copy.genericError;
@@ -142,12 +142,12 @@
     profilePending = true;
     profileError = null;
     profileSaved = false;
-    const res = await accountClient.updateProfile({ name });
+    const res = await accountClient.updateProfile({ name }).catch(() => null);
     profilePending = false;
-    if (res.status === "ok" && res.data) {
+    if (res?.status === "ok" && res.data) {
       authState.setUser(res.data);
       profileSaved = true;
-    } else if (res.status === "anonymous") {
+    } else if (res?.status === "anonymous") {
       await goto(ANONYMOUS_CTA_HREF);
     } else {
       profileError = copy.genericError;
@@ -158,16 +158,16 @@
     if (terminatePendingId) return;
     terminatePendingId = id;
     terminateError = null;
-    const res = await accountClient.terminateSession(id);
+    const res = await accountClient.terminateSession(id).catch(() => null);
     terminatePendingId = null;
-    if (res.status === "ok") {
+    if (res?.status === "ok") {
       if (isCurrent) {
         await logout.run();
         await goto(ANONYMOUS_CTA_HREF);
       } else {
         await refreshAll();
       }
-    } else if (res.status === "anonymous") {
+    } else if (res?.status === "anonymous") {
       await goto(ANONYMOUS_CTA_HREF);
     } else {
       terminateError = copy.genericError;
@@ -177,12 +177,12 @@
   async function signOutDevice(device: DeviceInfo): Promise<void> {
     if (devicePendingId || !user) return;
     devicePendingId = device.id;
-    const res = await accountClient.revokeDevice(user.id, device.id);
+    const res = await accountClient.revokeDevice(user.id, device.id).catch(() => null);
     devicePendingId = null;
-    if (res.status === "ok") {
+    if (res?.status === "ok") {
       toast.success(copy.deviceSignedOut(deviceTitle(device, copy.deviceUnknown)));
       await refreshAll();
-    } else if (res.status === "anonymous") {
+    } else if (res?.status === "anonymous") {
       await goto(ANONYMOUS_CTA_HREF);
     } else {
       toast.error(copy.genericError);
@@ -214,17 +214,14 @@
     }
     renamePending = true;
     renameError = null;
-    const res = await accountClient.renameDevice(
-      user.id,
-      device.id,
-      name,
-      deviceNameStamp(user.id),
-    );
+    const res = await accountClient
+      .renameDevice(user.id, device.id, name, deviceNameStamp(user.id))
+      .catch(() => null);
     renamePending = false;
-    if (res.status === "ok") {
+    if (res?.status === "ok") {
       renameId = null;
       await loadDevices();
-    } else if (res.status === "anonymous") {
+    } else if (res?.status === "anonymous") {
       await goto(ANONYMOUS_CTA_HREF);
     } else {
       renameError = copy.genericError;

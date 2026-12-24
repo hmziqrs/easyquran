@@ -31,8 +31,12 @@
     }
     pending = true;
     error = null;
-    const res = await accountClient.declareAge(dateOfBirth);
+    const res = await accountClient.declareAge(dateOfBirth).catch(() => null);
     pending = false;
+    if (res === null) {
+      error = copy.genericError;
+      return;
+    }
     dateOfBirth = "";
     if (res.status === "ok" && res.data) {
       const profile = res.data;

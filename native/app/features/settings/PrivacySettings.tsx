@@ -2,7 +2,7 @@ import type { JSX } from "nsh";
 
 import { tr } from "../../stores/app";
 import { Intro, LinkRow, Section, SettingsPage, SwitchRow } from "./kit";
-import { analyticsOn, setAnalytics } from "./prefs";
+import { analyticsLocked, analyticsOn, setAnalytics } from "./prefs";
 
 export function PrivacySettings(): JSX.Element {
   return (
@@ -12,6 +12,7 @@ export function PrivacySettings(): JSX.Element {
         <SwitchRow
           title={tr("reader_analytics", "Analytics")}
           on={analyticsOn()}
+          disabled={analyticsLocked()}
           testID="privacy-analytics"
           onChange={setAnalytics}
         />

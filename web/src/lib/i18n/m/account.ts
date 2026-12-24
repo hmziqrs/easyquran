@@ -2,7 +2,7 @@
 //
 // Account page (/account): chrome, profile, sessions, security. Lazy: ships only inside the account route chunk.
 //
-// 63 messages. Import this barrel, never
+// 64 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { account_age_already } from "#lib/paraglide/messages/account_age_already.js";
@@ -25,6 +25,7 @@ export { account_delete_field_email } from "#lib/paraglide/messages/account_dele
 export { account_delete_fresh_auth } from "#lib/paraglide/messages/account_delete_fresh_auth.js";
 export { account_delete_heading } from "#lib/paraglide/messages/account_delete_heading.js";
 export { account_delete_mismatch } from "#lib/paraglide/messages/account_delete_mismatch.js";
+export { account_delete_pending } from "#lib/paraglide/messages/account_delete_pending.js";
 export { account_delete_submit } from "#lib/paraglide/messages/account_delete_submit.js";
 export { account_device_name_invalid } from "#lib/paraglide/messages/account_device_name_invalid.js";
 export { account_device_rename } from "#lib/paraglide/messages/account_device_rename.js";

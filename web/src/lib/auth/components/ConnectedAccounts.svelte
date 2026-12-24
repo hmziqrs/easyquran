@@ -11,7 +11,7 @@
     type IdentityProvider,
     type IdentitySummary,
   } from "#lib/auth/account-client.js";
-  import { genericTryAgain } from "#lib/auth/auth-copy.js";
+  import { genericTryAgain, isVerifiedOnlyError } from "#lib/auth/auth-copy.js";
   import { rememberLinkProvider } from "#lib/auth/link-attempt.js";
   import { getAuthCopy } from "#lib/i18n/auth-copy.js";
 
@@ -107,6 +107,8 @@
         await onAnonymous();
       } else if (isFreshAuthenticationRequired(result.error)) {
         unlinkError = freshAuthRequired();
+      } else if (isVerifiedOnlyError(result.error)) {
+        unlinkError = copy.connectedVerifyEmailError;
       } else {
         unlinkError = genericTryAgain();
       }

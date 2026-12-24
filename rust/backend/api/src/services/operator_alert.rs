@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use chrono::{DateTime, Duration as ChronoDuration, NaiveTime, Utc};
+use rux_request_gate::RateLimitStore;
 use sea_orm::DatabaseConnection;
 use serde_json::{json, Value};
 use tracing::{error, info, warn};
@@ -9,7 +10,11 @@ use crate::db::sea_models::{appeal, device, report};
 use crate::error::DbResult;
 use crate::services::audit::{self, AuditAction, AuditEvent};
 use crate::services::job_log::{self, OUTCOME_ERROR, OUTCOME_OK};
-use crate::services::mail::provider::MailProvider;
+use crate::services::mail::provider::{
+    MailProvider, TEMPLATE_OPERATOR_DIGEST, TEMPLATE_OPERATOR_HASH_MATCH,
+    TEMPLATE_OPERATOR_OVERDUE, TEMPLATE_OPERATOR_P0, TEMPLATE_OPERATOR_RETENTION,
+};
+use crate::services::mail::router::P0_ALERT_COOLDOWN_SECS;
 use crate::services::mail::{mail_error_kind, MailError, MailRouter, OutboundEmail, SendReceipt};
 use crate::services::notification::private_push_hint;
 use crate::state::AppState;
@@ -17,6 +22,12 @@ use crate::state::AppState;
 pub const ENV_ALERT_EMAIL: &str = "OPERATOR_ALERT_EMAIL";
 pub const ENV_USER_ID: &str = "OPERATOR_USER_ID";
 pub const DIGEST_JOB: &str = "operator_digest";
+
+const P0_SUBJECT: &str = "EasyQuran: P0 report waiting";
+const P0_FOLLOW_UP_KEY: &str = "operator:p0:follow-up";
+const P0_FOLLOW_UP_WAIT: Duration = Duration::from_secs(P0_ALERT_COOLDOWN_SECS as u64);
+const P0_FOLLOW_UP_CLAIM_GRACE_SECS: usize = 60;
+const P0_FAILED_RETRY_LIMIT: u32 = 12;
 
 const DIGEST_TIME: NaiveTime = match NaiveTime::from_hms_opt(8, 0, 0) {
     Some(t) => t,
@@ -71,6 +82,19 @@ impl MailStatus {
             _ => json!({ "status": self.label() }),
         }
     }
+
+    fn is_throttled(&self) -> bool {
+        matches!(self, Self::Failed("throttled"))
+    }
+
+    fn worth_retrying(&self) -> bool {
+        matches!(
+            self,
+            Self::Failed(
+                "throttled" | "limiter_unavailable" | "request" | "provider_api" | "other"
+            )
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,6 +141,7 @@ pub fn mail_status(result: &Result<SendReceipt, MailError>) -> MailStatus {
 async fn send_mail(
     mailer: &MailRouter,
     cfg: &OperatorConfig,
+    template: &'static str,
     subject: &str,
     text: &str,
 ) -> MailStatus {
@@ -129,7 +154,7 @@ async fn send_mail(
             subject: subject.to_string(),
             html: Some(format!("<p>{text}</p>")),
             text: Some(text.to_string()),
-            template: None,
+            template: Some(template),
             list_unsubscribe: None,
         })
         .await;
@@ -184,7 +209,7 @@ pub async fn dispatch_p0(
     let text = format!(
         "P0 report {report_id} is waiting. Open the operator tools. No report content is included."
     );
-    let mail = send_mail(mailer, cfg, "EasyQuran: P0 report waiting", &text).await;
+    let mail = send_mail(mailer, cfg, TEMPLATE_OPERATOR_P0, P0_SUBJECT, &text).await;
     let push = push_operator(db, fcm, cfg).await;
 
     let row = audit::record(
@@ -217,7 +242,7 @@ pub fn spawn_p0(state: &AppState, report_id: i64) {
     let state = state.clone();
     let cfg = OperatorConfig::from_env();
     tokio::spawn(async move {
-        dispatch_p0(
+        let (mail, _) = dispatch_p0(
             &state.sea_db,
             &state.mailer,
             state.fcm.as_deref(),
@@ -225,7 +250,78 @@ pub fn spawn_p0(state: &AppState, report_id: i64) {
             report_id,
         )
         .await;
+        if mail.worth_retrying() {
+            follow_up_p0(
+                &state.sea_db,
+                &state.mailer,
+                state.gate_store.as_ref(),
+                &cfg,
+                report_id,
+                P0_FOLLOW_UP_WAIT,
+            )
+            .await;
+        }
     });
+}
+
+pub async fn follow_up_p0(
+    db: &DatabaseConnection,
+    mailer: &MailRouter,
+    gate: &dyn RateLimitStore,
+    cfg: &OperatorConfig,
+    report_id: i64,
+    wait: Duration,
+) -> Option<MailStatus> {
+    let claim_ttl = wait.as_secs() as usize + P0_FOLLOW_UP_CLAIM_GRACE_SECS;
+    let mut failed_retries = 0;
+    loop {
+        if !rux_request_gate::dedup_nx(gate, P0_FOLLOW_UP_KEY, claim_ttl).await {
+            return None;
+        }
+        tokio::time::sleep(wait).await;
+        rux_request_gate::release_dedup(gate, P0_FOLLOW_UP_KEY).await;
+
+        let open = match report::Entity::count_open(db, "p0").await {
+            Ok(0) => return None,
+            Ok(open) => open.to_string(),
+            Err(err) => {
+                error!(error = %err, "Open P0 count failed");
+                "one or more".to_string()
+            }
+        };
+        let text = format!(
+            "P0 reports are waiting: {open} open. Open the operator tools. \
+             No report content is included."
+        );
+        let mail = send_mail(mailer, cfg, TEMPLATE_OPERATOR_P0, P0_SUBJECT, &text).await;
+        if mail.is_throttled() {
+            continue;
+        }
+        if mail.worth_retrying() && failed_retries < P0_FAILED_RETRY_LIMIT {
+            failed_retries += 1;
+            continue;
+        }
+
+        let row = audit::record(
+            db,
+            AuditEvent {
+                actor_id: None,
+                action: AuditAction::AlertDispatch,
+                resource_id: report_id.to_string(),
+                metadata: json!({
+                    "priority": "p0",
+                    "follow_up": true,
+                    "mail": mail.to_json(),
+                }),
+            },
+        )
+        .await;
+        if let Err(err) = row {
+            error!(error = %err, report_id, "P0 follow-up result not audited");
+        }
+        info!(report_id, mail = mail.label(), "P0 alert follow-up sent");
+        return Some(mail);
+    }
 }
 
 pub async fn send_retention_alert(state: &AppState, alerts: &[String]) {
@@ -237,6 +333,7 @@ pub async fn send_retention_alert(state: &AppState, alerts: &[String]) {
     let mail = send_mail(
         &state.mailer,
         &cfg,
+        TEMPLATE_OPERATOR_RETENTION,
         "EasyQuran: retention sweeper alert",
         &text,
     )
@@ -257,6 +354,7 @@ pub async fn send_overdue_alert(state: &AppState, overdue: i64, oldest_days: i64
     let mail = send_mail(
         &state.mailer,
         &cfg,
+        TEMPLATE_OPERATOR_OVERDUE,
         "EasyQuran: data request overdue",
         &text,
     )
@@ -283,6 +381,7 @@ pub async fn dispatch_hash_match(state: &AppState) -> MailStatus {
     let mail = send_mail(
         &state.mailer,
         &cfg,
+        TEMPLATE_OPERATOR_HASH_MATCH,
         "EasyQuran: known-hash match blocked",
         HASH_MATCH_TEXT,
     )
@@ -343,6 +442,7 @@ pub async fn send_digest(state: &AppState) {
             let mail = send_mail(
                 &state.mailer,
                 &cfg,
+                TEMPLATE_OPERATOR_DIGEST,
                 "EasyQuran daily digest",
                 &digest_text(&d),
             )

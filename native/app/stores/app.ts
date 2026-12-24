@@ -17,6 +17,10 @@ import {
 } from "nsh-connectivity";
 import { DeepLinks, RouteTable } from "nsh-deep-links";
 
+import { followDeviceTimeZone } from "../features/settings/reminder";
+import { applyPulledSettings } from "./pulledSettings";
+import { clearUndo } from "./undo";
+
 export type BootPhase = "idle" | "booting" | "ready" | "failed";
 
 let authInstance: EqAuth | null = null;
@@ -27,15 +31,31 @@ const authPhase = signal<unknown>(null);
 const authUser = signal<unknown>(null);
 const sessionLost = signal(false);
 const syncReady = signal(false);
+const accountVersion = signal(0);
+const dataVersion = signal(0);
 const installedSources = signal<readonly string[]>([]);
 const network = signal<NetworkState>(UNKNOWN_STATE);
 const localeOverride = signal<string | null>(null);
+
+function followSync(change: unknown): void {
+  const record = change as { kind?: string; settings?: unknown };
+  if (record.kind === "settings") {
+    void applyPulledSettings(record.settings);
+    return;
+  }
+  if (record.kind === "account") {
+    clearUndo();
+    accountVersion.update((n) => n + 1);
+  }
+  dataVersion.update((n) => n + 1);
+}
 
 function ensureClients(): { auth: EqAuth; sync: EqSync } {
   if (authInstance === null || syncInstance === null) {
     // why: EqAuth touches NSH reactive storage, so it must construct inside the mounted runtime rather than module eval.
     const nextAuth = new EqAuth();
     const nextSync = new EqSync();
+    nextSync.onChange(followSync);
     nextSync.attach(nextAuth);
     authPhase.set(nextAuth.phase());
     authUser.set(nextAuth.user());
@@ -79,6 +99,8 @@ export const AuthStore = {
 
 export const SyncStore = {
   ready: (): boolean => syncReady(),
+  account: (): number => accountVersion(),
+  version: (): number => dataVersion(),
   async flush(domain?: string): Promise<void> {
     if (!syncReady()) return;
     await getSync().flush(domain ?? null);
@@ -272,7 +294,7 @@ export function bootstrap(): Promise<void> {
       authPhase.set(auth.phase());
       authUser.set(auth.user());
     });
-    EqPlatform.markAuthResolved();
+    void followDeviceTimeZone();
     await step("quran.seed", async () => {
       await EqQuran.seedBundled();
       await QuranStore.reloadInstalled();

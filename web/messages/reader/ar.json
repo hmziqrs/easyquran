@@ -101,6 +101,7 @@
   "reader_your_note": "ملاحظتك",
   "reader_note_placeholder": "اكتب تأملًا…",
   "reader_note_saved": "تُحفظ على هذا الجهاز أثناء الكتابة.",
+  "reader_notes_save_failed": "تعذّر حفظ ملاحظتك على هذا الجهاز. أفرغ مساحة في تخزين المتصفح وحاول مرة أخرى.",
   "reader_primary_nav": "التنقل الرئيسي",
   "reader_offline": "دون اتصال",
   "reader_offline_title": "أنت غير متصل",

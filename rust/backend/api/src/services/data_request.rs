@@ -2,23 +2,25 @@ use std::time::Duration;
 
 use chrono::Utc;
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, Statement, TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, EntityTrait,
+    QueryFilter, Statement, TransactionTrait,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
 use tracing::{info, warn};
 
 use crate::db::sea_models::media;
+use crate::db::sea_models::media_usage::{self, EntityType};
 use crate::error::ErrorResponse;
 use crate::services::audit::{self, AuditAction, AuditEvent};
 use crate::services::job_log::{self, OUTCOME_ERROR, OUTCOME_OK};
-use crate::services::{media_takedown, operator_alert, retention};
+use crate::services::{legal_hold, media_takedown, operator_alert, retention};
 use crate::state::AppState;
 
 pub const ORIGIN_ADMIN: &str = "admin";
 pub const ORIGIN_SELF: &str = "self";
 const SUBJECT_USER: &str = "user";
-const SUBJECT_MEDIA: &str = "media";
+pub(crate) const SUBJECT_MEDIA: &str = "media";
 pub const RESPONSE_SECS: i64 = 30 * 86_400;
 pub const CLOCK_JOB: &str = "data_request_clock";
 pub const CLOCK_INTERVAL_SECS: u64 = 6 * 3_600;
@@ -27,6 +29,7 @@ pub const ANONYMOUS_AUTHOR_ID: i32 = -1;
 const ANONYMOUS_AUTHOR_NAME: &str = "Former member";
 const ANONYMOUS_AUTHOR_EMAIL: &str = "former-member@erased.invalid";
 const QUEUE_LIMIT: u64 = 200;
+pub const ERASURE_PENDING_REASON: &str = "account_deletion_pending";
 
 #[derive(Debug)]
 pub enum RequestError {
@@ -63,6 +66,7 @@ pub struct QueueRow {
     pub subject_id: String,
     pub received_at: i64,
     pub due_at: i64,
+    pub deferred_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +83,7 @@ pub struct EraseOutcome {
 pub struct MediaPass {
     pub removed: usize,
     pub retained: Vec<Value>,
+    pub user_held: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,13 +152,7 @@ pub async fn open_or_existing(
     now: i64,
 ) -> Result<i64, RequestError> {
     let txn = db.begin().await?;
-    let existing = scalar_i64(
-        &txn,
-        "SELECT id FROM data_requests WHERE subject_kind = ? AND subject_id = ? \
-         AND closed_at IS NULL ORDER BY id LIMIT 1",
-        vec![SUBJECT_USER.into(), user_id.to_string().into()],
-    )
-    .await?;
+    let existing = open_request_id(&txn, user_id).await?;
     let id = match existing {
         Some(id) => id,
         None => open_in(&txn, Some(user_id), ORIGIN_SELF, user_id, now).await?,
@@ -169,6 +168,60 @@ pub async fn erase_self(
 ) -> Result<EraseOutcome, RequestError> {
     let id = open_or_existing(&state.sea_db, user_id, now).await?;
     erase(state, Some(user_id), id, now).await
+}
+
+pub async fn erase_by_admin(
+    state: &AppState,
+    actor: i32,
+    user_id: i32,
+    user_delete_snapshot: Value,
+    now: i64,
+) -> Result<EraseOutcome, RequestError> {
+    let txn = state.sea_db.begin().await?;
+    let existing = open_request_id(&txn, user_id).await?;
+    let id = match existing {
+        Some(id) => id,
+        None => open_in(&txn, Some(actor), ORIGIN_ADMIN, user_id, now).await?,
+    };
+    txn.commit().await?;
+    let media = takedown_subject_media(state, user_id, Some(actor), now).await?;
+    let txn = state.sea_db.begin().await?;
+    let out = erase_in(&txn, Some(actor), id, &media, now).await?;
+    if out.user_row_erased {
+        audit::record(
+            &txn,
+            AuditEvent {
+                actor_id: Some(actor),
+                action: AuditAction::UserDelete,
+                resource_id: user_id.to_string(),
+                metadata: user_delete_snapshot,
+            },
+        )
+        .await?;
+    }
+    txn.commit().await?;
+    Ok(out)
+}
+
+async fn open_request_id<C: ConnectionTrait>(conn: &C, user_id: i32) -> Result<Option<i64>, DbErr> {
+    scalar_i64(
+        conn,
+        "SELECT id FROM data_requests WHERE subject_kind = ? AND subject_id = ? \
+         AND closed_at IS NULL ORDER BY id LIMIT 1",
+        vec![SUBJECT_USER.into(), user_id.to_string().into()],
+    )
+    .await
+}
+
+pub async fn erasure_pending<C: ConnectionTrait>(conn: &C, user_id: i32) -> Result<bool, DbErr> {
+    let found = scalar_i64(
+        conn,
+        "SELECT id FROM data_requests WHERE subject_kind = ? AND subject_id = ? \
+         AND closed_at IS NULL AND deferred_at IS NOT NULL LIMIT 1",
+        vec![SUBJECT_USER.into(), user_id.to_string().into()],
+    )
+    .await?;
+    Ok(found.is_some())
 }
 
 async fn open_in<C: ConnectionTrait>(
@@ -264,6 +317,84 @@ async fn ensure_anonymous_author<C: ConnectionTrait>(conn: &C) -> Result<(), DbE
     Ok(())
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReplayAccount {
+    Missing,
+    Erased,
+    Restored,
+    Unverified,
+}
+
+pub(crate) async fn replay_account<C: ConnectionTrait>(
+    conn: &C,
+    user_id: i32,
+    erased_at: i64,
+) -> Result<ReplayAccount, DbErr> {
+    let cutoff = erased_at + 1;
+    let Some(row) = conn
+        .query_one(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT \
+             (u.name = ? AND u.email = 'erased-' || u.id || '@erased.invalid' \
+              AND u.password IS NULL AND u.google_id IS NULL), \
+             IFNULL(julianday(u.created_at) <= julianday(?, 'unixepoch') \
+              AND julianday(u.updated_at) <= julianday(?, 'unixepoch'), 0), \
+             EXISTS (SELECT 1 FROM user_sessions x WHERE x.user_id = u.id \
+              AND julianday(x.last_seen) > julianday(?, 'unixepoch')) \
+             OR EXISTS (SELECT 1 FROM user_devices x WHERE x.user_id = u.id \
+              AND julianday(x.last_seen_at) > julianday(?, 'unixepoch')) \
+             OR EXISTS (SELECT 1 FROM devices x WHERE x.user_id = u.id \
+              AND julianday(x.last_seen_at) > julianday(?, 'unixepoch')) \
+             FROM users u WHERE u.id = ?",
+            [
+                ERASED_NAME.into(),
+                cutoff.into(),
+                cutoff.into(),
+                cutoff.into(),
+                cutoff.into(),
+                cutoff.into(),
+                user_id.into(),
+            ],
+        ))
+        .await?
+    else {
+        return Ok(ReplayAccount::Missing);
+    };
+    if row.try_get_by_index::<Option<i64>>(0)?.unwrap_or(0) != 0 {
+        return Ok(ReplayAccount::Erased);
+    }
+    let predates = row.try_get_by_index::<i64>(1)? != 0;
+    let active_since = row.try_get_by_index::<i64>(2)? != 0;
+    if predates && !active_since {
+        return Ok(ReplayAccount::Restored);
+    }
+    Ok(ReplayAccount::Unverified)
+}
+
+pub(crate) async fn replay_account_scrub<C: ConnectionTrait>(
+    conn: &C,
+    user_id: i32,
+    account: ReplayAccount,
+    now: i64,
+) -> Result<i64, DbErr> {
+    let hold_expiry = retention::user_hold_expiry(conn, &user_id.to_string(), now).await?;
+    let (posts, _) = anonymize_authored_posts(conn, user_id, hold_expiry).await?;
+    if account == ReplayAccount::Restored && hold_expiry == 0 {
+        scrub_account(conn, user_id).await?;
+    }
+    Ok(posts)
+}
+
+async fn scrub_account<C: ConnectionTrait>(conn: &C, user_id: i32) -> Result<(), DbErr> {
+    scrub_user_row(conn, user_id).await?;
+    media_usage::Entity::delete_many()
+        .filter(media_usage::Column::EntityType.eq(EntityType::User))
+        .filter(media_usage::Column::EntityId.eq(user_id))
+        .exec(conn)
+        .await?;
+    Ok(())
+}
+
 async fn anonymize_authored_posts<C: ConnectionTrait>(
     conn: &C,
     user_id: i32,
@@ -315,15 +446,39 @@ async fn subject_media_ids(db: &DatabaseConnection, user_id: i32) -> Result<Vec<
     let rows = db
         .query_all(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
-            "SELECT id FROM media WHERE uploader_id = ? \
-             OR id IN (SELECT avatar_id FROM users WHERE id = ? AND avatar_id IS NOT NULL) \
-             ORDER BY id",
-            [user_id.into(), user_id.into()],
+            "SELECT m.id FROM media m WHERE m.uploader_id = ? \
+             OR (m.uploader_id IS NULL \
+              AND m.id = (SELECT avatar_id FROM users WHERE id = ?) \
+              AND NOT EXISTS (SELECT 1 FROM users o WHERE o.avatar_id = m.id AND o.id <> ?)) \
+             ORDER BY m.id",
+            [user_id.into(), user_id.into(), user_id.into()],
         ))
         .await?;
     rows.iter()
         .map(|row| row.try_get_by_index::<i32>(0))
         .collect()
+}
+
+async fn shared_avatar_line<C: ConnectionTrait>(
+    conn: &C,
+    user_id: i32,
+) -> Result<Option<Value>, DbErr> {
+    let avatar = scalar_i64(
+        conn,
+        "SELECT m.id FROM users u JOIN media m ON m.id = u.avatar_id WHERE u.id = ? \
+         AND IFNULL(m.uploader_id, 0) <> ? AND (m.uploader_id IS NOT NULL \
+          OR EXISTS (SELECT 1 FROM users o WHERE o.avatar_id = m.id AND o.id <> ?))",
+        vec![user_id.into(), user_id.into(), user_id.into()],
+    )
+    .await?;
+    Ok(avatar.map(|id| {
+        json!({
+            "table": "media",
+            "rows": 1,
+            "id": id,
+            "basis": "owned_by_another_account",
+        })
+    }))
 }
 
 async fn remove_media_object(
@@ -368,11 +523,12 @@ pub async fn takedown_subject_media(
 ) -> Result<MediaPass, RequestError> {
     let db = &state.sea_db;
     let subject = user_id.to_string();
-    let user_hold = retention::user_hold_expiry(db, &subject, now).await?;
     let mut pass = MediaPass::default();
+    pass.retained.extend(shared_avatar_line(db, user_id).await?);
     for media_id in subject_media_ids(db, user_id).await? {
-        let media_hold =
-            retention::subject_hold_expiry(db, SUBJECT_MEDIA, &media_id.to_string(), now).await?;
+        let user_hold = retention::user_hold_expiry(db, &subject, now).await?;
+        pass.user_held |= user_hold != 0;
+        let media_hold = legal_hold::media_hold_expiry(db, media_id, now).await?;
         if let Some(line) = held_media_entry(media_id, user_hold.max(media_hold)) {
             pass.retained.push(line);
             continue;
@@ -428,10 +584,18 @@ async fn erase_in<C: ConnectionTrait>(
     media: &MediaPass,
     now: i64,
 ) -> Result<EraseOutcome, RequestError> {
+    let claimed = txn
+        .execute(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE data_requests SET due_at = due_at WHERE id = ? AND closed_at IS NULL",
+            [request_id.into()],
+        ))
+        .await?
+        .rows_affected();
     let Some(req) = load(txn, request_id).await? else {
         return Err(RequestError::NotFound);
     };
-    if req.closed_at.is_some() {
+    if claimed == 0 {
         return Err(RequestError::Closed);
     }
     let Some(user_id) = req.user_id() else {
@@ -442,22 +606,38 @@ async fn erase_in<C: ConnectionTrait>(
         anonymize_authored_posts(txn, user_id, hold_expiry).await?;
     let mut extra = media.retained.clone();
     extra.extend(post_lines);
-    let report = retention::erase_subject_in(txn, actor, user_id, now, extra).await?;
-    let held = hold_expiry != 0;
-    if !held {
-        scrub_user_row(txn, user_id).await?;
+    let held = hold_expiry != 0 || media.user_held;
+    if held && hold_expiry == 0 {
+        extra.push(json!({
+            "table": "users",
+            "rows": 1,
+            "basis": "legal_hold",
+            "expires_at": now,
+        }));
     }
-    txn.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Sqlite,
-        "UPDATE data_requests SET closed_at = ?, receipt_id = ? WHERE id = ? AND closed_at IS NULL",
-        [now.into(), report.receipt_id.into(), request_id.into()],
-    ))
-    .await?;
+    let report = retention::erase_subject_in(txn, actor, user_id, now, extra).await?;
+    if held {
+        defer_request(txn, user_id, request_id, report.receipt_id, now).await?;
+    } else {
+        scrub_account(txn, user_id).await?;
+        txn.execute(Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "UPDATE data_requests SET closed_at = ?, receipt_id = ? \
+             WHERE id = ? AND closed_at IS NULL",
+            [now.into(), report.receipt_id.into(), request_id.into()],
+        ))
+        .await?;
+    }
+    let action = if held {
+        AuditAction::DataRequestDefer
+    } else {
+        AuditAction::DataRequestClose
+    };
     audit::record(
         txn,
         AuditEvent {
             actor_id: actor,
-            action: AuditAction::DataRequestClose,
+            action,
             resource_id: request_id.to_string(),
             metadata: json!({
                 "receipt_id": report.receipt_id,
@@ -475,7 +655,8 @@ async fn erase_in<C: ConnectionTrait>(
         receipt_id = report.receipt_id,
         media_deleted = media.removed,
         posts_anonymized,
-        "data request answered"
+        deferred = held,
+        "data request processed"
     );
     Ok(EraseOutcome {
         receipt_id: report.receipt_id,
@@ -487,12 +668,108 @@ async fn erase_in<C: ConnectionTrait>(
     })
 }
 
+async fn defer_request<C: ConnectionTrait>(
+    txn: &C,
+    user_id: i32,
+    request_id: i64,
+    receipt_id: i64,
+    now: i64,
+) -> Result<(), DbErr> {
+    txn.execute(Statement::from_sql_and_values(
+        DatabaseBackend::Sqlite,
+        "UPDATE data_requests SET deferred_at = IFNULL(deferred_at, ?), receipt_id = ? \
+         WHERE id = ? AND closed_at IS NULL",
+        [now.into(), receipt_id.into(), request_id.into()],
+    ))
+    .await?;
+    let revoked_at = chrono::DateTime::<Utc>::from_timestamp(now, 0)
+        .unwrap_or_else(Utc::now)
+        .to_rfc3339();
+    txn.execute(Statement::from_sql_and_values(
+        DatabaseBackend::Sqlite,
+        "UPDATE user_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+        [revoked_at.into(), user_id.into()],
+    ))
+    .await?;
+    txn.execute(Statement::from_sql_and_values(
+        DatabaseBackend::Sqlite,
+        "UPDATE users SET session_auth_secret = ? WHERE id = ?",
+        [uuid::Uuid::new_v4().to_string().into(), user_id.into()],
+    ))
+    .await?;
+    Ok(())
+}
+
+async fn same_account_as_requested(
+    db: &DatabaseConnection,
+    user_id: i32,
+    received_at: i64,
+) -> Result<bool, DbErr> {
+    let found = scalar_i64(
+        db,
+        "SELECT id FROM users WHERE id = ? \
+         AND julianday(created_at) <= julianday(?, 'unixepoch')",
+        vec![user_id.into(), (received_at + 1).into()],
+    )
+    .await?;
+    Ok(found.is_some())
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Completion {
+    pub completed: usize,
+    pub failed: usize,
+}
+
+pub async fn complete_deferred(state: &AppState, now: i64) -> Result<Completion, DbErr> {
+    let db = &state.sea_db;
+    let rows = db
+        .query_all(Statement::from_string(
+            DatabaseBackend::Sqlite,
+            "SELECT id, subject_id, received_at FROM data_requests \
+             WHERE closed_at IS NULL AND deferred_at IS NOT NULL ORDER BY id"
+                .to_string(),
+        ))
+        .await?;
+    let mut done = Completion::default();
+    for row in rows {
+        let request_id = row.try_get_by_index::<i64>(0)?;
+        let subject = row.try_get_by_index::<String>(1)?;
+        let received_at = row.try_get_by_index::<i64>(2)?;
+        if retention::user_hold_expiry(db, &subject, now).await? != 0 {
+            continue;
+        }
+        let user_id = subject.parse::<i32>().ok();
+        let same_account = match user_id {
+            Some(user_id) => same_account_as_requested(db, user_id, received_at).await?,
+            None => false,
+        };
+        if !same_account {
+            warn!(
+                request_id,
+                "pending erasure does not match an account; left for an operator"
+            );
+            done.failed += 1;
+            continue;
+        }
+        match erase(state, None, request_id, now).await {
+            Ok(out) if out.user_row_erased => done.completed += 1,
+            Ok(_) | Err(RequestError::Closed) => {}
+            Err(err) => {
+                warn!(request_id, error = ?err, "pending erasure failed; will retry");
+                done.failed += 1;
+            }
+        }
+    }
+    Ok(done)
+}
+
 pub async fn open_queue(db: &DatabaseConnection) -> Result<Vec<QueueRow>, DbErr> {
     use sea_orm::QueryResult;
     let rows: Vec<QueryResult> = db
         .query_all(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
-            "SELECT id, subject_id, received_at, due_at FROM data_requests \
+            "SELECT id, subject_id, received_at, due_at, deferred_at FROM data_requests \
              WHERE closed_at IS NULL ORDER BY due_at, id LIMIT ?",
             [(QUEUE_LIMIT as i64).into()],
         ))
@@ -504,22 +781,24 @@ pub async fn open_queue(db: &DatabaseConnection) -> Result<Vec<QueueRow>, DbErr>
                 subject_id: row.try_get_by_index::<String>(1)?,
                 received_at: row.try_get_by_index::<i64>(2)?,
                 due_at: row.try_get_by_index::<i64>(3)?,
+                deferred_at: row.try_get_by_index::<Option<i64>>(4)?,
             })
         })
         .collect()
 }
 
 pub async fn overdue(db: &DatabaseConnection, now: i64) -> Result<Overdue, DbErr> {
-    let count = scalar_i64(
-        db,
-        "SELECT COUNT(*) FROM data_requests WHERE closed_at IS NULL AND due_at < ?",
-        vec![now.into()],
-    )
-    .await?
-    .unwrap_or(0);
+    let not_held = retention::hold_clause("user", "s.subject_id = r.subject_id", now);
+    let filter = format!(
+        "FROM data_requests r WHERE r.closed_at IS NULL AND r.due_at < ? \
+         AND (r.deferred_at IS NULL OR (1{not_held}))"
+    );
+    let count = scalar_i64(db, &format!("SELECT COUNT(*) {filter}"), vec![now.into()])
+        .await?
+        .unwrap_or(0);
     let oldest_due_at = scalar_i64(
         db,
-        "SELECT MIN(due_at) FROM data_requests WHERE closed_at IS NULL AND due_at < ?",
+        &format!("SELECT MIN(r.due_at) {filter}"),
         vec![now.into()],
     )
     .await?;
@@ -535,7 +814,17 @@ pub async fn run_clock(state: AppState) {
         interval.tick().await;
         let started = job_log::epoch_now();
         let now = started;
-        let (outcome, detail) = match overdue(&state.sea_db, now).await {
+        let completion = match complete_deferred(&state, now).await {
+            Ok(done) => done,
+            Err(err) => {
+                warn!(error = %err, "pending erasure scan failed (non-fatal)");
+                Completion {
+                    completed: 0,
+                    failed: 1,
+                }
+            }
+        };
+        let (mut outcome, mut detail) = match overdue(&state.sea_db, now).await {
             Ok(o) if o.count == 0 => (OUTCOME_OK, "overdue=0".to_string()),
             Ok(o) => {
                 let oldest_days = o.oldest_due_at.map_or(0, |due| (now - due) / 86_400);
@@ -558,6 +847,13 @@ pub async fn run_clock(state: AppState) {
                 (OUTCOME_ERROR, "error".to_string())
             }
         };
+        if completion.failed > 0 {
+            outcome = OUTCOME_ERROR;
+        }
+        detail.push_str(&format!(
+            " completed={} completion_failed={}",
+            completion.completed, completion.failed
+        ));
         job_log::record(
             &state.sea_db,
             CLOCK_JOB,

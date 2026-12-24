@@ -30,12 +30,14 @@ const NOTES_KEY_LOCAL = "easyquran.notes.local";
 interface FakeAuthState {
   status: AuthStatus;
   user: { id: number } | null;
+  sessionHint: { nonce: string; userId: number | null } | null;
 }
 
 function fakeAuth(initial: AuthStatus = "anonymous") {
   const source: FakeAuthState = {
     status: initial,
     user: null,
+    sessionHint: null,
   };
   const stub: NotesOwnerSource = {
     get status() {
@@ -43,6 +45,9 @@ function fakeAuth(initial: AuthStatus = "anonymous") {
     },
     get user() {
       return source.user;
+    },
+    get sessionHint() {
+      return source.sessionHint;
     },
   };
   return { source, stub };
@@ -430,6 +435,40 @@ describe("createReaderPersistence per-owner notes (v5, EC-17)", () => {
     source.status = "anonymous";
     persistence.syncNotesOwner();
     expect(core.s.notes).toEqual({});
+    persistence.dispose();
+  });
+
+  function typeNoteWhileUnknown(sessionHint: { nonce: string; userId: number | null }) {
+    const { source, stub } = fakeAuth("unknown");
+    source.sessionHint = sessionHint;
+    const core = createReaderCore();
+    const persistence = createReaderPersistence(core, stub);
+    persistence.hydrate();
+    createAnnotations(core, persistence).setNote("2:2", "typed offline");
+    persistence.writeNow();
+    return { source, core, persistence };
+  }
+
+  it("saves a note typed while auth is unknown to the hinted account", () => {
+    const { persistence } = typeNoteWhileUnknown({ nonce: "a", userId: 7 });
+    expect(readNotes("7")?.notes).toEqual({ "2:2": "typed offline" });
+    expect(readNotes()).toBeNull();
+    persistence.dispose();
+  });
+
+  it.each([
+    ["the same session resolves", "a", "7", "local"],
+    ["someone else has signed in since", "b", "local", "7"],
+  ])("holds an unowned note until %s", (_, resolvedNonce, owner, other) => {
+    const { source, persistence } = typeNoteWhileUnknown({ nonce: "a", userId: null });
+    expect(readNotes("pending")?.notes).toEqual({ "2:2": "typed offline" });
+    source.status = "authenticated";
+    source.user = { id: 7 };
+    source.sessionHint = { nonce: resolvedNonce, userId: 7 };
+    persistence.syncNotesOwner();
+    expect(readNotes(owner)?.notes).toEqual({ "2:2": "typed offline" });
+    expect(readNotes(other)).toBeNull();
+    expect(readNotes("pending")).toBeNull();
     persistence.dispose();
   });
 

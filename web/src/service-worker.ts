@@ -544,7 +544,7 @@ sw.addEventListener("message", (event) => {
       void maybePruneAfterGrace();
       return;
     case APP_READY:
-      void onAppReady(isClient(event.source) ? event.source : null);
+      void onAppReady(isClient(event.source) ? event.source : null, data.version);
       return;
     case VERSION_QUERY:
       versionQueryHandler(event.ports[0]);
@@ -561,9 +561,9 @@ sw.addEventListener("message", (event) => {
   }
 });
 
-async function onAppReady(source: Client | null): Promise<void> {
+export async function onAppReady(source: Client | null, pageVersion: string | undefined): Promise<void> {
   if (source) {
-    await metaSet(`ack:${source.id}`, version);
+    await metaSet(`ack:${source.id}`, pageVersion ?? "");
   }
   await maybeFinalizeHandoff();
   await maybePruneAfterGrace();
@@ -642,7 +642,7 @@ sw.addEventListener("fetch", (event) => {
   if (response) event.respondWith(response);
 });
 
-async function cacheFirstApp(req: Request): Promise<Response> {
+export async function cacheFirstApp(req: Request): Promise<Response> {
   const cache = await caches.open(APP_CACHE);
   const hit = await cache.match(req, { ignoreVary: true });
   if (hit) return hit;
@@ -651,7 +651,9 @@ async function cacheFirstApp(req: Request): Promise<Response> {
     if (res && res.ok && isCacheable(res)) {
       void cache.put(req, res.clone()).catch(() => {});
     }
-    return res;
+    if (res.ok) return res;
+    const prior = await matchOtherAppCaches(req.url).catch(() => undefined);
+    return prior ?? res;
   } catch {
     const prior = await matchOtherAppCaches(req.url).catch(() => undefined);
     return prior ?? Response.error();
@@ -870,12 +872,7 @@ function touchRecency(rawUrl: string): Promise<void> {
 
 let maintenanceInFlight = false;
 
-type MaintenanceCursor =
-  | { stage: "pages"; offset: number }
-  | { stage: "data"; offset: number }
-  | { stage: "trim" }
-  | { stage: "done" }
-  | null;
+type MaintenanceCursor = { stage: "pages" } | { stage: "data" } | { stage: "trim" } | { stage: "done" } | null;
 
 async function setCursor(cursor: MaintenanceCursor): Promise<void> {
   await metaSet("maintenance", { cursor });
@@ -883,12 +880,8 @@ async function setCursor(cursor: MaintenanceCursor): Promise<void> {
 
 function normalizeCursor(raw: unknown): MaintenanceCursor {
   if (raw && typeof raw === "object") {
-    const c = raw as { stage?: unknown; offset?: unknown };
-    if (c.stage === "trim") return { stage: "trim" };
-    if (c.stage === "done") return { stage: "done" };
-    if ((c.stage === "pages" || c.stage === "data") && typeof c.offset === "number") {
-      return { stage: c.stage, offset: c.offset };
-    }
+    const { stage } = raw as { stage?: unknown };
+    if (stage === "pages" || stage === "data" || stage === "trim" || stage === "done") return { stage };
   }
   return null;
 }
@@ -899,14 +892,13 @@ async function advanceMaintenance(
   successes: number,
 ): Promise<{ next: MaintenanceCursor; attempted: number; successes: number; done: boolean }> {
   if (cursor === null || cursor.stage === "pages") {
-    const offset = cursor === null ? 0 : cursor.offset;
-    const r = await revalidateCache(PAGES_CACHE, offset, "pages");
-    const next: MaintenanceCursor = { stage: "data", offset: 0 };
+    const r = await revalidateCache(PAGES_CACHE, "pages");
+    const next: MaintenanceCursor = { stage: "data" };
     await setCursor(next);
     return { next, attempted: attempted + r.attempted, successes: successes + r.successes, done: false };
   }
   if (cursor.stage === "data") {
-    const r = await revalidateCache(DATA_CACHE, cursor.offset, "data");
+    const r = await revalidateCache(DATA_CACHE, "data");
     const next: MaintenanceCursor = { stage: "trim" };
     await setCursor(next);
     return { next, attempted: attempted + r.attempted, successes: successes + r.successes, done: false };
@@ -947,31 +939,22 @@ async function runMaintenance(): Promise<void> {
 
 async function revalidateCache(
   cacheName: string,
-  start: number,
   stage: "pages" | "data",
 ): Promise<{ successes: number; attempted: number }> {
   const cache = await caches.open(cacheName);
-  const all = await cache.keys();
-  const slice = all.slice(start).map((req, i) => ({ req, idx: start + i }));
-  const done = new Set<number>();
-  let contiguous = start;
+  const requests = await cache.keys();
   let successes = 0;
-  await pool(slice, MAINTENANCE_CONCURRENCY, async (item) => {
-    let ok = false;
+  await pool([...requests], MAINTENANCE_CONCURRENCY, async (request) => {
     try {
-      const res = await fetch(item.req, { cache: "no-store" });
+      const res = await fetch(request, { cache: "no-store" });
       if (res && res.ok && isCacheable(res)) {
-        await cache.put(item.req, res.clone());
-        if (stage === "data") void recordDataEntry(normalizeDataKey(item.req.url), res);
-        ok = true;
+        await cache.put(request, res.clone());
+        if (stage === "data") void recordDataEntry(normalizeDataKey(request.url), res);
+        successes++;
       }
     } catch {}
-    if (ok) successes++;
-    done.add(item.idx);
-    while (done.has(contiguous)) contiguous++;
-    await setCursor({ stage, offset: contiguous });
   });
-  return { successes, attempted: slice.length };
+  return { successes, attempted: requests.length };
 }
 
 async function trimPages(): Promise<void> {

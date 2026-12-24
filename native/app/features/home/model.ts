@@ -1,6 +1,6 @@
 import { EqQuran, EqRoutes, EqSync } from "eq-native";
 
-import { getSync, QuranStore, tr } from "../../stores/app";
+import { QuranStore, tr } from "../../stores/app";
 import { trArgs } from "../browse/copy";
 import {
   asRecord,
@@ -34,11 +34,6 @@ export interface HomeCard {
 export interface HomeWidget {
   id: string;
   visible: boolean;
-}
-
-export interface ReadingPlace {
-  path: string;
-  label: string;
 }
 
 export interface DailyVerse {
@@ -172,22 +167,6 @@ export function nextZikrCard(cards: readonly HomeCard[], currentId: string, slug
     (card) => card.kind !== "zikr" && !(card.kind === "snippet" && card.slug === slug) && !isTargetDone(card),
   );
   return eligible[0] ?? null;
-}
-
-export async function readingPlace(): Promise<ReadingPlace | null> {
-  const sync = getSync();
-  const offer = await sync.resumeOffer();
-  const thread = asRecord(await sync.latestThread());
-  const surah = thread === null ? null : numberOf(thread, "surah");
-  const ayah = thread === null ? null : numberOf(thread, "ayah");
-  const fallback = surah === null || ayah === null ? null : ayahPath(surah, ayah);
-  const path = offer ?? fallback;
-  if (path === null) return null;
-  if (surah === null || ayah === null) return { path, label: tr("reader_index_yours_continue", "Continue reading") };
-  return {
-    path,
-    label: trArgs("reader_continue_reading", "Continue reading — {reference}", { reference: verseLabel(surah, ayah) }),
-  };
 }
 
 export function todaysVerse(): Omit<DailyVerse, "text"> | null {

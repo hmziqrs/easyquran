@@ -104,6 +104,7 @@ impl NetError {
             status,
             retry_after,
             message,
+            reason: None,
         })
     }
 
@@ -120,6 +121,7 @@ pub struct HttpFailure {
     pub status: u16,
     pub retry_after: Option<u64>,
     pub message: Option<String>,
+    pub reason: Option<String>,
 }
 
 pub type NetFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, NetError>> + 'a>>;

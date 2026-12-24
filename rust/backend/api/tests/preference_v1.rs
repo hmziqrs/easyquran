@@ -210,3 +210,15 @@ async fn an_old_client_gets_426_and_applies_nothing() {
     let res = round(&h, 0, vec![]).await;
     assert_eq!(res["preferences"].as_array().unwrap().len(), 0);
 }
+
+#[tokio::test]
+async fn going_back_to_an_earlier_value_is_a_new_write() {
+    let h = harness(preference_v1::routes()).await;
+    let theme = |value: &str, stamp: String| pref("settings.theme", json!(value), &stamp);
+    round(&h, 0, vec![theme("dark", st(30, "phone"))]).await;
+    let res = round(&h, 0, vec![theme("dark", st(5, "phone"))]).await;
+    assert_eq!(res["results"][0]["status"], "applied");
+    let res = round(&h, 0, vec![theme("sepia", st(20, "tablet"))]).await;
+    assert_eq!(res["results"][0]["status"], "superseded");
+    assert_eq!(value_of(&res, "settings.theme"), Some(&json!("dark")));
+}

@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use rux_request_gate::{InMemoryStore, RateLimitStore};
+use rux_request_gate::{canonical_unit_key, InMemoryStore, RateLimitStore};
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, PaginatorTrait, QueryFilter};
 
 use crate::db::sea_models::{post_comment, user};
@@ -38,12 +38,19 @@ pub struct CreationSite<'a> {
     pub ip: &'a str,
 }
 
+fn ip_bucket(ip: &str) -> String {
+    match ip.parse() {
+        Ok(address) => canonical_unit_key(address),
+        Err(_) => ip.to_string(),
+    }
+}
+
 pub fn creation_ip_key(ip: &str) -> String {
-    format!("create:ip:{ip}")
+    format!("create:ip:{}", ip_bucket(ip))
 }
 
 pub fn anonymous_session_ip_key(ip: &str) -> String {
-    format!("csrf-session:ip:{ip}")
+    format!("csrf-session:ip:{}", ip_bucket(ip))
 }
 
 fn refused(retry_after: u64) -> ErrorResponse {
@@ -338,7 +345,11 @@ mod tests {
 
     #[test]
     fn creation_keys_are_per_ip_and_global() {
-        assert_eq!(creation_ip_key("203.0.113.1"), "create:ip:203.0.113.1");
+        assert_eq!(creation_ip_key("203.0.113.1"), "create:ip:203.0.113.1/32");
+        assert_eq!(
+            creation_ip_key("2001:db8:1:2:aaaa::1"),
+            creation_ip_key("2001:db8:1:2:bbbb::2")
+        );
         assert_ne!(creation_ip_key("a"), CREATION_GLOBAL_KEY);
     }
 }

@@ -2,7 +2,7 @@ import type { AuthRequestResult, UnsafeRequestInit } from "#lib/auth/auth-client
 import { SyncPausedError, type RowRoundResult, type SyncDomain, type SyncRoundOptions } from "#lib/sync/index.js";
 import { SYNC_CLIENT, throwForFailure } from "#lib/sync/round-status.js";
 
-import { decodeSessionRound, type SessionRound, type SessionWireRow } from "./schema";
+import { decodeSessionRound, type SessionRound, type SessionWireRow, type SyncPosition } from "./schema";
 
 export interface SessionsAuthLike {
   unsafeRequest<T>(path: string, init: UnsafeRequestInit): Promise<AuthRequestResult<T>>;
@@ -15,8 +15,8 @@ export interface SessionsAuthStateLike {
 
 export interface SessionsRoundPort {
   dirtyRows(): readonly SessionWireRow[];
-  position(): { readonly since: number; readonly after: number };
-  applyRound(round: SessionRound, sent: readonly SessionWireRow[]): { readonly more: boolean };
+  position(): SyncPosition;
+  applyRound(round: SessionRound, sent: readonly SessionWireRow[], requested: SyncPosition): { readonly more: boolean };
   onUpgradeRequired?(): void;
 }
 
@@ -55,6 +55,7 @@ export function createSessionsDomain(
     applyServer(): void {},
     async round(signal?: AbortSignal, roundOptions?: SyncRoundOptions): Promise<RowRoundResult> {
       assertCurrent(signal);
+      const requested = port.position();
       // why: a pull-only round sends no rows so it never consumes a server daily-ceiling slot.
       const sent = roundOptions?.pullOnly === true ? [] : port.dirtyRows();
       const res = await auth.unsafeRequest<unknown>(SYNC_PATH, {
@@ -62,7 +63,8 @@ export function createSessionsDomain(
         body: {
           expectedUserId: ownerId,
           client: SYNC_CLIENT,
-          ...port.position(),
+          since: requested.since,
+          after: requested.after,
           mutations: sent,
         },
         signal,
@@ -77,7 +79,7 @@ export function createSessionsDomain(
       }
       const round = decodeSessionRound(res.data);
       if (round === null) throw new Error("reading-session sync returned an unreadable round");
-      return port.applyRound(round, sent);
+      return port.applyRound(round, sent, requested);
     },
   };
 }

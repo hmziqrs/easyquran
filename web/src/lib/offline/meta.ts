@@ -4,6 +4,7 @@ import { idbDelete, idbGet, idbPut, openIdb } from "#lib/workers/idb.js";
 
 const META_DB = "easyquran-sw-meta";
 const META_STORE = "meta";
+const ACTIVE_PACK_KEY = "activePack";
 
 export interface ActivePack {
   packId: string;
@@ -12,38 +13,22 @@ export interface ActivePack {
   savedAt: number;
 }
 
-export async function metaGet<T>(key: string): Promise<T | undefined> {
-  if (!browser) return undefined;
-  try {
-    return await idbGet<T>(await openIdb(META_DB, META_STORE), META_STORE, key);
-  } catch {
-    return undefined;
-  }
-}
-
-export async function metaSet<T>(key: string, value: T): Promise<void> {
-  if (!browser) return;
-  try {
-    await idbPut(await openIdb(META_DB, META_STORE), META_STORE, value, key);
-  } catch {}
-}
-
-export async function metaDel(key: string): Promise<void> {
-  if (!browser) return;
-  try {
-    await idbDelete(await openIdb(META_DB, META_STORE), META_STORE, key);
-  } catch {}
+function openMeta(): Promise<IDBDatabase> {
+  return openIdb(META_DB, META_STORE);
 }
 
 export async function getActivePack(): Promise<ActivePack | null> {
-  const value = await metaGet<ActivePack>("activePack");
+  if (!browser) return null;
+  const value = await idbGet<ActivePack>(await openMeta(), META_STORE, ACTIVE_PACK_KEY);
   return value && typeof value.packId === "string" ? value : null;
 }
 
 export async function setActivePack(pack: ActivePack): Promise<void> {
-  await metaSet("activePack", pack);
+  if (!browser) return;
+  await idbPut(await openMeta(), META_STORE, pack, ACTIVE_PACK_KEY);
 }
 
 export async function clearActivePack(): Promise<void> {
-  await metaDel("activePack");
+  if (!browser) return;
+  await idbDelete(await openMeta(), META_STORE, ACTIVE_PACK_KEY);
 }

@@ -1,4 +1,5 @@
 import { browser } from "$app/env";
+import { compact, uniq } from "es-toolkit";
 
 import { clearActivePack, getActivePack, setActivePack } from "#lib/offline/meta.js";
 import { decodePack } from "#lib/offline/pack.js";
@@ -7,6 +8,7 @@ import { readJSON, writeJSON } from "#lib/storage/index.js";
 const MIRROR_KEY = "easyquran.offline.pack";
 
 const MANIFEST_FETCH: RequestInit = { cache: "no-cache" };
+const PACK_LOCK = "easyquran.offline.pack";
 
 export type OfflineStatus = "idle" | "downloading" | "staging" | "active" | "error" | "unavailable";
 
@@ -22,6 +24,41 @@ interface OfflineManifest {
   bytes: number;
   entries: number;
   appVersion?: string;
+}
+
+type PackState = "unknown" | "intact" | "incomplete";
+
+function packCacheName(packId: string): string {
+  return `eq-pack-${packId}`;
+}
+
+function withPackLock(task: (exclusive: boolean) => Promise<void>): Promise<void> {
+  const locks: LockManager | null = "locks" in navigator ? navigator.locks : null;
+  if (!locks) return task(false);
+  return locks.request(PACK_LOCK, () => task(true));
+}
+
+async function probePack(pack: PackMirror): Promise<PackState> {
+  try {
+    const cacheName = packCacheName(pack.packId);
+    if (!(await caches.has(cacheName))) return "incomplete";
+    const staged = await caches.open(cacheName);
+    return (await staged.keys()).length === pack.entries ? "intact" : "incomplete";
+  } catch {
+    return "unknown";
+  }
+}
+
+async function usablePack(pack: PackMirror | null): Promise<PackMirror | null> {
+  if (!pack || (await probePack(pack)) === "incomplete") return null;
+  return pack;
+}
+
+async function deletePackUnlessRecorded(packId: string): Promise<void> {
+  try {
+    if ((await getActivePack())?.packId === packId) return;
+    await caches.delete(packCacheName(packId));
+  } catch {}
 }
 
 function extractPackId(packPath: string): string | null {
@@ -119,27 +156,34 @@ class OfflineStore {
     writeJSON(MIRROR_KEY, this.#activePack);
   }
 
+  #show(pack: PackMirror | null): void {
+    this.#activePack = pack;
+    this.#mirror();
+    this.#status = pack ? "active" : "idle";
+  }
+
   async #reconcile(): Promise<void> {
     const generation = this.#generation;
-    const active = await getActivePack();
-    if (!active) {
-      if (generation !== this.#generation) return;
-      if (this.#activePack) {
-        this.#activePack = null;
-        this.#mirror();
-        this.#status = "idle";
-      }
+    let active: PackMirror | null;
+    try {
+      active = await getActivePack();
+    } catch {
+      this.#scheduleReconcileRetry();
       return;
     }
-    const cacheName = `eq-pack-${active.packId}`;
-    const state = await this.#probePackCache(cacheName, active.entries);
+    if (!active) {
+      if (generation !== this.#generation) return;
+      if (this.#activePack) this.#show(null);
+      return;
+    }
+    const state = await probePack(active);
     if (state === "unknown") {
       this.#scheduleReconcileRetry();
       return;
     }
     if (generation !== this.#generation) return;
     if (state === "incomplete") {
-      await this.#clearIncompletePack(active.packId, cacheName, generation);
+      await this.#clearIncompletePack(generation);
       return;
     }
     if (this.#activePack?.packId !== active.packId) {
@@ -148,16 +192,6 @@ class OfflineStore {
     }
     this.#status = "active";
     void this.#bootCheck();
-  }
-
-  async #probePackCache(cacheName: string, expectedEntries: number): Promise<"unknown" | "intact" | "incomplete"> {
-    try {
-      if (!(await caches.has(cacheName))) return "incomplete";
-      const staged = await caches.open(cacheName);
-      return (await staged.keys()).length === expectedEntries ? "intact" : "incomplete";
-    } catch {
-      return "unknown";
-    }
   }
 
   #scheduleReconcileRetry(): void {
@@ -169,15 +203,28 @@ class OfflineStore {
     }, 30_000);
   }
 
-  async #clearIncompletePack(packId: string, cacheName: string, generation: number): Promise<void> {
-    if ((await getActivePack())?.packId === packId) {
-      await clearActivePack().catch(() => {});
+  async #clearIncompletePack(generation: number): Promise<void> {
+    try {
+      await withPackLock((exclusive) => this.#discardIncompletePack(generation, exclusive));
+    } catch {
+      this.#scheduleReconcileRetry();
     }
-    await caches.delete(cacheName).catch(() => {});
+  }
+
+  async #discardIncompletePack(generation: number, exclusive: boolean): Promise<void> {
+    const active = await getActivePack();
+    const state = active ? await probePack(active) : "incomplete";
+    if (state === "unknown") {
+      this.#scheduleReconcileRetry();
+      return;
+    }
+    if (active && state === "incomplete" && exclusive) {
+      await clearActivePack();
+      await caches.delete(packCacheName(active.packId)).catch(() => {});
+    }
     if (generation !== this.#generation) return;
-    this.#activePack = null;
-    this.#mirror();
-    this.#status = "idle";
+    this.#show(state === "intact" ? active : null);
+    if (state === "intact") void this.#bootCheck();
   }
 
   async #bootCheck(): Promise<void> {
@@ -197,11 +244,7 @@ class OfflineStore {
     return this.#enable(null);
   }
 
-  async #resolveManifest(
-    existingManifest: OfflineManifest | null,
-    previousPackId: string | null,
-  ): Promise<OfflineManifest | null> {
-    if (existingManifest) return existingManifest;
+  async #resolveManifest(previousPackId: string | null): Promise<OfflineManifest | null> {
     const manifestResponse = await fetch("/offline/manifest.json", MANIFEST_FETCH);
     if (manifestResponse.status === 404 && !previousPackId) {
       this.#status = "unavailable";
@@ -215,7 +258,7 @@ class OfflineStore {
 
   async #stagePack(targetPackId: string, text: string, totalEntries: number): Promise<void> {
     const { entries, bodies } = decodePack(text);
-    const cache = await caches.open(`eq-pack-${targetPackId}`);
+    const cache = await caches.open(packCacheName(targetPackId));
     const keys = Object.keys(entries);
     let staged = 0;
     for (const key of keys) {
@@ -240,47 +283,59 @@ class OfflineStore {
     return new TextDecoder().decode(received);
   }
 
-  async #enable(existingManifest: OfflineManifest | null): Promise<void> {
+  async #enable(upgrade: OfflineManifest | null): Promise<void> {
     if (!browser || this.#busy) return;
     this.#busy = true;
-    const previousPackId = this.#activePack?.packId ?? null;
-    let targetPackId: string | null = null;
     try {
-      const manifest = await this.#resolveManifest(existingManifest, previousPackId);
-      if (!manifest) return;
-      targetPackId = extractPackId(manifest.pack);
-      if (!targetPackId) throw new Error("manifest missing pack id");
-      if (previousPackId === targetPackId) {
-        this.#status = "active";
-        this.#progress = 1;
-        return;
-      }
-      this.#run += 1;
-      this.#status = "downloading";
-      this.#progress = 0;
-      const text = await this.#downloadPackText(targetPackId, manifest.bytes);
-      this.#status = "staging";
-      await this.#stagePack(targetPackId, text, manifest.entries);
-      const record: PackMirror = {
-        packId: targetPackId,
-        entries: manifest.entries,
-        bytes: manifest.bytes,
-        savedAt: Date.now(),
-      };
-      await setActivePack(record);
-      if (previousPackId) await caches.delete(`eq-pack-${previousPackId}`).catch(() => {});
-      this.#activePack = record;
-      this.#mirror();
-      this.#status = "active";
-      this.#progress = 1;
-      void this.refreshEstimate();
+      await withPackLock((exclusive) => this.#install(upgrade, exclusive));
     } catch {
-      if (targetPackId) await caches.delete(`eq-pack-${targetPackId}`).catch(() => {});
-      this.#status = previousPackId ? "active" : "error";
+      this.#status = this.#activePack ? "active" : "error";
     } finally {
       this.#busy = false;
       this.#generation += 1;
     }
+  }
+
+  async #install(upgrade: OfflineManifest | null, exclusive: boolean): Promise<void> {
+    const recorded = await getActivePack();
+    const previous = await usablePack(recorded);
+    this.#show(previous);
+    if (upgrade && !previous) return;
+    let targetPackId: string | null = null;
+    try {
+      const manifest = upgrade ?? (await this.#resolveManifest(previous?.packId ?? null));
+      if (!manifest) return;
+      targetPackId = extractPackId(manifest.pack);
+      if (!targetPackId) throw new Error("manifest missing pack id");
+      if (previous?.packId === targetPackId) {
+        this.#progress = 1;
+        return;
+      }
+      await this.#replacePack(targetPackId, manifest, recorded);
+    } catch {
+      if (targetPackId && exclusive) await deletePackUnlessRecorded(targetPackId);
+      this.#status = previous ? "active" : "error";
+    }
+  }
+
+  async #replacePack(targetPackId: string, manifest: OfflineManifest, recorded: PackMirror | null): Promise<void> {
+    this.#run += 1;
+    this.#status = "downloading";
+    this.#progress = 0;
+    const text = await this.#downloadPackText(targetPackId, manifest.bytes);
+    this.#status = "staging";
+    await this.#stagePack(targetPackId, text, manifest.entries);
+    const record: PackMirror = {
+      packId: targetPackId,
+      entries: manifest.entries,
+      bytes: manifest.bytes,
+      savedAt: Date.now(),
+    };
+    await setActivePack(record);
+    if (recorded && recorded.packId !== targetPackId) await deletePackUnlessRecorded(recorded.packId);
+    this.#show(record);
+    this.#progress = 1;
+    void this.refreshEstimate();
   }
 
   async #streamAccumulate(body: ReadableStream<Uint8Array>, totalBytes: number): Promise<Uint8Array> {
@@ -307,22 +362,27 @@ class OfflineStore {
 
   async disable(): Promise<void> {
     if (!browser || this.#busy) return;
-    const packId = this.#activePack?.packId ?? null;
     this.#busy = true;
     try {
-      await clearActivePack();
-      if (packId) await caches.delete(`eq-pack-${packId}`).catch(() => {});
-      this.#activePack = null;
-      this.#mirror();
-      this.#status = "idle";
-      this.#progress = 0;
-      void this.refreshEstimate();
+      await withPackLock(() => this.#uninstall());
     } catch {
       this.#status = "error";
     } finally {
       this.#busy = false;
       this.#generation += 1;
     }
+  }
+
+  async #uninstall(): Promise<void> {
+    const shownPackId = this.#activePack?.packId;
+    const recorded = await getActivePack();
+    await clearActivePack();
+    for (const packId of uniq(compact([recorded?.packId, shownPackId]))) {
+      await caches.delete(packCacheName(packId)).catch(() => {});
+    }
+    this.#show(null);
+    this.#progress = 0;
+    void this.refreshEstimate();
   }
 }
 

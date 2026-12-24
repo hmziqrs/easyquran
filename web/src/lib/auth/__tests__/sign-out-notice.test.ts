@@ -15,8 +15,8 @@ import {
   signOutNoticeArmed,
 } from "#lib/auth/sign-out-notice.svelte.js";
 
-function counter(domains: Record<string, number>): (domain: string) => number {
-  return (domain) => domains[domain] ?? 0;
+function counter(unsynced: number): () => number {
+  return () => unsynced;
 }
 
 beforeEach(() => {
@@ -24,46 +24,29 @@ beforeEach(() => {
 });
 
 describe("sign-out notice state (§9.5, EC-14)", () => {
-  it("arms when either sync partition of the signing-out account has queued work", () => {
-    armSignOutNotice(7, counter({ "bookmarks.user:7": 2 }));
+  it("arms only when the signing-out account still holds unsynced rows", () => {
+    armSignOutNotice(7, counter(2));
     expect(signOutNoticeArmed()).toBe(true);
-    expect(consumeSignOutNotice()).toBe(true);
 
-    armSignOutNotice(7, counter({ "sessions.user:7": 1 }));
-    expect(consumeSignOutNotice()).toBe(true);
-  });
-
-  it("stays disarmed when both partitions are empty", () => {
-    armSignOutNotice(7, counter({ "bookmarks.user:7": 0, "sessions.user:7": 0 }));
-    expect(signOutNoticeArmed()).toBe(false);
-  });
-
-  it("never counts another account's quarantined partition", () => {
-    armSignOutNotice(7, counter({ "bookmarks.user:8": 5, "sessions.user:8": 5 }));
+    armSignOutNotice(7, counter(0));
     expect(signOutNoticeArmed()).toBe(false);
   });
 
   it("a null owner (already signed out) disarms", () => {
-    armSignOutNotice(7, counter({ "bookmarks.user:7": 1 }));
-    armSignOutNotice(null, counter({}));
+    armSignOutNotice(7, counter(1));
+    armSignOutNotice(null, counter(1));
     expect(signOutNoticeArmed()).toBe(false);
   });
 
   it("consume is one-shot: a second read sees the cleared state", () => {
-    armSignOutNotice(7, counter({ "bookmarks.user:7": 1 }));
+    armSignOutNotice(7, counter(1));
     expect(consumeSignOutNotice()).toBe(true);
     expect(consumeSignOutNotice()).toBe(false);
   });
 
   it("a later sign-in edge invalidates an unread notice", () => {
-    armSignOutNotice(7, counter({ "bookmarks.user:7": 1 }));
+    armSignOutNotice(7, counter(1));
     clearSignOutNotice();
     expect(consumeSignOutNotice()).toBe(false);
-  });
-
-  it("re-arming overwrites: a clean sign-out clears a stale armed notice", () => {
-    armSignOutNotice(7, counter({ "bookmarks.user:7": 1 }));
-    armSignOutNotice(7, counter({ "bookmarks.user:7": 0, "sessions.user:7": 0 }));
-    expect(signOutNoticeArmed()).toBe(false);
   });
 });

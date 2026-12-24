@@ -14,7 +14,8 @@ use tower_sessions::SessionStore;
 use tracing::{error, info, instrument, warn};
 
 use crate::{
-    db::sea_models::{user, user_ban},
+    db::sea_models::{user, user_ban, user_session},
+    services::data_request,
     services::session_store::SqliteSessionStore,
     utils::telemetry,
 };
@@ -72,6 +73,28 @@ impl AuthBackend {
         if let Ok(mut set) = self.revoked.lock() {
             set.insert(tower_session_id.to_string());
         }
+    }
+
+    pub async fn retire_bound_session(
+        &self,
+        conn: &DatabaseConnection,
+        tower_session_id: &str,
+    ) -> Option<user_session::Model> {
+        self.terminate(tower_session_id).await;
+        let mut revoked = None;
+        if let Some(audit_id) = self
+            .lookup_session_mapping_by_tower(conn, tower_session_id)
+            .await
+        {
+            match user_session::Entity::revoke(conn, audit_id).await {
+                Ok(row) => revoked = row,
+                Err(e) => warn!(error = ?e, audit_id, "failed to revoke user_session audit row"),
+            }
+        }
+        if let Err(e) = self.clear_session_mapping(conn, tower_session_id).await {
+            warn!(error = ?e, "failed to clear durable session binding");
+        }
+        revoked
     }
 
     pub fn check_password(password: String, hash: &str) -> Result<bool, AuthError> {
@@ -463,12 +486,27 @@ impl AuthUser for user::Model {
     }
 }
 
+impl AuthBackend {
+    async fn erasure_pending(&self, user_id: i32) -> Result<bool, AuthError> {
+        data_request::erasure_pending(&self.pool, user_id)
+            .await
+            .map_err(|err| {
+                error!(error = ?err, "Error checking pending erasure");
+                AuthError::new(AuthErrorCode::BackendError)
+                    .with_message("Failed to verify account status")
+            })
+    }
+}
+
 #[async_trait]
 impl RuxAuthBackend for AuthBackend {
     type User = user::Model;
 
     #[instrument(skip(self), fields(user_id = %id))]
     async fn get_user(&self, id: &i32) -> Result<Option<Self::User>, AuthError> {
+        if self.erasure_pending(*id).await? {
+            return Ok(None);
+        }
         user::Entity::get_by_id(&self.pool, *id)
             .await
             .map_err(|err| {
@@ -479,6 +517,13 @@ impl RuxAuthBackend for AuthBackend {
 
     #[instrument(skip(self), fields(user_id = %user_id))]
     async fn check_ban(&self, user_id: &i32) -> Result<BanStatus, AuthError> {
+        if self.erasure_pending(*user_id).await? {
+            return Ok(BanStatus::Banned {
+                reason: Some(data_request::ERASURE_PENDING_REASON.to_string()),
+                expires_at: None,
+                banned_by: None,
+            });
+        }
         let ban = user_ban::Entity::get_active_ban(&self.pool, *user_id)
             .await
             .map_err(|err| {

@@ -1,8 +1,8 @@
 import type { JSX } from "nsh";
-import { computed, Keyboard, List, signal, Text, View } from "nsh";
+import { computed, effect, Keyboard, List, signal, Text, View } from "nsh";
 
 import { activeTabHidesBar, isDesktopLayout, openRoute } from "../../shell/router";
-import { getSync, tr } from "../../stores/app";
+import { getSync, SyncStore, tr } from "../../stores/app";
 import { Button, Input, NativeActionMenu, PlatformSegmented, tabBarBottomInset, type ActionMenuChoice } from "../../ui";
 import { bumpLibrary, libraryVersion, offerUndo, reference, saveFailed, shortDate, trf, versePath } from "../bookmarks/library";
 
@@ -196,6 +196,10 @@ export function NotesScreen(): JSX.Element {
     editing.set(null);
     Keyboard.dismiss();
   };
+  effect(() => {
+    SyncStore.account();
+    editing.set(null);
+  });
   const emptyText = (): string => {
     if (notes().length > 0) return tr("reader_notes_empty_search", "No notes match your search.");
     return tr("reader_widget_notes_empty", "No notes yet. Open a verse and write a note — it stays on this device.");

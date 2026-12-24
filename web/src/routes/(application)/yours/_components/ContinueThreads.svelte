@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { uniqBy } from "es-toolkit";
   import IconTile from "@hmziqrs/brand-svelte/components/icon-tile.svelte";
   import Notice from "@hmziqrs/brand-svelte/components/notice.svelte";
   import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
@@ -54,7 +55,7 @@
     desktop: () => reader_threads_on_desktop(undefined, msg),
   } satisfies Record<DeviceKind, () => string>;
 
-  const threads = $derived(sessions.open.slice(0, limit));
+  const threads = $derived(uniqBy(sessions.open, (thread) => thread.scope).slice(0, limit));
   const lead = $derived(threads[0]);
   const rest = $derived(threads.slice(1));
 

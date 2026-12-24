@@ -364,6 +364,14 @@ async fn seed_one(id: &'static str) -> Result<bool, String> {
     Ok(true)
 }
 
+async fn remember_selection(ids: Vec<String>) {
+    if ids.is_empty() {
+        return;
+    }
+    let s = store();
+    let _ = off_thread(move || s.remember_selection(&ids)).await;
+}
+
 fn state_json(state: ArtifactState) -> JsonValue {
     match state {
         ArtifactState::Absent => json!({ "state": "absent" }),
@@ -656,8 +664,10 @@ impl EqQuran {
             },
             Err(e) => json!({ "error": e }),
         };
+        let translations = translations.unwrap_or_default();
+        remember_selection(translations.clone()).await;
         let mut lanes = Vec::new();
-        for id in translations.unwrap_or_default() {
+        for id in translations {
             let lane = match read_range_any(&id, from, to).await {
                 Ok((text, by)) => {
                     json!({ "sourceId": id, "servedBy": by, "ayahs": json(&text.ayahs) })
@@ -679,6 +689,9 @@ impl EqQuran {
 
     pub async fn read_ayah(source_id: String, surah: u16, ayah: u16) -> Result<JsonValue, String> {
         let global = meta().global_index_of(surah, ayah).ok_or("out of range")?;
+        if is_tafsir_translation(&source_id) {
+            remember_selection(vec![source_id.clone()]).await;
+        }
         let (text, _) = read_range_any(&source_id, global, global).await?;
         Ok(text.ayahs.first().map_or(JsonValue::Null, json))
     }

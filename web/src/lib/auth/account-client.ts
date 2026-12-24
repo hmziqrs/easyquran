@@ -10,6 +10,7 @@ import {
   type UserProfile,
   type WireObject,
 } from "#lib/auth/auth-client.js";
+import { isVerifiedOnlyError } from "#lib/auth/auth-copy.js";
 import { isFreshAuthenticationRequired } from "#lib/auth/fresh-auth-client.js";
 
 export interface SessionInfo {
@@ -242,8 +243,12 @@ export function decodeIdentitySummary(raw: unknown): IdentitySummary | null {
   };
 }
 
+export function isErasurePending(error: AuthErrorEnvelope | null): boolean {
+  return isWireObject(error?.context) && error.context.status === "erasure_pending";
+}
+
 function statusFor(httpStatus: number, error: AuthErrorEnvelope | null): AccountResultStatus {
-  if (isFreshAuthenticationRequired(error)) return "error";
+  if (isFreshAuthenticationRequired(error) || isVerifiedOnlyError(error)) return "error";
   if (httpStatus === 401 || httpStatus === 403) return "anonymous";
   if (httpStatus >= 200 && httpStatus < 300) return "ok";
   return "error";

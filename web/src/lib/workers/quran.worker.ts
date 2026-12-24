@@ -100,7 +100,7 @@ let translationCorpusBuilds = 0;
 let activeTranslationFetches = 0;
 const cachedTranslationIds = new Set<string>();
 const PINNED_ARABIC: readonly string[] = Object.freeze(plannedSourceIds(DEFAULT_QURAN_SOURCE_PLAN));
-let pinnedTranslationIds: readonly string[] = [];
+let pinnedTranslationIds: readonly string[] | null = null;
 
 function emit(message: WorkerOutbound): void {
   ctx.postMessage(message);
@@ -421,6 +421,18 @@ async function translationRunner(sourceId: string): Promise<QuranQueryRunner> {
   }
 }
 
+function pruneUnpinnedTranslations(inventory?: readonly CachedArtifactInfo[]): void {
+  if (pinnedTranslationIds === null) return;
+  void pruneTranslations({
+    pinnedArabicIds: PINNED_ARABIC,
+    pinnedTranslationIds,
+    catalogue: storedCatalogue,
+    inventory,
+  })
+    .then((r) => forgetTranslations(r.evicted))
+    .catch(() => {});
+}
+
 async function fetchTranslationRunner(sourceId: string): Promise<QuranQueryRunner> {
   const spec = translationSpec(sourceId);
   if (activeTranslationFetches++ === 0) status("downloading", sourceId);
@@ -429,16 +441,7 @@ async function fetchTranslationRunner(sourceId: string): Promise<QuranQueryRunne
       const artifact = await ensureArtifact(spec, progressEmitter(spec), {
         validate: stagedQuranValidator(),
       });
-      if (artifact.downloaded) {
-        void pruneTranslations({
-          pinnedArabicIds: PINNED_ARABIC,
-          pinnedTranslationIds,
-          catalogue: storedCatalogue,
-        }).then(
-          (r) => forgetTranslations(r.evicted),
-          () => {},
-        );
-      }
+      if (artifact.downloaded) pruneUnpinnedTranslations();
       evictTranslationDbs();
       const database = openReadOnly(artifact.bytes);
       translationDbs.set(sourceId, database);
@@ -565,7 +568,10 @@ function toStorageArtifactInfo(
 }
 
 export async function listStorageArtifacts(): Promise<StorageArtifactInfo[]> {
-  const [artifacts, lastUsed] = await Promise.all([listCachedArtifacts(), readLastUsedMap()]);
+  const [artifacts, lastUsed] = await Promise.all([
+    listCachedArtifacts(),
+    readLastUsedMap().catch(() => new Map<string, number>()),
+  ]);
   return artifacts.map((artifact) => toStorageArtifactInfo(artifact, lastUsed));
 }
 
@@ -688,6 +694,7 @@ type Handler<K extends WorkerRequest["type"]> = (
 const handlers = {
   init: async (m) => {
     environment = m.environment ?? QuranDataEnvironment.Production;
+    pinnedTranslationIds = m.pinnedTranslationIds ?? pinnedTranslationIds;
     await initialize(m.artifacts, m.coordinates, m.catalogue);
     return null;
   },
@@ -733,15 +740,7 @@ async function handleMessage(event: MessageEvent<WorkerRequest>): Promise<void> 
     if (message.type === "init") {
       await handlers.init(message);
       emit({ id, ok: true, result: null });
-      void pruneTranslations({
-        pinnedArabicIds: PINNED_ARABIC,
-        pinnedTranslationIds,
-        catalogue: storedCatalogue,
-        inventory: bootInventory,
-      }).then(
-        (r) => forgetTranslations(r.evicted),
-        () => {},
-      );
+      pruneUnpinnedTranslations(bootInventory);
       return;
     }
     if (message.type === "setPinnedTranslations") {

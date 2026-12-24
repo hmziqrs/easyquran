@@ -6,12 +6,12 @@ use std::{
 use serde_json::{Map, Value, json};
 
 use super::{
-    AppStore, StoreError,
-    position::{PageMeta, PageVerdict, Position},
+    AppStore, ServerAck, StoreError,
+    position::{PageMeta, PageVerdict, Position, forget_pulled, mark_pulled, pulled_ids},
     rows::{
-        RowModel, RowRecord, bool_true, count_dirty, count_rejected, delete_domain, extras_of,
-        in_tx, int_in, kv_json, kv_remove, kv_set_json, load_all, num_in, opt_str, save, save_diff,
-        str_of,
+        RowModel, RowRecord, SERVER_ACK_FIELD, bool_true, count_dirty, count_rejected,
+        delete_domain, extras_of, in_tx, int_in, kv_json, kv_remove, kv_set_json, load_all, num_in,
+        opt_str, save, save_diff, str_of,
     },
 };
 use crate::{
@@ -25,6 +25,7 @@ use crate::{
 };
 
 pub const STALE_AFTER_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+const SWEEP_CLOCK_MARGIN_MS: i64 = 24 * 60 * 60 * 1000;
 pub const LOCAL_THREAD_CAP: usize = 60;
 pub const ORIGINS: &[&str] = &["index", "search", "bookmark", "card", "snippet", "link"];
 pub const END_REASONS: &[&str] = &["completed", "restarted", "dismissed"];
@@ -89,6 +90,7 @@ pub struct ReadingThread {
     pub lifecycle_stamp: Option<String>,
     pub dirty: bool,
     pub rejected: bool,
+    pub server_ack: ServerAck,
     pub extra: Map<String, Value>,
 }
 
@@ -119,6 +121,7 @@ const THREAD_FIELDS: &[&str] = &[
     "rejected",
     "rev",
     "extras",
+    SERVER_ACK_FIELD,
 ];
 
 fn one_of(raw: Option<&str>, allowed: &[&str], fallback: &str) -> String {
@@ -186,6 +189,7 @@ pub fn decode_thread(v: &Value) -> Option<ReadingThread> {
         lifecycle_stamp: opt_str(v, "lifecycleStamp"),
         dirty: bool_true(v, "dirty"),
         rejected: bool_true(v, "rejected"),
+        server_ack: ServerAck::decode(v),
         extra,
     })
 }
@@ -228,6 +232,7 @@ impl RowModel for ReadingThread {
             o.extend(fields.clone());
             o.insert("deviceName".into(), json!(self.device_name));
         }
+        self.server_ack.encode_into(&mut row);
         RowRecord {
             id: self.id.clone(),
             row,
@@ -336,11 +341,12 @@ fn registers_of(t: &ReadingThread) -> Value {
 }
 
 pub(crate) fn merge_row(a: &ReadingThread, b: &ReadingThread) -> ReadingThread {
+    let server_ack = a.server_ack.min(b.server_ack);
     if a.cursor_stamp.is_none() && b.cursor_stamp.is_none() {
-        return if b.updated_at > a.updated_at {
-            b.clone()
-        } else {
-            a.clone()
+        let newer = if b.updated_at > a.updated_at { b } else { a };
+        return ReadingThread {
+            server_ack,
+            ..newer.clone()
         };
     }
     let merged = merge_thread(&registers_of(a), &registers_of(b));
@@ -366,6 +372,7 @@ pub(crate) fn merge_row(a: &ReadingThread, b: &ReadingThread) -> ReadingThread {
             &merged_stamps,
         ),
         rejected: a.rejected && b.rejected,
+        server_ack,
         identity_stamp: merged_stamps[0].clone(),
         cursor_stamp: merged_stamps[1].clone(),
         lifecycle_stamp: merged_stamps[2].clone(),
@@ -509,7 +516,7 @@ pub fn current(store: &AppStore) -> Result<Option<ReadingThread>, StoreError> {
     if let Some(draft) = store.tab.draft.as_ref().filter(|d| d.id == id) {
         return Ok(Some(draft.clone()));
     }
-    find_stored(store, &id)
+    Ok(find_stored(store, &id)?.filter(|t| t.state != "deleted"))
 }
 
 fn find_stored(store: &AppStore, id: &str) -> Result<Option<ReadingThread>, StoreError> {
@@ -607,6 +614,11 @@ fn write(store: &mut AppStore, thread: ReadingThread) -> Result<ReadingThread, S
             || p.ended_at != thread.ended_at
             || p.end_reason != thread.end_reason
     });
+    let server_ack = prev.map_or(thread.server_ack, |p| p.server_ack);
+    let thread = ReadingThread {
+        server_ack,
+        ..thread
+    };
     let row = stamped(store, thread, prev.cloned(), lifecycle_moved)?;
     let others: Vec<ReadingThread> = before.iter().filter(|t| t.id != row.id).cloned().collect();
     let after = merge_threads(&others, std::slice::from_ref(&row), store.now());
@@ -710,6 +722,7 @@ fn new_thread(store: &mut AppStore, fields: NewThread) -> ReadingThread {
         lifecycle_stamp: None,
         dirty: false,
         rejected: false,
+        server_ack: ServerAck::Unseen,
         extra: Map::new(),
     }
 }
@@ -796,7 +809,7 @@ pub fn enter(
     store.tab.offer = None;
     if let Some(intent) = intent.as_ref().filter(|i| i.origin == "resume") {
         let found = match intent.thread_id.as_deref() {
-            Some(id) => find_stored(store, id)?,
+            Some(id) => find_stored(store, id)?.filter(|t| t.state != "deleted"),
             None => None,
         };
         if let Some(thread) = found {
@@ -1024,7 +1037,9 @@ pub fn dismiss_offer(store: &mut AppStore) {
 
 pub fn dismiss(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     match find_stored(store, id)? {
-        Some(thread) if thread.ended_at.is_none() => end(store, thread, "dismissed"),
+        Some(thread) if thread.ended_at.is_none() && thread.state != "deleted" => {
+            end(store, thread, "dismissed")
+        }
         _ => Ok(()),
     }
 }
@@ -1161,6 +1176,7 @@ pub fn import_threads(
                 lifecycle_stamp: None,
                 dirty: false,
                 rejected: false,
+                server_ack: ServerAck::Unseen,
                 ..thread.clone()
             },
         )?;
@@ -1244,7 +1260,7 @@ fn apply_result(
     sent: Option<&Value>,
     capped: &mut HashSet<String>,
     by_id: &mut BTreeMap<String, ReadingThread>,
-    gone: &mut Vec<String>,
+    refused: &mut Vec<String>,
 ) {
     let (Some(id), Some(sent)) = (str_of(result, "id"), sent) else {
         return;
@@ -1261,6 +1277,10 @@ fn apply_result(
         capped.insert(id.to_owned());
         return;
     }
+    let stamps = result.get("stamps").filter(|s| s.is_object());
+    if stamps.is_some() && status != "rejected" {
+        mine.server_ack = ServerAck::Known;
+    }
     if !unchanged {
         return;
     }
@@ -1268,8 +1288,8 @@ fn apply_result(
         mine.rejected = true;
         return;
     }
-    let Some(stamps) = result.get("stamps").filter(|s| s.is_object()) else {
-        gone.push(id.to_owned());
+    let Some(stamps) = stamps else {
+        refused.push(id.to_owned());
         return;
     };
     let adopt = |k: &str, local: &Option<String>| match (str_of(stamps, k), local) {
@@ -1283,10 +1303,27 @@ fn apply_result(
     mine.rejected = false;
 }
 
-fn gone_locally(store: &mut AppStore, thread: &mut ReadingThread) -> Result<(), StoreError> {
-    thread.state = "deleted".into();
-    thread.lifecycle_stamp = store.stamp()?.or(thread.lifecycle_stamp.take());
-    thread.dirty = false;
+fn may_restamp(thread: &ReadingThread) -> bool {
+    thread.server_ack == ServerAck::Unseen && thread.state != "deleted"
+}
+
+fn restamp_refused(
+    store: &mut AppStore,
+    ids: &[String],
+    by_id: &mut BTreeMap<String, ReadingThread>,
+) -> Result<(), StoreError> {
+    let still_stale_at = store.now() - STALE_AFTER_MS - SWEEP_CLOCK_MARGIN_MS;
+    for id in ids {
+        let Some(thread) = by_id.get_mut(id).filter(|t| may_restamp(t)) else {
+            continue;
+        };
+        let stamp = store.stamp_at(still_stale_at)?;
+        thread.identity_stamp.clone_from(&stamp);
+        thread.cursor_stamp.clone_from(&stamp);
+        thread.lifecycle_stamp = stamp;
+        thread.server_ack = ServerAck::Resent;
+        thread.dirty = true;
+    }
     Ok(())
 }
 
@@ -1328,7 +1365,7 @@ pub(crate) fn apply_round(
         .capped
         .remove(&SyncDomain::Sessions)
         .unwrap_or_default();
-    let mut gone = Vec::new();
+    let mut refused = Vec::new();
     let results: Vec<&Value> = round
         .get("results")
         .and_then(Value::as_array)
@@ -1337,7 +1374,7 @@ pub(crate) fn apply_round(
         .collect();
     for result in &results {
         let sent_row = str_of(result, "id").and_then(|id| sent_by_id.get(id).copied());
-        apply_result(result, sent_row, &mut capped, &mut by_id, &mut gone);
+        apply_result(result, sent_row, &mut capped, &mut by_id, &mut refused);
         let status = str_of(result, "status").unwrap_or_default();
         let surah = str_of(result, "id")
             .and_then(|id| id.strip_prefix(PROGRESS_PREFIX))
@@ -1361,24 +1398,22 @@ pub(crate) fn apply_round(
         .sync_memory
         .capped
         .insert(SyncDomain::Sessions, capped);
-    for id in gone {
-        if let Some(mut thread) = by_id.remove(&id) {
-            gone_locally(store, &mut thread)?;
-            by_id.insert(id, thread);
-        }
+    let (resend, gone): (Vec<String>, Vec<String>) = refused
+        .into_iter()
+        .partition(|id| by_id.get(id).is_some_and(may_restamp));
+    let mut cleared_tab = false;
+    for id in &gone {
+        by_id.remove(id);
+        cleared_tab |= store.tab.id.as_deref() == Some(id.as_str());
     }
 
-    let mut seen = store
-        .sync_memory
-        .full_pull_seen
-        .remove(&SyncDomain::Sessions);
+    let sweeping = verdict.sweeping(&position);
+    let mut arrived: Vec<String> = Vec::new();
     for row in rows_raw.iter().filter_map(decode_thread) {
         for stamp in [&row.identity_stamp, &row.cursor_stamp, &row.lifecycle_stamp] {
             store.observe(stamp.as_deref());
         }
-        if let Some(seen) = seen.as_mut() {
-            seen.insert(row.id.clone());
-        }
+        arrived.push(row.id.clone());
         let merged = match by_id.get(&row.id) {
             Some(mine) => ReadingThread {
                 device_name: row.device_name.clone(),
@@ -1388,7 +1423,6 @@ pub(crate) fn apply_round(
         };
         by_id.insert(merged.id.clone(), merged);
     }
-    let mut cleared_tab = false;
     for tombstone in rows_raw
         .iter()
         .filter(|r| str_of(r, "state") == Some("deleted"))
@@ -1408,9 +1442,10 @@ pub(crate) fn apply_round(
         if local_wins {
             continue;
         }
+        mine.server_ack = ServerAck::Known;
         mine.state = "deleted".into();
         mine.lifecycle_stamp = lifecycle;
-        cleared_tab |= !mine.dirty && store.tab.id.as_deref() == Some(id);
+        cleared_tab |= store.tab.id.as_deref() == Some(id);
     }
     for row in progress_raw.iter().filter_map(decode_progress) {
         let newer = progress_now
@@ -1427,33 +1462,30 @@ pub(crate) fn apply_round(
         }
     }
 
-    if verdict.below_floor {
-        seen = Some(HashSet::new());
-    }
+    restamp_refused(store, &resend, &mut by_id)?;
     if verdict.restored {
         by_id.values_mut().for_each(|t| t.dirty = true);
+        progress_now.values_mut().for_each(|p| p.dirty = true);
     }
-    if !verdict.reset()
-        && !meta.more
-        && let Some(seen) = seen.take()
-    {
+    let completes = verdict.completes_full_pull(&position, &meta);
+    if sweeping && completes {
+        let mut pulled = pulled_ids(store.owner_conn(), SyncDomain::Sessions)?;
+        pulled.extend(arrived.iter().cloned());
+        let not_stale_at = store.now() + SWEEP_CLOCK_MARGIN_MS;
         let missing: Vec<String> = by_id
             .values()
-            .filter(|t| !t.dirty && !seen.contains(&t.id))
+            .filter(|t| {
+                !t.dirty
+                    && t.cursor_stamp.is_some()
+                    && is_open(t, not_stale_at)
+                    && !pulled.contains(&t.id)
+            })
             .map(|t| t.id.clone())
             .collect();
         for id in missing {
-            if let Some(mut thread) = by_id.remove(&id) {
-                gone_locally(store, &mut thread)?;
-                by_id.insert(id, thread);
-            }
+            by_id.remove(&id);
+            cleared_tab |= store.tab.id.as_deref() == Some(id.as_str());
         }
-    }
-    if let Some(seen) = seen {
-        store
-            .sync_memory
-            .full_pull_seen
-            .insert(SyncDomain::Sessions, seen);
     }
     if cleared_tab {
         clear_tab(store)?;
@@ -1467,6 +1499,13 @@ pub(crate) fn apply_round(
     let result = in_tx(store.owner_conn(), |tx| {
         save_diff(tx, &before, &after)?;
         save_diff(tx, &before_progress, &after_progress)?;
+        if verdict.reset() || completes {
+            forget_pulled(tx, SyncDomain::Sessions)?;
+        } else if sweeping {
+            for id in &arrived {
+                mark_pulled(tx, SyncDomain::Sessions, id)?;
+            }
+        }
         next.save(tx, SyncDomain::Sessions)
     });
     store.track(result)?;
@@ -1477,8 +1516,13 @@ pub(crate) fn apply_round(
         .iter()
         .any(|r| matches!(str_of(r, "status"), Some("applied" | "superseded")));
     let dirty_left = !dirty_rows(store)?.is_empty();
+    let behind = completes && next.since < meta.latest_rev;
     Ok(RoundApplied {
-        more: verdict.reset() || meta.more || (sent.len() >= SYNC_PAGE && progressed && dirty_left),
+        more: verdict.reset()
+            || meta.more
+            || behind
+            || !resend.is_empty()
+            || (sent.len() >= SYNC_PAGE && progressed && dirty_left),
         settings: Vec::new(),
     })
 }
@@ -1500,6 +1544,7 @@ pub(crate) fn absorb_local(store: &mut AppStore) -> Result<usize, StoreError> {
             lifecycle_stamp: stamp,
             dirty: true,
             rejected: false,
+            server_ack: ServerAck::Unseen,
             ..thread.clone()
         });
     }

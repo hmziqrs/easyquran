@@ -5,6 +5,7 @@ import { createOutbox, memoryQueueStorage, type Outbox, type QueueStorage } from
 import {
   SyncPausedError,
   SyncRejectedError,
+  SyncRetryAfterError,
   type SyncDomain,
   type SyncMutation,
   type SyncRoundResult,
@@ -861,5 +862,74 @@ describe("SyncEngine teardown on last unregister (EC-30)", () => {
 
     await vi.advanceTimersByTimeAsync(120_000);
     expect(a.batches).toHaveLength(0);
+  });
+});
+
+describe("SyncEngine recovery", () => {
+  it("another domain's flush neither cancels a failing domain's retry nor reports idle", async () => {
+    vi.useFakeTimers();
+    const a = fakeDomain("bookmarks");
+    const b = fakeDomain("sessions");
+    const rig = makeEngine({ domains: [a, b] });
+    await rig.engine.enqueue("bookmarks", "m1");
+    a.error = new Error("down");
+    await rig.engine.flush("bookmarks");
+    await rig.engine.flush("sessions");
+    expect(rig.engine.phase).toBe("error");
+    expect(rig.engine.lastError).toBe("down");
+
+    a.error = null;
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(rig.engine.pending).toBe(0);
+    expect(rig.engine.phase).toBe("idle");
+  });
+
+  it("a push held by Retry-After goes out when the hold lapses", async () => {
+    vi.useFakeTimers();
+    const rig = makeEngine();
+    const pushes: boolean[] = [];
+    let limited = true;
+    rig.engine.register({
+      ...fakeDomain("bookmarks").domain,
+      round: (_signal, options) => {
+        const pullOnly = options?.pullOnly === true;
+        pushes.push(!pullOnly);
+        if (!pullOnly && limited) {
+          limited = false;
+          return Promise.reject(new SyncRetryAfterError(60));
+        }
+        return Promise.resolve({ more: false });
+      },
+    });
+    await rig.engine.flush("bookmarks");
+    expect(pushes).toEqual([true, false]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(pushes).toEqual([true, false, true]);
+  });
+
+  it("releases the poll lock when hidden and takes it again when visible", async () => {
+    let visibility: DocumentVisibilityState = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+    let held = 0;
+    const locks = {
+      request: async (_name: string, _options: LockOptions, callback: () => Promise<void>) => {
+        held += 1;
+        await callback();
+        held -= 1;
+      },
+    };
+    Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
+    const teardown = makeEngine().engine.start();
+    expect(held).toBe(1);
+
+    visibility = "hidden";
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(held).toBe(0));
+
+    visibility = "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(held).toBe(1);
+    teardown();
+    Reflect.deleteProperty(navigator, "locks");
   });
 });

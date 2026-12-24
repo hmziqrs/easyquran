@@ -30,10 +30,7 @@ pub fn routes() -> Router<AppState> {
     {
         authenticated = authenticated
             .route("/reauth", post(controller::reauthenticate))
-            .route("/reauth/status", get(controller::fresh_auth_status))
-            .route("/2fa/setup", post(controller::twofa_setup))
-            .route("/2fa/verify", post(controller::twofa_verify))
-            .route("/2fa/disable", post(controller::twofa_disable));
+            .route("/reauth/status", get(controller::fresh_auth_status));
     }
 
     let authenticated = authenticated
@@ -47,5 +44,11 @@ pub fn routes() -> Router<AppState> {
         )
         .route_layer(middleware::from_fn(auth_guard::authenticated));
 
-    public.merge(authenticated)
+    let verified = Router::<AppState>::new()
+        .route("/2fa/setup", post(controller::twofa_setup))
+        .route("/2fa/verify", post(controller::twofa_verify))
+        .route("/2fa/disable", post(controller::twofa_disable))
+        .route_layer(middleware::from_fn(auth_guard::verified));
+
+    public.merge(authenticated).merge(verified)
 }

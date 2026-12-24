@@ -1,8 +1,9 @@
-import { computed, effect, List, signal, Text, View } from "nsh";
+import { computed, effect, lifecycle, List, signal, Text, untracked, View, type ListRef } from "nsh";
 import { EqQuran, type ReaderRoute } from "eq-native";
 import { NativeIconButton, PlatformButton, PlatformSegmented, PlatformSwitch } from "../../ui";
-import { replaceRoute, openRoute } from "../../shell/router";
-import { QuranStore, tr } from "../../stores/app";
+import { currentRoute, replaceRoute, openRoute } from "../../shell/router";
+import { getSync, PlatformStore, QuranStore, SyncStore, tr } from "../../stores/app";
+import { resumeThreadOf, type ResumeThread } from "../../stores/entry";
 import { audioAvailable, currentAyah, playFrom, RepeatSheetState } from "../audio";
 import { isArabicSource, trArgs } from "./data";
 import { copyVerse, editNote, shareVerseCard, shareVerseText, toggleBookmark } from "./actions";
@@ -14,10 +15,12 @@ import { TafsirSheet } from "./TafsirSheet";
 import { TranslationSheet } from "./TranslationSheet";
 import { WordsSheet } from "./WordsSheet";
 import { TAJWEED_SOURCE } from "./data";
+import { createReadingTracker, enterReader } from "./tracking";
 
 type LoadState = { phase: "loading" } | { phase: "ready"; scope: LoadedScope } | { phase: "failed"; failure: Failure; message: string };
 
 const MODES: readonly ReaderMode[] = ["verse", "reading"];
+const RESUMED_NOTICE_MS = 9_000;
 
 function laneIds(route: ReaderRoute): string[] {
   const ids: string[] = [];
@@ -34,8 +37,9 @@ function failureText(failure: Failure): string {
   return tr("reader_offline_title", "Couldn't open this text.");
 }
 
-export function ReaderScreen(props: { route: ReaderRoute }) {
+export function ReaderScreen(props: { route: ReaderRoute; path?: string }) {
   const route = props.route;
+  const path = props.path ?? null;
   const lanes = laneIds(route);
   const primaryLane = lanes[0] ?? null;
   const mode = signal<ReaderMode>(route.mode ?? "verse");
@@ -81,6 +85,84 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
     const surah = route.kind === "surah" ? route.number : (scope()?.groups[0]?.surah ?? 1);
     return Math.max(0, rowIndexOf(rows(), surah, route.ayah));
   };
+
+  const resumed = signal<ResumeThread | null>(null);
+  let list: ListRef | undefined;
+  let entered = false;
+  const tracker = createReadingTracker({
+    anchored: route.kind === "surah",
+    sourceId: () => primaryLane ?? untracked(scope)?.arabicSource ?? null,
+  });
+  const active = computed(() => path !== null && currentRoute() === path);
+
+  const scrollTo = (surah: number, ayah: number): void => {
+    const index = rowIndexOf(rows(), surah, ayah);
+    if (index < 0) return;
+    tracker.hold();
+    list?.scrollToIndex({ index, animated: false });
+  };
+
+  const enter = async (loaded: LoadedScope): Promise<void> => {
+    const first = loaded.groups[0]?.verses[0];
+    if (first === undefined || path === null) return;
+    const thread = await enterReader({
+      path,
+      kind: route.kind,
+      number: route.number,
+      surah: route.kind === "surah" ? route.number : first.surah,
+      ayah: route.ayah ?? first.ayah,
+      exact: route.kind === "surah" && route.ayah !== null && route.ayah !== undefined,
+      sourceId: primaryLane ?? loaded.arabicSource,
+    });
+    if (entered) return;
+    entered = true;
+    if (thread === null) return;
+    resumed.set(thread);
+    scrollTo(thread.surah, thread.ayah);
+  };
+
+  const startOver = async (): Promise<void> => {
+    resumed.set(null);
+    try {
+      const thread = resumeThreadOf(await getSync().startOver());
+      if (thread !== null) scrollTo(thread.surah, thread.ayah);
+    } catch (error) {
+      PlatformStore.report(error);
+    }
+  };
+
+  effect(() => {
+    rows();
+    untracked(() => tracker.reset());
+  });
+
+  effect(() => {
+    const loaded = scope();
+    if (loaded === null || !active() || lifecycle() === "background" || !SyncStore.ready()) return;
+    const account = SyncStore.account();
+    let live = true;
+    untracked(() => enter(loaded)).then(
+      () => {
+        if (live) tracker.resume();
+      },
+      (error: unknown) => PlatformStore.report(error),
+    );
+    return () => {
+      live = false;
+      if (untracked(SyncStore.account) === account) {
+        tracker.pause();
+        return;
+      }
+      resumed.set(null);
+      tracker.drop();
+    };
+  });
+
+  effect(() => {
+    if (resumed() === null) return;
+    const timer = setTimeout(() => resumed.set(null), RESUMED_NOTICE_MS);
+    return () => clearTimeout(timer);
+  });
 
   const report = (message: string | null): void => {
     if (message !== null) notice.set(message);
@@ -226,8 +308,19 @@ export function ReaderScreen(props: { route: ReaderRoute }) {
           <Text class="text-sm text-muted-foreground">{tr("reader_share_loading", "Loading…")}</Text>
         </View>
       </If>
+      <If when={resumed()}>
+        <View class="mx-4 mt-2 flex-row items-center gap-2 rounded-xl border border-border px-4 py-2" testID="reader-resumed">
+          <Text class="flex-1 text-sm text-foreground">{tr("reader_threads_resumed", "Picked up where you left off")}</Text>
+          <PlatformButton variant="gray" title={tr("reader_threads_start_over", "Start over")} onPress={() => void startOver()} />
+          <NativeIconButton variant="ghost" size="sm" symbol="xmark" label={tr("reader_threads_close", "Close")} onPress={() => resumed.set(null)} />
+        </View>
+      </If>
       <If when={scope()}>
         <List
+          ref={(node: ListRef) => {
+            list = node;
+          }}
+          onViewableItemsChange={(info) => tracker.viewable(info.viewableItems)}
           each={rows()}
           keyExtractor={(row) => row.key}
           initialScrollIndex={initialIndex()}

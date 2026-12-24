@@ -138,7 +138,7 @@ function load(): Prefs {
   };
 }
 
-function loadDefaults(): Prefs {
+export function loadDefaults(): Prefs {
   return {
     theme: "dark",
     surface: PALETTE_TO_SURFACE[DEFAULT_PALETTE],

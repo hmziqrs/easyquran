@@ -10,12 +10,11 @@ import {
   asObject,
   asString,
   onStorageKey,
-  onPageHide,
   readJSON,
-  trailingDebounce,
-  writeJSON,
+  tryWriteJSON,
 } from "#lib/storage/index.js";
 
+import { dayKeyOf } from "./card-stats.js";
 import { parseTimeHHMM, type ScheduleSlot } from "./schedule.js";
 
 const STORAGE_KEY = "easyquran.home.cards";
@@ -58,6 +57,7 @@ export interface RangeCard extends CardBase {
 export interface ZikrCard extends CardBase {
   readonly kind: "zikr";
   readonly text: string;
+  readonly zikrId?: string;
 }
 
 export interface SnippetCard extends CardBase {
@@ -101,8 +101,6 @@ export const MAX_SCHEDULE_SLOTS = 8;
 const SLOT_LABEL_MAX = 40;
 const EVENT_MS_MAX = 4_102_444_800_000;
 
-const PERSIST_WAIT_MS = 400;
-
 export function newCardId(): string {
   return crypto.randomUUID();
 }
@@ -125,8 +123,20 @@ function decodeEventMs(raw: unknown): number | undefined {
   return asNumber(raw, 0, EVENT_MS_MAX);
 }
 
+function capEvents(events: readonly number[]): number[] {
+  let excess = events.length - EVENTS_CAP;
+  if (excess <= 0) return [...events];
+  const thinned = events.filter((ms, index) => {
+    const next = events[index + 1];
+    if (excess === 0 || next === undefined || dayKeyOf(next) !== dayKeyOf(ms)) return true;
+    excess -= 1;
+    return false;
+  });
+  return thinned.slice(-EVENTS_CAP);
+}
+
 function decodeEvents(raw: unknown): number[] | undefined {
-  const events = asArray(raw, decodeEventMs).slice(-EVENTS_CAP);
+  const events = capEvents(asArray(raw, decodeEventMs));
   return events.length > 0 ? events : undefined;
 }
 
@@ -216,7 +226,9 @@ function decodeOtherCard(shim: JsonRecord, kind: "zikr" | "snippet" | "collectio
       return undefined;
     }
     const base = decodeBase(shim, kind);
-    return base === undefined ? undefined : { ...base, text };
+    const zikrId = asString(shim.zikrId);
+    const known = zikrId !== undefined && zikrId.length <= ID_MAX ? zikrId : undefined;
+    return base === undefined ? undefined : { ...base, text, zikrId: known };
   }
   if (kind === "snippet") {
     const slug = asString(shim.slug);
@@ -261,6 +273,12 @@ function duplicateCard(card: HomeCard): HomeCard {
   };
 }
 
+function withTally(next: HomeCard, held: HomeCard): HomeCard {
+  const kept = { ...next, count: held.count, events: held.events };
+  if (kept.kind !== "zikr" || held.kind !== "zikr" || kept.text !== held.text) return kept;
+  return { ...kept, zikrId: kept.zikrId ?? held.zikrId };
+}
+
 function withTarget(card: HomeCard, clamped: number | undefined): HomeCard {
   if (clamped === undefined) return { ...card, target: undefined };
   return { ...card, target: clamped };
@@ -285,8 +303,8 @@ export function decodeCards(raw: unknown): readonly HomeCard[] {
 class HomeCardsStore {
   #cards = $state.raw<readonly HomeCard[]>([]);
   #hydrated = false;
+  #unsaved = false;
   #teardown: (() => void) | null = null;
-  #persist = trailingDebounce(() => this.#writeNow(), PERSIST_WAIT_MS);
 
   constructor() {
     if (!browser) return;
@@ -299,8 +317,7 @@ class HomeCardsStore {
   hydrate(): void {
     if (this.#hydrated || !browser) return;
     this.#hydrated = true;
-    this.#cards = decodeCards(readJSON(STORAGE_KEY));
-    onPageHide(() => this.#persist.flush());
+    this.#cards = this.#latest();
   }
 
   dispose(): void {
@@ -317,41 +334,41 @@ class HomeCardsStore {
   }
 
   add(card: HomeCard): boolean {
-    if (this.full) return false;
-    this.#cards = [...this.#cards, card];
-    this.#persist.schedule();
-    return true;
+    let added = false;
+    this.#commit((cards) => {
+      if (cards.length >= MAX_CARDS) return cards;
+      added = true;
+      return [...cards, card];
+    });
+    return added;
   }
 
   remove(id: string): void {
-    this.#cards = this.#cards.filter((card) => card.id !== id);
-    this.#persist.schedule();
+    this.#commit((cards) => cards.filter((card) => card.id !== id));
   }
 
   increment(id: string): void {
     const now = Date.now();
-    this.#cards = this.#cards.map((card) => {
-      if (card.id !== id) return card;
-      const events = [...(card.events ?? []), now].slice(-EVENTS_CAP);
-      if (card.count >= COUNT_MAX) return { ...card, events };
-      return { ...card, count: card.count + 1, events };
-    });
-    this.#persist.schedule();
+    this.#commit((cards) =>
+      cards.map((card) => {
+        if (card.id !== id) return card;
+        const events = capEvents([...(card.events ?? []), now]);
+        if (card.count >= COUNT_MAX) return { ...card, events };
+        return { ...card, count: card.count + 1, events };
+      }),
+    );
   }
 
   reset(id: string): void {
-    this.#cards = this.#cards.map((card) => (card.id === id ? { ...card, count: 0 } : card));
-    this.#persist.schedule();
+    this.#commit((cards) => cards.map((card) => (card.id === id ? { ...card, count: 0 } : card)));
   }
 
   replace(next: HomeCard): void {
-    if (!this.#cards.some((card) => card.id === next.id)) return;
-    this.#cards = this.#cards.map((card) => (card.id === next.id ? next : card));
-    this.#persist.schedule();
+    this.#commit((cards) => cards.map((card) => (card.id === next.id ? withTally(next, card) : card)));
   }
 
   duplicate(id: string): boolean {
-    const card = this.#cards.find((entry) => entry.id === id);
+    const card = this.#latest().find((entry) => entry.id === id);
     if (card === undefined) return false;
     return this.add(duplicateCard(card));
   }
@@ -359,23 +376,29 @@ class HomeCardsStore {
   setTarget(id: string, target: number | undefined): void {
     const clamped = target === undefined ? undefined : asNumber(target, 1, TARGET_MAX);
     if (target !== undefined && clamped === undefined) return;
-    this.#cards = this.#cards.map((card) => (card.id === id ? withTarget(card, clamped) : card));
-    this.#persist.schedule();
+    this.#commit((cards) => cards.map((card) => (card.id === id ? withTarget(card, clamped) : card)));
   }
 
   setSource(id: string, sourceId: string | null): void {
     const next = sourceId === null ? null : decodeSourceId(sourceId);
     if (sourceId !== null && next === null) return;
-    this.#cards = this.#cards.map((card) => {
-      if (card.id !== id || !("sourceId" in card) || card.sourceId === next) return card;
-      return { ...card, sourceId: next };
-    });
-    this.#persist.schedule();
+    this.#commit((cards) =>
+      cards.map((card) => {
+        if (card.id !== id || !("sourceId" in card) || card.sourceId === next) return card;
+        return { ...card, sourceId: next };
+      }),
+    );
   }
 
-  #writeNow(): void {
-    if (!browser) return;
-    writeJSON(STORAGE_KEY, { v: SCHEMA_VERSION, cards: this.#cards });
+  #latest(): readonly HomeCard[] {
+    if (!browser || this.#unsaved) return this.#cards;
+    const stored = readJSON(STORAGE_KEY);
+    return stored === undefined ? this.#cards : decodeCards(stored);
+  }
+
+  #commit(change: (cards: readonly HomeCard[]) => readonly HomeCard[]): void {
+    this.#cards = change(this.#latest());
+    if (browser) this.#unsaved = !tryWriteJSON(STORAGE_KEY, { v: SCHEMA_VERSION, cards: this.#cards });
   }
 }
 

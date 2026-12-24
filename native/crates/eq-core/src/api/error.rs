@@ -73,7 +73,7 @@ impl HttpError {
         self.code.as_deref() == Some(code)
     }
 
-    fn context_str(&self, key: &str) -> Option<&str> {
+    pub(super) fn context_str(&self, key: &str) -> Option<&str> {
         self.context.as_ref()?.get(key)?.as_str()
     }
 

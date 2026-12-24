@@ -6,7 +6,7 @@ use tracing::{error, info, instrument, warn};
 use rux_auth::AuthBackend as AuthBackendTrait;
 
 use crate::{
-    db::sea_models::{user, user_oauth_identity},
+    db::sea_models::{user, user_oauth_identity, user_session},
     error::{ErrorCode, ErrorResponse},
     modules::auth_v1::controller::create_bound_session,
     services::{
@@ -353,11 +353,25 @@ pub async fn finish_oauth_login_with_db(
         }
     }
 
+    let previous = auth
+        .user
+        .as_ref()
+        .and_then(|_| auth.session().id())
+        .map(|id| id.to_string());
+
     if user.two_fa_enabled {
         if auth.user.is_some() {
             auth.logout()
                 .await
                 .map_err(|_| ErrorResponse::new(ErrorCode::InternalServerError))?;
+            auth.session().clear().await;
+            auth.session()
+                .cycle_id()
+                .await
+                .map_err(|_| ErrorResponse::new(ErrorCode::InternalServerError))?;
+        }
+        if let Some(previous) = previous {
+            auth.backend().retire_bound_session(db, &previous).await;
         }
         crate::services::pending_login::issue(auth, user).await?;
         return Ok(());
@@ -367,10 +381,41 @@ pub async fn finish_oauth_login_with_db(
         error!(error = %e, user_id = user.id, "Failed to create OAuth session");
         ErrorResponse::new(ErrorCode::InternalServerError).with_message("Failed to create session")
     })?;
+    let retired = match previous {
+        Some(previous) => auth.backend().retire_bound_session(db, &previous).await,
+        None => None,
+    };
 
     let device = Some(format!("{} OAuth", provider.label()));
     let ip: Option<String> = None;
-    create_bound_session(db, auth, user.id, device, ip).await
+    create_bound_session(db, auth, user.id, device, ip).await?;
+
+    let same_owner_device = retired
+        .filter(|row| row.user_id == user.id)
+        .and_then(|row| row.device_id);
+    if let Some(device_id) = same_owner_device {
+        keep_device_binding(db, auth, user.id, &device_id).await?;
+    }
+    Ok(())
+}
+
+async fn keep_device_binding(
+    db: &sea_orm::DatabaseConnection,
+    auth: &AuthSession,
+    user_id: i32,
+    device_id: &str,
+) -> Result<(), ErrorResponse> {
+    let Some(tower_id) = auth.session().id() else {
+        return Ok(());
+    };
+    let audit_id = auth
+        .backend()
+        .lookup_session_mapping_by_tower(db, &tower_id.to_string())
+        .await;
+    if let Some(audit_id) = audit_id {
+        user_session::Entity::bind_device(db, audit_id, user_id, device_id).await?;
+    }
+    Ok(())
 }
 
 pub async fn callback_login_outcome(

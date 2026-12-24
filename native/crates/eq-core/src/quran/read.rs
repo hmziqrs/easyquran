@@ -11,7 +11,11 @@ use super::{
     types::{ArabicSource, RangeText, SourceRef},
     view::{RangeGroup, group_range},
 };
-use crate::{net::Transport, routes::ReaderScope};
+use crate::{
+    clock::{Clock, SystemClock},
+    net::Transport,
+    routes::ReaderScope,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DataEnvironment {
@@ -73,11 +77,13 @@ pub fn scope_range(meta: &QuranMeta, scope: &ReaderScope) -> Option<(u32, u32)> 
 }
 
 pub const TRANSLATION_DB_CAP: usize = 8;
+const RESTAMP_MS: i64 = 24 * 60 * 60 * 1000;
 
 #[derive(Debug, Default)]
 pub struct OpenSources {
     arabic: Mutex<HashMap<ArabicSource, Arc<Mutex<ArabicDb>>>>,
     translations: Mutex<Vec<(String, Arc<Mutex<TranslationDb>>)>>,
+    stamped: Mutex<HashMap<String, i64>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,6 +161,20 @@ impl OpenSources {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .retain(|(k, _)| k != id);
+        self.stamped
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(id);
+    }
+
+    fn mark_used(&self, store: &ArtifactStore, id: &str, now_ms: i64) {
+        let mut stamped = self.stamped.lock().unwrap_or_else(|e| e.into_inner());
+        if stamped.get(id).is_some_and(|at| now_ms - at < RESTAMP_MS) {
+            return;
+        }
+        if store.stamp_used(id, now_ms).is_ok() {
+            stamped.insert(id.to_owned(), now_ms);
+        }
     }
 
     pub fn read_local(
@@ -175,11 +195,13 @@ impl OpenSources {
                 None => Ok(None),
             },
             SourceRef::Translation(id) => match self.translation(store, &id)? {
-                Some(db) => db
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .read_range(from, to)
-                    .map(Some),
+                Some(db) => {
+                    self.mark_used(store, &id, SystemClock.unix_ms());
+                    db.lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .read_range(from, to)
+                        .map(Some)
+                }
                 None => Ok(None),
             },
         }

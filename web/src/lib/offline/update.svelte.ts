@@ -29,6 +29,7 @@ class UpdateStore {
 
   #hydrated = false;
   #reloadArmed = false;
+  #silentSpent = false;
   #waitingWorker: ServiceWorker | null = null;
   #silentTarget = $state.raw<ServiceWorker | null>(null);
   #silentToken = 0;
@@ -121,7 +122,10 @@ class UpdateStore {
     if (this.#hydrated || !browser) return;
     this.#hydrated = true;
 
-    if (readRaw("session", RELOAD_GUARD) === "1") this.#reloadArmed = true;
+    if (readRaw("session", RELOAD_GUARD) !== null) {
+      removeRaw("session", RELOAD_GUARD);
+      this.#silentSpent = true;
+    }
     const storedDismissal = readRaw("session", DISMISS_KEY);
     this.#dismissalRecord = storedDismissal;
 
@@ -244,7 +248,7 @@ class UpdateStore {
     if (controller) this.#queryControllerVersion(controller);
 
     const waiting = reg.waiting;
-    if (waiting && !this.#reloadArmed && !this.#interacted) {
+    if (waiting && !this.#reloadArmed && !this.#silentSpent && !this.#interacted) {
       await this.#attemptSilentAdoption(waiting);
     }
   }
@@ -262,7 +266,7 @@ class UpdateStore {
     const attemptSilent = (): void => {
       if (!this.#fallbackMode) return;
       if (!updated.current) return;
-      if (this.#reloadArmed) return;
+      if (this.#reloadArmed || this.#silentSpent) return;
       if (this.#interacted) return;
       this.#armReloadGuard();
       if (this.#interacted) {

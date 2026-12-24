@@ -3,6 +3,7 @@ use std::sync::Arc;
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use axum_client_ip::ClientIp;
 use axum_macros::debug_handler;
+use rux_request_gate::canonical_unit_key;
 use sea_orm::DatabaseConnection;
 use serde_json::json;
 use tracing::{error, info, instrument, warn};
@@ -138,22 +139,14 @@ async fn issue_for_account(
     code_hash: String,
 ) -> Result<(), ErrorResponse> {
     let user_id = account.id;
-    match forgot_password::Entity::find_query(db, Some(user_id), None, None).await {
-        Ok(verification) if verification.is_in_delay() => {
-            warn!(user_id, "Forgot password in delay period");
-            return Ok(());
-        }
-        Ok(_) => {}
-        Err(err) if err.code == ErrorCode::InvalidInput => {}
-        Err(err) => {
-            error!(user_id, "Error checking forgot password delay: {}", err);
-            return Err(err);
-        }
-    }
-
-    forgot_password::Entity::regenerate_for_email(db, user_id, email, code_hash).await?;
+    let claim = forgot_password::Entity::claim_for_email(db, user_id, email, &code_hash).await?;
+    let Some(claimed_at) = claim else {
+        warn!(user_id, "Forgot password in delay period");
+        return Ok(());
+    };
 
     if matches!(crate::config::settings::is_production(), Ok(false)) {
+        forgot_password::Entity::activate(db, user_id, email, &code_hash, claimed_at).await?;
         info!(
             user_id,
             reset_code = %code,
@@ -161,13 +154,27 @@ async fn issue_for_account(
         );
     } else {
         let email = email.to_owned();
+        let db = db.clone();
         tokio::spawn(async move {
-            if let Err(err) = send_forgot_password_email(&mailer, &email, &code).await {
-                error!(
-                    user_id,
-                    error_kind = mail_error_kind(&err),
-                    "Failed to send forgot password email"
-                );
+            match send_forgot_password_email(&mailer, &email, &code).await {
+                Ok(receipt) if receipt.suppressed => {
+                    warn!(user_id, "Forgot password email suppressed");
+                    return;
+                }
+                Ok(_) => {}
+                Err(err) => {
+                    error!(
+                        user_id,
+                        error_kind = mail_error_kind(&err),
+                        "Failed to send forgot password email"
+                    );
+                    return;
+                }
+            }
+            let activated =
+                forgot_password::Entity::activate(&db, user_id, &email, &code_hash, claimed_at);
+            if let Err(err) = activated.await {
+                error!(user_id, "Failed to activate the recovery code: {}", err);
             }
         });
     }
@@ -201,7 +208,7 @@ pub async fn verify(
     ClientIp(secure_ip): ClientIp,
     payload: ValidatedJson<V1VerifyPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    let ip_key = format!("forgot_password_verify:{}", secure_ip);
+    let ip_key = format!("forgot_password_verify:{}", canonical_unit_key(secure_ip));
     abuse_limiter::gate(
         &state.gate_store,
         &ip_key,
@@ -257,7 +264,7 @@ pub async fn reset(
     ClientIp(secure_ip): ClientIp,
     payload: ValidatedJson<V1ResetPayload>,
 ) -> Result<impl IntoResponse, ErrorResponse> {
-    let key_prefix = format!("forgot_password_verify:{}", secure_ip);
+    let key_prefix = format!("forgot_password_verify:{}", canonical_unit_key(secure_ip));
     abuse_limiter::gate(
         &state.gate_store,
         &key_prefix,

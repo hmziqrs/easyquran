@@ -2,9 +2,10 @@
 //
 // Auth modal + /login /register routes. Lazy: ships only inside the lazy auth chunk + auth routes.
 //
-// 163 messages. Import this barrel, never
+// 165 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
+export { auth_account_deletion_pending } from "#lib/paraglide/messages/auth_account_deletion_pending.js";
 export { auth_account_exists_resend } from "#lib/paraglide/messages/auth_account_exists_resend.js";
 export { auth_already_signed_in_reset } from "#lib/paraglide/messages/auth_already_signed_in_reset.js";
 export { auth_back_to_sign_in } from "#lib/paraglide/messages/auth_back_to_sign_in.js";
@@ -34,6 +35,7 @@ export { auth_connected_unlink } from "#lib/paraglide/messages/auth_connected_un
 export { auth_connected_unlink_cancel } from "#lib/paraglide/messages/auth_connected_unlink_cancel.js";
 export { auth_connected_unlink_confirm } from "#lib/paraglide/messages/auth_connected_unlink_confirm.js";
 export { auth_connected_unlink_error } from "#lib/paraglide/messages/auth_connected_unlink_error.js";
+export { auth_connected_verify_email_error } from "#lib/paraglide/messages/auth_connected_verify_email_error.js";
 export { auth_continue } from "#lib/paraglide/messages/auth_continue.js";
 export { auth_continue_with_passkey } from "#lib/paraglide/messages/auth_continue_with_passkey.js";
 export { auth_continue_with_provider } from "#lib/paraglide/messages/auth_continue_with_provider.js";

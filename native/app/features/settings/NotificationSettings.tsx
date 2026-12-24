@@ -1,5 +1,5 @@
 import type { JSX } from "nsh";
-import { localeSettings, signal } from "nsh";
+import { signal } from "nsh";
 import { Push } from "nsh-extra";
 import { Permissions, PermissionsError, type Status } from "nsh-permissions";
 import { EqPlatform } from "eq-native";
@@ -7,6 +7,7 @@ import { EqPlatform } from "eq-native";
 import { AuthStore, PlatformStore, tr } from "../../stores/app";
 import { ChoiceRow, Intro, Section, SettingsPage, StatusLine, SwitchRow } from "./kit";
 import { prefs, updatePrefs } from "./prefs";
+import { deviceTimeZone, scheduleDailyReminder } from "./reminder";
 import { describeError } from "./shape";
 import { trArgs } from "./text";
 
@@ -69,27 +70,12 @@ function disablePush(): void {
   pushStatus.set("idle");
 }
 
-function timeZone(): string {
-  return localeSettings().timeZone;
-}
-
 async function scheduleReminder(minute: number): Promise<void> {
   reminderError.set(null);
   try {
-    const scheduled = await EqPlatform.scheduleDailyReminder(
-      tr("settings_privacy_reminders", "Goal reminders"),
-      tr("settings_privacy_reminders_intro", "One reminder a day, at your time."),
-      minute,
-      timeZone(),
-      null,
-      null,
-    );
-    if (!scheduled) {
-      reminderError.set(tr("settings_privacy_reminders_needs_push", "Turn on notifications first, then try again."));
-      updatePrefs({ reminderOn: false });
-      return;
-    }
-    updatePrefs({ reminderOn: true, reminderMinute: minute });
+    if (await scheduleDailyReminder(minute)) return;
+    reminderError.set(tr("settings_privacy_reminders_needs_push", "Turn on notifications first, then try again."));
+    updatePrefs({ reminderOn: false });
   } catch (error) {
     PlatformStore.report(error);
     reminderError.set(tr("settings_privacy_reminders_error", "Could not save the reminder. Try again."));
@@ -153,7 +139,7 @@ export function NotificationSettings(): JSX.Element {
       <If when={!AuthStore.signedIn()}>
         <Intro text={tr("settings_privacy_reminders_signed_out", "Sign in to set a goal reminder.")} />
       </If>
-      <Intro text={trArgs("settings_privacy_reminders_zone", "Times follow {zone}.", { zone: timeZone() })} />
+      <Intro text={trArgs("settings_privacy_reminders_zone", "Times follow {zone}.", { zone: deviceTimeZone() })} />
       <StatusLine text={reminderError()} tone="error" testID="notifications-reminder-error" />
     </SettingsPage>
   );

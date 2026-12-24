@@ -324,13 +324,26 @@ pub(crate) fn apply_round(
     }
     let next = Position {
         since: if restored { 0 } else { meta.rev.max(0) },
-        after: -1,
         epoch: meta.sync_epoch.clone().or(position.epoch.clone()),
+        ..Position::default()
     };
-    let first_baseline = !meta.more && !restored && !baselined(store)?;
+    let unbaselined = !baselined(store)?;
+    let first_baseline = !meta.more && !restored && unbaselined;
+    let goals_doc = match arrived.iter().find(|(key, _)| key == GOALS_KEY) {
+        Some((_, value)) => Some(goals::incoming_document(store, value, unbaselined)?),
+        None => None,
+    };
+    if store.local_writable().is_ok()
+        && let Some((_, value)) = arrived.iter().find(|(key, _)| key == LAYOUT_KEY)
+    {
+        home::replace_layout(store, value)?;
+    }
     let after: Vec<PreferenceRow> = rows.into_values().collect();
     let result = in_tx(store.owner_conn(), |tx| {
         save_diff(tx, &before, &after)?;
+        if let Some(doc) = &goals_doc {
+            goals::save_document(tx, doc)?;
+        }
         next.save(tx, SyncDomain::Preferences)?;
         if first_baseline {
             kv_set(tx, BASELINED_KEY, "1")?;
@@ -341,15 +354,10 @@ pub(crate) fn apply_round(
     store.persist_clock()?;
     store.mark_seen()?;
 
-    let mut settings = Vec::new();
-    for (key, value) in arrived {
-        match key.as_str() {
-            GOALS_KEY => goals::replace(store, &value)?,
-            LAYOUT_KEY => home::replace_layout(store, &value)?,
-            k if k.starts_with(SETTINGS_PREFIX) => settings.push((key, value)),
-            _ => {}
-        }
-    }
+    let settings: Vec<(String, Value)> = arrived
+        .into_iter()
+        .filter(|(key, _)| key.starts_with(SETTINGS_PREFIX))
+        .collect();
     if first_baseline {
         capture_documents(store)?;
         store.sync_memory.settings_capture_due = true;

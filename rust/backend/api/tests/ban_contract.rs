@@ -814,6 +814,33 @@ async fn empty_statement_is_refused() {
 }
 
 #[tokio::test]
+async fn failed_resend_keeps_the_emailed_appeal_link() {
+    let (h, _calls) = admin_with_provider(false).await;
+    let (_, body) = send(
+        &h.app,
+        req("POST", "/", &h.cookie_a, Some(create_body(h.uid_b, 1))),
+    )
+    .await;
+    let emailed = token_from_last_mail();
+    let ban_id = body["banId"].as_i64().unwrap();
+    let (_, resent) = send(
+        &h.app,
+        req(
+            "POST",
+            &format!("/{ban_id}/notice/resend"),
+            &h.cookie_a,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(resent["deliveryState"], "send_failed");
+
+    let intake = router_with_state(h.state.clone(), appeal_v1::routes());
+    send(&intake, intake_req(&emailed, "still my link")).await;
+    assert_eq!(count(&h, "SELECT COUNT(*) FROM appeals").await, 1);
+}
+
+#[tokio::test]
 async fn resend_retires_the_earlier_appeal_link() {
     let (h, _calls) = admin_with_provider(true).await;
     let (_, body) = send(
@@ -1058,8 +1085,8 @@ fn enforce_limiter() {
 
 #[tokio::test]
 async fn creating_a_ban_lifts_the_login_throttle() {
-    enforce_limiter();
     let h = admin_harness().await;
+    enforce_limiter();
     let key = "login:readerb@example.com";
     let store = &h.state.gate_store;
     for _ in 0..3 {

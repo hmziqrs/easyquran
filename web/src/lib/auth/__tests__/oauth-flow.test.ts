@@ -45,7 +45,7 @@ function mockClient(): AuthClient & {
     ensureAnonymousSession: vi.fn().mockResolvedValue(undefined),
     refreshCsrf: vi.fn().mockResolvedValue(undefined),
     clearCsrf: vi.fn(),
-    getUser: vi.fn(),
+    getUser: vi.fn().mockResolvedValue({ kind: "anonymous" }),
     get: vi.fn(),
   } as never;
 }
@@ -360,6 +360,7 @@ describe("OAuthFlow.finish", () => {
     expect(res.errorCode).toBe("oauth_failed");
     expect(res.returnTarget).toBe("/reader/1");
     expect(consumeReturnTarget()).toBeNull();
+    expect(state.transition).not.toHaveBeenCalled();
   });
 
   it("refreshCsrf runs when exchange did not rotate", async () => {

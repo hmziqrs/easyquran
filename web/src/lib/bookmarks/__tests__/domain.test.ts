@@ -39,7 +39,7 @@ function fakePort() {
   const dirty = vi.fn((): readonly BookmarksWireRow[] => [ROW]);
   const port: BookmarksRoundPort = {
     dirtyRows: dirty,
-    position: () => ({ since: 0, after: -1 }),
+    request: () => ({ since: 0, after: -1, base: 0, sweep: false, swept: 0, seen: [], probe: false }),
     applyRound: (_round, sent) => {
       applied.push({ sent });
       return { more: false };

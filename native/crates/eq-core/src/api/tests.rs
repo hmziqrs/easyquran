@@ -9,7 +9,8 @@ use std::{
 use serde_json::{Value, json};
 
 use super::{
-    ApiClient, ApiConfig, ApiError, AuthMachine, AuthPhase, Secret, SignInStep, TransitionKind,
+    ApiClient, ApiConfig, ApiError, AuthMachine, AuthPhase, Secret, SessionProbe, SignInStep,
+    TransitionKind,
     session::{CSRF_HEADER, SESSION_HEADER, SESSION_KEY},
 };
 use crate::{
@@ -57,6 +58,7 @@ impl SecretStore for MemorySecrets {
 struct Script {
     replies: RefCell<VecDeque<(String, Response)>>,
     sent: RefCell<Vec<Request>>,
+    meanwhile: RefCell<Option<Box<dyn FnOnce()>>>,
 }
 
 impl Script {
@@ -97,6 +99,10 @@ impl Transport for Script {
             request.url
         );
         self.sent.borrow_mut().push(request);
+        let meanwhile = self.meanwhile.borrow_mut().take();
+        if let Some(run) = meanwhile {
+            run();
+        }
         Box::pin(async move { Ok(response) })
     }
 }
@@ -715,4 +721,116 @@ fn tokenless_device_refresh_keeps_the_token_needed_for_sign_out() {
     assert_eq!(body(3)["token"], token);
     assert!(body(4).get("token").is_none());
     assert_eq!(body(5), json!({"expected_user_id":7,"token":token}));
+}
+
+#[test]
+fn a_late_reply_to_a_replaced_session_leaves_the_new_one_stored() {
+    let unauthenticated = json!({"error": {"code": "AUTH_UNAUTHENTICATED"}});
+    for (status, header, body) in [
+        (200, Some(""), json!({"devices": []})),
+        (200, Some("old-rotated"), json!({"devices": []})),
+        (401, Some(""), unauthenticated.clone()),
+        (401, None, unauthenticated.clone()),
+    ] {
+        let (script, secrets, client) = setup(KeyStoreKind::File);
+        secrets.set(SESSION_KEY, "old").unwrap();
+        let lost = Rc::new(RefCell::new(0));
+        let seen = lost.clone();
+        client.on_session_lost(move || *seen.borrow_mut() += 1);
+        script.reply("/csrf/v1/generate", 200, &[], json!({"token": "c"}));
+        block_on(client.refresh_csrf()).unwrap();
+        let headers: Vec<(&str, &str)> = header.map(|v| (SESSION_HEADER, v)).into_iter().collect();
+        script.reply("/device/v1/list", status, &headers, body);
+        let signed_in_again = secrets.clone();
+        *script.meanwhile.borrow_mut() = Some(Box::new(move || {
+            signed_in_again.set(SESSION_KEY, "new").unwrap();
+        }));
+        let _ = block_on(client.devices());
+        assert_eq!(
+            secrets.get(SESSION_KEY).as_deref(),
+            Some("new"),
+            "{status} {header:?}"
+        );
+        assert_eq!(*lost.borrow(), 0, "{status} {header:?}");
+    }
+}
+
+#[test]
+fn a_late_probe_neither_signs_out_nor_brings_back_the_old_account() {
+    for (status, body) in [
+        (401, json!({"error": {"code": "AUTH_UNAUTHENTICATED"}})),
+        (403, Value::Null),
+        (200, user(1)),
+    ] {
+        let (script, secrets, client) = setup(KeyStoreKind::File);
+        let machine = AuthMachine::new(client.clone(), Rc::new(MemoryKv::new()));
+        secrets.set(SESSION_KEY, "old").unwrap();
+        script.reply(
+            "/auth/v1/login/totp/pending",
+            200,
+            &[],
+            json!({"status": "none"}),
+        );
+        script.reply("/user/v1/get", 200, &[], user(1));
+        block_on(machine.hydrate());
+
+        script.reply("/user/v1/get", status, &[], body);
+        script.reply("/csrf/v1/generate", 200, &[], json!({"token": "c1"}));
+        script.reply(
+            "/auth/v1/log_out",
+            200,
+            &[(SESSION_HEADER, "")],
+            json!({"message": "Logged out"}),
+        );
+        script.reply(
+            "/csrf/v1/generate",
+            200,
+            &[(SESSION_HEADER, "anon")],
+            json!({"token": "c2"}),
+        );
+        script.reply(
+            "/auth/v1/log_in",
+            200,
+            &[(SESSION_HEADER, "new"), ("x-eq-session-rotated", "1")],
+            user(2),
+        );
+        script.reply("/csrf/v1/generate", 200, &[], json!({"token": "c3"}));
+        let switching = machine.clone();
+        *script.meanwhile.borrow_mut() = Some(Box::new(move || {
+            block_on(switching.log_out(None)).unwrap();
+            block_on(switching.log_in("u2@example.com", &Secret::new("pw-123456789"))).unwrap();
+        }));
+        assert_eq!(block_on(machine.refresh_user()), SessionProbe::Unknown);
+        assert_eq!(machine.user().map(|u| u.id), Some(2), "{status}");
+        assert_eq!(secrets.get(SESSION_KEY).as_deref(), Some("new"), "{status}");
+    }
+}
+
+#[test]
+fn a_401_for_a_rotated_session_keeps_the_user_signed_in() {
+    let (script, secrets, client) = setup(KeyStoreKind::File);
+    let machine = AuthMachine::new(client, Rc::new(MemoryKv::new()));
+    secrets.set(SESSION_KEY, "old").unwrap();
+    script.reply(
+        "/auth/v1/login/totp/pending",
+        200,
+        &[],
+        json!({"status": "none"}),
+    );
+    script.reply("/user/v1/get", 200, &[], user(1));
+    block_on(machine.hydrate());
+
+    script.reply(
+        "/user/v1/get",
+        401,
+        &[(SESSION_HEADER, "")],
+        json!({"error": {"code": "AUTH_UNAUTHENTICATED"}}),
+    );
+    let rotating = secrets.clone();
+    *script.meanwhile.borrow_mut() = Some(Box::new(move || {
+        rotating.set(SESSION_KEY, "rotated").unwrap();
+    }));
+    assert_eq!(block_on(machine.refresh_user()), SessionProbe::Unknown);
+    assert_eq!(machine.user().map(|u| u.id), Some(1));
+    assert_eq!(secrets.get(SESSION_KEY).as_deref(), Some("rotated"));
 }

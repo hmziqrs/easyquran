@@ -4,6 +4,7 @@ use crate::net::NetError;
 
 pub const SYNC_PROTOCOL: u32 = 1;
 const DEFAULT_RETRY_AFTER_S: u64 = 60;
+const ACCOUNT_CHANGED: &str = "account_changed";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientInfo {
@@ -72,7 +73,8 @@ pub fn classify(label: &str, mismatch_message: &str, error: &NetError) -> RoundF
         },
         403 => RoundFailure::Paused {
             status: 403,
-            account_mismatch: http.message.as_deref() == Some(mismatch_message),
+            account_mismatch: http.reason.as_deref() == Some(ACCOUNT_CHANGED)
+                || http.message.as_deref() == Some(mismatch_message),
         },
         426 => RoundFailure::UpgradeRequired,
         429 => RoundFailure::RetryAfter {
@@ -164,6 +166,25 @@ mod tests {
                 offline: true
             }
         );
+    }
+
+    #[test]
+    fn reads_an_account_change_from_the_reason_alone() {
+        let refused = |reason: &str| {
+            let err = NetError::Http(crate::net::HttpFailure {
+                status: 403,
+                retry_after: None,
+                message: None,
+                reason: Some(reason.to_owned()),
+            });
+            classify("bookmarks sync", "Bookmark sync account changed", &err)
+        };
+        let paused = |account_mismatch| RoundFailure::Paused {
+            status: 403,
+            account_mismatch,
+        };
+        assert_eq!(refused("account_changed"), paused(true));
+        assert_eq!(refused("banned"), paused(false));
     }
 
     #[test]

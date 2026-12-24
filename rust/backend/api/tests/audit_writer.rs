@@ -336,11 +336,15 @@ async fn admin_user_delete_writes_one_row_and_keeps_it() {
     assert_eq!(
         count_sql(
             &h.state.sea_db,
-            &format!("SELECT COUNT(*) FROM users WHERE id = {}", victim.id)
+            &format!(
+                "SELECT COUNT(*) FROM users WHERE id = {} AND name = 'Erased user' \
+                 AND password IS NULL",
+                victim.id
+            )
         )
         .await,
-        0,
-        "victim is gone"
+        1,
+        "victim is erased"
     );
 }
 

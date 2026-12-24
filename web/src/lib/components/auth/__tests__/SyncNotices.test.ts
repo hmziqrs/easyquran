@@ -85,7 +85,7 @@ describe("SyncNotices (§9.5 sync UI)", () => {
     const rig = await freshHarness();
     target = rig.target;
     dispose = rig.dispose;
-    rig.notice.armSignOutNotice(7, (domain) => (domain.endsWith(":7") ? 3 : 0));
+    rig.notice.armSignOutNotice(7, () => 3);
     await settle();
     expect(rig.target.textContent).toContain("Your unsynced changes are kept on this device");
     await vi.advanceTimersByTimeAsync(8001);

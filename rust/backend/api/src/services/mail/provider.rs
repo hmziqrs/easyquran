@@ -14,8 +14,25 @@ pub struct OutboundEmail {
 pub const TEMPLATE_VERIFICATION: &str = "verification";
 pub const TEMPLATE_PASSWORD_RESET: &str = "password_reset";
 pub const TEMPLATE_NEWSLETTER: &str = "newsletter";
+pub const TEMPLATE_NEWSLETTER_CONFIRMATION: &str = "newsletter_confirmation";
 pub const LIST_UNSUBSCRIBE_POST: &str = "List-Unsubscribe=One-Click";
 pub const TEMPLATE_ENFORCEMENT_NOTICE: &str = "enforcement_notice";
+pub const TEMPLATE_OPERATOR_P0: &str = "operator_p0";
+pub const TEMPLATE_OPERATOR_HASH_MATCH: &str = "operator_hash_match";
+pub const TEMPLATE_OPERATOR_RETENTION: &str = "operator_retention";
+pub const TEMPLATE_OPERATOR_OVERDUE: &str = "operator_overdue";
+pub const TEMPLATE_OPERATOR_DIGEST: &str = "operator_digest";
+
+pub fn is_operator_alert(template: Option<&str>) -> bool {
+    matches!(
+        template,
+        Some(TEMPLATE_OPERATOR_P0)
+            | Some(TEMPLATE_OPERATOR_HASH_MATCH)
+            | Some(TEMPLATE_OPERATOR_RETENTION)
+            | Some(TEMPLATE_OPERATOR_OVERDUE)
+            | Some(TEMPLATE_OPERATOR_DIGEST)
+    )
+}
 
 pub fn is_transactional(template: Option<&str>) -> bool {
     matches!(
@@ -23,7 +40,7 @@ pub fn is_transactional(template: Option<&str>) -> bool {
         Some(TEMPLATE_VERIFICATION)
             | Some(TEMPLATE_PASSWORD_RESET)
             | Some(TEMPLATE_ENFORCEMENT_NOTICE)
-    )
+    ) || is_operator_alert(template)
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

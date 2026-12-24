@@ -1,7 +1,30 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value};
 
-use super::StoreError;
+use super::{ServerAck, StoreError};
+
+pub(crate) const SERVER_ACK_FIELD: &str = "serverAck";
+
+impl ServerAck {
+    pub(crate) fn decode(row: &Value) -> Self {
+        match str_of(row, SERVER_ACK_FIELD) {
+            Some("unseen") => ServerAck::Unseen,
+            Some("resent") => ServerAck::Resent,
+            _ => ServerAck::Known,
+        }
+    }
+
+    pub(crate) fn encode_into(self, row: &mut Value) {
+        let mark = match self {
+            ServerAck::Known => return,
+            ServerAck::Resent => "resent",
+            ServerAck::Unseen => "unseen",
+        };
+        if let Some(fields) = row.as_object_mut() {
+            fields.insert(SERVER_ACK_FIELD.into(), mark.into());
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowRecord {
@@ -131,6 +154,21 @@ pub(crate) fn kv_set_json(conn: &Connection, key: &str, value: &Value) -> Result
 pub(crate) fn kv_remove(conn: &Connection, key: &str) -> Result<(), StoreError> {
     conn.prepare_cached("DELETE FROM kv WHERE key = ?1")?
         .execute(params![key])?;
+    Ok(())
+}
+
+pub(crate) fn kv_keys_with_prefix(
+    conn: &Connection,
+    prefix: &str,
+) -> Result<Vec<String>, StoreError> {
+    let mut stmt = conn.prepare_cached("SELECT key FROM kv WHERE substr(key, 1, ?2) = ?1")?;
+    let keys = stmt.query_map(params![prefix, prefix.len() as i64], |r| r.get(0))?;
+    Ok(keys.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub(crate) fn kv_remove_prefix(conn: &Connection, prefix: &str) -> Result<(), StoreError> {
+    conn.prepare_cached("DELETE FROM kv WHERE substr(key, 1, ?2) = ?1")?
+        .execute(params![prefix, prefix.len() as i64])?;
     Ok(())
 }
 

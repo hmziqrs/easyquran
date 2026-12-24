@@ -25,13 +25,14 @@ pub struct BookmarkWrite<'a> {
     pub end_ayah: i32,
     pub deleted: bool,
     pub updated_at: &'a str,
+    pub clamped: bool,
 }
 
 pub enum BookmarkOutcome {
     Applied(Box<Model>),
     Superseded(Box<Model>),
     Capped,
-    SupersededBelowFloor,
+    SupersededUnstamped,
 }
 
 fn verse_key(surah: i32, ayah: i32, end_surah: i32, end_ayah: i32) -> String {
@@ -130,10 +131,12 @@ impl Entity {
         let mut merged = match &existing {
             Some(row) => {
                 if row.scrubbed_at.is_some() {
-                    return Ok(BookmarkOutcome::Superseded(Box::new(row.clone())));
+                    return Ok(BookmarkOutcome::SupersededUnstamped);
                 }
                 let current = registers_of(row);
-                sync_counter::absorb_rewritten_replays(&current, &mut incoming);
+                if w.clamped {
+                    sync_counter::absorb_rewritten_replays(&current, &mut incoming, &["register"]);
+                }
                 let merged = merge_bookmark(&current, &incoming);
                 if canonical_json(&merged) == canonical_json(&current) {
                     return Ok(BookmarkOutcome::Superseded(Box::new(row.clone())));
@@ -144,7 +147,7 @@ impl Entity {
                 let floor = sync_counter::floor_ms(conn, user_id, BOOKMARKS_DOMAIN).await?;
                 let ms = parse_stamp(w.stamp).map_or(0, |p| p.ms as i64);
                 if floor > 0 && ms < floor {
-                    return Ok(BookmarkOutcome::SupersededBelowFloor);
+                    return Ok(BookmarkOutcome::SupersededUnstamped);
                 }
                 if !w.deleted
                     && Self::count_live_for_user(conn, user_id).await? >= LIVE_BOOKMARK_QUOTA

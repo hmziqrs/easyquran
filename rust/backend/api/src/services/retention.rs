@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -9,6 +10,7 @@ use serde_json::json;
 use tracing::{error, info, warn};
 
 use crate::services::audit::{self, AuditAction, AuditEvent};
+use crate::services::data_request::{self, ReplayAccount};
 use crate::services::job_log::{self, OUTCOME_ERROR, OUTCOME_OK};
 use crate::services::operator_alert;
 use crate::state::AppState;
@@ -138,7 +140,7 @@ pub const TABLES: &[Table] = &[
     Table {
         name: "data_requests",
         expiry: Expiry::ExpiresAt,
-        extra: None,
+        extra: Some("t.closed_at IS NOT NULL"),
         user_col: None,
         hold: None,
         tombstone_domain: None,
@@ -149,7 +151,10 @@ pub const TABLES: &[Table] = &[
             expr: "julianday(t.last_seen)",
             days: 90,
         },
-        extra: None,
+        extra: Some(
+            "t.revoked_at IS NOT NULL OR NOT EXISTS \
+             (SELECT 1 FROM auth_session_binding b WHERE b.user_session_id = t.id)",
+        ),
         user_col: Some("user_id"),
         hold: None,
         tombstone_domain: None,
@@ -171,7 +176,11 @@ pub const TABLES: &[Table] = &[
             expr: "julianday(t.last_seen_at)",
             days: 90,
         },
-        extra: None,
+        extra: Some(
+            "NOT EXISTS (SELECT 1 FROM user_sessions u \
+             JOIN auth_session_binding b ON b.user_session_id = u.id \
+             WHERE u.user_id = t.user_id AND u.device_id = t.id AND u.revoked_at IS NULL)",
+        ),
         user_col: Some("user_id"),
         hold: None,
         tombstone_domain: None,
@@ -206,7 +215,10 @@ pub const TABLES: &[Table] = &[
     Table {
         name: "bookmark_folders",
         expiry: TOMBSTONE_AGE,
-        extra: Some("t.deleted_at IS NOT NULL"),
+        extra: Some(
+            "t.deleted_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bookmarks AS child \
+             WHERE child.user_id = t.user_id AND child.folder_id = t.id)",
+        ),
         user_col: Some("user_id"),
         hold: None,
         tombstone_domain: Some(BOOKMARKS_DOMAIN),
@@ -243,7 +255,17 @@ pub const TABLES: &[Table] = &[
         user_col: None,
         hold: Some(Hold {
             kind: "",
-            match_sql: "s.subject_kind = t.kind AND s.subject_id = t.subject_id",
+            match_sql: "(s.subject_kind = t.kind AND s.subject_id = t.subject_id AND t.kind <> 'user') \
+                OR (s.subject_kind = 'comment' AND s.subject_id = t.subject_id) \
+                OR (s.subject_kind = 'user' AND EXISTS (SELECT 1 FROM case_evidence a \
+                  WHERE a.subject_id = t.subject_id \
+                  AND ((a.kind = 'comment' \
+                    AND CAST(json_extract(a.snapshot, '$.user_id') AS TEXT) = s.subject_id) \
+                  OR (a.kind = 'user' \
+                    AND CAST(json_extract(a.snapshot, '$.id') AS TEXT) = s.subject_id)))) \
+                OR (s.subject_kind = 'media' \
+                  AND CAST(json_extract(t.snapshot, '$.avatar.id') AS TEXT) = s.subject_id) \
+                OR h.case_ref = t.case_ref",
         }),
         tombstone_domain: None,
     },
@@ -290,6 +312,18 @@ pub const TABLES: &[Table] = &[
         tombstone_domain: None,
     },
     Table {
+        name: "appeals",
+        expiry: Expiry::ExpiresAt,
+        extra: Some("t.decided_at IS NOT NULL"),
+        user_col: Some("user_id"),
+        hold: Some(Hold {
+            kind: "comment",
+            match_sql: "s.subject_id = CAST((SELECT n.comment_id FROM enforcement_notices n \
+                WHERE n.id = t.notice_id) AS TEXT)",
+        }),
+        tombstone_domain: None,
+    },
+    Table {
         name: "notifications",
         expiry: Expiry::AgeDays {
             expr: "julianday(t.created_at)",
@@ -302,7 +336,7 @@ pub const TABLES: &[Table] = &[
     },
 ];
 
-fn hold_clause(kind: &str, match_sql: &str, now: i64) -> String {
+pub(crate) fn hold_clause(kind: &str, match_sql: &str, now: i64) -> String {
     let kind_sql = if kind.is_empty() {
         String::new()
     } else {
@@ -331,7 +365,9 @@ fn where_clause(table: &Table, now: i64) -> String {
     if let Some(col) = table.user_col {
         clause.push_str(&format!(
             " AND NOT EXISTS (SELECT 1 FROM user_bans b \
-             WHERE b.user_id = t.{col} AND b.revoked_at IS NULL)"
+             WHERE b.user_id = t.{col} AND b.revoked_at IS NULL \
+             AND (b.expires_at IS NULL \
+              OR IFNULL(julianday(b.expires_at) > julianday({now}, 'unixepoch'), 1)))"
         ));
         clause.push_str(&hold_clause(
             "user",
@@ -613,6 +649,7 @@ const ERASE_EVIDENCE: &[&str] = &[
     "user_bans",
     "enforcement_notices",
     "media_deletions",
+    "appeals",
 ];
 const NEVER_EXPIRES: i64 = 253_402_300_799;
 
@@ -827,38 +864,115 @@ pub async fn erase_subject_in<C: ConnectionTrait>(
     })
 }
 
-pub async fn replay_erasures(db: &DatabaseConnection, now: i64) -> Result<i64, DbErr> {
-    let receipts = db
+struct Receipt {
+    id: i64,
+    subject: String,
+    created_at: i64,
+    keeps_account: bool,
+}
+
+fn keeps_account(retained: &str) -> bool {
+    let Ok(lines) = serde_json::from_str::<Vec<serde_json::Value>>(retained) else {
+        return true;
+    };
+    lines.iter().any(|line| line["table"] == "users")
+}
+
+async fn user_receipts(db: &DatabaseConnection, now: i64) -> Result<Vec<Receipt>, DbErr> {
+    let rows = db
         .query_all(Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
-            "SELECT id, subject_id FROM erasure_receipts \
+            "SELECT id, subject_id, created_at, retained FROM erasure_receipts \
              WHERE subject_kind = 'user' AND expires_at > ? ORDER BY id",
             [now.into()],
         ))
         .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(Receipt {
+                id: row.try_get_by_index::<i64>(0)?,
+                subject: row.try_get_by_index::<String>(1)?,
+                created_at: row.try_get_by_index::<i64>(2)?,
+                keeps_account: keeps_account(&row.try_get_by_index::<String>(3)?),
+            })
+        })
+        .collect()
+}
+
+async fn surface_partial_receipt(db: &DatabaseConnection, receipt: &Receipt) -> Result<(), DbErr> {
+    let Ok(user_id) = receipt.subject.parse::<i32>() else {
+        return Ok(());
+    };
+    if data_request::erasure_pending(db, user_id).await? {
+        return Ok(());
+    }
+    let account = data_request::replay_account(db, user_id, receipt.created_at).await?;
+    if matches!(account, ReplayAccount::Missing | ReplayAccount::Erased) {
+        return Ok(());
+    }
+    warn!(
+        receipt_id = receipt.id,
+        "erasure receipt kept the account; nothing replayed, operator must open a new request"
+    );
+    Ok(())
+}
+
+async fn replay_one(db: &DatabaseConnection, receipt: &Receipt, now: i64) -> Result<i64, DbErr> {
+    let Ok(user_id) = receipt.subject.parse::<i32>() else {
+        return Ok(0);
+    };
+    let txn = db.begin().await?;
+    if user_hold_expiry(&txn, &receipt.subject, now).await? != 0 {
+        return Ok(0);
+    }
+    let account = data_request::replay_account(&txn, user_id, receipt.created_at).await?;
+    if account == ReplayAccount::Unverified {
+        warn!(
+            receipt_id = receipt.id,
+            "account does not match the erasure receipt; nothing replayed"
+        );
+        return Ok(0);
+    }
+    let mut deleted = 0;
+    for table in erase_tables() {
+        deleted += delete_subject_rows(&txn, table, &receipt.subject, now).await?;
+    }
+    let posts = data_request::replay_account_scrub(&txn, user_id, account, now).await?;
+    let restored = account == ReplayAccount::Restored;
+    if deleted > 0 || posts > 0 || restored {
+        audit::record(
+            &txn,
+            AuditEvent {
+                actor_id: None,
+                action: AuditAction::ErasureReplay,
+                resource_id: receipt.id.to_string(),
+                metadata: json!({
+                    "deleted": deleted,
+                    "posts_anonymized": posts,
+                    "user_row_erased": restored,
+                }),
+            },
+        )
+        .await?;
+    }
+    txn.commit().await?;
+    Ok(deleted)
+}
+
+pub async fn replay_erasures(db: &DatabaseConnection, now: i64) -> Result<i64, DbErr> {
+    let receipts = user_receipts(db, now).await?;
+    let completed: HashSet<&str> = receipts
+        .iter()
+        .filter(|r| !r.keeps_account)
+        .map(|r| r.subject.as_str())
+        .collect();
     let mut total = 0;
-    for row in receipts {
-        let receipt_id = row.try_get_by_index::<i64>(0)?;
-        let subject = row.try_get_by_index::<String>(1)?;
-        let txn = db.begin().await?;
-        let mut deleted = 0;
-        for table in erase_tables() {
-            deleted += delete_subject_rows(&txn, table, &subject, now).await?;
+    for receipt in &receipts {
+        if !receipt.keeps_account {
+            total += replay_one(db, receipt, now).await?;
+        } else if !completed.contains(receipt.subject.as_str()) {
+            surface_partial_receipt(db, receipt).await?;
         }
-        if deleted > 0 {
-            audit::record(
-                &txn,
-                AuditEvent {
-                    actor_id: None,
-                    action: AuditAction::ErasureReplay,
-                    resource_id: receipt_id.to_string(),
-                    metadata: json!({ "deleted": deleted }),
-                },
-            )
-            .await?;
-        }
-        txn.commit().await?;
-        total += deleted;
     }
     if total > 0 {
         warn!(
@@ -1270,6 +1384,41 @@ mod tests {
         run_recorded(&db, Mode::Enforce, now).await;
 
         assert_eq!(media_ids(&db).await, vec![70]);
+    }
+
+    #[tokio::test]
+    async fn expired_ban_stops_protecting_and_open_data_requests_are_kept() {
+        let db = test_db().await;
+        let now = job_log::epoch_now();
+        exec(
+            &db,
+            "INSERT INTO user_bans (user_id, reason, created_at, expires_at) \
+             VALUES (9, 'test', '2019-01-01T00:00:00Z', '2019-01-02T00:00:00Z')",
+        )
+        .await;
+        exec(
+            &db,
+            "INSERT INTO user_bans (user_id, reason, created_at, expires_at) \
+             VALUES (10, 'test', '2019-01-01T00:00:00Z', '2999-01-01T00:00:00Z')",
+        )
+        .await;
+        insert_media_deletion(&db, 91, Some(9), now - 10).await;
+        insert_media_deletion(&db, 92, Some(10), now - 10).await;
+        exec(
+            &db,
+            "INSERT INTO data_requests (subject_kind, subject_id, origin, received_at, due_at, \
+             expires_at, retention_class) VALUES ('user', '9', 'self', 0, 0, 1, 'erasure_24m')",
+        )
+        .await;
+        run_recorded(&db, Mode::DryRun, now).await;
+
+        run_recorded(&db, Mode::Enforce, now).await;
+
+        assert_eq!(media_ids(&db).await, vec![92]);
+        let open = count(&db, "SELECT COUNT(*) FROM data_requests")
+            .await
+            .unwrap();
+        assert_eq!(open, 1, "an unanswered request outlives its retention date");
     }
 
     #[tokio::test]

@@ -7,12 +7,14 @@ use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOr
 use crate::db::sea_models::device;
 use crate::db::sea_models::reminder_schedule::{self, Model};
 use crate::error::{DbResult, DbResultExt};
+use crate::services::data_request;
 
 pub const MINUTES_PER_DAY: i32 = 24 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SendError {
     Unregistered,
+    Rejected,
     Failed,
 }
 
@@ -124,6 +126,13 @@ where
                 continue;
             }
         };
+        if data_request::erasure_pending(db, schedule.user_id)
+            .await
+            .map_err_to_response()?
+        {
+            stats.skipped += 1;
+            continue;
+        }
         let newest = device::Entity::find()
             .filter(device::Column::UserId.eq(schedule.user_id))
             .order_by_desc(device::Column::LastSeenAt)
@@ -149,6 +158,7 @@ where
                 reminder_schedule::Entity::release_day(db, schedule.user_id, &schedule.kind, &day)
                     .await?;
             }
+            Err(SendError::Rejected) => stats.failed += 1,
             Err(SendError::Failed) => {
                 stats.failed += 1;
                 reminder_schedule::Entity::release_day(db, schedule.user_id, &schedule.kind, &day)

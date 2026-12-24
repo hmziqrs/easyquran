@@ -204,7 +204,7 @@ async fn invalid_payloads_are_refused_and_write_nothing() {
 #[tokio::test]
 async fn rate_limit_refuses_the_sixth_report_from_one_ip_only() {
     let h = harness(routes()).await;
-    let key = "report:submit:ip:203.0.113.20";
+    let key = "report:submit:ip:203.0.113.20/32";
     for i in 0..5 {
         let d = rux_request_gate::check(
             &h.state.gate_store,
@@ -232,7 +232,7 @@ async fn rate_limit_refuses_the_sixth_report_from_one_ip_only() {
     let other = rux_request_gate::check(
         &h.state.gate_store,
         &NoHooks,
-        "report:submit:ip:203.0.113.21",
+        "report:submit:ip:203.0.113.21/32",
         report_v1::controller::report_limit_config(),
     )
     .await

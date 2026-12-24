@@ -311,3 +311,63 @@ async fn a_client_below_the_minimum_gets_426() {
     let (status, _) = send(&h.app, "POST", "/sync", Some(&h.cookie_a), Some(&body)).await;
     assert_eq!(status, StatusCode::UPGRADE_REQUIRED);
 }
+
+#[tokio::test]
+async fn an_undo_that_restores_the_stored_value_beats_an_older_delete() {
+    let h = setup().await;
+    push(&h, vec![mark(BM1, None, 2, 255, &st(50, "phone"))]).await;
+    let undone = st(10, "phone");
+    let res = push(&h, vec![mark(BM1, None, 2, 255, &undone)]).await;
+    assert_eq!(status_of(&res, BM1), "applied");
+    let res = push(&h, vec![unmark(BM1, None, 2, 255, &st(30, "laptop"))]).await;
+    assert_eq!(status_of(&res, BM1), "superseded");
+    assert_eq!(
+        find(&res["bookmarks"], BM1).unwrap()["stamp"],
+        undone.as_str()
+    );
+}
+
+#[tokio::test]
+async fn a_write_to_a_scrubbed_bookmark_is_refused_without_stamps() {
+    let h = setup().await;
+    push(&h, vec![mark(BM1, None, 2, 255, &st(50, "a"))]).await;
+    push(&h, vec![unmark(BM1, None, 2, 255, &st(30, "a"))]).await;
+    let later = Utc::now() + chrono::Duration::hours(1);
+    ruxlog::services::sync_sweep::scrub_older_than(&h.state.sea_db, later)
+        .await
+        .unwrap();
+    let res = round(&h, 1, vec![mark(BM1, None, 2, 255, &st(10, "a"))]).await;
+    assert_eq!(status_of(&res, BM1), "superseded");
+    assert!(find(&res["results"], BM1).unwrap().get("stamps").is_none());
+}
+
+#[tokio::test]
+async fn an_over_quota_full_pull_still_commits_the_pushed_deletes() {
+    let h = setup().await;
+    let stamp = st(30, "a");
+    let ids: Vec<String> = (0..201)
+        .map(|i| format!("a1a1a1a1-a1a1-7a1a-8a1a-{i:012x}"))
+        .collect();
+    let add = |id: &String| folder(id, "F", &stamp);
+    let remove = |id: &String| folder_delete(id, &st(20, "a"));
+    for chunk in ids[..199].chunks(100) {
+        push(&h, chunk.iter().map(add).collect()).await;
+    }
+    push(&h, ids[..2].iter().map(remove).collect()).await;
+    push(&h, ids[199..].iter().map(add).collect()).await;
+    let undo = ids[..2]
+        .iter()
+        .map(|id| {
+            let mut row = folder_delete(id, &st(10, "a"));
+            row["deleted"] = json!(false);
+            row
+        })
+        .collect();
+    round(&h, 1, undo).await;
+
+    let body = json!({ "expectedUserId": h.uid_a, "mutations": [remove(&ids[2])], "since": 0 });
+    let (status, res) = send(&h.app, "POST", "/sync", Some(&h.cookie_a), Some(&body)).await;
+    assert_eq!(status, StatusCode::INSUFFICIENT_STORAGE, "{res}");
+
+    push(&h, vec![remove(&ids[3])]).await;
+}

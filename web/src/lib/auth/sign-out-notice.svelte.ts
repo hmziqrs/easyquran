@@ -1,8 +1,11 @@
-import { bookmarksDomainFor } from "#lib/bookmarks/domain.js";
-import { sessionsDomainFor } from "#lib/sessions/domain.js";
-import { syncEngine } from "#lib/sync/index.js";
+type UnsyncedCounter = () => number;
 
 let armed = $state(false);
+let countUnsynced: UnsyncedCounter = () => 0;
+
+export function setUnsyncedCounter(counter: UnsyncedCounter): void {
+  countUnsynced = counter;
+}
 
 export function signOutNoticeArmed(): boolean {
   return armed;
@@ -18,13 +21,6 @@ export function clearSignOutNotice(): void {
   armed = false;
 }
 
-export function armSignOutNotice(
-  userId: number | null,
-  pendingFor: (domain: string) => number = (domain) => syncEngine.pendingFor(domain),
-): void {
-  if (userId === null) {
-    armed = false;
-    return;
-  }
-  armed = pendingFor(bookmarksDomainFor(userId)) > 0 || pendingFor(sessionsDomainFor(userId)) > 0;
+export function armSignOutNotice(userId: number | null, unsynced: UnsyncedCounter = countUnsynced): void {
+  armed = userId !== null && unsynced() > 0;
 }

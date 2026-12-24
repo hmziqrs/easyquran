@@ -161,6 +161,7 @@ describe("Outbox (memory backend)", () => {
       erase: fail,
       clear: fail,
       deadWrite: fail,
+      reassign: fail,
     };
     const outbox = createOutbox(resilientQueueStorage(broken));
 
@@ -477,6 +478,20 @@ describe("Outbox (idb backend)", () => {
     expect(db.txLog).toEqual(["readwrite"]);
     expect(await outbox.count("bookmarks")).toBe(0);
     expect(await outbox.count("notes")).toBe(1);
+  });
+
+  it("reassign(from, to) moves rows atomically in one readwrite transaction", async () => {
+    const outbox = createOutbox(idbQueueStorage());
+    const seeded = await seed(outbox, "bookmarks", 2);
+    const db = must(dbs.get("easyquran-sync"));
+
+    db.txLog.length = 0;
+    const moved = await outbox.reassign("bookmarks", "notes");
+
+    expect(moved).toBe(2);
+    expect(db.txLog).toEqual(["readwrite"]);
+    expect(await outbox.count("bookmarks")).toBe(0);
+    expect((await outbox.take("notes", 10)).map((m) => m.id)).toEqual(seeded.map((m) => m.id));
   });
 
   it("purges corrupt rows on read instead of skipping them forever (EC-26)", async () => {

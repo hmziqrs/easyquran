@@ -150,6 +150,15 @@ impl<B: AuthBackend> AuthSession<B> {
         Ok(())
     }
 
+    pub async fn expire_on_idle_only(&self) -> Result<(), AuthError> {
+        if let Some(state) = &self.state {
+            let mut state = state.clone();
+            state.idle_expiry_only = true;
+            self.session.insert(SESSION_KEY, state).await?;
+        }
+        Ok(())
+    }
+
     pub async fn refresh_verification(&mut self) -> Result<(), AuthError> {
         if let (Some(user), Some(state)) = (&self.user, &mut self.state) {
             state.refresh_verification(user.email_verified());
@@ -215,7 +224,8 @@ fn session_expired<B: AuthBackend>(
     state: &AuthSessionState<<B::User as AuthUser>::Id>,
 ) -> bool {
     let age = chrono::Utc::now().fixed_offset() - state.authenticated_at;
-    age < chrono::Duration::zero() || age >= backend.session_max_age()
+    let past_cap = !state.idle_expiry_only && age >= backend.session_max_age();
+    age < chrono::Duration::zero() || past_cap
 }
 
 impl<S, B> FromRequestParts<S> for AuthSession<B>

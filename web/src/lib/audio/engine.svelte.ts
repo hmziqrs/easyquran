@@ -115,6 +115,9 @@ class AudioEngine {
   #objectUrl: string | null = null;
   #releaseWake: (() => void) | null = null;
   #hydrated = false;
+  #held = false;
+  #heldStatus: AudioStatus = "loading";
+  #resume: (() => void) | null = null;
 
   get recording(): AudioRecording | undefined {
     return this.recordingId === null ? undefined : recordingById(this.recordingId);
@@ -158,17 +161,27 @@ class AudioEngine {
   }
 
   play(): void {
-    const el = this.#el;
-    if (el && this.#run && this.#settle && el.paused) {
-      void el.play().catch(() => {});
+    if (!this.#run) {
+      if (this.queue) this.#runQueue();
       return;
     }
-    if (this.queue) this.#runQueue();
+    if (this.#held) {
+      this.status = this.#heldStatus;
+      this.#releaseHold();
+    }
+    const el = this.#el;
+    const token = this.#token;
+    if (el && token && this.#settle && el.paused) this.#startElement(el, token);
   }
 
   pause(): void {
+    if (this.status === "playing" || this.status === "loading") {
+      this.#heldStatus = this.status;
+      this.status = "paused";
+    }
+    if (this.#run) this.#held = true;
+    this.#declarePlayback("none");
     this.#el?.pause();
-    if (this.status === "playing" || this.status === "loading") this.status = "paused";
   }
 
   toggle(): void {
@@ -222,6 +235,7 @@ class AudioEngine {
     this.#persist();
     this.#persistPrefs();
     if (resume && this.queue) this.#runQueue();
+    else this.#cancel();
   }
 
   setPanelOpen(open: boolean): void {
@@ -231,7 +245,6 @@ class AudioEngine {
   close(): void {
     this.#cancel();
     this.#releaseObjectUrl();
-    this.repeatStep = null;
     this.queue = null;
     this.panelOpen = false;
     this.positionSec = 0;
@@ -241,6 +254,7 @@ class AudioEngine {
   }
 
   requestRepeat(surah: number, from: number, to: number): void {
+    if (!this.queue) this.#cue({ surah, from, to });
     const seq = (this.repeatRequest?.seq ?? 0) + 1;
     this.repeatRequest = { surah, from, to, seq };
     this.panelOpen = true;
@@ -252,7 +266,6 @@ class AudioEngine {
 
   stop(): void {
     this.#cancel();
-    this.repeatStep = null;
     this.status = this.queue ? "paused" : "idle";
   }
 
@@ -260,6 +273,8 @@ class AudioEngine {
     const recording = recordingById(recordingId);
     const plan = recording ? normalizePlan(input, ayahCount) : null;
     if (!recording || !plan) return false;
+    const queue = this.#queueCovering(plan);
+    if (!queue) return false;
     this.#cancel();
     this.recordingId = recording.id;
     const controller = new AbortController();
@@ -277,9 +292,10 @@ class AudioEngine {
               const outcome = await this.#playItem(recording, step, playSignal);
               if (outcome === "blocked") throw new AudioLoadError();
             },
-            wait: waitMs,
+            wait: (ms, waitSignal) => this.#repeatGap(ms, waitSignal),
             onStep: (step) => {
               this.repeatStep = step;
+              this.#showStep(queue, step);
             },
           },
           signal,
@@ -325,6 +341,28 @@ class AudioEngine {
     }
   }
 
+  #cue(segment: QueueSegment): void {
+    const recordingId = this.preferredRecordingId;
+    const queue = buildQueue([segment]);
+    if (recordingId === undefined || !queue) return;
+    this.recordingId = recordingId;
+    this.queue = queue;
+    this.status = "paused";
+  }
+
+  #queueCovering({ surah, from, to }: QueueSegment): PlayQueue | null {
+    const holds = (ayah: number): boolean =>
+      this.queue?.items.some((item) => item.surah === surah && item.ayah === ayah) ?? false;
+    return holds(from) && holds(to) ? this.queue : buildQueue([{ surah, from, to }]);
+  }
+
+  #showStep(queue: PlayQueue, step: RepeatStep): void {
+    const index = queue.items.findIndex((item) => item.surah === step.surah && item.ayah === step.ayah);
+    this.queue = queueAt(queue, index) ?? queue;
+    this.#persist();
+    this.#updateMediaSession();
+  }
+
   #boundary(direction: 1 | -1): number | null {
     return this.queue === null ? null : surahBoundary(this.queue, direction);
   }
@@ -362,7 +400,7 @@ class AudioEngine {
       if (this.status === "playing") this.status = "loading";
     });
     el.addEventListener("pause", () => {
-      if (this.status === "playing") this.status = "paused";
+      if (this.status === "playing" && this.#settle) this.status = "paused";
     });
     this.#el = el;
     this.#wireMediaSession();
@@ -411,6 +449,48 @@ class AudioEngine {
     settle?.(outcome);
   }
 
+  #startElement(el: HTMLAudioElement, token: object): void {
+    el.play().catch((error: Error) => {
+      if (this.#token !== token) return;
+      if (error.name !== "AbortError") {
+        this.#settleWith(isNotAllowed(error) ? "blocked" : "error");
+        return;
+      }
+      if (el.paused && this.status === "loading") this.status = "paused";
+    });
+  }
+
+  #untilReleased(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const finish = (): void => {
+        signal.removeEventListener("abort", finish);
+        this.#resume = null;
+        resolve();
+      };
+      this.#resume = finish;
+      signal.addEventListener("abort", finish, { once: true });
+    });
+  }
+
+  #releaseHold(): void {
+    this.#held = false;
+    this.#resume?.();
+  }
+
+  #declarePlayback(state: MediaSessionPlaybackState): void {
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = state;
+  }
+
+  async #repeatGap(ms: number, signal: AbortSignal): Promise<void> {
+    if (!this.#held) {
+      this.status = "playing";
+      this.#declarePlayback("playing");
+    }
+    await waitMs(ms, signal);
+    this.#declarePlayback("none");
+  }
+
   #releaseObjectUrl(): void {
     if (this.#objectUrl === null) return;
     URL.revokeObjectURL(this.#objectUrl);
@@ -425,7 +505,10 @@ class AudioEngine {
   #cancel(): void {
     this.#run?.abort();
     this.#run = null;
+    this.repeatStep = null;
     this.#settleWith("aborted");
+    this.#held = false;
+    this.#declarePlayback("none");
     this.#el?.pause();
     this.#releaseWakeLock();
   }
@@ -472,6 +555,7 @@ class AudioEngine {
     signal: AbortSignal,
   ): Promise<Outcome> {
     for (let attempt = 0; ; attempt++) {
+      if (this.#held) await this.#untilReleased(signal);
       if (signal.aborted) return "aborted";
       const resolved = resolveAyahAudio(recording, item);
       if (!resolved || !isAllowedAudioUrl(resolved.url)) throw new AudioLoadError();
@@ -501,10 +585,7 @@ class AudioEngine {
       };
       signal.addEventListener("abort", onAbort, { once: true });
       el.src = local ?? resolved.url;
-      el.play().catch((error: Error) => {
-        if (this.#token !== token) return;
-        this.#settleWith(isNotAllowed(error) ? "blocked" : "error");
-      });
+      if (!this.#held) this.#startElement(el, token);
 
       const result = await outcome;
       signal.removeEventListener("abort", onAbort);
@@ -516,7 +597,8 @@ class AudioEngine {
       const wait = retryDelayMs(attempt + 1);
       if (wait === null) throw new AudioLoadError();
       this.attempt = attempt + 1;
-      this.status = "loading";
+      this.#heldStatus = "loading";
+      this.status = this.#held ? "paused" : "loading";
       await waitMs(wait, signal);
     }
   }

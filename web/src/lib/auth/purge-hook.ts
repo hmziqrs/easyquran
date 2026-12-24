@@ -1,4 +1,5 @@
 import type { AuthTransitionContext, AuthTransitionHook } from "#lib/auth/auth-state.svelte.js";
+import { setUnsyncedCounter } from "#lib/auth/sign-out-notice.svelte.js";
 import { bookmarks } from "#lib/bookmarks/store.svelte.js";
 import { scheduleDeviceRegistration } from "#lib/device/register.js";
 import { purgeUserCaches } from "#lib/offline/messages.js";
@@ -18,7 +19,7 @@ export function makePurgeHook(): (ctx: AuthTransitionContext) => Promise<void> {
     if (ACCOUNT_TRANSITION_KINDS.has(ctx.kind)) {
       bookmarks.suspendAuth();
       sessions.onAuthTransition();
-      preferences.onAuthTransition();
+      preferences.capturePending();
     }
     await purgeUserCaches();
   };
@@ -31,6 +32,10 @@ export function installPurgeHook(state: {
   readonly user: { readonly id: number } | null;
 }): void {
   const purge = makePurgeHook();
+  setUnsyncedCounter(() => {
+    preferences.capturePending();
+    return bookmarks.unsyncedCount + sessions.unsyncedCount + preferences.unsyncedCount;
+  });
   state.setOnAuthTransition(async (ctx: AuthTransitionContext): Promise<void> => {
     await purge(ctx);
     if (SIGN_IN_KINDS.has(ctx.kind)) scheduleDeviceRegistration(() => state.user?.id ?? null);

@@ -26,7 +26,11 @@ vi.mock("#lib/auth/auth-client.js", () => ({
 
 import type { SessionProbeResult } from "#lib/auth/auth-client.js";
 import type { AuthTransitionContext } from "#lib/auth/auth-state.svelte.js";
-import { SESSION_PROBE_INTERVAL_MS, createAuthState as createAuthStateBase } from "#lib/auth/auth-state.svelte.js";
+import {
+  SESSION_PROBE_INTERVAL_MS,
+  UNKNOWN_RETRY_BASE_MS,
+  createAuthState as createAuthStateBase,
+} from "#lib/auth/auth-state.svelte.js";
 
 const created: Array<{ dispose(): void }> = [];
 function createAuthState(...args: Parameters<typeof createAuthStateBase>) {
@@ -487,6 +491,7 @@ describe("AuthState cross-tab session hint (EC-31)", () => {
     await settle();
     expect(state.status).toBe("authenticated");
     state.setOnAuthTransition(hook);
+    localStorage.removeItem(HINT_KEY);
     window.dispatchEvent(hintEvent(null));
     await settle();
     expect(state.status).toBe("anonymous");
@@ -509,5 +514,64 @@ describe("AuthState cross-tab session hint (EC-31)", () => {
     expect(state.status).toBe("authenticated");
     expect(state.user?.id).toBe(9);
     expect(hook).toHaveBeenCalledWith({ kind: "login" });
+  });
+});
+
+describe("AuthState probe freshness", () => {
+  function deferredProbe(): (result: SessionProbeResult) => void {
+    let answer!: (result: SessionProbeResult) => void;
+    clientMock.getUser.mockReturnValueOnce(
+      new Promise<SessionProbeResult>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    return answer;
+  }
+
+  it("an anonymous answer sent before a sign-in cannot sign the user out", async () => {
+    const state = createAuthState(asClient);
+    const answer = deferredProbe();
+    clientMock.getUser.mockResolvedValue({ kind: "authenticated", user: PROFILE });
+    const probe = state.probe();
+    state.setUser(PROFILE);
+    answer({ kind: "anonymous" });
+    await probe;
+    expect(state.status).toBe("authenticated");
+    expect(state.sessionExpired).toBe(false);
+  });
+
+  it("a probe in flight across a sign-out cannot bring the session back", async () => {
+    const state = createAuthState(asClient);
+    state.setUser(PROFILE);
+    const answer = deferredProbe();
+    clientMock.getUser.mockResolvedValue({ kind: "anonymous" });
+    const probe = state.probe();
+    state.reset();
+    answer({ kind: "authenticated", user: PROFILE });
+    await probe;
+    expect(state.status).toBe("anonymous");
+    expect(localStorage.getItem(HINT_KEY)).toBeNull();
+  });
+
+  it("retries an unknown boot probe with backoff, and at once when back online", async () => {
+    vi.useFakeTimers();
+    try {
+      localStorage.setItem(HINT_KEY, "nonce");
+      clientMock.getUser.mockResolvedValue({ kind: "unknown" });
+      const state = createAuthState(asClient);
+      state.hydrate();
+      await vi.advanceTimersByTimeAsync(UNKNOWN_RETRY_BASE_MS);
+      expect(clientMock.getUser).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(UNKNOWN_RETRY_BASE_MS);
+      expect(clientMock.getUser).toHaveBeenCalledTimes(2);
+      clientMock.getUser.mockResolvedValue({ kind: "authenticated", user: PROFILE });
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.status).toBe("authenticated");
+      await vi.advanceTimersByTimeAsync(UNKNOWN_RETRY_BASE_MS * 2);
+      expect(clientMock.getUser).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

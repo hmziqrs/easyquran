@@ -2,6 +2,7 @@ use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use axum_client_ip::ClientIp;
 use axum_macros::debug_handler;
 use chrono::Utc;
+use rux_request_gate::canonical_unit_key;
 use sea_orm::{DatabaseConnection, EntityTrait, TransactionTrait};
 use serde_json::{json, Value};
 use tracing::{info, instrument};
@@ -144,7 +145,7 @@ pub async fn submit(
 ) -> Result<impl IntoResponse, ErrorResponse> {
     limiter(
         &state.gate_store,
-        &format!("report:submit:ip:{client_ip}"),
+        &format!("report:submit:ip:{}", canonical_unit_key(client_ip)),
         report_limit_config(),
     )
     .await?;

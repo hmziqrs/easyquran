@@ -62,6 +62,11 @@ function messageOf(err: unknown): string {
 
 type DrainOutcome = "drained" | "failed" | "paused";
 
+interface Failure {
+  readonly count: number;
+  readonly error: string | null;
+}
+
 export interface SyncEngineOptions {
   readonly outbox?: Outbox;
   readonly domains?: RegisteredSyncDomain[];
@@ -87,12 +92,13 @@ export class SyncEngine {
 
   #running: Promise<void> | null = null;
   #holdUntil = new Map<string, number>();
+  #holdTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #isPollLeader = true;
   #coalesced = false;
   #activeDomainFilter: string | undefined;
   #coalescedDomainFilter: string | undefined;
   #controllers = new Map<string, AbortController>();
-  #failures = new Map<string, number>();
+  #failures = new Map<string, Failure>();
   #rejections = new Map<string, number>();
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
   #started = false;
@@ -146,8 +152,14 @@ export class SyncEngine {
   register(domain: RegisteredSyncDomain): void {
     this.#controllers.get(domain.name)?.abort();
     const existing = this.#domains.findIndex((d) => d.name === domain.name);
-    if (existing >= 0) this.#domains[existing] = domain;
-    else this.#domains.push(domain);
+    if (existing >= 0) {
+      this.#domains[existing] = domain;
+      this.#failures.delete(domain.name);
+      this.#rejections.delete(domain.name);
+      this.#releaseHold(domain.name);
+    } else {
+      this.#domains.push(domain);
+    }
     if (this.#listenersWanted && !this.#started) this.start();
   }
 
@@ -156,6 +168,7 @@ export class SyncEngine {
     this.#domains = this.#domains.filter((domain) => domain.name !== name);
     this.#failures.delete(name);
     this.#rejections.delete(name);
+    this.#releaseHold(name);
     if (this.#domains.length === 0) {
       this.#cancelRetry();
       this.#phase = "idle";
@@ -190,6 +203,10 @@ export class SyncEngine {
     };
     void run.then(settle, settle);
     return run;
+  }
+
+  queued(domain: string): Promise<SyncMutation[]> {
+    return this.#outbox.take(domain, Number.POSITIVE_INFINITY);
   }
 
   async hydrate(): Promise<void> {
@@ -252,6 +269,7 @@ export class SyncEngine {
       for (const stop of teardowns) stop();
       this.#flushDebounce.cancel();
       this.#cancelRetry();
+      for (const name of this.#holdTimers.keys()) this.#releaseHold(name);
       this.#started = false;
       this.#listenersWanted = false;
       if (this.#teardownListeners === teardown) this.#teardownListeners = null;
@@ -263,20 +281,56 @@ export class SyncEngine {
   #electPollLeader(): () => void {
     const locks: LockManager | null = "locks" in navigator ? navigator.locks : null;
     if (locks === null) return () => {};
-    const stop = new AbortController();
-    this.#isPollLeader = false;
-    void locks
-      .request(POLL_LOCK, { signal: stop.signal }, () => {
-        this.#isPollLeader = true;
-        return new Promise<void>((resolve) => {
-          stop.signal.addEventListener("abort", () => resolve(), { once: true });
+    let campaign: AbortController | null = null;
+    const resign = (): void => {
+      campaign?.abort();
+      campaign = null;
+      this.#isPollLeader = false;
+    };
+    const run = (): void => {
+      if (document.visibilityState !== "visible") {
+        resign();
+        return;
+      }
+      if (campaign !== null) return;
+      const stop = new AbortController();
+      campaign = stop;
+      this.#isPollLeader = false;
+      void locks
+        .request(POLL_LOCK, { signal: stop.signal }, () => {
+          if (stop.signal.aborted) return Promise.resolve();
+          this.#isPollLeader = true;
+          return new Promise<void>((resolve) => {
+            stop.signal.addEventListener("abort", () => resolve(), { once: true });
+          });
+        })
+        .catch(() => {
+          if (!stop.signal.aborted) this.#isPollLeader = true;
         });
-      })
-      .catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", run);
+    run();
     return () => {
-      stop.abort();
+      document.removeEventListener("visibilitychange", run);
+      resign();
       this.#isPollLeader = true;
     };
+  }
+
+  #hold(domain: string, seconds: number): void {
+    this.#releaseHold(domain);
+    this.#holdUntil.set(domain, Date.now() + seconds * 1000);
+    const lapse = (): void => {
+      this.#releaseHold(domain);
+      void this.flush(domain);
+    };
+    this.#holdTimers.set(domain, setTimeout(lapse, seconds * 1000));
+  }
+
+  #releaseHold(domain: string): void {
+    clearTimeout(this.#holdTimers.get(domain));
+    this.#holdTimers.delete(domain);
+    this.#holdUntil.delete(domain);
   }
 
   async #runRounds(
@@ -287,7 +341,7 @@ export class SyncEngine {
   ): Promise<DrainOutcome> {
     const hold = this.#holdUntil.get(domain.name) ?? 0;
     let pullOnly = Date.now() < hold;
-    if (!pullOnly) this.#holdUntil.delete(domain.name);
+    if (!pullOnly) this.#releaseHold(domain.name);
     for (let i = 0; i < MAX_ROUNDS_PER_FLUSH; i += 1) {
       if (!isCurrent()) return "paused";
       const step = await this.#runOneRound(domain, round, signal, isCurrent, pullOnly);
@@ -298,7 +352,7 @@ export class SyncEngine {
       }
       return step;
     }
-    return pullOnly ? "paused" : "drained";
+    return "paused";
   }
 
   async #runOneRound(
@@ -318,7 +372,7 @@ export class SyncEngine {
     } catch (err) {
       if (!isCurrent() || err instanceof SyncPausedError) return "paused";
       if (err instanceof SyncRetryAfterError) {
-        this.#holdUntil.set(domain.name, Date.now() + err.seconds * 1000);
+        this.#hold(domain.name, err.seconds);
         return pullOnly ? "paused" : "switch-pull";
       }
       this.#lastError = messageOf(err);
@@ -341,40 +395,44 @@ export class SyncEngine {
   async #flushPass(domainFilter: string | undefined): Promise<void> {
     const targets = this.#targets(domainFilter);
     if (targets.length === 0) return;
-    this.#cancelRetry();
+    if (domainFilter === undefined) this.#cancelRetry();
     if (!this.#isOnline()) {
       this.#phase = "error";
       this.#lastError = "offline";
-      for (const domain of targets) {
-        this.#failures.set(domain.name, (this.#failures.get(domain.name) ?? 0) + 1);
-      }
+      for (const domain of targets) this.#noteFailure(domain.name, "offline");
       this.#scheduleRetry();
       return;
     }
     this.#phase = "syncing";
-    let failed = false;
     let drainedAny = false;
     for (const domain of targets) {
       const outcome = await this.#drainDomain(domain);
       if (!this.#domains.includes(domain)) continue;
       if (outcome === "failed") {
-        this.#failures.set(domain.name, (this.#failures.get(domain.name) ?? 0) + 1);
-        failed = true;
-      } else if (outcome === "drained") {
-        this.#failures.delete(domain.name);
-        this.#rejections.delete(domain.name);
-        drainedAny = true;
+        this.#noteFailure(domain.name, this.#lastError);
+        continue;
       }
+      this.#failures.delete(domain.name);
+      if (outcome === "drained") drainedAny = true;
     }
-    if (failed) {
+    this.#settlePhase(drainedAny);
+  }
+
+  #noteFailure(domain: string, error: string | null): void {
+    this.#failures.set(domain, { count: (this.#failures.get(domain)?.count ?? 0) + 1, error });
+  }
+
+  #settlePhase(drainedAny: boolean): void {
+    const [failing] = this.#failures.values();
+    if (failing !== undefined) {
       this.#phase = "error";
+      this.#lastError = failing.error;
       this.#scheduleRetry();
-    } else if (drainedAny) {
-      this.#phase = "idle";
-      this.#lastError = null;
-    } else {
-      this.#phase = this.#lastError === null ? "idle" : "error";
+      return;
     }
+    this.#cancelRetry();
+    if (drainedAny) this.#lastError = null;
+    this.#phase = this.#lastError === null ? "idle" : "error";
   }
 
   #targets(domainFilter: string | undefined): RegisteredSyncDomain[] {
@@ -428,6 +486,7 @@ export class SyncEngine {
       return isCurrent() ? "failed" : "paused";
     }
     if (!isCurrent()) return "paused";
+    if (!pullOnly) this.#rejections.delete(domain.name);
     try {
       domain.applyServer(synced.state, batch);
     } catch (err) {
@@ -532,10 +591,9 @@ export class SyncEngine {
   }
 
   #scheduleRetry(): void {
-    this.#cancelRetry();
-    if (this.#domains.length === 0) return;
+    if (this.#retryTimer !== null || this.#domains.length === 0) return;
     let worst = 0;
-    for (const count of this.#failures.values()) worst = Math.max(worst, count);
+    for (const { count } of this.#failures.values()) worst = Math.max(worst, count);
     const base = syncRetryDelayMs(Math.max(1, worst));
     const jitter = Math.round(base * RETRY_JITTER_FRACTION * Math.random());
     this.#retryTimer = setTimeout(() => {

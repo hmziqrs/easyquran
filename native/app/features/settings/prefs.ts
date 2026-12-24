@@ -15,7 +15,7 @@ import {
   type PaletteId,
   type ThemePresetId,
 } from "../../theme";
-import { PlatformStore } from "../../stores/app";
+import { AuthStore, PlatformStore } from "../../stores/app";
 import { asRecord, describeError, flag, num, str } from "./shape";
 
 export const ARABIC_FONTS: readonly string[] = [
@@ -59,6 +59,7 @@ export interface SettingsPrefs {
   reciter: string | null;
   reminderOn: boolean;
   reminderMinute: number;
+  reminderZone: string | null;
   pushOn: boolean;
   pageTransition: ScreenAnimation;
 }
@@ -79,12 +80,13 @@ const DEFAULTS: SettingsPrefs = {
   reciter: null,
   reminderOn: false,
   reminderMinute: DEFAULT_REMINDER_MINUTE,
+  reminderZone: null,
   pushOn: false,
   pageTransition: DEFAULT_PAGE_TRANSITION,
 };
 
 const state = signal<SettingsPrefs>(DEFAULTS);
-const analytics = signal(false);
+const consentVersion = signal(0);
 
 export function prefs(): SettingsPrefs {
   return state();
@@ -133,6 +135,7 @@ export function decodePrefs(raw: string | null): SettingsPrefs {
     reciter: str(source, "reciter"),
     reminderOn: flag(source, "reminderOn"),
     reminderMinute: within(num(source, "reminderMinute"), 0, 24 * 60 - 1, DEFAULTS.reminderMinute),
+    reminderZone: str(source, "reminderZone"),
     pushOn: flag(source, "pushOn"),
     pageTransition: isScreenAnimation(transition) ? transition : DEFAULT_PAGE_TRANSITION,
   };
@@ -154,7 +157,6 @@ let loading: Promise<void> | null = null;
 
 export function loadPrefs(): Promise<void> {
   if (loading !== null) return loading;
-  analytics.set(EqPlatform.analyticsAllowed());
   loading = (async () => {
     try {
       state.set(decodePrefs(await Storage.getItem(STORAGE_KEY)));
@@ -189,11 +191,28 @@ export function setPageTransition(animation: ScreenAnimation): void {
   updatePrefs({ pageTransition: animation });
 }
 
+function minorAccount(): boolean {
+  return flag(asRecord(AuthStore.user()), "isMinor");
+}
+
+function authResolved(): boolean {
+  const phase = str(asRecord(AuthStore.phase()), "phase");
+  return phase !== null && phase !== "unknown";
+}
+
 export function analyticsOn(): boolean {
-  return analytics();
+  consentVersion();
+  if (minorAccount()) return false;
+  return EqPlatform.analyticsConsent();
+}
+
+export function analyticsLocked(): boolean {
+  if (minorAccount()) return true;
+  return !analyticsOn() && !authResolved();
 }
 
 export function setAnalytics(on: boolean): void {
-  analytics.set(on);
+  if (on && analyticsLocked()) return;
   EqPlatform.setConsent(on, null);
+  consentVersion.set(consentVersion() + 1);
 }

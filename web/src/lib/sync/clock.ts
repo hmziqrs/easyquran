@@ -99,7 +99,10 @@ export function localClockStorage(owner: string): ClockStorage {
       const stored = decodeClockState(readJSON(clockKey(owner)));
       if (stored === undefined) return memory;
       if (memory === undefined) return stored;
-      return memory.lastMs > stored.lastMs ? { ...stored, ...memory } : stored;
+      const memoryNewer =
+        memory.lastMs > stored.lastMs || (memory.lastMs === stored.lastMs && memory.lastCounter > stored.lastCounter);
+      if (memoryNewer) return memory;
+      return stored;
     },
     write(state) {
       memory = state;

@@ -5,6 +5,8 @@ use time::OffsetDateTime;
 use tower_sessions::session::{Id, Record};
 use tower_sessions::{session_store, SessionStore};
 
+use crate::middlewares::native_session::{NATIVE_IDLE, NATIVE_MARKER};
+
 const AUTH_SESSION_KEY: &str = "rux_auth";
 
 const CREATE_TABLE: &str = "CREATE TABLE IF NOT EXISTS sessions (
@@ -15,6 +17,13 @@ const CREATE_TABLE: &str = "CREATE TABLE IF NOT EXISTS sessions (
 
 fn backend_err<E: std::fmt::Display>(e: E) -> session_store::Error {
     session_store::Error::Backend(e.to_string())
+}
+
+fn idle_expiry(record: &Record) -> OffsetDateTime {
+    if record.data.contains_key(NATIVE_MARKER) {
+        return OffsetDateTime::now_utc() + NATIVE_IDLE;
+    }
+    record.expiry_date
 }
 
 #[derive(Clone)]
@@ -51,6 +60,13 @@ impl SqliteSessionStore {
                 DatabaseBackend::Sqlite,
                 "DELETE FROM sessions WHERE expiry_date <= ?",
                 vec![Value::from(now)],
+            ))
+            .await?;
+        self.db
+            .execute(Statement::from_string(
+                DatabaseBackend::Sqlite,
+                "DELETE FROM auth_session_binding \
+                 WHERE tower_session_id NOT IN (SELECT id FROM sessions)",
             ))
             .await?;
         Ok(())
@@ -114,6 +130,7 @@ impl SqliteSessionStore {
 impl SessionStore for SqliteSessionStore {
     async fn create(&self, record: &mut Record) -> session_store::Result<()> {
         loop {
+            record.expiry_date = idle_expiry(record);
             let data = rmp_serde::to_vec(record)
                 .map_err(|e| session_store::Error::Encode(e.to_string()))?;
             let expiry = OffsetDateTime::unix_timestamp(record.expiry_date);
@@ -139,8 +156,10 @@ impl SessionStore for SqliteSessionStore {
     }
 
     async fn save(&self, record: &Record) -> session_store::Result<()> {
+        let mut record = record.clone();
+        record.expiry_date = idle_expiry(&record);
         let data =
-            rmp_serde::to_vec(record).map_err(|e| session_store::Error::Encode(e.to_string()))?;
+            rmp_serde::to_vec(&record).map_err(|e| session_store::Error::Encode(e.to_string()))?;
         let expiry = OffsetDateTime::unix_timestamp(record.expiry_date);
         self.db
             .execute(Statement::from_sql_and_values(

@@ -15,6 +15,8 @@
   import {
     SNIPPET_INDEX_TITLE,
     SNIPPET_KIND_LABELS,
+    SNIPPET_TIMING_LABELS,
+    snippetForSlug,
     type SnippetText,
   } from "#lib/data/snippets.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
@@ -77,6 +79,7 @@
   const title = $derived(localized(data.title));
   const description = $derived(localized(data.description));
   const canonicalPath = $derived(snippetPath(data.slug));
+  const snippetMeta = $derived(snippetForSlug(data.slug));
 
   let mounted = $state(false);
   let enteredThread = $state<ReadingThread | null>(null);
@@ -327,6 +330,29 @@
       <header class="flex flex-col gap-3">
         <h1 class="text-headline font-medium text-foreground">{title}</h1>
         <p class="text-base text-muted-foreground">{description}</p>
+        {#if snippetMeta && (snippetMeta.isCombo || (snippetMeta.count && snippetMeta.count > 1) || (snippetMeta.timing && snippetMeta.timing.length > 0))}
+          <div class="flex flex-wrap items-center gap-2">
+            {#if snippetMeta.isCombo}
+              <Tag tone="brand">{locale === "ar" ? "مجموعة" : "Combo"}</Tag>
+            {/if}
+            {#if snippetMeta.count && snippetMeta.count > 1}
+              <Tag class="border border-border bg-transparent text-muted-foreground tabular-nums">
+                {snippetMeta.count}×
+              </Tag>
+            {/if}
+            {#each snippetMeta.timing ?? [] as slot (slot)}
+              <Tag class="border border-border bg-transparent text-muted-foreground">
+                {localized(SNIPPET_TIMING_LABELS[slot])}
+              </Tag>
+            {/each}
+          </div>
+        {/if}
+        {#if snippetMeta?.countNote}
+          <p class="text-sm text-foreground-secondary">{localized(snippetMeta.countNote)}</p>
+        {/if}
+        {#if snippetMeta?.source}
+          <p class="text-xs text-muted-foreground">{localized(snippetMeta.source)}</p>
+        {/if}
         <div class="flex flex-wrap items-center gap-2 pt-1">
           {#if rangeBookmarkable}
             <Button
@@ -368,11 +394,11 @@
       {/if}
     </div>
 
-    {#each data.refs as group, gi (group.surah)}
+    {#each data.refs as group, gi (`${group.surah}:${group.ayahStart}`)}
       {const controller = $derived(controllers[gi])}
-      <section aria-labelledby="snippet-ref-{group.surah}">
+      <section aria-labelledby="snippet-ref-{group.surah}-{group.ayahStart}">
         <div class="flex items-center justify-between gap-3 border-b border-reader-divider py-3">
-          <h2 id="snippet-ref-{group.surah}" class="text-sm font-medium text-foreground">
+          <h2 id="snippet-ref-{group.surah}-{group.ayahStart}" class="text-sm font-medium text-foreground">
             {group.name}
             <span lang="ar" dir="rtl" class="ms-2 text-base text-muted-foreground" style="font-family: var(--font-arabic)">
               {group.arabicName}
@@ -383,7 +409,7 @@
             class="inline-flex flex-none items-center gap-2 rounded-control text-sm font-medium text-brand-ink underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
             <span>{extentLabel(group)}</span>
-            <Icon name="arrow-right" size={14} />
+            <Icon name="arrow-right" size={14} class="rtl:rotate-180" />
           </a>
         </div>
 

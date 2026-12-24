@@ -1,7 +1,7 @@
 use crate::error::DbResult;
 use ruxlog_types::PaginatedList;
 use sea_orm::{entity::prelude::*, Order, QueryOrder, Set};
-use tracing::{error, info, instrument, warn};
+use tracing::{error, info, instrument};
 
 use super::*;
 
@@ -41,43 +41,6 @@ impl Entity {
                 );
                 Err(err.into())
             }
-        }
-    }
-
-    #[instrument(skip(conn, update_comment), fields(comment_id, user_id))]
-    pub async fn update(
-        conn: &DbConn,
-        comment_id: i32,
-        user_id: i32,
-        update_comment: UpdateComment,
-    ) -> DbResult<Option<Model>> {
-        let comment: Option<Model> = Self::find_by_id(comment_id)
-            .filter(Column::UserId.eq(user_id))
-            .one(conn)
-            .await?;
-
-        if let Some(comment_model) = comment {
-            let mut comment_active: ActiveModel = comment_model.into();
-
-            if let Some(content) = update_comment.content {
-                comment_active.content = Set(content);
-            }
-
-            comment_active.updated_at = Set(update_comment.updated_at);
-
-            match comment_active.update(conn).await {
-                Ok(updated_comment) => {
-                    info!(comment_id, user_id, "Comment updated");
-                    Ok(Some(updated_comment))
-                }
-                Err(err) => {
-                    error!(comment_id, user_id, "Failed to update comment: {}", err);
-                    Err(err.into())
-                }
-            }
-        } else {
-            warn!(comment_id, user_id, "Comment not found for update");
-            Ok(None)
         }
     }
 

@@ -165,9 +165,16 @@ async fn stale_recovery_verification_cannot_consume_replacement_code() {
     let db = database().await;
     let existing = account(&db, true).await;
     let stale = recovery_code(&db, &existing).await;
-    forgot_password::Entity::regenerate(&db, existing.id, "replacement-hash".into())
-        .await
-        .unwrap();
+    let replaced = forgot_password::Entity::activate(
+        &db,
+        existing.id,
+        &existing.email,
+        "replacement-hash",
+        chrono::Utc::now().fixed_offset(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(replaced, 1);
     assert_eq!(
         forgot_password::Entity::consume_code(&db, &stale)
             .await
@@ -175,6 +182,62 @@ async fn stale_recovery_verification_cannot_consume_replacement_code() {
         0
     );
     forgot_password::Entity::verify_code(&db, &existing.email, "replacement-hash")
+        .await
+        .unwrap();
+}
+
+async fn age_recovery_code(db: &DatabaseConnection, code: forgot_password::Model) {
+    let mut aged: forgot_password::ActiveModel = code.into();
+    aged.updated_at = Set(chrono::Utc::now().fixed_offset()
+        - forgot_password::Entity::DELAY_TIME
+        - chrono::Duration::seconds(1));
+    aged.update(db).await.unwrap();
+}
+
+#[tokio::test]
+async fn parallel_wrong_guesses_burn_the_recovery_code() {
+    let db = database().await;
+    let existing = account(&db, true).await;
+    recovery_code(&db, &existing).await;
+    let guess =
+        |hash: &'static str| forgot_password::Entity::verify_code(&db, &existing.email, hash);
+    let (a, b, c, d, e, f, g) = tokio::join!(
+        guess("wrong-1"),
+        guess("wrong-2"),
+        guess("wrong-3"),
+        guess("wrong-4"),
+        guess("wrong-5"),
+        guess("wrong-6"),
+        guess("wrong-7"),
+    );
+    let wrong = [a, b, c, d, e, f, g].map(|result| result.unwrap_err().message);
+    let burned = guess("recovery-hash").await.unwrap_err();
+    assert!(wrong.iter().all(|message| *message == burned.message));
+    let row = forgot_password::Entity::find_query(&db, Some(existing.id), None, None)
+        .await
+        .unwrap();
+    assert_eq!(row.attempts, forgot_password::Entity::MAX_ATTEMPTS);
+}
+
+#[tokio::test]
+async fn delivered_recovery_code_survives_until_its_replacement_is_accepted() {
+    let db = database().await;
+    let existing = account(&db, true).await;
+    age_recovery_code(&db, recovery_code(&db, &existing).await).await;
+    let claim = |hash: &'static str| {
+        forgot_password::Entity::claim_for_email(&db, existing.id, &existing.email, hash)
+    };
+    let (first, second) = tokio::join!(claim("unsent-hash"), claim("unsent-hash"));
+    assert_eq!(
+        usize::from(first.unwrap().is_some()) + usize::from(second.unwrap().is_some()),
+        1
+    );
+    assert!(
+        forgot_password::Entity::verify_code(&db, &existing.email, "unsent-hash")
+            .await
+            .is_err()
+    );
+    forgot_password::Entity::verify_code(&db, &existing.email, "recovery-hash")
         .await
         .unwrap();
 }
@@ -402,11 +465,11 @@ async fn legacy_google_identity_cannot_link_to_another_account() {
 async fn stale_recovery_request_cannot_issue_code_to_previous_address() {
     let db = database().await;
     let existing = account(&db, true).await;
-    assert!(forgot_password::Entity::regenerate_for_email(
+    assert!(forgot_password::Entity::claim_for_email(
         &db,
         existing.id,
         "previous@example.com",
-        "recovery-hash".into(),
+        "recovery-hash",
     )
     .await
     .is_err());

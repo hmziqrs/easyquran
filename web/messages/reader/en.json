@@ -101,6 +101,7 @@
   "reader_your_note": "Your note",
   "reader_note_placeholder": "Write a reflection…",
   "reader_note_saved": "Saved on this device as you type.",
+  "reader_notes_save_failed": "Couldn't save your note on this device. Free up browser storage and try again.",
   "reader_primary_nav": "Primary",
   "reader_offline": "Offline",
   "reader_offline_title": "You are offline",

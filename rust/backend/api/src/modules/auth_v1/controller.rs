@@ -104,22 +104,9 @@ pub async fn log_out(
                 warn!(error = ?e, "log_out: failed to flush session record");
             }
             if let Some(tower_sid) = tower_sid {
-                if let Some(audit_id) = auth
-                    .backend()
-                    .lookup_session_mapping_by_tower(&state.sea_db, &tower_sid)
-                    .await
-                {
-                    if let Err(e) = user_session::Entity::revoke(&state.sea_db, audit_id).await {
-                        warn!(error = ?e, audit_id, "log_out: failed to revoke user_session audit row");
-                    }
-                }
-                if let Err(e) = auth
-                    .backend()
-                    .clear_session_mapping(&state.sea_db, &tower_sid)
-                    .await
-                {
-                    warn!(error = ?e, "log_out: failed to clear durable session binding");
-                }
+                auth.backend()
+                    .retire_bound_session(&state.sea_db, &tower_sid)
+                    .await;
             }
             info!("Logout successful");
             Ok((
@@ -1269,6 +1256,9 @@ async fn rotate_session_after_trust_change(
     if let Err(err) = auth.session().cycle_id().await {
         warn!(error = %err, "F#16: failed to rotate session id at trust transition; CSRF token NOT rebound");
         return Ok(false);
+    }
+    if let Some(old) = &old_tower {
+        auth.backend().terminate(old).await;
     }
     if let Err(err) = auth.session().save().await {
         warn!(error = %err, "F#16: failed to persist rotated session id at trust transition");

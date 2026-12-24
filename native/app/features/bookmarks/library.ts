@@ -3,7 +3,7 @@ import { AlertDialog } from "nsh/base";
 import { EqI18n, EqQuran, EqRoutes } from "eq-native";
 
 import { I18nStore, PlatformStore, SyncStore, tr } from "../../stores/app";
-import { pushUndo } from "../../stores/undo";
+import { pushUndo, undoEpoch } from "../../stores/undo";
 import { toast } from "../../ui";
 
 export type Args = Record<string, string | number>;
@@ -235,7 +235,7 @@ export function shortDate(ms: number): string {
 const version = signal(0);
 
 export function libraryVersion(): number {
-  return version();
+  return version() + SyncStore.version();
 }
 
 export function bumpLibrary(): void {
@@ -290,8 +290,9 @@ export async function attempt(run: () => Promise<unknown>): Promise<boolean> {
 
 export function offerUndo(message: string, revert: () => Promise<unknown>): void {
   let spent = false;
+  const epoch = undoEpoch();
   const run = async (): Promise<void> => {
-    if (spent) return;
+    if (spent || epoch !== undoEpoch()) return;
     spent = true;
     await attempt(revert);
   };

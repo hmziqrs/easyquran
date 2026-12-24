@@ -12,6 +12,8 @@ pub struct Model {
     pub code_hash: String,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
+    pub attempts: i32,
+    pub requested_at: Option<DateTimeWithTimeZone>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -35,6 +37,7 @@ impl ActiveModelBehavior for ActiveModel {}
 impl Entity {
     pub const DELAY_TIME: Duration = Duration::minutes(1);
     pub const EXPIRY_TIME: Duration = Duration::hours(3);
+    pub const MAX_ATTEMPTS: i32 = 5;
 
     pub fn generate_code() -> String {
         format!("{:06}", rand::rng().random_range(0..1_000_000u32))
@@ -44,10 +47,5 @@ impl Entity {
 impl Model {
     pub fn is_expired(&self) -> bool {
         Utc::now().fixed_offset() > self.updated_at + Entity::EXPIRY_TIME
-    }
-
-    pub fn is_in_delay(&self) -> bool {
-        let delay_time = self.updated_at + Entity::DELAY_TIME;
-        Utc::now().fixed_offset() < delay_time
     }
 }

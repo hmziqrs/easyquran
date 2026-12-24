@@ -3,6 +3,7 @@ import { computed, List, Text, View } from "nsh";
 
 import { activeTabHidesBar, isDesktopLayout, openRoute } from "../../shell/router";
 import { getSync, tr } from "../../stores/app";
+import { openThread } from "../../stores/entry";
 import { Badge, Button, NativeActionMenu, tabBarBottomInset, toast, type ActionMenuChoice } from "../../ui";
 import {
   attempt,
@@ -76,7 +77,7 @@ function statusLabel(thread: Thread): string {
   return tr("reader_threads_paused", "Paused");
 }
 
-function openThread(thread: Thread): void {
+function openStart(thread: Thread): void {
   openRoute(versePath(thread.surah, thread.ayah, thread.sourceId));
 }
 
@@ -87,7 +88,7 @@ async function startOver(): Promise<void> {
   });
   if (!ok) return;
   const thread: Thread | null = next;
-  if (thread !== null) openThread(thread);
+  if (thread !== null) openStart(thread);
 }
 
 async function clearHistory(): Promise<void> {
@@ -179,17 +180,14 @@ function HistoryRow(props: { item: () => Item }): JSX.Element {
   );
 }
 
-function ResumeCard(props: { offer: string; thread: Thread | null }): JSX.Element {
-  const title = (): string => {
-    const thread = props.thread;
-    if (thread === null) return tr("reader_threads_title", "Continue reading");
-    return trf("reader_continue_reading", "Continue reading — {reference}", { reference: reference(thread.surah, thread.ayah) });
-  };
+function ResumeCard(props: { thread: Thread }): JSX.Element {
+  const title = (): string =>
+    trf("reader_continue_reading", "Continue reading — {reference}", { reference: reference(props.thread.surah, props.thread.ayah) });
   return (
     <View class="gap-2 rounded-lg border border-border bg-card p-3" testID="resume-offer">
       <Text class="text-sm font-semibold text-foreground">{title()}</Text>
       <View class="flex-row flex-wrap gap-2">
-        <Button size="sm" onPress={() => openRoute(props.offer)} testID="resume-open">
+        <Button size="sm" onPress={() => openThread(props.thread)} testID="resume-open">
           {tr("reader_reading_bookmark_open", "Open")}
         </Button>
         <Button size="sm" variant="outline" onPress={() => void startOver()} testID="resume-start-over">
@@ -228,14 +226,14 @@ function ReadingMarkCard(props: { mark: ReadingMark }): JSX.Element {
 export function HistoryScreen(): JSX.Element {
   const data = loader(readSnapshot, EMPTY);
   const items = computed(() => buildItems(data.value()));
-  const offerThread = computed((): Thread | null => data.value().open[0] ?? null);
+  const offerThread = computed((): Thread | null => data.value().open.find((thread) => thread.id === data.value().offer) ?? null);
   const emptyText = (): string => {
     if (data.loading()) return tr("reader_bookmarks_loading", "Loading your bookmarks…");
     return tr("reader_threads_empty", "Open any surah and start reading — it will wait for you here.");
   };
   const header = (
     <View class="gap-3 px-4 pb-2 pt-3">
-      <If when={data.value().offer}>{(offer) => <ResumeCard offer={offer()} thread={offerThread()} />}</If>
+      <If when={offerThread()}>{(thread) => <ResumeCard thread={thread()} />}</If>
       <If when={data.value().mark}>{(mark) => <ReadingMarkCard mark={mark()} />}</If>
       <View class="flex-row items-center justify-between gap-2">
         <Text class="flex-1 text-xs text-muted-foreground">{tr("reader_threads_history_empty", "Finished and paused readings show up here.")}</Text>

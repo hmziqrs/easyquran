@@ -26,6 +26,7 @@ const VERIFIED: UserProfile = { ...UNVERIFIED, id: 10, is_verified: true };
 function mockClient(): AuthClient & {
   unsafeRequest: ReturnType<typeof vi.fn>;
   refreshCsrf: ReturnType<typeof vi.fn>;
+  getUser: ReturnType<typeof vi.fn>;
 } {
   return {
     unsafeRequest: vi.fn(),
@@ -167,7 +168,7 @@ describe("RegisterFlow register->login->verification", () => {
   it("register 409 AUTH_ALREADY_AUTHENTICATED -> adopts the live session, done", async () => {
     const client = mockClient();
     const state = mockState();
-    state.probe.mockResolvedValue({ kind: "authenticated", user: VERIFIED });
+    client.getUser.mockResolvedValue({ kind: "authenticated", user: VERIFIED });
     client.unsafeRequest.mockResolvedValueOnce(
       err(409, { type: "AUTH_ALREADY_AUTHENTICATED", message: "Already authenticated" }),
     );
@@ -185,7 +186,7 @@ describe("RegisterFlow register->login->verification", () => {
   it("register ok but login 409 AUTH_ALREADY_AUTHENTICATED -> adopts the live session", async () => {
     const client = mockClient();
     const state = mockState();
-    state.probe.mockResolvedValue({ kind: "authenticated", user: VERIFIED });
+    client.getUser.mockResolvedValue({ kind: "authenticated", user: VERIFIED });
     client.unsafeRequest
       .mockResolvedValueOnce(okStatus(201, UNVERIFIED))
       .mockResolvedValueOnce(err(409, { type: "AUTH_ALREADY_AUTHENTICATED" }));

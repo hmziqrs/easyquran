@@ -4,7 +4,16 @@ import { authClient, type AuthRequestResult, type UnsafeRequestInit } from "#lib
 import { authState } from "#lib/auth/auth-state.svelte.js";
 import { deviceIdFor } from "#lib/device/identity.js";
 import type { JsonRecord, JsonValue } from "#lib/storage/decoders.js";
-import { asArray, asNumber, asObject, asString, readJSON, trailingDebounce, tryWriteJSON } from "#lib/storage/index.js";
+import {
+  asArray,
+  asNumber,
+  asObject,
+  asString,
+  onPageHide,
+  readJSON,
+  trailingDebounce,
+  tryWriteJSON,
+} from "#lib/storage/index.js";
 import { createClock, localClockStorage, type SyncClock } from "#lib/sync/clock.js";
 import {
   registerDomain,
@@ -33,8 +42,10 @@ export interface PreferenceRow {
 }
 
 export interface PreferenceSource {
+  readonly signedInOnly?: boolean;
   read(): ReadonlyMap<string, JsonValue>;
   apply(values: ReadonlyMap<string, JsonValue>): void;
+  defaults?(): ReadonlyMap<string, JsonValue>;
 }
 
 export interface PreferencesAuthLike {
@@ -44,6 +55,9 @@ export interface PreferencesAuthLike {
 export interface PreferencesStateLike {
   readonly authenticated: boolean;
   readonly user: { readonly id: number } | null;
+  readonly unknown?: boolean;
+  readonly sessionHint?: { readonly userId: number | null } | null;
+  notifySessionLost?(): void;
 }
 
 export interface PreferencesDeps {
@@ -112,9 +126,11 @@ export class PreferencesStore {
   #epoch: string | null = null;
   #baselined = false;
   #clock: SyncClock | null = null;
+  #hydrated = false;
   #registered: string | null = null;
   #sources: PreferenceSource[] = [];
   #applying = false;
+  #echoes = new Map<string, string>();
   #capture = trailingDebounce(() => this.capture(), CAPTURE_DEBOUNCE_MS);
 
   constructor(deps: PreferencesDeps = {}) {
@@ -147,20 +163,40 @@ export class PreferencesStore {
     this.#afterWrite();
   }
 
+  get unsyncedCount(): number {
+    if (this.#accountId() === null) return 0;
+    return [...this.#rows.values()].filter((row) => row.dirty && !row.rejected).length;
+  }
+
   onAuthTransition(): void {
     if (!browser) return;
     const next = this.#resolveOwner();
-    if (next === this.#owner && (next === LOCAL_OWNER || this.#registered !== null)) return;
-    const absorbing = this.#owner === LOCAL_OWNER && next !== LOCAL_OWNER ? this.#rows : null;
-    this.#load(next);
-    if (absorbing !== null) this.#absorb(absorbing);
-    const accountId = this.#accountId();
-    if (accountId !== null) this.#registerFor(accountId);
+    if (next !== this.#owner) {
+      this.#capture.cancel();
+      this.#load(next);
+      this.#applyStored();
+    }
+    this.#bind();
+  }
+
+  capturePending(): void {
+    if (!this.#capture.pending) return;
+    this.#capture.cancel();
+    if (this.#captureRows()) this.#persist();
   }
 
   hydrate(): void {
+    if (!browser || this.#hydrated) return;
+    this.#hydrated = true;
     this.#load(this.#resolveOwner());
-    this.onAuthTransition();
+    this.#applyStored();
+    this.#bind();
+    window.addEventListener("storage", (event) => {
+      if (event.key !== storageKey(this.#owner)) return;
+      if (this.#owner === LOCAL_OWNER) this.#load(LOCAL_OWNER);
+      else this.#mergeStored();
+    });
+    onPageHide(() => this.capturePending());
   }
 
   dirtyRows(): readonly RoundRow[] {
@@ -171,17 +207,7 @@ export class PreferencesStore {
   }
 
   capture(): void {
-    if (this.#accountId() === null || !this.#baselined) return;
-    let changed = false;
-    for (const source of this.#sources) {
-      for (const [key, value] of source.read()) {
-        const row = this.#rows.get(key);
-        if (row !== undefined && sameValue(row.value, value)) continue;
-        this.#put(key, value);
-        changed = true;
-      }
-    }
-    if (changed) this.#afterWrite();
+    if (this.#captureRows()) this.#afterWrite();
   }
 
   applyRound(raw: JsonValue, sent: readonly RoundRow[]): RowRoundResult {
@@ -234,13 +260,15 @@ export class PreferencesStore {
     const latest = asNumber(obj.latestRev, 0, Number.MAX_SAFE_INTEGER) ?? 0;
     const epoch = asString(obj.syncEpoch) ?? null;
     const restored = (this.#epoch !== null && epoch !== this.#epoch) || this.#since > latest;
-    if (restored) {
-      for (const [key, row] of rows) rows.set(key, { ...row, dirty: row.stamp !== null });
-    }
+    if (restored) this.#markAllDirty(rows);
     const more = obj.more === true;
     this.#since = restored ? 0 : (asNumber(obj.rev, 0, Number.MAX_SAFE_INTEGER) ?? this.#since);
     this.#epoch = epoch ?? this.#epoch;
     return { restored, more };
+  }
+
+  #markAllDirty(rows: Map<string, PreferenceRow>): void {
+    for (const [key, row] of rows) rows.set(key, { ...row, dirty: row.stamp !== null });
   }
 
   #applyResult(result: RoundResult, sent: RoundRow | undefined, rows: Map<string, PreferenceRow>): void {
@@ -255,14 +283,62 @@ export class PreferencesStore {
     rows.set(result.id, { ...mine, stamp: lower ? result.stamp : mine.stamp, dirty: false });
   }
 
+  #captureRows(): boolean {
+    if (this.#accountId() === null || !this.#baselined || this.#resolveOwner() !== this.#owner) return false;
+    let changed = false;
+    for (const source of this.#liveSources()) {
+      const defaults = source.defaults?.();
+      for (const [key, value] of source.read()) {
+        if (this.#isEcho(key, value)) continue;
+        const row = this.#rows.get(key);
+        const held = row === undefined ? defaults?.get(key) : row.value;
+        if (held !== undefined && sameValue(held, value)) continue;
+        this.#put(key, value);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  #liveSources(): readonly PreferenceSource[] {
+    const accountId = this.#accountId();
+    if (accountId !== null && accountId === this.#signedInId()) return this.#sources;
+    return this.#sources.filter((source) => source.signedInOnly !== true);
+  }
+
+  #applyStored(): void {
+    this.#applyToSources(new Map([...this.#rows.values()].map((row) => [row.key, row.value])));
+  }
+
   #applyToSources(values: ReadonlyMap<string, JsonValue>): void {
     if (values.size === 0) return;
+    const sources = this.#liveSources();
     this.#applying = true;
     try {
-      for (const source of this.#sources) source.apply(values);
+      for (const source of sources) source.apply(values);
     } finally {
       this.#applying = false;
     }
+    this.#rememberEchoes(values, sources);
+  }
+
+  #rememberEchoes(values: ReadonlyMap<string, JsonValue>, sources: readonly PreferenceSource[]): void {
+    for (const source of sources) {
+      for (const [key, live] of source.read()) {
+        const incoming = values.get(key);
+        if (incoming === undefined) continue;
+        if (sameValue(incoming, live)) this.#echoes.delete(key);
+        else this.#echoes.set(key, canonicalJson(live));
+      }
+    }
+  }
+
+  #isEcho(key: string, value: JsonValue): boolean {
+    const echo = this.#echoes.get(key);
+    if (echo === undefined) return false;
+    if (echo === canonicalJson(value)) return true;
+    this.#echoes.delete(key);
+    return false;
   }
 
   #put(key: string, value: JsonValue): void {
@@ -298,6 +374,7 @@ export class PreferencesStore {
 
   #load(owner: string): void {
     this.#unregisterCurrent();
+    this.#echoes.clear();
     this.#owner = owner;
     this.#clock = owner === LOCAL_OWNER ? null : createClock(deviceIdFor(owner), localClockStorage(owner));
     const stored = asObject(readJSON(storageKey(owner)));
@@ -308,8 +385,36 @@ export class PreferencesStore {
     this.#baselined = stored?.baselined === true;
   }
 
-  #absorb(local: ReadonlyMap<string, PreferenceRow>): void {
-    const bookmark = local.get(READING_BOOKMARK_KEY);
+  #mergeStored(): void {
+    const stored = asObject(readJSON(storageKey(this.#owner)));
+    if (stored === undefined) return;
+    const rows = new Map(this.#rows);
+    const updated = new Map<string, JsonValue>();
+    for (const incoming of asArray(stored.rows, decodeRow)) {
+      this.#clock?.observe(incoming.stamp);
+      const mine = rows.get(incoming.key);
+      if (mine !== undefined && compareStamps(mine.stamp, incoming.stamp) >= 0) continue;
+      rows.set(incoming.key, incoming);
+      updated.set(incoming.key, incoming.value);
+    }
+    this.#rows = rows;
+    const epoch = asString(stored.epoch) ?? null;
+    if (epoch !== null && this.#epoch !== null && epoch !== this.#epoch) {
+      this.#markAllDirty(rows);
+      this.#since = 0;
+      this.#epoch = epoch;
+    } else {
+      const since = asNumber(stored.since, 0, Number.MAX_SAFE_INTEGER) ?? 0;
+      this.#since = this.#since === 0 ? 0 : Math.max(this.#since, since);
+      this.#epoch = this.#epoch ?? epoch;
+    }
+    if (stored.baselined === true) this.#baselined = true;
+    this.#applyToSources(updated);
+  }
+
+  #absorbLocalBookmark(): void {
+    const local = asArray(asObject(readJSON(storageKey(LOCAL_OWNER)))?.rows, decodeRow);
+    const bookmark = local.find((row) => row.key === READING_BOOKMARK_KEY);
     if (bookmark === undefined || bookmark.value === null) return;
     const setAt = asNumber(asObject(bookmark.value)?.setAt, 0, Number.MAX_SAFE_INTEGER) ?? 0;
     const row: PreferenceRow = {
@@ -325,9 +430,27 @@ export class PreferencesStore {
     this.#persist();
   }
 
+  #signedInId(): number | null {
+    return this.#state.authenticated && this.#state.user !== null ? this.#state.user.id : null;
+  }
+
   #resolveOwner(): string {
-    if (this.#state.authenticated && this.#state.user !== null) return String(this.#state.user.id);
-    return LOCAL_OWNER;
+    const hinted = this.#state.unknown === true ? (this.#state.sessionHint?.userId ?? null) : null;
+    const id = this.#signedInId() ?? hinted;
+    return id === null ? LOCAL_OWNER : String(id);
+  }
+
+  #bind(): void {
+    const accountId = this.#accountId();
+    if (accountId === null || accountId !== this.#signedInId()) {
+      this.#unregisterCurrent();
+      return;
+    }
+    if (this.#registered !== null) return;
+    this.#capture.flush();
+    this.#absorbLocalBookmark();
+    this.#applyStored();
+    this.#registerFor(accountId);
   }
 
   #accountId(): number | null {
@@ -345,14 +468,15 @@ export class PreferencesStore {
   #registerFor(ownerId: number): void {
     const name = `preferences.user:${ownerId}`;
     this.#registered = name;
-    const isCurrent = (): boolean => this.#registered === name && this.#accountId() === ownerId;
+    const isCurrent = (): boolean =>
+      this.#registered === name && this.#accountId() === ownerId && this.#signedInId() === ownerId;
     this.#register({
       name,
       sync: () => Promise.reject(new Error("preferences sync through rounds, not the outbox")),
       applyServer: () => undefined,
-      round: async (signal) => {
+      round: async (signal, options) => {
         if (!isCurrent() || signal?.aborted) throw new SyncPausedError("preference sync paused");
-        const sent = this.dirtyRows();
+        const sent = options?.pullOnly === true ? [] : this.dirtyRows();
         const res = await this.#auth.unsafeRequest<JsonValue>(SYNC_PATH, {
           method: "POST",
           body: { expectedUserId: ownerId, client: SYNC_CLIENT, since: this.#since, mutations: sent },
@@ -362,6 +486,11 @@ export class PreferencesStore {
         if (!res.ok) {
           throwForFailure("preference sync", res, {
             mismatchMessage: "Preference sync account changed",
+            onAccountMismatch: () => {
+              if (!isCurrent()) return;
+              this.#unregisterCurrent();
+              this.#state.notifySessionLost?.();
+            },
           });
         }
         return this.applyRound(res.data, sent);

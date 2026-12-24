@@ -14,6 +14,7 @@ const RETRY_CAP_MS: i64 = 60_000;
 const RETRY_JITTER_FRACTION: f64 = 0.25;
 pub const PERIODIC_FLUSH_MS: i64 = 30_000;
 const MAX_ROUNDS_PER_FLUSH: usize = 50;
+const PUSH_ONLY_SINCE: i64 = i64::MAX;
 
 pub fn retry_delay_ms(failures: u32) -> i64 {
     let bounded = failures.clamp(1, 6);
@@ -92,6 +93,18 @@ pub fn apply_round(
         SyncDomain::Sessions => sessions::apply_round(store, response, sent),
         SyncDomain::Preferences => preferences::apply_round(store, response, sent),
     }
+}
+
+fn apply_pushed(
+    store: &mut AppStore,
+    user_id: i64,
+    response: &Value,
+    sent: &[Value],
+) -> Result<RoundApplied, StoreError> {
+    if store.account_id() != Some(user_id) {
+        return Err(StoreError::AccountChanged);
+    }
+    bookmarks::apply_pushed(store, response, sent)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -244,9 +257,16 @@ pub fn should_run(engine: &SyncEngine, input: PollInput) -> Option<Trigger> {
     (input.focused && stale).then_some(Trigger::Periodic)
 }
 
+pub fn pulled_revision(store: &AppStore) -> Result<i64, StoreError> {
+    SyncDomain::ALL.into_iter().try_fold(0, |sum, domain| {
+        Ok(sum + Position::load(store.owner_conn(), domain)?.since)
+    })
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FlushReport {
     pub coalesced: bool,
+    pub changed: bool,
     pub settings: Vec<(String, Value)>,
     pub capture_settings: bool,
 }
@@ -281,6 +301,9 @@ where
     }
     let _running = RunningGuard(engine);
     let mut report = FlushReport::default();
+    let before = runner
+        .run(Box::new(|s: &mut AppStore| pulled_revision(s)))
+        .await;
     let mut only = options.only;
     loop {
         engine.borrow_mut().again = false;
@@ -290,6 +313,10 @@ where
         }
         only = None;
     }
+    let after = runner
+        .run(Box::new(|s: &mut AppStore| pulled_revision(s)))
+        .await;
+    report.changed = before != after;
     report
 }
 
@@ -395,6 +422,8 @@ where
         }
         held
     };
+    let mut push_only = false;
+    let mut pushed_after_too_large = false;
     for _ in 0..MAX_ROUNDS_PER_FLUSH {
         let job_client = client.clone();
         let prepared = runner
@@ -413,18 +442,33 @@ where
         };
         let PreparedRound {
             user_id,
-            body,
+            mut body,
             sent,
         } = prepared;
+        if push_only {
+            // why: the server commits pushed rows before a 507 and returns results only to a delta request.
+            body["since"] = json!(PUSH_ONLY_SINCE);
+        }
+        let full_push = body["since"] == 0 && !sent.is_empty();
         let response = match post.post_json(domain.path(), body).await {
             Ok(response) => response,
             Err(err) => {
                 let failure = classify(domain.label(), domain.mismatch_message(), &err);
+                if matches!(failure, RoundFailure::SnapshotTooLarge { .. })
+                    && domain == SyncDomain::Bookmarks
+                    && full_push
+                    && !pushed_after_too_large
+                {
+                    pushed_after_too_large = true;
+                    push_only = true;
+                    continue;
+                }
                 match on_failure(engine, runner, domain, failure, pull_only, (options.now)()).await
                 {
                     Some(outcome) => return outcome,
                     None => {
                         pull_only = true;
+                        push_only = false;
                         continue;
                     }
                 }
@@ -432,7 +476,11 @@ where
         };
         let applied = runner
             .run(Box::new(move |s: &mut AppStore| {
-                let applied = apply_round(s, domain, user_id, &response, &sent);
+                let applied = if push_only {
+                    apply_pushed(s, user_id, &response, &sent)
+                } else {
+                    apply_round(s, domain, user_id, &response, &sent)
+                };
                 let capture = applied.is_ok() && s.take_settings_capture_due();
                 applied.map(|a| (a, capture))
             }))
@@ -454,6 +502,10 @@ where
             let mut e = engine.borrow_mut();
             e.last_sync_at = Some((options.now)());
             e.last_error = None;
+        }
+        if push_only {
+            push_only = applied.more;
+            continue;
         }
         if pull_only {
             if !applied.more {

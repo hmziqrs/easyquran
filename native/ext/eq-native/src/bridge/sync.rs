@@ -1,13 +1,15 @@
 use std::{
     cell::{Cell, RefCell},
+    collections::HashSet,
     rc::Rc,
     sync::{Arc, Mutex},
     time::Duration,
 };
 
 use eq_core::{
-    api::ApiClient,
+    api::{ApiClient, AuthPhase, types::UserProfile},
     clock::SystemClock,
+    device::{identity::device_id_for, register::ensure_device_registered},
     home::{
         AppCatalog,
         daily_ayah::{daily_verse, ms_until_utc_midnight, utc_date_key},
@@ -15,16 +17,17 @@ use eq_core::{
     },
     kv::KeyValue,
     store::{
-        AppStore, StoreError,
+        AppStore, SignInReport, StoreError,
         bookmarks::{self, Bookmark, BookmarkFolder, DeletedFolder, ToggleResult},
-        goals, home,
+        goals, home, notes,
         preferences::{self, ReadingBookmark},
         sessions::{self, EntryIntent, HistoryClear, ReaderTarget, ReadingThread},
     },
     sync::{
         SyncDomain,
         engine::{
-            self, FlushOptions, StoreFuture, StoreJob, StoreRunner, SyncEngine, store_counts,
+            self, FlushOptions, PollInput, StoreFuture, StoreJob, StoreRunner, SyncEngine,
+            should_run, store_counts,
         },
         ids::OsRandom,
         round_status::ClientInfo,
@@ -38,11 +41,13 @@ use super::{
     auth::EqAuth,
     common::{BridgeKv, err, now_ms, off_thread},
 };
+use crate::services::{auth::device_env, consent::ConsentStore};
 
 type Db = Arc<Mutex<AppStore>>;
 
 const EDIT_FLUSH_DELAY: Duration = Duration::from_secs(2);
 const SESSION_FLUSH_DELAY: Duration = Duration::from_secs(4);
+const POLL_TICK: Duration = Duration::from_secs(5);
 const LOCAL_OWNER: &str = "local";
 
 #[derive(Debug, Clone, Default, PartialEq, JsObject)]
@@ -87,23 +92,44 @@ impl StoreRunner for BlockingRunner {
     }
 }
 
+type Owned<T> = Option<(Option<i64>, T)>;
+
 #[derive(Default)]
 struct Undo {
-    folder: Option<DeletedFolder>,
-    bookmarks: Vec<Bookmark>,
-    history: Option<HistoryClear>,
-    reading_bookmark: Option<Option<ReadingBookmark>>,
+    folder: Owned<DeletedFolder>,
+    bookmarks: Owned<Vec<Bookmark>>,
+    history: Owned<HistoryClear>,
+    reading_bookmark: Owned<Option<ReadingBookmark>>,
 }
 
 struct Shared {
     db: RefCell<Option<Db>>,
-    engine: Rc<RefCell<SyncEngine>>,
+    engine: RefCell<Rc<RefCell<SyncEngine>>>,
     post: RefCell<Option<Rc<ApiClient>>>,
     online: Cell<bool>,
-    scheduled: RefCell<Vec<(SyncDomain, Spawned<()>)>>,
+    scheduled: RefCell<HashSet<SyncDomain>>,
     account_tail: RefCell<Option<oneshot::Receiver<()>>>,
     undo: RefCell<Undo>,
     owner: RefCell<String>,
+    wanted: RefCell<Option<Option<UserProfile>>>,
+    bound: Cell<Option<Option<i64>>>,
+    early_notes: RefCell<HashSet<String>>,
+    registering: Cell<bool>,
+    listener: RefCell<Option<Callback<JsonValue>>>,
+}
+
+fn fresh_engine() -> Rc<RefCell<SyncEngine>> {
+    Rc::new(RefCell::new(SyncEngine::new(ClientInfo::default())))
+}
+
+fn engine_of(shared: &Shared) -> Rc<RefCell<SyncEngine>> {
+    shared.engine.borrow().clone()
+}
+
+fn notify(shared: &Shared, change: JsonValue) {
+    if let Some(listener) = shared.listener.borrow().as_ref() {
+        listener.post(change);
+    }
 }
 
 fn db_of(shared: &Shared) -> Result<Db, String> {
@@ -143,8 +169,9 @@ async fn flush_now(shared: Rc<Shared>, only: Option<SyncDomain>) -> JsonValue {
     };
     let runner = BlockingRunner(db);
     let now = now_ms;
+    let engine = engine_of(&shared);
     let report = engine::flush(
-        &shared.engine,
+        &engine,
         &runner,
         &*post,
         FlushOptions {
@@ -156,6 +183,12 @@ async fn flush_now(shared: Rc<Shared>, only: Option<SyncDomain>) -> JsonValue {
     )
     .await;
     let settings: Map<String, JsonValue> = report.settings.into_iter().collect();
+    if !settings.is_empty() {
+        notify(&shared, json!({ "kind": "settings", "settings": settings }));
+    }
+    if report.changed {
+        notify(&shared, json!({ "kind": "synced" }));
+    }
     json!({
         "coalesced": report.coalesced,
         "settings": settings,
@@ -164,28 +197,53 @@ async fn flush_now(shared: Rc<Shared>, only: Option<SyncDomain>) -> JsonValue {
 }
 
 fn schedule_flush(shared: &Rc<Shared>, domain: SyncDomain) {
+    if !shared.scheduled.borrow_mut().insert(domain) {
+        return;
+    }
     let delay = match domain {
         SyncDomain::Sessions => SESSION_FLUSH_DELAY,
         _ => EDIT_FLUSH_DELAY,
     };
     let task_shared = shared.clone();
     // why: writes must flush even after the view that started them is gone, so the timer runs under no view owner.
-    let task = Owner::detached().run(|| {
+    Owner::detached().run(|| {
         spawn(async move {
             timer(delay).await;
+            task_shared.scheduled.borrow_mut().remove(&domain);
             let _ = flush_now(task_shared, Some(domain)).await;
-        })
+        });
     });
-    let previous = {
-        let mut scheduled = shared.scheduled.borrow_mut();
-        let at = scheduled.iter().position(|(d, _)| *d == domain);
-        let old = at.map(|i| scheduled.remove(i).1);
-        scheduled.push((domain, task));
-        old
-    };
-    if let Some(old) = previous {
-        old.cancel();
+}
+
+async fn poll(shared: &Rc<Shared>) {
+    let state = lifecycle().name();
+    if state == "background" {
+        return;
     }
+    let due = should_run(
+        &engine_of(shared).borrow(),
+        PollInput {
+            now: now_ms(),
+            focused: state == "active",
+            online: shared.online.get(),
+            signed_in: shared.bound.get().flatten().is_some(),
+        },
+    );
+    if due.is_some() {
+        let _ = flush_now(shared.clone(), None).await;
+    }
+}
+
+fn start_polling(shared: &Rc<Shared>) {
+    let task_shared = shared.clone();
+    Owner::detached().run(|| {
+        spawn(async move {
+            loop {
+                timer(POLL_TICK).await;
+                poll(&task_shared).await;
+            }
+        });
+    });
 }
 
 fn kick(shared: &Rc<Shared>) {
@@ -214,6 +272,138 @@ async fn account_turn(shared: &Shared) -> oneshot::Sender<()> {
         let _ = previous.await;
     }
     tx
+}
+
+fn move_early_notes(shared: &Shared, account: Option<i64>) {
+    let keys = std::mem::take(&mut *shared.early_notes.borrow_mut());
+    let Some(user_id) = account else {
+        return;
+    };
+    if keys.is_empty() {
+        return;
+    }
+    let owner = user_id.to_string();
+    let mut guest = notes_envelope(LOCAL_OWNER);
+    let mut mine = notes_envelope(&owner);
+    notes::adopt(&mut mine, &mut guest, &keys);
+    let saved = save_envelope(&owner, &mine).and_then(|()| save_envelope(LOCAL_OWNER, &guest));
+    if let Err(e) = saved {
+        log::warn!("notes written during sign-in not moved: {e}");
+    }
+}
+
+fn adopt_binding(shared: &Shared, account: Option<i64>) {
+    let before = shared.bound.replace(Some(account));
+    if before.is_none() {
+        move_early_notes(shared, account);
+    }
+    if before.flatten() == account {
+        return;
+    }
+    *shared.engine.borrow_mut() = fresh_engine();
+    *shared.undo.borrow_mut() = Undo::default();
+    *shared.owner.borrow_mut() =
+        account.map_or_else(|| LOCAL_OWNER.to_owned(), |id| id.to_string());
+    notify(shared, json!({ "kind": "account", "userId": account }));
+}
+
+async fn switch_to(
+    shared: &Shared,
+    target: Option<(i64, String)>,
+) -> Result<SignInReport, String> {
+    let account = target.as_ref().map(|(id, _)| *id);
+    let report = run(shared, move |store| {
+        if store.account_id() == account {
+            return Ok(SignInReport::default());
+        }
+        match target {
+            Some((user_id, device_id)) => store.sign_in(user_id, &device_id),
+            None => {
+                store.sign_out();
+                Ok(SignInReport::default())
+            }
+        }
+    })
+    .await?;
+    adopt_binding(shared, account);
+    Ok(report)
+}
+
+fn reconcile(shared: &Rc<Shared>) {
+    let task_shared = shared.clone();
+    Owner::detached().run(|| {
+        spawn(async move {
+            let turn = account_turn(&task_shared).await;
+            let wanted = task_shared.wanted.borrow().clone();
+            if let Some(wanted) = wanted
+                && task_shared.db.borrow().is_some()
+            {
+                let target = wanted.map(|user| {
+                    let device_id = device_id_for(&BridgeKv, user.id, user.is_minor);
+                    (i64::from(user.id), device_id)
+                });
+                match switch_to(&task_shared, target).await {
+                    Ok(_) => kick(&task_shared),
+                    Err(e) => log::warn!("account binding failed: {e}"),
+                }
+            }
+            let _ = turn.send(());
+        });
+    });
+}
+
+fn register_device(shared: &Rc<Shared>) {
+    if shared.registering.replace(true) {
+        return;
+    }
+    let task_shared = shared.clone();
+    Owner::detached().run(|| {
+        spawn(async move {
+            let mut tried = None;
+            loop {
+                let user = task_shared.wanted.borrow().clone().flatten();
+                let client = task_shared.post.borrow().clone();
+                let (Some(user), Some(client)) = (user, client) else {
+                    break;
+                };
+                if tried.replace(user.id) == Some(user.id) {
+                    break;
+                }
+                let Ok(env) = off_thread(device_env).await else {
+                    break;
+                };
+                if let Err(e) = ensure_device_registered(
+                    &client,
+                    &BridgeKv,
+                    &SystemClock,
+                    &env,
+                    &user,
+                    None,
+                )
+                .await
+                {
+                    log::warn!("device registration failed: {e}");
+                }
+            }
+            task_shared.registering.set(false);
+        });
+    });
+}
+
+fn follow_auth(shared: &Rc<Shared>, phase: &AuthPhase) {
+    if matches!(phase, AuthPhase::Unknown) {
+        return;
+    }
+    let user = phase.user().cloned();
+    let consent = ConsentStore::get();
+    consent.set_minor_account(user.as_ref().is_some_and(|u| u.is_minor));
+    consent.mark_auth_resolved();
+    let signed_in = user.is_some();
+    *shared.wanted.borrow_mut() = Some(user);
+    reconcile(shared);
+    if signed_in {
+        register_device(shared);
+    }
 }
 
 fn folder_json(f: &BookmarkFolder) -> JsonValue {
@@ -334,31 +524,46 @@ impl EqSync {
         Self {
             shared: Rc::new(Shared {
                 db: RefCell::new(None),
-                engine: Rc::new(RefCell::new(SyncEngine::new(ClientInfo::default()))),
+                engine: RefCell::new(fresh_engine()),
                 post: RefCell::new(None),
                 online: Cell::new(true),
-                scheduled: RefCell::new(Vec::new()),
+                scheduled: RefCell::new(HashSet::new()),
                 account_tail: RefCell::new(None),
                 undo: RefCell::new(Undo::default()),
                 owner: RefCell::new(LOCAL_OWNER.to_owned()),
+                wanted: RefCell::new(None),
+                bound: Cell::new(None),
+                early_notes: RefCell::new(HashSet::new()),
+                registering: Cell::new(false),
+                listener: RefCell::new(None),
             }),
         }
     }
 
     pub fn attach(&self, auth: &EqAuth) {
         *self.shared.post.borrow_mut() = Some(auth.client.clone());
+        let shared = self.shared.clone();
+        auth.machine
+            .subscribe(move |phase| follow_auth(&shared, phase));
+        follow_auth(&self.shared, &auth.machine.phase());
+        start_polling(&self.shared);
+    }
+
+    pub fn on_change(&self, #[args(change)] listener: Callback<JsonValue>) {
+        *self.shared.listener.borrow_mut() = Some(listener);
     }
 
     pub fn set_online(&self, online: bool) {
         let was = self.shared.online.replace(online);
         if online && !was {
-            self.shared.engine.borrow_mut().note_online();
+            engine_of(&self.shared).borrow_mut().note_online();
+            register_device(&self.shared);
             kick(&self.shared);
         }
     }
 
     pub fn clear_session_lost(&self) {
-        self.shared.engine.borrow_mut().clear_session_lost();
+        engine_of(&self.shared).borrow_mut().clear_session_lost();
     }
 
     #[getter]
@@ -379,6 +584,7 @@ impl EqSync {
         .await?
         .map_err(err)?;
         *shared.db.borrow_mut() = Some(Arc::new(Mutex::new(store)));
+        reconcile(&shared);
         Ok(())
     }
 
@@ -387,7 +593,7 @@ impl EqSync {
         let counts = run(&shared, |store| store_counts(store))
             .await
             .unwrap_or_default();
-        let s = shared.engine.borrow().status(counts, now_ms());
+        let s = engine_of(&shared).borrow().status(counts, now_ms());
         Ok(json!({
             "phase": format!("{:?}", s.phase).to_lowercase(),
             "pending": s.pending,
@@ -420,11 +626,9 @@ impl EqSync {
     ) -> Result<JsonValue, String> {
         let shared = this.with(|s| s.shared.clone());
         let turn = account_turn(&shared).await;
-        shared.engine.borrow_mut().reset_for_account();
-        let report = run(&shared, move |store| store.sign_in(user_id, &device_id)).await;
+        let report = switch_to(&shared, Some((user_id, device_id))).await;
         let _ = turn.send(());
         let report = report?;
-        *shared.owner.borrow_mut() = user_id.to_string();
         kick(&shared);
         Ok(json!({
             "absorbedBookmarks": report.absorbed_bookmarks,
@@ -436,35 +640,36 @@ impl EqSync {
     pub async fn sign_out(this: Instance<Self>) -> Result<(), String> {
         let shared = this.with(|s| s.shared.clone());
         let turn = account_turn(&shared).await;
-        let out = run(&shared, |store| {
-            store.sign_out();
-            Ok(())
-        })
-        .await;
+        let out = switch_to(&shared, None).await;
         let _ = turn.send(());
-        shared.engine.borrow_mut().reset_for_account();
-        *shared.owner.borrow_mut() = LOCAL_OWNER.to_owned();
-        out
+        out.map(|_| ())
     }
 
     pub async fn purge(this: Instance<Self>, user_id: i64) -> Result<(), String> {
         let shared = this.with(|s| s.shared.clone());
         let turn = account_turn(&shared).await;
         let out = run(&shared, move |store| {
-            store.sign_out();
-            store.purge_account(user_id)
+            store.purge_account(user_id)?;
+            Ok(store.account_id())
         })
         .await;
+        if let Ok(account) = &out
+            && shared.bound.get().is_some()
+        {
+            adopt_binding(&shared, *account);
+        }
         let _ = turn.send(());
         BridgeKv.remove(&notes_key(&user_id.to_string()));
-        *shared.owner.borrow_mut() = LOCAL_OWNER.to_owned();
-        out
+        out.map(|_| ())
     }
 
     pub async fn wipe_device(this: Instance<Self>) -> Result<(), String> {
         let shared = this.with(|s| s.shared.clone());
         let turn = account_turn(&shared).await;
         let out = run(&shared, |store| store.wipe_device()).await;
+        if out.is_ok() && shared.bound.get().is_some() {
+            adopt_binding(&shared, None);
+        }
         let _ = turn.send(());
         out
     }
@@ -532,7 +737,7 @@ impl EqSync {
                     "added": false,
                     "removed": removed.iter().map(bookmark_json).collect::<Vec<_>>(),
                 });
-                shared.undo.borrow_mut().bookmarks = removed;
+                shared.undo.borrow_mut().bookmarks = Some((shared.bound.get().flatten(), removed));
                 out
             }
         })
@@ -570,19 +775,24 @@ impl EqSync {
 
     pub async fn remove_bookmarks(this: Instance<Self>, ids: Vec<String>) -> Result<u32, String> {
         let shared = this.with(|s| s.shared.clone());
-        let removed = write(&shared, SyncDomain::Bookmarks, move |store| {
-            bookmarks::remove_many(store, &ids)
+        let (owner, removed) = write(&shared, SyncDomain::Bookmarks, move |store| {
+            Ok((store.account_id(), bookmarks::remove_many(store, &ids)?))
         })
         .await?;
         let count = u32::try_from(removed.len()).unwrap_or(u32::MAX);
-        shared.undo.borrow_mut().bookmarks = removed;
+        shared.undo.borrow_mut().bookmarks = Some((owner, removed));
         Ok(count)
     }
 
     pub async fn undo_remove_bookmarks(this: Instance<Self>) -> Result<(), String> {
         let shared = this.with(|s| s.shared.clone());
-        let rows = std::mem::take(&mut shared.undo.borrow_mut().bookmarks);
+        let Some((owner, rows)) = shared.undo.borrow_mut().bookmarks.take() else {
+            return Ok(());
+        };
         write(&shared, SyncDomain::Bookmarks, move |store| {
+            if store.account_id() != owner {
+                return Ok(());
+            }
             bookmarks::restore(store, &rows)
         })
         .await
@@ -636,25 +846,28 @@ impl EqSync {
 
     pub async fn delete_folder(this: Instance<Self>, id: String) -> Result<bool, String> {
         let shared = this.with(|s| s.shared.clone());
-        let deleted = write(&shared, SyncDomain::Bookmarks, move |store| {
-            bookmarks::delete_folder(store, &id)
+        let (owner, deleted) = write(&shared, SyncDomain::Bookmarks, move |store| {
+            Ok((store.account_id(), bookmarks::delete_folder(store, &id)?))
         })
         .await?;
         let found = deleted.is_some();
-        shared.undo.borrow_mut().folder = deleted;
+        shared.undo.borrow_mut().folder = deleted.map(|folder| (owner, folder));
         Ok(found)
     }
 
     pub async fn undo_delete_folder(this: Instance<Self>) -> Result<bool, String> {
         let shared = this.with(|s| s.shared.clone());
-        let Some(deleted) = shared.undo.borrow_mut().folder.take() else {
+        let Some((owner, deleted)) = shared.undo.borrow_mut().folder.take() else {
             return Ok(false);
         };
         write(&shared, SyncDomain::Bookmarks, move |store| {
-            bookmarks::restore_folder(store, &deleted)
+            if store.account_id() != owner {
+                return Ok(false);
+            }
+            bookmarks::restore_folder(store, &deleted)?;
+            Ok(true)
         })
-        .await?;
-        Ok(true)
+        .await
     }
 
     pub fn notes(&self) -> JsonValue {
@@ -684,7 +897,10 @@ impl EqSync {
             notes.insert(key.clone(), JsonValue::from(text));
         }
         if let Some(meta) = section(&mut envelope, "meta") {
-            meta.insert(key, json!({ "updatedAt": now_ms(), "sourceId": source_id }));
+            meta.insert(key.clone(), json!({ "updatedAt": now_ms(), "sourceId": source_id }));
+        }
+        if self.shared.bound.get().is_none() {
+            self.shared.early_notes.borrow_mut().insert(key);
         }
         save_envelope(&owner, &envelope)
     }
@@ -699,6 +915,7 @@ impl EqSync {
         if let Some(meta) = section(&mut envelope, "meta") {
             meta.remove(&key);
         }
+        self.shared.early_notes.borrow_mut().remove(&key);
         save_envelope(&owner, &envelope)
     }
 
@@ -845,25 +1062,28 @@ impl EqSync {
 
     pub async fn clear_history(this: Instance<Self>) -> Result<u32, String> {
         let shared = this.with(|s| s.shared.clone());
-        let cleared = write(&shared, SyncDomain::Sessions, |store| {
-            sessions::clear_history(store, Some(&[]))
+        let (owner, cleared) = write(&shared, SyncDomain::Sessions, |store| {
+            Ok((store.account_id(), sessions::clear_history(store, Some(&[]))?))
         })
         .await?;
         let count = cleared.as_ref().map_or(0, |c| c.threads.len());
-        shared.undo.borrow_mut().history = cleared;
+        shared.undo.borrow_mut().history = cleared.map(|clear| (owner, clear));
         Ok(u32::try_from(count).unwrap_or(u32::MAX))
     }
 
     pub async fn undo_clear_history(this: Instance<Self>) -> Result<bool, String> {
         let shared = this.with(|s| s.shared.clone());
-        let Some(cleared) = shared.undo.borrow_mut().history.take() else {
+        let Some((owner, cleared)) = shared.undo.borrow_mut().history.take() else {
             return Ok(false);
         };
         write(&shared, SyncDomain::Sessions, move |store| {
-            sessions::restore_history(store, &cleared)
+            if store.account_id() != owner {
+                return Ok(false);
+            }
+            sessions::restore_history(store, &cleared)?;
+            Ok(true)
         })
-        .await?;
-        Ok(true)
+        .await
     }
 
     pub async fn preference(this: Instance<Self>, key: String) -> Result<JsonValue, String> {
@@ -897,7 +1117,8 @@ impl EqSync {
     ) -> Result<(), String> {
         let shared = this.with(|s| s.shared.clone());
         let previous = write(&shared, SyncDomain::Preferences, move |store| {
-            preferences::set_reading_bookmark(store, surah, ayah, source_id)
+            let previous = preferences::set_reading_bookmark(store, surah, ayah, source_id)?;
+            Ok((store.account_id(), previous))
         })
         .await?;
         shared.undo.borrow_mut().reading_bookmark = Some(previous);
@@ -907,7 +1128,8 @@ impl EqSync {
     pub async fn clear_reading_bookmark(this: Instance<Self>) -> Result<(), String> {
         let shared = this.with(|s| s.shared.clone());
         let previous = write(&shared, SyncDomain::Preferences, |store| {
-            preferences::clear_reading_bookmark(store)
+            let previous = preferences::clear_reading_bookmark(store)?;
+            Ok((store.account_id(), previous))
         })
         .await?;
         shared.undo.borrow_mut().reading_bookmark = Some(previous);
@@ -916,14 +1138,17 @@ impl EqSync {
 
     pub async fn undo_reading_bookmark(this: Instance<Self>) -> Result<bool, String> {
         let shared = this.with(|s| s.shared.clone());
-        let Some(previous) = shared.undo.borrow_mut().reading_bookmark.take() else {
+        let Some((owner, previous)) = shared.undo.borrow_mut().reading_bookmark.take() else {
             return Ok(false);
         };
         write(&shared, SyncDomain::Preferences, move |store| {
-            preferences::restore_reading_bookmark(store, previous.as_ref())
+            if store.account_id() != owner {
+                return Ok(false);
+            }
+            preferences::restore_reading_bookmark(store, previous.as_ref())?;
+            Ok(true)
         })
-        .await?;
-        Ok(true)
+        .await
     }
 
     pub async fn cards(this: Instance<Self>) -> Result<JsonValue, String> {

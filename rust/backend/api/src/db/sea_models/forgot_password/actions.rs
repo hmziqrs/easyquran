@@ -1,17 +1,31 @@
 use crate::{
-    db::sea_models::user,
+    db::sea_models::{passkey_credential, user, user_oauth_identity},
     error::{DbResult, ErrorCode, ErrorResponse},
 };
 use chrono::Utc;
 use ruxlog_types::PaginatedList;
 use sea_orm::{
-    entity::prelude::*, IntoActiveModel, JoinType, Order, QueryOrder, QuerySelect, Set,
-    TransactionTrait,
+    entity::prelude::*,
+    sea_query::{Expr, OnConflict},
+    Condition, JoinType, Order, QueryOrder, QuerySelect, QueryTrait, Set, TransactionTrait,
 };
 
 use super::*;
 
 const ADMIN_PER_PAGE: u64 = 20;
+
+fn invalid_code() -> ErrorResponse {
+    ErrorResponse::new(ErrorCode::InvalidInput)
+        .with_message("The provided verification code is invalid")
+}
+
+fn user_with_email(email: &str) -> sea_orm::sea_query::SelectStatement {
+    user::Entity::find()
+        .select_only()
+        .column(user::Column::Id)
+        .filter(user::Column::Email.eq(email))
+        .into_query()
+}
 
 impl Entity {
     pub async fn create<T: ConnectionTrait>(
@@ -58,16 +72,24 @@ impl Entity {
         }
         match query.one(conn).await {
             Ok(Some(result)) => Ok(result),
-            Ok(None) => Err(ErrorResponse::new(ErrorCode::InvalidInput)
-                .with_message("The provided verification code is invalid")),
+            Ok(None) => Err(invalid_code()),
             Err(err) => Err(err.into()),
         }
     }
 
     pub async fn verify_code(conn: &DbConn, email: &str, code_hash: &str) -> DbResult<user::Model> {
         let transaction = conn.begin().await?;
-        let verification =
-            Self::find_query(&transaction, None, Some(email), Some(code_hash)).await?;
+        if Self::claim_attempt(&transaction, email).await? == 0 {
+            return Err(invalid_code());
+        }
+        let found = Self::find_query(&transaction, None, Some(email), Some(code_hash)).await;
+        let verification = match found {
+            Ok(verification) => verification,
+            Err(err) => {
+                transaction.commit().await?;
+                return Err(err);
+            }
+        };
         let account = user::Entity::find_by_id_with_404(&transaction, verification.user_id).await?;
         if Self::consume_code(&transaction, &verification).await? != 1 {
             return Err(ErrorResponse::new(ErrorCode::InvalidInput)
@@ -75,6 +97,17 @@ impl Entity {
         }
         transaction.commit().await?;
         Ok(account)
+    }
+
+    async fn claim_attempt<T: ConnectionTrait>(conn: &T, email: &str) -> DbResult<u64> {
+        Self::update_many()
+            .col_expr(Column::Attempts, Expr::col(Column::Attempts).add(1))
+            .filter(Column::Attempts.lt(Self::MAX_ATTEMPTS))
+            .filter(Column::UserId.in_subquery(user_with_email(email)))
+            .exec(conn)
+            .await
+            .map(|r| r.rows_affected)
+            .map_err(Into::into)
     }
 
     pub async fn reset(
@@ -94,6 +127,10 @@ impl Entity {
         ) {
             return Err(ErrorResponse::new(ErrorCode::InvalidInput)
                 .with_message("Reset token is invalid or has expired"));
+        }
+
+        if !account.is_verified {
+            Self::drop_unproven_credentials(&trx, user_id).await?;
         }
 
         let delete_query = Self::delete_many()
@@ -119,6 +156,25 @@ impl Entity {
         Ok(1)
     }
 
+    async fn drop_unproven_credentials<T: ConnectionTrait>(conn: &T, user_id: i32) -> DbResult<()> {
+        user::Entity::update_many()
+            .col_expr(user::Column::TwoFaEnabled, Expr::value(false))
+            .col_expr(user::Column::TwoFaSecret, Expr::value(None::<String>))
+            .col_expr(user::Column::TwoFaBackupCodes, Expr::value(None::<Json>))
+            .col_expr(user::Column::TwoFaLastTotpCounter, Expr::value(None::<i64>))
+            .col_expr(user::Column::GoogleId, Expr::value(None::<String>))
+            .col_expr(user::Column::OauthProvider, Expr::value(None::<String>))
+            .filter(user::Column::Id.eq(user_id))
+            .exec(conn)
+            .await?;
+        user_oauth_identity::Entity::delete_for_user(conn, user_id).await?;
+        passkey_credential::Entity::delete_many()
+            .filter(passkey_credential::Column::UserId.eq(user_id))
+            .exec(conn)
+            .await?;
+        Ok(())
+    }
+
     pub async fn consume_code<T: ConnectionTrait>(conn: &T, verification: &Model) -> DbResult<u64> {
         Self::delete_many()
             .filter(Column::Id.eq(verification.id))
@@ -132,45 +188,69 @@ impl Entity {
             .map_err(Into::into)
     }
 
-    pub async fn regenerate_for_email(
+    pub async fn claim_for_email(
         conn: &DbConn,
         user_id: i32,
         email: &str,
-        code_hash: String,
-    ) -> DbResult<Model> {
+        code_hash: &str,
+    ) -> DbResult<Option<DateTimeWithTimeZone>> {
+        let now = Utc::now().fixed_offset();
+        let cutoff = now - Self::DELAY_TIME;
         let transaction = conn.begin().await?;
+        let claimed = Self::update_many()
+            .col_expr(Column::RequestedAt, Expr::value(now))
+            .filter(Column::UserId.eq(user_id))
+            .filter(Column::UserId.in_subquery(user_with_email(email)))
+            .filter(Column::UpdatedAt.lte(cutoff))
+            .filter(
+                Condition::any()
+                    .add(Column::RequestedAt.is_null())
+                    .add(Column::RequestedAt.lte(cutoff)),
+            )
+            .exec(&transaction)
+            .await?
+            .rows_affected;
         let account = user::Entity::find_by_id_with_404(&transaction, user_id).await?;
         if account.email != email {
             return Err(ErrorResponse::new(ErrorCode::InvalidInput)
                 .with_message("Account email changed; request a new reset code"));
         }
-        let verification = Self::regenerate(&transaction, user_id, code_hash).await?;
+        let inserted = if claimed == 0 {
+            Self::insert(ActiveModel {
+                user_id: Set(user_id),
+                code_hash: Set(code_hash.to_owned()),
+                created_at: Set(now),
+                updated_at: Set(now),
+                ..Default::default()
+            })
+            .on_conflict(OnConflict::column(Column::UserId).do_nothing().to_owned())
+            .exec_without_returning(&transaction)
+            .await?
+        } else {
+            0
+        };
         transaction.commit().await?;
-        Ok(verification)
+        Ok((claimed + inserted > 0).then_some(now))
     }
 
-    pub async fn regenerate<T: ConnectionTrait>(
+    pub async fn activate<T: ConnectionTrait>(
         conn: &T,
         user_id: i32,
-        code_hash: String,
-    ) -> DbResult<Model> {
-        let now = Utc::now().fixed_offset();
-
-        let existing = Self::find_query(conn, Some(user_id), None, None).await;
-
-        match existing {
-            Ok(existing_model) => {
-                let mut active_model: ActiveModel = existing_model.into_active_model();
-                active_model.code_hash = Set(code_hash);
-                active_model.updated_at = Set(now);
-                active_model.update(conn).await.map_err(Into::into)
-            }
-            Err(err) if err.code == ErrorCode::InvalidInput => {
-                let new_forgot_password = NewForgotPassword { user_id, code_hash };
-                Self::create(conn, new_forgot_password).await
-            }
-            Err(err) => Err(err),
-        }
+        email: &str,
+        code_hash: &str,
+        claimed_at: DateTimeWithTimeZone,
+    ) -> DbResult<u64> {
+        Self::update_many()
+            .col_expr(Column::CodeHash, Expr::value(code_hash))
+            .col_expr(Column::UpdatedAt, Expr::value(claimed_at))
+            .col_expr(Column::Attempts, Expr::value(0))
+            .filter(Column::UserId.eq(user_id))
+            .filter(Column::UserId.in_subquery(user_with_email(email)))
+            .filter(Column::UpdatedAt.lt(claimed_at))
+            .exec(conn)
+            .await
+            .map(|r| r.rows_affected)
+            .map_err(Into::into)
     }
 
     pub async fn admin_query(

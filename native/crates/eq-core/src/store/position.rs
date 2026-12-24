@@ -1,8 +1,10 @@
+use std::collections::HashSet;
+
 use rusqlite::Connection;
 
 use super::{
     StoreError,
-    rows::{kv_get, kv_remove, kv_set},
+    rows::{kv_get, kv_keys_with_prefix, kv_remove, kv_remove_prefix, kv_set},
 };
 use crate::sync::SyncDomain;
 
@@ -10,6 +12,8 @@ use crate::sync::SyncDomain;
 pub(crate) struct Position {
     pub since: i64,
     pub after: i64,
+    pub base: i64,
+    pub sweep: bool,
     pub epoch: Option<String>,
 }
 
@@ -18,6 +22,8 @@ impl Default for Position {
         Self {
             since: 0,
             after: -1,
+            base: 0,
+            sweep: false,
             epoch: None,
         }
     }
@@ -25,6 +31,33 @@ impl Default for Position {
 
 fn key(domain: SyncDomain, field: &str) -> String {
     format!("sync.{}.{field}", domain.key())
+}
+
+fn seen_prefix(domain: SyncDomain) -> String {
+    key(domain, "seen.")
+}
+
+pub(crate) fn mark_pulled(
+    conn: &Connection,
+    domain: SyncDomain,
+    id: &str,
+) -> Result<(), StoreError> {
+    kv_set(conn, &format!("{}{id}", seen_prefix(domain)), "1")
+}
+
+pub(crate) fn pulled_ids(
+    conn: &Connection,
+    domain: SyncDomain,
+) -> Result<HashSet<String>, StoreError> {
+    let prefix = seen_prefix(domain);
+    Ok(kv_keys_with_prefix(conn, &prefix)?
+        .into_iter()
+        .map(|k| k[prefix.len()..].to_owned())
+        .collect())
+}
+
+pub(crate) fn forget_pulled(conn: &Connection, domain: SyncDomain) -> Result<(), StoreError> {
+    kv_remove_prefix(conn, &seen_prefix(domain))
 }
 
 impl Position {
@@ -37,6 +70,8 @@ impl Position {
         Ok(Self {
             since: num("since", 0)?.max(0),
             after: num("after", -1)?.max(-1),
+            base: num("base", 0)?.max(0),
+            sweep: num("sweep", 0)? == 1,
             epoch: kv_get(conn, &key(domain, "epoch"))?.filter(|e| !e.is_empty()),
         })
     }
@@ -44,6 +79,12 @@ impl Position {
     pub(crate) fn save(&self, conn: &Connection, domain: SyncDomain) -> Result<(), StoreError> {
         kv_set(conn, &key(domain, "since"), &self.since.to_string())?;
         kv_set(conn, &key(domain, "after"), &self.after.to_string())?;
+        kv_set(conn, &key(domain, "base"), &self.base.to_string())?;
+        if self.sweep {
+            kv_set(conn, &key(domain, "sweep"), "1")?;
+        } else {
+            kv_remove(conn, &key(domain, "sweep"))?;
+        }
         match &self.epoch {
             Some(epoch) => kv_set(conn, &key(domain, "epoch"), epoch),
             None => kv_remove(conn, &key(domain, "epoch")),
@@ -99,26 +140,47 @@ impl PageVerdict {
         self.restored || self.below_floor
     }
 
+    pub(crate) fn sweeping(self, position: &Position) -> bool {
+        !self.reset() && position.since == 0 && (position.after < 0 || position.sweep)
+    }
+
+    pub(crate) fn completes_full_pull(self, position: &Position, meta: &PageMeta) -> bool {
+        !self.reset() && position.since == 0 && !meta.more
+    }
+
     pub(crate) fn next(self, position: &Position, meta: &PageMeta) -> Position {
         let epoch = meta.sync_epoch.clone().or_else(|| position.epoch.clone());
         if self.reset() {
             return Position {
-                since: 0,
-                after: -1,
                 epoch,
+                ..Position::default()
             };
         }
-        if meta.more && position.since == 0 {
+        if position.since > 0 {
             return Position {
-                since: 0,
-                after: meta.rev,
+                since: meta.rev,
                 epoch,
+                ..Position::default()
+            };
+        }
+        let base = if position.after < 0 {
+            meta.latest_rev
+        } else {
+            position.base
+        };
+        if meta.more {
+            return Position {
+                after: meta.rev,
+                base,
+                sweep: self.sweeping(position),
+                epoch,
+                ..Position::default()
             };
         }
         Position {
-            since: meta.rev,
-            after: -1,
+            since: base,
             epoch,
+            ..Position::default()
         }
     }
 }

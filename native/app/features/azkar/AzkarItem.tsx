@@ -168,6 +168,7 @@ export function AzkarItem(props: AzkarItemProps): JSX.Element {
 
   effect(() => {
     if (!SyncStore.ready()) return;
+    SyncStore.version();
     refreshes();
     void loadCards();
   });

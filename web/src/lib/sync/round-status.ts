@@ -1,10 +1,12 @@
 import type { AuthRequestResult } from "#lib/auth/auth-client.js";
+import { asObject } from "#lib/storage/decoders.js";
 
 import { SyncPausedError, SyncRetryAfterError, SyncSnapshotTooLargeError } from "./types";
 
 export const SYNC_PROTOCOL = 1;
 export const SYNC_CLIENT = { protocol: SYNC_PROTOCOL, platform: "web" };
 const DEFAULT_RETRY_AFTER_S = 60;
+const ACCOUNT_CHANGED = "account_changed";
 
 export interface FailureHandlers {
   readonly mismatchMessage: string;
@@ -12,11 +14,14 @@ export interface FailureHandlers {
   readonly onUpgradeRequired?: () => void;
 }
 
+function isAccountMismatch(res: AuthRequestResult<unknown>, mismatchMessage: string): boolean {
+  if (res.status !== 403) return false;
+  return asObject(res.error?.context)?.reason === ACCOUNT_CHANGED || res.error?.message === mismatchMessage;
+}
+
 export function throwForFailure(label: string, res: AuthRequestResult<unknown>, handlers: FailureHandlers): never {
   const { status } = res;
-  if (status === 403 && res.error?.message === handlers.mismatchMessage) {
-    handlers.onAccountMismatch?.();
-  }
+  if (isAccountMismatch(res, handlers.mismatchMessage)) handlers.onAccountMismatch?.();
   if (status === 401 || status === 403) throw new SyncPausedError(`${label} paused (${status})`);
   if (status === 426) {
     handlers.onUpgradeRequired?.();

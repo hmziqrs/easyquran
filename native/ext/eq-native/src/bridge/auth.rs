@@ -68,7 +68,7 @@ fn api_err(e: ApiError) -> String {
 #[class]
 pub struct EqAuth {
     pub(crate) client: Rc<ApiClient>,
-    machine: Rc<AuthMachine>,
+    pub(crate) machine: Rc<AuthMachine>,
     kv: Rc<dyn KeyValue>,
 }
 

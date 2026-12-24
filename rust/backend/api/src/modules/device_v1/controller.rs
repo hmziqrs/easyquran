@@ -1,10 +1,9 @@
-use std::cmp::Ordering;
 use std::time::Instant;
 
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Extension, Json};
 use axum_macros::debug_handler;
 use chrono::Utc;
-use eq_sync_core::{compare_stamps, format_stamp, parse_stamp};
+use eq_sync_core::{format_stamp, parse_stamp};
 use sea_orm::prelude::DateTimeWithTimeZone;
 use serde::Serialize;
 use serde_json::json;
@@ -264,8 +263,19 @@ pub async fn register(
         user_session::Entity::bind_device(db, session_id, user.id, &canonical).await?;
     }
 
+    if user_device::Entity::find_row(db, user.id, &canonical)
+        .await?
+        .is_some_and(|row| row.revoked_at.is_some())
+    {
+        drop_device_access(&state, &auth, user.id, &canonical).await?;
+        return Err(removed_device());
+    }
+
     if keyed && native.is_some() {
         mark_native_session(auth.session())
+            .await
+            .map_err(|_| ErrorResponse::new(ErrorCode::InternalServerError))?;
+        auth.expire_on_idle_only()
             .await
             .map_err(|_| ErrorResponse::new(ErrorCode::InternalServerError))?;
     }
@@ -353,11 +363,8 @@ pub async fn rename(
     if row.revoked_at.is_some() {
         return Err(removed_device());
     }
-    if compare_stamps(Some(stamp.as_str()), row.name_stamp.as_deref()) != Ordering::Greater {
-        return Ok((StatusCode::OK, Json(json!({ "renamed": false }))));
-    }
-    user_device::Entity::set_name(&state.sea_db, row, name, stamp).await?;
-    Ok((StatusCode::OK, Json(json!({ "renamed": true }))))
+    let renamed = user_device::Entity::set_name(&state.sea_db, row, name, stamp).await?;
+    Ok((StatusCode::OK, Json(json!({ "renamed": renamed }))))
 }
 
 #[debug_handler]
@@ -372,8 +379,8 @@ pub async fn delete(
     let row = user_device::Entity::find_row(&state.sea_db, user.id, &payload.device_id)
         .await?
         .ok_or_else(|| ErrorResponse::new(ErrorCode::RecordNotFound))?;
+    let device_id = row.id.clone();
     if row.revoked_at.is_none() {
-        drop_device_access(&state, &auth, user.id, &row.id).await?;
         let class = json!({
             "platform": row.platform,
             "client": row.client,
@@ -391,6 +398,7 @@ pub async fn delete(
         )
         .await?;
     }
+    drop_device_access(&state, &auth, user.id, &device_id).await?;
     Ok((StatusCode::OK, Json(json!({ "revoked": true }))))
 }
 

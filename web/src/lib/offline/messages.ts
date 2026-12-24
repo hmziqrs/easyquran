@@ -20,7 +20,7 @@ export interface StorageLayerStats {
 
 export type ClientToSwMessage =
   | { type: typeof SKIP_WAITING }
-  | { type: typeof APP_READY }
+  | { type: typeof APP_READY; version?: string }
   | { type: typeof VERSION_QUERY }
   | { type: typeof PURGE_USER_CACHES }
   | { type: typeof STORAGE_STATS };

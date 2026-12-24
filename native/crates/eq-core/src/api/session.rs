@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::{ApiError, ApiFuture, HttpError, Secret, config::ApiConfig};
 use crate::{
     kv::SecretStore,
-    net::{Method, NetError, NetFuture, Request, Transport},
+    net::{HttpFailure, Method, NetError, NetFuture, Request, Transport},
     sync::transport::{SyncGet, SyncPost},
 };
 
@@ -88,7 +88,7 @@ impl ApiClient {
         self.session().is_some()
     }
 
-    fn session(&self) -> Option<Secret> {
+    pub(super) fn session(&self) -> Option<Secret> {
         self.secrets
             .get(SESSION_KEY)
             .filter(|v| !v.is_empty())
@@ -214,7 +214,8 @@ impl ApiClient {
         }
 
         let response = self.transport.send(request).await?;
-        if let Some(value) = response.header(SESSION_HEADER) {
+        let current = self.session() == session;
+        if current && let Some(value) = response.header(SESSION_HEADER) {
             self.keep_session(value);
         }
         let rotated = response.header(ROTATED_HEADER) == Some("1");
@@ -235,7 +236,7 @@ impl ApiClient {
                     return Err(ApiError::Http(Box::new(error)));
                 }
             }
-            if error.is_session_lost() && sent_session {
+            if error.is_session_lost() && sent_session && current {
                 self.session_lost();
             }
             return Err(ApiError::Http(Box::new(error)));
@@ -258,7 +259,12 @@ impl ApiClient {
 fn to_net_error(error: ApiError) -> NetError {
     match error {
         ApiError::Net(net) => net,
-        ApiError::Http(http) => NetError::http(http.status, http.retry_after, http.message),
+        ApiError::Http(http) => NetError::Http(HttpFailure {
+            status: http.status,
+            retry_after: http.retry_after,
+            reason: http.context_str("reason").map(str::to_owned),
+            message: http.message,
+        }),
         ApiError::Decode(message) => NetError::Decode(message),
     }
 }

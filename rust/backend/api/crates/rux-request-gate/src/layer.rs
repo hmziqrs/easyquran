@@ -368,7 +368,7 @@ where
     }
 }
 
-fn canonical_unit_key(ip: IpAddr) -> String {
+pub fn canonical_unit_key(ip: IpAddr) -> String {
     match ip {
         IpAddr::V4(v4) => format!("{v4}/32"),
         IpAddr::V6(v6) => {

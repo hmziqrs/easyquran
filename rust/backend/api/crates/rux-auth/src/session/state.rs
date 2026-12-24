@@ -22,6 +22,9 @@ pub struct AuthSessionState<UserId> {
     pub ip_address: Option<String>,
 
     pub last_seen: DateTime<FixedOffset>,
+
+    #[serde(default)]
+    pub idle_expiry_only: bool,
 }
 
 impl<UserId: Clone> AuthSessionState<UserId> {
@@ -37,6 +40,7 @@ impl<UserId: Clone> AuthSessionState<UserId> {
             device: None,
             ip_address: None,
             last_seen: now,
+            idle_expiry_only: false,
         }
     }
 

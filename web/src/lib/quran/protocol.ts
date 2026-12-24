@@ -27,6 +27,7 @@ export type WorkerRequest =
       coordinates: CanonicalQuranCoordinates;
       catalogue?: readonly TranslationCatalogueEntry[];
       environment?: QuranDataEnvironment;
+      pinnedTranslationIds?: readonly string[];
     }
   | { id: number; type: "readSurah"; num: number; source?: QuranReaderSource }
   | { id: number; type: "readRange"; from: number; to: number; source?: QuranReaderSource }

@@ -13,7 +13,7 @@ import {
   SCHEMA_VERSION as CARDS_SCHEMA_VERSION,
   type HomeCard,
 } from "#lib/home/cards.svelte.js";
-import { decodeThread, type ReadingThread } from "#lib/sessions/schema.js";
+import { decodeProgressRow, decodeThread, type ReadingThread, type SurahProgress } from "#lib/sessions/schema.js";
 import { sessions } from "#lib/sessions/store.svelte.js";
 import {
   decodeSettingsDoc,
@@ -38,8 +38,18 @@ export interface ExportNote {
 
 export type ExportThread = Omit<
   ReadingThread,
-  "identityStamp" | "cursorStamp" | "lifecycleStamp" | "deviceId" | "deviceName" | "dirty" | "rejected" | "extras"
+  | "identityStamp"
+  | "cursorStamp"
+  | "lifecycleStamp"
+  | "deviceId"
+  | "deviceName"
+  | "dirty"
+  | "rejected"
+  | "acked"
+  | "restamped"
+  | "extras"
 >;
+export type ExportProgress = Omit<SurahProgress, "dirty"> & { readonly surah: number };
 export type ExportFolder = Omit<
   BookmarkFolder,
   "nameStamp" | "positionStamp" | "deletedStamp" | "deleted" | "dirty" | "rejected"
@@ -54,6 +64,7 @@ export interface ExportBundle {
   readonly folders: readonly ExportFolder[];
   readonly bookmarks: readonly ExportBookmark[];
   readonly threads: readonly ExportThread[];
+  readonly progress: readonly ExportProgress[];
   readonly notes: readonly ExportNote[];
   readonly cards: readonly HomeCard[];
 }
@@ -63,6 +74,7 @@ export interface ExportSources {
   readonly folders: readonly BookmarkFolder[];
   readonly bookmarks: readonly Bookmark[];
   readonly threads: readonly ReadingThread[];
+  readonly progress?: readonly ExportProgress[];
   readonly notes: readonly ExportNote[];
   readonly cards: readonly HomeCard[];
 }
@@ -116,6 +128,11 @@ export function buildExportBundle(sources: ExportSources, now: Date): ExportBund
         endReason: t.endReason,
         state: t.state,
       })),
+    progress: (sources.progress ?? []).map((p) => ({
+      surah: p.surah,
+      furthestAyah: p.furthestAyah,
+      updatedAt: p.updatedAt,
+    })),
     notes: [...sources.notes],
     cards: [...sources.cards],
   };
@@ -128,6 +145,7 @@ export interface ParsedImport {
   readonly folders: readonly BookmarkFolder[];
   readonly bookmarks: readonly Bookmark[];
   readonly threads: readonly ReadingThread[];
+  readonly progress: readonly ExportProgress[];
   readonly notes: readonly ExportNote[];
   readonly cards: readonly HomeCard[];
   readonly invalid: number;
@@ -176,6 +194,7 @@ export function parseExportBundle(raw: unknown): ParseOutcome {
     const thread = decodeThread(row);
     return thread === null || thread.state === "deleted" ? undefined : thread;
   });
+  const progress = asArray(obj.progress, decodeProgressRow);
   const notes = asArray(obj.notes, decodeNote);
   const cards = decodeCards({ v: CARDS_SCHEMA_VERSION, cards: obj.cards });
   const invalid =
@@ -183,11 +202,12 @@ export function parseExportBundle(raw: unknown): ParseOutcome {
     folders.length +
     (lengthOf(obj.bookmarks) - items.length) +
     (lengthOf(obj.threads) - threads.length) +
+    (lengthOf(obj.progress) - progress.length) +
     (lengthOf(obj.notes) - notes.length) +
     (lengthOf(obj.cards) - cards.length);
   return {
     ok: true,
-    value: { settings, folders, bookmarks: items, threads, notes, cards, invalid },
+    value: { settings, folders, bookmarks: items, threads, progress, notes, cards, invalid },
   };
 }
 
@@ -195,7 +215,10 @@ export interface ImportPorts {
   readonly bookmarks: {
     importRows(folders: readonly BookmarkFolder[], items: readonly Bookmark[]): BookmarkImportCounts;
   };
-  readonly sessions: { importThreads(threads: readonly ReadingThread[]): number };
+  readonly sessions: {
+    importThreads(threads: readonly ReadingThread[]): number;
+    importProgress(rows: readonly ExportProgress[]): void;
+  };
   readonly cards: {
     readonly list: readonly HomeCard[];
     add(card: HomeCard): boolean;
@@ -217,6 +240,7 @@ export function applyImport(parsed: ParsedImport, ports: ImportPorts): ImportSum
   ports.applySettings(parsed.settings);
   const fromBookmarks = ports.bookmarks.importRows(parsed.folders, parsed.bookmarks);
   const threads = ports.sessions.importThreads(parsed.threads);
+  ports.sessions.importProgress(parsed.progress);
   let notes = 0;
   for (const note of parsed.notes) {
     const key = verseKeyOf(note.surah, note.ayah);
@@ -238,7 +262,13 @@ export function applyImport(parsed: ParsedImport, ports: ImportPorts): ImportSum
   return { added, skipped: offered - added, invalid: parsed.invalid };
 }
 
+function hydrateLocalStores(): void {
+  homeCards.hydrate();
+  reader.hydrate();
+}
+
 export function livePorts(): ImportPorts {
+  hydrateLocalStores();
   return {
     bookmarks,
     sessions,
@@ -249,6 +279,7 @@ export function livePorts(): ImportPorts {
 }
 
 export function collectExportSources(): ExportSources {
+  hydrateLocalStores();
   sessions.syncOwner();
   reader.syncNotes();
   return {
@@ -256,6 +287,7 @@ export function collectExportSources(): ExportSources {
     folders: [...bookmarks.folders],
     bookmarks: [...bookmarks.bookmarks],
     threads: [...sessions.all],
+    progress: sessions.progressRows,
     notes: reader.noteEntries.map((entry) => ({
       surah: entry.surah,
       ayah: entry.ayah,

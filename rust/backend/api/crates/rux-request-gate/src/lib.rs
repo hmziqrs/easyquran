@@ -18,7 +18,7 @@ pub use ip::{
     IpSource, RequestIdentity, SubjectIdentitySource, VerifiedSubject,
 };
 pub use layer::{
-    blocked_by_path, scaled_max, BlockInfo, Escalation, PathKey, RateLimitLayer,
-    RateLimitLayerBuilder, LOW_SUBJECT_SCORE,
+    blocked_by_path, canonical_unit_key, scaled_max, BlockInfo, Escalation, PathKey,
+    RateLimitLayer, RateLimitLayerBuilder, LOW_SUBJECT_SCORE,
 };
 pub use store::{BanStatus, BucketSnapshot, InMemoryStore, QualifyingCounts, RateLimitStore};

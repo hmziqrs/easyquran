@@ -13,7 +13,7 @@ use crate::{
     merge::{canonical_json, merge_bookmark, merge_folder, merge_settings, merge_thread},
     net::{NetError, NetFuture},
     store::{
-        AppStore, bookmarks, preferences,
+        AppStore, ServerAck, bookmarks, goals, preferences,
         sessions::{self, ReaderTarget},
         test_support::{T0, TestClock},
     },
@@ -64,6 +64,8 @@ struct Server {
     log: RefCell<Vec<(String, Value)>>,
     future_fields: RefCell<Option<Value>>,
     session_user: Cell<Option<i64>>,
+    floor_ms: Cell<i64>,
+    live_quota: Cell<Option<usize>>,
 }
 
 impl Server {
@@ -77,6 +79,8 @@ impl Server {
             log: RefCell::default(),
             future_fields: RefCell::new(None),
             session_user: Cell::new(None),
+            floor_ms: Cell::new(0),
+            live_quota: Cell::new(None),
         }
     }
 
@@ -139,6 +143,12 @@ impl Server {
             results.push(result);
         }
         self.ceiling.set(room);
+        if path == "/bookmark/v1/sync"
+            && body["since"] == 0
+            && self.live_quota.get().is_some_and(|q| data.marks.len() > q)
+        {
+            return Err(NetError::http(507, None, None));
+        }
         let page = match path {
             "/reading-session/v1/sync" => self.pull_sessions(data, &body),
             "/bookmark/v1/sync" => self.pull_bookmarks(data, user, &body),
@@ -153,6 +163,13 @@ impl Server {
             return Err(NetError::Offline("response lost".into()));
         }
         Ok(response)
+    }
+
+    fn below_floor(&self, stamp: &Value) -> bool {
+        stamp
+            .as_str()
+            .and_then(crate::merge::parse_stamp)
+            .is_some_and(|s| (s.ms as i64) < self.floor_ms.get())
     }
 
     fn bounded(&self, stamp: &Value) -> Value {
@@ -207,6 +224,9 @@ impl Server {
             }});
         }
         let current = data.threads.get(&id).map(|t| t.0.clone());
+        if current.is_none() && self.below_floor(&m["cursorStamp"]) {
+            return json!({ "id": id, "status": "superseded" });
+        }
         if current.is_none()
             && (incoming.get("identity").is_none() || incoming.get("cursor").is_none())
         {
@@ -312,6 +332,9 @@ impl Server {
                 }
             }
             let current = data.folders.get(&id).map(|f| f.0.clone());
+            if current.is_none() && self.below_floor(&m["nameStamp"]) {
+                return json!({ "id": id, "status": "superseded" });
+            }
             let merged = match &current {
                 Some(cur) => merge_folder(cur, &incoming),
                 None => incoming,
@@ -355,6 +378,9 @@ impl Server {
             "folderId": folder_id, "key": key,
         }}});
         let current = data.marks.get(&id).map(|b| b.0.clone());
+        if current.is_none() && self.below_floor(&m["stamp"]) {
+            return json!({ "id": id, "status": "superseded" });
+        }
         let merged = match &current {
             Some(cur) => merge_bookmark(cur, &incoming),
             None => incoming.clone(),
@@ -944,6 +970,135 @@ fn rejected_rows_are_kept_and_not_resent_until_edited() {
     );
 }
 
+fn round(sessions: Value, epoch: &str, rev: i64, latest: i64, more: bool, floor: i64) -> Value {
+    json!({
+        "syncEpoch": epoch, "rev": rev, "latestRev": latest, "more": more,
+        "tombstoneFloor": floor, "sessions": sessions, "progress": [], "results": [],
+    })
+}
+
+fn apply_sessions(device: &Device, response: &Value) -> RoundApplied {
+    apply_round(
+        &mut device.store.borrow_mut(),
+        SyncDomain::Sessions,
+        7,
+        response,
+        &[],
+    )
+    .unwrap()
+}
+
+fn session_mutations(device: &Device) -> Vec<Value> {
+    sessions::dirty_rows(&device.store.borrow()).unwrap()
+}
+
+fn synced_reader(server: &Server, seed: u64) -> (Device, Value) {
+    let device = Device::signed_in(seed, 7, "dev");
+    read(&device, 2, 5);
+    let pushed = session_mutations(&device)
+        .into_iter()
+        .find(|m| m["kind"] == "session.upsert")
+        .unwrap();
+    device.sync(server);
+    (device, pushed)
+}
+
+#[test]
+fn a_paged_full_pull_continues_from_the_first_pages_revision() {
+    let device = Device::signed_in(40, 7, "dev");
+    let first = apply_sessions(&device, &round(json!([]), "e1", 100, 300, true, 0));
+    assert!(first.more);
+    let last = apply_sessions(&device, &round(json!([]), "e1", 320, 320, false, 0));
+    assert!(last.more, "what changed while paging is still to come");
+    let next = prepare_round(
+        &device.store.borrow(),
+        SyncDomain::Sessions,
+        true,
+        &ClientInfo::default(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(next.body["since"], 300);
+}
+
+#[test]
+fn a_below_floor_sweep_never_turns_into_a_deletion_after_a_restore() {
+    let server = Server::new();
+    let (a, _) = synced_reader(&server, 41);
+    apply_sessions(&a, &round(json!([]), "e1", 100, 100, false, 90));
+    apply_sessions(&a, &round(json!([]), "e1", 100, 100, false, 90));
+    assert!(a.threads().is_empty());
+    apply_sessions(&a, &round(json!([]), "e2", 1, 1, false, 0));
+    assert!(
+        session_mutations(&a)
+            .iter()
+            .all(|m| m["kind"] == "progress.upsert")
+    );
+}
+
+#[test]
+fn the_sweep_remembers_earlier_pages_across_a_restart() {
+    let server = Server::new();
+    let (a, pushed) = synced_reader(&server, 42);
+    apply_sessions(&a, &round(json!([]), "e1", 100, 100, false, 90));
+    apply_sessions(&a, &round(json!([pushed]), "e1", 50, 100, true, 90));
+    {
+        let mut store = a.store.borrow_mut();
+        store.sign_out();
+        store.sign_in(7, "dev").unwrap();
+    }
+    apply_sessions(&a, &round(json!([]), "e1", 100, 100, false, 90));
+    assert_eq!(a.threads().len(), 1);
+}
+
+#[test]
+fn a_restore_pushes_surah_progress_again() {
+    let server = Server::new();
+    let (a, _) = synced_reader(&server, 43);
+    assert!(session_mutations(&a).is_empty());
+    apply_sessions(&a, &round(json!([]), "e2", 1, 1, false, 0));
+    assert!(
+        session_mutations(&a)
+            .iter()
+            .any(|m| m["kind"] == "progress.upsert")
+    );
+}
+
+#[test]
+fn a_thread_deleted_elsewhere_stops_being_current() {
+    let server = Server::new();
+    let (a, mut deleted) = synced_reader(&server, 44);
+    deleted["state"] = json!("deleted");
+    deleted["lifecycleStamp"] = json!(crate::merge::format_stamp((T0 + 60_000) as u64, 0, "dev-z"));
+    apply_sessions(&a, &round(json!([deleted]), "e1", 100, 100, false, 0));
+    assert_eq!(sessions::current(&a.store.borrow()).unwrap(), None);
+}
+
+#[test]
+fn goals_added_before_the_first_pull_are_kept_and_pushed() {
+    let device = Device::signed_in(45, 7, "dev");
+    let draft = goals::preset_draft(goals::GoalPreset::Minutes30, "2026-11-01");
+    goals::add(&mut device.store.borrow_mut(), &draft).unwrap();
+    let remote = goals::goal_from_draft(&draft, "019a0000-0000-7000-8000-00000000000a".into());
+    let response = json!({
+        "syncEpoch": "e1", "rev": 5, "latestRev": 5, "more": false, "results": [],
+        "preferences": [{
+            "key": preferences::GOALS_KEY,
+            "value": { "goals": [remote.to_json()] },
+            "stamp": crate::merge::format_stamp(T0 as u64, 0, "dev-b"),
+        }],
+    });
+    let mut store = device.store.borrow_mut();
+    apply_round(&mut store, SyncDomain::Preferences, 7, &response, &[]).unwrap();
+    assert_eq!(goals::entries(&store).unwrap().len(), 2);
+    let pushed = preferences::dirty_rows(&store).unwrap();
+    let goals_row = pushed
+        .iter()
+        .find(|r| r["key"] == preferences::GOALS_KEY)
+        .unwrap();
+    assert_eq!(goals_row["value"]["goals"].as_array().unwrap().len(), 2);
+}
+
 #[test]
 fn a_restored_server_forces_a_full_pull_and_re_push() {
     let server = Server::new();
@@ -1188,4 +1343,225 @@ fn periodic_poll_only_while_focused_signed_in_and_online() {
         ),
         None
     );
+}
+
+const DAY: i64 = 86_400_000;
+
+fn offline_since_before_the_floor(server: &Server, seed: u64) -> Device {
+    let device = Device::signed_in(seed, 7, "dev");
+    device.clock.set(T0 - 200 * DAY);
+    server.floor_ms.set(T0 - 180 * DAY);
+    device
+}
+
+fn pushes(server: &Server, path: &str) -> Vec<Vec<Value>> {
+    server
+        .requests(path)
+        .iter()
+        .map(|r| r["mutations"].as_array().unwrap().clone())
+        .filter(|m| !m.is_empty())
+        .collect()
+}
+
+fn stored_marks(device: &Device) -> Vec<bookmarks::Bookmark> {
+    crate::store::rows::load_all(device.store.borrow().owner_conn()).unwrap()
+}
+
+#[test]
+fn a_refused_new_folder_is_sent_again_ahead_of_every_bookmark_in_it() {
+    let server = Server::new();
+    let a = offline_since_before_the_floor(&server, 60);
+    let folder = bookmarks::create_folder(&mut a.store.borrow_mut(), "Hifz")
+        .unwrap()
+        .unwrap();
+    bookmarks::set_in_folder(&mut a.store.borrow_mut(), 1, 1, &folder.id, true, None).unwrap();
+    a.clock.set(T0);
+    bookmarks::set_in_folder(&mut a.store.borrow_mut(), 2, 2, &folder.id, true, None).unwrap();
+    a.sync(&server);
+
+    let sent = pushes(&server, bookmarks::SYNC_PATH);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1][0]["kind"], "folder.upsert");
+    assert_eq!(
+        sent[1].len(),
+        3,
+        "the folder, the refused row and the applied row"
+    );
+    assert_eq!(a.pending(), 0);
+    let b = Device::signed_in(61, 7, "dev-b");
+    b.sync(&server);
+    for device in [&a, &b] {
+        assert_eq!(
+            device.marks(),
+            vec![(1, 1, folder.id.clone()), (2, 2, folder.id.clone())]
+        );
+    }
+}
+
+#[test]
+fn a_never_acknowledged_row_refused_twice_is_dropped() {
+    let server = Server::new();
+    let a = Device::signed_in(62, 7, "dev");
+    server.floor_ms.set(T0 + 10 * DAY);
+    bookmarks::toggle(&mut a.store.borrow_mut(), 1, 1, None).unwrap();
+    read(&a, 2, 5);
+    a.sync(&server);
+    assert_eq!(pushes(&server, bookmarks::SYNC_PATH).len(), 2);
+    let session_pushes = pushes(&server, sessions::SYNC_PATH)
+        .iter()
+        .filter(|batch| batch.iter().any(|m| m["kind"] == "session.upsert"))
+        .count();
+    assert_eq!(session_pushes, 2);
+    assert!(stored_marks(&a).is_empty());
+    assert!(a.threads().is_empty());
+    assert_eq!(a.pending(), 0);
+}
+
+#[test]
+fn an_acknowledged_row_the_server_no_longer_takes_is_not_revived() {
+    let server = Server::new();
+    let a = Device::signed_in(63, 7, "dev");
+    bookmarks::toggle(&mut a.store.borrow_mut(), 1, 1, None).unwrap();
+    a.sync(&server);
+    let row = stored_marks(&a).remove(0);
+    bookmarks::remove(&mut a.store.borrow_mut(), &row.id).unwrap();
+    bookmarks::restore(&mut a.store.borrow_mut(), std::slice::from_ref(&row)).unwrap();
+    server.users.borrow_mut().clear();
+    server.floor_ms.set(T0 + 10 * DAY);
+    let before = pushes(&server, bookmarks::SYNC_PATH).len();
+    a.sync(&server);
+    assert_eq!(pushes(&server, bookmarks::SYNC_PATH).len(), before + 1);
+    assert!(a.marks().is_empty());
+}
+
+#[test]
+fn a_row_seen_only_in_a_pull_counts_as_acknowledged() {
+    let server = Server::new();
+    let a = Device::signed_in(64, 7, "dev");
+    bookmarks::toggle(&mut a.store.borrow_mut(), 1, 1, None).unwrap();
+    server.push_script(Script::LoseResponse);
+    a.sync_with(&server, true, Some(SyncDomain::Bookmarks));
+    assert_eq!(stored_marks(&a)[0].server_ack, ServerAck::Unseen);
+    server.ceiling.set(Some(0));
+    a.sync_with(&server, true, Some(SyncDomain::Bookmarks));
+    assert_eq!(stored_marks(&a)[0].server_ack, ServerAck::Known);
+}
+
+#[test]
+fn a_stored_row_without_the_mark_is_treated_as_acknowledged_and_never_restamped() {
+    let server = Server::new();
+    let a = Device::signed_in(65, 7, "dev");
+    server.floor_ms.set(T0 + 10 * DAY);
+    bookmarks::toggle(&mut a.store.borrow_mut(), 1, 1, None).unwrap();
+    {
+        let store = a.store.borrow();
+        let conn = store.owner_conn();
+        for mut record in crate::store::rows::list(conn, "bookmark").unwrap() {
+            record
+                .row
+                .as_object_mut()
+                .unwrap()
+                .remove("serverAck")
+                .unwrap();
+            crate::store::rows::put(conn, "bookmark", &record).unwrap();
+        }
+    }
+    a.sync(&server);
+    assert_eq!(pushes(&server, bookmarks::SYNC_PATH).len(), 1);
+    assert!(stored_marks(&a).is_empty());
+}
+
+#[test]
+fn a_folder_deleted_before_it_ever_synced_does_not_bring_its_bookmarks_back() {
+    let server = Server::new();
+    let a = offline_since_before_the_floor(&server, 66);
+    let folder = bookmarks::create_folder(&mut a.store.borrow_mut(), "Trip")
+        .unwrap()
+        .unwrap();
+    bookmarks::set_in_folder(&mut a.store.borrow_mut(), 1, 1, &folder.id, true, None).unwrap();
+    a.clock.set(T0);
+    bookmarks::set_in_folder(&mut a.store.borrow_mut(), 2, 2, &folder.id, true, None).unwrap();
+    bookmarks::delete_folder(&mut a.store.borrow_mut(), &folder.id).unwrap();
+    a.sync(&server);
+    let b = Device::signed_in(70, 7, "dev-b");
+    b.sync(&server);
+    assert!(a.marks().is_empty());
+    assert!(b.marks().is_empty());
+}
+
+#[test]
+fn a_thread_sent_again_after_a_refusal_stays_stale() {
+    let server = Server::new();
+    let a = offline_since_before_the_floor(&server, 67);
+    read(&a, 2, 5);
+    a.clock.set(T0);
+    a.sync(&server);
+    assert_eq!(server.users.borrow()[&7].threads.len(), 1);
+    assert_eq!(a.threads().len(), 1);
+    assert!(sessions::open(&a.store.borrow()).unwrap().is_empty());
+    assert_eq!(a.pending(), 0);
+}
+
+#[test]
+fn a_507_acknowledges_every_pushed_row_before_reporting_the_quota() {
+    let server = Server::new();
+    let a = Device::signed_in(68, 7, "dev");
+    for ayah in 1..=250 {
+        bookmarks::toggle(&mut a.store.borrow_mut(), 2, ayah, None).unwrap();
+    }
+    server.live_quota.set(Some(100));
+    a.sync_with(&server, true, Some(SyncDomain::Bookmarks));
+    let requests = server.requests(bookmarks::SYNC_PATH);
+    let shape: Vec<(bool, usize)> = requests
+        .iter()
+        .map(|r| (r["since"] == 0, r["mutations"].as_array().unwrap().len()))
+        .collect();
+    assert_eq!(shape, [(true, 200), (false, 200), (false, 50), (true, 0)]);
+    assert_eq!(a.pending(), 0);
+    assert_eq!(a.status().phase, Phase::Error);
+    assert!(a.status().last_error.unwrap().contains("507"));
+    assert_eq!(a.marks().len(), 250);
+
+    a.sync_with(&server, true, Some(SyncDomain::Bookmarks));
+    assert_eq!(server.requests(bookmarks::SYNC_PATH).len(), 5);
+
+    server.live_quota.set(None);
+    a.sync_with(&server, true, Some(SyncDomain::Bookmarks));
+    assert_eq!(a.status().phase, Phase::Idle);
+    assert_eq!(a.marks().len(), 250);
+}
+
+#[test]
+fn a_full_pull_drops_a_pushed_row_it_does_not_name() {
+    let a = Device::signed_in(69, 7, "dev");
+    bookmarks::toggle(&mut a.store.borrow_mut(), 2, 255, None).unwrap();
+    bookmarks::toggle(&mut a.store.borrow_mut(), 2, 256, None).unwrap();
+    let prepared = prepare_round(
+        &a.store.borrow(),
+        SyncDomain::Bookmarks,
+        false,
+        &ClientInfo::default(),
+    )
+    .unwrap()
+    .unwrap();
+    let named = prepared.sent.iter().find(|m| m["ayah"] == 256).unwrap();
+    let results: Vec<Value> = prepared
+        .sent
+        .iter()
+        .map(|m| json!({ "id": m["id"], "status": "applied", "stamps": { "row": m["stamp"] } }))
+        .collect();
+    let first = json!({
+        "syncEpoch": "e1", "rev": 3, "latestRev": 4, "more": true, "tombstoneFloor": 0,
+        "results": results, "folders": [], "bookmarks": [named],
+    });
+    let last = json!({
+        "syncEpoch": "e1", "rev": 4, "latestRev": 4, "more": false, "tombstoneFloor": 0,
+        "results": [], "folders": [], "bookmarks": [],
+    });
+    let mut store = a.store.borrow_mut();
+    apply_round(&mut store, SyncDomain::Bookmarks, 7, &first, &prepared.sent).unwrap();
+    apply_round(&mut store, SyncDomain::Bookmarks, 7, &last, &[]).unwrap();
+    drop(store);
+    let kept: Vec<i64> = a.marks().iter().map(|m| m.1).collect();
+    assert_eq!(kept, [256]);
 }

@@ -172,9 +172,16 @@ export class OAuthFlow {
           await this.client.refreshCsrf();
         } catch {}
       }
-      await this.state.transition({ kind: "oauth" });
+      if (!user) {
+        const live = await this.client.getUser();
+        if (live.kind === "authenticated") user = live.user;
+      }
+      if (user) await this.state.transition({ kind: "oauth" });
       const probe = await this.state.probe();
-      if (!user && probe.kind === "authenticated") user = probe.user;
+      if (!user && probe.kind === "authenticated") {
+        user = probe.user;
+        await this.state.transition({ kind: "oauth" });
+      }
       const target = consumeReturnTarget();
       if (user) {
         this.state.setUser(user);

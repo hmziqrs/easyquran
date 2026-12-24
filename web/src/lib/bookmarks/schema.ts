@@ -27,6 +27,8 @@ export interface BookmarkFolder {
   readonly deleted: boolean;
   readonly dirty: boolean;
   readonly rejected: boolean;
+  readonly acked?: boolean;
+  readonly restamped?: boolean;
 }
 
 export interface Bookmark {
@@ -43,6 +45,12 @@ export interface Bookmark {
   readonly deleted: boolean;
   readonly dirty: boolean;
   readonly rejected: boolean;
+  readonly acked?: boolean;
+  readonly restamped?: boolean;
+}
+
+export function isAcked(row: Pick<Bookmark, "acked" | "dirty">): boolean {
+  return row.acked ?? !row.dirty;
 }
 
 export type BookmarksWireRow =
@@ -84,9 +92,20 @@ export interface BookmarksSnapshot {
   readonly bookmarks: readonly Bookmark[];
 }
 
-export interface BookmarksStored extends BookmarksSnapshot {
+export interface BookmarksPosition {
   readonly since: number;
   readonly after: number;
+  readonly base: number;
+  readonly sweep: boolean;
+  readonly swept: number;
+  readonly seen: readonly string[];
+}
+
+export interface BookmarksRequest extends BookmarksPosition {
+  readonly probe: boolean;
+}
+
+export interface BookmarksStored extends BookmarksSnapshot, BookmarksPosition {
   readonly epoch: string | null;
   readonly lastSeenAt: number;
 }
@@ -175,6 +194,14 @@ export function decodeBookmarkFolder(raw: unknown): BookmarkFolder | null {
     deleted: obj.deleted === true,
     dirty: obj.dirty === true,
     rejected: obj.rejected === true,
+    ...decodeSyncFlags(obj),
+  };
+}
+
+function decodeSyncFlags(obj: Record<string, unknown>): { acked?: boolean; restamped?: boolean } {
+  return {
+    ...(typeof obj.acked === "boolean" && { acked: obj.acked }),
+    ...(obj.restamped === true && { restamped: true }),
   };
 }
 
@@ -233,6 +260,7 @@ export function decodeBookmark(raw: unknown): Bookmark | null {
     deleted,
     dirty: obj.dirty === true,
     rejected: obj.rejected === true,
+    ...decodeSyncFlags(obj),
   };
 }
 
@@ -257,6 +285,10 @@ export function decodeBookmarksStored(raw: unknown): BookmarksStored | null {
     bookmarks: asArray(obj.bookmarks, (row) => decodeBookmark(row) ?? undefined),
     since: asNumber(obj.since, 0, bound) ?? 0,
     after: asNumber(obj.after, -1, bound) ?? -1,
+    base: asNumber(obj.base, 0, bound) ?? 0,
+    sweep: obj.sweep === true,
+    swept: asNumber(obj.swept, 0, bound) ?? 0,
+    seen: asArray(obj.seen, asString),
     epoch: stampOrNull(obj.epoch),
     lastSeenAt: asNumber(obj.lastSeenAt, 0, bound) ?? 0,
   };

@@ -211,33 +211,40 @@ async fn deliver_notice(
     target: Option<&user::Model>,
 ) -> Result<DeliveryState, ErrorResponse> {
     let contact = target.map(|user| (user.email.as_str(), user.name.as_str()));
-    let appeal_url = match contact {
-        Some(_) => Some(issue_appeal_link(state, notice).await?),
-        None => None,
-    };
+    let link = contact.map(|_| new_appeal_link(state));
+    let replaces_link = notice.appeal_token_hash.is_some();
+    if let Some(link) = link.as_ref().filter(|_| !replaces_link) {
+        enforcement_notice::Entity::set_appeal_token_hash(&state.sea_db, notice.id, &link.hash)
+            .await?;
+    }
     let delivery = delivery::deliver(
         &state.sea_db,
         &state.mailer,
         &state.settings.site.name,
         notice,
         contact,
-        appeal_url.as_deref(),
+        link.as_ref().map(|link| link.url.as_str()),
     )
     .await?;
+    let accepted = delivery == DeliveryState::Sent;
+    if let Some(link) = link.as_ref().filter(|_| replaces_link && accepted) {
+        enforcement_notice::Entity::set_appeal_token_hash(&state.sea_db, notice.id, &link.hash)
+            .await?;
+    }
     Ok(delivery)
 }
 
-async fn issue_appeal_link(
-    state: &AppState,
-    notice: &enforcement_notice::Model,
-) -> Result<String, ErrorResponse> {
+struct AppealLink {
+    hash: String,
+    url: String,
+}
+
+fn new_appeal_link(state: &AppState) -> AppealLink {
     let token = appeal_v1::controller::new_token();
-    let hash = appeal_v1::controller::token_hash(&state.secret_key, &token);
-    enforcement_notice::Entity::set_appeal_token_hash(&state.sea_db, notice.id, &hash).await?;
-    Ok(appeal_v1::controller::appeal_url(
-        &state.settings.site.url,
-        &token,
-    ))
+    AppealLink {
+        hash: appeal_v1::controller::token_hash(&state.secret_key, &token),
+        url: appeal_v1::controller::appeal_url(&state.settings.site.url, &token),
+    }
 }
 
 #[instrument(skip(state, auth))]

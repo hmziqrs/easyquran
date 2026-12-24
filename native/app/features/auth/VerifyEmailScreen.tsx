@@ -25,16 +25,6 @@ function Done(props: { heading: string; body: string; action: string }): JSX.Ele
   );
 }
 
-async function switchAccount(): Promise<void> {
-  try {
-    await getAuth().logOut(null);
-    await getSync().signOut();
-  } catch (error) {
-    PlatformStore.report(error);
-  }
-  replaceRoute(AUTH_ROUTES.login);
-}
-
 function VerifyForm(props: { onDone: () => void }): JSX.Element {
   const error = signal<string | null>(null);
   const notice = signal<string | null>(tr("auth_verify_email_next", ""));
@@ -70,6 +60,23 @@ function VerifyForm(props: { onDone: () => void }): JSX.Element {
     } finally {
       resending.set(false);
     }
+  };
+  const switchAccount = async () => {
+    error.set(null);
+    notice.set(null);
+    try {
+      await getAuth().logOut(null);
+    } catch (failure) {
+      PlatformStore.report(failure);
+      error.set(authErrorMessage(failure, "auth_session_expired"));
+      return;
+    }
+    try {
+      await getSync().signOut();
+    } catch (failure) {
+      PlatformStore.report(failure);
+    }
+    replaceRoute(AUTH_ROUTES.login);
   };
   return (
     <AuthPage

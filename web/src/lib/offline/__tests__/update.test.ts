@@ -719,6 +719,38 @@ describe("UpdateStore fresh-tab silent adoption", () => {
     store.dispose();
   });
 
+  it("does not let a guard left by an earlier document reload this one", async () => {
+    sessionStorage.setItem(RELOAD_GUARD, "1");
+    const { container } = installHarness(new FakeWorker("app-2"), null);
+    const store = createUpdate();
+    store.hydrate();
+    await flush();
+    interact();
+
+    container.controller = new FakeWorker("app-3");
+    container.fireControllerChange();
+    new MockBC(SW_BROADCAST_CHANNEL).postMessage({ type: UPDATE_TAKEOVER });
+
+    expectNoReload();
+    expect(sessionStorage.getItem(RELOAD_GUARD)).toBeNull();
+    store.dispose();
+  });
+
+  it("still reloads for an accepted update in a document that found a spent guard", async () => {
+    sessionStorage.setItem(RELOAD_GUARD, "1");
+    const { container } = installHarness(new FakeWorker("app-1"), new FakeWorker("app-2"));
+    const store = createUpdate();
+    store.hydrate();
+    await flush();
+    store.apply();
+
+    container.controller = new FakeWorker("app-2");
+    container.fireControllerChange();
+
+    expectReload(1);
+    store.dispose();
+  });
+
   it("silently reloads the no-SW fallback once and arms the same guard (F6)", async () => {
     setServiceWorker(null);
     updatedMock.current = true;

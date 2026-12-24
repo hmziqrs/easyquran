@@ -43,7 +43,7 @@ export function registerReaderScreens(): () => void {
       render: (ctx) => {
         const reader = ctx.link?.reader;
         if (reader === null || reader === undefined) return <DownloadsScreen />;
-        return <ReaderScreen route={reader} />;
+        return <ReaderScreen route={reader} path={ctx.path} />;
       },
     }),
   ];

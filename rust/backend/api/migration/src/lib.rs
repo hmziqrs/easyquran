@@ -42,6 +42,8 @@ mod m000170_data_requests;
 mod m000200_user_is_minor;
 mod m000210_user_age_declared;
 mod m000220_retention_sweep_indexes;
+mod m000230_reset_code_attempts;
+mod m000240_data_request_deferral;
 
 pub struct Migrator;
 
@@ -91,6 +93,8 @@ impl MigratorTrait for Migrator {
             Box::new(m000200_user_is_minor::Migration),
             Box::new(m000210_user_age_declared::Migration),
             Box::new(m000220_retention_sweep_indexes::Migration),
+            Box::new(m000230_reset_code_attempts::Migration),
+            Box::new(m000240_data_request_deferral::Migration),
         ]
     }
 }

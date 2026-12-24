@@ -1,6 +1,8 @@
 use crate::error::{DbResult, ErrorCode, ErrorResponse};
 use ruxlog_types::PaginatedList;
-use sea_orm::{entity::prelude::*, Condition, Order, QueryOrder, QuerySelect, Set};
+use sea_orm::{
+    entity::prelude::*, sea_query::OnConflict, Condition, Order, QueryOrder, QuerySelect, Set,
+};
 use tracing::{error, info, instrument, warn};
 
 use super::{
@@ -21,92 +23,92 @@ pub fn retention_for(status: SubscriberStatus, now: i64) -> (i64, &'static str) 
 impl Entity {
     pub const PER_PAGE: u64 = 20;
 
-    #[instrument(skip(conn, new_subscriber), fields(subscriber_id, email = %new_subscriber.email))]
+    #[instrument(skip(conn, new_subscriber), fields(subscriber_id))]
     pub async fn create(conn: &DbConn, new_subscriber: NewSubscriber) -> DbResult<Model> {
         let now = chrono::Utc::now().fixed_offset();
         let (expires_at, retention_class) = retention_for(new_subscriber.status, now.timestamp());
-
-        match Self::find()
-            .filter(Column::Email.eq(new_subscriber.email.clone()))
-            .one(conn)
-            .await
-        {
-            Ok(Some(existing)) => {
-                let mut am: ActiveModel = existing.into();
-                am.token = Set(new_subscriber.token);
-                am.status = Set(new_subscriber.status);
-                am.expires_at = Set(expires_at);
-                am.retention_class = Set(retention_class.to_string());
-                am.updated_at = Set(now);
-                match am.update(conn).await {
-                    Ok(updated) => {
-                        tracing::Span::current().record("subscriber_id", updated.id);
-                        info!(subscriber_id = updated.id, "Newsletter subscriber updated");
-                        Ok(updated)
-                    }
-                    Err(err) => {
-                        error!("Failed to update newsletter subscriber: {}", err);
-                        Err(err.into())
-                    }
-                }
-            }
-            Ok(None) => {
-                let model = ActiveModel {
-                    email: Set(new_subscriber.email),
-                    status: Set(new_subscriber.status),
-                    token: Set(new_subscriber.token),
-                    expires_at: Set(expires_at),
-                    retention_class: Set(retention_class.to_string()),
-                    created_at: Set(now),
-                    updated_at: Set(now),
-                    ..Default::default()
-                };
-                match model.insert(conn).await {
-                    Ok(inserted) => {
-                        tracing::Span::current().record("subscriber_id", inserted.id);
-                        info!(subscriber_id = inserted.id, "Newsletter subscriber created");
-                        Ok(inserted)
-                    }
-                    Err(err) => {
-                        error!("Failed to create newsletter subscriber: {}", err);
-                        Err(err.into())
-                    }
-                }
+        let model = ActiveModel {
+            email: Set(new_subscriber.email),
+            status: Set(new_subscriber.status),
+            token: Set(new_subscriber.token),
+            expires_at: Set(expires_at),
+            retention_class: Set(retention_class.to_string()),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        };
+        match model.insert(conn).await {
+            Ok(inserted) => {
+                tracing::Span::current().record("subscriber_id", inserted.id);
+                info!(subscriber_id = inserted.id, "Newsletter subscriber created");
+                Ok(inserted)
             }
             Err(err) => {
-                error!("Failed to find newsletter subscriber: {}", err);
+                error!("Failed to create newsletter subscriber: {}", err);
                 Err(err.into())
             }
         }
     }
 
+    pub async fn request_confirmation(
+        conn: &DbConn,
+        email: &str,
+        token_hash: String,
+    ) -> DbResult<bool> {
+        let now = chrono::Utc::now().fixed_offset();
+        let (expires_at, class) = retention_for(SubscriberStatus::Pending, now.timestamp());
+        let pending = ActiveModel {
+            email: Set(email.to_string()),
+            status: Set(SubscriberStatus::Pending),
+            token: Set(token_hash),
+            expires_at: Set(expires_at),
+            retention_class: Set(class.to_string()),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        };
+        let unless_confirmed = OnConflict::column(Column::Email)
+            .update_columns([
+                Column::Status,
+                Column::Token,
+                Column::ExpiresAt,
+                Column::RetentionClass,
+                Column::UpdatedAt,
+            ])
+            .action_and_where(Column::Status.ne(SubscriberStatus::Confirmed))
+            .to_owned();
+        let written = Self::insert(pending)
+            .on_conflict(unless_confirmed)
+            .exec_without_returning(conn)
+            .await?;
+        Ok(written > 0)
+    }
+
     pub async fn confirm(conn: &DbConn, email: &str, token: &str) -> DbResult<Option<Model>> {
         let now = chrono::Utc::now().fixed_offset();
-
-        let sub = Self::find()
-            .filter(Condition::all().add(Column::Email.eq(email)))
-            .one(conn)
-            .await?;
-
-        if let Some(model) = sub {
-            use subtle::ConstantTimeEq;
-            let token_ok = model.token.as_bytes().ct_eq(token.as_bytes()).unwrap_u8() == 1;
-            if token_ok && model.status != SubscriberStatus::Unsubscribed {
-                let mut am: ActiveModel = model.into();
-                let (expires_at, class) =
-                    retention_for(SubscriberStatus::Confirmed, now.timestamp());
-                am.status = Set(SubscriberStatus::Confirmed);
-                am.expires_at = Set(expires_at);
-                am.retention_class = Set(class.to_string());
-                am.updated_at = Set(now);
-                let updated = am.update(conn).await?;
-                Ok(Some(updated))
-            } else {
-                Ok(None)
-            }
-        } else {
-            Ok(None)
+        let (expires_at, class) = retention_for(SubscriberStatus::Confirmed, now.timestamp());
+        let confirmed = ActiveModel {
+            status: Set(SubscriberStatus::Confirmed),
+            expires_at: Set(expires_at),
+            retention_class: Set(class.to_string()),
+            updated_at: Set(now),
+            ..Default::default()
+        };
+        let written = Self::update_many()
+            .set(confirmed)
+            .filter(Column::Email.eq(email))
+            .filter(Column::Token.eq(token))
+            .filter(Column::Status.ne(SubscriberStatus::Unsubscribed))
+            .exec(conn)
+            .await?
+            .rows_affected;
+        if written == 0 {
+            return Ok(None);
         }
+        Ok(Self::find()
+            .filter(Column::Email.eq(email))
+            .one(conn)
+            .await?)
     }
 
     pub async fn unsubscribe(

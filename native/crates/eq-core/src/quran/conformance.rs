@@ -11,10 +11,14 @@ use super::{
     catalogue::{self, ARABIC_PROFILES},
     db::{ArabicDb, QuranDb, TranslationDb},
     meta::meta,
+    read::OpenSources,
     store::{ArtifactBase, ArtifactState, ArtifactStore, StoreError, download},
     view::{source_view::scalar_slice, tajweed},
 };
-use crate::net::{NetError, NetFuture, Request, Response, Transport};
+use crate::{
+    clock::{Clock, SystemClock},
+    net::{NetError, NetFuture, Request, Response, Transport},
+};
 
 fn block_on<F: Future>(f: F) -> F::Output {
     let mut f = pin!(f);
@@ -419,4 +423,47 @@ fn evictions_follow_retention_rules() {
         vec!["a"]
     );
     assert!(super::store::compute_evictions(&cands, &used, now, &["a".into()]).is_empty());
+}
+
+fn plant(s: &ArtifactStore, id: &str) {
+    std::fs::create_dir_all(s.root()).unwrap();
+    let size = catalogue::translation(id).unwrap().size_bytes as usize;
+    std::fs::write(s.root().join(format!("{id}.sqlite")), vec![0; size]).unwrap();
+}
+
+#[test]
+fn remove_unused_spares_undated_and_selected_downloads() {
+    let s = store("retention");
+    let day = 24 * 60 * 60 * 1000;
+    let now = 1000 * day;
+    let [undated, chosen, tafsir, stale] =
+        ["az.musayev", "am.sadiq", "ar.muyassar", "az.mammadaliyev"];
+    for id in [undated, chosen, tafsir, stale] {
+        plant(&s, id);
+    }
+    for id in [chosen, tafsir, stale] {
+        s.stamp_used(id, now - 40 * day).unwrap();
+    }
+    s.remember_selection(&[chosen.to_owned()]).unwrap();
+    s.remember_selection(&[tafsir.to_owned()]).unwrap();
+    assert_eq!(s.prune(now, &[]), [stale]);
+    assert_eq!(s.prune(now + 31 * day, &[]), [undated]);
+}
+
+#[test]
+fn a_download_is_dated_when_fetched_and_again_when_read() {
+    let Some(root) = db_root() else { return };
+    let id = "az.musayev";
+    let entry = catalogue::translation(id).unwrap();
+    let real = std::fs::read(root.join("translations").join(&entry.file_path)).unwrap();
+    let day = 24 * 60 * 60 * 1000;
+    let s = store("read-stamp");
+    let server = FakeServer::new(real);
+    block_on(download(&s, &server, id, |_| {})).unwrap();
+    assert_eq!(s.prune(SystemClock.unix_ms() + 31 * day, &[]), [id]);
+    block_on(download(&s, &server, id, |_| {})).unwrap();
+    s.stamp_used(id, 0).unwrap();
+    let sources = OpenSources::new();
+    assert!(sources.read_local(&s, meta(), id, 1, 7).unwrap().is_some());
+    assert!(s.prune(SystemClock.unix_ms(), &[]).is_empty());
 }

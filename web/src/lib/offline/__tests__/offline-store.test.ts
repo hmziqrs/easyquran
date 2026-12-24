@@ -30,6 +30,7 @@ interface CachesApi {
 
 function installFakeCaches(): CachesApi & {
   seed(name: string, count: number): void;
+  names(): string[];
   throws(hasThrows: boolean): void;
   calls: { has: number; open: number; delete: number };
 } {
@@ -44,6 +45,7 @@ function installFakeCaches(): CachesApi & {
         Array.from({ length: count }, (_, i) => new Request(`https://t/${name}/${i}`)),
       );
     },
+    names: () => [...stores.keys()],
     throws(value: boolean) {
       hasThrows = value;
     },
@@ -62,7 +64,10 @@ function installFakeCaches(): CachesApi & {
       const snapshot = entry;
       return Promise.resolve({
         keys: () => Promise.resolve([...snapshot]),
-        put: () => Promise.resolve(),
+        put: (req: Request) => {
+          if (!snapshot.some((stored) => stored.url === req.url)) snapshot.push(req);
+          return Promise.resolve();
+        },
       });
     },
     delete: (name: string): Promise<boolean> => {
@@ -78,7 +83,78 @@ function flushMicrotasks(): Promise<void> {
 }
 
 async function flushMany(): Promise<void> {
-  for (let i = 0; i < 20; i++) await flushMicrotasks();
+  for (let i = 0; i < 50; i++) await flushMicrotasks();
+}
+
+function installFakeLocks(): void {
+  let tail: Promise<unknown> = Promise.resolve();
+  Object.defineProperty(navigator, "locks", {
+    value: {
+      request: (_name: string, task: () => Promise<unknown>) => {
+        const run = tail.then(task);
+        tail = run.catch(() => undefined);
+        return run;
+      },
+    },
+    configurable: true,
+  });
+}
+
+function removeLocks(): void {
+  Object.defineProperty(navigator, "locks", { value: null, configurable: true });
+}
+
+function sharedRecord(initial: ActivePack): () => ActivePack | null {
+  let record: ActivePack | null = initial;
+  metaMock.getActivePack.mockImplementation(() => Promise.resolve(record));
+  metaMock.setActivePack.mockImplementation((pack) => {
+    record = pack;
+    return Promise.resolve();
+  });
+  metaMock.clearActivePack.mockImplementation(() => {
+    record = null;
+    return Promise.resolve();
+  });
+  return () => record;
+}
+
+const PACK_BODY = JSON.stringify({ version: 1, entries: { "/page/1/__data.json": 0 }, bodies: ["payload"] });
+const OLD_PACK: ActivePack = { packId: "old", entries: 1, bytes: 5, savedAt: 1 };
+
+function servePackDeploy(download: (attempt: number) => Promise<Response>): () => number {
+  let attempts = 0;
+  const manifestBody = JSON.stringify({
+    pack: "/offline/pack.new.json",
+    bytes: new TextEncoder().encode(PACK_BODY).byteLength,
+    entries: 1,
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation((url) => {
+    if (typeof url === "string" && url.includes("manifest.json")) {
+      return Promise.resolve(new Response(manifestBody, { status: 200 }));
+    }
+    attempts += 1;
+    return download(attempts);
+  });
+  return () => attempts;
+}
+
+function gate(): { open: () => void; opened: Promise<void> } {
+  let open = (): void => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open, opened };
+}
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+function installOldPack(): ReturnType<typeof installFakeCaches> {
+  const caches = installFakeCaches();
+  caches.seed("eq-pack-old", 1);
+  vi.stubGlobal("caches", caches);
+  return caches;
 }
 
 function installStorageEstimate(): void {
@@ -98,6 +174,7 @@ beforeEach(() => {
   metaMock.setActivePack.mockResolvedValue(undefined);
   metaMock.clearActivePack.mockResolvedValue(undefined);
   installStorageEstimate();
+  installFakeLocks();
 });
 
 afterEach(() => {
@@ -138,7 +215,7 @@ describe("OfflineStore #reconcile", () => {
     expect(store.status).toBe("idle");
     expect(store.activePack).toBeNull();
     expect(metaMock.clearActivePack).toHaveBeenCalledTimes(1);
-    expect(caches.calls.has).toBe(1);
+    expect(caches.calls.has).toBe(2);
     expect(caches.calls.delete).toBe(1);
   });
 
@@ -325,5 +402,94 @@ describe("OfflineStore.enable", () => {
     });
     expect(fetchedUrls.filter((url) => url.includes("manifest.json"))).toHaveLength(1);
     expect(fetchedUrls.filter((url) => url.includes("pack.new.json"))).toHaveLength(1);
+  });
+});
+
+describe("OfflineStore across tabs", () => {
+  it("downloads an upgrade once, so a second tab cannot fail and remove it", async () => {
+    const record = sharedRecord(OLD_PACK);
+    const caches = installOldPack();
+    const attempts = servePackDeploy((attempt) => {
+      return Promise.resolve(new Response(PACK_BODY, { status: attempt === 1 ? 200 : 429 }));
+    });
+
+    createOfflineStore().hydrate();
+    createOfflineStore().hydrate();
+    await settle();
+
+    expect(attempts()).toBe(1);
+    expect(record()?.packId).toBe("new");
+    expect(caches.names()).toEqual(["eq-pack-new"]);
+  });
+
+  it("keeps the previous pack when the new one cannot be recorded", async () => {
+    const record = sharedRecord(OLD_PACK);
+    metaMock.setActivePack.mockRejectedValue(new Error("quota"));
+    const caches = installOldPack();
+    servePackDeploy(() => Promise.resolve(new Response(PACK_BODY)));
+
+    const store = createOfflineStore();
+    store.hydrate();
+    await settle();
+
+    expect(record()?.packId).toBe("old");
+    expect(caches.names()).toEqual(["eq-pack-old"]);
+    expect(store.status).toBe("active");
+  });
+
+  it("leaves no pack when another tab disables during an upgrade", async () => {
+    const record = sharedRecord(OLD_PACK);
+    const caches = installOldPack();
+    const download = gate();
+    servePackDeploy(async () => {
+      await download.opened;
+      return new Response(PACK_BODY);
+    });
+
+    createOfflineStore().hydrate();
+    await settle();
+    const other = createOfflineStore();
+    const disabled = other.disable();
+    download.open();
+    await disabled;
+
+    expect(record()).toBeNull();
+    expect(caches.names()).toEqual([]);
+    expect(other.status).toBe("idle");
+  });
+
+  it("never deletes the committed pack after a failed download without Web Locks", async () => {
+    removeLocks();
+    const record = sharedRecord(OLD_PACK);
+    const caches = installOldPack();
+    const failure = gate();
+    servePackDeploy(async (attempt) => {
+      if (attempt === 1) return new Response(PACK_BODY);
+      await failure.opened;
+      return new Response("limit", { status: 429 });
+    });
+
+    createOfflineStore().hydrate();
+    createOfflineStore().hydrate();
+    await settle();
+    failure.open();
+    await settle();
+
+    expect(record()?.packId).toBe("new");
+    expect(caches.names()).toEqual(["eq-pack-new"]);
+  });
+
+  it("does not clear or delete an incomplete pack without Web Locks", async () => {
+    removeLocks();
+    sharedRecord({ ...OLD_PACK, entries: 9 });
+    const caches = installOldPack();
+
+    const store = createOfflineStore();
+    store.hydrate();
+    await settle();
+
+    expect(store.status).toBe("idle");
+    expect(metaMock.clearActivePack).not.toHaveBeenCalled();
+    expect(caches.names()).toEqual(["eq-pack-old"]);
   });
 });

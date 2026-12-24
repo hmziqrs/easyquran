@@ -25,6 +25,7 @@ use crate::{
         account_methods::{can_unlink, total_sign_in_methods},
         auth::AuthSession,
         data_request::{self, RequestError},
+        legal_hold,
     },
     AppState,
 };
@@ -45,6 +46,14 @@ fn linkable_providers(configured: &[ProviderStatus], linked: &[&str]) -> Vec<Str
         })
         .map(|status| status.name.clone())
         .collect()
+}
+
+fn provider_count(identities: &[user_oauth_identity::Model]) -> usize {
+    identities
+        .iter()
+        .map(|identity| identity.provider.as_str())
+        .collect::<std::collections::HashSet<_>>()
+        .len()
 }
 
 pub(crate) async fn identity_snapshot(
@@ -74,7 +83,7 @@ pub(crate) async fn identity_snapshot(
         "has_password": has_password,
         "passkey_count": passkey_count,
         "can_unlink_any": can_unlink(total_sign_in_methods(
-            identities.len(),
+            provider_count(&identities),
             has_password,
             passkey_count,
         )),
@@ -140,7 +149,7 @@ pub async fn unlink_identity(
                 let passkey_count =
                     passkey_credential::Entity::count_for_user(txn, user_id).await?;
                 let total = total_sign_in_methods(
-                    identities.len(),
+                    provider_count(&identities),
                     fresh_user.password.is_some(),
                     passkey_count,
                 );
@@ -414,19 +423,14 @@ pub async fn admin_delete(
         return Err(ErrorResponse::new(ErrorCode::InvalidInput)
             .with_message("Confirmation does not match the user's email"));
     }
+    legal_hold::refuse_if_held(&state.sea_db, &[("user", user_id)]).await?;
     let snapshot = user_delete_snapshot(&state.sea_db, &target).await?;
-    let deleted = match User::admin_delete(&state.sea_db, user_id, caller.id, snapshot).await {
-        Ok(affected) => affected,
-        Err(err) => {
-            error!(user_id, "Failed to delete user: {}", err);
-            return Err(err);
-        }
-    };
-    if deleted == 0 {
-        warn!(user_id, "Admin tried to delete non-existent user");
-        return Err(
-            ErrorResponse::new(ErrorCode::RecordNotFound).with_message("User does not exist")
-        );
+    let now = crate::services::job_log::epoch_now();
+    let out = data_request::erase_by_admin(&state, caller.id, user_id, snapshot, now)
+        .await
+        .map_err(data_request_error)?;
+    if !out.user_row_erased {
+        return Err(erasure_pending_error());
     }
     info!(user_id, "Admin deleted user");
     Ok((
@@ -471,6 +475,12 @@ async fn user_delete_snapshot(
         "session_count": session_count,
         "report_ids": report_ids,
     }))
+}
+
+fn erasure_pending_error() -> ErrorResponse {
+    ErrorResponse::new(ErrorCode::DependencyExists)
+        .with_message("Deletion is pending and has not completed")
+        .with_context(json!({ "status": "erasure_pending" }))
 }
 
 fn data_request_error(err: RequestError) -> ErrorResponse {
@@ -574,9 +584,14 @@ pub async fn admin_erase_data_request(
     let out = data_request::erase(&state, Some(caller.id), request_id, now)
         .await
         .map_err(data_request_error)?;
-    info!(request_id, "Admin answered data request");
+    info!(request_id, "Admin processed data request");
+    let status = if out.user_row_erased {
+        StatusCode::OK
+    } else {
+        StatusCode::ACCEPTED
+    };
     Ok((
-        StatusCode::OK,
+        status,
         Json(json!({
             "receipt_id": out.receipt_id,
             "deleted": out.deleted,
@@ -648,10 +663,14 @@ pub async fn self_delete_account(
     if let Err(err) = auth.session().flush().await {
         warn!(error = ?err, "self delete: failed to flush current session");
     }
-    info!("Self-service account deletion answered");
+    info!("Self-service account deletion processed");
+    let cleared = crate::middlewares::auth_marker::clear_headers(state.settings.http.cookie_secure);
+    if !out.user_row_erased {
+        return Ok((cleared, erasure_pending_error()).into_response());
+    }
     Ok((
         StatusCode::OK,
-        crate::middlewares::auth_marker::clear_headers(state.settings.http.cookie_secure),
+        cleared,
         Json(json!({
             "receipt_id": out.receipt_id,
             "deleted": out.deleted,
@@ -660,7 +679,8 @@ pub async fn self_delete_account(
             "media_deleted": out.media_deleted,
             "posts_anonymized": out.posts_anonymized,
         })),
-    ))
+    )
+        .into_response())
 }
 
 #[debug_handler]

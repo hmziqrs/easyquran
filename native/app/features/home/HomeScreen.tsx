@@ -34,6 +34,7 @@ import {
   surahName,
   verseLabel,
 } from "../browse/data";
+import { openThread, resumeTarget, type ResumeThread } from "../../stores/entry";
 import { snippetList } from "../azkar/snippets";
 import {
   cardKindLabel,
@@ -47,7 +48,6 @@ import {
   loadDailyVerse,
   newCardId,
   nextZikrCard,
-  readingPlace,
   widgetTitle,
   ZIKR_PRESETS,
   type DailyVerse,
@@ -149,24 +149,20 @@ const LIBRARY_LINKS: readonly LibraryLink[] = [
 ];
 
 interface HeroPlace {
-  path: string;
-  label: string;
-  surah: number | null;
-  ayah: number | null;
+  thread: ResumeThread;
+  surah: number;
+  ayah: number;
   page: number | null;
   juz: number | null;
 }
 
-async function loadHero(sync: EqSync): Promise<HeroPlace | null> {
-  const [place, thread] = await Promise.all([readingPlace(), sync.latestThread()]);
-  if (place === null) return null;
-  const row = asRecord(thread);
-  const surah = row === null ? null : numberOf(row, "surah");
-  const ayah = row === null ? null : numberOf(row, "ayah");
-  if (surah === null || ayah === null) return { ...place, surah: null, ayah: null, page: null, juz: null };
+async function loadHero(): Promise<HeroPlace | null> {
+  const thread = await resumeTarget();
+  if (thread === null) return null;
+  const { surah, ayah } = thread;
   const position = asRecord(EqQuran.position(surah, ayah));
   return {
-    ...place,
+    thread,
     surah,
     ayah,
     page: position === null ? null : numberOf(position, "page"),
@@ -289,18 +285,14 @@ function ProgressLine(props: { value: number }): JSX.Element {
 }
 
 function heroProgress(place: HeroPlace): number {
-  if (place.surah === null || place.ayah === null) return 0;
   const total = surahInfo(place.surah)?.ayahCount ?? 0;
   if (total <= 0) return 0;
   return place.ayah / total;
 }
 
 function heroCaption(place: HeroPlace): string {
-  const parts: string[] = [];
-  if (place.surah !== null && place.ayah !== null) {
-    const total = surahInfo(place.surah)?.ayahCount ?? 0;
-    parts.push(trArgs("native_home_ayah_of", "Ayah {ayah} of {total}", { ayah: place.ayah, total }));
-  }
+  const total = surahInfo(place.surah)?.ayahCount ?? 0;
+  const parts = [trArgs("native_home_ayah_of", "Ayah {ayah} of {total}", { ayah: place.ayah, total })];
   if (place.page !== null) parts.push(trArgs("native_home_page_n", "Page {page}", { page: place.page }));
   if (place.juz !== null) parts.push(trArgs("native_home_juz_n", "Juz {juz}", { juz: place.juz }));
   return parts.join(" · ");
@@ -319,7 +311,7 @@ interface ReadingPanelProps {
   title: string;
   detail: string;
   progress: number | null;
-  path: string;
+  onOpen: () => void;
   testID: string;
 }
 
@@ -329,7 +321,7 @@ function ReadingPanel(props: ReadingPanelProps): JSX.Element {
       class="overflow-hidden rounded-xl border border-border bg-card"
       accessibilityLabel={`${props.eyebrow}: ${props.title}`}
       testID={props.testID}
-      onPress={() => openRoute(props.path)}
+      onPress={() => props.onOpen()}
     >
       <View class="flex-row items-center justify-between gap-3 px-5 pt-4">
         <Text class="flex-1 text-sm font-medium text-muted-foreground line-clamp-1">{props.eyebrow}</Text>
@@ -364,10 +356,6 @@ function ReadingPanel(props: ReadingPanelProps): JSX.Element {
   );
 }
 
-function placeSurah(place: HeroPlace): number | null {
-  return place.surah;
-}
-
 function ContinueReading(props: { place: HeroPlace | null }): JSX.Element {
   const start = 1;
   return (
@@ -380,38 +368,21 @@ function ContinueReading(props: { place: HeroPlace | null }): JSX.Element {
           title={surahName(start)}
           detail={surahCaption(start)}
           progress={null}
-          path={EqRoutes.surahPath(start) ?? `/${start}`}
+          onOpen={() => openRoute(EqRoutes.surahPath(start) ?? `/${start}`)}
           testID="home-start"
         />
       }
     >
       {(place) => (
-        <If
-          when={placeSurah(place())}
-          else={
-            <ReadingPanel
-              eyebrow={widgetTitle("continue-reading")}
-              arabic=""
-              title={place().label}
-              detail=""
-              progress={null}
-              path={place().path}
-              testID="home-continue"
-            />
-          }
-        >
-          {(surah) => (
-            <ReadingPanel
-              eyebrow={widgetTitle("continue-reading")}
-              arabic={surahInfo(surah())?.arabic ?? ""}
-              title={surahName(surah())}
-              detail={heroCaption(place())}
-              progress={heroProgress(place())}
-              path={place().path}
-              testID="home-continue"
-            />
-          )}
-        </If>
+        <ReadingPanel
+          eyebrow={widgetTitle("continue-reading")}
+          arabic={surahInfo(place().surah)?.arabic ?? ""}
+          title={surahName(place().surah)}
+          detail={heroCaption(place())}
+          progress={heroProgress(place())}
+          onOpen={() => openThread(place().thread)}
+          testID="home-continue"
+        />
       )}
     </If>
   );
@@ -739,7 +710,7 @@ export function HomeScreen(): JSX.Element {
     const mine = generation;
     try {
       const sync = getSync();
-      const [nextCards, nextWidgets, nextPlace] = await Promise.all([sync.cards(), sync.layout(), loadHero(sync)]);
+      const [nextCards, nextWidgets, nextPlace] = await Promise.all([sync.cards(), sync.layout(), loadHero()]);
       if (mine !== generation) return;
       cards.set(decodeCards(nextCards));
       widgets.set(decodeWidgets(nextWidgets));
@@ -793,6 +764,7 @@ export function HomeScreen(): JSX.Element {
 
   effect(() => {
     if (!SyncStore.ready()) return;
+    SyncStore.version();
     refreshes();
     void load();
   });

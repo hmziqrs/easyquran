@@ -127,6 +127,13 @@ async fn build_mail_router(
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenvy::dotenv().ok();
 
+    if env::args().nth(1).as_deref() == Some("bump-sync-epoch") {
+        let conn = db::sea_connect::try_connect(false).await?;
+        let epoch = db::sea_models::sync_counter::bump_sync_epoch(&conn).await?;
+        println!("sync_epoch={epoch}");
+        return Ok(());
+    }
+
     let _telemetry_guard = telemetry::init();
 
     telemetry::init_pool_metrics();

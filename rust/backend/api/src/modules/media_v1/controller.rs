@@ -35,6 +35,7 @@ use crate::db::sea_models::media_variant::{Entity as MediaVariant, NewMediaVaria
 use crate::services::audit::{self, AuditAction, AuditEvent};
 use crate::services::image_moderation::{screen_upload, ScreenRejection};
 use crate::services::image_optimizer;
+use crate::services::legal_hold;
 use crate::services::media_takedown;
 use crate::services::operator_alert;
 use tracing::{debug, error, info, instrument, warn};
@@ -866,6 +867,9 @@ pub async fn delete(
             ),
         );
     }
+
+    let subjects = legal_hold::media_subjects(&state.sea_db, media.id).await?;
+    legal_hold::refuse_if_held(&state.sea_db, &subjects).await?;
 
     let bucket = media
         .bucket

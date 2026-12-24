@@ -101,17 +101,43 @@ interface CredentialFailure {
   readonly banned: BanNotice | null;
 }
 
-async function adoptAlreadyAuthenticatedSession(
-  state: FlowStateLike,
-  status: number,
-  error: AuthErrorEnvelope | null,
-): Promise<boolean> {
-  if (status !== 409 || error?.type !== "AUTH_ALREADY_AUTHENTICATED") return false;
-  const probe = await state.probe();
-  if (probe?.kind !== "authenticated") return false;
-  await state.transition({ kind: "login" });
-  state.setUser(probe.user);
+type LiveSession = "none" | "adopted" | "ended";
+
+interface Refusal {
+  readonly status: number;
+  readonly error: AuthErrorEnvelope | null;
+}
+
+function isSameEmail(left: string, right: string): boolean {
+  return left.trim().toLowerCase() === right.trim().toLowerCase();
+}
+
+async function endOtherSession(client: AuthClient, state: FlowStateLike): Promise<boolean> {
+  await notifications.prepareLogout();
+  const res = await client.unsafeRequest<unknown>("/auth/v1/log_out", { method: "POST" });
+  if (!res.ok && res.status !== 401 && res.status !== 403) return false;
+  client.clearCsrf();
+  if (state.user) await state.transition({ kind: "logout" });
+  state.setUser(null);
   return true;
+}
+
+async function settleLiveSession(
+  client: AuthClient,
+  state: FlowStateLike,
+  refusal: Refusal,
+  email: string,
+): Promise<LiveSession> {
+  if (refusal.status !== 409 || refusal.error?.type !== "AUTH_ALREADY_AUTHENTICATED") return "none";
+  if (!email.trim()) return "none";
+  const live = await client.getUser();
+  if (live.kind !== "authenticated") return "none";
+  if (!isSameEmail(live.user.email, email)) {
+    return (await endOtherSession(client, state)) ? "ended" : "none";
+  }
+  await state.transition({ kind: "login" });
+  state.setUser(live.user);
+  return "adopted";
 }
 
 function credentialFailure(
@@ -198,15 +224,19 @@ export class LoginFlow {
     this.fieldErrors = {};
     this.banned = null;
     try {
-      const res = await this.client.unsafeRequest<unknown>("/auth/v1/log_in", {
-        method: "POST",
-        body: { email: this.email, password: this.password },
-      });
+      const send = () =>
+        this.client.unsafeRequest<unknown>("/auth/v1/log_in", {
+          method: "POST",
+          body: { email: this.email, password: this.password },
+        });
+      let res = await send();
+      const live = await settleLiveSession(this.client, this.state, res, this.email);
+      if (live === "adopted") {
+        this.step = "done";
+        return true;
+      }
+      if (live === "ended") res = await send();
       if (!res.ok) {
-        if (await adoptAlreadyAuthenticatedSession(this.state, res.status, res.error)) {
-          this.step = "done";
-          return true;
-        }
         this.fail(res.status, res.error);
         return false;
       }
@@ -257,10 +287,16 @@ export class LoginFlow {
         body: { totp_token: this.#totpToken, code: this.code },
       });
       if (!res.ok) {
-        if (await adoptAlreadyAuthenticatedSession(this.state, res.status, res.error)) {
+        const live = await settleLiveSession(this.client, this.state, res, this.email);
+        if (live === "adopted") {
           this.step = "done";
           this.#totpToken = null;
           return true;
+        }
+        if (live === "ended") {
+          this.cancelTotp();
+          this.pending = false;
+          return await this.submitCredentials();
         }
         this.fail(res.status, res.error);
         if (this.fieldErrors.code) {
@@ -345,15 +381,15 @@ export class RegisterFlow {
         date_of_birth: this.dateOfBirth,
       };
       if (this.turnstileToken) body.turnstile_token = this.turnstileToken;
-      const res = await this.client.unsafeRequest<unknown>("/auth/v1/register", {
-        method: "POST",
-        body,
-      });
+      const send = () => this.client.unsafeRequest<unknown>("/auth/v1/register", { method: "POST", body });
+      let res = await send();
+      const live = await settleLiveSession(this.client, this.state, res, this.email);
+      if (live === "adopted") {
+        this.step = "done";
+        return true;
+      }
+      if (live === "ended") res = await send();
       if (!res.ok) {
-        if (await adoptAlreadyAuthenticatedSession(this.state, res.status, res.error)) {
-          this.step = "done";
-          return true;
-        }
         this.step = "form";
         this.fail(res.status, res.error);
         return false;
@@ -374,15 +410,19 @@ export class RegisterFlow {
   }
 
   private async runPostRegisterLogin(): Promise<boolean> {
-    const res = await this.client.unsafeRequest<unknown>("/auth/v1/log_in", {
-      method: "POST",
-      body: { email: this.email, password: this.password },
-    });
+    const send = () =>
+      this.client.unsafeRequest<unknown>("/auth/v1/log_in", {
+        method: "POST",
+        body: { email: this.email, password: this.password },
+      });
+    let res = await send();
+    const live = await settleLiveSession(this.client, this.state, res, this.email);
+    if (live === "adopted") {
+      this.step = "done";
+      return true;
+    }
+    if (live === "ended") res = await send();
     if (!res.ok) {
-      if (await adoptAlreadyAuthenticatedSession(this.state, res.status, res.error)) {
-        this.step = "done";
-        return true;
-      }
       this.step = "form";
       this.fail(res.status, res.error);
       return false;

@@ -52,8 +52,7 @@ class FakeServer {
   }
 }
 
-function device(server: FakeServer, userId: number | null = 7) {
-  const local = new Map<string, string>();
+function device(server: FakeServer, userId: number | null = 7, local = new Map<string, string>()) {
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => local.get(key) ?? null,
     setItem: (key: string, value: string) => void local.set(key, value),
@@ -66,7 +65,12 @@ function device(server: FakeServer, userId: number | null = 7) {
       removeItem: (key: string) => void local.delete(key),
     });
   const registered: RegisteredSyncDomain[] = [];
-  const auth = {
+  const auth: {
+    authenticated: boolean;
+    user: { id: number } | null;
+    unknown?: boolean;
+    sessionHint?: { userId: number | null } | null;
+  } = {
     authenticated: userId !== null,
     user: userId === null ? null : { id: userId },
   };
@@ -90,14 +94,15 @@ function device(server: FakeServer, userId: number | null = 7) {
     unregister: () => undefined,
   });
   const values = new Map<string, JsonValue>();
-  const applied: string[] = [];
+  const defaults = new Map<string, JsonValue>();
+  const unsupported = new Set<string>();
   store.addSource({
     read: () => values,
+    defaults: () => defaults,
     apply: (incoming) => {
       for (const [key, value] of incoming) {
-        if (key === READING_BOOKMARK_KEY) continue;
+        if (key === READING_BOOKMARK_KEY || unsupported.has(key)) continue;
         values.set(key, value);
-        applied.push(key);
       }
     },
   });
@@ -108,7 +113,17 @@ function device(server: FakeServer, userId: number | null = 7) {
     if (domain?.round === undefined) throw new Error("no row domain");
     return domain.round();
   };
-  return { store, sync, values, applied, auth, swap };
+  const signIn = (id: number) => {
+    swap();
+    Object.assign(auth, { authenticated: true, unknown: false, user: { id } });
+    store.onAuthTransition();
+  };
+  const signOut = () => {
+    swap();
+    Object.assign(auth, { authenticated: false, unknown: false, user: null });
+    store.onAuthTransition();
+  };
+  return { store, sync, values, defaults, unsupported, auth, swap, signIn, signOut, registered };
 }
 
 describe("preference sync", () => {
@@ -201,6 +216,105 @@ describe("preference sync", () => {
     server.status = 401;
     await expect(a.sync()).rejects.toBeInstanceOf(SyncPausedError);
     expect(a.store.dirtyRows()).toHaveLength(1);
+  });
+});
+
+describe("preferences follow the signed-in account", () => {
+  beforeEach(() => vi.unstubAllGlobals());
+
+  const THEME = "settings.appearance.theme";
+
+  it("applies the account's stored values before anything a guest set can be captured", async () => {
+    const server = new FakeServer();
+    const a = device(server);
+    await a.sync();
+    a.values.set(THEME, "light");
+    a.store.capture();
+    await a.sync();
+
+    a.signOut();
+    a.values.set(THEME, "dark");
+    a.signIn(7);
+    expect(a.values.get(THEME)).toBe("light");
+    a.store.capture();
+    expect(a.store.dirtyRows()).toEqual([]);
+  });
+
+  it("unbinds on sign-out, so later writes never reach that account", async () => {
+    const server = new FakeServer();
+    const a = device(server);
+    await a.sync();
+    a.signOut();
+    await expect(a.sync()).rejects.toBeInstanceOf(SyncPausedError);
+    setReadingBookmark({ surah: 2, ayah: 5, sourceId: null }, a.store);
+    a.values.set(THEME, "dark");
+    a.store.capture();
+
+    a.signIn(8);
+    expect(currentReadingBookmark(a.store)).toMatchObject({ surah: 2 });
+    a.signOut();
+    a.signIn(7);
+    expect(currentReadingBookmark(a.store)).toBeNull();
+  });
+
+  it("does not push an untouched default over a value another device has yet to sync", async () => {
+    const server = new FakeServer();
+    const a = device(server);
+    a.defaults.set(THEME, "dark");
+    a.values.set(THEME, "dark");
+    await a.sync();
+    await a.sync();
+    expect(server.rows.has(THEME)).toBe(false);
+  });
+
+  it("never pushes back a value this device cannot hold", async () => {
+    const server = new FakeServer();
+    const a = device(server);
+    await a.sync();
+    a.values.set(THEME, "light");
+    a.store.capture();
+    await a.sync();
+
+    const b = device(server);
+    b.unsupported.add(THEME);
+    b.values.set(THEME, "dark");
+    await b.sync();
+    b.store.capture();
+    expect(b.store.dirtyRows()).toEqual([]);
+  });
+
+  it("keeps an edit made while auth is unknown and pushes it once verified", async () => {
+    const server = new FakeServer();
+    const a = device(server);
+    await a.sync();
+    a.swap();
+    Object.assign(a.auth, { authenticated: false, unknown: true, user: null, sessionHint: { userId: 7 } });
+    a.store.onAuthTransition();
+    a.values.set(THEME, "light");
+    a.store.capture();
+    a.signIn(7);
+    expect(a.values.get(THEME)).toBe("light");
+    await a.sync();
+    expect(server.rows.get(THEME)?.value).toBe("light");
+  });
+
+  it("another tab that notices a server restore re-pushes every row", async () => {
+    const server = new FakeServer();
+    const shared = new Map<string, string>();
+    const a = device(server, 7, shared);
+    await a.sync();
+    a.values.set(THEME, "light");
+    a.store.capture();
+    await a.sync();
+    const b = device(server, 7, shared);
+    await b.sync();
+    expect(b.store.dirtyRows()).toEqual([]);
+
+    const key = "easyquran.preferences.7";
+    const stored = JSON.parse(shared.get(key) ?? "{}") as JsonRecord;
+    shared.set(key, JSON.stringify({ ...stored, epoch: "2", since: 0 }));
+    window.dispatchEvent(new StorageEvent("storage", { key }));
+    expect(b.store.dirtyRows().map((row) => row.key)).toContain(THEME);
   });
 });
 

@@ -3,6 +3,7 @@ mod reading_common;
 use axum::http::StatusCode;
 use chrono::Utc;
 use reading_common::{harness, login_cookie, seed_user, send, Harness};
+use ruxlog::db::sea_models::legal_hold::{actions, HoldRule, HoldSubject, NewHold};
 use ruxlog::db::sea_models::user::{self, UserRole};
 use ruxlog::db::sea_models::{audit_log, category, enforcement_notice, post, post_comment};
 use ruxlog::modules::post_comment_v1;
@@ -249,6 +250,38 @@ async fn author_cannot_edit_a_hidden_comment() {
     let status = edit_as(&h.app, c, h.cookie_b.as_str(), "edited while hidden").await;
     assert!(status.is_client_error(), "hidden edit refused: {status}");
     assert_eq!(comment(db, c).await.content, "original text");
+}
+
+#[tokio::test]
+async fn author_cannot_change_a_comment_under_legal_hold() {
+    let h = admin_harness().await;
+    let db = &h.state.sea_db;
+    let post_id = seed_post(db, h.uid_b).await;
+    let c = seed_comment(db, post_id, h.uid_b).await;
+    actions::place(
+        db,
+        NewHold {
+            rule: HoldRule::Enforcement12m,
+            authority: "test".into(),
+            reason: "test".into(),
+            owner: "test".into(),
+            case_ref: None,
+            subjects: vec![HoldSubject {
+                kind: "comment".into(),
+                id: c.to_string(),
+                user_id: None,
+            }],
+        },
+        Utc::now(),
+    )
+    .await
+    .expect("hold placed");
+    let before = comment(db, c).await;
+
+    let status = edit_as(&h.app, c, h.cookie_b.as_str(), "rewritten evidence").await;
+
+    assert!(status.is_client_error(), "held edit refused: {status}");
+    assert_eq!(comment(db, c).await, before);
 }
 
 #[tokio::test]

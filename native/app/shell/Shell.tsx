@@ -10,7 +10,8 @@ import { NavPage, NavStack, type NavPageSlot } from "shadcn-nsh/nav-stack";
 import { Pressable } from "shadcn-nsh/pressable";
 import { toast, Toaster } from "shadcn-nsh/toast";
 
-import { bootstrap, getSync, onDeepLink, reportRoute, tr } from "../stores/app";
+import { bootstrap, onDeepLink, reportRoute, SyncStore, tr } from "../stores/app";
+import { noteRoute, openThread, resumeTarget } from "../stores/entry";
 import { isDark } from "../theme";
 import { AudioDock } from "../features/audio";
 import { pageTransition } from "../features/settings/prefs";
@@ -82,10 +83,9 @@ export function openCommandBar(): void {
 }
 
 async function resumeLastRead(): Promise<void> {
-  const sync = getSync();
-  const offer = sync.ready ? await sync.resumeOffer() : null;
-  if (offer !== null && offer.startsWith("/")) {
-    openRoute(offer);
+  const thread = SyncStore.ready() ? await resumeTarget() : null;
+  if (thread !== null) {
+    openThread(thread);
     return;
   }
   toast(tr("native_resume_none", "Nothing to resume yet"));
@@ -499,6 +499,7 @@ export function Shell(): JSX.Element {
   bindBack();
   onDeepLink(openRoute);
   effect(() => reportRoute(currentRoute()));
+  effect(() => noteRoute(currentRoute()));
   return (
     <View class={IS_MAC && isDesktopLayout() ? "flex-1" : "flex-1 bg-background"}>
       <If when={isDesktopLayout()} else={<PhoneShell />}>

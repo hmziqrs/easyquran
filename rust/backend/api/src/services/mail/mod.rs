@@ -87,7 +87,7 @@ pub async fn send_forgot_password_email(
     mailer: &MailRouter,
     email: &str,
     code: &str,
-) -> Result<(), MailError> {
+) -> Result<SendReceipt, MailError> {
     let body = html_templates::email_otp_html(code);
     mailer
         .send(OutboundEmail {
@@ -98,6 +98,5 @@ pub async fn send_forgot_password_email(
             template: Some(TEMPLATE_PASSWORD_RESET),
             list_unsubscribe: None,
         })
-        .await?;
-    Ok(())
+        .await
 }

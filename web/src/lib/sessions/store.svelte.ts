@@ -1,4 +1,5 @@
 import { browser } from "$app/env";
+import { mapValues, union } from "es-toolkit";
 
 import { authClient } from "#lib/auth/auth-client.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
@@ -26,6 +27,7 @@ import { mergedDirty } from "#lib/sync/round-status.js";
 import { deviceKind } from "./device";
 import { createSessionsDomain, sessionsDomainFor, type SessionsAuthLike, type SessionsAuthStateLike } from "./domain";
 import { cameFromReader, consumeEntry, markEntry, type EntryIntent } from "./entry";
+import { isSamePage, judgeRound, nextPosition, positionOf, type RoundVerdict } from "./position";
 import {
   LOCAL_THREAD_CAP,
   byNewest,
@@ -46,6 +48,7 @@ import {
   type ProgressBySurah,
   type SessionsEnvelope,
   type SurahProgress,
+  type SyncPosition,
   type ThreadStamps,
   type ThreadTombstone,
 } from "./schema";
@@ -100,6 +103,69 @@ const PUSH_DEBOUNCE_MS = 4000;
 const PERSIST_DEBOUNCE_MS = 400;
 const ARCHIVE_PAGE = 20;
 const MAX_ARCHIVE_PAGES = 500;
+const SWEEP_CLOCK_MARGIN_MS = 24 * 60 * 60 * 1000;
+
+interface UntouchedDraft {
+  readonly keepId: string | null;
+  readonly byScope: boolean;
+}
+
+interface RoundMerge {
+  readonly arrived: readonly string[];
+  readonly dropped: readonly string[];
+  readonly restamped: boolean;
+}
+
+interface PullState {
+  readonly reset: boolean;
+  readonly completes: boolean;
+  readonly sweeping: boolean;
+}
+
+type RowFate = "kept" | "dropped" | "restamped";
+
+function seenAfter(seen: readonly string[], arrived: readonly string[], pull: PullState): readonly string[] {
+  if (pull.reset || pull.completes) return [];
+  if (!pull.sweeping) return seen;
+  return union(seen, arrived);
+}
+
+function pullStateOf(
+  requested: SyncPosition,
+  held: SyncPosition,
+  round: SessionRound,
+  verdict: RoundVerdict,
+): PullState {
+  const reset = verdict.restored || verdict.belowFloor;
+  const current = !reset && isSamePage(requested, held);
+  return {
+    reset,
+    completes: current && requested.since === 0 && !round.more,
+    sweeping: current && held.sweep,
+  };
+}
+
+function sameStamps(
+  thread: ReadingThread,
+  sent: Extract<SessionWireRow, { readonly kind: "session.upsert" }>,
+): boolean {
+  return (
+    thread.identityStamp === (sent.identityStamp ?? null) &&
+    thread.cursorStamp === (sent.cursorStamp ?? null) &&
+    thread.lifecycleStamp === (sent.lifecycleStamp ?? null)
+  );
+}
+
+function unpulled(threads: Iterable<ReadingThread>, pulled: ReadonlySet<string>, nowMs: number): string[] {
+  const later = nowMs + SWEEP_CLOCK_MARGIN_MS;
+  return [...threads]
+    .filter((t) => !t.dirty && t.cursorStamp !== null && isOpen(t, later) && !pulled.has(t.id))
+    .map((t) => t.id);
+}
+
+function dirtied<T>(row: T): T & { readonly dirty: true } {
+  return { ...row, dirty: true };
+}
 
 function restoreStamp(tombstone: ReadingThread | undefined): string {
   const after = tombstone === undefined ? 0 : Date.parse(tombstone.updatedAt) + 1;
@@ -150,8 +216,30 @@ function stampsOf(row: ThreadStamps): readonly (string | null)[] {
   return [row.identityStamp, row.cursorStamp, row.lifecycleStamp];
 }
 
+function pickUnstampedWinner(a: ReadingThread, b: ReadingThread): ReadingThread {
+  const identityOrder = compareStamps(a.identityStamp, b.identityStamp);
+  if (identityOrder !== 0) return identityOrder < 0 ? a : b;
+  const lifecycleOrder = compareStamps(a.lifecycleStamp, b.lifecycleStamp);
+  if (lifecycleOrder !== 0) return lifecycleOrder > 0 ? a : b;
+  if (b.updatedAt > a.updatedAt) return b;
+  return a;
+}
+
 function mergeRow(a: ReadingThread, b: ReadingThread): ReadingThread {
-  if (a.cursorStamp === null && b.cursorStamp === null) return b.updatedAt > a.updatedAt ? b : a;
+  const acked = a.acked === true || b.acked === true;
+  const restamped = a.restamped === true || b.restamped === true;
+  if (a.cursorStamp === null && b.cursorStamp === null) {
+    const winner = pickUnstampedWinner(a, b);
+    return {
+      ...winner,
+      updatedAt: a.updatedAt > b.updatedAt ? a.updatedAt : b.updatedAt,
+      dirty: a.dirty || b.dirty,
+      rejected: a.rejected && b.rejected,
+      acked,
+      restamped,
+      extras: { ...a.extras, ...b.extras },
+    };
+  }
   const merged = decodeMerged(mergeThread(registersOf(a), registersOf(b)));
   const dirty = mergedDirty({ dirty: a.dirty, stamps: stampsOf(a) }, { dirty: b.dirty, stamps: stampsOf(b) }, [
     merged.identityStamp ?? null,
@@ -164,6 +252,8 @@ function mergeRow(a: ReadingThread, b: ReadingThread): ReadingThread {
     updatedAt: a.updatedAt > b.updatedAt ? a.updatedAt : b.updatedAt,
     dirty,
     rejected: a.rejected && b.rejected,
+    acked,
+    restamped,
     extras: { ...a.extras, ...b.extras },
   };
 }
@@ -182,10 +272,20 @@ function decodeMerged(merged: JsonObject): Partial<ReadingThread> {
     lifecycleStamp: stampOf("lifecycle"),
   });
   if (row === null) return {};
-  const { updatedAt: _updatedAt, dirty: _dirty, rejected: _rejected, extras: _extras, ...rest } = row;
+  const {
+    updatedAt: _updatedAt,
+    dirty: _dirty,
+    rejected: _rejected,
+    acked: _acked,
+    restamped: _restamped,
+    extras: _extras,
+    ...rest
+  } = row;
   void _updatedAt;
   void _dirty;
   void _rejected;
+  void _acked;
+  void _restamped;
   void _extras;
   return rest;
 }
@@ -232,9 +332,19 @@ function hasCursorMoved(thread: ReadingThread, prev: ReadingThread | undefined):
 }
 
 function wireOf(thread: ReadingThread): SessionWireRow {
-  const { dirty: _dirty, rejected: _rejected, deviceName: _deviceName, extras, ...row } = thread;
+  const {
+    dirty: _dirty,
+    rejected: _rejected,
+    acked: _acked,
+    restamped: _restamped,
+    deviceName: _deviceName,
+    extras,
+    ...row
+  } = thread;
   void _dirty;
   void _rejected;
+  void _acked;
+  void _restamped;
   void _deviceName;
   return { kind: "session.upsert", ...extras, ...row };
 }
@@ -294,7 +404,8 @@ export class SessionsStore {
   #storageFailed = $state(false);
   #futureStore = false;
   #clock: SyncClock | null = null;
-  #fullPullSeen: Set<string> | null = null;
+  #entry: UntouchedDraft | null = null;
+  #lateResume = $state.raw<ReadingThread | null>(null);
   #cappedIds = new Set<string>();
   #registered: string | null = null;
   #device = deviceKind();
@@ -345,6 +456,24 @@ export class SessionsStore {
 
   get offer(): string | null {
     return this.#offer;
+  }
+
+  get lateResume(): ReadingThread | null {
+    return this.#lateResume;
+  }
+
+  get unsyncedCount(): number {
+    if (this.#accountOwnerId() === null) return 0;
+    const threads = this.#env.threads.filter((t) => t.dirty).length;
+    return threads + Object.values(this.#env.progress).filter((row) => row.dirty === true).length;
+  }
+
+  get progressRows(): readonly ({ readonly surah: number } & SurahProgress)[] {
+    return Object.entries(this.#env.progress).map(([surah, row]) => ({
+      surah: Number(surah),
+      furthestAyah: row.furthestAyah,
+      updatedAt: row.updatedAt,
+    }));
   }
 
   get archive(): ArchiveView {
@@ -412,6 +541,7 @@ export class SessionsStore {
     exact: boolean,
   ): EnterResult {
     const start = exact ? null : rangeStart(scope);
+    this.#rememberEntry(intent, target, !exact && origin !== "card" && origin !== "snippet");
     const draft = this.#newThread({
       origin,
       originRef: intent?.ref ?? null,
@@ -426,10 +556,16 @@ export class SessionsStore {
     return { thread: draft, resumed: false };
   }
 
+  #rememberEntry(intent: EntryIntent | null, target: ReaderTarget, byScope: boolean): void {
+    const sameView = this.#tabScope === target.scope || cameFromReader();
+    this.#entry = { keepId: intent === null && sameView ? this.#tabId : null, byScope };
+  }
+
   enter(target: ReaderTarget): EnterResult {
     this.syncOwner();
     const intent = consumeEntry();
     this.#offer = null;
+    this.#lateResume = null;
     const resumedIntent = this.#resumeFromIntent(intent, target);
     if (resumedIntent !== null) return resumedIntent;
     const kept = this.#keepCurrentTab(intent, target);
@@ -443,7 +579,9 @@ export class SessionsStore {
   }
 
   cursor(surah: number, ayah: number, sourceId: string | null): void {
+    this.syncOwner();
     const thread = this.current ?? this.#implicitThread(surah, ayah, sourceId);
+    if (thread.endedAt !== null || thread.state === "deleted") return;
     const moved = thread.surah !== surah || thread.ayah !== ayah || thread.sourceId !== sourceId;
     if (!moved) return;
     this.#write({
@@ -460,8 +598,9 @@ export class SessionsStore {
   }
 
   anchor(localPage: number, ratio: number): void {
+    this.syncOwner();
     const thread = this.current;
-    if (thread === null || thread === this.#draft) return;
+    if (thread === null || thread === this.#draft || thread.endedAt !== null || thread.state === "deleted") return;
     const rounded = roundRatio(ratio);
     if (thread.localPage === localPage && thread.ratio === rounded) return;
     this.#write({
@@ -474,8 +613,9 @@ export class SessionsStore {
   }
 
   noteRead(surah: number, ayah: number): void {
+    this.syncOwner();
     let thread = this.current;
-    if (thread === null || thread.endedAt !== null) return;
+    if (thread === null || thread.endedAt !== null || thread.state === "deleted") return;
     const ahead = compareVerse({ surah, ayah }, thread) > 0;
     if (thread === this.#draft || ahead) {
       thread = {
@@ -500,6 +640,7 @@ export class SessionsStore {
     const thread = this.current;
     if (thread === null) return null;
     this.#offer = null;
+    this.#entry = null;
     if (thread !== this.#draft) this.#end(thread, "restarted");
     const start = scopeStart(thread.scope);
     const draft = this.#newThread({
@@ -520,6 +661,10 @@ export class SessionsStore {
     this.#offer = null;
   }
 
+  clearLateResume(): void {
+    this.#lateResume = null;
+  }
+
   markResume(id: string): void {
     markEntry({ origin: "resume", threadId: id });
   }
@@ -528,6 +673,7 @@ export class SessionsStore {
     const thread = this.#find(id);
     if (thread === undefined || thread.endedAt !== null) return;
     this.#end(thread, "dismissed");
+    for (const twin of this.open.filter((t) => t.scope === thread.scope)) this.#end(twin, "dismissed");
   }
 
   remove(id: string): void {
@@ -537,18 +683,16 @@ export class SessionsStore {
       items: this.#archive.items.filter((t) => t.id !== id),
     };
     if (this.#tabId === id) this.#clearTab();
-    if (this.#accountOwnerId() === null) {
-      this.#env = { ...this.#env, threads: this.#env.threads.filter((t) => t.id !== id) };
-      this.#persist.schedule();
-      return;
-    }
     if (thread === undefined) return;
     this.#write({ ...thread, state: "deleted", updatedAt: nowIso() });
   }
 
   async clearHistory(): Promise<HistoryClear | null> {
     this.syncOwner();
+    const owner = this.#owner;
     await this.#loadWholeArchive();
+    this.syncOwner();
+    if (this.#owner !== owner) return null;
     if (!this.#archive.loaded || this.#archive.next !== null) return null;
     const now = this.#now();
     const ended = new Map<string, ReadingThread>();
@@ -583,22 +727,38 @@ export class SessionsStore {
   importThreads(threads: readonly ReadingThread[]): number {
     this.syncOwner();
     const known = new Set(this.#env.threads.map((t) => t.id));
-    let added = 0;
+    const added: ReadingThread[] = [];
     for (const thread of threads) {
       if (known.has(thread.id) || thread.state === "deleted") continue;
       known.add(thread.id);
-      this.#write({
-        ...thread,
-        deviceId: null,
-        identityStamp: null,
-        cursorStamp: null,
-        lifecycleStamp: null,
-        dirty: false,
-        rejected: false,
-      });
-      added += 1;
+      added.push(this.#backdated(thread));
     }
-    return added;
+    if (added.length === 0) return 0;
+    this.#env = { ...this.#env, threads: mergeThreads(this.#env.threads, added, this.#now()) };
+    this.#writeNow();
+    if (this.#accountOwnerId() !== null) this.#schedulePush.schedule();
+    return added.length;
+  }
+
+  importProgress(rows: readonly ({ readonly surah: number } & SurahProgress)[]): void {
+    this.syncOwner();
+    for (const row of rows) this.#bumpProgress(row.surah, row.furthestAyah, row.updatedAt);
+  }
+
+  #backdated(thread: ReadingThread): ReadingThread {
+    const at = Date.parse(thread.updatedAt);
+    const stamp = this.#clock?.stampAt(Number.isFinite(at) ? at : 0) ?? null;
+    return {
+      ...thread,
+      deviceId: this.#deviceId,
+      identityStamp: stamp,
+      cursorStamp: stamp,
+      lifecycleStamp: stamp,
+      dirty: stamp !== null,
+      rejected: false,
+      acked: false,
+      restamped: false,
+    };
   }
 
   async #loadWholeArchive(): Promise<void> {
@@ -635,8 +795,9 @@ export class SessionsStore {
         return;
       }
       const seen = new Set(this.#archive.items.map((t) => t.id));
+      const fresh = page.sessions.filter((t) => !seen.has(t.id)).map((t) => ({ ...t, acked: true }));
       this.#archive = {
-        items: [...this.#archive.items, ...page.sessions.filter((t) => !seen.has(t.id))],
+        items: [...this.#archive.items, ...fresh],
         next: page.next,
         loading: false,
         loaded: true,
@@ -662,10 +823,26 @@ export class SessionsStore {
     this.#owner = next;
     this.#unregisterCurrent();
     this.#cappedIds.clear();
-    this.#fullPullSeen = null;
     this.#archive = { items: [], next: null, loading: false, loaded: false };
     this.#load(next);
-    if (local !== null) this.#absorb(local);
+    if (local === null) return;
+    this.#absorb(local);
+    this.#resumeUntouchedDraft();
+  }
+
+  #resumeUntouchedDraft(): void {
+    const entry = this.#entry;
+    const draft = this.#draft;
+    this.#entry = null;
+    if (entry === null || draft === null || this.#tabId !== draft.id) return;
+    const kept = this.open.find((t) => t.id === entry.keepId);
+    const existing = kept ?? (entry.byScope ? this.#openInScope(draft.scope, draft.surah) : undefined);
+    if (existing === undefined) return;
+    this.#draft = null;
+    this.#setTab(existing.id, this.#tabScope ?? draft.scope);
+    if (kept !== undefined || (existing.surah === draft.surah && existing.ayah === draft.ayah)) return;
+    this.#offer = existing.id;
+    this.#lateResume = existing;
   }
 
   dirtyRows(): readonly SessionWireRow[] {
@@ -689,18 +866,24 @@ export class SessionsStore {
     sent: readonly SessionWireRow[],
     byId: Map<string, ReadingThread>,
     progressNow: Map<number, SurahProgress>,
-  ): void {
+  ): RoundMerge {
     const sentById = new Map(sent.flatMap((row) => (row.kind === "session.upsert" ? [[row.id, row] as const] : [])));
+    const arrived: string[] = [];
+    const dropped: string[] = [];
+    let restamped = false;
     for (const result of round.results) {
-      this.#applyResult(result, sentById.get(result.id), byId);
+      const fate = this.#applyResult(result, sentById.get(result.id), byId);
+      if (fate === "dropped") dropped.push(result.id);
+      if (fate === "restamped") restamped = true;
+      if (result.status === "applied" || result.status === "superseded") arrived.push(result.id);
       this.#applyProgressAck(result, sent, progressNow);
     }
     for (const row of round.sessions) {
       this.#observeRow(row);
       const mine = byId.get(row.id);
       const merged = mine === undefined ? row : mergeRow(mine, row);
-      byId.set(row.id, { ...merged, deviceName: row.deviceName });
-      this.#fullPullSeen?.add(row.id);
+      byId.set(row.id, { ...merged, deviceName: row.deviceName, acked: true });
+      arrived.push(row.id);
     }
     for (const tombstone of round.tombstones) this.#applyTombstone(tombstone, byId);
     for (const row of round.progress) {
@@ -709,57 +892,51 @@ export class SessionsStore {
         progressNow.set(row.surah, { furthestAyah: row.furthestAyah, updatedAt: row.updatedAt });
       }
     }
+    return { arrived, dropped, restamped };
   }
 
-  #nextCursor(reset: boolean, round: SessionRound): { since: number; after: number } {
-    if (reset) return { since: 0, after: -1 };
-    if (round.more && this.#env.since === 0) return { since: 0, after: round.rev };
-    return { since: round.rev, after: -1 };
-  }
-
-  #markUnseenGone(byId: Map<string, ReadingThread>): void {
-    const seen = this.#fullPullSeen;
-    if (seen === null) return;
-    for (const [id, thread] of byId) {
-      if (!thread.dirty && !seen.has(id)) byId.set(id, this.#goneLocally(thread));
-    }
-    this.#fullPullSeen = null;
-  }
-
-  applyRound(round: SessionRound, sent: readonly SessionWireRow[]) {
+  applyRound(round: SessionRound, sent: readonly SessionWireRow[], requested: SyncPosition = positionOf(this.#env)) {
     this.#clock?.onServerTime(round.serverTime);
     this.#reloadFromStorage(this.#owner);
-
-    const epochChanged = this.#env.epoch !== null && round.syncEpoch !== this.#env.epoch;
-    const restored = epochChanged || this.#env.since > round.latestRev;
-    const belowFloor = this.#env.since > 0 && this.#env.since < round.tombstoneFloor;
+    const held = positionOf(this.#env);
+    const verdict = judgeRound(requested, held, round);
 
     const byId = new Map(this.#env.threads.map((t) => [t.id, t]));
     const progressNow = new Map(
       Object.entries(this.#env.progress).map(([surah, row]) => [Number(surah), row] as const),
     );
-    this.#mergeRoundRows(round, sent, byId, progressNow);
+    const { arrived, dropped, restamped } = this.#mergeRoundRows(round, sent, byId, progressNow);
 
-    if (belowFloor) this.#fullPullSeen = new Set();
-    if (restored) {
-      for (const [id, thread] of byId) byId.set(id, { ...thread, dirty: true });
+    if (verdict.restored) this.#markAllDirty(byId, progressNow);
+
+    const pull = pullStateOf(requested, held, round, verdict);
+    const gone = [...dropped];
+    if (pull.sweeping && pull.completes) {
+      gone.push(...unpulled(byId.values(), new Set([...this.#env.seen, ...arrived]), this.#now()));
     }
-
-    const reset = restored || belowFloor;
-    const { since, after } = this.#nextCursor(reset, round);
-    if (!reset && !round.more) this.#markUnseenGone(byId);
+    for (const id of gone) {
+      byId.delete(id);
+      if (this.#tabId === id) this.#clearTab();
+    }
+    const next = nextPosition(requested, held, round, verdict);
 
     this.#env = {
       ...this.#env,
+      ...next,
       threads: mergeThreads([...byId.values()], [], this.#now()),
       progress: Object.fromEntries(progressNow),
-      since,
-      after,
-      epoch: round.syncEpoch ?? this.#env.epoch,
+      seen: seenAfter(this.#env.seen, arrived, pull),
+      purged: this.#env.purged + Number(gone.length > 0),
     };
     this.#store();
 
-    return { more: reset || round.more || this.#hasMoreDirty(round, sent) };
+    const behind = pull.completes && next.since < round.latestRev;
+    return { more: pull.reset || round.more || behind || restamped || this.#hasMoreDirty(round, sent) };
+  }
+
+  #markAllDirty(byId: Map<string, ReadingThread>, progressNow: Map<number, SurahProgress>): void {
+    for (const [id, thread] of byId) byId.set(id, dirtied(thread));
+    for (const [surah, row] of progressNow) progressNow.set(surah, dirtied(row));
   }
 
   #hasMoreDirty(round: SessionRound, sent: readonly SessionWireRow[]): boolean {
@@ -774,29 +951,29 @@ export class SessionsStore {
     this.#clock?.observe(row.lifecycleStamp);
   }
 
-  #applyResult(result: RowResult, sent: SessionWireRow | undefined, byId: Map<string, ReadingThread>): void {
+  #applyResult(result: RowResult, sent: SessionWireRow | undefined, byId: Map<string, ReadingThread>): RowFate {
     const mine = byId.get(result.id);
-    if (mine === undefined || sent === undefined || sent.kind !== "session.upsert") return;
-    const unchanged =
-      mine.identityStamp === (sent.identityStamp ?? null) &&
-      mine.cursorStamp === (sent.cursorStamp ?? null) &&
-      mine.lifecycleStamp === (sent.lifecycleStamp ?? null);
+    if (mine === undefined || sent === undefined || sent.kind !== "session.upsert") return "kept";
+    const unchanged = sameStamps(mine, sent);
     this.#cappedIds.delete(result.id);
     if (result.status === "capped") {
       this.#cappedIds.add(result.id);
       this.#capped = this.#cappedIds.size;
-      return;
+      return "kept";
     }
     this.#capped = this.#cappedIds.size;
     if (result.status === "rejected") {
       if (unchanged) byId.set(result.id, { ...mine, rejected: true });
       this.#rejected = [...byId.values()].filter((t) => t.rejected).length;
-      return;
+      return "kept";
     }
-    if (!unchanged) return;
+    const acked = mine.acked === true || result.stamps !== null;
+    if (!unchanged) {
+      byId.set(result.id, { ...mine, acked });
+      return "kept";
+    }
     if (result.stamps === null) {
-      byId.set(result.id, this.#goneLocally(mine));
-      return;
+      return result.status === "superseded" ? this.#refused(mine, byId) : "kept";
     }
     const adopt = (stamp: string | null | undefined, local: string | null): string | null =>
       stamp !== null && stamp !== undefined && local !== null && stamp < local ? stamp : local;
@@ -807,12 +984,27 @@ export class SessionsStore {
       lifecycleStamp: adopt(result.stamps.lifecycle, mine.lifecycleStamp),
       dirty: false,
       rejected: false,
+      acked: true,
     };
     byId.set(result.id, adopted);
+    return "kept";
+  }
+
+  #refused(thread: ReadingThread, byId: Map<string, ReadingThread>): RowFate {
+    if (thread.acked === true || thread.restamped === true) return "dropped";
+    byId.set(thread.id, {
+      ...thread,
+      cursorStamp: this.#clock?.stamp() ?? thread.cursorStamp,
+      lifecycleStamp: this.#clock?.stamp() ?? thread.lifecycleStamp,
+      dirty: true,
+      restamped: true,
+    });
+    return "restamped";
   }
 
   #applyProgressAck(result: RowResult, sent: readonly SessionWireRow[], progress: Map<number, SurahProgress>): void {
-    if (result.status === "rejected" || !result.id.startsWith("progress:")) return;
+    const settled = result.status === "applied" || result.status === "superseded";
+    if (!settled || !result.id.startsWith("progress:")) return;
     const surah = Number(result.id.slice("progress:".length));
     const row = sent.find((m) => m.kind === "progress.upsert" && m.surah === surah);
     const current = progress.get(surah);
@@ -828,29 +1020,13 @@ export class SessionsStore {
     if (mine === undefined) return;
     const localWins = mine.lifecycleStamp !== null && compareStamps(mine.lifecycleStamp, tombstone.lifecycleStamp) > 0;
     if (localWins) return;
-    if (mine.dirty) {
-      byId.set(tombstone.id, {
-        ...mine,
-        state: "deleted",
-        lifecycleStamp: tombstone.lifecycleStamp,
-      });
-      return;
-    }
     byId.set(tombstone.id, {
       ...mine,
       state: "deleted",
       lifecycleStamp: tombstone.lifecycleStamp,
+      dirty: false,
     });
     if (this.#tabId === tombstone.id) this.#clearTab();
-  }
-
-  #goneLocally(thread: ReadingThread): ReadingThread {
-    return {
-      ...thread,
-      state: "deleted",
-      lifecycleStamp: this.#clock?.stamp() ?? thread.lifecycleStamp,
-      dirty: false,
-    };
   }
 
   #find(id: string): ReadingThread | undefined {
@@ -893,6 +1069,8 @@ export class SessionsStore {
       lifecycleStamp: null,
       dirty: false,
       rejected: false,
+      acked: false,
+      restamped: false,
       extras: {},
     };
   }
@@ -907,6 +1085,7 @@ export class SessionsStore {
       ayah,
       sourceId,
     });
+    this.#entry = null;
     this.#draft = draft;
     this.#setTab(draft.id, draft.scope);
     return draft;
@@ -973,13 +1152,13 @@ export class SessionsStore {
     return this.#clock?.now() ?? Date.now();
   }
 
-  #bumpProgress(surah: number, ayah: number): void {
+  #bumpProgress(surah: number, ayah: number, updatedAt: string = nowIso()): void {
     const prev = this.#env.progress[surah];
     if (prev !== undefined && prev.furthestAyah >= ayah) return;
     const account = this.#accountOwnerId() !== null;
     const row: SurahProgress = account
-      ? { furthestAyah: ayah, updatedAt: nowIso(), dirty: true }
-      : { furthestAyah: ayah, updatedAt: nowIso() };
+      ? { furthestAyah: ayah, updatedAt, dirty: true }
+      : { furthestAyah: ayah, updatedAt };
     this.#env = { ...this.#env, progress: { ...this.#env.progress, [surah]: row } };
     this.#persist.schedule();
     if (account) this.#schedulePush.schedule();
@@ -1052,8 +1231,11 @@ export class SessionsStore {
     const rekeyed = threads.map((thread) => {
       if (isUuidV7(thread.id)) return thread;
       const id = uuidV7FromLegacy(thread.id, Date.parse(thread.startedAt));
-      if (this.#tabId === thread.id) this.#tabId = id;
-      return { ...thread, id, dirty: true, rejected: false };
+      if (this.#tabId === thread.id) {
+        this.#tabId = id;
+        if (this.#tabScope !== null) this.#setTab(id, this.#tabScope);
+      }
+      return { ...thread, id, dirty: true, rejected: false, acked: false };
     });
     this.#persist.schedule();
     return rekeyed;
@@ -1073,6 +1255,7 @@ export class SessionsStore {
         cursorStamp: stamp,
         lifecycleStamp: stamp,
         dirty: true,
+        acked: false,
       };
     });
   }
@@ -1099,12 +1282,22 @@ export class SessionsStore {
     if (owner !== this.#owner) return;
     const stored = this.#readStored(owner);
     if (stored === undefined) return;
+    const latest = this.#storageFailed ? this.#env : stored;
+    const restored = this.#env.epoch !== null && stored.epoch !== null && stored.epoch !== this.#env.epoch;
+    let mine = this.#env.threads;
+    if (stored.purged > this.#env.purged) {
+      const survivors = new Set(stored.threads.map((t) => t.id));
+      mine = mine.filter((t) => t.dirty || survivors.has(t.id));
+    }
+    const threads = mergeThreads(mine, stored.threads, this.#now());
+    const progress = mergeProgress(this.#env.progress, stored.progress);
     this.#env = {
       ...this.#env,
-      threads: mergeThreads(this.#env.threads, stored.threads, this.#now()),
-      progress: mergeProgress(this.#env.progress, stored.progress),
-      since: this.#env.since === 0 ? 0 : Math.max(this.#env.since, stored.since),
-      epoch: this.#env.epoch ?? stored.epoch,
+      ...positionOf(latest),
+      seen: latest.seen,
+      purged: Math.max(this.#env.purged, stored.purged),
+      threads: restored ? threads.map((t) => dirtied(t)) : threads,
+      progress: restored ? mapValues(progress, (row) => dirtied(row)) : progress,
     };
   }
 
@@ -1130,20 +1323,7 @@ export class SessionsStore {
 
   #absorb(local: SessionsEnvelope): void {
     if (local.threads.length === 0 && Object.keys(local.progress).length === 0) return;
-    const clock = this.#clock;
-    const threads = local.threads.map((thread) => {
-      const at = Date.parse(thread.updatedAt);
-      const stamp = clock?.stampAt(Number.isFinite(at) ? at : 0) ?? null;
-      return {
-        ...thread,
-        deviceId: this.#deviceId,
-        identityStamp: stamp,
-        cursorStamp: stamp,
-        lifecycleStamp: stamp,
-        dirty: true,
-        rejected: false,
-      };
-    });
+    const threads = local.threads.filter((t) => t.state !== "deleted").map((t) => dirtied(this.#backdated(t)));
     const progress = Object.fromEntries(
       Object.entries(local.progress).map(([surah, row]) => [surah, { ...row, dirty: true }]),
     );
@@ -1152,7 +1332,8 @@ export class SessionsStore {
       threads: mergeThreads(this.#env.threads, threads, this.#now()),
       progress: mergeProgress(this.#env.progress, progress),
     };
-    removeJSON(keyFor(LOCAL_OWNER));
+    this.#store();
+    if (!this.#storageFailed && !this.#futureStore) removeJSON(keyFor(LOCAL_OWNER));
     this.#persist.schedule();
     this.#schedulePush.schedule();
   }
@@ -1198,8 +1379,11 @@ export class SessionsStore {
       ownerId,
       {
         dirtyRows: () => this.dirtyRows(),
-        position: () => ({ since: this.#env.since, after: this.#env.after }),
-        applyRound: (round, sent) => this.applyRound(round, sent),
+        position: () => {
+          this.#reloadFromStorage(this.#owner);
+          return positionOf(this.#env);
+        },
+        applyRound: (round, sent, requested) => this.applyRound(round, sent, requested),
         onUpgradeRequired: () => {
           this.#updateRequired = true;
         },

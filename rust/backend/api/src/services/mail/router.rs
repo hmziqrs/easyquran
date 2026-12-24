@@ -19,9 +19,9 @@ use crate::utils::telemetry;
 use ruxlog_types::enums::SuppressionReason;
 
 use super::provider::{
-    is_transactional, MailError, MailProvider, OutboundEmail, ParsedMailEvent, SendReceipt,
-    WebhookEvent, TEMPLATE_ENFORCEMENT_NOTICE, TEMPLATE_NEWSLETTER, TEMPLATE_PASSWORD_RESET,
-    TEMPLATE_VERIFICATION,
+    is_operator_alert, is_transactional, MailError, MailProvider, OutboundEmail, ParsedMailEvent,
+    SendReceipt, WebhookEvent, TEMPLATE_ENFORCEMENT_NOTICE, TEMPLATE_NEWSLETTER,
+    TEMPLATE_OPERATOR_P0, TEMPLATE_PASSWORD_RESET, TEMPLATE_VERIFICATION,
 };
 
 pub const MAIL_RCPT_CFG: AbuseLimiterConfig = AbuseLimiterConfig {
@@ -65,7 +65,9 @@ const fn hourly_cap(allowed: usize) -> AbuseLimiterConfig {
 pub const GLOBAL_RESET_CAP: usize = 500;
 pub const GLOBAL_VERIFY_CAP: usize = 500;
 pub const DOMAIN_CAP: usize = 100;
+pub const VERIFY_DOMAIN_CAP: usize = 300;
 pub const SEND_COOLDOWN_SECS: usize = 60;
+pub const P0_ALERT_COOLDOWN_SECS: usize = 5 * 60;
 
 pub const GUARD_MIN_SAMPLE: u64 = 20;
 pub const GUARD_MAX_BOUNCE_PCT: u64 = 5;
@@ -82,7 +84,9 @@ pub struct MailRouterLimits {
     pub global_reset: AbuseLimiterConfig,
     pub global_verify: AbuseLimiterConfig,
     pub domain: AbuseLimiterConfig,
+    pub verify_domain: AbuseLimiterConfig,
     pub cooldown_secs: usize,
+    pub p0_cooldown_secs: usize,
     pub dedup_ttl_secs: usize,
     pub soft_cooldown_secs: i64,
 }
@@ -96,7 +100,9 @@ impl Default for MailRouterLimits {
             global_reset: hourly_cap(GLOBAL_RESET_CAP),
             global_verify: hourly_cap(GLOBAL_VERIFY_CAP),
             domain: hourly_cap(DOMAIN_CAP),
+            verify_domain: hourly_cap(VERIFY_DOMAIN_CAP),
             cooldown_secs: SEND_COOLDOWN_SECS,
+            p0_cooldown_secs: P0_ALERT_COOLDOWN_SECS,
             dedup_ttl_secs: 300,
             soft_cooldown_secs: BOUNCE_SUPPRESSION_COOLDOWN_SECS,
         }
@@ -210,6 +216,29 @@ impl MailRouter {
         }
     }
 
+    fn domain_cap(
+        &self,
+        recipient: &str,
+        template: Option<&str>,
+    ) -> Option<(String, AbuseLimiterConfig)> {
+        let domain = recipient.split('@').nth(1).unwrap_or("unknown");
+        if template == Some(TEMPLATE_VERIFICATION) {
+            let key = format!("mail:send:domain:verify:{domain}");
+            return Some((key, self.limits.verify_domain));
+        }
+        if is_transactional(template) {
+            return None;
+        }
+        Some((format!("mail:send:domain:{domain}"), self.limits.domain))
+    }
+
+    fn cooldown_secs(&self, template: Option<&str>) -> usize {
+        if template == Some(TEMPLATE_OPERATOR_P0) {
+            return self.limits.p0_cooldown_secs;
+        }
+        self.limits.cooldown_secs
+    }
+
     async fn check_paused(&self) -> Result<(), MailError> {
         let Ok(Some(ban)) = self.gate_store.ban_status(GUARD_PAUSE_KEY).await else {
             return Ok(());
@@ -227,13 +256,10 @@ impl MailRouter {
         template: Option<&str>,
         transactional: bool,
     ) -> Result<(), MailError> {
-        self.check_paused().await?;
-        if let Some((key, cfg)) = self.global_cap(template) {
-            self.enforce(key, cfg).await?;
+        if is_operator_alert(template) {
+            return Ok(());
         }
-        let domain = recipient.split('@').nth(1).unwrap_or("unknown");
-        self.enforce(&format!("mail:send:domain:{domain}"), self.limits.domain)
-            .await?;
+        self.check_paused().await?;
         let (rcpt_key, rcpt_cfg) = if transactional {
             (
                 format!("mail:send:rcpt:txn:{recipient}"),
@@ -243,6 +269,12 @@ impl MailRouter {
             (format!("mail:send:rcpt:{recipient}"), self.limits.rcpt)
         };
         self.enforce(&rcpt_key, rcpt_cfg).await?;
+        if let Some((key, cfg)) = self.global_cap(template) {
+            self.enforce(key, cfg).await?;
+        }
+        if let Some((key, cfg)) = self.domain_cap(recipient, template) {
+            self.enforce(&key, cfg).await?;
+        }
         if !transactional {
             self.enforce(
                 &format!("mail:send:provider:{}", self.registry.default_provider()),
@@ -436,11 +468,12 @@ impl MailProvider for MailRouter {
         let cooldown_key =
             (msg.template != Some(TEMPLATE_ENFORCEMENT_NOTICE)).then(|| Self::cooldown_key(&msg));
         if let Some(key) = &cooldown_key {
-            if !rux_request_gate::dedup_nx(&self.gate_store, key, self.limits.cooldown_secs).await {
+            let cooldown_secs = self.cooldown_secs(msg.template);
+            if !rux_request_gate::dedup_nx(&self.gate_store, key, cooldown_secs).await {
                 self.release_dedup(dedup_claim.as_deref()).await;
                 router_metrics.throttled.add(1, &[]);
                 return Err(MailError::Throttled {
-                    retry_after_secs: self.limits.cooldown_secs as u64,
+                    retry_after_secs: cooldown_secs as u64,
                 });
             }
         }
@@ -636,11 +669,48 @@ mod tests {
         assert_eq!(throttled, 10_000 - GLOBAL_VERIFY_CAP);
     }
 
+    fn news_msg(to: &str, subject: &str) -> OutboundEmail {
+        OutboundEmail {
+            subject: subject.to_string(),
+            template: Some(TEMPLATE_NEWSLETTER),
+            ..txn_msg(to)
+        }
+    }
+
+    async fn router_without_provider_bucket(domain_cap: usize) -> MailRouter {
+        let limits = MailRouterLimits {
+            cooldown_secs: 0,
+            provider: hourly_cap(10_000),
+            domain: hourly_cap(domain_cap),
+            ..MailRouterLimits::default()
+        };
+        router_with(migrated_db().await, limits).await
+    }
+
     #[tokio::test]
-    async fn domain_cap_applies_to_every_template() {
-        let router = capped_router().await;
+    async fn newsletter_volume_does_not_block_account_mail_to_the_same_domain() {
+        let router = router_without_provider_bucket(DOMAIN_CAP).await;
         let mut sent = 0usize;
         for i in 0..(DOMAIN_CAP + 5) {
+            let msg = news_msg(&format!("n{i}@shared.test"), "Weekly");
+            if router.send(msg).await.is_ok() {
+                sent += 1;
+            }
+        }
+        assert_eq!(sent, DOMAIN_CAP);
+
+        assert!(router.send(txn_msg("reset@shared.test")).await.is_ok());
+        assert!(router.send(verify_msg("signup@shared.test")).await.is_ok());
+        let mut notice = txn_msg("banned@shared.test");
+        notice.template = Some(TEMPLATE_ENFORCEMENT_NOTICE);
+        assert!(router.send(notice).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn verification_has_its_own_domain_cap() {
+        let router = capped_router().await;
+        let mut sent = 0usize;
+        for i in 0..(VERIFY_DOMAIN_CAP + 5) {
             if router
                 .send(verify_msg(&format!("a{i}@shared.test")))
                 .await
@@ -649,7 +719,29 @@ mod tests {
                 sent += 1;
             }
         }
-        assert_eq!(sent, DOMAIN_CAP);
+        assert_eq!(sent, VERIFY_DOMAIN_CAP);
+        assert!(router.send(txn_msg("reset@shared.test")).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_refused_recipient_spends_no_shared_budget() {
+        let router = router_without_provider_bucket(6).await;
+        let mut sent = 0usize;
+        for i in 0..10 {
+            let msg = news_msg("one@shared.test", &format!("Issue {i}"));
+            if router.send(msg).await.is_ok() {
+                sent += 1;
+            }
+        }
+        assert_eq!(sent, MAIL_RCPT_CFG.temp_block_attempts - 1);
+        assert!(router
+            .send(news_msg("two@shared.test", "Issue"))
+            .await
+            .is_ok());
+        assert!(router
+            .send(news_msg("three@shared.test", "Issue"))
+            .await
+            .is_ok());
     }
 
     #[tokio::test]

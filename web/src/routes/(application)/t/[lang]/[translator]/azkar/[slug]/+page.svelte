@@ -116,12 +116,12 @@
       </header>
     </div>
 
-    {#each data.groups as group (group.surah)}
-      <section class="flex flex-col gap-6" aria-labelledby="snippet-ref-{group.surah}">
+    {#each data.groups as group (`${group.surah}:${group.ayahStart}`)}
+      <section class="flex flex-col gap-6" aria-labelledby="snippet-ref-{group.surah}-{group.ayahStart}">
         <div
           class="flex flex-wrap items-baseline justify-between gap-3 border-b border-reader-divider py-3"
         >
-          <h2 id="snippet-ref-{group.surah}" class="text-sm font-medium text-foreground">
+          <h2 id="snippet-ref-{group.surah}-{group.ayahStart}" class="text-sm font-medium text-foreground">
             {group.name}
             <span lang="ar" dir="rtl" class="ms-2 text-base text-muted-foreground" style="font-family: var(--font-arabic)">
               {group.arabicName}

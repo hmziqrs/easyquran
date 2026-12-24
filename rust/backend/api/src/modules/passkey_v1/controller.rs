@@ -216,7 +216,10 @@ pub async fn login_finish(
     let payload = payload.0;
     let svc = webauthn_service(&state)?;
 
-    let limiter_key = format!("passkey_finish:{client_ip}");
+    let limiter_key = format!(
+        "passkey_finish:{}",
+        rux_request_gate::canonical_unit_key(client_ip)
+    );
     abuse_limiter::gate(
         &state.gate_store,
         &limiter_key,

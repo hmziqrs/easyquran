@@ -43,6 +43,7 @@ interface Pending {
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+  renew?: () => void;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -55,6 +56,7 @@ let startPromise: Promise<void> | null = null;
 let desiredPinnedTranslations: readonly string[] | null = null;
 let pinnedSyncPromise: Promise<void> | null = null;
 let pinnedSyncGeneration = 0;
+let cancelReconnectRetry: (() => void) | null = null;
 
 const pending = new Map<number, Pending>();
 const statusListeners = new Set<(s: WorkerStatus, detail?: string) => void>();
@@ -86,6 +88,23 @@ function syncPinnedTranslations(): Promise<void> {
   return run;
 }
 
+function renewIdleTimers(): void {
+  for (const p of pending.values()) p.renew?.();
+}
+
+function retryWhenOnline(retry: () => void): void {
+  cancelReconnectRetry?.();
+  const onOnline = (): void => {
+    cancelReconnectRetry?.();
+    retry();
+  };
+  window.addEventListener("online", onOnline);
+  cancelReconnectRetry = () => {
+    window.removeEventListener("online", onOnline);
+    cancelReconnectRetry = null;
+  };
+}
+
 function failAll(err: Error): void {
   for (const p of pending.values()) {
     clearTimeout(p.timer);
@@ -109,10 +128,12 @@ function reportWorkerFailure(error: Error): void {
 
 const eventHandlers = {
   status: (m: Extract<WorkerEvent, { type: "status" }>) => {
+    renewIdleTimers();
     if (m.status === "ready") isReady = true;
     for (const cb of statusListeners) cb(m.status, m.detail);
   },
   progress: (m: Extract<WorkerEvent, { type: "progress" }>) => {
+    renewIdleTimers();
     const p: DownloadProgress = { script: m.script, loaded: m.loaded, total: m.total };
     for (const cb of progressListeners) cb(p);
   },
@@ -136,15 +157,30 @@ function handle(msg: WorkerOutbound): void {
   (eventHandlers[msg.type] as (m: WorkerEvent) => void)(msg);
 }
 
-function request<T>(build: (id: number) => WorkerRequest, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+function request<T>(
+  build: (id: number) => WorkerRequest,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  renewsOnActivity = false,
+): Promise<T> {
   const activeWorker = worker;
   if (!activeWorker) return Promise.reject(new Error("quran worker not started"));
   const id = ++seq;
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const expire = (): void => {
       if (pending.delete(id)) reject(new Error("quran worker request timed out"));
-    }, timeoutMs);
-    pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
+    };
+    const entry: Pending = {
+      resolve: resolve as (v: unknown) => void,
+      reject,
+      timer: setTimeout(expire, timeoutMs),
+    };
+    if (renewsOnActivity) {
+      entry.renew = () => {
+        clearTimeout(entry.timer);
+        entry.timer = setTimeout(expire, timeoutMs);
+      };
+    }
+    pending.set(id, entry);
     activeWorker.postMessage(build(id));
   });
 }
@@ -525,6 +561,8 @@ export const quranWorker = {
     catalogue?: readonly TranslationCatalogueEntry[],
   ): Promise<void> {
     if (startPromise) return startPromise;
+    cancelReconnectRetry?.();
+    const generation = pinnedSyncGeneration;
     const enabledArtifacts = artifacts.filter((artifact) => scriptEnabled(artifact.id));
     const attempt = (async () => {
       worker = new Worker(new URL("../workers/quran.worker.ts", import.meta.url), {
@@ -540,27 +578,37 @@ export const quranWorker = {
       worker.addEventListener("messageerror", () => {
         reportWorkerFailure(new Error("quran worker message could not be deserialized"));
       });
-      await request<null>((id) => ({
-        id,
-        type: "init",
-        artifacts: [...enabledArtifacts],
-        coordinates,
-        catalogue: catalogue ? [...catalogue] : undefined,
-        environment: QURAN.dataEnvironment,
-      }));
+      await request<null>(
+        (id) => ({
+          id,
+          type: "init",
+          artifacts: [...enabledArtifacts],
+          coordinates,
+          catalogue: catalogue ? [...catalogue] : undefined,
+          environment: QURAN.dataEnvironment,
+          pinnedTranslationIds: desiredPinnedTranslations ? [...desiredPinnedTranslations] : undefined,
+        }),
+        DEFAULT_TIMEOUT_MS,
+        true,
+      );
       isReady = true;
     })();
     startPromise = attempt;
+    const startAgain = (): void => {
+      void quranWorker.start(artifacts, coordinates, catalogue).catch(() => {});
+    };
     void attempt.catch((error: unknown) => {
       if (startPromise === attempt) {
         resetWorker(error instanceof Error ? error : new Error(String(error)));
       }
+      if (generation === pinnedSyncGeneration && startPromise === null) retryWhenOnline(startAgain);
     });
     return attempt;
   },
 
   dispose(): void {
     pinnedSyncGeneration += 1;
+    cancelReconnectRetry?.();
     desiredPinnedTranslations = null;
     pinnedSyncPromise = null;
     resetWorker(new Error("quran worker disposed"));

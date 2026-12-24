@@ -72,20 +72,27 @@ pub fn validate_place(payload: PlaceHoldPayload) -> Result<NewHold, &'static str
         if !SUBJECT_KINDS.contains(&kind.as_str()) {
             return Err("subject kind is not supported");
         }
-        let id = subject.id.trim().to_string();
+        let mut id = subject.id.trim().to_string();
         if id.is_empty() || id.chars().count() > MAX_SUBJECT_ID_CHARS {
             return Err("subject id is required, at most 128 characters");
         }
         let user_id = if kind == "user" {
-            Some(
-                id.parse::<i32>()
-                    .map_err(|_| "user subject id must be a number")?,
-            )
+            let parsed = id
+                .parse::<i32>()
+                .map_err(|_| "user subject id must be a number")?;
+            id = parsed.to_string();
+            Some(parsed)
         } else {
             None
         };
-        if numeric_kind(&kind) && !id.bytes().all(|b| b.is_ascii_digit()) {
-            return Err("media, comment and post subject ids must be numbers");
+        if numeric_kind(&kind) {
+            if !id.bytes().all(|b| b.is_ascii_digit()) {
+                return Err("media, comment and post subject ids must be numbers");
+            }
+            id = id
+                .parse::<i64>()
+                .map_err(|_| "subject id is out of range")?
+                .to_string();
         }
         subjects.push(HoldSubject { kind, id, user_id });
     }

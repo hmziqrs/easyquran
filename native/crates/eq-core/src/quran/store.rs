@@ -3,13 +3,19 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard},
 };
 
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
 use super::{
-    catalogue::{self, Artifact, ArtifactKind},
+    catalogue::{self, Artifact, ArtifactKind, TranslationEntry},
     db,
 };
-use crate::net::{NetError, Request, Response, Transport};
+use crate::{
+    clock::{Clock, SystemClock},
+    net::{NetError, Request, Response, Transport},
+};
 
 pub const PRODUCTION_ARTIFACT_BASE: &str = "https://easyquran.fyi/_quran";
 pub const CHUNK_BYTES: u64 = 512 * 1024;
@@ -20,6 +26,19 @@ pub const RETENTION_CAP_BYTES: u64 = 256 * 1024 * 1024;
 const ACTIVE_SUFFIX: &str = ".sqlite";
 const TEMP_SUFFIX: &str = ".sqlite.tmp";
 const LAST_USED_FILE: &str = "last-used.json";
+const SELECTION_FILE: &str = "selection.json";
+
+static RECORDS: Mutex<()> = Mutex::new(());
+
+fn records() -> MutexGuard<'static, ()> {
+    RECORDS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Selection {
+    translations: Vec<String>,
+    tafsir: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ArtifactBase {
@@ -300,6 +319,8 @@ impl ArtifactStore {
         let result = self.promote(id, job.artifact.size_bytes);
         if result.is_err() {
             self.discard(id);
+        } else {
+            let _ = self.stamp_used(id, SystemClock.unix_ms());
         }
         result
     }
@@ -363,9 +384,10 @@ impl ArtifactStore {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(io(e)),
         }
+        let _guard = records();
         let mut used = self.read_last_used();
         if used.remove(id).is_some() {
-            self.write_last_used(&used)?;
+            self.write_record(LAST_USED_FILE, &used)?;
         }
         Ok(())
     }
@@ -421,28 +443,78 @@ impl ArtifactStore {
         }
     }
 
-    fn read_last_used(&self) -> BTreeMap<String, i64> {
-        fs::read(self.root.join(LAST_USED_FILE))
+    fn read_record<T: DeserializeOwned + Default>(&self, name: &str) -> T {
+        fs::read(self.root.join(name))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
 
-    fn write_last_used(&self, map: &BTreeMap<String, i64>) -> Result<(), StoreError> {
+    fn write_record<T: Serialize>(&self, name: &str, value: &T) -> Result<(), StoreError> {
         fs::create_dir_all(&self.root).map_err(io)?;
-        let tmp = self.root.join(format!("{LAST_USED_FILE}.tmp"));
-        fs::write(&tmp, serde_json::to_vec(map).unwrap_or_default()).map_err(io)?;
-        fs::rename(tmp, self.root.join(LAST_USED_FILE)).map_err(io)
+        let tmp = self.root.join(format!("{name}.tmp"));
+        fs::write(&tmp, serde_json::to_vec(value).unwrap_or_default()).map_err(io)?;
+        fs::rename(tmp, self.root.join(name)).map_err(io)
+    }
+
+    fn read_last_used(&self) -> BTreeMap<String, i64> {
+        self.read_record(LAST_USED_FILE)
     }
 
     pub fn stamp_used(&self, id: &str, now_ms: i64) -> Result<(), StoreError> {
+        let _guard = records();
         let mut map = self.read_last_used();
         map.insert(id.to_owned(), now_ms);
-        self.write_last_used(&map)
+        self.write_record(LAST_USED_FILE, &map)
+    }
+
+    fn seed_missing_stamps(
+        &self,
+        candidates: &[(String, u64)],
+        now_ms: i64,
+    ) -> BTreeMap<String, i64> {
+        let _guard = records();
+        let mut used = self.read_last_used();
+        let stamped = used.len();
+        for (id, _) in candidates {
+            used.entry(id.clone()).or_insert(now_ms);
+        }
+        if used.len() != stamped {
+            let _ = self.write_record(LAST_USED_FILE, &used);
+        }
+        used
+    }
+
+    pub fn remember_selection(&self, ids: &[String]) -> Result<(), StoreError> {
+        let (tafsirs, translations): (Vec<&TranslationEntry>, Vec<&TranslationEntry>) = ids
+            .iter()
+            .filter_map(|id| catalogue::translation(id))
+            .partition(|t| t.is_tafsir());
+        let _guard = records();
+        let saved: Selection = self.read_record(SELECTION_FILE);
+        let mut next = saved.clone();
+        if !translations.is_empty() {
+            next.translations = translations.iter().map(|t| t.id.clone()).collect();
+        }
+        if let Some(tafsir) = tafsirs.first() {
+            next.tafsir = Some(tafsir.id.clone());
+        }
+        if next == saved {
+            return Ok(());
+        }
+        self.write_record(SELECTION_FILE, &next)
+    }
+
+    pub fn selected(&self) -> Vec<String> {
+        let selection: Selection = self.read_record(SELECTION_FILE);
+        selection
+            .translations
+            .into_iter()
+            .chain(selection.tafsir)
+            .collect()
     }
 
     pub fn prune(&self, now_ms: i64, pinned: &[String]) -> Vec<String> {
-        let used = self.read_last_used();
         let candidates: Vec<(String, u64)> = self
             .usage()
             .artifacts
@@ -452,7 +524,10 @@ impl ArtifactStore {
                     && catalogue::artifact(id).is_some_and(|a| a.kind == ArtifactKind::Translation)
             })
             .collect();
-        let evict = compute_evictions(&candidates, &used, now_ms, pinned);
+        let used = self.seed_missing_stamps(&candidates, now_ms);
+        let mut pinned = pinned.to_vec();
+        pinned.extend(self.selected());
+        let evict = compute_evictions(&candidates, &used, now_ms, &pinned);
         evict
             .into_iter()
             .filter(|id| self.delete(id).is_ok())

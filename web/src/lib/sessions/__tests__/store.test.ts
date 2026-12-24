@@ -180,6 +180,19 @@ describe("thread lifecycle", () => {
     expect(store.archive.items).toEqual([]);
   });
 
+  it("a guest delete stays deleted once the debounced write merges the stored copy", () => {
+    vi.useFakeTimers();
+    const { store } = makeStore(anon());
+    const done = store.enter(surah(112)).thread;
+    store.cursor(112, 4, null);
+    store.dismiss(done.id);
+    store.remove(done.id);
+    vi.advanceTimersByTime(1000);
+    const stored = decodeEnvelope(JSON.parse(window.localStorage.getItem("easyquran.sessions.local") ?? "null"));
+    expect(stored?.threads.find((t) => t.id === done.id)?.state).toBe("deleted");
+    expect(store.all.find((t) => t.id === done.id)?.state).toBe("deleted");
+  });
+
   it("clear-all tombstones every ended thread, keeps open ones, and Undo restores them", async () => {
     const { store } = makeStore(anon());
     const first = store.enter(surah(112)).thread;

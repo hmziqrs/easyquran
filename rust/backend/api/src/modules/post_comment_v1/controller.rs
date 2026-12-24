@@ -5,7 +5,10 @@ use axum::{
     Json,
 };
 use axum_macros::debug_handler;
-use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, TransactionTrait};
+use sea_orm::{
+    sea_query::Expr, ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, QueryFilter,
+    TransactionTrait,
+};
 use serde_json::json;
 use tracing::{error, info, instrument, warn};
 
@@ -18,7 +21,7 @@ use crate::{
         abuse_limiter,
         audit::{self, AuditAction, AuditEvent},
         auth::AuthSession,
-        incident_capture, registration_admission,
+        incident_capture, legal_hold, registration_admission,
     },
     AppState,
 };
@@ -266,6 +269,51 @@ pub async fn create(
     }
 }
 
+async fn apply_author_edit(
+    db: &DatabaseConnection,
+    comment_id: i32,
+    user_id: i32,
+    change: post_comment::UpdateComment,
+) -> DbResult<Option<post_comment::Model>> {
+    let txn = db.begin().await?;
+    let mut write = post_comment::Entity::update_many()
+        .col_expr(
+            post_comment::Column::UpdatedAt,
+            Expr::value(change.updated_at),
+        )
+        .filter(post_comment::Column::Id.eq(comment_id))
+        .filter(post_comment::Column::UserId.eq(user_id))
+        .filter(post_comment::Column::Hidden.eq(false))
+        .filter(post_comment::Column::FlagsCount.lt(EDIT_LOCK_FLAGS));
+    if let Some(content) = change.content {
+        write = write.col_expr(post_comment::Column::Content, Expr::value(content));
+    }
+    let written = write.exec(&txn).await?.rows_affected;
+
+    let Some(comment) = post_comment::Entity::find_by_id(comment_id)
+        .filter(post_comment::Column::UserId.eq(user_id))
+        .one(&txn)
+        .await?
+    else {
+        return Ok(None);
+    };
+    if written == 0 {
+        ensure_editable(&comment)?;
+        return Ok(None);
+    }
+    let held = [("comment", comment_id), ("user", user_id)];
+    legal_hold::refuse_if_held(&txn, &held)
+        .await
+        .map_err(|err| {
+            if err.code == ErrorCode::OperationNotAllowed {
+                return err.with_message("This comment cannot be edited.");
+            }
+            err
+        })?;
+    txn.commit().await?;
+    Ok(Some(comment))
+}
+
 #[debug_handler]
 #[instrument(skip(state, auth, payload), fields(user_id = auth.user.as_ref().map(|u| u.id), comment_id))]
 pub async fn update(
@@ -294,7 +342,7 @@ pub async fn update(
         .await?;
     }
 
-    match post_comment::Entity::update(&state.sea_db, comment_id, user.id, update_comment).await {
+    match apply_author_edit(&state.sea_db, comment_id, user.id, update_comment).await {
         Ok(Some(comment)) => {
             info!(user_id = user.id, comment_id, "Comment updated");
             Ok((StatusCode::OK, Json(json!(comment))))
@@ -334,6 +382,8 @@ pub async fn delete(
             .await?;
         let affected = match owned {
             Some(_) => {
+                let held = [("comment", comment_id), ("user", user.id)];
+                legal_hold::refuse_if_held(&txn, &held).await?;
                 guard_open_flags(&txn, comment_id, evidence.confirm_evidence).await?;
                 post_comment::Entity::delete(&txn, comment_id, user.id).await?
             }
@@ -579,7 +629,9 @@ pub async fn admin_delete(
         let existing = post_comment::Entity::find_by_id(comment_id)
             .one(&txn)
             .await?;
-        let affected = if existing.is_some() {
+        let affected = if let Some(comment) = existing.as_ref() {
+            let held = [("comment", comment_id), ("user", comment.user_id)];
+            legal_hold::refuse_if_held(&txn, &held).await?;
             guard_open_flags(&txn, comment_id, evidence.confirm_evidence).await?;
             post_comment::Entity::admin_delete(&txn, comment_id).await?
         } else {

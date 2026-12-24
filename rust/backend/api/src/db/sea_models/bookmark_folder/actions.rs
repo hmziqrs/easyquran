@@ -36,7 +36,7 @@ pub enum FolderOutcome {
     Applied(Box<Model>),
     Superseded(Box<Model>),
     Capped,
-    SupersededBelowFloor,
+    SupersededUnstamped,
     Incomplete,
 }
 
@@ -94,6 +94,7 @@ impl Entity {
         user_id: i32,
         id: &str,
         incoming: &Value,
+        clamped: &[&str],
         updated_at: &str,
     ) -> DbResult<FolderOutcome> {
         let is_default = id == default_folder_id(user_id);
@@ -106,10 +107,10 @@ impl Entity {
         let merged = match &existing {
             Some(row) => {
                 if row.scrubbed_at.is_some() {
-                    return Ok(FolderOutcome::Superseded(Box::new(row.clone())));
+                    return Ok(FolderOutcome::SupersededUnstamped);
                 }
                 let current = registers_of(row);
-                sync_counter::absorb_rewritten_replays(&current, &mut write);
+                sync_counter::absorb_rewritten_replays(&current, &mut write, clamped);
                 let merged = merge_folder(&current, &write);
                 if canonical_json(&merged) == canonical_json(&current) {
                     return Ok(FolderOutcome::Superseded(Box::new(row.clone())));
@@ -125,7 +126,7 @@ impl Entity {
                 let floor =
                     sync_counter::floor_ms(conn, user_id, bookmark::BOOKMARKS_DOMAIN).await?;
                 if floor > 0 && ms < floor {
-                    return Ok(FolderOutcome::SupersededBelowFloor);
+                    return Ok(FolderOutcome::SupersededUnstamped);
                 }
                 if Self::count_live_for_user(conn, user_id).await? >= LIVE_FOLDER_QUOTA {
                     return Ok(FolderOutcome::Capped);

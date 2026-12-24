@@ -6,12 +6,12 @@ use std::{
 use serde_json::{Map, Value, json};
 
 use super::{
-    AppStore, StoreError,
-    position::{PageMeta, PageVerdict, Position},
+    AppStore, ServerAck, StoreError,
+    position::{PageMeta, PageVerdict, Position, forget_pulled, mark_pulled, pulled_ids},
     rows::{
-        RowModel, RowRecord, bool_true, count_dirty, count_rejected, delete, delete_domain,
-        extras_of, in_tx, int_in, kv_get, kv_set, load_all, opt_json, opt_str, save, save_diff,
-        str_of,
+        RowModel, RowRecord, SERVER_ACK_FIELD, bool_true, count_dirty, count_rejected, delete,
+        delete_domain, extras_of, in_tx, int_in, kv_get, kv_set, load_all, opt_json, opt_str, save,
+        save_diff, str_of,
     },
 };
 use crate::{
@@ -54,6 +54,7 @@ pub struct BookmarkFolder {
     pub deleted: bool,
     pub dirty: bool,
     pub rejected: bool,
+    pub server_ack: ServerAck,
     pub extra: Map<String, Value>,
 }
 
@@ -72,6 +73,7 @@ pub struct Bookmark {
     pub deleted: bool,
     pub dirty: bool,
     pub rejected: bool,
+    pub server_ack: ServerAck,
     pub extra: Map<String, Value>,
 }
 
@@ -90,6 +92,7 @@ const FOLDER_FIELDS: &[&str] = &[
     "rejected",
     "rev",
     "kind",
+    SERVER_ACK_FIELD,
 ];
 const BOOKMARK_FIELDS: &[&str] = &[
     "id",
@@ -107,6 +110,7 @@ const BOOKMARK_FIELDS: &[&str] = &[
     "rejected",
     "rev",
     "kind",
+    SERVER_ACK_FIELD,
 ];
 
 pub fn decode_folder(v: &Value) -> Option<BookmarkFolder> {
@@ -127,6 +131,7 @@ pub fn decode_folder(v: &Value) -> Option<BookmarkFolder> {
         deleted: bool_true(v, "deleted"),
         dirty: bool_true(v, "dirty"),
         rejected: bool_true(v, "rejected"),
+        server_ack: ServerAck::decode(v),
         extra: extras_of(v, FOLDER_FIELDS),
     })
 }
@@ -167,6 +172,7 @@ pub fn decode_bookmark(v: &Value) -> Option<Bookmark> {
         deleted,
         dirty: bool_true(v, "dirty"),
         rejected: bool_true(v, "rejected"),
+        server_ack: ServerAck::decode(v),
         extra: extras_of(v, BOOKMARK_FIELDS),
     })
 }
@@ -199,6 +205,7 @@ impl RowModel for BookmarkFolder {
                 .unwrap_or_default(),
             );
         }
+        self.server_ack.encode_into(&mut row);
         RowRecord {
             id: self.id.clone(),
             row,
@@ -236,6 +243,7 @@ impl RowModel for Bookmark {
                 .unwrap_or_default(),
             );
         }
+        self.server_ack.encode_into(&mut row);
         RowRecord {
             id: self.id.clone(),
             row,
@@ -298,6 +306,7 @@ fn seed_default(id: String) -> BookmarkFolder {
         deleted: false,
         dirty: false,
         rejected: false,
+        server_ack: ServerAck::Known,
         extra: Map::new(),
     }
 }
@@ -341,6 +350,7 @@ pub(crate) fn merge_bookmark_row(a: &Bookmark, b: &Bookmark) -> Bookmark {
     Bookmark {
         dirty,
         rejected: a.rejected && b.rejected,
+        server_ack: a.server_ack.min(b.server_ack),
         ..winner.clone()
     }
 }
@@ -384,6 +394,7 @@ pub(crate) fn merge_folder_row(a: &BookmarkFolder, b: &BookmarkFolder) -> Bookma
             &merged_stamps,
         ),
         rejected: a.rejected && b.rejected,
+        server_ack: a.server_ack.min(b.server_ack),
         name_stamp,
         position_stamp,
         deleted_stamp,
@@ -424,30 +435,37 @@ fn outranks(a: &Bookmark, b: &Bookmark) -> bool {
     }
 }
 
-pub fn bookmarks(store: &AppStore) -> Result<Vec<Bookmark>, StoreError> {
+fn died_with(folder: &BookmarkFolder, row: &Bookmark) -> bool {
+    folder.deleted && compare_stamps(row.stamp.as_deref(), folder.deleted_stamp.as_deref()).is_le()
+}
+
+fn placed_rows(store: &AppStore) -> Result<Vec<Bookmark>, StoreError> {
     let default_id = default_folder_id(store);
-    let deleted_folders: HashMap<String, Option<String>> = all_folders(store)?
+    let known_folders: HashMap<String, BookmarkFolder> = all_folders(store)?
         .into_iter()
-        .filter(|f| f.deleted)
-        .map(|f| (f.id, f.deleted_stamp))
+        .map(|f| (f.id.clone(), f))
         .collect();
-    let mut by_key: BTreeMap<String, Bookmark> = BTreeMap::new();
+    let mut placed = Vec::new();
     for stored in all_bookmarks(store)? {
         if stored.deleted {
             continue;
         }
-        let row = match deleted_folders.get(&stored.folder_id) {
-            None => stored,
-            Some(stamp) => {
-                if compare_stamps(stored.stamp.as_deref(), stamp.as_deref()).is_le() {
-                    continue;
-                }
-                Bookmark {
-                    folder_id: default_id.clone(),
-                    ..stored
-                }
-            }
+        let row = match known_folders.get(&stored.folder_id) {
+            Some(folder) if !folder.deleted => stored,
+            Some(folder) if died_with(folder, &stored) => continue,
+            _ => Bookmark {
+                folder_id: default_id.clone(),
+                ..stored
+            },
         };
+        placed.push(row);
+    }
+    Ok(placed)
+}
+
+pub fn bookmarks(store: &AppStore) -> Result<Vec<Bookmark>, StoreError> {
+    let mut by_key: BTreeMap<String, Bookmark> = BTreeMap::new();
+    for row in placed_rows(store)? {
         let key = live_key(&row);
         let keep = by_key.get(&key).is_none_or(|prev| outranks(&row, prev));
         if keep {
@@ -484,10 +502,14 @@ pub fn count_in(store: &AppStore, folder_id: &str) -> Result<usize, StoreError> 
     Ok(bookmarks_in(store, folder_id)?.len())
 }
 
+fn marks_verse(b: &Bookmark, surah: i64, ayah: i64) -> bool {
+    is_single_verse(b) && b.surah == surah && b.ayah == ayah
+}
+
 pub fn rows_for(store: &AppStore, surah: i64, ayah: i64) -> Result<Vec<Bookmark>, StoreError> {
     Ok(bookmarks(store)?
         .into_iter()
-        .filter(|b| is_single_verse(b) && b.surah == surah && b.ayah == ayah)
+        .filter(|b| marks_verse(b, surah, ayah))
         .collect())
 }
 
@@ -585,10 +607,12 @@ fn put_bookmark(store: &mut AppStore, row: Bookmark) -> Result<Bookmark, StoreEr
         return Ok(row);
     }
     let stamp = store.stamp()?;
+    let held = super::rows::get(store.owner_conn(), Bookmark::DOMAIN, &row.id)?;
     let stamped = Bookmark {
         stamp: stamp.or(row.stamp),
         dirty: true,
         rejected: false,
+        server_ack: held.map_or(row.server_ack, |r| ServerAck::decode(&r.row)),
         ..row
     };
     let result = save(store.owner_conn(), &stamped);
@@ -620,6 +644,13 @@ fn delete_bookmark(store: &mut AppStore, id: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
+fn delete_where(store: &mut AppStore, hit: impl Fn(&Bookmark) -> bool) -> Result<(), StoreError> {
+    for row in placed_rows(store)?.into_iter().filter(|b| hit(b)) {
+        delete_bookmark(store, &row.id)?;
+    }
+    Ok(())
+}
+
 fn put_folder(store: &mut AppStore, folder: BookmarkFolder) -> Result<BookmarkFolder, StoreError> {
     store.writable()?;
     if store.account_id().is_none() {
@@ -633,6 +664,7 @@ fn put_folder(store: &mut AppStore, folder: BookmarkFolder) -> Result<BookmarkFo
     let position_changed = prev.as_ref().is_some_and(|p| p.position != folder.position);
     let deleted_changed = prev.as_ref().is_some_and(|p| p.deleted != folder.deleted);
     let mut stamped = folder;
+    stamped.server_ack = prev.as_ref().map_or(stamped.server_ack, |p| p.server_ack);
     if name_changed {
         stamped.name_stamp = store.stamp()?.or(stamped.name_stamp);
     }
@@ -679,6 +711,7 @@ fn add_bookmark(
             deleted: false,
             dirty: false,
             rejected: false,
+            server_ack: ServerAck::Unseen,
             extra: Map::new(),
         },
     )
@@ -702,9 +735,7 @@ pub fn toggle(
     }
     let existing = rows_for(store, surah, ayah)?;
     if !existing.is_empty() {
-        for row in &existing {
-            delete_bookmark(store, &row.id)?;
-        }
+        delete_where(store, |b| marks_verse(b, surah, ayah))?;
         return Ok(ToggleResult::Removed {
             bookmarks: existing,
         });
@@ -733,7 +764,9 @@ pub fn set_in_folder(
             add_bookmark(store, folder_id, (surah, ayah, None, None), source_id)?;
             remember_folder(store, Some(folder_id))
         }
-        (false, Some(row)) => delete_bookmark(store, &row.id),
+        (false, Some(_)) => delete_where(store, |b| {
+            b.folder_id == folder_id && marks_verse(b, surah, ayah)
+        }),
         _ => Ok(()),
     }
 }
@@ -745,15 +778,8 @@ pub fn toggle_range(
     end_surah: i64,
     end_ayah: i64,
 ) -> Result<(), StoreError> {
-    let existing: Vec<Bookmark> = bookmarks(store)?
-        .into_iter()
-        .filter(|b| same_range(b, surah, ayah, end_surah, end_ayah))
-        .collect();
-    if !existing.is_empty() {
-        for row in existing {
-            delete_bookmark(store, &row.id)?;
-        }
-        return Ok(());
+    if is_range_marked(store, surah, ayah, end_surah, end_ayah)? {
+        return delete_where(store, |b| same_range(b, surah, ayah, end_surah, end_ayah));
     }
     let default_id = default_folder_id(store);
     add_bookmark(
@@ -768,7 +794,8 @@ pub fn toggle_range(
 pub fn remove(store: &mut AppStore, bookmark_id: &str) -> Result<Option<Bookmark>, StoreError> {
     let row = bookmarks(store)?.into_iter().find(|b| b.id == bookmark_id);
     if let Some(row) = &row {
-        delete_bookmark(store, &row.id)?;
+        let key = live_key(row);
+        delete_where(store, |b| live_key(b) == key)?;
     }
     Ok(row)
 }
@@ -846,6 +873,8 @@ pub fn move_to_folder(
     let twin = live
         .iter()
         .any(|b| b.folder_id == folder_id && live_key(b) == live_key(&moved));
+    let source = live_key(&row);
+    delete_where(store, |b| b.id != row.id && live_key(b) == source)?;
     if twin {
         delete_bookmark(store, &row.id)?;
     } else {
@@ -875,6 +904,7 @@ pub fn create_folder(
         created_at: now.clone(),
         updated_at: now,
         is_default: false,
+        server_ack: ServerAck::Unseen,
         ..seed_default(id)
     };
     Ok(Some(put_folder(store, folder)?))
@@ -1002,6 +1032,7 @@ pub fn import_rows(
                 updated_at,
                 dirty: false,
                 rejected: false,
+                server_ack: ServerAck::Unseen,
                 position: None,
                 ..folder.clone()
             },
@@ -1028,6 +1059,7 @@ pub fn import_rows(
             deleted: false,
             dirty: false,
             rejected: false,
+            server_ack: ServerAck::Unseen,
             updated_at,
             ..row.clone()
         };
@@ -1115,6 +1147,7 @@ fn apply_result(
     capped: &mut HashSet<String>,
     folders: &mut BTreeMap<String, BookmarkFolder>,
     marks: &mut BTreeMap<String, Bookmark>,
+    refused: &mut Vec<String>,
 ) {
     let Some(sent) = sent else {
         return;
@@ -1130,19 +1163,20 @@ fn apply_result(
     }
     let stamps = result.get("stamps").filter(|s| s.is_object());
     let stamp = |k: &str| stamps.and_then(|s| str_of(s, k));
+    let held = stamps.is_some() && status != "rejected";
     if str_of(sent, "kind") == Some("bookmark.upsert") {
         let Some(mine) = marks.get_mut(id) else {
             return;
         };
+        if held {
+            mine.server_ack = ServerAck::Known;
+        }
         if mine.stamp.as_deref() != str_of(sent, "stamp") {
             return;
         }
         match (status, stamps) {
             ("rejected", _) => mine.rejected = true,
-            (_, None) => {
-                mine.deleted = true;
-                mine.dirty = false;
-            }
+            (_, None) => refused.push(id.to_owned()),
             (_, Some(_)) => {
                 mine.stamp = lower_of(stamp("row"), &mine.stamp);
                 mine.dirty = false;
@@ -1154,6 +1188,9 @@ fn apply_result(
     let Some(mine) = folders.get_mut(id) else {
         return;
     };
+    if held {
+        mine.server_ack = ServerAck::Known;
+    }
     let unchanged = mine.name_stamp.as_deref() == str_of(sent, "nameStamp")
         && mine.position_stamp.as_deref() == str_of(sent, "positionStamp")
         && mine.deleted_stamp.as_deref() == str_of(sent, "deletedStamp");
@@ -1162,10 +1199,7 @@ fn apply_result(
     }
     match (status, stamps) {
         ("rejected", _) => mine.rejected = true,
-        (_, None) => {
-            mine.deleted = true;
-            mine.dirty = false;
-        }
+        (_, None) => refused.push(id.to_owned()),
         (_, Some(_)) => {
             mine.name_stamp = lower_of(stamp("name"), &mine.name_stamp);
             mine.position_stamp = lower_of(stamp("position"), &mine.position_stamp);
@@ -1173,6 +1207,181 @@ fn apply_result(
             mine.dirty = false;
             mine.rejected = false;
         }
+    }
+}
+
+#[derive(Default)]
+struct Resend {
+    folders: Vec<(String, Vec<String>)>,
+    marks: Vec<String>,
+    orphans: Vec<(String, Option<String>)>,
+}
+
+impl Resend {
+    fn is_empty(&self) -> bool {
+        self.folders.is_empty() && self.marks.is_empty() && self.orphans.is_empty()
+    }
+}
+
+fn died_in(folders: &BTreeMap<String, BookmarkFolder>, row: &Bookmark) -> bool {
+    folders
+        .get(&row.folder_id)
+        .is_some_and(|f| died_with(f, row))
+}
+
+fn sort_refused(
+    refused: Vec<String>,
+    folders: &mut BTreeMap<String, BookmarkFolder>,
+    marks: &mut BTreeMap<String, Bookmark>,
+) -> Resend {
+    let (folder_ids, mark_ids): (Vec<_>, Vec<_>) =
+        refused.into_iter().partition(|id| folders.contains_key(id));
+    let mut resend = Resend::default();
+    for id in mark_ids {
+        let keep = marks.get(&id).is_some_and(|b| {
+            b.server_ack == ServerAck::Unseen && !b.deleted && !died_in(folders, b)
+        });
+        if keep {
+            resend.marks.push(id);
+        } else {
+            marks.remove(&id);
+        }
+    }
+    for id in folder_ids {
+        let Some(folder) = folders.remove(&id) else {
+            continue;
+        };
+        let members = marks.values().filter(|b| b.folder_id == id && !b.deleted);
+        if folder.server_ack == ServerAck::Unseen && !folder.deleted {
+            let members = members.map(|b| b.id.clone()).collect();
+            resend.folders.push((id.clone(), members));
+            folders.insert(id, folder);
+            continue;
+        }
+        resend.orphans.extend(
+            members
+                .filter(|b| died_with(&folder, b))
+                .map(|b| (b.id.clone(), b.stamp.clone())),
+        );
+    }
+    resend
+}
+
+fn bury_orphans(
+    store: &mut AppStore,
+    orphans: &[(String, Option<String>)],
+    marks: &mut BTreeMap<String, Bookmark>,
+) -> Result<(), StoreError> {
+    for (id, seen) in orphans {
+        let Some(mark) = marks.get(id).filter(|b| b.stamp == *seen) else {
+            continue;
+        };
+        if mark.server_ack == ServerAck::Unseen {
+            marks.remove(id);
+            continue;
+        }
+        let stamp = store.stamp()?;
+        if let Some(mark) = marks.get_mut(id) {
+            mark.stamp = stamp;
+            mark.deleted = true;
+            mark.dirty = true;
+        }
+    }
+    Ok(())
+}
+
+fn restamp_refused(
+    store: &mut AppStore,
+    resend: &Resend,
+    folders: &mut BTreeMap<String, BookmarkFolder>,
+    marks: &mut BTreeMap<String, Bookmark>,
+) -> Result<(), StoreError> {
+    bury_orphans(store, &resend.orphans, marks)?;
+    for (folder_id, members) in &resend.folders {
+        let Some(folder) = folders
+            .get_mut(folder_id)
+            .filter(|f| f.server_ack == ServerAck::Unseen && !f.deleted)
+        else {
+            continue;
+        };
+        let stamp = store.stamp()?;
+        folder.name_stamp.clone_from(&stamp);
+        if folder.position_stamp.is_some() {
+            folder.position_stamp.clone_from(&stamp);
+        }
+        if folder.deleted_stamp.is_some() {
+            folder.deleted_stamp = stamp;
+        }
+        folder.server_ack = ServerAck::Resent;
+        folder.dirty = true;
+        folder.rejected = false;
+        for id in members {
+            let Some(mark) = marks.get_mut(id).filter(|b| !b.deleted) else {
+                continue;
+            };
+            mark.folder_id.clone_from(folder_id);
+            mark.stamp = store.stamp()?;
+            mark.dirty = true;
+            mark.rejected = false;
+            if resend.marks.contains(id) {
+                mark.server_ack = ServerAck::Resent;
+            }
+        }
+    }
+    for id in &resend.marks {
+        let Some(mark) = marks.get(id).filter(|b| b.server_ack == ServerAck::Unseen) else {
+            continue;
+        };
+        if died_in(folders, mark) {
+            marks.remove(id);
+            continue;
+        }
+        let stamp = store.stamp()?;
+        if let Some(mark) = marks.get_mut(id) {
+            mark.stamp = stamp;
+            mark.server_ack = ServerAck::Resent;
+            mark.dirty = true;
+        }
+    }
+    Ok(())
+}
+
+struct Pushed {
+    resend: Resend,
+    progressed: bool,
+}
+
+fn take_results(
+    store: &mut AppStore,
+    round: &Value,
+    sent: &[Value],
+    folders: &mut BTreeMap<String, BookmarkFolder>,
+    marks: &mut BTreeMap<String, Bookmark>,
+) -> Pushed {
+    let sent_by_id: HashMap<&str, &Value> = sent
+        .iter()
+        .filter_map(|s| Some((str_of(s, "id")?, s)))
+        .collect();
+    let mut capped = capped_ids(store);
+    let mut refused = Vec::new();
+    let mut progressed = false;
+    for result in round
+        .get("results")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        progressed |= matches!(str_of(result, "status"), Some("applied" | "superseded"));
+        let sent_row = str_of(result, "id").and_then(|id| sent_by_id.get(id).copied());
+        apply_result(result, sent_row, &mut capped, folders, marks, &mut refused);
+    }
+    store
+        .sync_memory
+        .capped
+        .insert(SyncDomain::Bookmarks, capped);
+    Pushed {
+        resend: sort_refused(refused, folders, marks),
+        progressed,
     }
 }
 
@@ -1233,36 +1442,14 @@ pub(crate) fn apply_round(
         .map(|b| (b.id.clone(), b.clone()))
         .collect();
 
-    let sent_by_id: HashMap<&str, &Value> = sent
-        .iter()
-        .filter_map(|s| Some((str_of(s, "id")?, s)))
-        .collect();
-    let mut capped = capped_ids(store);
-    for result in round
-        .get("results")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        let sent_row = str_of(result, "id").and_then(|id| sent_by_id.get(id).copied());
-        apply_result(result, sent_row, &mut capped, &mut folders, &mut marks);
-    }
-    store
-        .sync_memory
-        .capped
-        .insert(SyncDomain::Bookmarks, capped);
-
-    let mut seen = store
-        .sync_memory
-        .full_pull_seen
-        .remove(&SyncDomain::Bookmarks);
+    let pushed = take_results(store, round, sent, &mut folders, &mut marks);
+    let sweeping = verdict.sweeping(&position);
+    let mut arrived: Vec<String> = Vec::new();
     for row in folders_raw.iter().filter_map(decode_folder) {
         for stamp in [&row.name_stamp, &row.position_stamp, &row.deleted_stamp] {
             store.observe(stamp.as_deref());
         }
-        if let Some(seen) = seen.as_mut() {
-            seen.insert(row.id.clone());
-        }
+        arrived.push(row.id.clone());
         let merged = match folders.get(&row.id) {
             Some(mine) => merge_folder_row(mine, &row),
             None => row,
@@ -1282,6 +1469,7 @@ pub(crate) fn apply_round(
         {
             continue;
         }
+        mine.server_ack = ServerAck::Known;
         mine.deleted = true;
         mine.deleted_stamp = tombstone.deleted_stamp;
         mine.name_stamp = tombstone.name_stamp.or(mine.name_stamp.take());
@@ -1289,9 +1477,7 @@ pub(crate) fn apply_round(
     }
     for row in marks_raw.iter().filter_map(decode_bookmark) {
         store.observe(row.stamp.as_deref());
-        if let Some(seen) = seen.as_mut() {
-            seen.insert(row.id.clone());
-        }
+        arrived.push(row.id.clone());
         let merged = match marks.get(&row.id) {
             Some(mine) => merge_bookmark_row(mine, &row),
             None => row,
@@ -1299,35 +1485,17 @@ pub(crate) fn apply_round(
         marks.insert(merged.id.clone(), merged);
     }
 
-    if verdict.below_floor {
-        seen = Some(HashSet::new());
-    }
+    restamp_refused(store, &pushed.resend, &mut folders, &mut marks)?;
     if verdict.restored {
         folders.values_mut().for_each(|f| f.dirty = true);
         marks.values_mut().for_each(|b| b.dirty = true);
     }
-    if !verdict.reset()
-        && !meta.more
-        && let Some(seen) = seen.take()
-    {
-        for f in folders
-            .values_mut()
-            .filter(|f| !f.dirty && !seen.contains(&f.id))
-        {
-            f.deleted = true;
-        }
-        for b in marks
-            .values_mut()
-            .filter(|b| !b.dirty && !seen.contains(&b.id))
-        {
-            b.deleted = true;
-        }
-    }
-    if let Some(seen) = seen {
-        store
-            .sync_memory
-            .full_pull_seen
-            .insert(SyncDomain::Bookmarks, seen);
+    let completes = verdict.completes_full_pull(&position, &meta);
+    if sweeping && completes {
+        let mut pulled = pulled_ids(store.owner_conn(), SyncDomain::Bookmarks)?;
+        pulled.extend(arrived.iter().cloned());
+        folders.retain(|id, f| f.dirty || f.deleted || pulled.contains(id));
+        marks.retain(|id, b| b.dirty || b.deleted || pulled.contains(id));
     }
 
     let after_folders = trim_tombstones(
@@ -1344,21 +1512,61 @@ pub(crate) fn apply_round(
     let result = in_tx(store.owner_conn(), |tx| {
         save_diff(tx, &before_folders, &after_folders)?;
         save_diff(tx, &before_marks, &after_marks)?;
+        if verdict.reset() || completes {
+            forget_pulled(tx, SyncDomain::Bookmarks)?;
+        } else if sweeping {
+            for id in &arrived {
+                mark_pulled(tx, SyncDomain::Bookmarks, id)?;
+            }
+        }
         next.save(tx, SyncDomain::Bookmarks)
     });
     store.track(result)?;
     store.persist_clock()?;
     store.mark_seen()?;
 
-    let progressed = round
-        .get("results")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .any(|r| matches!(str_of(r, "status"), Some("applied" | "superseded")));
-    let more_dirty = sent.len() >= SYNC_PAGE && progressed && !dirty_rows(store)?.is_empty();
+    let more_dirty = sent.len() >= SYNC_PAGE && pushed.progressed && !dirty_rows(store)?.is_empty();
+    let behind = completes && next.since < meta.latest_rev;
     Ok(RoundApplied {
-        more: verdict.reset() || meta.more || more_dirty,
+        more: verdict.reset() || meta.more || behind || more_dirty || !pushed.resend.is_empty(),
+        settings: Vec::new(),
+    })
+}
+
+pub(crate) fn apply_pushed(
+    store: &mut AppStore,
+    round: &Value,
+    sent: &[Value],
+) -> Result<RoundApplied, StoreError> {
+    store.writable()?;
+    if let Some(server) = PageMeta::decode(round).server_time {
+        store.on_server_time(server);
+    }
+    let conn = store.owner_conn();
+    let before_folders: Vec<BookmarkFolder> = load_all(conn)?;
+    let before_marks: Vec<Bookmark> = load_all(conn)?;
+    let mut folders: BTreeMap<String, BookmarkFolder> = before_folders
+        .iter()
+        .map(|f| (f.id.clone(), f.clone()))
+        .collect();
+    let mut marks: BTreeMap<String, Bookmark> = before_marks
+        .iter()
+        .map(|b| (b.id.clone(), b.clone()))
+        .collect();
+    let pushed = take_results(store, round, sent, &mut folders, &mut marks);
+    restamp_refused(store, &pushed.resend, &mut folders, &mut marks)?;
+    let after_folders: Vec<BookmarkFolder> = folders.into_values().collect();
+    let after_marks: Vec<Bookmark> = marks.into_values().collect();
+    let result = in_tx(store.owner_conn(), |tx| {
+        save_diff(tx, &before_folders, &after_folders)?;
+        save_diff(tx, &before_marks, &after_marks)
+    });
+    store.track(result)?;
+    store.persist_clock()?;
+    store.mark_seen()?;
+    let more_dirty = sent.len() >= SYNC_PAGE && pushed.progressed && !dirty_rows(store)?.is_empty();
+    Ok(RoundApplied {
+        more: more_dirty || !pushed.resend.is_empty(),
         settings: Vec::new(),
     })
 }
@@ -1392,6 +1600,7 @@ pub(crate) fn absorb_local(store: &mut AppStore) -> Result<usize, StoreError> {
             name_stamp: stamp.clone(),
             position_stamp: stamp,
             dirty: true,
+            server_ack: ServerAck::Unseen,
             ..folder.clone()
         });
     }
@@ -1407,6 +1616,7 @@ pub(crate) fn absorb_local(store: &mut AppStore) -> Result<usize, StoreError> {
             folder_id,
             stamp,
             dirty: true,
+            server_ack: ServerAck::Unseen,
             ..row.clone()
         });
     }
@@ -1519,6 +1729,46 @@ mod tests {
             .unwrap();
         move_to_folder(&mut store, &default_row.id, &work.id).unwrap();
         assert_eq!(rows_for(&store, 2, 255).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn removing_a_verse_removes_every_row_that_holds_it() {
+        let (mut store, _) = memory_store(3);
+        store.sign_in(1, "dev").unwrap();
+        let work = create_folder(&mut store, "Work").unwrap().unwrap();
+        let twin = |store: &mut AppStore| {
+            let ToggleResult::Added { bookmark, .. } = toggle(store, 1, 1, None).unwrap() else {
+                panic!("expected add");
+            };
+            let copy = Bookmark {
+                id: store.new_id(),
+                ..bookmark.clone()
+            };
+            save(store.owner_conn(), &copy).unwrap();
+            bookmark
+        };
+        twin(&mut store);
+        toggle(&mut store, 1, 1, None).unwrap();
+        assert!(!is_bookmarked(&store, 1, 1).unwrap());
+
+        twin(&mut store);
+        let shown = rows_for(&store, 1, 1).unwrap().remove(0);
+        remove(&mut store, &shown.id).unwrap();
+        assert!(!is_bookmarked(&store, 1, 1).unwrap());
+
+        let added = twin(&mut store);
+        let shown = rows_for(&store, 1, 1).unwrap().remove(0);
+        move_to_folder(&mut store, &shown.id, &work.id).unwrap();
+        assert_eq!(
+            folders_of(&store, 1, 1).unwrap(),
+            HashSet::from([work.id.clone()])
+        );
+        set_in_folder(&mut store, 1, 1, &added.folder_id, true, None).unwrap();
+        set_in_folder(&mut store, 1, 1, &work.id, false, None).unwrap();
+        assert_eq!(
+            folders_of(&store, 1, 1).unwrap(),
+            HashSet::from([added.folder_id])
+        );
     }
 
     #[test]

@@ -18,7 +18,7 @@ pub fn routes() -> Router<AppState> {
             "/token/link",
             axum::routing::post(controller::discord_token_link),
         )
-        .route_layer(middleware::from_fn(auth_guard::authenticated));
+        .route_layer(middleware::from_fn(auth_guard::verified));
 
     Router::new()
         .route("/login", get(controller::discord_login))

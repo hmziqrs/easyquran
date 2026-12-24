@@ -55,6 +55,7 @@ import {
   account_delete_submit,
   account_delete_deleting,
   account_delete_done,
+  account_delete_pending,
   account_age_heading,
   account_age_description,
   account_age_field,
@@ -124,6 +125,7 @@ export interface AccountCopy {
   deleteSubmit: string;
   deleteDeleting: string;
   deleteDone: string;
+  deletePending: string;
   ageHeading: string;
   ageDescription: string;
   ageField: string;
@@ -193,6 +195,7 @@ export function getAccountCopy(locale: UiLocale = getLocale()): AccountCopy {
     deleteSubmit: account_delete_submit(undefined, { locale }),
     deleteDeleting: account_delete_deleting(undefined, { locale }),
     deleteDone: account_delete_done(undefined, { locale }),
+    deletePending: account_delete_pending(undefined, { locale }),
     ageHeading: account_age_heading(undefined, { locale }),
     ageDescription: account_age_description(undefined, { locale }),
     ageField: account_age_field(undefined, { locale }),

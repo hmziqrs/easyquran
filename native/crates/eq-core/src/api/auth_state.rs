@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     rc::{Rc, Weak},
 };
 
@@ -117,6 +117,7 @@ pub struct AuthMachine {
     kv: Rc<dyn KeyValue>,
     phase: RefCell<AuthPhase>,
     totp: RefCell<Option<Secret>>,
+    epoch: Cell<u64>,
     hooks: RefCell<Vec<Hook>>,
     listeners: RefCell<Vec<Listener>>,
 }
@@ -136,6 +137,7 @@ impl AuthMachine {
             kv,
             phase: RefCell::new(AuthPhase::Unknown),
             totp: RefCell::new(None),
+            epoch: Cell::new(0),
             hooks: RefCell::new(Vec::new()),
             listeners: RefCell::new(Vec::new()),
         });
@@ -195,6 +197,7 @@ impl AuthMachine {
     }
 
     fn transition(&self, kind: TransitionKind, user_id: Option<i32>) {
+        self.epoch.set(self.epoch.get().wrapping_add(1));
         let hooks: Vec<Hook> = self.hooks.borrow().clone();
         for hook in hooks {
             hook(Transition { kind, user_id });
@@ -217,7 +220,12 @@ impl AuthMachine {
         {
             self.set_phase(AuthPhase::for_user(user));
         }
-        if let Ok(Some(token)) = self.client.login_totp_pending().await {
+        let epoch = self.epoch.get();
+        let pending = self.client.login_totp_pending().await;
+        if epoch != self.epoch.get() {
+            return self.phase();
+        }
+        if let Ok(Some(token)) = pending {
             *self.totp.borrow_mut() = Some(token);
             self.set_phase(AuthPhase::PendingTotp);
             return self.phase();
@@ -230,7 +238,13 @@ impl AuthMachine {
         if matches!(*self.phase.borrow(), AuthPhase::PendingTotp) {
             return SessionProbe::Unknown;
         }
-        match self.client.get_user().await {
+        let epoch = self.epoch.get();
+        let sent = self.client.session();
+        let reply = self.client.get_user().await;
+        if epoch != self.epoch.get() {
+            return self.superseded_probe();
+        }
+        match reply {
             Ok(user) => {
                 self.adopt(user.clone(), None);
                 SessionProbe::Authenticated(user)
@@ -238,6 +252,12 @@ impl AuthMachine {
             Err(ApiError::Http(e)) if e.ban_notice().is_some() => {
                 self.banned(e.ban_notice().unwrap_or_default());
                 SessionProbe::Anonymous
+            }
+            Err(ApiError::Http(e))
+                if matches!(e.status, 401 | 403)
+                    && self.client.session().is_some_and(|now| Some(now) != sent) =>
+            {
+                SessionProbe::Unknown
             }
             Err(ApiError::Http(e)) if matches!(e.status, 401 | 403) => {
                 let signed_in = self.phase.borrow().user().is_some();
@@ -261,6 +281,13 @@ impl AuthMachine {
                 }
                 SessionProbe::Unknown
             }
+        }
+    }
+
+    fn superseded_probe(&self) -> SessionProbe {
+        match *self.phase.borrow() {
+            AuthPhase::SignedOut { .. } => SessionProbe::Anonymous,
+            _ => SessionProbe::Unknown,
         }
     }
 

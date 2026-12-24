@@ -4,8 +4,9 @@ use std::time::Duration;
 use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
 use tracing::{error, info, instrument, warn};
 
-use crate::db::sea_models::post::{ActiveModel, Column, Entity, PostStatus};
+use crate::db::sea_models::post::{ActiveModel, Column, Entity, Model as Post, PostStatus};
 use crate::services::job_log::{self, OUTCOME_ERROR, OUTCOME_OK};
+use crate::services::notification::{classify_push_failure, FailureClass};
 use crate::services::reminders::{self, SendError};
 use crate::state::AppState;
 
@@ -90,7 +91,10 @@ async fn send_goal_reminder(fcm: &rux_fcm::FcmClient, token: &str) -> Result<(),
         Err(rux_fcm::FcmError::Unregistered) => Err(SendError::Unregistered),
         Err(err) => {
             warn!(error = ?err, "Goal reminder push failed");
-            Err(SendError::Failed)
+            Err(match classify_push_failure(&err) {
+                FailureClass::Strikable => SendError::Rejected,
+                FailureClass::Unregistered | FailureClass::Keep => SendError::Failed,
+            })
         }
     }
 }
@@ -158,16 +162,23 @@ async fn run(state: AppState) {
     }
 }
 
+fn scheduled_ahead(post: &Post) -> bool {
+    post.published_at.is_some_and(|at| at > post.updated_at)
+}
+
 #[instrument(skip_all)]
 async fn publish_due_posts(state: &AppState) -> Result<(usize, usize), sea_orm::DbErr> {
     let now = chrono::Utc::now().fixed_offset();
 
-    let due_posts = Entity::find()
+    let due_posts: Vec<Post> = Entity::find()
         .filter(Column::Status.eq(PostStatus::Draft))
         .filter(Column::PublishedAt.is_not_null())
         .filter(Column::PublishedAt.lte(now))
         .all(&state.sea_db)
-        .await?;
+        .await?
+        .into_iter()
+        .filter(scheduled_ahead)
+        .collect();
 
     if due_posts.is_empty() {
         return Ok((0, 0));

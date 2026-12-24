@@ -585,6 +585,7 @@ async fn bookmark_sync_rejects_account_mismatch_before_mutation_or_snapshot() {
         StatusCode::FORBIDDEN,
         "account mismatch accepted: {body}"
     );
+    assert_eq!(body["context"]["reason"], "account_changed");
     assert!(!body.to_string().contains("Current account private folder"));
     let (status, body) = post_json(
         &app,

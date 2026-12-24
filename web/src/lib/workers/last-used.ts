@@ -18,22 +18,21 @@ export async function clearLastUsed(id: string): Promise<void> {
 
 export async function readLastUsedMap(): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  try {
-    const db = await openIdb(META_DB, META_STORE);
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(META_STORE, "readonly");
-      const req = tx.objectStore(META_STORE).openCursor();
-      req.onsuccess = () => {
-        const cur = req.result;
-        if (!cur) return;
-        if (typeof cur.key === "string" && typeof cur.value === "number") {
-          out.set(cur.key, cur.value);
-        }
-        cur.continue();
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(idbError(tx.error, "transaction"));
-    });
-  } catch {}
+  const db = await openIdb(META_DB, META_STORE);
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(META_STORE, "readonly");
+    const req = tx.objectStore(META_STORE).openCursor();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) return;
+      if (typeof cur.key === "string" && typeof cur.value === "number") {
+        out.set(cur.key, cur.value);
+      }
+      cur.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(idbError(tx.error, "transaction"));
+    tx.onabort = () => reject(idbError(tx.error, "transaction"));
+  });
   return out;
 }

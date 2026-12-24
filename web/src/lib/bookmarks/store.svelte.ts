@@ -20,7 +20,9 @@ import {
   unregisterDomain,
   syncEngine,
   SyncPausedError,
+  SyncSnapshotTooLargeError,
   type RegisteredSyncDomain,
+  type SyncMutation,
   type SyncStatus,
 } from "#lib/sync/index.js";
 import { compareStamps, mergeBookmark, mergeFolder, type JsonObject } from "#lib/sync/merge.js";
@@ -31,14 +33,18 @@ import {
   DEFAULT_FOLDER_NAME,
   FOLDER_NAME_MAX,
   compareFolders,
+  decodeBookmark,
+  decodeBookmarkFolder,
   decodeBookmarksStored,
   defaultFolderIdFor,
+  isAcked,
   isSingleVerseBookmark,
   liveKeyOf,
   parseVerseKey,
   type Bookmark,
   type BookmarkFolder,
   type BookmarkRowResult,
+  type BookmarksRequest,
   type BookmarksRound,
   type BookmarksSnapshot,
   type BookmarksStored,
@@ -50,11 +56,14 @@ export interface SyncEngineLike {
   flush(domain?: string): Promise<void>;
   start(): () => void;
   setStorageDegraded?(on: boolean): void;
+  queued?(domain: string): Promise<readonly SyncMutation[]>;
+  clear?(domain: string): Promise<void>;
   readonly status: SyncStatus;
 }
 
 export interface BookmarksAuthStateLike {
   readonly authenticated: boolean;
+  readonly unknown?: boolean;
   readonly user: { readonly id: number } | null;
   notifySessionLost?(): void;
 }
@@ -90,6 +99,7 @@ const TOMBSTONE_CAP = 500;
 const IDLE_ACCOUNT_MS = 180 * 24 * 60 * 60 * 1000;
 const FIRST_SYNC_RETRY_MS = 2_000;
 const FIRST_SYNC_RETRY_MAX = 3;
+const PUSH_ONLY_SINCE = Number.MAX_SAFE_INTEGER;
 const EPOCH_ISO = "1970-01-01T00:00:00.000Z";
 
 function cacheKeyFor(ownerId: number): string {
@@ -151,7 +161,13 @@ function mergeBookmarkRow(a: Bookmark, b: Bookmark): Bookmark {
   const dirty = mergedDirty({ dirty: a.dirty, stamps: [a.stamp] }, { dirty: b.dirty, stamps: [b.stamp] }, [
     winner.stamp,
   ]);
-  return { ...winner, dirty, rejected: a.rejected && b.rejected };
+  return {
+    ...winner,
+    dirty,
+    rejected: a.rejected && b.rejected,
+    acked: isAcked(a) || isAcked(b),
+    restamped: a.restamped === true || b.restamped === true,
+  };
 }
 
 function folderRegisters(row: BookmarkFolder): JsonObject {
@@ -193,6 +209,8 @@ function mergeFolderRow(a: BookmarkFolder, b: BookmarkFolder): BookmarkFolder {
       deletedStamp,
     ]),
     rejected: a.rejected && b.rejected,
+    acked: isAcked(a) || isAcked(b),
+    restamped: a.restamped === true || b.restamped === true,
   };
 }
 
@@ -212,6 +230,14 @@ function trimTombstones<T extends { readonly deleted: boolean; readonly dirty: b
   if (spare.length <= TOMBSTONE_CAP) return rows;
   const dropped = new Set(spare.slice(0, spare.length - TOMBSTONE_CAP));
   return rows.filter((row) => !dropped.has(row));
+}
+
+function isResult(result: BookmarkRowResult): boolean {
+  return result.status === "applied" || result.status === "superseded";
+}
+
+function markDirty<T extends { readonly dirty: boolean }>(row: T): T {
+  return { ...row, dirty: true };
 }
 
 export class BookmarksStore {
@@ -239,10 +265,16 @@ export class BookmarksStore {
   #mergeListeners = new Set<(count: number) => void>();
   #since = 0;
   #after = -1;
+  #base = 0;
+  #sweep = false;
+  #swept = 0;
+  #seen: readonly string[] = [];
   #epoch: string | null = null;
   #clock: SyncClock | null = null;
   #cappedIds = new Set<string>();
-  #fullPullSeen: Set<string> | null = null;
+  #pushOnly = false;
+  #pruned = false;
+  readonly #heldBy = new WeakMap<object, string>();
 
   constructor(deps: BookmarksStoreDeps) {
     this.#engine = deps.engine;
@@ -268,7 +300,7 @@ export class BookmarksStore {
   }
 
   get bookmarks(): readonly Bookmark[] {
-    const deletedFolders = new Map(this.#folders.filter((f) => f.deleted).map((f) => [f.id, f.deletedStamp]));
+    const deletedFolders = this.#deletedFolders();
     const byKey = new Map<string, Bookmark>();
     for (const stored of this.#bookmarks) {
       if (stored.deleted) continue;
@@ -279,6 +311,10 @@ export class BookmarksStore {
       if (prev === undefined || this.#outranks(row, prev)) byKey.set(key, row);
     }
     return [...byKey.values()].sort((a, b) => (a.updatedAt > b.updatedAt ? -1 : 1));
+  }
+
+  #deletedFolders(): ReadonlyMap<string, string | null> {
+    return new Map(this.#folders.filter((f) => f.deleted).map((f) => [f.id, f.deletedStamp]));
   }
 
   #placed(row: Bookmark, deletedFolders: ReadonlyMap<string, string | null>): Bookmark | null {
@@ -308,6 +344,11 @@ export class BookmarksStore {
   get pending(): number {
     if (this.#accountId() === null) return 0;
     return [...this.#folders, ...this.#bookmarks].filter((row) => row.dirty && !row.rejected).length;
+  }
+
+  get unsyncedCount(): number {
+    if (this.#owner === LOCAL_OWNER) return 0;
+    return [...this.#folders, ...this.#bookmarks].filter((row) => row.dirty).length;
   }
 
   get status(): SyncStatus {
@@ -383,8 +424,8 @@ export class BookmarksStore {
     this.#syncOwner();
     const existing = this.rowsFor(surah, ayah);
     if (existing.length > 0) {
-      for (const row of existing) this.#deleteBookmark(row.id);
-      return { kind: "removed", bookmarks: existing };
+      this.#deleteWhere((row) => isSingleVerseBookmark(row) && row.surah === surah && row.ayah === ayah);
+      return { kind: "removed", bookmarks: existing.map((row) => this.#hold(row)) };
     }
     const folder = this.targetFolder;
     const bookmark = this.#addBookmark({
@@ -412,22 +453,23 @@ export class BookmarksStore {
       this.#addBookmark({ folderId, surah, ayah, endSurah: null, endAyah: null, sourceId });
       this.#rememberFolder(folderId);
     } else if (!on && row !== undefined) {
-      this.#deleteBookmark(row.id);
+      this.#deleteWhere(
+        (b) => isSingleVerseBookmark(b) && b.surah === surah && b.ayah === ayah && b.folderId === folderId,
+      );
     }
   }
 
   toggleRange(surah: number, ayah: number, endSurah: number, endAyah: number): void {
     if (this.#suspended) return;
     this.#syncOwner();
-    const existing = this.bookmarks.filter(
-      (b) =>
-        b.surah === surah &&
-        b.ayah === ayah &&
-        (b.endSurah ?? b.surah) === endSurah &&
-        (b.endAyah ?? b.ayah) === endAyah,
-    );
-    if (existing.length > 0) {
-      for (const row of existing) this.#deleteBookmark(row.id);
+    if (this.isRangeMarked(surah, ayah, endSurah, endAyah)) {
+      this.#deleteWhere(
+        (b) =>
+          b.surah === surah &&
+          b.ayah === ayah &&
+          (b.endSurah ?? b.surah) === endSurah &&
+          (b.endAyah ?? b.ayah) === endAyah,
+      );
       return;
     }
     this.#addBookmark({
@@ -441,9 +483,13 @@ export class BookmarksStore {
   }
 
   remove(bookmarkId: string): Bookmark | null {
-    const row = this.bookmarks.find((b) => b.id === bookmarkId) ?? null;
-    if (row !== null) this.#deleteBookmark(row.id);
-    return row;
+    if (this.#suspended) return null;
+    this.#syncOwner();
+    const row = this.bookmarks.find((b) => b.id === bookmarkId);
+    if (row === undefined) return null;
+    const key = liveKeyOf(row);
+    this.#deleteWhere((b) => liveKeyOf(b) === key);
+    return this.#hold(row);
   }
 
   removeMany(bookmarkIds: readonly string[]): Bookmark[] {
@@ -458,21 +504,28 @@ export class BookmarksStore {
 
   moveMany(bookmarkIds: readonly string[], folderId: string): Bookmark[] {
     if (this.#suspended || this.folderById(folderId) === undefined) return [];
+    this.#syncOwner();
     const before: Bookmark[] = [];
     for (const id of new Set(bookmarkIds)) {
       const row = this.bookmarks.find((b) => b.id === id);
       if (row === undefined || row.folderId === folderId) continue;
-      before.push(row);
+      before.push(this.#hold(row));
       this.moveToFolder(row.id, folderId);
     }
     return before;
   }
 
   restore(rows: readonly Bookmark[]): void {
-    for (const row of rows) this.#putBookmark({ ...row, deleted: false, updatedAt: nowIso() });
+    if (this.#suspended) return;
+    this.#syncOwner();
+    for (const row of rows) {
+      if (this.#heldHere(row)) this.#putBookmark({ ...row, deleted: false, updatedAt: nowIso() });
+    }
   }
 
   moveToFolder(bookmarkId: string, folderId: string): void {
+    if (this.#suspended) return;
+    this.#syncOwner();
     const row = this.bookmarks.find((b) => b.id === bookmarkId);
     if (row === undefined || row.folderId === folderId || this.folderById(folderId) === undefined) {
       return;
@@ -503,6 +556,7 @@ export class BookmarksStore {
       deleted: false,
       dirty: false,
       rejected: false,
+      acked: false,
     };
     this.#putFolder(folder);
     return folder;
@@ -522,8 +576,10 @@ export class BookmarksStore {
   }
 
   deleteFolder(id: string): DeletedFolder | null {
+    if (this.#suspended) return null;
+    this.#syncOwner();
     const folder = this.folderById(id);
-    if (folder === undefined || folder.isDefault || this.#suspended) return null;
+    if (folder === undefined || folder.isDefault) return null;
     const bookmarks = this.bookmarksIn(id);
     if (this.#accountId() === null) {
       this.#folders = this.#folders.filter((f) => f.id !== id);
@@ -533,10 +589,13 @@ export class BookmarksStore {
       this.#putFolder({ ...folder, deleted: true, updatedAt: nowIso() });
     }
     if (this.#lastFolder === id) this.#rememberFolder(null);
-    return { folder, bookmarks };
+    return this.#hold({ folder, bookmarks: bookmarks.map((row) => this.#hold(row)) });
   }
 
   restoreFolder(deleted: DeletedFolder): void {
+    if (this.#suspended) return;
+    this.#syncOwner();
+    if (!this.#heldHere(deleted)) return;
     this.#putFolder({ ...deleted.folder, deleted: false, updatedAt: nowIso() });
     this.restore(deleted.bookmarks);
   }
@@ -545,54 +604,72 @@ export class BookmarksStore {
     if (this.#suspended) return { folders: 0, bookmarks: 0 };
     this.#syncOwner();
     let folders = 0;
+    const renumbered = new Map<string, string>();
     for (const folder of incomingFolders) {
-      const name = validFolderName(folder.name);
-      if (folder.isDefault || name === null || this.#folders.some((f) => f.id === folder.id)) {
-        continue;
-      }
-      this.#putFolder({
-        ...folder,
-        name,
-        deleted: false,
-        nameStamp: null,
-        positionStamp: null,
-        deletedStamp: null,
-        updatedAt: nowIso(),
-        dirty: false,
-        rejected: false,
-      });
-      if (folder.position !== null) this.setFolderPosition(folder.id, folder.position);
+      const id = this.#importFolder(folder);
+      if (id === null) continue;
+      renumbered.set(folder.id, id);
       folders += 1;
     }
     let added = 0;
-    const fallback = this.defaultFolderId;
     for (const row of incomingBookmarks) {
-      if (this.#bookmarks.some((b) => b.id === row.id)) continue;
-      const target = this.#folders.find((f) => f.id === row.folderId && !f.deleted);
-      const candidate: Bookmark = {
-        ...row,
-        folderId: target?.id ?? fallback,
-        stamp: null,
-        deleted: false,
-        dirty: false,
-        rejected: false,
-        updatedAt: nowIso(),
-      };
-      const twin = this.#bookmarks.some(
-        (b) => !b.deleted && b.folderId === candidate.folderId && liveKeyOf(b) === liveKeyOf(candidate),
-      );
-      if (twin) continue;
-      this.#putBookmark(candidate);
-      added += 1;
+      if (this.#importBookmark(row, renumbered.get(row.folderId) ?? row.folderId)) added += 1;
     }
     return { folders, bookmarks: added };
+  }
+
+  #importFolder(folder: BookmarkFolder): string | null {
+    const name = validFolderName(folder.name);
+    const known = this.#folders.find((f) => f.id === folder.id);
+    if (folder.isDefault || name === null || known?.deleted === false) return null;
+    const id = known === undefined ? folder.id : newEntityId();
+    this.#putFolder({
+      ...folder,
+      id,
+      name,
+      position: null,
+      deleted: false,
+      nameStamp: null,
+      positionStamp: null,
+      deletedStamp: null,
+      updatedAt: nowIso(),
+      dirty: false,
+      rejected: false,
+      acked: false,
+      restamped: false,
+    });
+    if (folder.position !== null) this.setFolderPosition(id, folder.position);
+    return id;
+  }
+
+  #importBookmark(row: Bookmark, folderId: string): boolean {
+    const deletedFolders = this.#deletedFolders();
+    const shown = (b: Bookmark): boolean => !b.deleted && this.#placed(b, deletedFolders) !== null;
+    const known = this.#bookmarks.find((b) => b.id === row.id);
+    if (known !== undefined && shown(known)) return false;
+    const target = this.#folders.find((f) => f.id === folderId && !f.deleted);
+    const candidate: Bookmark = {
+      ...row,
+      // why: the server ignores writes to the id of a row deleted over 24 hours ago, so a kept id loses the import.
+      id: newEntityId(),
+      folderId: target?.id ?? this.defaultFolderId,
+      stamp: null,
+      deleted: false,
+      dirty: false,
+      rejected: false,
+      acked: false,
+      restamped: false,
+      updatedAt: nowIso(),
+    };
+    if (this.#bookmarks.some((b) => shown(b) && liveKeyOf(b) === liveKeyOf(candidate))) return false;
+    this.#putBookmark(candidate);
+    return true;
   }
 
   hydrate(): void {
     if (!browser || this.#hydrated) return;
     this.#hydrated = true;
     this.#load(this.#resolveOwner());
-    this.#pruneIdleAccounts();
     this.onAuthChanged();
     window.addEventListener("storage", (event) => {
       if (event.key === LOCAL_KEY && this.#owner === LOCAL_OWNER) this.#load(LOCAL_OWNER);
@@ -605,6 +682,10 @@ export class BookmarksStore {
     if (!this.#hydrated) return;
     this.#suspended = false;
     this.#syncOwner();
+    if (!this.#pruned && this.#state.unknown !== true) {
+      this.#pruned = true;
+      this.#pruneIdleAccounts();
+    }
     const ownerId = this.#accountId();
     if (ownerId !== null) void this.#beginSync(ownerId);
   }
@@ -649,36 +730,110 @@ export class BookmarksStore {
     return [...folders, ...bookmarks].slice(0, SYNC_PAGE);
   }
 
-  applyRound(round: BookmarksRound, sent: readonly BookmarksWireRow[]) {
-    this.#clock?.onServerTime(round.serverTime);
-    this.#mergeStored();
+  request(sent: readonly BookmarksWireRow[]): BookmarksRequest {
+    const position = {
+      since: this.#since,
+      after: this.#after,
+      base: this.#base,
+      sweep: this.#sweep,
+      swept: this.#swept,
+      seen: this.#seen,
+    };
+    if (this.#pushOnly && sent.length > 0) return { ...position, since: PUSH_ONLY_SINCE, after: -1, probe: true };
+    return { ...position, probe: false };
+  }
 
-    const epochChanged = this.#epoch !== null && round.syncEpoch !== this.#epoch;
-    const aheadOfServer = this.#since > round.latestRev;
-    const belowFloor = this.#since > 0 && this.#since < round.tombstoneFloor;
-    const restored = epochChanged || aheadOfServer;
+  applyRound(round: BookmarksRound, sent: readonly BookmarksWireRow[], request = this.request(sent)) {
+    this.#clock?.onServerTime(round.serverTime);
+    const prevEpoch = this.#epoch;
+    this.#mergeStored();
 
     const folders = new Map(this.#folders.map((f) => [f.id, f]));
     const marks = new Map(this.#bookmarks.map((b) => [b.id, b]));
-    this.#applyRoundResults(round.results, sent, folders, marks);
-    this.#mergeRoundRows(round, folders, marks);
-
-    if (belowFloor) this.#fullPullSeen = new Set();
-    if (restored) this.#markAllDirty(folders, marks);
-
-    const reset = restored || belowFloor;
-    this.#advanceCursor(reset, round);
-    if (!reset && !round.more) this.#tombstoneUnseen(folders, marks);
+    const restamped = this.#applyRoundResults(round.results, sent, folders, marks);
+    const progressed = round.results.some(isResult);
+    const more = request.probe
+      ? this.#applyPush(progressed, folders, marks)
+      : this.#applyPage(prevEpoch, request, round, folders, marks);
 
     this.#folders = trimTombstones([...folders.values()]);
     this.#bookmarks = trimTombstones([...marks.values()]);
-    this.#epoch = round.syncEpoch ?? this.#epoch;
-    this.#syncedAt = Date.now();
     this.#writeCache();
 
-    const progressed = round.results.some((r) => r.status === "applied" || r.status === "superseded");
     const moreDirty = sent.length >= SYNC_PAGE && progressed && this.dirtyRows().length > 0;
-    return { more: reset || round.more || moreDirty };
+    return { more: more || restamped || moreDirty };
+  }
+
+  #applyPush(progressed: boolean, folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): boolean {
+    this.#pushOnly =
+      progressed &&
+      [...folders.values(), ...marks.values()].some(
+        (row) => row.dirty && !row.rejected && !this.#cappedIds.has(row.id),
+      );
+    return progressed;
+  }
+
+  #applyPage(
+    prevEpoch: string | null,
+    request: BookmarksRequest,
+    round: BookmarksRound,
+    folders: Map<string, BookmarkFolder>,
+    marks: Map<string, Bookmark>,
+  ): boolean {
+    this.#pushOnly = false;
+    this.#syncedAt = Date.now();
+    if (request.swept !== this.#swept) return true;
+
+    const { restored, belowFloor } = this.#classifyReset(prevEpoch, request, round);
+    this.#mergeRoundRows(round, folders, marks);
+    this.#epoch = round.syncEpoch ?? this.#epoch;
+    if (restored) this.#markAllDirty(folders, marks);
+    if (restored || belowFloor) {
+      this.#moveCursor(0, -1);
+      return true;
+    }
+    if (request.since > 0) {
+      this.#moveCursor(round.rev, -1);
+      return round.more;
+    }
+
+    const fresh = request.after < 0;
+    const base = fresh ? round.latestRev : request.base;
+    const sweep = fresh || request.sweep;
+    const seen = this.#seenThrough(fresh ? [] : request.seen, round, folders, marks);
+    if (round.more) {
+      this.#moveCursor(0, round.rev);
+      this.#base = base;
+      this.#sweep = sweep;
+      this.#seen = sweep ? [...seen] : [];
+      return true;
+    }
+    if (sweep) this.#dropUnseen(seen, folders, marks);
+    this.#moveCursor(base, -1);
+    return base < round.latestRev;
+  }
+
+  #classifyReset(
+    prevEpoch: string | null,
+    request: BookmarksRequest,
+    round: BookmarksRound,
+  ): { restored: boolean; belowFloor: boolean } {
+    const prevChanged = prevEpoch !== null && round.syncEpoch !== prevEpoch;
+    const currChanged = this.#epoch !== null && round.syncEpoch !== this.#epoch;
+    const aheadOfServer = request.since > round.latestRev;
+    const resumedBelow = request.since === 0 && request.after >= 0 && round.tombstoneFloor > request.base;
+    return {
+      restored: prevChanged || currChanged || aheadOfServer,
+      belowFloor: resumedBelow || (request.since > 0 && request.since < round.tombstoneFloor),
+    };
+  }
+
+  #moveCursor(since: number, after: number): void {
+    this.#since = since;
+    this.#after = after;
+    this.#base = 0;
+    this.#sweep = false;
+    this.#seen = [];
   }
 
   #applyRoundResults(
@@ -686,63 +841,79 @@ export class BookmarksStore {
     sent: readonly BookmarksWireRow[],
     folders: Map<string, BookmarkFolder>,
     marks: Map<string, Bookmark>,
-  ): void {
+  ): boolean {
     const sentById = new Map(sent.map((row) => [row.id, row]));
-    for (const result of results) {
-      this.#applyResult(result, sentById.get(result.id), folders, marks);
+    const bookmarksFirst = [
+      ...results.filter((r) => sentById.get(r.id)?.kind === "bookmark.upsert"),
+      ...results.filter((r) => sentById.get(r.id)?.kind === "folder.upsert"),
+    ];
+    let restamped = false;
+    for (const result of bookmarksFirst) {
+      if (this.#applyResult(result, sentById.get(result.id), folders, marks)) restamped = true;
     }
     this.#rejected = [...folders.values(), ...marks.values()].filter((r) => r.rejected).length;
     this.#capped = this.#cappedIds.size;
+    return restamped;
   }
 
   #mergeRoundRows(round: BookmarksRound, folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): void {
-    for (const row of round.folders) {
-      this.#clock?.observe(row.nameStamp);
-      this.#clock?.observe(row.positionStamp);
-      this.#clock?.observe(row.deletedStamp);
+    for (const pulled of round.folders) {
+      this.#clock?.observe(pulled.nameStamp);
+      this.#clock?.observe(pulled.positionStamp);
+      this.#clock?.observe(pulled.deletedStamp);
+      const row = { ...pulled, acked: true };
       const mine = folders.get(row.id);
       folders.set(row.id, mine === undefined ? row : mergeFolderRow(mine, row));
-      this.#fullPullSeen?.add(row.id);
     }
     for (const tombstone of round.deletedFolders) this.#applyFolderTombstone(tombstone, folders);
-    for (const row of round.bookmarks) {
-      this.#clock?.observe(row.stamp);
+    for (const pulled of round.bookmarks) {
+      this.#clock?.observe(pulled.stamp);
+      const row = { ...pulled, acked: true };
       const mine = marks.get(row.id);
       marks.set(row.id, mine === undefined ? row : mergeBookmarkRow(mine, row));
-      this.#fullPullSeen?.add(row.id);
     }
   }
 
   #markAllDirty(folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): void {
-    for (const [id, row] of folders) folders.set(id, { ...row, dirty: true });
-    for (const [id, row] of marks) marks.set(id, { ...row, dirty: true });
+    for (const [id, row] of folders) folders.set(id, markDirty(row));
+    for (const [id, row] of marks) marks.set(id, markDirty(row));
   }
 
-  #advanceCursor(reset: boolean, round: BookmarksRound): void {
-    if (reset) {
-      this.#since = 0;
-      this.#after = -1;
-      return;
+  #seenThrough(
+    previous: readonly string[],
+    round: BookmarksRound,
+    folders: ReadonlyMap<string, BookmarkFolder>,
+    marks: ReadonlyMap<string, Bookmark>,
+  ): Set<string> {
+    const seen = new Set(previous);
+    for (const row of [...round.folders, ...round.deletedFolders, ...round.bookmarks]) seen.add(row.id);
+    const owners = new Map<string, string>();
+    for (const row of marks.values()) {
+      if (!row.deleted && seen.has(row.id)) owners.set(liveKeyOf(row), row.id);
     }
-    if (round.more && this.#since === 0) {
-      this.#since = 0;
-      this.#after = round.rev;
-      return;
+    for (const row of round.bookmarks) owners.set(liveKeyOf(row), row.id);
+    for (const result of round.results) {
+      if (result.status !== "applied") continue;
+      const mark = marks.get(result.id);
+      if (folders.has(result.id) || (mark !== undefined && !owners.has(liveKeyOf(mark)))) seen.add(result.id);
     }
-    this.#since = round.rev;
-    this.#after = -1;
+    for (const row of marks.values()) {
+      const owner = owners.get(liveKeyOf(row));
+      if (owner !== undefined && owner !== row.id) seen.delete(row.id);
+    }
+    return seen;
   }
 
-  #tombstoneUnseen(folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): void {
-    const seen = this.#fullPullSeen;
-    if (seen === null) return;
+  #dropUnseen(seen: ReadonlySet<string>, folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): void {
+    const unseen = (row: { id: string; dirty: boolean; deleted: boolean }): boolean =>
+      !row.dirty && !row.deleted && !seen.has(row.id);
     for (const [id, row] of folders) {
-      if (!row.dirty && !seen.has(id)) folders.set(id, { ...row, deleted: true });
+      if (id !== this.defaultFolderId && unseen(row)) folders.delete(id);
     }
     for (const [id, row] of marks) {
-      if (!row.dirty && !seen.has(id)) marks.set(id, { ...row, deleted: true });
+      if (unseen(row)) marks.delete(id);
     }
-    this.#fullPullSeen = null;
+    this.#swept += 1;
   }
 
   #applyResult(
@@ -750,43 +921,57 @@ export class BookmarksStore {
     sent: BookmarksWireRow | undefined,
     folders: Map<string, BookmarkFolder>,
     marks: Map<string, Bookmark>,
-  ): void {
-    if (sent === undefined) return;
+  ): boolean {
+    if (sent === undefined) return false;
     this.#cappedIds.delete(result.id);
     if (result.status === "capped") {
       this.#cappedIds.add(result.id);
-      return;
+      return false;
     }
-    if (sent.kind === "bookmark.upsert") {
-      const mine = marks.get(result.id);
-      if (mine === undefined || mine.stamp !== sent.stamp) return;
-      if (result.status === "rejected") {
-        marks.set(result.id, { ...mine, rejected: true });
-      } else if (result.stamps === null) {
-        marks.set(result.id, { ...mine, deleted: true, dirty: false });
-      } else {
-        marks.set(result.id, {
-          ...mine,
-          stamp: lowerOf(result.stamps.row, mine.stamp),
-          dirty: false,
-          rejected: false,
-        });
-      }
-      return;
+    if (sent.kind === "bookmark.upsert") return this.#applyBookmarkResult(result, sent.stamp, marks);
+    return this.#applyFolderResult(result, sent, folders, marks);
+  }
+
+  #applyBookmarkResult(result: BookmarkRowResult, sentStamp: string | null, marks: Map<string, Bookmark>): boolean {
+    const current = marks.get(result.id);
+    if (current === undefined) return false;
+    const stored = isResult(result) && result.stamps !== null;
+    const mine = stored ? { ...current, acked: true, restamped: false } : current;
+    marks.set(mine.id, mine);
+    if (mine.stamp !== sentStamp) return false;
+    if (result.status === "rejected") {
+      marks.set(mine.id, { ...mine, rejected: true });
+    } else if (result.stamps !== null) {
+      marks.set(mine.id, { ...mine, stamp: lowerOf(result.stamps.row, mine.stamp), dirty: false, rejected: false });
+    } else if (mine.deleted || isAcked(mine) || mine.restamped === true) {
+      marks.delete(mine.id);
+    } else {
+      marks.set(mine.id, { ...mine, stamp: this.#clock?.stamp() ?? mine.stamp, dirty: true, restamped: true });
+      return true;
     }
-    const mine = folders.get(result.id);
-    if (mine === undefined) return;
+    return false;
+  }
+
+  #applyFolderResult(
+    result: BookmarkRowResult,
+    sent: Extract<BookmarksWireRow, { kind: "folder.upsert" }>,
+    folders: Map<string, BookmarkFolder>,
+    marks: Map<string, Bookmark>,
+  ): boolean {
+    const current = folders.get(result.id);
+    if (current === undefined) return false;
+    const stored = isResult(result) && result.stamps !== null;
+    const mine = stored ? { ...current, acked: true, restamped: false } : current;
+    folders.set(mine.id, mine);
     const unchanged =
       mine.nameStamp === sent.nameStamp &&
       mine.positionStamp === sent.positionStamp &&
       mine.deletedStamp === sent.deletedStamp;
-    if (!unchanged) return;
+    if (!unchanged) return false;
     if (result.status === "rejected") {
-      folders.set(result.id, { ...mine, rejected: true });
-    } else if (result.stamps === null) {
-      folders.set(result.id, { ...mine, deleted: true, dirty: false });
-    } else {
-      folders.set(result.id, {
+      folders.set(mine.id, { ...mine, rejected: true });
+    } else if (result.stamps !== null) {
+      folders.set(mine.id, {
         ...mine,
         nameStamp: lowerOf(result.stamps.name, mine.nameStamp),
         positionStamp: lowerOf(result.stamps.position, mine.positionStamp),
@@ -794,6 +979,38 @@ export class BookmarksStore {
         dirty: false,
         rejected: false,
       });
+    } else if (mine.deleted || isAcked(mine) || mine.restamped === true) {
+      this.#dropFolder(mine, folders, marks);
+    } else {
+      this.#restampFolder(mine, folders, marks);
+      return true;
+    }
+    return false;
+  }
+
+  #restampFolder(folder: BookmarkFolder, folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): void {
+    const stamp = this.#clock?.stamp() ?? folder.nameStamp;
+    folders.set(folder.id, {
+      ...folder,
+      nameStamp: stamp,
+      positionStamp: folder.positionStamp === null ? null : stamp,
+      deletedStamp: folder.deletedStamp === null ? null : stamp,
+      dirty: true,
+      restamped: true,
+    });
+    for (const [id, row] of marks) {
+      if (row.folderId !== folder.id || row.deleted) continue;
+      marks.set(id, { ...row, stamp: this.#clock?.stamp() ?? row.stamp, dirty: true });
+    }
+  }
+
+  #dropFolder(folder: BookmarkFolder, folders: Map<string, BookmarkFolder>, marks: Map<string, Bookmark>): void {
+    folders.delete(folder.id);
+    for (const [id, row] of marks) {
+      if (row.folderId !== folder.id) continue;
+      const diesWithFolder = folder.deleted && compareStamps(row.stamp, folder.deletedStamp) <= 0;
+      if (diesWithFolder || (isAcked(folder) && !row.dirty)) marks.delete(id);
+      else marks.set(id, { ...row, folderId: this.defaultFolderId });
     }
   }
 
@@ -804,6 +1021,7 @@ export class BookmarksStore {
     if (compareStamps(mine.deletedStamp, tombstone.deletedStamp) > 0) return;
     folders.set(tombstone.id, {
       ...mine,
+      acked: true,
       deleted: true,
       deletedStamp: tombstone.deletedStamp,
       nameStamp: tombstone.nameStamp ?? mine.nameStamp,
@@ -834,28 +1052,53 @@ export class BookmarksStore {
       deleted: false,
       dirty: false,
       rejected: false,
+      acked: false,
     };
     this.#putBookmark(bookmark);
     return bookmark;
   }
 
+  #hold<T extends object>(value: T): T {
+    this.#heldBy.set(value, this.#owner);
+    return value;
+  }
+
+  #heldHere(value: object): boolean {
+    return (this.#heldBy.get(value) ?? this.#owner) === this.#owner;
+  }
+
+  #deleteWhere(match: (row: Bookmark) => boolean): void {
+    const deletedFolders = this.#deletedFolders();
+    const ids = this.#bookmarks
+      .filter((row) => !row.deleted && match(this.#placed(row, deletedFolders) ?? row))
+      .map((row) => row.id);
+    for (const id of ids) this.#deleteBookmark(id);
+  }
+
   #putBookmark(row: Bookmark): void {
+    if (this.#suspended) return;
     if (this.#accountId() === null) {
       this.#bookmarks = [...this.#bookmarks.filter((b) => b.id !== row.id && liveKeyOf(b) !== liveKeyOf(row)), row];
       this.#writeLocal();
       return;
     }
+    const prev = this.#bookmarks.find((b) => b.id === row.id);
+    this.#clock?.observe(prev?.stamp ?? null);
+    this.#clock?.observe(row.stamp);
     const stamped: Bookmark = {
       ...row,
       stamp: this.#clock?.stamp() ?? row.stamp,
       dirty: true,
       rejected: false,
+      acked: prev === undefined ? row.acked : isAcked(prev),
+      restamped: prev?.restamped,
     };
     this.#bookmarks = [...this.#bookmarks.filter((b) => b.id !== row.id), stamped];
     this.#afterAccountWrite();
   }
 
   #deleteBookmark(id: string): void {
+    if (this.#suspended) return;
     if (this.#accountId() === null) {
       this.#bookmarks = this.#bookmarks.filter((b) => b.id !== id);
       this.#writeLocal();
@@ -867,12 +1110,17 @@ export class BookmarksStore {
   }
 
   #putFolder(folder: BookmarkFolder): void {
+    if (this.#suspended) return;
     if (this.#accountId() === null) {
       this.#folders = [...this.#folders.filter((f) => f.id !== folder.id), folder];
       this.#writeLocal();
       return;
     }
     const prev = this.#folders.find((f) => f.id === folder.id);
+    for (const row of [prev, folder]) {
+      if (row === undefined) continue;
+      for (const seen of folderStamps(row)) this.#clock?.observe(seen);
+    }
     const next = (changed: boolean, stamp: string | null): string | null =>
       changed ? (this.#clock?.stamp() ?? stamp) : stamp;
     const stamped: BookmarkFolder = {
@@ -882,14 +1130,17 @@ export class BookmarksStore {
       deletedStamp: next(prev !== undefined && prev.deleted !== folder.deleted, folder.deletedStamp),
       dirty: true,
       rejected: false,
+      acked: prev === undefined ? folder.acked : isAcked(prev),
+      restamped: prev?.restamped,
     };
     this.#folders = [...this.#folders.filter((f) => f.id !== folder.id), stamped];
     this.#afterAccountWrite();
   }
 
   #afterAccountWrite(): void {
-    this.#writeCache();
     const ownerId = this.#accountId();
+    if (ownerId !== null && this.#sweptElsewhere(ownerId)) this.#mergeStored();
+    this.#writeCache();
     if (ownerId === null || this.#registered !== bookmarksDomainFor(ownerId)) return;
     void this.#engine.flush(bookmarksDomainFor(ownerId)).catch(() => undefined);
   }
@@ -930,7 +1181,7 @@ export class BookmarksStore {
     this.#owner = owner;
     this.#syncedAt = null;
     this.#cappedIds.clear();
-    this.#fullPullSeen = null;
+    this.#pushOnly = false;
     if (this.#firstSyncRetryTimer !== null) clearTimeout(this.#firstSyncRetryTimer);
     this.#firstSyncRetryTimer = null;
     this.#firstSyncRetries = 0;
@@ -939,9 +1190,7 @@ export class BookmarksStore {
   #applyStoredSnapshot(owner: string, stored: BookmarksStored | null): void {
     this.#folders = stored?.folders ?? [];
     this.#bookmarks = stored?.bookmarks ?? [];
-    this.#since = stored?.since ?? 0;
-    this.#after = stored?.after ?? -1;
-    this.#epoch = stored?.epoch ?? null;
+    this.#adoptPosition(stored);
     this.#rejected = [...this.#folders, ...this.#bookmarks].filter((r) => r.rejected).length;
     this.#capped = 0;
     if (owner === LOCAL_OWNER && !this.#folders.some((f) => f.isDefault)) {
@@ -960,13 +1209,45 @@ export class BookmarksStore {
     if (!isLocal) this.#writeCache();
   }
 
+  #adoptPosition(stored: BookmarksStored | null): void {
+    this.#since = stored?.since ?? 0;
+    this.#after = stored?.after ?? -1;
+    this.#base = stored?.base ?? 0;
+    this.#sweep = stored?.sweep ?? false;
+    this.#swept = stored?.swept ?? 0;
+    this.#seen = stored?.seen ?? [];
+    this.#epoch = stored?.epoch ?? null;
+  }
+
+  #sweptElsewhere(ownerId: number): boolean {
+    const stored = decodeBookmarksStored(readJSON(cacheKeyFor(ownerId)));
+    return stored !== null && stored.swept > this.#swept;
+  }
+
   #mergeStored(): void {
     const ownerId = this.#accountId();
     if (ownerId === null) return;
     const stored = decodeBookmarksStored(readJSON(cacheKeyFor(ownerId)));
     if (stored === null) return;
+    const swept = stored.swept > this.#swept;
+    const restored = stored.epoch !== null && this.#epoch !== null && stored.epoch !== this.#epoch;
+    if (swept) {
+      const kept = new Set([...stored.folders, ...stored.bookmarks].map((row) => row.id));
+      const survives = (row: { id: string; dirty: boolean; deleted: boolean }): boolean =>
+        row.dirty || row.deleted || kept.has(row.id);
+      this.#folders = this.#folders.filter((row) => survives(row));
+      this.#bookmarks = this.#bookmarks.filter((row) => survives(row));
+    }
     this.#folders = mergeRows(this.#folders, stored.folders, mergeFolderRow);
     this.#bookmarks = mergeRows(this.#bookmarks, stored.bookmarks, mergeBookmarkRow);
+    if (restored) {
+      this.#folders = this.#folders.map((row) => markDirty(row));
+      this.#bookmarks = this.#bookmarks.map((row) => markDirty(row));
+    }
+    if (swept || restored) {
+      this.#adoptPosition(stored);
+      return;
+    }
     this.#since = this.#since === 0 ? 0 : Math.max(this.#since, stored.since);
     this.#epoch = this.#epoch ?? stored.epoch;
   }
@@ -982,8 +1263,14 @@ export class BookmarksStore {
         if (now - stored.lastSeenAt < IDLE_ACCOUNT_MS) continue;
         tryWriteJSON(key, {
           ...stored,
+          v: LOCAL_VERSION,
           folders: stored.folders.filter((f) => f.dirty),
           bookmarks: stored.bookmarks.filter((b) => b.dirty),
+          since: 0,
+          after: -1,
+          base: 0,
+          sweep: false,
+          seen: [],
         });
       }
     } catch {}
@@ -1008,6 +1295,10 @@ export class BookmarksStore {
       bookmarks: this.#bookmarks,
       since: this.#since,
       after: this.#after,
+      base: this.#base,
+      sweep: this.#sweep,
+      swept: this.#swept,
+      seen: this.#seen,
       epoch: this.#epoch,
       lastSeenAt: Date.now(),
     };
@@ -1033,7 +1324,7 @@ export class BookmarksStore {
     for (const folder of local.folders) {
       if (folder.isDefault) continue;
       const stamp = at(folder.updatedAt);
-      folders.push({ ...folder, nameStamp: stamp, positionStamp: stamp, dirty: true });
+      folders.push({ ...folder, nameStamp: stamp, positionStamp: stamp, dirty: true, acked: false });
     }
     const renamed = local.folders.find((f) => f.isDefault && f.name !== DEFAULT_FOLDER_NAME);
     if (renamed !== undefined) {
@@ -1050,13 +1341,70 @@ export class BookmarksStore {
       folderId: remap(row.folderId),
       stamp: at(row.updatedAt),
       dirty: true,
+      acked: false,
     }));
     this.#folders = mergeRows(this.#folders, folders, mergeFolderRow);
     this.#bookmarks = mergeRows(this.#bookmarks, marks, mergeBookmarkRow);
     this.#writeCache();
-    removeJSON(LOCAL_KEY);
+    if (!this.#storageFailed) removeJSON(LOCAL_KEY);
     const count = local.bookmarks.length;
     if (count > 0) for (const fn of this.#mergeListeners) fn(count);
+  }
+
+  async #drainQueued(ownerId: number, generation: number): Promise<void> {
+    const domain = bookmarksDomainFor(ownerId);
+    const queued = (await this.#engine.queued?.(domain)) ?? [];
+    if (queued.length === 0 || generation !== this.#generation || this.#accountId() !== ownerId) return;
+    this.#mergeStored();
+    for (const { payload } of queued) this.#replayQueued(asObject(payload));
+    this.#writeCache();
+    if (!this.#storageFailed) await this.#engine.clear?.(domain);
+  }
+
+  #replayQueued(op: Record<string, unknown> | undefined): void {
+    const id = asString(op?.id);
+    const at = Date.parse(asString(op?.updatedAt) ?? "");
+    if (op === undefined || id === undefined || !Number.isFinite(at)) return;
+    const stamp = this.#clock?.stampAt(at) ?? null;
+    const kind = asString(op.kind);
+    if (kind === "bookmark.upsert") this.#replayBookmark(decodeBookmark(op), stamp);
+    if (kind === "bookmark.delete") this.#replayBookmarkDelete(id, stamp);
+    if (kind === "folder.upsert") this.#replayFolderUpsert(op, stamp);
+    if (kind === "folder.delete") this.#replayFolderDelete(id, stamp);
+  }
+
+  #replayBookmarkDelete(id: string, stamp: string | null): void {
+    const mark = this.#bookmarks.find((b) => b.id === id);
+    if (mark !== undefined) this.#replayBookmark({ ...mark, deleted: true }, stamp);
+  }
+
+  #replayFolderUpsert(op: Record<string, unknown>, stamp: string | null): void {
+    const row = decodeBookmarkFolder({ ...op, isDefault: op.id === this.defaultFolderId });
+    if (row === null) return;
+    const deletedStamp = this.#folders.find((f) => f.id === row.id)?.deletedStamp ?? null;
+    this.#replayFolder({ ...row, nameStamp: stamp, positionStamp: stamp, deletedStamp }, stamp);
+  }
+
+  #replayFolderDelete(id: string, stamp: string | null): void {
+    const folder = this.#folders.find((f) => f.id === id);
+    if (folder !== undefined) this.#replayFolder({ ...folder, deleted: true, deletedStamp: stamp }, stamp);
+  }
+
+  #replayBookmark(row: Bookmark | null, stamp: string | null): void {
+    if (row === null) return;
+    const prev = this.#bookmarks.find((b) => b.id === row.id);
+    if (prev !== undefined && compareStamps(prev.stamp, stamp) > 0) return;
+    const acked = prev === undefined ? false : isAcked(prev);
+    const next: Bookmark = { ...row, stamp, dirty: true, rejected: false, acked };
+    this.#bookmarks = [...this.#bookmarks.filter((b) => b.id !== row.id), next];
+  }
+
+  #replayFolder(row: BookmarkFolder, stamp: string | null): void {
+    const prev = this.#folders.find((f) => f.id === row.id);
+    if (prev !== undefined && folderStamps(prev).some((seen) => compareStamps(seen, stamp) > 0)) return;
+    const acked = prev === undefined ? false : isAcked(prev);
+    const next: BookmarkFolder = { ...row, dirty: true, rejected: false, acked };
+    this.#folders = [...this.#folders.filter((f) => f.id !== row.id), next];
   }
 
   #unregisterCurrent(): void {
@@ -1077,8 +1425,8 @@ export class BookmarksStore {
       ownerId,
       {
         dirtyRows: () => this.dirtyRows(),
-        position: () => ({ since: this.#since, after: this.#after }),
-        applyRound: (round, sent) => this.applyRound(round, sent),
+        request: (sent) => this.request(sent),
+        applyRound: (round, sent, request) => this.applyRound(round, sent, request),
         onUpgradeRequired: () => {
           this.#updateRequired = true;
         },
@@ -1093,13 +1441,19 @@ export class BookmarksStore {
       },
     );
     const roundOf = domain.round?.bind(domain);
+    let drained: Promise<void> | null = null;
     const adapter: RegisteredSyncDomain = {
       ...domain,
-      round: async (signal) => {
+      round: async (signal, options) => {
         if (roundOf === undefined) return { more: false };
+        if (this.#engine.queued !== undefined) {
+          drained ??= this.#drainQueued(ownerId, generation).catch(() => undefined);
+          await drained;
+        }
         try {
-          return await roundOf(signal);
+          return await roundOf(signal, options);
         } catch (err) {
+          if (err instanceof SyncSnapshotTooLargeError && isCurrent()) this.#pushOnly = true;
           if (err instanceof SyncPausedError) this.#scheduleFirstSyncRetry(ownerId, generation);
           throw err;
         }

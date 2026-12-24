@@ -2,6 +2,7 @@ pub mod bookmarks;
 pub mod export;
 pub mod goals;
 pub mod home;
+pub mod notes;
 pub(crate) mod position;
 pub mod preferences;
 pub(crate) mod rows;
@@ -56,6 +57,14 @@ impl From<rusqlite::Error> for StoreError {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ServerAck {
+    #[default]
+    Known,
+    Resent,
+    Unseen,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SignInReport {
     pub absorbed_bookmarks: usize,
@@ -78,7 +87,6 @@ pub(crate) struct Account {
 #[derive(Debug, Default)]
 pub(crate) struct SyncMemory {
     pub(crate) capped: HashMap<SyncDomain, HashSet<String>>,
-    pub(crate) full_pull_seen: HashMap<SyncDomain, HashSet<String>>,
     pub(crate) update_required: bool,
     pub(crate) settings_capture_due: bool,
 }
@@ -314,7 +322,8 @@ impl AppStore {
             rows::in_tx(conn, |tx| {
                 rows::delete_clean(tx)?;
                 tx.execute(
-                    "DELETE FROM kv WHERE key LIKE 'sync.%.since' OR key LIKE 'sync.%.after'",
+                    "DELETE FROM kv WHERE key LIKE 'sync.%.since' OR key LIKE 'sync.%.after'
+                     OR key LIKE 'sync.%.base' OR key LIKE 'sync.%.sweep' OR key LIKE 'sync.%.seen.%'",
                     [],
                 )?;
                 Ok(())
