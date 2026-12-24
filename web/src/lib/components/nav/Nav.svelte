@@ -59,6 +59,7 @@
     brandHomeHref = "/",
     indexLinks = [],
     direction = "ltr",
+    overHero = false,
   }: {
     collapsible?: boolean;
     copy?: NavResolvedCopy;
@@ -66,14 +67,26 @@
     brandHomeHref?: `/${string}`;
     indexLinks?: readonly NavIndexLink[];
     direction?: MarketingDirection;
+    overHero?: boolean;
   } = $props();
 
   let open = $state(false);
+  let pastWater = $state(false);
+  const overWater = $derived(overHero && !pastWater);
+  const waterTheme = $derived(
+    overWater ? { "data-palette": "sacred", "data-mode": "dark" } : {},
+  );
+
+  function trackWater(): void {
+    const water = document.querySelector("[data-water]");
+    pastWater = !water || water.getBoundingClientRect().bottom <= stickyNav.height;
+  }
 
   let lastY = 0;
   let ticking = false;
 
   onMount(() => {
+    trackWater();
     authState.hydrate();
   });
 
@@ -84,6 +97,7 @@
   }
 
   function onScroll() {
+    trackWater();
     if (!collapsible || ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
@@ -156,17 +170,20 @@
 <svelte:window onscroll={onScroll} />
 
 <div
+  {...waterTheme}
   aria-hidden="true"
   style:height={backdropHeight}
   class="pointer-events-none fixed inset-x-0 top-0 z-20 bg-background/40 backdrop-blur-sm backdrop-saturate-150 transition-[height] duration-200 ease-out"
 ></div>
 
 <nav
+  {...waterTheme}
   aria-label={copy.primaryLabel}
   style:top={navTop}
   class={cn(
     "sticky z-50 bg-transparent",
     collapsible && "transition-[top] duration-200 ease-out",
+    overWater && "dark frost-ink",
   )}
 >
   <div class="mx-auto flex h-14 w-full max-w-[82rem] items-center gap-4 px-6">

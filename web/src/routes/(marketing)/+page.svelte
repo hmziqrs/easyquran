@@ -2,21 +2,19 @@
   import IconTile from "@hmziqrs/brand-svelte/components/icon-tile.svelte";
   import OutlineCard from "@hmziqrs/brand-svelte/blocks/site/outline-card.svelte";
   import { page } from "$app/state";
-  import { Bismillah, Container, Icon } from "#lib/components/index.js";
+  import { Container, Icon } from "#lib/components/index.js";
   import type { IconName } from "#lib/components/icon/icons.js";
-  import { SearchTrigger } from "#lib/components/search/index.js";
-  import { surahPathFor } from "#lib/data/quran.js";
   import LandingCards from "#lib/home/LandingCards.svelte";
   import LandingRecent from "#lib/home/LandingRecent.svelte";
   import { resolveLandingCopy } from "#lib/i18n/landing-copy.js";
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import { bookmarksPageHref, readerHrefFor, yoursPageHref } from "#lib/i18n/reader.js";
+  import LandingHero from "./_components/LandingHero.svelte";
   import MarketingSeo from "./_components/MarketingSeo.svelte";
 
   let { data } = $props();
 
-  const arabicCtx = { kind: "arabic" } as const;
   const locale = $derived(marketingLocaleFromPath(page.url.pathname));
   const landing = $derived(resolveLandingCopy(locale));
   const oftenOpened = $derived(data.oftenOpened ?? []);
@@ -84,39 +82,7 @@
 
 <MarketingSeo {locale} />
 
-<Container class="flex flex-col items-center py-12 md:py-16">
-  <h1 class="sr-only">{landing.heroTitleFull}</h1>
-  <Bismillah class="w-52 text-foreground sm:w-64" title={landing.bismillah} />
-  <p class="mt-3 text-sm text-muted-foreground">{landing.bismillahMeaning}</p>
-  <p
-    lang="ar"
-    dir="rtl"
-    class="mt-6 text-section text-foreground sm:text-headline"
-    style="font-family: var(--font-arabic)"
-  >
-    {landing.iqra}
-  </p>
-  <p class="mt-2 text-sm text-muted-foreground">{landing.iqraMeaning}</p>
-
-  <SearchTrigger
-    variant="pill"
-    label={landing.searchLabel}
-    text={landing.searchPlaceholder}
-    class="mt-6 h-14 w-full max-w-[720px] grow-0 px-6 sm:h-16"
-  />
-
-  <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
-    <span class="me-1 text-sm text-muted-foreground">{landing.oftenOpened}</span>
-    {#each oftenOpened as s (s.num)}
-      <a
-        data-session-origin="index"
-        href={publicHref(readerHrefFor(locale, surahPathFor(arabicCtx, s)))}
-        class="rounded-pill border border-border px-4 py-2 text-sm font-medium text-foreground-secondary transition-colors duration-150 hover:border-border-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      >{#if locale === "ar"}<span lang="ar" dir="rtl" style="font-family: var(--font-arabic)">{s.arabic}</span>{:else}{s.name}{/if}</a
-      >
-    {/each}
-  </div>
-</Container>
+<LandingHero {oftenOpened} />
 
 <LandingRecent />
 

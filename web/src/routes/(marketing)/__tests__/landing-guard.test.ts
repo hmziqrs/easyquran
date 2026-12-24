@@ -17,6 +17,7 @@ function read(path: string): string {
 }
 
 const LANDING_PAGE = join("src/routes/(marketing)/+page.svelte");
+const LANDING_HERO = join("src/routes/(marketing)/_components/LandingHero.svelte");
 
 describe("landing colour discipline (§61)", () => {
   const surfaces = [
@@ -48,15 +49,18 @@ describe("landing colour discipline (§61)", () => {
 
 describe("landing href discipline (nav-guard complement)", () => {
   const landing = read(LANDING_PAGE);
+  const hero = read(LANDING_HERO);
 
   it("builds surah hrefs through surahPathFor with a route context", () => {
-    expect(landing).toContain("surahPathFor(arabicCtx");
-    expect(landing).toContain("readerHrefFor(locale, surahPathFor(arabicCtx, s))");
+    expect(hero).toContain("surahPathFor(arabicCtx");
+    expect(hero).toContain("readerHrefFor(locale, surahPathFor(arabicCtx, s))");
     expect(landing).toContain("publicHref(");
   });
 
   it("never hand-builds reader href strings", () => {
-    expect(landing).not.toMatch(/href=\{?["']\/(?:en\/)?app\//);
+    for (const source of [landing, hero]) {
+      expect(source).not.toMatch(/href=\{?["']\/(?:en\/)?app\//);
+    }
   });
 
   it("keeps the page on the shared primitives, in the header's frame", () => {

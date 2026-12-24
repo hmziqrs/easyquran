@@ -13,6 +13,7 @@
   let { data, children } = $props();
 
   const locale = $derived(marketingLocaleFromPath(page.url.pathname));
+  const overHero = $derived(page.route.id === "/(marketing)");
   const chrome = $derived(resolveChromeCopy(locale));
   const indexLinks = $derived([
     { label: chrome.index.surahs, href: publicHref(readerHrefFor(locale, "/surah")) },
@@ -47,6 +48,7 @@
     brandHomeHref={marketingHomeHref(locale)}
     {indexLinks}
     direction={chrome.direction}
+    {overHero}
   />
   <main id="main" tabindex="-1" class="flex flex-1 flex-col outline-none">{@render children()}</main>
   <Footer year={data.year} copy={chrome.footer} links={footerLinks} homeHref={marketingHomeHref(locale)} />

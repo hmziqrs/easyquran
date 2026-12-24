@@ -29,6 +29,7 @@ export default defineConfig({
           "src/routes/layout.css",
           "src/lib/quran/view/tajweed.ts",
           "src/lib/share/verse-card.ts",
+          "src/lib/theme/caustic.ts",
           "src/lib/theme/__tests__/derive.test.ts",
           "src/lib/settings/__tests__/settings-document.test.ts",
         ],
