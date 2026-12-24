@@ -6,6 +6,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-24
+
+_Sidebar fix_
+
+### Fixed
+
+- The reader sidebar opens over the page with its full list again on tablets and desktops. It was opening empty, behind the header.
+
 ## [1.1.0] - 2026-12-24
 
 _A new home page, more azkar, and safer sync_

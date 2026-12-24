@@ -22,7 +22,6 @@
   import { cn } from "#lib/utils.js";
   import type { Snippet } from "svelte";
   import {
-    Sidebar,
     SidebarHeader,
     SidebarContent,
     SidebarGroup,
@@ -30,6 +29,7 @@
     SidebarMenuButton,
     useSidebar,
   } from "@hmziqrs/brand-svelte/ui/sidebar";
+  import { Sheet, SheetContent, SheetTitle } from "@hmziqrs/brand-svelte/ui/sheet";
   import SidebarVirtualList from "./SidebarVirtualList.svelte";
   import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
   import { ayahTabSurah } from "./ayah-tab";
@@ -49,13 +49,19 @@
     "h-auto items-center gap-3 px-3 py-2 data-[active=true]:bg-brand/10 data-[active=true]:text-brand-ink dark:data-[active=true]:bg-brand/20";
   const copy = getReaderUiCopy();
   const sidebar = useSidebar();
-  const dataPromise = $derived(sidebar.openMobile ? loadQuranData() : null);
+  const drawerOpen = $derived(sidebar.isMobile ? sidebar.openMobile : sidebar.open);
+  const dataPromise = $derived(drawerOpen ? loadQuranData() : null);
 
   let contentEl: HTMLDivElement | null = $state(null);
   let surahSort = $state<SurahSort>(SurahSort.Mushaf);
 
+  function setDrawerOpen(open: boolean): void {
+    if (sidebar.isMobile) sidebar.setOpenMobile(open);
+    else sidebar.setOpen(open);
+  }
+
   function onItemClick() {
-    sidebar.setOpenMobile(false);
+    setDrawerOpen(false);
   }
 
   const browseItems = BROWSE.map((mode) => ({ value: mode, label: copy.sidebar.mode(mode) }));
@@ -248,7 +254,14 @@
   </div>
 {/snippet}
 
-<Sidebar collapsible="offcanvas">
+<Sheet bind:open={() => drawerOpen, setDrawerOpen}>
+<SheetContent
+  side="left"
+  data-sidebar="sidebar"
+  showCloseButton={false}
+  class="gap-0 bg-sidebar p-0 text-sidebar-foreground"
+>
+  <SheetTitle class="sr-only">{copy.sidebar.browseLabel}</SheetTitle>
   <SidebarHeader class="gap-2">
     <TabStrip
       variant="segmented"
@@ -437,4 +450,5 @@
       {/await}
     {/if}
   </SidebarContent>
-</Sidebar>
+</SheetContent>
+</Sheet>
