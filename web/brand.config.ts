@@ -57,6 +57,7 @@ export default defineConfig({
         "vitest.config.ts",
         "vite-plugin-preview-headers.ts",
         "vite-plugin-quran.ts",
+        "vite-plugin-release.ts",
       ],
       rules: ["suppressions"],
       enable: ["comments"],

@@ -16,6 +16,7 @@ export const MARKETING_PUBLICATIONS = Object.freeze({
   about: ENGLISH_ONLY,
   faq: ENGLISH_ONLY,
   contact: ENGLISH_ONLY,
+  changelog: ENGLISH_ONLY,
   privacy: ENGLISH_ONLY,
   terms: ENGLISH_ONLY,
   dmca: ENGLISH_ONLY,

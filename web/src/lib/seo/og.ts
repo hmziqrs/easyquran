@@ -4,6 +4,7 @@ export const STATIC_OG_SLUGS = [
   "about",
   "faq",
   "contact",
+  "changelog",
   "privacy",
   "terms",
   "dmca",

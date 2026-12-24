@@ -40,7 +40,7 @@ const HOME_ENTRY: OgEntryLike = {
   path: "/",
 };
 
-function marketingEntry(id: "about" | "faq" | "contact" | "privacy" | "terms" | "dmca"): OgEntryLike {
+function marketingEntry(id: "about" | "faq" | "contact" | "changelog" | "privacy" | "terms" | "dmca"): OgEntryLike {
   const copy = baseEnglishPageCopy(id);
   return {
     title: copy.label,
@@ -53,6 +53,7 @@ const STATIC_OG_ENTRIES: Readonly<Record<StaticOgSlug, OgEntryLike>> = {
   about: marketingEntry("about"),
   faq: marketingEntry("faq"),
   contact: marketingEntry("contact"),
+  changelog: marketingEntry("changelog"),
   privacy: marketingEntry("privacy"),
   terms: marketingEntry("terms"),
   dmca: marketingEntry("dmca"),

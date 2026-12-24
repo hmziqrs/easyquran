@@ -26,6 +26,7 @@ const REJECT = new Set([
   "about",
   "faq",
   "contact",
+  "changelog",
   "privacy",
   "terms",
   "dmca",

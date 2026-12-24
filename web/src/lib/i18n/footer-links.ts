@@ -9,6 +9,7 @@ export interface FooterLinkLabels {
   readonly about: string;
   readonly faq: string;
   readonly contact: string;
+  readonly changelog: string;
   readonly privacy: string;
   readonly terms: string;
   readonly dmca: string;
@@ -24,6 +25,7 @@ const COMPANY_LINKS = [
   { id: "about", page: "about", label: "about" },
   { id: "faq", page: "faq", label: "faq" },
   { id: "contact", page: "contact", label: "contact" },
+  { id: "changelog", page: "changelog", label: "changelog" },
 ] as const satisfies readonly MarketingLinkSpec[];
 
 const LEGAL_LINKS = [

@@ -4,9 +4,10 @@ import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vitest/config";
 
 import { quranArtifacts } from "./vite-plugin-quran.ts";
+import { releaseVersion } from "./vite-plugin-release.ts";
 
 export default defineConfig({
-  plugins: [quranArtifacts(), sveltekit()],
+  plugins: [quranArtifacts(), releaseVersion(), sveltekit()],
   resolve: {
     alias: {
       $paraglide: resolve(import.meta.dirname, "src/lib/paraglide"),

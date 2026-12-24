@@ -62,6 +62,7 @@
     "about",
     "faq",
     "contact",
+    "changelog",
     "privacy",
     "terms",
     "dmca",

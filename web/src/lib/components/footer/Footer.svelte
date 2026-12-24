@@ -53,6 +53,7 @@
   href={publicHref(homeHref)}
   lede={copy.blurb}
   {columns}
+  status={{ label: `v${__RELEASE_VERSION__}`, href: publicHref("/changelog") }}
   family={false}
   legal={`© ${year} ${brand}. ${copy.builtBy} `}
 >

@@ -25,6 +25,7 @@ const MARKETING_LOCS = new Set([
   "https://easyquran.fyi/about",
   "https://easyquran.fyi/faq",
   "https://easyquran.fyi/contact",
+  "https://easyquran.fyi/changelog",
   "https://easyquran.fyi/privacy",
   "https://easyquran.fyi/terms",
   "https://easyquran.fyi/dmca",

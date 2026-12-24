@@ -34,7 +34,7 @@ describe("[slug=marketingText] matcher", () => {
 
   it("admits exactly the prerendered textVariantEntries set", () => {
     const entries = textVariantEntries().map((entry) => entry.slug);
-    expect(entries).toEqual(["index", "about", "faq", "contact", "privacy", "terms", "dmca"]);
+    expect(entries).toEqual(["index", "about", "faq", "contact", "changelog", "privacy", "terms", "dmca"]);
     for (const slug of entries) expect(marketingText(slug)).toBe(slug);
   });
 });

@@ -28,6 +28,7 @@ const RESERVED_SURAH_SEGMENTS = new Set([
   "about",
   "faq",
   "contact",
+  "changelog",
   "privacy",
   "terms",
   "login",

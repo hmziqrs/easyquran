@@ -34,6 +34,12 @@ export function baseEnglishPageCopy(pageId: BaseEnglishPageId): BaseEnglishPageC
         title: "Contact · EasyQuran",
         description: "Get in touch — bug reports, script corrections and feature ideas.",
       };
+    case "changelog":
+      return {
+        label: "Changelog",
+        title: "Changelog · EasyQuran",
+        description: "What changed in each release of EasyQuran.",
+      };
     case "privacy":
       return {
         label: "Privacy",

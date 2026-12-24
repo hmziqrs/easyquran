@@ -1,24 +1,57 @@
 # Changelog
 
-All notable changes to this project are documented in this file.
+Every release of EasyQuran, newest first. The changelog page renders this file with `changelogPage` from `@hmziqrs/brand-core/changelog`.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/). Collect upcoming changes under `## [Unreleased]`. The native app has its own file, `native/CHANGELOG.md`.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
+_A new home page, more azkar, and safer sync_
+
+### Added
+
+- A full-screen home page with dark blue caustic glass, in light and dark mode.
+- A Sunnah azkar section with search, filters by time and category, and counters that remember where you stopped.
+- A DMCA page that explains how to request the removal of a source.
+- A share image for every main page and all 114 surahs.
+- This changelog, linked from the footer with the current version.
+
 ### Changed
 
-- Added `@hmziqrs/brand-core/og` per-page prerendered OG images (`/og.png` and `/og/[...slug].png` across marketing, index, and all 114 surah routes) and removed stale `web/static/og.png`.
-- Aligned root repository files (`AGENTS.md`, `CLAUDE.md`, `bunfig.toml`, `README.md`, `CHANGELOG.md`) with the `~/brand` standard.
-- Moved `docker-compose.yml` and `docker-compose.local.yml` into `deploy/` and removed root `.dockerignore` and `.nvmrc`.
-- Switched root `quran:*` scripts from `tsx` to `bun` and added delegating `lint`, `fmt`, `fmt:check`, `brand:check`, `doctor`, and `check` scripts.
-- Moved `nsh-native-ux` to `.agents/skills/nsh-native-ux` and symlinked `.claude/skills/nsh-native-ux` to it.
-- Moved `web/scripts/visual/contrast.ts` to `web/src/routes/__tests__/contrast.ts` and `web/src/routes/design/qurancom/compare.ts` to `scripts/quran/qurancom-compare.ts`.
-- Merged `documentation/` and `deploy/*.md` SOPs into a unified `docs/` tree (`contracts/`, `ops/`, `plans/`, `research/`, `records/`) and retargeted the pre-commit owner guard to `docs/contracts/` and `docs/records/my-plan-raw.md`.
-- Migrated Rust dependency security checks to `cargo-deny` (`rust/deny.toml`) and updated owner step O36.
+- Redesigned azkar and FAQ pages.
+- The translation picker marks recent translations with a tag instead of listing them twice.
+- One consistent look for the reader, settings, bookmarks, Yours and downloads pages, on `@hmziqrs/brand-*` 0.5.3.
+- Images are built in CI and pulled by Dokploy from `deploy/docker-compose.yml`.
 
 ### Removed
 
-- Removed `experiments/`, `web/src/routes/design/`, `web/static/qurancom/`, `web/scripts/visual/`, `web/scripts/sync-anti-slop.ts`, `.claude/workflows/`, `.zcodeignore`, `skills-lock.json`, and obsolete starter/deploy leftovers.
-- Removed stale skills (`guide`, `recommend`, `install-anti-slop`) and finished/obsolete plans in `docs/plans/`.
-- Removed dead scripts, unused fonts, `documentation/README.md`, and `documentation/ux-audit-playbook.md`.
+- The reader position indicator.
+
+### Fixed
+
+- Sync keeps deleted bookmarks and notes deleted, and no longer treats a newer edit as an old one.
+- Preferences sync only to the account that is signed in.
+- Arabic pages and the surah, juz and page lists work offline.
+- Data exports include account data.
+- Account emails keep arriving while a newsletter is being sent.
+- Links between Arabic azkar pages.
+
+### Security
+
+- Password reset codes allow a limited number of guesses.
+- Updated `ammonia`, `maxminddb`, `es-toolkit` and `semver` to versions without known vulnerabilities.
+
+## [1.0.0] - 2026-12-13
+
+_First tagged release_
+
+### Added
+
+- Read the Quran by surah, juz, hizb or page, in several Arabic scripts, with translations.
+- Search across surahs, verses and translations.
+- Bookmarks, notes and reading history, kept on your device or synced to an account.
+- Offline reading, with downloads for scripts and translations.
+- Recitation audio, and word-by-word transliteration.
+- English and Arabic interfaces.

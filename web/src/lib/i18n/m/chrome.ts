@@ -2,7 +2,7 @@
 //
 // Site chrome rendered on every marketing page: nav, footer, brand, skip link, locale switcher. Includes the appearance-panel trigger label, the only appearance string a page needs before the panel opens.
 //
-// 49 messages. Import this barrel, never
+// 50 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { brand_home_label } from "#lib/paraglide/messages/brand_home_label.js";
@@ -10,6 +10,7 @@ export { footer_about } from "#lib/paraglide/messages/footer_about.js";
 export { footer_blurb } from "#lib/paraglide/messages/footer_blurb.js";
 export { footer_bookmarks } from "#lib/paraglide/messages/footer_bookmarks.js";
 export { footer_built_by } from "#lib/paraglide/messages/footer_built_by.js";
+export { footer_changelog } from "#lib/paraglide/messages/footer_changelog.js";
 export { footer_company_heading } from "#lib/paraglide/messages/footer_company_heading.js";
 export { footer_company_label } from "#lib/paraglide/messages/footer_company_label.js";
 export { footer_contact } from "#lib/paraglide/messages/footer_contact.js";
