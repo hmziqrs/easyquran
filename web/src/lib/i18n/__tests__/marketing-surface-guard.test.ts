@@ -9,6 +9,12 @@ function source(path: string): string {
   return readFileSync(new URL(path, import.meta.url), "utf8");
 }
 
+function landingSource(): string {
+  return ["+page.svelte", "_components/LandingHero.svelte"]
+    .map((path) => source(`../../../routes/(marketing)/${path}`))
+    .join("\n");
+}
+
 describe("marketing localization boundaries", () => {
   it("keeps marketing-copy free of messages so type-only importers stay copy-free", () => {
     const copySource = source("../marketing-copy.ts");
@@ -66,7 +72,7 @@ describe("marketing localization boundaries", () => {
   });
 
   it("routes landing reader links through the reader home helper", () => {
-    const landing = source("../../../routes/(marketing)/+page.svelte");
+    const landing = landingSource();
 
     expect(landing).toContain("readerHrefFor(locale, surahPathFor(arabicCtx, s))");
     expect(landing).not.toMatch(/href=["']\/(?:en|ar)?\/?app/);
@@ -117,7 +123,7 @@ describe("landing surface (index-first home)", () => {
   });
 
   it("routes the hero search through the shared command palette trigger", () => {
-    const landing = source("../../../routes/(marketing)/+page.svelte");
+    const landing = landingSource();
     const trigger = source("../../components/search/SearchTrigger.svelte");
 
     expect(landing).toContain("<SearchTrigger");
@@ -131,7 +137,7 @@ describe("landing surface (index-first home)", () => {
   });
 
   it("is the index, not a pitch: no marketing bands, same frame as the header", () => {
-    const landing = source("../../../routes/(marketing)/+page.svelte");
+    const landing = landingSource();
 
     expect(landing).toContain("<Container");
     for (const band of ["<Band", "<MetricCard", "roadmap", "closing", "whyTitle"]) {
