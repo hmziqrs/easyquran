@@ -7,7 +7,11 @@ services:
     container_name: ${PROJECT:-easyquran}_quran-init
     user: "0:0"
     entrypoint: ["/app/provision-quran.sh"]
-    env_file: [../.env]
+    env_file:
+      - path: ../.env
+        required: false
+      - path: .env
+        required: false
     volumes:
       - ${QURAN_DB_DIR:-quran_data}:/app/quran
     restart: "no"
@@ -69,7 +73,11 @@ services:
     image: ${REGISTRY:-ghcr.io/hmziqrs}/easyquran-api:${VERSION:-latest}
     pull_policy: always
     container_name: ${PROJECT:-easyquran}_api
-    env_file: [../.env]
+    env_file:
+      - path: ../.env
+        required: false
+      - path: .env
+        required: false
     environment:
       HOST: "0.0.0.0"
       PORT: "8888"

@@ -80,7 +80,8 @@ fails on pull.
   why the stock `bun ./build` entry is not used. Its persistent `web_quran_cache` volume
   stores only translated-page HTML (7-day TTL, 256 MiB LRU budget).
 - `docker-compose.yml` — web + api + Traefik labels, on the external proxy network.
-  Uses `env_file: [../.env]` so Dokploy's root `.env` resolves from `deploy/`.
+  `env_file` reads `../.env` (repo root, local runs) or `.env` beside the compose file
+  (where Dokploy writes its Environment tab); whichever exists is used.
 - `fetch-quran-db.sh` (`just quran-fetch [arabic|catalogue|all]`) — the dev/CI provisioner:
   fills gitignored `db/` from the public R2 base with read-only HTTPS GETs, no credentials,
   keys taken from the baked maps. `arabic` is what the web build's prerender needs; `all`
@@ -154,8 +155,8 @@ that path — a relative or name-like value is read as a volume name, not a path
 
 1. Dokploy → project → new **Docker Compose** app pointing at this repo,
    branch `master` (private repo: connect Dokploy's GitHub provider first).
-2. Compose path: `deploy/docker-compose.yml` (uses `env_file: [../.env]` to
-   source Dokploy's root `.env`).
+2. Compose path: `deploy/docker-compose.yml`. Keep **Create Env File** on: Dokploy
+   writes the Environment tab to `deploy/.env`, beside the compose file.
 3. Environment tab: the 5 required vars from `.env.example` (`DOMAIN`,
    `COOKIE_KEY`, `FIELD_ENC_KEY`, `INTERNAL_QURAN_API_TOKEN`, `INGRESS_EDGE_MARKER`,
    `ALLOWED_ORIGINS` — literal CSV, no `${DOMAIN}` expansion).
