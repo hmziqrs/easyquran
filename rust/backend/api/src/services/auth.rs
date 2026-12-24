@@ -3,9 +3,10 @@ use password_auth::verify_password;
 use rux_auth::{
     AuthBackend as RuxAuthBackend, AuthError, AuthErrorCode, AuthUser, BanStatus, SessionRevocation,
 };
+use sea_orm::sea_query::OnConflict;
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, Statement, TransactionError,
-    TransactionTrait, Value,
+    ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, EntityTrait,
+    QueryFilter, Set, Statement, TransactionError, TransactionTrait, Value,
 };
 use std::collections::HashSet;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -14,7 +15,7 @@ use tower_sessions::SessionStore;
 use tracing::{error, info, instrument, warn};
 
 use crate::{
-    db::sea_models::{user, user_ban, user_session},
+    db::sea_models::{auth_session_binding, user, user_ban, user_session},
     services::data_request,
     services::session_store::SqliteSessionStore,
     utils::telemetry,
@@ -232,19 +233,17 @@ impl AuthBackend {
         tower_session_id: &str,
     ) -> Result<(), DbErr> {
         let now = epoch_secs();
-        db.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "INSERT INTO auth_session_binding (tower_session_id, user_session_id, created_at) \
-             VALUES (?, ?, ?) \
-             ON CONFLICT(tower_session_id) DO UPDATE SET \
-             user_session_id=excluded.user_session_id, created_at=excluded.created_at",
-            vec![
-                Value::from(tower_session_id.to_string()),
-                Value::from(user_session_id),
-                Value::from(now),
-            ],
-        ))
-        .await?;
+        auth_session_binding::Entity::insert(binding(tower_session_id, user_session_id, now))
+            .on_conflict(
+                OnConflict::column(auth_session_binding::Column::TowerSessionId)
+                    .update_columns([
+                        auth_session_binding::Column::UserSessionId,
+                        auth_session_binding::Column::CreatedAt,
+                    ])
+                    .to_owned(),
+            )
+            .exec_without_returning(db)
+            .await?;
         Ok(())
     }
 
@@ -253,16 +252,11 @@ impl AuthBackend {
         db: &DatabaseConnection,
         tower_session_id: &str,
     ) -> Option<i32> {
-        match db
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "SELECT user_session_id FROM auth_session_binding WHERE tower_session_id = ?",
-                vec![Value::from(tower_session_id.to_string())],
-            ))
+        match auth_session_binding::Entity::find_by_id(tower_session_id)
+            .one(db)
             .await
         {
-            Ok(Some(row)) => row.try_get_by_index::<i64>(0).ok().map(|v| v as i32),
-            Ok(None) => None,
+            Ok(row) => row.map(|row| row.user_session_id),
             Err(e) => {
                 warn!(error = %e, "session binding lookup failed (treated as miss)");
                 None
@@ -275,16 +269,12 @@ impl AuthBackend {
         db: &DatabaseConnection,
         user_session_id: i32,
     ) -> Option<String> {
-        match db
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "SELECT tower_session_id FROM auth_session_binding WHERE user_session_id = ?",
-                vec![Value::from(user_session_id)],
-            ))
+        match auth_session_binding::Entity::find()
+            .filter(auth_session_binding::Column::UserSessionId.eq(user_session_id))
+            .one(db)
             .await
         {
-            Ok(Some(row)) => row.try_get_by_index::<String>(0).ok(),
-            Ok(None) => None,
+            Ok(row) => row.map(|row| row.tower_session_id),
             Err(e) => {
                 warn!(error = %e, "session binding tower lookup failed (treated as miss)");
                 None
@@ -297,12 +287,9 @@ impl AuthBackend {
         db: &DatabaseConnection,
         tower_session_id: &str,
     ) -> Result<(), DbErr> {
-        db.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "DELETE FROM auth_session_binding WHERE tower_session_id = ?",
-            vec![Value::from(tower_session_id.to_string())],
-        ))
-        .await?;
+        auth_session_binding::Entity::delete_by_id(tower_session_id)
+            .exec(db)
+            .await?;
         Ok(())
     }
 
@@ -319,25 +306,16 @@ impl AuthBackend {
         db.transaction::<_, (), DbErr>(|txn| {
             let (old, new) = (old.clone(), new.clone());
             Box::pin(async move {
-                txn.execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Sqlite,
-                    "DELETE FROM auth_session_binding WHERE tower_session_id = ?",
-                    vec![Value::from(old)],
-                ))
-                .await?;
-                txn.execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Sqlite,
-                    "DELETE FROM auth_session_binding WHERE user_session_id = ?",
-                    vec![Value::from(user_session_id)],
-                ))
-                .await?;
-                txn.execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Sqlite,
-                    "INSERT INTO auth_session_binding (tower_session_id, user_session_id, created_at) \
-                     VALUES (?, ?, ?)",
-                    vec![Value::from(new), Value::from(user_session_id), Value::from(now)],
-                ))
-                .await?;
+                auth_session_binding::Entity::delete_by_id(old)
+                    .exec(txn)
+                    .await?;
+                auth_session_binding::Entity::delete_many()
+                    .filter(auth_session_binding::Column::UserSessionId.eq(user_session_id))
+                    .exec(txn)
+                    .await?;
+                auth_session_binding::Entity::insert(binding(&new, user_session_id, now))
+                    .exec_without_returning(txn)
+                    .await?;
                 Ok(())
             })
         })
@@ -436,6 +414,18 @@ impl AuthBackend {
             );
         }
         Ok(count)
+    }
+}
+
+fn binding(
+    tower_session_id: &str,
+    user_session_id: i32,
+    now: i64,
+) -> auth_session_binding::ActiveModel {
+    auth_session_binding::ActiveModel {
+        tower_session_id: Set(tower_session_id.to_string()),
+        user_session_id: Set(user_session_id),
+        created_at: Set(now),
     }
 }
 

@@ -179,14 +179,29 @@ impl ArabicFont {
         }
     }
 
+    fn file(self) -> Option<&'static str> {
+        match self {
+            ArabicFont::KfgqpcHafs => Some("uthmanic-hafs-v22.ttf"),
+            ArabicFont::KfgqpcTahaV1 => Some("uthman-taha-naskh-v1.ttf"),
+            ArabicFont::KfgqpcTahaV1Bold => Some("uthman-taha-naskh-v1-bold.ttf"),
+            ArabicFont::DigitalKhattIndopak => Some("digitalkhatt-indopak.otf"),
+            ArabicFont::Amiri | ArabicFont::ScheherazadeNew | ArabicFont::NotoNaskhArabic => None,
+        }
+    }
+
     pub fn shipped(self) -> bool {
-        matches!(
-            self,
-            ArabicFont::KfgqpcHafs
-                | ArabicFont::KfgqpcTahaV1
-                | ArabicFont::KfgqpcTahaV1Bold
-                | ArabicFont::DigitalKhattIndopak
-        )
+        let Some(file) = self.file() else {
+            return false;
+        };
+        assets!()
+            .iter()
+            .any(|asset| asset.uri.rsplit('/').next() == Some(file))
+    }
+
+    pub fn usable(id: &str) -> ArabicFont {
+        ArabicFont::from_id(id)
+            .filter(|font| font.shipped())
+            .unwrap_or_default()
     }
 }
 
@@ -528,9 +543,7 @@ pub fn ArabicAyah(props: ArabicAyahProps) -> impl IntoElement {
             .collect();
         let style = ArabicStyle {
             script,
-            font: ArabicFont::from_id(&props.font.get())
-                .filter(|font| font.shipped())
-                .unwrap_or_default(),
+            font: ArabicFont::usable(&props.font.get()),
             size: props.size.get(),
             line_height: props.line_height.get(),
         };
@@ -557,6 +570,14 @@ mod tests {
 
     fn joined(segments: &[ArabicSegment]) -> String {
         segments.iter().map(|s| s.text.as_str()).collect()
+    }
+
+    #[test]
+    fn declared_font_files_are_bundled() {
+        assert!(ArabicFont::default().shipped());
+        for font in ArabicFont::ALL {
+            assert_eq!(font.shipped(), font.file().is_some(), "{}", font.id());
+        }
     }
 
     #[test]

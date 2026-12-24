@@ -110,7 +110,7 @@ Domain logic goes in `crates/eq-core` (plain types, injected transport and stora
 
 ## Gates
 
-`cargo fmt --all -- --check`, `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p eq-core`, `cargo test` for headless UI tests touched. On battery (`pmset -g batt`): fmt + debug check only. Tests follow the root policy: write them where a bug is costly (sync merge, session transport, device keys, Quran text guards, route grammar), not for copy or layout.
+`cargo fmt --all -- --check`, `cargo check --workspace --all-targets`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p eq-core`, `cargo test` for headless UI tests touched, `nsh check` and `nsh test` (CLI 0.10.1, as CI runs them). On battery (`pmset -g batt`): fmt + debug check only. Tests follow the root policy: write them where a bug is costly (sync merge, session transport, device keys, Quran text guards, route grammar), not for copy or layout.
 
 ## Facts that bite
 

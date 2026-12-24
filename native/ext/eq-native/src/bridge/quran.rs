@@ -34,6 +34,7 @@ use super::{
     common::{BridgeTransport, err, json, now_ms, off_thread, read_asset},
     routes::ScopeKind,
 };
+use crate::views::arabic::ArabicFont;
 
 const REGION_LANGUAGES_TS: &str =
     include_str!("../../../../../web/src/lib/components/translation/region-languages.ts");
@@ -442,6 +443,18 @@ impl EqQuran {
             .into_iter()
             .map(|s| s.id().to_owned())
             .collect()
+    }
+
+    pub fn shipped_arabic_fonts() -> Vec<String> {
+        ArabicFont::ALL
+            .into_iter()
+            .filter(|font| font.shipped())
+            .map(|font| font.id().to_owned())
+            .collect()
+    }
+
+    pub fn rendered_arabic_font(id: String) -> String {
+        ArabicFont::usable(&id).id().to_owned()
     }
 
     pub fn tafsir_ids() -> Vec<String> {

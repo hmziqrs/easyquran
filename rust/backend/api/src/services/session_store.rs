@@ -1,10 +1,15 @@
 use async_trait::async_trait;
-use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement, Value};
+use sea_orm::sea_query::OnConflict;
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection, EntityTrait, QueryFilter,
+    Set, Statement, Value,
+};
 use std::collections::HashSet;
 use time::OffsetDateTime;
 use tower_sessions::session::{Id, Record};
 use tower_sessions::{session_store, SessionStore};
 
+use crate::db::sea_models::tower_session;
 use crate::middlewares::native_session::{NATIVE_IDLE, NATIVE_MARKER};
 
 const AUTH_SESSION_KEY: &str = "rux_auth";
@@ -24,6 +29,14 @@ fn idle_expiry(record: &Record) -> OffsetDateTime {
         return OffsetDateTime::now_utc() + NATIVE_IDLE;
     }
     record.expiry_date
+}
+
+fn session_row(id: Id, data: Vec<u8>, expiry: i64) -> tower_session::ActiveModel {
+    tower_session::ActiveModel {
+        id: Set(id.to_string()),
+        data: Set(data),
+        expiry_date: Set(expiry),
+    }
 }
 
 #[derive(Clone)]
@@ -55,12 +68,9 @@ impl SqliteSessionStore {
 
     pub async fn delete_expired(&self) -> Result<(), sea_orm::DbErr> {
         let now = OffsetDateTime::now_utc().unix_timestamp();
-        self.db
-            .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "DELETE FROM sessions WHERE expiry_date <= ?",
-                vec![Value::from(now)],
-            ))
+        tower_session::Entity::delete_many()
+            .filter(tower_session::Column::ExpiryDate.lte(now))
+            .exec(&self.db)
             .await?;
         self.db
             .execute(Statement::from_string(
@@ -134,21 +144,16 @@ impl SessionStore for SqliteSessionStore {
             let data = rmp_serde::to_vec(record)
                 .map_err(|e| session_store::Error::Encode(e.to_string()))?;
             let expiry = OffsetDateTime::unix_timestamp(record.expiry_date);
-            let res = self
-                .db
-                .execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Sqlite,
-                    "INSERT INTO sessions (id, data, expiry_date) VALUES (?, ?, ?) \
-                     ON CONFLICT(id) DO NOTHING",
-                    vec![
-                        Value::from(record.id.to_string()),
-                        Value::from(data),
-                        Value::from(expiry),
-                    ],
-                ))
+            let inserted = tower_session::Entity::insert(session_row(record.id, data, expiry))
+                .on_conflict(
+                    OnConflict::column(tower_session::Column::Id)
+                        .do_nothing()
+                        .to_owned(),
+                )
+                .exec_without_returning(&self.db)
                 .await
                 .map_err(backend_err)?;
-            if res.rows_affected() > 0 {
+            if inserted > 0 {
                 return Ok(());
             }
             record.id = Id::default();
@@ -161,19 +166,16 @@ impl SessionStore for SqliteSessionStore {
         let data =
             rmp_serde::to_vec(&record).map_err(|e| session_store::Error::Encode(e.to_string()))?;
         let expiry = OffsetDateTime::unix_timestamp(record.expiry_date);
-        self.db
-            .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "INSERT INTO sessions (id, data, expiry_date) VALUES (?, ?, ?) \
-                 ON CONFLICT(id) DO UPDATE SET \
-                 data=excluded.data, \
-                 expiry_date=excluded.expiry_date",
-                vec![
-                    Value::from(record.id.to_string()),
-                    Value::from(data),
-                    Value::from(expiry),
-                ],
-            ))
+        tower_session::Entity::insert(session_row(record.id, data, expiry))
+            .on_conflict(
+                OnConflict::column(tower_session::Column::Id)
+                    .update_columns([
+                        tower_session::Column::Data,
+                        tower_session::Column::ExpiryDate,
+                    ])
+                    .to_owned(),
+            )
+            .exec_without_returning(&self.db)
             .await
             .map_err(backend_err)?;
         Ok(())
@@ -181,21 +183,14 @@ impl SessionStore for SqliteSessionStore {
 
     async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
         let now = OffsetDateTime::now_utc().unix_timestamp();
-        let row = self
-            .db
-            .query_one(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "SELECT data FROM sessions WHERE id = ? AND expiry_date > ?",
-                vec![Value::from(session_id.to_string()), Value::from(now)],
-            ))
+        let row = tower_session::Entity::find_by_id(session_id.to_string())
+            .filter(tower_session::Column::ExpiryDate.gt(now))
+            .one(&self.db)
             .await
             .map_err(backend_err)?;
         match row {
             Some(row) => {
-                let bytes: Vec<u8> = row
-                    .try_get_by_index(0)
-                    .map_err(|e| session_store::Error::Decode(e.to_string()))?;
-                let record: Record = rmp_serde::from_slice(&bytes)
+                let record: Record = rmp_serde::from_slice(&row.data)
                     .map_err(|e| session_store::Error::Decode(e.to_string()))?;
                 Ok(Some(record))
             }
@@ -204,14 +199,55 @@ impl SessionStore for SqliteSessionStore {
     }
 
     async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
-        self.db
-            .execute(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "DELETE FROM sessions WHERE id = ?",
-                vec![Value::from(session_id.to_string())],
-            ))
+        tower_session::Entity::delete_by_id(session_id.to_string())
+            .exec(&self.db)
             .await
             .map_err(backend_err)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use migration::{Migrator, MigratorTrait};
+    use sea_orm::{ConnectOptions, Database};
+
+    #[tokio::test]
+    async fn colliding_ids_are_never_overwritten_and_dead_sessions_do_not_load() {
+        let mut opt = ConnectOptions::new("sqlite::memory:".to_string());
+        opt.max_connections(1);
+        let db = Database::connect(opt).await.unwrap();
+        Migrator::up(&db, None).await.unwrap();
+        let store = SqliteSessionStore::new(db).await;
+        let mut first = Record {
+            id: Id::default(),
+            data: Default::default(),
+            expiry_date: OffsetDateTime::now_utc() + time::Duration::hours(1),
+        };
+        store.create(&mut first).await.unwrap();
+        let mut second = first.clone();
+        second.data.insert("k".into(), 1.into());
+        store.create(&mut second).await.unwrap();
+        assert_ne!(second.id, first.id);
+        assert!(store
+            .load(&first.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .data
+            .is_empty());
+
+        first.data.insert("k".into(), 2.into());
+        store.save(&first).await.unwrap();
+        assert_eq!(store.load(&first.id).await.unwrap().unwrap().data["k"], 2);
+
+        first.expiry_date = OffsetDateTime::now_utc() - time::Duration::seconds(1);
+        store.save(&first).await.unwrap();
+        assert!(store.load(&first.id).await.unwrap().is_none());
+        store.delete_expired().await.unwrap();
+        assert!(store.load(&second.id).await.unwrap().is_some());
+        store.delete(&second.id).await.unwrap();
+        assert!(store.load(&second.id).await.unwrap().is_none());
     }
 }

@@ -1,9 +1,10 @@
 use axum::{extract::State, http::StatusCode, response::IntoResponse, Json};
 use axum_macros::debug_handler;
 use chrono::{DateTime, FixedOffset, Utc};
+use sea_orm::sea_query::{Alias, Expr, Func, IntoIden, OnConflict};
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, DatabaseTransaction, Statement,
-    TransactionTrait,
+    ColumnTrait, ConnectionTrait, DatabaseBackend, DatabaseConnection, DatabaseTransaction,
+    EntityTrait, QueryFilter, QueryOrder, QuerySelect, Select, Set, Statement, TransactionTrait,
 };
 use serde_json::{json, Value};
 use tracing::instrument;
@@ -11,7 +12,9 @@ use tracing::instrument;
 use rux_request_gate::InMemoryStore;
 
 use crate::{
-    db::sea_models::bookmark_folder::lww_timestamp,
+    db::sea_models::{
+        bookmark_folder::lww_timestamp, reading_ayah_total, reading_daily, reading_event,
+    },
     error::{DbResult, DbResultExt, ErrorCode, ErrorResponse},
     extractors::ValidatedJson,
     quran::QuranStore,
@@ -71,62 +74,99 @@ async fn insert_event(
     e: &ReadingEventItem,
 ) -> DbResult<()> {
     let created_at = lww_timestamp(clamp_at(e.at));
-    let inserted = tx
-        .execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            r#"INSERT INTO reading_events
-                   (user_id, id, session_id, surah, ayah, source_id, ms, local_day, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT (user_id, id) DO NOTHING"#,
-            [
-                user_id.into(),
-                e.id.clone().into(),
-                e.session_id.clone().into(),
-                e.surah.into(),
-                e.ayah.into(),
-                e.source_id.clone().into(),
-                e.ms.into(),
-                e.local_day.clone().into(),
-                created_at.clone().into(),
-            ],
-        ))
-        .await
-        .map_err_to_response()?;
-    if inserted.rows_affected() == 0 {
-        return Ok(());
-    }
-    tx.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Sqlite,
-        r#"INSERT INTO reading_daily (user_id, local_day, surah, ayahs_read, ms)
-           VALUES (?, ?, ?, 1, ?)
-           ON CONFLICT (user_id, local_day, surah) DO UPDATE SET
-               ayahs_read = reading_daily.ayahs_read + 1,
-               ms = reading_daily.ms + excluded.ms"#,
-        [
-            user_id.into(),
-            e.local_day.clone().into(),
-            e.surah.into(),
-            e.ms.into(),
-        ],
-    ))
+    let inserted = reading_event::Entity::insert(reading_event::ActiveModel {
+        user_id: Set(user_id),
+        id: Set(e.id.clone()),
+        session_id: Set(e.session_id.clone()),
+        surah: Set(e.surah),
+        ayah: Set(e.ayah),
+        source_id: Set(e.source_id.clone()),
+        ms: Set(e.ms),
+        local_day: Set(e.local_day.clone()),
+        created_at: Set(created_at.clone()),
+    })
+    .on_conflict(
+        OnConflict::columns([reading_event::Column::UserId, reading_event::Column::Id])
+            .do_nothing()
+            .to_owned(),
+    )
+    .exec_without_returning(tx)
     .await
     .map_err_to_response()?;
-    tx.execute(Statement::from_sql_and_values(
-        DatabaseBackend::Sqlite,
-        r#"INSERT INTO reading_ayah_totals (user_id, surah, ayah, reads, ms, last_read_at)
-           VALUES (?, ?, ?, 1, ?, ?)
-           ON CONFLICT (user_id, surah, ayah) DO UPDATE SET
-               reads = reading_ayah_totals.reads + 1,
-               ms = reading_ayah_totals.ms + excluded.ms,
-               last_read_at = MAX(reading_ayah_totals.last_read_at, excluded.last_read_at)"#,
-        [
-            user_id.into(),
-            e.surah.into(),
-            e.ayah.into(),
-            e.ms.into(),
-            created_at.into(),
-        ],
-    ))
+    if inserted == 0 {
+        return Ok(());
+    }
+    add_to_daily(tx, user_id, e).await?;
+    add_to_ayah_totals(tx, user_id, e, created_at).await
+}
+
+fn excluded(column: impl IntoIden + 'static) -> Expr {
+    Expr::col((Alias::new("excluded"), column))
+}
+
+async fn add_to_daily(
+    tx: &DatabaseTransaction,
+    user_id: i32,
+    e: &ReadingEventItem,
+) -> DbResult<()> {
+    use reading_daily::{ActiveModel, Column, Entity};
+    Entity::insert(ActiveModel {
+        user_id: Set(user_id),
+        local_day: Set(e.local_day.clone()),
+        surah: Set(e.surah),
+        ayahs_read: Set(1),
+        ms: Set(e.ms),
+    })
+    .on_conflict(
+        OnConflict::columns([Column::UserId, Column::LocalDay, Column::Surah])
+            .value(
+                Column::AyahsRead,
+                Expr::col((Entity, Column::AyahsRead)).add(1),
+            )
+            .value(
+                Column::Ms,
+                Expr::col((Entity, Column::Ms)).add(excluded(Column::Ms)),
+            )
+            .to_owned(),
+    )
+    .exec_without_returning(tx)
+    .await
+    .map_err_to_response()?;
+    Ok(())
+}
+
+async fn add_to_ayah_totals(
+    tx: &DatabaseTransaction,
+    user_id: i32,
+    e: &ReadingEventItem,
+    read_at: String,
+) -> DbResult<()> {
+    use reading_ayah_total::{ActiveModel, Column, Entity};
+    Entity::insert(ActiveModel {
+        user_id: Set(user_id),
+        surah: Set(e.surah),
+        ayah: Set(e.ayah),
+        reads: Set(1),
+        ms: Set(e.ms),
+        last_read_at: Set(read_at),
+    })
+    .on_conflict(
+        OnConflict::columns([Column::UserId, Column::Surah, Column::Ayah])
+            .value(Column::Reads, Expr::col((Entity, Column::Reads)).add(1))
+            .value(
+                Column::Ms,
+                Expr::col((Entity, Column::Ms)).add(excluded(Column::Ms)),
+            )
+            .value(
+                Column::LastReadAt,
+                Func::greatest([
+                    Expr::col((Entity, Column::LastReadAt)).into(),
+                    excluded(Column::LastReadAt).into(),
+                ]),
+            )
+            .to_owned(),
+    )
+    .exec_without_returning(tx)
     .await
     .map_err_to_response()?;
     Ok(())
@@ -180,70 +220,85 @@ pub async fn ingest_events(
     }
 }
 
-fn i64_col(row: &sea_orm::QueryResult, col: &str) -> i64 {
-    row.try_get::<i64>("", col).unwrap_or(0)
+fn days_read(user_id: i32) -> Select<reading_daily::Entity> {
+    use reading_daily::{Column, Entity};
+    Entity::find()
+        .select_only()
+        .column(Column::LocalDay)
+        .column_as(Column::AyahsRead.sum(), "ayahs_read")
+        .column_as(Column::Ms.sum(), "ms")
+        .filter(Column::UserId.eq(user_id))
+        .group_by(Column::LocalDay)
 }
 
-fn str_col(row: &sea_orm::QueryResult, col: &str) -> String {
-    row.try_get::<String>("", col).unwrap_or_default()
+fn days_json(rows: Vec<(String, i64, i64)>) -> Vec<Value> {
+    rows.into_iter()
+        .map(|(local_day, ayahs_read, ms)| {
+            json!({ "localDay": local_day, "ayahsRead": ayahs_read, "ms": ms })
+        })
+        .collect()
 }
 
 pub async fn summary_for_user(
     db: &DatabaseConnection,
     user_id: i32,
 ) -> Result<Value, ErrorResponse> {
-    let stmt =
-        |sql: &str| Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, [user_id.into()]);
-    let totals = db
-        .query_one(stmt(
-            "SELECT CAST(COALESCE(SUM(ayahs_read), 0) AS INTEGER) AS ayahs, \
-                    CAST(COALESCE(SUM(ms), 0) AS INTEGER) AS ms, \
-                    COUNT(DISTINCT local_day) AS days \
-             FROM reading_daily WHERE user_id = ?",
-        ))
+    let totals = reading_daily::Entity::find()
+        .select_only()
+        .column_as(
+            Expr::expr(reading_daily::Column::AyahsRead.sum()).if_null(0),
+            "ayahs",
+        )
+        .column_as(Expr::expr(reading_daily::Column::Ms.sum()).if_null(0), "ms")
+        .column_as(
+            Expr::col(reading_daily::Column::LocalDay).count_distinct(),
+            "days",
+        )
+        .filter(reading_daily::Column::UserId.eq(user_id))
+        .into_tuple::<(i64, i64, i64)>()
+        .one(db)
         .await
         .map_err_to_response()?
-        .map(|r| (i64_col(&r, "ayahs"), i64_col(&r, "ms"), i64_col(&r, "days")))
         .unwrap_or((0, 0, 0));
-    let top_surahs = db
-        .query_all(stmt(
-            "SELECT surah, CAST(SUM(ayahs_read) AS INTEGER) AS reads, \
-                    CAST(SUM(ms) AS INTEGER) AS ms \
-             FROM reading_daily WHERE user_id = ? \
-             GROUP BY surah ORDER BY reads DESC, surah ASC LIMIT 5",
-        ))
+    let top_surahs = reading_daily::Entity::find()
+        .select_only()
+        .column(reading_daily::Column::Surah)
+        .column_as(reading_daily::Column::AyahsRead.sum(), "reads")
+        .column_as(reading_daily::Column::Ms.sum(), "ms")
+        .filter(reading_daily::Column::UserId.eq(user_id))
+        .group_by(reading_daily::Column::Surah)
+        .order_by_desc(reading_daily::Column::AyahsRead.sum())
+        .order_by_asc(reading_daily::Column::Surah)
+        .limit(5)
+        .into_tuple::<(i64, i64, i64)>()
+        .all(db)
         .await
         .map_err_to_response()?;
-    let top_ayahs = db
-        .query_all(stmt(
-            "SELECT surah, ayah, reads, ms FROM reading_ayah_totals \
-             WHERE user_id = ? ORDER BY reads DESC, surah ASC, ayah ASC LIMIT 5",
-        ))
+    let top_ayahs = reading_ayah_total::Entity::find()
+        .filter(reading_ayah_total::Column::UserId.eq(user_id))
+        .order_by_desc(reading_ayah_total::Column::Reads)
+        .order_by_asc(reading_ayah_total::Column::Surah)
+        .order_by_asc(reading_ayah_total::Column::Ayah)
+        .limit(5)
+        .all(db)
         .await
         .map_err_to_response()?;
-    let days = db
-        .query_all(stmt(
-            "SELECT local_day, CAST(SUM(ayahs_read) AS INTEGER) AS ayahs_read, \
-                    CAST(SUM(ms) AS INTEGER) AS ms \
-             FROM reading_daily WHERE user_id = ? \
-             GROUP BY local_day ORDER BY local_day DESC LIMIT 30",
-        ))
+    let days = days_read(user_id)
+        .order_by_desc(reading_daily::Column::LocalDay)
+        .limit(30)
+        .into_tuple::<(String, i64, i64)>()
+        .all(db)
         .await
         .map_err_to_response()?;
     Ok(json!({
         "totals": { "ayahs": totals.0, "ms": totals.1, "days": totals.2 },
-        "topSurahs": top_surahs.iter().map(|r| json!({
-            "surah": i64_col(r, "surah"), "reads": i64_col(r, "reads"), "ms": i64_col(r, "ms")
+        "topSurahs": top_surahs.into_iter().map(|(surah, reads, ms)| json!({
+            "surah": surah, "reads": reads, "ms": ms
         })).collect::<Vec<_>>(),
-        "topAyahs": top_ayahs.iter().map(|r| json!({
-            "surah": i64_col(r, "surah"), "ayah": i64_col(r, "ayah"),
-            "reads": i64_col(r, "reads"), "ms": i64_col(r, "ms")
+        "topAyahs": top_ayahs.into_iter().map(|r| json!({
+            "surah": r.surah, "ayah": r.ayah, "reads": r.reads, "ms": r.ms
         })).collect::<Vec<_>>(),
-        "days": days.iter().map(|r| json!({
-            "localDay": str_col(r, "local_day"),
-            "ayahsRead": i64_col(r, "ayahs_read"),
-            "ms": i64_col(r, "ms"),
-        })).collect::<Vec<_>>(),
+        "days": days_json(days),
     }))
 }
 
@@ -281,24 +336,15 @@ pub async fn days_for_user(
     from: &str,
     to: &str,
 ) -> Result<Value, ErrorResponse> {
-    let rows = db
-        .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "SELECT local_day, CAST(SUM(ayahs_read) AS INTEGER) AS ayahs_read, \
-                    CAST(SUM(ms) AS INTEGER) AS ms \
-             FROM reading_daily WHERE user_id = ? AND local_day >= ? AND local_day <= ? \
-             GROUP BY local_day ORDER BY local_day ASC",
-            [user_id.into(), from.into(), to.into()],
-        ))
+    let rows = days_read(user_id)
+        .filter(reading_daily::Column::LocalDay.gte(from))
+        .filter(reading_daily::Column::LocalDay.lte(to))
+        .order_by_asc(reading_daily::Column::LocalDay)
+        .into_tuple::<(String, i64, i64)>()
+        .all(db)
         .await
         .map_err_to_response()?;
-    Ok(json!({
-        "days": rows.iter().map(|r| json!({
-            "localDay": str_col(r, "local_day"),
-            "ayahsRead": i64_col(r, "ayahs_read"),
-            "ms": i64_col(r, "ms"),
-        })).collect::<Vec<_>>(),
-    }))
+    Ok(json!({ "days": days_json(rows) }))
 }
 
 fn ensure_day_span(from: &str, to: &str) -> Result<(), ErrorResponse> {

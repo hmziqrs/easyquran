@@ -3,13 +3,13 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Duration as ChronoDuration, FixedOffset, Utc};
 use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr,
-    EntityTrait, PaginatorTrait, QueryFilter, QuerySelect, Statement, Value,
+    ColumnTrait, Condition, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, QuerySelect,
 };
 use serde_json::{json, Map, Value as Json};
 use tracing::warn;
 
-use crate::db::sea_models::{comment_flag, email_suppression, user, user_ban};
+use crate::db::sea_models::{comment_flag, email_suppression, rate_limit_event, user, user_ban};
 
 pub const NOT_MEASURABLE: &str = "not measurable";
 pub const WINDOW_DAYS: i64 = 7;
@@ -176,19 +176,19 @@ async fn bans_created_and_revoked(
 }
 
 async fn blocks_by_key_class(db: &DatabaseConnection, cutoff_epoch: i64) -> Result<Json, DbErr> {
-    let rows = db
-        .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "SELECT key_class, COUNT(*) FROM rate_limit_events \
-             WHERE event = 'block_created' AND issued_at >= ? \
-             GROUP BY key_class ORDER BY key_class",
-            vec![Value::from(cutoff_epoch)],
-        ))
+    let rows: Vec<(String, i64)> = rate_limit_event::Entity::find()
+        .select_only()
+        .column(rate_limit_event::Column::KeyClass)
+        .column_as(rate_limit_event::Column::Id.count(), "blocks")
+        .filter(rate_limit_event::Column::Event.eq("block_created"))
+        .filter(rate_limit_event::Column::IssuedAt.gte(cutoff_epoch))
+        .group_by(rate_limit_event::Column::KeyClass)
+        .order_by_asc(rate_limit_event::Column::KeyClass)
+        .into_tuple()
+        .all(db)
         .await?;
     let mut map = Map::new();
-    for row in rows {
-        let class: String = row.try_get_by_index(0)?;
-        let n: i64 = row.try_get_by_index(1)?;
+    for (class, n) in rows {
         map.insert(class, json!(n));
     }
     Ok(Json::Object(map))
@@ -260,7 +260,7 @@ fn db_and_wal_bytes(db_path: Option<&Path>) -> Json {
 mod tests {
     use super::*;
     use migration::{Migrator, MigratorTrait};
-    use sea_orm::{ConnectOptions, Database};
+    use sea_orm::{ConnectOptions, ConnectionTrait, Database};
 
     async fn migrated_db() -> DatabaseConnection {
         let mut opt = ConnectOptions::new("sqlite::memory:".to_string());

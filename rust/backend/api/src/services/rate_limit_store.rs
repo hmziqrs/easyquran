@@ -6,13 +6,16 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rux_request_gate::{BlockScope, BucketSnapshot, InMemoryStore};
+use sea_orm::sea_query::OnConflict;
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseTransaction, DbErr, Statement, TransactionError,
-    TransactionTrait, Value,
+    ColumnTrait, Condition, ConnectionTrait, DatabaseBackend, DatabaseTransaction, DbErr,
+    EntityTrait, QueryFilter, QuerySelect, Set, Statement, TransactionError, TransactionTrait,
+    Value,
 };
 use tracing::warn;
 
 use crate::config::env::env_u64;
+use crate::db::sea_models::{rate_limit_event, rate_limit_state};
 
 const CREATE_TABLE: &str = "CREATE TABLE IF NOT EXISTS rate_limit_state (
     key TEXT PRIMARY KEY,
@@ -178,32 +181,31 @@ pub(crate) async fn flush_window(
         Box::pin(async move {
             let prior = load_prior_blocks(txn).await?;
 
-            txn.execute(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "DELETE FROM rate_limit_state WHERE fixed_expires_at <= ? AND block_until_at <= ?",
-                vec![Value::from(now), Value::from(now)],
-            ))
-            .await?;
+            rate_limit_state::Entity::delete_many()
+                .filter(rate_limit_state::Column::FixedExpiresAt.lte(now))
+                .filter(rate_limit_state::Column::BlockUntilAt.lte(now))
+                .exec(txn)
+                .await?;
 
             for s in &snaps {
-                txn.execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Sqlite,
-                    "INSERT INTO rate_limit_state \
-                     (key, fixed_count, fixed_expires_at, block_until_at, block_scope) \
-                     VALUES (?, ?, ?, ?, ?) \
-                     ON CONFLICT(key) DO UPDATE SET \
-                     fixed_count=excluded.fixed_count, \
-                     fixed_expires_at=excluded.fixed_expires_at, \
-                     block_until_at=excluded.block_until_at, \
-                     block_scope=excluded.block_scope",
-                    vec![
-                        Value::from(s.key.clone()),
-                        Value::from(s.fixed_count as i64),
-                        Value::from(s.fixed_expires_at),
-                        Value::from(s.block_until_at),
-                        Value::from(s.block_scope.as_str()),
-                    ],
-                ))
+                rate_limit_state::Entity::insert(rate_limit_state::ActiveModel {
+                    key: Set(s.key.clone()),
+                    fixed_count: Set(s.fixed_count as i64),
+                    fixed_expires_at: Set(s.fixed_expires_at),
+                    block_until_at: Set(s.block_until_at),
+                    block_scope: Set(s.block_scope.as_str().to_string()),
+                })
+                .on_conflict(
+                    OnConflict::column(rate_limit_state::Column::Key)
+                        .update_columns([
+                            rate_limit_state::Column::FixedCount,
+                            rate_limit_state::Column::FixedExpiresAt,
+                            rate_limit_state::Column::BlockUntilAt,
+                            rate_limit_state::Column::BlockScope,
+                        ])
+                        .to_owned(),
+                )
+                .exec_without_returning(txn)
                 .await?;
             }
 
@@ -232,23 +234,23 @@ struct LedgerRow {
 }
 
 async fn load_prior_blocks(txn: &DatabaseTransaction) -> Result<Vec<PriorBlock>, DbErr> {
-    let rows = txn
-        .query_all(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "SELECT key, block_until_at, block_scope FROM rate_limit_state \
-             WHERE block_until_at > 0",
-            Vec::<Value>::new(),
-        ))
+    let rows: Vec<(String, i64, String)> = rate_limit_state::Entity::find()
+        .select_only()
+        .column(rate_limit_state::Column::Key)
+        .column(rate_limit_state::Column::BlockUntilAt)
+        .column(rate_limit_state::Column::BlockScope)
+        .filter(rate_limit_state::Column::BlockUntilAt.gt(0))
+        .into_tuple()
+        .all(txn)
         .await?;
-    rows.into_iter()
-        .map(|row| {
-            Ok(PriorBlock {
-                key: row.try_get_by_index(0)?,
-                block_until_at: row.try_get_by_index(1)?,
-                scope: row.try_get_by_index(2)?,
-            })
+    Ok(rows
+        .into_iter()
+        .map(|(key, block_until_at, scope)| PriorBlock {
+            key,
+            block_until_at,
+            scope,
         })
-        .collect()
+        .collect())
 }
 
 async fn write_block_transitions(
@@ -288,21 +290,17 @@ async fn write_block_transitions(
 
     for row in rows {
         let class = key_class(&row.key);
-        txn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "INSERT INTO rate_limit_events \
-             (key, key_class, scope, event, issued_at, expires_at, retention_class) \
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-            vec![
-                Value::from(row.key),
-                Value::from(class),
-                Value::from(row.scope),
-                Value::from(row.event),
-                Value::from(row.issued_at),
-                Value::from(row.issued_at + LEDGER_RETENTION_SECS),
-                Value::from(LEDGER_RETENTION_CLASS),
-            ],
-        ))
+        rate_limit_event::Entity::insert(rate_limit_event::ActiveModel {
+            key: Set(row.key),
+            key_class: Set(class),
+            scope: Set(row.scope),
+            event: Set(row.event.to_string()),
+            issued_at: Set(row.issued_at),
+            expires_at: Set(row.issued_at + LEDGER_RETENTION_SECS),
+            retention_class: Set(LEDGER_RETENTION_CLASS.to_string()),
+            ..Default::default()
+        })
+        .exec_without_returning(txn)
         .await?;
     }
     Ok(())
@@ -317,12 +315,14 @@ pub async fn delete_ban_rows(
     let fixed_key = fixed_key.to_string();
     db.transaction::<_, (), DbErr>(|txn| {
         Box::pin(async move {
-            txn.execute(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                "DELETE FROM rate_limit_state WHERE key = ? OR key = ?",
-                vec![Value::from(ban_key), Value::from(fixed_key)],
-            ))
-            .await?;
+            rate_limit_state::Entity::delete_many()
+                .filter(
+                    Condition::any()
+                        .add(rate_limit_state::Column::Key.eq(ban_key))
+                        .add(rate_limit_state::Column::Key.eq(fixed_key)),
+                )
+                .exec(txn)
+                .await?;
             Ok(())
         })
     })
@@ -341,19 +341,13 @@ pub async fn delete_limit_rows(
     if keys.is_empty() {
         return Ok(());
     }
-    let sql = format!(
-        "DELETE FROM rate_limit_state WHERE key IN ({})",
-        vec!["?"; keys.len()].join(", ")
-    );
-    let values: Vec<Value> = keys.iter().cloned().map(Value::from).collect();
+    let keys = keys.to_vec();
     db.transaction::<_, (), DbErr>(|txn| {
         Box::pin(async move {
-            txn.execute(Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
-                sql,
-                values,
-            ))
-            .await?;
+            rate_limit_state::Entity::delete_many()
+                .filter(rate_limit_state::Column::Key.is_in(keys))
+                .exec(txn)
+                .await?;
             Ok(())
         })
     })

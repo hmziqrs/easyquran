@@ -83,6 +83,22 @@ describe("account screens", () => {
     await app.waitUntil(() => (app.storage()["easyquran.native.settings"] ?? "").includes('"palette":"ink"'));
   });
 
+  test("an account font this phone lacks is left alone until another is picked", async () => {
+    const app = await open(ENTRY, {
+      platform: "android",
+      host: { params: { path: "/settings/reading" } },
+      storage: { "easyquran.native.settings": JSON.stringify({ arabicFont: "amiri", arabicSize: 40 }) },
+    });
+    const saved = (): string => app.storage()["easyquran.native.settings"] ?? "";
+    await app.waitFor("text:40");
+    await app.press("id:reading-arabic-font");
+    await app.waitFor("text:KFGQPC Uthman Taha Naskh v1");
+    expect(app.shows("text:Amiri")).toBe(false);
+    expect(saved()).toContain('"arabicFont":"amiri"');
+    await app.press("text:KFGQPC Uthman Taha Naskh v1");
+    await app.waitUntil(() => saved().includes('"arabicFont":"taha_v1"'));
+  });
+
   test("login validates before calling the api", async () => {
     const app = await at("/login");
     await app.press("id:login-submit");

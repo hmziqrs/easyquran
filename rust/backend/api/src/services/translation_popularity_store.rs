@@ -1,11 +1,14 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use sea_orm::sea_query::{Alias, Expr, OnConflict};
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, Statement, TransactionError,
-    TransactionTrait, Value,
+    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, EntityTrait, Set, Statement,
+    TransactionError, TransactionTrait, Value,
 };
 use tracing::warn;
+
+use crate::db::sea_models::translation_popularity;
 
 const HALF_LIFE_SECS: f64 = 7.0 * 24.0 * 60.0 * 60.0;
 
@@ -57,6 +60,16 @@ pub async fn load_ranked(db: &DatabaseConnection) -> Vec<(String, f64)> {
     }
 }
 
+fn add_hits() -> OnConflict {
+    use translation_popularity::{Column, Entity};
+    let hits_total = Expr::col((Entity, Column::HitsTotal))
+        .add(Expr::col((Alias::new("excluded"), Column::HitsTotal)));
+    OnConflict::column(Column::Id)
+        .update_columns([Column::Score, Column::LastHitAt, Column::UpdatedAt])
+        .value(Column::HitsTotal, hits_total)
+        .to_owned()
+}
+
 pub async fn flush(
     db: &DatabaseConnection,
     snapshot: &[(String, u64)],
@@ -91,12 +104,9 @@ pub async fn flush(
                 }
             }
             for id in &stale {
-                txn.execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Sqlite,
-                    "DELETE FROM translation_popularity WHERE id = ?",
-                    vec![Value::from(id.clone())],
-                ))
-                .await?;
+                translation_popularity::Entity::delete_by_id(id.clone())
+                    .exec(txn)
+                    .await?;
             }
             for (id, committed_hits) in snapshot_owned.iter().filter(|(_, h)| *h > 0) {
                 if !catalogue_owned.contains(id) {
@@ -107,24 +117,15 @@ pub async fn flush(
                 let elapsed = (now - prev_updated_at).max(0) as f64;
                 let score_now = decay_score(prev_score, elapsed) + *committed_hits as f64;
                 let hits_inc = *committed_hits as i64;
-                txn.execute(Statement::from_sql_and_values(
-                    DatabaseBackend::Sqlite,
-                    "INSERT INTO translation_popularity \
-                     (id, score, hits_total, last_hit_at, updated_at) \
-                     VALUES (?, ?, ?, ?, ?) \
-                     ON CONFLICT(id) DO UPDATE SET \
-                     score=excluded.score, \
-                     hits_total=translation_popularity.hits_total + excluded.hits_total, \
-                     last_hit_at=excluded.last_hit_at, \
-                     updated_at=excluded.updated_at",
-                    vec![
-                        Value::from(id.clone()),
-                        Value::from(score_now),
-                        Value::from(hits_inc),
-                        Value::from(now),
-                        Value::from(now),
-                    ],
-                ))
+                translation_popularity::Entity::insert(translation_popularity::ActiveModel {
+                    id: Set(id.clone()),
+                    score: Set(score_now),
+                    hits_total: Set(hits_inc),
+                    last_hit_at: Set(Some(now)),
+                    updated_at: Set(now),
+                })
+                .on_conflict(add_hits())
+                .exec_without_returning(txn)
                 .await?;
                 stored.insert(id.clone(), (score_now, prev_hits_total + hits_inc, now));
             }

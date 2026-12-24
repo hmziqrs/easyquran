@@ -7,6 +7,7 @@ import { ArabicAyah, plainSegments } from "../../ui";
 import { ReaderPrefs } from "../reader/prefs";
 import { ChoiceRow, Intro, Section, SegmentRow, SettingsPage, SliderRow, SwitchRow } from "./kit";
 import { ARABIC_FONTS, ARABIC_SIZE, changePrefs, prefs, TRANSLATION_FONTS, TRANSLATION_SIZE } from "./prefs";
+import { FONT_BY_WEB_ID, webFontId } from "./webSettings";
 
 function scripts(): string[] {
   return EqQuran.enabledScripts();
@@ -27,6 +28,16 @@ function fontLabel(id: string): string {
   return tr(`settings_reading_font_${id}`, id);
 }
 
+function fontChoices(): string[] {
+  const shipped = EqQuran.shippedArabicFonts();
+  return ARABIC_FONTS.filter((font) => shipped.includes(webFontId(font) ?? ""));
+}
+
+function fontIndex(): number {
+  const rendered = EqQuran.renderedArabicFont(webFontId(prefs().arabicFont) ?? "");
+  return Math.max(0, fontChoices().indexOf(FONT_BY_WEB_ID[rendered] ?? ""));
+}
+
 export function ReadingSettings(): JSX.Element {
   return (
     <SettingsPage testID="settings-reading">
@@ -43,10 +54,10 @@ export function ReadingSettings(): JSX.Element {
         </If>
         <ChoiceRow
           title={tr("settings_reading_arabic_font", "Arabic font")}
-          items={ARABIC_FONTS.map(fontLabel)}
-          selected={Math.max(0, ARABIC_FONTS.indexOf(prefs().arabicFont))}
+          items={fontChoices().map(fontLabel)}
+          selected={fontIndex()}
           testID="reading-arabic-font"
-          onSelect={(index) => changePrefs({ arabicFont: ARABIC_FONTS[index] ?? prefs().arabicFont })}
+          onSelect={(index) => changePrefs({ arabicFont: fontChoices()[index] ?? prefs().arabicFont })}
         />
         <SliderRow
           title={tr("reader_arabic_text_size", "Arabic text size")}

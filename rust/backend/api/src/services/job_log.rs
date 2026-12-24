@@ -1,5 +1,7 @@
-use sea_orm::{ConnectionTrait, DatabaseBackend, DatabaseConnection, Statement, Value};
+use sea_orm::{DatabaseConnection, EntityTrait, Set};
 use tracing::warn;
+
+use crate::db::sea_models::job_run;
 
 pub const JOB_RUNS_RETENTION_SECS: i64 = 90 * 86_400;
 pub const JOB_RUNS_RETENTION_CLASS: &str = "job_log_90d";
@@ -22,23 +24,18 @@ pub async fn record(
     outcome: &str,
     detail: Option<&str>,
 ) {
-    let result = db
-        .execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            "INSERT INTO job_runs \
-             (job, started_at, finished_at, outcome, detail, expires_at, retention_class) \
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-            vec![
-                Value::from(job),
-                Value::from(started_at),
-                Value::from(finished_at),
-                Value::from(outcome),
-                Value::from(detail.map(str::to_string)),
-                Value::from(finished_at + JOB_RUNS_RETENTION_SECS),
-                Value::from(JOB_RUNS_RETENTION_CLASS),
-            ],
-        ))
-        .await;
+    let result = job_run::Entity::insert(job_run::ActiveModel {
+        job: Set(job.to_string()),
+        started_at: Set(started_at),
+        finished_at: Set(finished_at),
+        outcome: Set(outcome.to_string()),
+        detail: Set(detail.map(str::to_string)),
+        expires_at: Set(finished_at + JOB_RUNS_RETENTION_SECS),
+        retention_class: Set(JOB_RUNS_RETENTION_CLASS.to_string()),
+        ..Default::default()
+    })
+    .exec_without_returning(db)
+    .await;
     if let Err(e) = result {
         warn!(job, error = %e, "failed to record job run (non-fatal)");
     }
@@ -48,7 +45,7 @@ pub async fn record(
 mod tests {
     use super::*;
     use migration::{Migrator, MigratorTrait};
-    use sea_orm::{ConnectOptions, Database};
+    use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseBackend, Statement};
 
     #[tokio::test]
     async fn record_writes_row_with_retention_fields() {

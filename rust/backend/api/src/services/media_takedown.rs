@@ -4,14 +4,14 @@ use std::time::Duration;
 use aws_sdk_s3::Client as S3Client;
 use chrono::Utc;
 use sea_orm::{
-    ColumnTrait, ConnectionTrait, DatabaseConnection, DbBackend, EntityTrait, QueryFilter,
+    ColumnTrait, ConnectionTrait, DatabaseConnection, DbBackend, EntityTrait, QueryFilter, Set,
     Statement, TransactionTrait, Value,
 };
 use serde_json::json;
 use tracing::{info, warn};
 
 use crate::db::sea_models::media::url::build_public_file_url;
-use crate::db::sea_models::{media, media_variant};
+use crate::db::sea_models::{media, media_deletion, media_variant};
 use crate::error::{DbResult, ErrorCode, ErrorResponse};
 
 use super::audit::{self, AuditAction, AuditEvent};
@@ -148,43 +148,35 @@ pub async fn remove_rows(
     let now = Utc::now().timestamp();
     let keys_json = json!(object_keys).to_string();
 
-    txn.execute(Statement::from_sql_and_values(
-        DbBackend::Sqlite,
-        "DELETE FROM media_variants WHERE media_id = ?",
-        vec![Value::from(media.id)],
-    ))
-    .await
-    .map_err(ErrorResponse::from)?;
-
-    let removed = txn
-        .execute(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            "DELETE FROM media WHERE id = ?",
-            vec![Value::from(media.id)],
-        ))
+    media_variant::Entity::delete_many()
+        .filter(media_variant::Column::MediaId.eq(media.id))
+        .exec(&txn)
         .await
         .map_err(ErrorResponse::from)?;
-    if removed.rows_affected() != 1 {
+
+    let removed = media::Entity::delete_many()
+        .filter(media::Column::Id.eq(media.id))
+        .exec(&txn)
+        .await
+        .map_err(ErrorResponse::from)?;
+    if removed.rows_affected != 1 {
         return Err(
             ErrorResponse::new(ErrorCode::FileNotFound).with_message("Media record not found")
         );
     }
 
-    let values: Vec<Value> = vec![
-        Value::from(media.id),
-        Value::from(media.bucket.clone()),
-        Value::from(keys_json),
-        Value::from(media.uploader_id),
-        Value::from(actor_id),
-        Value::from(now),
-        Value::from(now + TOMBSTONE_RETENTION_SECS),
-        Value::from(TOMBSTONE_RETENTION_CLASS.to_string()),
-    ];
-    txn.execute(Statement::from_sql_and_values(
-        DbBackend::Sqlite,
-        "INSERT INTO media_deletions (media_id, bucket, object_keys, uploader_id, deleted_by, deleted_at, expires_at, retention_class) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        values,
-    ))
+    media_deletion::Entity::insert(media_deletion::ActiveModel {
+        media_id: Set(media.id),
+        bucket: Set(media.bucket.clone()),
+        object_keys: Set(keys_json),
+        uploader_id: Set(media.uploader_id),
+        deleted_by: Set(Some(actor_id)),
+        deleted_at: Set(now),
+        expires_at: Set(now + TOMBSTONE_RETENTION_SECS),
+        retention_class: Set(TOMBSTONE_RETENTION_CLASS.to_string()),
+        ..Default::default()
+    })
+    .exec_without_returning(&txn)
     .await
     .map_err(ErrorResponse::from)?;
 

@@ -1,23 +1,14 @@
 use crate::error::{DbResult, ErrorCode, ErrorResponse};
 use ruxlog_types::PaginatedList;
 use sea_orm::entity::prelude::*;
-use sea_orm::{
-    ConnectionTrait, DatabaseBackend, IntoActiveModel, Order, QueryOrder, QuerySelect, Statement,
-};
+use sea_orm::sea_query::{Alias, OnConflict, SimpleExpr};
+use sea_orm::{IntoActiveModel, Order, QueryOrder, QuerySelect, Set};
 use tracing::{instrument, warn};
 
 use super::{
-    Column, Entity, Model, NewSuppression, SuppressionListItem, SuppressionQuery,
+    ActiveModel, Column, Entity, Model, NewSuppression, SuppressionListItem, SuppressionQuery,
     SuppressionReason, SuppressionUpsert,
 };
-
-fn reason_str(r: SuppressionReason) -> &'static str {
-    match r {
-        SuppressionReason::Bounce => "bounce",
-        SuppressionReason::Complaint => "complaint",
-        SuppressionReason::Manual => "manual",
-    }
-}
 
 impl Entity {
     pub const PER_PAGE: u64 = 50;
@@ -36,33 +27,41 @@ impl Entity {
         let now = chrono::Utc::now().fixed_offset();
         let perm = up.permanent || up.reason != SuppressionReason::Bounce;
 
-        const SQL: &str = r#"INSERT INTO email_suppression
-            (recipient, reason, source, diagnostic, permanent, blocks_transactional, last_seen, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (recipient) DO UPDATE SET
-                permanent = email_suppression.permanent OR EXCLUDED.permanent,
-                blocks_transactional = email_suppression.blocks_transactional OR EXCLUDED.blocks_transactional,
-                reason = CASE WHEN email_suppression.permanent
-                              THEN email_suppression.reason ELSE EXCLUDED.reason END,
-                source = EXCLUDED.source,
-                diagnostic = EXCLUDED.diagnostic,
-                last_seen = EXCLUDED.last_seen,
-                updated_at = EXCLUDED.updated_at"#;
-        conn.execute(Statement::from_sql_and_values(
-            DatabaseBackend::Sqlite,
-            SQL,
-            vec![
-                recipient.into(),
-                reason_str(up.reason).into(),
-                up.source.into(),
-                up.diagnostic.into(),
-                perm.into(),
-                up.blocks_transactional.into(),
-                now.into(),
-                now.into(),
-                now.into(),
-            ],
-        ))
+        let stored = |column: Column| SimpleExpr::from(Expr::col((Entity, column)));
+        let excluded = |column: Column| Expr::col((Alias::new("excluded"), column));
+        let either = |column: Column| stored(column).or(excluded(column).into());
+        let on_conflict = OnConflict::column(Column::Recipient)
+            .value(Column::Permanent, either(Column::Permanent))
+            .value(
+                Column::BlocksTransactional,
+                either(Column::BlocksTransactional),
+            )
+            .value(
+                Column::Reason,
+                Expr::case(stored(Column::Permanent), stored(Column::Reason))
+                    .finally(excluded(Column::Reason)),
+            )
+            .update_columns([
+                Column::Source,
+                Column::Diagnostic,
+                Column::LastSeen,
+                Column::UpdatedAt,
+            ])
+            .to_owned();
+        Entity::insert(ActiveModel {
+            recipient: Set(recipient.to_owned()),
+            reason: Set(up.reason),
+            source: Set(up.source),
+            diagnostic: Set(up.diagnostic),
+            permanent: Set(perm),
+            blocks_transactional: Set(up.blocks_transactional),
+            last_seen: Set(now),
+            created_at: Set(now),
+            updated_at: Set(now),
+            ..Default::default()
+        })
+        .on_conflict(on_conflict)
+        .exec_without_returning(conn)
         .await?;
 
         Self::find_by_recipient(conn, recipient)
@@ -162,5 +161,42 @@ impl Entity {
             }
             Err(err) => Err(err.into()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use migration::{Migrator, MigratorTrait};
+    use sea_orm::{ConnectOptions, Database};
+
+    fn event(reason: SuppressionReason, blocks_transactional: bool) -> SuppressionUpsert {
+        SuppressionUpsert {
+            reason,
+            source: None,
+            diagnostic: None,
+            permanent: false,
+            blocks_transactional,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_later_soft_bounce_never_lifts_a_complaint() {
+        let mut opt = ConnectOptions::new("sqlite::memory:".to_string());
+        opt.max_connections(1);
+        let db = Database::connect(opt).await.unwrap();
+        Migrator::up(&db, None).await.unwrap();
+        let soft = event(SuppressionReason::Bounce, false);
+        Entity::upsert(&db, "a@x.test", soft).await.unwrap();
+
+        let complaint = event(SuppressionReason::Complaint, true);
+        let row = Entity::upsert(&db, "a@x.test", complaint).await.unwrap();
+        assert_eq!(row.reason, SuppressionReason::Complaint);
+        assert!(row.permanent && row.blocks_transactional);
+
+        let soft = event(SuppressionReason::Bounce, false);
+        let row = Entity::upsert(&db, "a@x.test", soft).await.unwrap();
+        assert_eq!(row.reason, SuppressionReason::Complaint);
+        assert!(row.permanent && row.blocks_transactional);
     }
 }
