@@ -1,5 +1,6 @@
 import { groupBy } from "es-toolkit";
 
+import { byScore } from "./scoring";
 import type { PaletteEntry, PaletteGroup, PaletteQuery, PaletteSource } from "./types";
 
 export const DEFAULT_SOURCE_LIMIT = 7;
@@ -113,7 +114,7 @@ export function sectionsFor(entries: readonly PaletteEntry[]): PaletteSection[] 
   return paletteGroups()
     .flatMap((group) => {
       const grouped = byGroup[group.id];
-      return grouped ? [{ group, entries: grouped }] : [];
+      return grouped ? [{ group, entries: byScore(grouped) }] : [];
     })
     .sort((a, b) => topScore(b.entries) - topScore(a.entries) || a.group.order - b.group.order);
 }

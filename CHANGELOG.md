@@ -6,6 +6,23 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-25
+
+_A better search panel_
+
+### Changed
+
+- The search panel is wider, sits in the middle of the screen and shows more results at once, on frosted glass.
+- Voice search is a microphone button next to the search field.
+- Search, Settings and the site pages are one list in the search panel, each with its own icon.
+- The name in the header and footer fills with blue caustic glass when you point at it.
+
+### Fixed
+
+- The voice button and close button in the search panel can be reached with the keyboard.
+- Results no longer jump down while the Quran text is being searched.
+- In Arabic, the search field has an Arabic hint and surah numbers sit on the correct side.
+
 ## [1.2.0] - 2026-12-25
 
 _Translation notes and a better translation picker_

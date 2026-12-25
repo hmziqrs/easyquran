@@ -6,13 +6,13 @@
 // #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { palette_group_actions } from "#lib/paraglide/messages/palette_group_actions.js";
-export { palette_group_app_pages } from "#lib/paraglide/messages/palette_group_app_pages.js";
 export { palette_group_jump_to } from "#lib/paraglide/messages/palette_group_jump_to.js";
 export { palette_group_quran_text } from "#lib/paraglide/messages/palette_group_quran_text.js";
 export { palette_group_ranges } from "#lib/paraglide/messages/palette_group_ranges.js";
 export { palette_group_recent_queries } from "#lib/paraglide/messages/palette_group_recent_queries.js";
 export { palette_group_sajdas } from "#lib/paraglide/messages/palette_group_sajdas.js";
-export { palette_group_settings } from "#lib/paraglide/messages/palette_group_settings.js";
 export { palette_group_site } from "#lib/paraglide/messages/palette_group_site.js";
 export { palette_group_surahs } from "#lib/paraglide/messages/palette_group_surahs.js";
 export { palette_group_translation_text } from "#lib/paraglide/messages/palette_group_translation_text.js";
+export { palette_placeholder } from "#lib/paraglide/messages/palette_placeholder.js";
+export { palette_try } from "#lib/paraglide/messages/palette_try.js";

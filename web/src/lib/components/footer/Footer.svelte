@@ -3,6 +3,7 @@
   import type { FooterColumn } from "@hmziqrs/brand-core/vocabulary";
   import { focusRing } from "@hmziqrs/brand-core/recipes";
 
+  import MaterialLogo from "#lib/components/brand/MaterialLogo.svelte";
   import { SITE } from "#lib/config/site.js";
   import type {
     FooterLink,
@@ -48,19 +49,21 @@
   );
 </script>
 
-<SiteFooter
-  variant="columns"
-  wordmark={brand}
-  href={publicHref(homeHref)}
-  lede={copy.blurb}
-  {columns}
-  status={{ label: `v${version}`, href: publicHref("/changelog") }}
-  family={false}
-  legal={`© ${year} ${brand}. ${copy.builtBy} `}
->
-  {#snippet legalAfter()}
-    <a class={creditLink} href={SITE.ownerUrl} {...externalLinkAttrs(SITE.ownerUrl, { me: true })}
-      >{SITE.owner}</a
-    >
-  {/snippet}
-</SiteFooter>
+<MaterialLogo name={brand}>
+  <SiteFooter
+    variant="columns"
+    wordmark={brand}
+    href={publicHref(homeHref)}
+    lede={copy.blurb}
+    {columns}
+    status={{ label: `v${version}`, href: publicHref("/changelog") }}
+    family={false}
+    legal={`© ${year} ${brand}. ${copy.builtBy} `}
+  >
+    {#snippet legalAfter()}
+      <a class={creditLink} href={SITE.ownerUrl} {...externalLinkAttrs(SITE.ownerUrl, { me: true })}
+        >{SITE.owner}</a
+      >
+    {/snippet}
+  </SiteFooter>
+</MaterialLogo>

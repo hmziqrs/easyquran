@@ -13,7 +13,7 @@ function searchHref(): Path {
 
 export const searchRoutesSource: PaletteSource = {
   id: SOURCE_ID,
-  groups: [PaletteGroups.AppPages],
+  groups: [PaletteGroups.Site],
   limit: 1,
 
   entries({ parsed }) {
@@ -27,7 +27,7 @@ export const searchRoutesSource: PaletteSource = {
       {
         id: `${SOURCE_ID}:search`,
         sourceId: SOURCE_ID,
-        groupId: PaletteGroups.AppPages.id,
+        groupId: PaletteGroups.Site.id,
         label,
         detail,
         icon: "search",

@@ -22,7 +22,7 @@ export const searchRecentsSource: PaletteSource = {
       sourceId: SOURCE_ID,
       groupId: PaletteGroups.RecentQueries.id,
       label: q,
-      icon: "search",
+      icon: "history",
       score: 0,
       keepOpen: true,
       run: () => commandPalette.setQuery(q),

@@ -13,7 +13,7 @@ function settingsHref(): Path {
 
 export const settingsRoutesSource: PaletteSource = {
   id: SOURCE_ID,
-  groups: [PaletteGroups.Settings],
+  groups: [PaletteGroups.Site],
   limit: 2,
 
   entries({ parsed }) {
@@ -29,10 +29,10 @@ export const settingsRoutesSource: PaletteSource = {
       {
         id: `${SOURCE_ID}:settings`,
         sourceId: SOURCE_ID,
-        groupId: PaletteGroups.Settings.id,
+        groupId: PaletteGroups.Site.id,
         label,
         detail,
-        icon: "rows",
+        icon: "gear",
         score,
         href: target,
         dedupeKey: `href:${target}`,
