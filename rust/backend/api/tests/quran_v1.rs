@@ -857,7 +857,7 @@ async fn cors_no_cookies_on_every_public_route() {
         "/quran/sajdas", "/quran/sajdas/1",
         "/quran/scripts", "/quran/random", "/quran/health/ready",
         "/quran/sources/uthmani/surah/2", "/quran/sources/uthmani/range?from=1&to=7",
-        "/quran/sources",
+        "/quran/sources", "/quran/footnotes/qul.r101.uz-alauddin/1",
         "/quran/openapi.json",
         "/quran/search?q=%D8%A7%D9%84%D8%AD%D9%85%D8%AF",
     ];

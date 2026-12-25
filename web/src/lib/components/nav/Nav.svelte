@@ -1,12 +1,23 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
+  import Bookmark from "@lucide/svelte/icons/bookmark";
+  import BookOpen from "@lucide/svelte/icons/book-open";
+  import CircleUserRound from "@lucide/svelte/icons/circle-user-round";
+  import FileText from "@lucide/svelte/icons/file-text";
+  import Layers from "@lucide/svelte/icons/layers";
+  import LibraryBig from "@lucide/svelte/icons/library-big";
+  import Menu from "@lucide/svelte/icons/menu";
+  import Moon from "@lucide/svelte/icons/moon";
+  import Search from "@lucide/svelte/icons/search";
+  import Settings from "@lucide/svelte/icons/settings";
+  import Sun from "@lucide/svelte/icons/sun";
+  import X from "@lucide/svelte/icons/x";
   import { page } from "$app/state";
   import { cn } from "#lib/utils.js";
   import { prefs } from "#lib/stores/prefs.svelte.js";
   import { online } from "#lib/offline/online.svelte.js";
   import { authState } from "#lib/auth/auth-state.svelte.js";
   import { authModal } from "#lib/auth/auth-modal.svelte.js";
-  import { Icon, type IconName } from "#lib/components/icon/index.js";
   import { Brand } from "#lib/components/brand/index.js";
   import { SearchTrigger } from "#lib/components/search/index.js";
   import { Sheet, SheetContent, SheetTitle } from "@hmziqrs/brand-svelte/ui/sheet";
@@ -49,7 +60,6 @@
   interface NavIndexLink {
     readonly label: string;
     readonly href: string;
-    readonly icon?: IconName;
   }
 
   let {
@@ -126,13 +136,15 @@
     return path === href || path.startsWith(`${href}/`);
   }
 
-  function indexLinkIcon(link: NavIndexLink): IconName {
-    if (link.icon) return link.icon;
-    const segment = link.href.replace(/\/+$/, "").split("/").at(-1);
-    if (segment === "juz") return "continuous";
-    if (segment === "pages") return "page";
-    if (segment === "yours") return "bookmark";
-    return "book";
+  const INDEX_ICONS: Partial<Record<string, Component>> = {
+    juz: Layers,
+    pages: FileText,
+    yours: LibraryBig,
+  };
+
+  function indexLinkIcon(link: NavIndexLink): Component {
+    const segment = link.href.replace(/\/+$/, "").split("/").at(-1) ?? "";
+    return INDEX_ICONS[segment] ?? BookOpen;
   }
 
   let accountHref: "/account" | "/login" = $derived(
@@ -142,9 +154,9 @@
   let offline = $derived(online.hydrated && !online.online);
 
   const panelLinks = $derived([
-    { href: publicHref("/search"), icon: "search", label: copy.searchPage },
-    { href: publicHref("/bookmarks"), icon: "bookmark", label: copy.bookmarks },
-    { href: publicHref("/settings"), icon: "rows", label: copy.settings },
+    { href: publicHref("/search"), icon: Search, label: copy.searchPage },
+    { href: publicHref("/bookmarks"), icon: Bookmark, label: copy.bookmarks },
+    { href: publicHref("/settings"), icon: Settings, label: copy.settings },
   ] as const);
 
   function toggle() {
@@ -217,7 +229,7 @@
                 onclick={onAccountClick}
                 class={iconButton}
               >
-                <Icon name="user" size={18} />
+                <CircleUserRound class="size-5" aria-hidden="true" />
               </a>
             {/snippet}
           </TooltipTrigger>
@@ -235,7 +247,11 @@
                 aria-label={open ? copy.closePanel : copy.openPanel}
                 class={iconButton}
               >
-                <Icon name={open ? "x" : "menu"} size={20} />
+                {#if open}
+                  <X class="size-5" aria-hidden="true" />
+                {:else}
+                  <Menu class="size-5" aria-hidden="true" />
+                {/if}
               </button>
             {/snippet}
           </TooltipTrigger>
@@ -261,6 +277,7 @@
     {#if indexLinks.length > 0}
       <ul class="flex flex-col gap-1 border-t border-border pt-4">
         {#each indexLinks as link (link.href)}
+          {const LinkIcon = $derived(indexLinkIcon(link))}
           <li>
             <a
               href={link.href}
@@ -268,7 +285,7 @@
               onclick={close}
               class={panelRow}
             >
-              <Icon name={indexLinkIcon(link)} size={16} />
+              <LinkIcon class="size-4" aria-hidden="true" />
               {link.label}
             </a>
           </li>
@@ -285,7 +302,7 @@
             onclick={close}
             class={panelRow}
           >
-            <Icon name={link.icon} size={16} />
+            <link.icon class="size-4" aria-hidden="true" />
             {link.label}
           </a>
         </li>
@@ -306,7 +323,11 @@
         aria-label={copy.toggleTheme}
         class={panelRow}
       >
-        <Icon name={prefs.theme === "dark" ? "moon" : "sun"} size={16} />
+        {#if prefs.theme === "dark"}
+          <Moon class="size-4" aria-hidden="true" />
+        {:else}
+          <Sun class="size-4" aria-hidden="true" />
+        {/if}
         {copy.appearance}
         <span class="ms-auto text-sm text-muted-foreground">{copy.themeNames[prefs.theme]}</span>
       </button>

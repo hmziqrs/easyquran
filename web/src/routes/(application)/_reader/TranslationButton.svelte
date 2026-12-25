@@ -9,6 +9,7 @@
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { TranslationModal } from "#lib/components/translation/index.js";
+  import { changeTypography } from "./typography-change";
 
   let {
     routeTranslationId = null,
@@ -99,5 +100,5 @@
     </Tooltip>
   </TooltipProvider>
 
-  <TranslationModal bind:open {onStackChanged} />
+  <TranslationModal bind:open {onStackChanged} applyChange={changeTypography} />
 </div>

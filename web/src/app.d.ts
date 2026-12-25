@@ -1,5 +1,5 @@
 declare global {
-  const __RELEASE_VERSION__: string;
+  const __WORD_MEANINGS__: boolean;
   namespace App {
     interface PageState {
       surahReader?: unknown;

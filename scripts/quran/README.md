@@ -20,6 +20,26 @@ one-shot build; identity = plain id string + byte size, never a hash. Run:
 bun scripts/quran/build-uthmani-annotated.ts
 ```
 
+## Translation footnotes
+
+Footnotes live in one immutable sidecar, `db/quran/footnotes/footnotes-2026-12.sqlite`
+(R2 `tanzil/footnotes/`). The translation databases are never touched.
+
+```bash
+bun scripts/quran/mirror-footnotes.ts
+bun scripts/quran/build-footnotes.ts
+bun test scripts/quran/footnotes.test.ts
+```
+
+The mirror step is resumable and caches one raw `qul.tarteel.ai/foot_notes/{id}` page per QUL
+note under `db/quran/footnotes/mirror` (about 100,000 requests, a few hours at concurrency 3). A
+QUL note is served only when fetched by its exact id; the build refuses to run until every id has
+been asked for. QuranEnc notes come from the local QuranEnc mirrors. A note keeps the source's
+number as its marker, or `""` when it has none; the reader lists notes whose marker is not in the
+verse under a Notes button. The build also writes `web/src/lib/data/footnotes.json` and a
+per-translation coverage report, `db/quran/footnotes/coverage.json`. The sidecar is optional at
+provisioning; without it the API answers with empty notes.
+
 Paths, expected byte sizes, and catalogue come from tracked baked maps/constants. Publisher
 validates each local file and checks SQLite headers before contacting R2. It never hashes or
 modifies Quran data.

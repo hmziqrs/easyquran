@@ -3,7 +3,7 @@
   import TabStrip from "@hmziqrs/brand-svelte/components/tab-strip.svelte";
   import SettingRow from "@hmziqrs/brand-svelte/blocks/app/settings/setting-row.svelte";
   import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
 
   import {
     TRANSLATION_FAMILIES,
@@ -81,7 +81,14 @@
   const specimenIsTajweed = $derived(reader.arabicScript === QuranSourceId.Tajweed);
   const specimenIsIndopak = $derived(reader.arabicScript === QuranSourceId.Indopak);
 
+  let WordByWord = $state<Component | null>(null);
+
   onMount(() => {
+    if (__WORD_MEANINGS__) {
+      void import("./WordByWordSetting.svelte").then((module) => {
+        WordByWord = module.default;
+      });
+    }
     for (const fontId of enabledArabicFontIds(clientQuranEnvironment())) {
       void loadArabicFont(fontId);
     }
@@ -365,6 +372,10 @@
         </div>
       </TooltipProvider>
     </SettingRow>
+
+    {#if WordByWord}
+      <WordByWord />
+    {/if}
 
     <SettingRow
       label={copy.resume}

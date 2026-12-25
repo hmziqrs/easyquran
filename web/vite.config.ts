@@ -5,9 +5,9 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
 import { paraglideOptions } from "./paraglide.config.js";
+import { releaseVersion } from "./release-version.ts";
 import { previewSecurityHeaders } from "./vite-plugin-preview-headers.ts";
 import { quranArtifacts } from "./vite-plugin-quran.ts";
-import { releaseVersion } from "./vite-plugin-release.ts";
 
 export default defineConfig({
   // why: adapter-bun externalizes `dependencies`, but the web image ships no node_modules.
@@ -46,12 +46,12 @@ export default defineConfig({
   plugins: [
     previewSecurityHeaders(),
     quranArtifacts(),
-    releaseVersion(),
     brandTextures({ emit: false }),
     tailwindcss(),
     brandI18n({ paraglide: paraglideOptions, sources: false }),
     sveltekit({
       version: {
+        name: releaseVersion(),
         pollInterval: 0,
       },
       compilerOptions: {
@@ -71,6 +71,8 @@ export default defineConfig({
           "/og.png",
           "/azkar",
           "/sitemap.xml",
+          "/sitemap-index.xml",
+          "/sitemap-0.xml",
           "/llms.txt",
           "/llms-full.txt",
           "/account",

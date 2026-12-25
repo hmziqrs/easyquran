@@ -145,6 +145,10 @@ if [ "$MODE" = "all" ]; then
     assert_sqlite "$DEST/translations/$file"
     assert_size "$DEST/translations/$file" "$want"
   done < <(translation_files)
+  if get_optional "tanzil/footnotes/footnotes-2026-12.sqlite" "$DEST/footnotes/footnotes-2026-12.sqlite"; then
+    assert_sqlite "$DEST/footnotes/footnotes-2026-12.sqlite"
+    assert_size "$DEST/footnotes/footnotes-2026-12.sqlite" 123658240
+  fi
   write_catalogue
 fi
 

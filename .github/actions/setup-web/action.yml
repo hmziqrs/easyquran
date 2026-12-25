@@ -5,7 +5,7 @@ inputs:
   bun-version:
     description: Bun version to install (kept in sync with deploy/Dockerfile.web)
     required: false
-    default: "1.4.4"
+    default: "1.5.0"
   save-cache:
     description: Save caches on miss (enable on a single job to avoid concurrent cache races)
     required: false

@@ -6,21 +6,20 @@
     reader_commentary_label,
     reader_translation_empty_verse,
   } from "#lib/i18n/m/reader.js";
-  import {
-    isTafsirTranslation,
-    parseTransliterationSegments,
-    type TransliterationSegment,
-  } from "#lib/quran/text-marks.js";
+  import { isTafsirTranslation } from "#lib/quran/text-marks.js";
+  import TranslationText from "./TranslationText.svelte";
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
   import type { StackedTranslation } from "#lib/data/quran-types.js";
 
   let {
+    vKey,
     stacked = [],
     stackedPending = [],
     stackedErrored = [],
     errorLabel = "",
     leadId = undefined,
   }: {
+    vKey: string;
     stacked?: readonly StackedTranslation[];
     stackedPending?: readonly string[];
     stackedErrored?: readonly string[];
@@ -75,11 +74,6 @@
     return t.text.trim() === "";
   }
 
-  function laneTranslit(t: StackedTranslation): readonly TransliterationSegment[] | null {
-    if (laneEmpty(t) || !t.text.includes("<")) return null;
-    return parseTransliterationSegments(t.text);
-  }
-
   function commentaryWord(): string {
     return reader_commentary_label(undefined, { locale: getLocale() as UiLocale });
   }
@@ -106,7 +100,6 @@
       >
     {:else}
       {const tafsir = $derived(isTafsirTranslation(row.t.sourceId))}
-      {const translit = $derived(laneTranslit(row.t))}
       <span
         class={["verse-extra", tafsir && "verse-extra--tafsir"]}
         dir={row.t.direction}
@@ -115,13 +108,7 @@
       >
         {#if laneEmpty(row.t)}
           <span class="verse-missing">{verseEmptyNote(row.t.name ?? row.t.language)}</span>
-        {:else if translit}
-          {#each translit as segment, index (index)}
-            {#if segment.underline}<u class="translit-long">{segment.text}</u>
-            {:else if segment.strong}<b class="translit-assimilated">{segment.text}</b>
-            {:else}{segment.text}{/if}
-          {/each}
-        {:else}{row.t.text}{/if}
+        {:else}<TranslationText text={row.t.text} sourceId={row.t.sourceId} {vKey} />{/if}
         <span class="verse-extra-credit" dir={row.t.direction}>— <bdi>{laneCredit(row.t)}{#if tafsir} ({commentaryWord()}){/if}</bdi></span>
       </span>
     {/if}

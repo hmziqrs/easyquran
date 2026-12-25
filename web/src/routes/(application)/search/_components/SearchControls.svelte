@@ -62,7 +62,7 @@
       type="button"
       onclick={onTogglePicker}
       aria-expanded={pickerOpen}
-      class="inline-flex h-9 items-center gap-2 rounded-control border border-border px-4 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
+      class="inline-flex h-11 items-center gap-2 rounded-control border border-border px-4 md:h-9 text-sm font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground"
     >
       {copy.filterOpen}
       {#if selected.length > 0}
@@ -73,9 +73,9 @@
 
     {#each selected as chip (chip.id)}
       <span
-        class="inline-flex h-9 items-center gap-2 rounded-control border border-transparent bg-primary px-3 text-xs font-medium text-primary-foreground"
+        class="inline-flex h-11 max-w-full items-center gap-2 rounded-control border border-transparent bg-primary ps-3 pe-1 md:h-9 md:pe-3 text-xs font-medium text-primary-foreground"
       >
-        <span class="max-w-48 truncate">{chip.name}</span>
+        <span class="min-w-0 max-w-48 truncate">{chip.name}</span>
         <Tooltip>
           <TooltipTrigger>
             {#snippet child({ props })}
@@ -84,7 +84,7 @@
                 type="button"
                 onclick={() => onRemove(chip.id)}
                 aria-label={`${chip.name} ×`}
-                class="p-1 opacity-80 transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
+                class="flex size-11 flex-none cursor-pointer items-center justify-center rounded-control-inner opacity-80 md:size-auto md:p-1 transition-opacity hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-foreground"
               >
                 ×
               </button>

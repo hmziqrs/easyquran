@@ -10,10 +10,8 @@
     type TranslationDirection,
   } from "#lib/data/quran-types.js";
   import { parseTajweedSegments, tajweedRuleColor } from "#lib/quran/view/tajweed.js";
-  import {
-    parseTransliterationSegments,
-    stripTransliterationMarkup,
-  } from "#lib/quran/text-marks.js";
+  import { hasTransliterationMarks, plainTranslationText } from "#lib/quran/text-marks.js";
+  import TranslationText from "./TranslationText.svelte";
   import type { UiLocale } from "#lib/i18n/locales.js";
   import { translationIdFromSegments } from "#lib/data/quran.js";
   import { TRANSLATION_BY_ID } from "#lib/data/translations.js";
@@ -37,6 +35,7 @@
     translationLang,
     translationDirection,
     translationName,
+    translationSourceId,
     pending = false,
     arabicPending = false,
     leadId,
@@ -59,6 +58,7 @@
     translationLang?: string;
     translationDirection?: TranslationDirection;
     translationName?: string;
+    translationSourceId?: string;
     pending?: boolean;
     arabicPending?: boolean;
     leadId?: string;
@@ -111,11 +111,7 @@
   const flowDirection = $derived(routeTranslationEntry?.direction ?? translationDirection ?? "auto");
 
   const mainEmpty = $derived(translationActive && !pending && text.trim() === "");
-  const mainTranslit = $derived(
-    translationActive && !pending && !mainEmpty && text.includes("<")
-      ? parseTransliterationSegments(text)
-      : null,
-  );
+  const mainSourceId = $derived(translationSourceId ?? routeTranslationEntry?.id);
 
   function verseEmptyNote(who: string): string {
     return reader_translation_empty_verse(
@@ -129,8 +125,13 @@
   }
 
   const showsTranslitLegend = $derived(
-    mainTranslit !== null || stacked.some((t) => t.text.includes("<")),
+    (translationActive && !pending && hasTransliterationMarks(text)) ||
+      stacked.some((t) => hasTransliterationMarks(t.text)),
   );
+
+  function plainLanes(): StackedTranslation[] {
+    return stacked.map((t) => ({ ...t, text: plainTranslationText(t.text, t.sourceId) }));
+  }
 
   function translitLegend(): string {
     return reader_transliteration_legend(undefined, { locale: getLocale() as UiLocale });
@@ -143,7 +144,8 @@
       })
       .catch(() => {});
     if (WORD_SOURCES.length === 0) return;
-    void import("./VerseWords.svelte")
+    const words = __WORD_MEANINGS__ ? import("./WordMeaningWords.svelte") : import("./VerseWords.svelte");
+    void words
       .then((module) => {
         Words = module.default;
       })
@@ -187,13 +189,7 @@
         {#if pending}<span class="flow-pending" aria-hidden="true"></span>
         {:else if mainEmpty}
           <span class="verse-missing">{verseEmptyNote(mainEmptyWho())}</span>
-        {:else if mainTranslit}
-          {#each mainTranslit as segment, index (index)}
-            {#if segment.underline}<u class="translit-long">{segment.text}</u>
-            {:else if segment.strong}<b class="translit-assimilated">{segment.text}</b>
-            {:else}{segment.text}{/if}
-          {/each}
-        {:else}{text}{/if}<span
+        {:else}<TranslationText {text} sourceId={mainSourceId} {vKey} />{/if}<span
           class="ayah-marker translation-marker"
           data-verse-anchor={vKey}>{n}</span
         >
@@ -228,7 +224,7 @@
     {/if}
 
     {#if reader.isVerseMode && hasLanes}
-      <StackedLanes {stacked} {stackedPending} {stackedErrored} errorLabel={stackedErrorLabel} {leadId} />
+      <StackedLanes {vKey} {stacked} {stackedPending} {stackedErrored} errorLabel={stackedErrorLabel} {leadId} />
     {/if}
 
     {#if showsTranslitLegend}
@@ -236,7 +232,11 @@
     {/if}
 
     {#if Tools}
-      <Tools text={stripTransliterationMarkup(text)} {vKey} lanes={stacked} />
+      <Tools
+        text={translationActive ? plainTranslationText(text, mainSourceId) : text}
+        {vKey}
+        lanes={plainLanes()}
+      />
     {/if}
   </div>
 </li>
@@ -311,15 +311,6 @@
     padding-block: 0.25rem;
   }
 
-  .translit-long {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
-  }
-
-  .translit-assimilated {
-    font-weight: var(--font-weight-semibold);
-  }
 
   .verse-text--arabic {
     line-height: 2.15;

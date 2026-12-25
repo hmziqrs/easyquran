@@ -20,6 +20,8 @@ use utoipa::OpenApi;
         crate::modules::quran_v1::dto::SearchResponse,
         crate::modules::quran_v1::dto::SearchHit,
         crate::modules::quran_v1::dto::Highlight,
+        crate::modules::quran_v1::dto::Footnote,
+        crate::modules::quran_v1::dto::SurahFootnotes,
         crate::quran::Script,
         crate::quran::Place,
         crate::quran::Bismillah,

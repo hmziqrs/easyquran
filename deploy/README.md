@@ -21,7 +21,7 @@ no network calls. Everything is built outside the deploy and COPYed in.
 **Primary publisher + deploy trigger: CI** (`.github/workflows/images.yml`). On every master push and `v*`
 tag (PRs build without pushing) it builds both images natively on `ubuntu-26.04-arm`
 runners — no zig, no qemu anywhere: web = `deploy/fetch-quran-db.sh` + `bun run --filter web
-build` (PUBLIC_ENV=prod, Node 24 + bun 1.4), api = `cargo build --release --locked
+build` (PUBLIC_ENV=prod, Node 24 + bun 1.5), api = `cargo build --release --locked
 -p ruxlog --features vendored-openssl --target aarch64-unknown-linux-gnu`. It pushes
 `ghcr.io/hmziqrs/easyquran-{web,api}` tagged `latest` + short sha (plus `v*` on tags,
 `pr-N` on PRs). After both images from a master push publish, CI calls Dokploy's
@@ -72,8 +72,8 @@ fails on pull.
   `Dockerfile.<name>.dockerignore` so BuildKit ships only `web/build` / `rust/target/…`
   and runtime assets.
 - `Dockerfile.web` runs the adapter-bun server **on the bun runtime**
-  (`oven/bun:1.4.4-slim`). The SvelteKit build also runs under bun — on the host/CI now:
-  adapter-bun calls `Bun.build` during `adapt()`, and bun 1.4+ implements `node:sqlite`,
+  (`oven/bun:1.5.0-slim`). The SvelteKit build also runs under bun — on the host/CI now:
+  adapter-bun calls `Bun.build` during `adapt()`, and bun 1.5+ implements `node:sqlite`,
   so the Arabic prerender reads the sqlite corpus under bun too. `web/server.ts` is a
   custom `Bun.serve` entry over the adapter's emitted hand-off (`build/adapter-bun.js`:
   the kit server + the build-time asset table) — see "Web delivery contract" below for

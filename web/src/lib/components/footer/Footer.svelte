@@ -9,6 +9,7 @@
     FooterResolvedCopy,
     MarketingFooterLinks,
   } from "#lib/i18n/marketing-copy.js";
+  import { version } from "$app/env";
   import { publicHref } from "#lib/i18n/public-href.js";
   import { cn, externalLinkAttrs } from "#lib/utils.js";
 
@@ -53,7 +54,7 @@
   href={publicHref(homeHref)}
   lede={copy.blurb}
   {columns}
-  status={{ label: `v${__RELEASE_VERSION__}`, href: publicHref("/changelog") }}
+  status={{ label: `v${version}`, href: publicHref("/changelog") }}
   family={false}
   legal={`© ${year} ${brand}. ${copy.builtBy} `}
 >

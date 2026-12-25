@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { building } from "$app/env";
 import type { RequestEvent } from "@sveltejs/kit";
-import type { Handle } from "@sveltejs/kit/hooks";
+import type { Handle, ServerInit } from "@sveltejs/kit/hooks";
 
 import { APPEAL_HEADERS, isAppealPath } from "#lib/appeal/route.js";
 import { QURAN } from "#lib/config/site.js";
@@ -19,7 +19,7 @@ import {
   preferredType,
 } from "#lib/server/markdown-negotiation.js";
 import { QURAN_DATA } from "#lib/server/quran-data.js";
-import { diskCacheKey, getCachedHtml, setCachedHtml } from "#lib/server/quran-disk-cache.js";
+import { clearCachedHtml, diskCacheKey, getCachedHtml, setCachedHtml } from "#lib/server/quran-disk-cache.js";
 import {
   localizedReaderLocale,
   parseReaderRoute,
@@ -32,8 +32,6 @@ import {
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
 const NEGOTIABLE_TYPES = ["text/html", "text/markdown"];
-
-const packPattern = /^\/offline\/pack\.[A-Za-z0-9_-]+\.json$/u;
 
 const NONCE_PLACEHOLDER = "%csp-nonce%";
 
@@ -116,9 +114,7 @@ function responseSetsCookie(response: Response): boolean {
 }
 
 function isImmutableAssetPath(pathname: string): boolean {
-  return (
-    pathname.startsWith("/_app/immutable/") || pathname.startsWith("/_quran/tanzil/") || packPattern.test(pathname)
-  );
+  return pathname.startsWith("/_app/immutable/") || pathname.startsWith("/_quran/tanzil/");
 }
 
 function applyCacheControl(response: Response, pathname: string, requestHasAuthCookie: boolean): void {
@@ -491,6 +487,10 @@ function applyMarkdownFallbackAndLink(
   }
   return response;
 }
+
+export const init: ServerInit = async () => {
+  if (!building) await clearCachedHtml();
+};
 
 export const handle: Handle = async ({ event, resolve }) => {
   const { pathname } = event.url;

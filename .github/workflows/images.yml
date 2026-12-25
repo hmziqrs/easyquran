@@ -24,10 +24,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: ./.github/actions/setup-web
         with:
           save-cache: "true"
+
+      - name: Release version check
+        run: bun web/scripts/check-release-version.ts
 
       - name: Cache Quran databases
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9

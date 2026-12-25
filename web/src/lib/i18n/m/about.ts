@@ -2,7 +2,7 @@
 //
 // About page.
 //
-// 13 messages. Import this barrel, never
+// 15 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { about_credit_project_by } from "#lib/paraglide/messages/about_credit_project_by.js";
@@ -18,3 +18,5 @@ export { about_sources_arabic } from "#lib/paraglide/messages/about_sources_arab
 export { about_sources_heading } from "#lib/paraglide/messages/about_sources_heading.js";
 export { about_sources_note } from "#lib/paraglide/messages/about_sources_note.js";
 export { about_sources_translations } from "#lib/paraglide/messages/about_sources_translations.js";
+export { about_sources_transliteration } from "#lib/paraglide/messages/about_sources_transliteration.js";
+export { about_sources_transliteration_credit } from "#lib/paraglide/messages/about_sources_transliteration_credit.js";

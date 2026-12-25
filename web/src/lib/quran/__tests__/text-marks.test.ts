@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { TRANSLATION_BY_ID } from "#lib/data/translations.js";
 import {
   isTafsirTranslation,
-  parseTransliterationSegments,
-  stripTransliterationMarkup,
+  parseTranslationSegments,
+  plainTranslationText,
   TAFSIR_TRANSLATION_IDS,
 } from "#lib/quran/text-marks.js";
 
@@ -35,36 +35,56 @@ describe("isTafsirTranslation (TRX-01 frozen allow-list)", () => {
   });
 });
 
-describe("parseTransliterationSegments (TRX-02)", () => {
-  it("returns one unmarked segment for plain text", () => {
-    expect(parseTransliterationSegments("In the name of God")).toEqual([
-      { text: "In the name of God", underline: false, strong: false },
+function marked(text: string): [string, string][] {
+  return parseTranslationSegments(text).map((segment) => [segment.text, segment.note ?? ""]);
+}
+
+describe("parseTranslationSegments", () => {
+  it("parses transliteration runs with case-insensitive closers", () => {
+    expect(parseTranslationSegments("All<u>a</U>hi a<b>l</B>r").map((s) => [s.text, s.underline, s.strong])).toEqual([
+      ["All", false, false],
+      ["a", true, false],
+      ["hi a", false, false],
+      ["l", false, true],
+      ["r", false, false],
     ]);
   });
 
-  it("parses underline and strong runs with case-insensitive closers", () => {
-    expect(parseTransliterationSegments("Bismi All<u>a</U>hi a<b>l</B>rra<u>h</U>m")).toEqual([
-      { text: "Bismi All", underline: false, strong: false },
-      { text: "a", underline: true, strong: false },
-      { text: "hi a", underline: false, strong: false },
-      { text: "l", underline: false, strong: true },
-      { text: "rra", underline: false, strong: false },
-      { text: "h", underline: true, strong: false },
-      { text: "m", underline: false, strong: false },
+  it("reads plain, quoted and wrapped footnote tags as references", () => {
+    expect(marked('a<sup foot_note=231153>1</sup> b<a class=f><sup foot_note="182954">2</sup></a>')).toEqual([
+      ["a", ""],
+      ["1", "231153"],
+      [" b", ""],
+      ["2", "182954"],
     ]);
   });
 
-  it("passes a stray < through verbatim instead of dropping it", () => {
-    expect(parseTransliterationSegments("a < b")).toEqual([{ text: "a < b", underline: false, strong: false }]);
+  it("rebuilds a footnote id that has a tag nested inside it", () => {
+    expect(marked("x<sup foot_note=33<sup foot_note=326538>2</sup>3>1</sup>")).toEqual([
+      ["x", ""],
+      ["1", "3323"],
+    ]);
+  });
+
+  it("keeps angle brackets that are part of the translation", () => {
+    const text = "a < b, <جەننەت> and &gt;Dienet Gott. < Ich war Zeuge";
+    expect(plainTranslationText(text)).toBe(text);
   });
 });
 
-describe("stripTransliterationMarkup (TRX-02 copy path)", () => {
-  it("removes the tags and keeps every letter", () => {
-    expect(stripTransliterationMarkup("Bismi All<u>a</U>hi a<b>l</B>rra<u>h</U>m")).toBe("Bismi Allahi alrrahm");
+describe("plainTranslationText", () => {
+  it("drops references and grammatical marks and keeps wrapped words", () => {
+    expect(
+      plainTranslationText(
+        "<span class=h>Master</span><sup foot_note=1>1</sup> of you<sup>sg</sup> <small>(all)</small> day <sup foot_note=2>2</sup>.",
+      ),
+    ).toBe("Master of you (all) day.");
+    expect(plainTranslationText("Bismi All<u>a</U>hi a<b>l</B>rra<u>h</U>m")).toBe("Bismi Allahi alrrahm");
   });
 
-  it("leaves plain text untouched", () => {
-    expect(stripTransliterationMarkup("a < b")).toBe("a < b");
+  it("treats a bracket number as a reference only for QuranEnc translations with notes", () => {
+    expect(plainTranslationText("Mercy[4] to all [١].", "quranenc.en.saheeh")).toBe("Mercy to all.");
+    expect(plainTranslationText("Mercy[4]", "en.sahih")).toBe("Mercy[4]");
+    expect(plainTranslationText("Mercy[4]")).toBe("Mercy[4]");
   });
 });

@@ -3,11 +3,11 @@ import { resolve } from "node:path";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vitest/config";
 
+import { releaseVersion } from "./release-version.ts";
 import { quranArtifacts } from "./vite-plugin-quran.ts";
-import { releaseVersion } from "./vite-plugin-release.ts";
 
 export default defineConfig({
-  plugins: [quranArtifacts(), releaseVersion(), sveltekit()],
+  plugins: [quranArtifacts(), sveltekit({ version: { name: releaseVersion() } })],
   resolve: {
     alias: {
       $paraglide: resolve(import.meta.dirname, "src/lib/paraglide"),

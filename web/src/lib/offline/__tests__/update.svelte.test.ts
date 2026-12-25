@@ -14,7 +14,6 @@ import {
 import { createUpdate } from "#lib/offline/update.svelte.js";
 
 const RELOAD_GUARD = "easyquran.reload-guard";
-const PAINT_KEY = "easyquran.update.waiting";
 const DISMISS_KEY = "easyquran.update.dismissed";
 
 const { envMock, updatedMock, registerSwMock } = vi.hoisted(() => ({
@@ -273,17 +272,6 @@ describe("UpdateStore.available getter", () => {
 });
 
 describe("UpdateStore.hydrate", () => {
-  it("legacy-cleans the stale paint key instead of trusting it", async () => {
-    localStorage.setItem(PAINT_KEY, "1");
-    const store = createUpdate();
-    store.hydrate();
-    await flush();
-    expect(localStorage.getItem(PAINT_KEY)).toBeNull();
-    expect(store.waiting).toBe(false);
-    expect(store.available).toBe(false);
-    store.dispose();
-  });
-
   it("uses SvelteKit version checks only when service workers are unavailable", async () => {
     const store = createUpdate();
     store.hydrate();
@@ -396,7 +384,7 @@ describe("UpdateStore version handshake", () => {
     expect(store.available).toBe(true);
     store.dismiss();
     expect(store.dismissed).toBe(true);
-    expect(sessionStorage.getItem(DISMISS_KEY)).toBe("*");
+    expect(sessionStorage.getItem(DISMISS_KEY)).toBe("v:");
 
     waiting.replyWith("app-1");
     await flush();
@@ -484,6 +472,7 @@ describe("UpdateStore version surface (settings App section)", () => {
     await flush();
     expect(store.installedVersion).toBe("app-1");
     expect(store.waitingVersion).toBe("app-2");
+    expect(store.latestVersion).toBe("app-2");
     store.dispose();
   });
 

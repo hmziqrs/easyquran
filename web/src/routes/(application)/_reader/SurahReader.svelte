@@ -19,6 +19,7 @@
   import { TooltipProvider } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { clientQuranEnvironment } from "#lib/quran/client-environment.js";
   import { isScriptEnabled } from "#lib/quran/script-availability.js";
+  import { verseMetrics } from "#lib/stores/verse-metrics.svelte.js";
   import { quranWorker } from "#lib/quran/worker-client.js";
   import { TRANSLATION_CATALOGUE, TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
   import type { ReadTierStatus } from "#lib/quran/fetch.js";
@@ -26,6 +27,7 @@
     virtualPageWindow,
   } from "#lib/quran/virtual-pages.js";
   import { bodyText } from "#lib/quran/view/source-view.js";
+  import { plainTranslationText } from "#lib/quran/text-marks.js";
   import { headerText } from "#lib/quran/view/presentation.js";
   // why: the brand barrel pulls Brand -> config/site -> $app/env/public, which breaks this module graph.
   import Bismillah from "#lib/components/brand/Bismillah.svelte";
@@ -147,6 +149,7 @@
   let userScrolled = false;
   let layoutRepairPending = false;
   let stableAnchor: ViewportAnchor | null = null;
+  let heldAnchor: ViewportAnchor | null = null;
   let positionQueue = Promise.resolve();
   const loadAheadPx = 900;
   const visibleLocalPage = $derived(activeLocalPage ?? initial?.page.localPage ?? 1);
@@ -212,7 +215,7 @@
     const translationSize = Number.parseFloat(reader.translationSizePx ?? "17");
     if (reader.isReadingMode) {
       return pages.map((pageData) => {
-        const text = pageData.ayahs.map((ayah) => rowView(ayah, pageData).text).join(" ");
+        const text = pageData.ayahs.map((ayah) => plainRowText(rowView(ayah, pageData))).join(" ");
         const size = showsTranslation ? translationSize : arabicSize;
         const lineHeight = showsTranslation ? 1.9 : 2.35;
         const openerHeight = pageData.page.startAyah === 1 && headerText(pageData.normalization) ? 88 : 0;
@@ -222,8 +225,8 @@
     return pages.flatMap((pageData) => pageData.ayahs.map((ayah) => {
       const view = rowView(ayah, pageData);
       const lanes = lanesFor(ayah.key, view.lead);
-      let estimate = 86 + estimateTextHeight(view.text, arabicSize, readerWidth, 2.15);
-      for (const lane of lanes) estimate += 34 + estimateTextHeight(lane.text, translationSize, Math.min(readerWidth, 720), 1.85);
+      let estimate = 86 + estimateTextHeight(plainRowText(view), arabicSize, readerWidth, verseMetrics.arabicLineHeight);
+      for (const lane of lanes) estimate += 34 + estimateTextHeight(plainTranslationText(lane.text, lane.sourceId), translationSize, Math.min(readerWidth, 720), 1.85);
       return { kind: "ayah", key: `${pageData.page.localPage}:${ayah.key}`, verseKey: ayah.key, localPage: pageData.page.localPage, ayah, pageData, estimate };
     }));
   });
@@ -256,8 +259,8 @@
 
   function repairReaderItem(node: HTMLElement): void {
     const rect = node.getBoundingClientRect();
-    if (!clientMounted || suppressScroll || layoutRepairPending || !stableAnchor || rect.bottom <= 0 || rect.top >= window.innerHeight) return;
-    const anchor = stableAnchor;
+    if (!clientMounted || suppressScroll || layoutRepairPending || !(heldAnchor ?? stableAnchor) || rect.bottom <= 0 || rect.top >= window.innerHeight) return;
+    const anchor = heldAnchor ?? stableAnchor;
     layoutRepairPending = true;
     void preserveViewportFrom(() => anchor, () => undefined, true).finally(() => {
       layoutRepairPending = false;
@@ -265,11 +268,13 @@
   }
 
   async function settleAnchor(anchor: ViewportAnchor): Promise<void> {
-    for (let settle = 0; settle < 3; settle += 1) {
-      const before = window.scrollY;
+    let steadyFrames = 0;
+    for (let frame = 0; frame < 20 && steadyFrames < 3; frame += 1) {
       await nextFrame();
+      await virtualList?.prepareAnchor(anchor);
+      const before = window.scrollY;
       if (!restoreAnchor(anchor)) break;
-      if (Math.abs(window.scrollY - before) <= 0.5) break;
+      steadyFrames = Math.abs(window.scrollY - before) <= 0.5 ? steadyFrames + 1 : 0;
     }
   }
 
@@ -410,6 +415,7 @@
     readonly translationLang: string | undefined;
     readonly translationDirection?: TranslationDirection;
     readonly translationName?: string;
+    readonly translationSourceId?: string;
     readonly pending: boolean;
     readonly arabicPending: boolean;
     readonly script: QuranScript;
@@ -446,6 +452,7 @@
         translationLang: flowLanguage,
         translationDirection: flowDirection,
         translationName: flowName ?? undefined,
+        translationSourceId: flowId ?? undefined,
         pending: flowed === null,
         arabicPending: false,
         script: pageData.normalization.script,
@@ -461,6 +468,10 @@
       script: pageData.normalization.script,
       lead: null,
     };
+  }
+
+  function plainRowText(view: RowView): string {
+    return plainTranslationText(view.text, view.translationSourceId ?? sourceId);
   }
 
   function lanesFor(key: string, lead: StackedTranslation | null): readonly StackedTranslation[] {
@@ -523,14 +534,27 @@
   $effect(() => registerTypographyWrapper(changeTypography));
 
   function changeTypography(change: () => void): void {
-    void preserveViewport(change, true);
+    const anchor = (heldAnchor ??= captureAnchor());
+    change();
+    void preserveViewportFrom(() => anchor, () => undefined, true);
   }
+
+  $effect(() => {
+    if ([...stackedController.state.status.values()].includes("loading")) return;
+    untrack(() => {
+      const anchor = heldAnchor;
+      if (anchor) void preserveViewportFrom(() => anchor, () => undefined, true);
+    });
+  });
 
   function cachePage(pageData: SurahLocalPageData): void {
     reader.seedAyahs(
       pageData.ayahs.map((ayah) => ({
         key: ayah.key,
-        text: bodyText(ayah.text, ayah.ayah, pageData.normalization),
+        text: plainTranslationText(
+          bodyText(ayah.text, ayah.ayah, pageData.normalization),
+          pageData.normalization.sourceId,
+        ),
       })),
     );
   }
@@ -865,17 +889,25 @@
     return window.scrollY >= document.documentElement.scrollHeight - window.innerHeight - 1;
   }
 
-  function onUserInput(): void {
+  function releaseHeldAnchor(event: Event): void {
+    if (event.target instanceof Element && event.target.closest("[role=dialog]")) return;
+    heldAnchor = null;
+  }
+
+  function onUserInput(event: Event): void {
+    releaseHeldAnchor(event);
     sawUserInput = true;
   }
 
   function onWheel(event: WheelEvent): void {
+    releaseHeldAnchor(event);
     sawUserInput = true;
     const direction = Math.sign(event.deltaY);
     if (direction !== 0 && atScrollBoundary(direction)) processScroll(direction);
   }
 
   function onTouchStart(event: TouchEvent): void {
+    releaseHeldAnchor(event);
     sawUserInput = true;
     touchY = event.touches[0]?.clientY ?? null;
   }
@@ -906,6 +938,7 @@
     ) {
       return;
     }
+    releaseHeldAnchor(event);
     sawUserInput = true;
     if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home") {
       processScroll(-1);
@@ -1019,6 +1052,7 @@
       translationLang={view.translationLang}
       translationDirection={view.translationDirection}
       translationName={view.translationName}
+      translationSourceId={view.translationSourceId}
       pending={view.pending}
       arabicPending={view.arabicPending}
       leadId={view.lead?.sourceId}
@@ -1058,7 +1092,7 @@
       <div class="reading-flow" dir={flowRtl ? "rtl" : undefined}>
         {#each entry.pageData.ayahs as ayah (ayah.key)}
           {const view = $derived(rowView(ayah, entry.pageData))}
-          <ReadingAyah text={view.text} n={ayah.ayah} vKey={ayah.key} isTranslation={view.isTranslation ?? showsTranslation} translationLang={view.translationLang ?? routeEntry?.languageCode} translationDirection={view.translationDirection} translationName={view.translationName} pending={view.pending} script={view.script} />
+          <ReadingAyah text={view.text} n={ayah.ayah} vKey={ayah.key} isTranslation={view.isTranslation ?? showsTranslation} translationLang={view.translationLang ?? routeEntry?.languageCode} translationDirection={view.translationDirection} translationName={view.translationName} translationSourceId={view.translationSourceId} pending={view.pending} script={view.script} />
         {/each}
       </div>
       {#if entry.localPage < initial.pageCount}

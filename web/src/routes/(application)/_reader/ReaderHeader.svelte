@@ -46,7 +46,7 @@
     <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <span>{surahMeta(initial.surah)}</span>
       {#if routeTranslationName}
-        <Tag tone="brand" marker>{routeTranslationName}</Tag>
+        <Tag tone="brand" marker class="min-w-0 max-w-full"><span class="truncate">{routeTranslationName}</span></Tag>
       {/if}
     </div>
   </div>

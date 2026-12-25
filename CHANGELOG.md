@@ -6,6 +6,31 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-25
+
+_Translation notes and a better translation picker_
+
+### Added
+
+- Translator footnotes for 139 translations. Tap the small number in a verse to read the note.
+- A "With notes" filter in the translation picker and on the search page.
+- A credit for the transliteration on the About page.
+
+### Changed
+
+- On phones, the translation picker shows each selected translation on its own row, with larger buttons and Back and Done at the bottom.
+- App updates follow the version in this changelog.
+- New search, account and menu icons in the header.
+- The word popover no longer lists the source and licence.
+- The sitemap is now a sitemap index.
+
+### Fixed
+
+- Raw tags no longer show inside translations, copied verses or search results.
+- The reader keeps your place when you change translations or the text size.
+- Labels in the word popover sit on the correct side in English.
+- Arrows in the translation picker and azkar pages point the right way in Arabic.
+
 ## [1.1.1] - 2026-12-24
 
 _Sidebar fix_

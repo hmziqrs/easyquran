@@ -22,9 +22,9 @@ Blocked by: F19
 
 #### F21. Word-by-word
 
-Build: Coordinates, tokens, popovers and gate are built and dark (`web/src/lib/quran/words/`). Left: add the licensed source to the registry with meaning, transliteration, licence and offline delivery.
-Files: `web/src/lib/quran/words/`
-Done when: every token maps to its source word; reader text bytes are unchanged.
+Build: Quran.com word-by-word in 8 languages works in development and is off in production (`productionEnabled: false` in `web/src/lib/quran/words/meaning-sources.ts`). Left: clear the licence, put the built `db/quran/words/*.sqlite` where the production build reads them (not on R2 before the licence is cleared), then turn a source on. Meanings are not precached for offline use. Hindi, Turkish and Tamil are incomplete at the source.
+Files: `web/src/lib/quran/words/`, `web/vite-plugin-words.ts`, `scripts/quran/mirror-words.ts`, `scripts/quran/build-words.ts`
+Done when: the licence is recorded and an enabled source ships in a production build.
 Blocked by: O23
 
 #### F22. More tafsir sources

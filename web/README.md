@@ -1,6 +1,6 @@
 # EasyQuran — web
 
-SvelteKit 3 + Svelte 5 (runes). TS strict. Tailwind v4. `@hmziqrs/brand-*` 0.3.0. Firebase. Vite + Vitest + Oxlint + Oxfmt. `adapter-bun`: Arabic reader routes stay prerendered; translation routes render on demand and use bounded 7-day disk-TTL HTML caching (see `docs/contracts/quran-system.md`). Build and serve both run on Bun — `bun run build` shells out to `bun run --bun vite build` (adapter-bun's `adapt()` calls `Bun.build`) and `bun start` is `bun server.ts`, so builds need bun ≥ 1.4 on PATH even from Node shells.
+SvelteKit 3 + Svelte 5 (runes). TS strict. Tailwind v4. `@hmziqrs/brand-*` 0.3.0. Firebase. Vite + Vitest + `bun lint` + `bun check` + Oxfmt. `adapter-bun`: Arabic reader routes stay prerendered; translation routes render on demand and use bounded 7-day disk-TTL HTML caching (see `docs/contracts/quran-system.md`). Build and serve both run on Bun — `bun run build` shells out to `bun run --bun vite build` (adapter-bun's `adapt()` calls `Bun.build`) and `bun start` is `bun server.ts`, so builds need bun ≥ 1.5 on PATH even from Node shells.
 
 ## Run
 
@@ -23,7 +23,7 @@ In `web/`:
     bun run dev | build | preview
     bun start       # bun server.ts — production build + static/dynamic header policy
     bun run check   # svelte-check + worker tsconfig
-    bun run lint | fmt:check | test   # oxlint | oxfmt | vitest under the hood
+    bun run lint | fmt:check | test   # bun lint | oxfmt | vitest under the hood
     bun run brand:check               # hmziq-brand design system & comment checks
     bun run icons:generate            # regenerate favicon, app, Apple, pinned-tab, badge and logo exports
 
@@ -46,7 +46,7 @@ and Discord (1024px), with opaque cobalt backgrounds and padding for circular cr
     │  ├─ +layout.svelte     # global: css, JSON-LD, prefs, analytics boot
     │  ├─ (marketing)/       # public, indexable, prerendered
     │  ├─ (application)/     # product UI, noindex; Arabic prerendered (surah, page, juz, hizb — scheme A: unprefixed en, /ar ar), translated routes SSR + disk-TTL (see `docs/contracts/quran-system.md` Part 5, divergence #1)
-    │  ├─ sitemap.xml/ llms.txt/ llms-full.txt/
+    │  ├─ sitemap-index.xml/ sitemap-0.xml/ sitemap.xml/ llms.txt/ llms-full.txt/
     │  ├─ [slug=marketingText].md/ [slug].txt/  # marketing text variants (matcher-split from the reader twins)
     │  └─ (application)/[surah=surahSlug].md/   # reader text variants (114 baked slugs)
     └─ lib/

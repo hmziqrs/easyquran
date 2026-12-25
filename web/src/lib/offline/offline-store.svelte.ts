@@ -62,7 +62,7 @@ async function deletePackUnlessRecorded(packId: string): Promise<void> {
 }
 
 function extractPackId(packPath: string): string | null {
-  const match = /pack\.([A-Za-z0-9_-]+)\.json$/u.exec(packPath);
+  const match = /pack\.([A-Za-z0-9_.-]+)\.json$/u.exec(packPath);
   return match?.[1] ?? null;
 }
 

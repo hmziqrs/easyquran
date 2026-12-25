@@ -40,6 +40,7 @@ import {
   settings_app_status_update_ready,
   settings_app_status_up_to_date,
   settings_app_version_not_controlling,
+  settings_app_whats_new,
   settings_appearance_floater,
   settings_appearance_floater_note,
   settings_appearance_intro,
@@ -358,6 +359,7 @@ export interface SettingsCopy {
     readonly installStandaloneNote: string;
     readonly installBrowserNote: string;
     readonly versionNotControlling: string;
+    readonly whatsNew: string;
   };
   readonly privacy: {
     readonly intro: string;
@@ -600,6 +602,7 @@ function buildSettingsAppPrivacyAccount(
       installStandaloneNote: noArgs(settings_app_install_standalone_note),
       installBrowserNote: noArgs(settings_app_install_browser_note),
       versionNotControlling: noArgs(settings_app_version_not_controlling),
+      whatsNew: noArgs(settings_app_whats_new),
     },
     privacy: {
       intro: noArgs(settings_privacy_intro),

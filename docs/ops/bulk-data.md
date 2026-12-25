@@ -9,7 +9,7 @@ Where bulk Quran data is published, and the limits that apply to it.
 | `/.well-known/quran-bulk.json` | Machine-readable index: offline pack paths, per-address limits, integrity rule. |
 | `/llms.txt` | Plain-text site index. Links to the bulk index in its "Bulk data" section. |
 | `/offline/manifest.json` | Current offline pack pointer. Served with `no-cache` revalidation. |
-| `/offline/pack.<id>.json` | Offline pack. Hashed name, default cache mode, per-address budget. |
+| `/offline/pack.<version>.json` | Offline pack, named by release version (`pack.1.2.0.json`). Revalidated on every request, per-address budget. |
 
 `/offline/` is disallowed in `robots.txt`. Packs are per-device downloads, not crawl targets.
 

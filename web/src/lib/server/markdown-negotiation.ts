@@ -24,7 +24,7 @@ export function agentNotFoundMarkdown(): string {
     `- [Home](${SITE.url}/)`,
     `- [llms.txt](${SITE.url}/llms.txt)`,
     `- [Full site content](${SITE.url}/llms-full.txt)`,
-    `- [Sitemap](${SITE.url}/sitemap.xml)`,
+    `- [Sitemap](${SITE.url}/sitemap-index.xml)`,
     `- [Read Al Fatihah](${SITE.url}/al-fatihah)`,
     `- [Juz index](${SITE.url}/juz)`,
     `- [FAQ](${SITE.url}/faq)`,

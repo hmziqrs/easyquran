@@ -3,6 +3,7 @@ pub mod controller;
 pub mod cors;
 pub mod dto;
 pub mod error;
+pub mod footnotes;
 
 use axum::{middleware, routing::get, Router};
 
@@ -19,6 +20,10 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/sources/{sourceId}/range", get(controller::source_range))
         .route("/sources", get(controller::sources))
+        .route(
+            "/footnotes/{translationId}/{surah}",
+            get(footnotes::surah_footnotes),
+        )
         .route("/ayahs", get(controller::ayahs_multi))
         .route("/ayahs/{verseKey}", get(controller::ayah_key_redirect))
         .route("/ayahs/{surah}/{ayah}", get(controller::get_ayah))

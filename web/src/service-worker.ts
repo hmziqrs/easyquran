@@ -27,7 +27,11 @@ import { openIdb, idbGet, idbPut, idbDelete, idbScan } from "./lib/workers/idb";
 const selfAny = self as unknown;
 const sw = selfAny as ServiceWorkerGlobalScope;
 
-const APP_CACHE = `eq-app-${version}`;
+const APP_ENTRY = immutable
+  .find((entry) => entry.path.includes("/entry/app."))
+  ?.path.split("/")
+  .pop();
+const APP_CACHE = ["eq-app", version, APP_ENTRY].filter(Boolean).join("-");
 export const PAGES_CACHE = "eq-pages-v1";
 export const DATA_CACHE = "eq-data-v1";
 
@@ -454,18 +458,24 @@ sw.addEventListener("activate", (event) => {
 });
 
 async function activate(): Promise<void> {
+  await clearClientAcks();
   await sw.clients.claim();
   const keys = await caches.keys();
   const priorExisted = keys.some((k) => k.startsWith("eq-app-") && k !== APP_CACHE);
   const prev = await metaGet<string>("installedVersion");
-  if (prev && prev !== version) {
+  if (prev && prev !== APP_CACHE) {
     await setCursor(null);
   }
-  await metaSet("installedVersion", version);
+  await metaSet("installedVersion", APP_CACHE);
   await purgeLegacyReaderPaths();
   void enforceDataBounds();
   await maybePruneAfterGrace();
   if (priorExisted) announceTakeover();
+}
+
+async function clearClientAcks(): Promise<void> {
+  const acks = await metaScan<string>("ack:");
+  await Promise.all(Object.keys(acks).map((id) => metaDel(`ack:${id}`)));
 }
 
 function isLegacyReaderPath(url: string): boolean {

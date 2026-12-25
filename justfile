@@ -28,7 +28,7 @@ web-dev environment="local":
     @case "{{environment}}" in local|prod) ;; *) echo "environment must be local or prod (received: {{environment}})" >&2; exit 2;; esac
     cd web && PUBLIC_ENV="{{environment}}" bun run dev
 
-# why: adapter-bun calls Bun.build during adapt(), so host needs bun >= 1.4 on PATH.
+# why: adapter-bun calls Bun.build during adapt(), so host needs bun >= 1.5 on PATH.
 web-build environment="prod":
     @case "{{environment}}" in local|prod) ;; *) echo "environment must be local or prod (received: {{environment}})" >&2; exit 2;; esac
     cd web && PUBLIC_ENV="{{environment}}" bun run build

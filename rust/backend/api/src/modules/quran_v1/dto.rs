@@ -354,3 +354,20 @@ pub struct SearchQuery {
     #[serde(default)]
     pub offset: Option<u32>,
 }
+
+#[derive(Serialize, Debug)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Footnote {
+    pub ayah: u16,
+    pub marker: String,
+    pub text: String,
+}
+
+#[derive(Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct SurahFootnotes {
+    pub translation_id: String,
+    pub surah: u16,
+    pub notes: Vec<Footnote>,
+}

@@ -138,9 +138,9 @@ contains "unknown URL returns branded 404 shell" "$(curl -sS "$ORIGIN/this-route
 code=$(curl -sS -o /dev/null -w '%{http_code}' "$ORIGIN/offline/manifest.json" || true)
 if [[ "$code" == "200" ]]; then
 	contains "/offline/manifest.json is no-cache" "$(curl -sSI "$ORIGIN/offline/manifest.json")" 'no-cache'
-	pack=$(curl -sS "$ORIGIN/offline/manifest.json" | grep -oE '/offline/pack\.[A-Za-z0-9_-]+\.json' | head -n1 || true)
+	pack=$(curl -sS "$ORIGIN/offline/manifest.json" | grep -oE '/offline/pack\.[A-Za-z0-9_.-]+\.json' | head -n1 || true)
 	if [[ -n "$pack" ]]; then
-		contains "pack $pack is immutable" "$(curl -sSI "$ORIGIN$pack")" 'immutable'
+		contains "pack $pack is no-cache" "$(curl -sSI "$ORIGIN$pack")" 'no-cache'
 	else
 		warn "manifest served but no pack path found"
 	fi

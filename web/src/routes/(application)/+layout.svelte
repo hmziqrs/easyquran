@@ -5,7 +5,7 @@
   import { installReadTracker } from "#lib/analytics/read-tracker.js";
   import SaveToSheet from "#lib/components/bookmarks/SaveToSheet.svelte";
   import { AUDIO_ENABLED } from "#lib/audio/catalogue.js";
-  import { browser, version } from "$app/env";
+  import { browser } from "$app/env";
   import amiriArabic from "@fontsource/amiri/files/amiri-arabic-400-normal.woff2?url";
   import { Nav } from "#lib/components/nav/index.js";
   import { Footer } from "#lib/components/footer/index.js";
@@ -33,8 +33,7 @@
 
   let { children } = $props();
   let menuOpen = $state(false);
-  // why: kit's default version name is the build time in ms, and the client gets it from the same HTML it hydrates.
-  const footerYear = new Date(Number(version)).getUTCFullYear() || new Date().getUTCFullYear();
+  const footerYear = new Date().getUTCFullYear();
   const copy = getReaderUiCopy();
   setAppLocale(copy.locale);
   const SETTINGS_PATH = "/settings";

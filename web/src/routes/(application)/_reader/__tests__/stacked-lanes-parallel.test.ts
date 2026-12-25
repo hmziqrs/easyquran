@@ -44,7 +44,7 @@ function stubViewport(wide: boolean): void {
 }
 
 async function render(stacked: StackedTranslation[]): Promise<HTMLElement> {
-  app = mount(StackedLanes, { target, props: { stacked } });
+  app = mount(StackedLanes, { target, props: { stacked, vKey: "1:1" } });
   await tick();
   await tick();
   const lanes = target.querySelector<HTMLElement>(".verse-lanes");

@@ -160,6 +160,9 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_TURNSTILE_SITE_KEY: undefined,
 }));
 vi.mock("$app/state", () => ({ page: h.nav }));
+vi.mock("#lib/data/footnotes.js", () => ({
+  hasFootnotes: (id: string) => id === "en.pickthall" || id === "ur.jalandhry",
+}));
 vi.mock("$app/navigation", () => ({ goto: h.goto }));
 vi.mock("#lib/stores/reader.svelte.js", () => ({ reader: h.readerStub }));
 vi.mock("#lib/paraglide/runtime.js", async (importOriginal) => {
@@ -762,7 +765,7 @@ describe("TranslationModal — mobile collapse", () => {
     await settle();
     expect(rail().className).toContain("hidden");
     expect(pane().className).toContain("flex");
-    const back = pane().querySelector('button[aria-label="Back"]');
+    const back = document.querySelector('button[aria-label="Back"]');
     expect(back).toBeTruthy();
     back?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await settle();
@@ -774,6 +777,31 @@ describe("TranslationModal — mobile collapse", () => {
     await setSearch("urdu");
     expect(rail().className).toContain("hidden");
     expect(pane().className).toContain("flex");
+  });
+});
+
+describe("TranslationModal — selected list on phones", () => {
+  it("stacks selected translations on their own rows so the controls cannot crush them", async () => {
+    stackedTranslations.setIds(["ur.jalandhry", "en.pickthall"]);
+    await open();
+    const list = document.querySelector("[data-selected-list]");
+    expect(list?.className).toContain("w-full");
+    expect(list?.className).toContain("flex-col");
+    expect(document.querySelector("[data-stack-toggle]")?.className).toContain("flex-wrap");
+  });
+});
+
+describe("TranslationModal — with notes filter", () => {
+  it("lists only translations with notes, alongside search, and drops empty languages", async () => {
+    await open();
+    document.querySelector<HTMLButtonElement>("[data-notes-filter]")?.click();
+    await settle();
+    expect(railNames()).toEqual(["English", "Urdu"]);
+    await selectEnglish();
+    expect(paneRowIds()).toEqual(["en.pickthall"]);
+    expect(pane().querySelector("[data-row-notes]")).not.toBeNull();
+    await setSearch("saheeh");
+    expect(paneRowIds()).toEqual([]);
   });
 });
 

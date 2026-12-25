@@ -14,9 +14,7 @@ import {
 import { readRaw, removeRaw, writeRaw } from "#lib/storage/index.js";
 
 const RELOAD_GUARD = "easyquran.reload-guard";
-const LEGACY_PAINT_KEY = "easyquran.update.waiting";
 const DISMISS_KEY = "easyquran.update.dismissed";
-const DISMISS_UNKNOWN = "*";
 const UPDATE_CHECK_INTERVAL_MS = 5 * 60_000;
 const MAX_REGISTRATION_ATTEMPTS = 4;
 const INTERACTION_EVENTS = ["pointerdown", "keydown", "pointermove", "wheel", "touchstart"] as const;
@@ -65,7 +63,7 @@ class UpdateStore {
   }
 
   get latestVersion(): string {
-    return buildVersion;
+    return this.#waitingVersion ?? buildVersion;
   }
 
   get checking(): boolean {
@@ -96,15 +94,13 @@ class UpdateStore {
   }
 
   get dismissed(): boolean {
-    if (this.#fallbackMode) return this.#dismissalRecord === this.#fallbackDismissalKey();
-    if (!this.#waiting) return false;
-    const version = this.#waitingVersion;
-    if (version !== null) return this.#dismissalRecord === `v:${version}`;
-    return this.#dismissalRecord === DISMISS_UNKNOWN;
+    if (!this.#fallbackMode && !this.#waiting) return false;
+    return this.#dismissalRecord === this.#dismissalKey();
   }
 
-  #fallbackDismissalKey(): string {
-    return `v:${buildVersion}`;
+  #dismissalKey(): string {
+    if (this.#fallbackMode) return `v:${buildVersion}`;
+    return `v:${this.#waitingVersion ?? ""}`;
   }
 
   #computeAvailable(): boolean {
@@ -142,8 +138,6 @@ class UpdateStore {
       });
       this.#cleanups.push(() => swChannel.close());
     }
-
-    removeRaw("local", LEGACY_PAINT_KEY);
 
     this.#wireInteractionListeners();
 
@@ -421,15 +415,8 @@ class UpdateStore {
   }
 
   dismiss(): void {
-    if (this.#fallbackMode) {
-      const fallbackRecord = this.#fallbackDismissalKey();
-      this.#dismissalRecord = fallbackRecord;
-      writeRaw("session", DISMISS_KEY, fallbackRecord);
-      return;
-    }
-    if (!this.#waiting) return;
-    const version = this.#waitingVersion;
-    const record = version !== null ? `v:${version}` : DISMISS_UNKNOWN;
+    if (!this.#fallbackMode && !this.#waiting) return;
+    const record = this.#dismissalKey();
     this.#dismissalRecord = record;
     writeRaw("session", DISMISS_KEY, record);
   }

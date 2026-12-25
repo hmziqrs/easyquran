@@ -11,7 +11,7 @@ if [ -z "$DOCS_OVERRIDE" ]; then
   fi
 fi
 
-staged_web=$(git diff --cached --name-only -- web/ 2>/dev/null)
+staged_web=$(git diff --cached --name-only -- web/ bunfig.toml 2>/dev/null)
 if [ -n "$staged_web" ]; then
   (cd web && bun run fmt:check) || exit 1
   (cd web && bun run lint) || exit 1

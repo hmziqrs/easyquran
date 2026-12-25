@@ -502,7 +502,7 @@ async function readTranslationRange(sourceId: string, from: number, to: number):
 async function buildTranslationSearchUnits(sourceId: string): Promise<TranslationSearchUnit[]> {
   const runner = await translationRunner(sourceId);
   translationCorpusBuilds += 1;
-  return buildTranslationSearchCorpus(runQuery(runner, TANZIL_QURAN_DATABASE.queries.all));
+  return buildTranslationSearchCorpus(runQuery(runner, TANZIL_QURAN_DATABASE.queries.all), sourceId);
 }
 
 async function ensureTranslationSearchCorpus(sourceId: string): Promise<TranslationSearchUnit[]> {

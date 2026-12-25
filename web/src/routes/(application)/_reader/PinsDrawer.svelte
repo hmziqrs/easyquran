@@ -4,6 +4,7 @@
   import { bookmarks } from "#lib/bookmarks/store.svelte.js";
   import { parseVerseKey } from "#lib/bookmarks/schema.js";
   import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
+  import { plainTranslationText } from "#lib/quran/text-marks.js";
   import { ARABIC_SELECTION, compareCell, compareSelections, pins } from "#lib/stores/pins.svelte.js";
   import { Icon } from "#lib/components/icon/index.js";
   import { Button } from "@hmziqrs/brand-svelte/ui/button";
@@ -226,7 +227,7 @@
                       lang={languageFor(activeSelection)}
                       class="text-sm text-foreground"
                     >
-                      {cell.translation}
+                      {plainTranslationText(cell.translation, activeSelection)}
                     </p>
                   {:else}
                     <p class="text-sm text-muted-foreground">{reader_pins_no_text(undefined, locale)}</p>

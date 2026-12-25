@@ -6,7 +6,8 @@
     type TranslationDirection,
   } from "#lib/data/quran-types.js";
   import { parseTajweedSegments, tajweedRuleColor } from "#lib/quran/view/tajweed.js";
-  import { parseTransliterationSegments } from "#lib/quran/text-marks.js";
+  import { hasTransliterationMarks } from "#lib/quran/text-marks.js";
+  import TranslationText from "./TranslationText.svelte";
   import { translationIdFromSegments } from "#lib/data/quran.js";
   import { TRANSLATION_BY_ID } from "#lib/data/translations.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -26,6 +27,7 @@
     translationLang,
     translationDirection,
     translationName,
+    translationSourceId,
     pending = false,
     script = QuranScript.Uthmani,
   }: {
@@ -36,6 +38,7 @@
     translationLang?: string;
     translationDirection?: TranslationDirection;
     translationName?: string;
+    translationSourceId?: string;
     pending?: boolean;
     script?: QuranScriptValue;
   } = $props();
@@ -43,30 +46,21 @@
   const segments = $derived(script === QuranScript.Tajweed ? parseTajweedSegments(text) : null);
   const revealed = $derived(page.url.hash === `#ayah-${vKey.replace(":", "-")}`);
 
-  const routeDirection = $derived.by(() => {
+  const routeEntry = $derived.by(() => {
     const lang = page.params.lang;
     const translator = page.params.translator;
     if (lang === undefined || translator === undefined) return undefined;
-    return TRANSLATION_BY_ID.get(translationIdFromSegments(lang, translator))?.direction;
+    return TRANSLATION_BY_ID.get(translationIdFromSegments(lang, translator));
   });
-  const translationDir = $derived(routeDirection ?? translationDirection ?? "auto");
+  const translationDir = $derived(routeEntry?.direction ?? translationDirection ?? "auto");
+  const sourceId = $derived(translationSourceId ?? routeEntry?.id);
 
   const empty = $derived(isTranslation && !pending && text.trim() === "");
-  const translit = $derived(
-    isTranslation && !pending && !empty && text.includes("<")
-      ? parseTransliterationSegments(text)
-      : null,
-  );
+  const translit = $derived(isTranslation && !pending && hasTransliterationMarks(text));
 
   function emptyNote(): string {
-    const lang = page.params.lang;
-    const translator = page.params.translator;
-    const name =
-      lang !== undefined && translator !== undefined
-        ? TRANSLATION_BY_ID.get(translationIdFromSegments(lang, translator))?.name
-        : undefined;
     return reader_translation_empty_verse(
-      { translator: name ?? translationName ?? translationLang ?? lang ?? "" },
+      { translator: routeEntry?.name ?? translationName ?? translationLang ?? page.params.lang ?? "" },
       { locale: getLocale() as UiLocale },
     );
   }
@@ -81,13 +75,7 @@
     <span class="verse-text translation-text text-translation-foreground" lang={translationLang} dir={translationDir}>
       {#if pending}<span class="pending" aria-hidden="true"></span>
       {:else if empty}<span class="verse-missing">{emptyNote()}</span>
-      {:else if translit}
-        {#each translit as segment, index (index)}
-          {#if segment.underline}<u class="translit-long">{segment.text}</u>
-          {:else if segment.strong}<b class="translit-assimilated">{segment.text}</b>
-          {:else}{segment.text}{/if}
-        {/each}
-      {:else}{text}{/if}<span class="ayah-marker" data-verse-anchor={vKey}>{n}</span>
+      {:else}<TranslationText {text} {sourceId} {vKey} />{/if}<span class="ayah-marker" data-verse-anchor={vKey}>{n}</span>
       {#if translit}<span class="translit-legend">{legend()}</span>{/if}
     </span>
   {:else}
@@ -147,16 +135,6 @@
     font-family: var(--font-sans);
     font-size: var(--text-xs);
     margin-top: 4px;
-  }
-
-  .translit-long {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
-  }
-
-  .translit-assimilated {
-    font-weight: var(--font-weight-semibold);
   }
 
   .pending {

@@ -30,6 +30,17 @@ describe("Quran translated-page disk cache", () => {
     );
   });
 
+  it("drops pages rendered by an earlier boot, since a redeploy can reuse the version", async () => {
+    const directory = await temporaryDirectory();
+    const options = { directory, ttlMs: 60_000, budgetBytes: 1_024 };
+    await new QuranDiskCache(options).set("en.sahih__surah__2__1", "<html>old chunks</html>");
+
+    const rebooted = new QuranDiskCache(options);
+    await rebooted.clear();
+
+    expect(await rebooted.get("en.sahih__surah__2__1")).toBeNull();
+  });
+
   it("records a cold miss, writes HTML atomically, then serves a warm hit", async () => {
     const cache = new QuranDiskCache({
       directory: await temporaryDirectory(),

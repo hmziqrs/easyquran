@@ -4,7 +4,7 @@ Quran reading, translation, tafsir, and multi-device sync across web, API, and n
 
 ## Layout
 
-- `web/` — SvelteKit frontend on Bun + Vite + Oxlint + Oxfmt + `@hmziqrs/brand-svelte`
+- `web/` — SvelteKit frontend on Bun (lint, type check) + Vite + Oxfmt + `@hmziqrs/brand-svelte`
 - `rust/backend/api/` — Rust API server (`ruxlog`), migrations, and sync engine
 - `native/` — Native client app (`nsh` + `eq-core`)
 - `contracts/` — Shared client contracts

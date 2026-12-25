@@ -409,7 +409,7 @@
             class="inline-flex flex-none items-center gap-2 rounded-control text-sm font-medium text-brand-ink underline-offset-4 transition-colors hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
           >
             <span>{extentLabel(group)}</span>
-            <Icon name="arrow-right" size={14} class="rtl:rotate-180" />
+            <Icon name="arrow-right" size={14} />
           </a>
         </div>
 
@@ -425,6 +425,7 @@
                 translationLang={flowEntry?.languageCode}
                 translationDirection={flowEntry?.direction}
                 translationName={flowEntry?.name ?? undefined}
+                translationSourceId={flowId ?? undefined}
                 pending={view.pending}
                 script={QuranScript.Uthmani}
                 stacked={controller === undefined

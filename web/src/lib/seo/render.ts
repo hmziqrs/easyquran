@@ -79,7 +79,7 @@ export function renderLlmsIndex(): string {
       "- Mushaf page: `/page/<1-604>`",
       "- Translation: `/<slug>/t/<lang>/<translator>`",
       "- Every route above (reader and marketing) also serves markdown: send `Accept: text/markdown` or append `.md` to the path",
-      `- Site map: [sitemap.xml](${SITE.url}/sitemap.xml) lists every reader URL; the marketing pages in one file: [llms-full.txt](${SITE.url}/llms-full.txt)`,
+      `- Site map: [sitemap-index.xml](${SITE.url}/sitemap-index.xml) points to the sitemap of every reader URL; the marketing pages in one file: [llms-full.txt](${SITE.url}/llms-full.txt)`,
       "",
       ...pageLines,
       "",

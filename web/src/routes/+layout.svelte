@@ -76,6 +76,8 @@
     "_quran",
     "offline",
     "sitemap.xml",
+    "sitemap-index.xml",
+    "sitemap-0.xml",
     "llms.txt",
     "llms-full.txt",
     "firebase-config.js",
@@ -150,9 +152,10 @@
       if (ctrl) ctrl.postMessage({ type: APP_READY, version: buildVersion });
     };
     postAppReady();
-    // why: a new service worker takes over without a reload, and old caches are pruned only after this tab ACKs it.
+    let controlled = Boolean(navigator.serviceWorker?.controller);
     const onControllerChange = (): void => {
-      postAppReady();
+      if (!controlled) postAppReady();
+      controlled = true;
     };
     navigator.serviceWorker?.addEventListener("controllerchange", onControllerChange);
     cleanups.push(() => navigator.serviceWorker?.removeEventListener("controllerchange", onControllerChange));

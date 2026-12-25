@@ -1,7 +1,7 @@
 <script lang="ts">
   import { commandPalette } from "#lib/stores/command-palette.svelte.js";
   import { loadPalette } from "./palette-loader";
-  import { Icon } from "#lib/components/icon/index.js";
+  import Search from "@lucide/svelte/icons/search";
   import {
     Tooltip,
     TooltipContent,
@@ -41,7 +41,7 @@
       className,
     )}
   >
-    <Icon name="search" size={17} class="flex-none text-muted-foreground" title={label} />
+    <Search class="size-4 flex-none text-muted-foreground" aria-hidden="true" />
     <span class="min-w-0 flex-grow truncate text-body text-muted-foreground">{text ?? label}</span>
     <span
       class="hidden flex-none items-center gap-1 rounded-pill border border-border px-2 py-1 text-xs font-medium text-muted-foreground sm:flex"
@@ -70,7 +70,7 @@
               className,
             )}
           >
-            <Icon name="search" size={18} />
+            <Search class="size-5" aria-hidden="true" />
           </button>
         {/snippet}
       </TooltipTrigger>

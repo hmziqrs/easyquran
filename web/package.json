@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "imports": {
     "#lib/*": "./src/lib/*"
   },
@@ -22,16 +23,16 @@
     "i18n:check": "bun scripts/check-i18n.ts && bun run i18n:compile && bun run i18n:namespaces",
     "icons:generate": "bun scripts/gen-brand-icons.ts",
     "precheck": "bun run i18n:check",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc -p tsconfig.worker.json",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && bun check --no-script -p tsconfig.worker.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "quran:names": "bun scripts/gen-surah-names.ts",
     "prelint": "bun run i18n:check",
-    "lint": "hmziq-brand lint --type-check",
+    "lint": "bun lint --no-script --type-aware --type-check --deny-warnings --report-unused-disable-directives-severity=error",
     "fmt": "hmziq-brand fmt",
     "fmt:check": "hmziq-brand fmt --check",
     "brand:check": "hmziq-brand check --compact",
     "brand:check:source": "hmziq-brand check --no-html --compact",
-    "doctor": "hmziq-brand doctor",
+    "doctor": "bunx --bun hmziq-brand doctor",
     "pretest": "bun run i18n:check",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -72,8 +73,6 @@
     "@types/turndown": "^5.0.6",
     "happy-dom": "^21.0.4",
     "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0",
-    "oxlint-tsgolint": "^7.0.2009",
     "phosphor-svelte": "^3.1.0",
     "sharp": "0.35.5",
     "svelte": "^5.63.0",
@@ -89,7 +88,7 @@
   "devEngines": {
     "packageManager": {
       "name": "bun",
-      "version": "^1.4.0",
+      "version": "^1.5.0",
       "onFail": "download"
     }
   }

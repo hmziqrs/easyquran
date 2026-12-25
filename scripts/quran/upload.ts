@@ -19,6 +19,8 @@ const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 const CATALOG_CACHE = "public, max-age=300, must-revalidate";
 const CONCURRENCY = 6;
 const QURAN_DATA_SIZE_BYTES = 77_234;
+const FOOTNOTES_FILE = "footnotes/footnotes-2026-12.sqlite";
+const FOOTNOTES_SIZE_BYTES = 123_658_240;
 const SQLITE_HEADER = "SQLite format 3\0";
 
 export interface UploadItem {
@@ -151,6 +153,16 @@ async function collectItems(): Promise<readonly UploadItem[]> {
   }
 
   items.push(
+    {
+      absolutePath: path.join(QURAN_ROOT, FOOTNOTES_FILE),
+      generatedBody: null,
+      key: `${PREFIX}${FOOTNOTES_FILE}`,
+      sizeBytes: FOOTNOTES_SIZE_BYTES,
+      contentType: "application/vnd.sqlite3",
+      cacheControl: IMMUTABLE_CACHE,
+      mutable: false,
+      sqlite: true,
+    },
     {
       absolutePath: METADATA_PATH,
       generatedBody: null,

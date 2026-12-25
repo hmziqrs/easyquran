@@ -32,6 +32,7 @@
     downloadedLabel,
     needsInternetLabel,
     recentLabel,
+    notesLabel,
     sources,
     onPick,
     onToggle,
@@ -51,6 +52,7 @@
     downloadedLabel: string;
     needsInternetLabel: string;
     recentLabel?: string;
+    notesLabel?: string;
     sources?: { key: string; count: number; expanded: boolean };
     onPick: (id: string) => void;
     onToggle: (id: string) => void;
@@ -116,7 +118,7 @@
       >
         <bdi>{entry.name}</bdi>
       </span>
-      <span class="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+      <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground md:flex-nowrap">
         {#if withLanguage}
           <Tag
             data-row-language
@@ -140,6 +142,14 @@
         <span data-row-source class="flex-none">
           {SOURCE_SHORT[source]}
         </span>
+        {#if notesLabel}
+          <Tag
+            data-row-notes
+            class="border border-border bg-transparent text-muted-foreground"
+          >
+            {notesLabel}
+          </Tag>
+        {/if}
         {#if recentLabel}
           <Tag
             data-row-recent
@@ -242,7 +252,7 @@
         size={12}
         class={cn(
           "flex-none transition-transform",
-          sources.expanded ? "-rotate-90" : "rotate-90",
+          sources.expanded ? "-rotate-90 rtl:rotate-90" : "rotate-90 rtl:-rotate-90",
         )}
       />
     </button>
@@ -261,7 +271,7 @@
             aria-label={`${copy.translations.goTo}: ${rowLabel(entry)}`}
             class="flex w-11 flex-none cursor-pointer touch-manipulation items-center justify-center self-stretch rounded-control text-muted-foreground transition-[opacity,color] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:group-focus-within/row:opacity-100"
           >
-            <Icon name="arrow-right" size={15} class="rtl:-scale-x-100" />
+            <Icon name="arrow-right" size={15} />
           </a>
         {/snippet}
       </TooltipTrigger>

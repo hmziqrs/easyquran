@@ -3,8 +3,7 @@
   import type { AboutIcon, AboutPageData } from "@hmziqrs/brand-core/about-page";
   import { page } from "$app/state";
   import { Seo } from "#lib/components/index.js";
-  import { SITE } from "#lib/config/site.js";
-  import { resolveAboutCopy } from "#lib/i18n/about-copy.js";
+  import { SITE } from "#lib/config/site.js";  import { resolveAboutCopy } from "#lib/i18n/about-copy.js";
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
 
@@ -55,6 +54,12 @@
               { label: "QuranEnc", href: "https://quranenc.com" },
               { label: "QUL (Tarteel)", href: "https://qul.tarteel.ai" },
             ],
+          },
+          {
+            id: "transliteration",
+            icon: "rows",
+            title: copy.sourcesTransliteration,
+            body: copy.transliterationCredit,
           },
         ],
       },

@@ -12,6 +12,7 @@
   import { downloadDismissal } from "#lib/components/status/download-dismissal.svelte.js";
   import { quranRunFraction, toPercent } from "#lib/components/status/download-progress.js";
   import { getDownloadsCopy, type DownloadRowState } from "#lib/i18n/downloads-copy.js";
+  import { publicHref } from "#lib/i18n/public-href.js";
   import { getSettingsCopy } from "#lib/i18n/settings-copy.js";
   import { online } from "#lib/offline/online.svelte.js";
   import { offline } from "#lib/offline/offline-store.svelte.js";
@@ -299,7 +300,12 @@
         <span class="text-sm tabular-nums text-muted-foreground">{update.installedVersion ?? "—"}</span>
       </SettingRow>
       <SettingRow label={settings.app.latest}>
-        <span class="text-sm tabular-nums text-muted-foreground">{update.latestVersion}</span>
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-sm tabular-nums text-muted-foreground">{update.latestVersion}</span>
+          <a class="text-sm text-primary underline underline-offset-4" href={publicHref("/changelog")}>
+            {settings.app.whatsNew}
+          </a>
+        </div>
       </SettingRow>
     </SettingsSection>
 

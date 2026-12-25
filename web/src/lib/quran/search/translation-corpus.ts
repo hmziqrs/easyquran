@@ -1,6 +1,7 @@
 import { clamp } from "es-toolkit";
 
 import type { CanonicalQuranRow } from "../sql.ts";
+import { plainTranslationText } from "../text-marks.ts";
 import { isEligibleLatinQuery, normalizeLatin, normalizeLatinWithMap } from "./normalize-latin.ts";
 import { DEFAULT_LIMIT, DEFAULT_OFFSET, MAX_LIMIT, MAX_OFFSET } from "./normalize.ts";
 import { rankTranslationUnits } from "./ranking.ts";
@@ -20,7 +21,10 @@ export interface TranslationSearchOpts extends SearchOpts {
   textFor: (globalIndex: number) => string;
 }
 
-export function buildTranslationSearchCorpus(rows: readonly CanonicalQuranRow[]): TranslationSearchUnit[] {
+export function buildTranslationSearchCorpus(
+  rows: readonly CanonicalQuranRow[],
+  sourceId?: string,
+): TranslationSearchUnit[] {
   const units: TranslationSearchUnit[] = [];
   let expected = 1;
   for (const row of rows) {
@@ -28,7 +32,7 @@ export function buildTranslationSearchCorpus(rows: readonly CanonicalQuranRow[])
       throw new Error(`[translation-search] expected contiguous globalIndex ${expected}, received ${row.globalIndex}`);
     }
     expected += 1;
-    const map = normalizeLatinWithMap(row.text);
+    const map = normalizeLatinWithMap(plainTranslationText(row.text, sourceId));
     units.push({
       surah: row.surah,
       ayah: row.ayah,
@@ -89,7 +93,7 @@ export function searchTranslationCorpus(
         surah: unit.surah,
         ayah: unit.ayah,
         globalIndex: unit.globalIndex,
-        text: opts.textFor(unit.globalIndex),
+        text: plainTranslationText(opts.textFor(unit.globalIndex), opts.sourceId),
       },
       highlights: highlightsFor(unit, normalized),
     })),

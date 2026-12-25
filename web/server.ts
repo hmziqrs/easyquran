@@ -62,8 +62,8 @@ declare global {
 
 const bun = globalThis.Bun;
 
-if (bun !== undefined && bun.semver.order(bun.version, "1.4.0") < 0) {
-  throw new Error(`[server] requires Bun 1.4 or newer, but this is Bun ${bun.version}`);
+if (bun !== undefined && bun.semver.order(bun.version, "1.5.0") < 0) {
+  throw new Error(`[server] requires Bun 1.5 or newer, but this is Bun ${bun.version}`);
 }
 
 interface KitServer {
@@ -128,7 +128,7 @@ const kitServer = handoff?.server ?? null;
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const HSTS = "max-age=31536000; includeSubDomains";
-const packPattern = /^\/offline\/pack\.[A-Za-z0-9_-]+\.json$/u;
+const packPattern = /^\/offline\/pack\.[A-Za-z0-9_.-]+\.json$/u;
 const versionedIndopakFontPattern = /^\/fonts\/indopak-reader-compat-v[1-9]\d*\.(?:woff2|ttf)$/u;
 const scriptPattern = /<script>([\s\S]*?)<\/script>/gu;
 
@@ -237,7 +237,6 @@ function resolveCacheControl(pathname: string, status: number): string {
   if (
     pathname.startsWith("/_app/immutable/") ||
     pathname.startsWith("/_quran/tanzil/") ||
-    packPattern.test(pathname) ||
     ((status === 200 || status === 304) && versionedIndopakFontPattern.test(pathname))
   ) {
     return IMMUTABLE;
@@ -468,7 +467,7 @@ async function lateStaticResponse(request: Request, pathname: string): Promise<R
   const file = join(clientDir, pathname);
   const meta = await lateAssetMeta(file);
   if (meta === null) return null;
-  const response = serveFile(request, file, meta, packPattern.test(pathname));
+  const response = serveFile(request, file, meta, false);
   applyHeaders(response, pathname);
   return response;
 }

@@ -3,6 +3,7 @@
   import SettingsSection from "@hmziqrs/brand-svelte/blocks/app/settings/settings-section.svelte";
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
   import { Button } from "@hmziqrs/brand-svelte/ui/button";
+  import { publicHref } from "#lib/i18n/public-href.js";
   import { update } from "#lib/offline/update.svelte.js";
   import type { SettingsCopy } from "#lib/i18n/settings-copy.js";
 
@@ -101,7 +102,10 @@
     </SettingRow>
 
     <SettingRow label={copy.latest} orientation="horizontal">
-      <span class="text-sm tabular-nums text-muted-foreground">{update.latestVersion}</span>
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="text-sm tabular-nums text-muted-foreground">{update.latestVersion}</span>
+        <a class="text-sm text-primary underline underline-offset-4" href={publicHref("/changelog")}>{copy.whatsNew}</a>
+      </div>
     </SettingRow>
 
     <SettingRow label={copy.checkUpdates} orientation="horizontal">

@@ -87,9 +87,8 @@ function routeKey(file: string): string {
 }
 
 function readAppVersion(): string | null {
-  const candidates = [path.join(BUILD, "client", "_app", "version.json")];
-  const versionFile = candidates.find((c) => existsSync(c));
-  if (!versionFile) return null;
+  const versionFile = path.join(BUILD, "client", "_app", "version.json");
+  if (!existsSync(versionFile)) return null;
   try {
     const parsed = JSON.parse(readFileSync(versionFile, "utf8")) as { version?: unknown };
     return typeof parsed.version === "string" ? parsed.version : null;
@@ -125,27 +124,25 @@ for (const { file, key } of pairs) {
 
 const serialized = JSON.stringify({ version: 1, entries, bodies });
 const packId = readAppVersion();
-if (!packId || !/^[A-Za-z0-9_-]+$/u.test(packId)) {
+if (!packId || !/^[A-Za-z0-9_.-]+$/u.test(packId)) {
   throw new Error("[offline] SvelteKit build version is missing or unsafe");
 }
 const packPath = path.join(OFFLINE_DIR, `pack.${packId}.json`);
 
 mkdirSync(OFFLINE_DIR, { recursive: true });
 
-if (!existsSync(packPath)) {
-  writeFileSync(packPath, serialized);
-  const raw = Buffer.from(serialized);
-  writeFileSync(
-    `${packPath}.br`,
-    brotliCompressSync(raw, {
-      params: {
-        [zlib.BROTLI_PARAM_QUALITY]: zlib.BROTLI_MAX_QUALITY,
-        [zlib.BROTLI_PARAM_SIZE_HINT]: raw.byteLength,
-      },
-    }),
-  );
-  writeFileSync(`${packPath}.gz`, gzipSync(raw, { level: zlib.Z_BEST_COMPRESSION }));
-}
+writeFileSync(packPath, serialized);
+const raw = Buffer.from(serialized);
+writeFileSync(
+  `${packPath}.br`,
+  brotliCompressSync(raw, {
+    params: {
+      [zlib.BROTLI_PARAM_QUALITY]: zlib.BROTLI_MAX_QUALITY,
+      [zlib.BROTLI_PARAM_SIZE_HINT]: raw.byteLength,
+    },
+  }),
+);
+writeFileSync(`${packPath}.gz`, gzipSync(raw, { level: zlib.Z_BEST_COMPRESSION }));
 
 const manifest = {
   pack: `/offline/pack.${packId}.json`,

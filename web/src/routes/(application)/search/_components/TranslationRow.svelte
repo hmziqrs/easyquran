@@ -1,6 +1,9 @@
 <script lang="ts">
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
+  import { hasFootnotes } from "#lib/data/footnotes.js";
   import type { TranslationCatalogueEntry } from "#lib/data/quran-types.js";
+  import { appLocale } from "#lib/i18n/app-locale.js";
+  import { reader_translations_notes } from "#lib/i18n/m/reader.js";
   import type { SearchCopy } from "#lib/i18n/search-copy.js";
   import { translationAuthorKey } from "#lib/quran/translation-groups.js";
   import { quranWorker } from "#lib/quran/worker-client.js";
@@ -50,12 +53,19 @@
       onchange={toggle}
       class="size-4 flex-none accent-primary"
     />
-    <label for={`search-t-${entry.id}`} class="min-w-0 flex-1 truncate text-foreground-secondary">
-      {entry.name}
-      {#if entry.translator !== null}
-        <span class="text-muted-foreground"> · {entry.translator}</span>
+    <div class="flex min-w-0 flex-1 flex-col items-start gap-1 py-1 md:flex-row md:items-center md:gap-2 md:py-0">
+      <label for={`search-t-${entry.id}`} dir="auto" class="line-clamp-2 min-h-11 w-full min-w-0 text-foreground-secondary rtl:text-right md:line-clamp-1 md:min-h-0 md:w-auto md:flex-1">
+        <bdi>{entry.name}</bdi>
+        {#if entry.translator !== null}
+          <span class="text-muted-foreground"> · <bdi>{entry.translator}</bdi></span>
+        {/if}
+      </label>
+      {#if hasFootnotes(entry.id)}
+        <Tag data-row-notes class="flex-none border border-border bg-transparent text-muted-foreground">
+          {reader_translations_notes(undefined, { locale: appLocale() })}
+        </Tag>
       {/if}
-    </label>
+    </div>
 
     {#if cached}
       <Tag>{copy.cached} · {formatBytes(entry.sizeBytes)}</Tag>
@@ -66,7 +76,7 @@
         type="button"
         onclick={download}
         disabled={pct !== null}
-        class="inline-flex h-9 flex-none items-center rounded-control border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-50"
+        class="inline-flex h-11 flex-none items-center rounded-control md:h-9 border border-border px-3 text-xs font-medium text-foreground-secondary transition-colors hover:border-border-strong hover:text-foreground disabled:opacity-50"
       >
         {#if pct !== null}
           {copy.downloading}

@@ -232,7 +232,7 @@ describe("server markdown negotiation integration", () => {
     expect((response.headers.get("vary") ?? "").toLowerCase()).toContain("accept");
     const body = await response.text();
     expect(body).toContain("/llms.txt");
-    expect(body).toContain("/sitemap.xml");
+    expect(body).toContain("/sitemap-index.xml");
   });
 
   it("keeps the HTML 404 from resolve for browser Accept strings", async () => {
@@ -276,7 +276,7 @@ describe("server markdown negotiation integration", () => {
     expect(body).toContain("https://easyquran.fyi/");
     expect(body).toContain("https://easyquran.fyi/llms.txt");
     expect(body).toContain("https://easyquran.fyi/llms-full.txt");
-    expect(body).toContain("https://easyquran.fyi/sitemap.xml");
+    expect(body).toContain("https://easyquran.fyi/sitemap-index.xml");
     expect(body).toContain("https://easyquran.fyi/al-fatihah");
     expect(body).toContain("https://easyquran.fyi/juz");
     expect(body).toContain("https://easyquran.fyi/faq");

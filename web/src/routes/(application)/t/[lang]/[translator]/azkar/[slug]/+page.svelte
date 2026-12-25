@@ -19,6 +19,7 @@
   import { readerHrefFor } from "#lib/i18n/reader.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import ReaderShell from "../../../../../_reader/ReaderShell.svelte";
+  import TranslationText from "../../../../../_reader/TranslationText.svelte";
   import { revealVerseMarker, trackReaderThread } from "#lib/sessions/reader-thread.svelte.js";
   import type { TranslatedSnippetRefGroup } from "./+page.server";
 
@@ -161,7 +162,11 @@
                   class="text-base text-foreground-secondary"
                   style:font-family={data.direction === "rtl" ? "var(--font-arabic-ui)" : undefined}
                 >
-                  {row.translation}
+                  <TranslationText
+                    text={row.translation}
+                    sourceId={translationIdFromSegments(page.params.lang ?? "", page.params.translator ?? "")}
+                    vKey={row.key}
+                  />
                 </p>
               {/if}
             </div>

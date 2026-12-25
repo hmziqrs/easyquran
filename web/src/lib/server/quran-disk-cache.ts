@@ -132,6 +132,12 @@ export class QuranDiskCache {
     }
   }
 
+  async clear(): Promise<void> {
+    const names = await fs.readdir(this.#directory).catch((): string[] => []);
+    const stale = names.filter((name) => name.endsWith(HTML_EXT) || name.endsWith(TMP_SUFFIX));
+    await Promise.all(stale.map((name) => fs.rm(path.join(this.#directory, name), { force: true })));
+  }
+
   async stats(): Promise<QuranDiskCacheStats> {
     const entries = await this.#entries();
     return {
@@ -214,6 +220,7 @@ const defaultCache = new QuranDiskCache({
   budgetBytes: BUDGET_BYTES,
 });
 
+export const clearCachedHtml = (): Promise<void> => defaultCache.clear();
 export const getCachedHtml = (key: string): Promise<string | null> => defaultCache.get(key);
 export const setCachedHtml = (key: string, html: string): Promise<void> => defaultCache.set(key, html);
 export const getQuranDiskCacheStats = (): Promise<QuranDiskCacheStats> => defaultCache.stats();

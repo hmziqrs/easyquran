@@ -1,7 +1,15 @@
 <script lang="ts">
   import { update } from "#lib/offline/update.svelte.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
-  import { reader_dismiss_update, reader_new_version_ready, reader_reload_open_tabs, reader_reload_update } from "#lib/i18n/m/reader.js";
+  import {
+    reader_dismiss_update,
+    reader_new_version_ready,
+    reader_reload_open_tabs,
+    reader_reload_update,
+    reader_version_ready,
+    reader_whats_new,
+  } from "#lib/i18n/m/reader.js";
+  import { publicHref } from "#lib/i18n/public-href.js";
   import {
     Tooltip,
     TooltipContent,
@@ -14,11 +22,18 @@
   const options = { locale } as const;
 
   const copy = {
-    heading: reader_new_version_ready(undefined, options),
     note: reader_reload_update(undefined, options),
     reload: reader_reload_open_tabs(undefined, options),
     dismiss: reader_dismiss_update(undefined, options),
+    whatsNew: reader_whats_new(undefined, options),
   };
+
+  function headingText(): string {
+    const version = update.waitingVersion;
+    if (version === null) return reader_new_version_ready(undefined, options);
+    return reader_version_ready({ version }, options);
+  }
+  const heading = $derived(headingText());
 
   const visible = $derived(update.available && !update.dismissed);
 
@@ -40,7 +55,7 @@
       <span class="text-base leading-none" aria-hidden="true">↑</span>
     </div>
     <div class="min-w-0 flex-1">
-      <p class="text-body-s font-medium text-foreground">{copy.heading}</p>
+      <p class="text-body-s font-medium text-foreground">{heading}</p>
       <p class="mt-1 text-caption text-foreground-secondary">{copy.note}</p>
       <button
         type="button"
@@ -49,6 +64,9 @@
       >
         {copy.reload}
       </button>
+      <a class="ms-3 text-caption text-primary underline underline-offset-4" href={publicHref("/changelog")}>
+        {copy.whatsNew}
+      </a>
     </div>
     <TooltipProvider delayDuration={400}>
       <Tooltip>

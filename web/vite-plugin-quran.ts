@@ -7,6 +7,7 @@ import type { Plugin } from "vite";
 import { TRANSLATIONS } from "./src/lib/data/translations.ts";
 import { QuranDataEnvironment, resolveQuranDataEnvironment } from "./src/lib/quran/environment.ts";
 import { registeredSourceProfiles } from "./src/lib/quran/view/source-profiles.ts";
+import { quranWords } from "./vite-plugin-words.ts";
 
 const WEB_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const LOCAL_ARTIFACT_PREFIX = "/_quran/";
@@ -38,7 +39,11 @@ function localArtifactPath(rawUrl: string): string | undefined {
   }
 }
 
-export function quranArtifacts(): Plugin {
+export function quranArtifacts(): Plugin[] {
+  return [artifacts(), quranWords()];
+}
+
+function artifacts(): Plugin {
   let dataEnvironment: QuranDataEnvironment = QuranDataEnvironment.Production;
   return {
     name: "easyquran:quran-artifacts",

@@ -8,7 +8,7 @@ Single source of truth for EasyQuran's translation catalogue, exclusions, missin
 
 ## What's Done
 
-- **Local catalogue:** **378** full-verse translations (`web/src/lib/data/translations.json`: Tanzil 115, QuranEnc 75, QUL 188) · **2** Arabic tafsirs · **0** word-by-word (WBW) datasets.
+- **Local catalogue:** **378** full-verse translations (`web/src/lib/data/translations.json`: Tanzil 115, QuranEnc 75, QUL 188) · **2** Arabic tafsirs · **8** word-by-word (WBW) languages, development only.
 - **Ahmadi / Qadiyani audit:** All 378 local translations audited — **0** Ahmadi/Qadiyani entries found.
 - **DMCA page:** Added `/dmca` (`web/src/routes/(marketing)/dmca/+page.svelte`) directing takedowns to `hello@easyquran.fyi`, linked in site footer, sitemap, router params, and i18n.
 - **Email cleanup:** Removed all other published email addresses from the site (`privacy@`, `legal@`, `hello@` outside `/dmca`, `contact/+page.svelte` `mailto:`, JSON-LD `contactPoint.email`).
@@ -43,9 +43,13 @@ Single source of truth for EasyQuran's translation catalogue, exclusions, missin
 | **AlQuranTranslation.com** — Danish, Esperanto, Latin, Slovak, Czech, Romanian, Ukrainian | AlQuranTranslation.com | `admin@alqurantranslations.com` | In `fawazahmed0` |
 | **DailyAyat.com** — Urdu (Mahmood Ul Hassan, Karam Shah Al-Azhari) | DailyAyat | [dailyayat.com](https://dailyayat.com) contact form | In `fawazahmed0` |
 
+### Footnotes
+QUL and QuranEnc footnotes ship in a sidecar (see [README.md](./README.md)). QuranEnc notes whose verses carry no `[n]` marker are served too and show under the verse's Notes button. QUL markers with no note on QUL are listed in `coverage.json`.
+
 ### 3. Separate Data Pipelines (not full-verse translations)
 - **Word-by-Word (WBW):**
-  - Quran.com API v4: **8 live languages** (`en`, `ur`, `bn`, `hi`, `id`, `fa`, `ta`, `tr`).
+  - Quran.com API v4: **8 languages** (`en`, `ur`, `bn`, `hi`, `id`, `fa`, `ta`, `tr`), built locally. **Licence unverified:** off in production and never uploaded to R2. Build: `bun scripts/quran/mirror-words.ts && bun scripts/quran/build-words.ts --force` writes `db/quran/words/<source-id>.sqlite` and prints the alignment report.
+  - Words the API has no text for in that language (it answers in English, which is dropped): `hi` 6,907 · `tr` 6,890 · `ta` 15,971 · `fa` 1.
   - QuranWBW (`marwan/quranwbw`): **15 languages** (static JSON).
   - QUL (`qul.tarteel.ai`): SQLite/JSON WBW + morphology + roots.
   - Corpus Quran (`corpus.quran.com`): English WBW + syntax treebank (GNU GPL, attribution + backlink).

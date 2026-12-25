@@ -28,6 +28,7 @@ const APP_KEYS = [
   "settings_app_install_standalone_note",
   "settings_app_install_browser_note",
   "settings_app_version_not_controlling",
+  "settings_app_whats_new",
 ] as const;
 
 function appKeyNames(): string[] {
