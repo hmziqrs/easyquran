@@ -506,7 +506,12 @@ jobs:
           flags=(--title "EasyQuran $tag" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --draft)
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
           # why: every file uploads while the release is a draft, which apps never read; it is published last.
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          state="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          if [ "$state" = false ]; then
+            echo "::error::$tag is already published. Release a new version instead of replacing its files."
+            exit 1
+          fi
+          if [ "$state" = true ]; then
             gh release upload "$tag" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$tag" "${flags[@]}" --repo "$GITHUB_REPOSITORY" dist/*
