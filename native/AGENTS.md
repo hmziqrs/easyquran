@@ -70,7 +70,7 @@ Each rule below shipped a bug once when it was broken. Follow them alongside the
 
 ### Done means seen on the devices
 
-- `cargo check` is not verification. After a UI change, tap through the changed screen in every state on: the iOS simulator (`nsh package --target ios-simulator` + install), the Android phone (wireless adb, currently `192.168.100.130:5555`; never the emulator; CI APK from the `android-latest` release), and macOS.
+- `cargo check` is not verification. After a UI change, tap through the changed screen in every state on: the iOS simulator (`nsh package --target ios-simulator` + install), the Android phone (wireless adb, currently `192.168.100.130:5555`; never the emulator; CI APK from the `latest` release), and macOS.
 - Also run `cargo check --target aarch64-apple-ios-sim` (iOS-only code paths sit behind `cfg(target_os = "ios")`).
 
 ## Layout

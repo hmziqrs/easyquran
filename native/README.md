@@ -4,7 +4,7 @@ The EasyQuran app for macOS, iOS and Android (Linux and Windows from the same cr
 
 - What must be built, and its state: [PARITY.md](PARITY.md)
 - Rules, layout and gates for anyone working here: [AGENTS.md](AGENTS.md)
-- The shell, UI wrappers and foundation started from the MIT-licensed nsh-starter: [LICENSE.nsh-starter](LICENSE.nsh-starter)
+- The shell, UI wrappers and foundation started from the MIT-licensed nsh-starter.
 
 ## Layout
 

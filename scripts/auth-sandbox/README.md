@@ -8,7 +8,7 @@ so a green run proves our state/CSRF + PKCE + token-exchange path works.
 
 ```bash
 # 1. Fake provider (GitHub + Discord + Google on one port)
-node scripts/auth-sandbox/oauth-provider.mjs --port 8090
+bun scripts/auth-sandbox/oauth-provider.mjs --port 8090
 
 # 2. API with sandbox overrides (development only; production ignores them).
 #    Redirect URIs / allowed origins / WebAuthn RP derive from FRONTEND_URL —

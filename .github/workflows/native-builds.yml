@@ -106,7 +106,6 @@ jobs:
         with:
           path: db/quran
           key: quran-db-native-${{ hashFiles('native/scripts/quran-bundle.sh', 'native/justfile') }}
-      # why: db/ is gitignored and immutable, so identity is the file list and byte sizes, never a hash of the bytes.
       - name: Provision the Quran databases
         working-directory: .
         run: |

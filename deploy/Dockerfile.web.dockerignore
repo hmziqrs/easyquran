@@ -8,6 +8,7 @@
 !web/src/lib/server/client-identity.ts
 !web/src/lib/server/internal-quran-env.ts
 !web/src/lib/server/offline-pack-budget.ts
+!web/src/lib/server/security-headers.ts
 !web/src/lib/server/ssr-limiter.ts
 
 **/.env

@@ -28,7 +28,7 @@ build` (PUBLIC_ENV=prod, Node 24 + bun 1.5), api = `cargo build --release --lock
 redeploy API; Dokploy pulls `:latest` during that redeploy (see `Deploying with
 Dokploy` → step 3).
 
-All CI runners use Ubuntu 26.04. Before publishing, CI loads the API image and runs
+The `images.yml` jobs run on Ubuntu 26.04. Before publishing, CI loads the API image and runs
 its runtime linker against `ruxlog` to verify compatibility with Debian trixie.
 
 **Manual fallback: a dev machine** (Apple Silicon → arm64 Ubuntu server, so same arch, no
@@ -62,7 +62,8 @@ build`/`cargo run` for local dev is unaffected. `.2.36` pins the glibc floor (De
 Ubuntu 22.04+).
 
 Registry coordinates are `${REGISTRY:-ghcr.io/hmziqrs}/easyquran-{web,api}:${VERSION:-latest}`,
-resolved identically by the justfile and `docker-compose.yml`. If the packages are private,
+as `docker-compose.yml` resolves them. The justfile reads `REGISTRY` the same way and takes the
+version as an argument (default `dev`). If the packages are private,
 the server needs `docker login ghcr.io` too (or a Dokploy registry entry) — otherwise `up`
 fails on pull.
 
@@ -94,7 +95,7 @@ fails on pull.
   the compose `quran-init` one-shot service: fills the `quran_data` volume from the public
   R2 base. File list comes from the baked `web/src/lib/data/translations.json` manifest
   (read with jq — the deploy host has no node/python3/checkout); the same manifest generates
-  the runtime catalogue. All four Arabic source databases are provisioned. Idempotent per file
+  the runtime catalogue. All four Arabic source databases are provisioned, plus the annotated Uthmani one when it is published. Idempotent per file
   (present + non-empty is skipped), so every redeploy re-runs it in seconds and picks up
   newly published translations only.
 - `../web/scripts/assert-headers.sh` — asserts the HTTP delivery contract
@@ -106,7 +107,7 @@ fails on pull.
 ```bash
 git clone <repo> /opt/easyquran && cd /opt/easyquran
 cp .env.example .env
-$EDITOR .env                 # DOMAIN, COOKIE_KEY, FIELD_ENC_KEY, INTERNAL_QURAN_API_TOKEN, ALLOWED_ORIGINS
+$EDITOR .env                 # DOMAIN, COOKIE_KEY, FIELD_ENC_KEY, INTERNAL_QURAN_API_TOKEN, INGRESS_EDGE_MARKER, ALLOWED_ORIGINS
 # Proxy topology defaults to stock Dokploy (PROXY_NETWORK/HTTPS_ENTRYPOINT/ACME_RESOLVER
 # in docker-compose.yml) — override in .env only if your Traefik is non-stock.
 docker login ghcr.io          # only if the packages are private
@@ -157,7 +158,7 @@ that path — a relative or name-like value is read as a volume name, not a path
    branch `master` (private repo: connect Dokploy's GitHub provider first).
 2. Compose path: `deploy/docker-compose.yml`. Keep **Create Env File** on: Dokploy
    writes the Environment tab to `deploy/.env`, beside the compose file.
-3. Environment tab: the 5 required vars from `.env.example` (`DOMAIN`,
+3. Environment tab: the 6 required vars from `.env.example` (`DOMAIN`,
    `COOKIE_KEY`, `FIELD_ENC_KEY`, `INTERNAL_QURAN_API_TOKEN`, `INGRESS_EDGE_MARKER`,
    `ALLOWED_ORIGINS` — literal CSV, no `${DOMAIN}` expansion).
    Web-auth URL variables all derive from `DOMAIN` — compose sets
@@ -270,9 +271,9 @@ entry that imports the adapter's emitted hand-off (`build/adapter-bun.js`) and:
   compiles `import { env } from "/_app/env.js"` into the built service worker
   when dynamic public vars are declared, and that module is a runtime value,
   never a build artifact. The body is built per request from `process.env`
-  (unset reads as `""`) for exactly the four dynamic public vars declared in
+  (unset reads as `""`) for exactly the five dynamic public vars declared in
   `web/src/env.ts` (`PUBLIC_API_BASE_URL`, `PUBLIC_QURAN_API_BASE`,
-  `PUBLIC_ENV`, `PUBLIC_FCM_VAPID_KEY` — mirrored as
+  `PUBLIC_ENV`, `PUBLIC_FCM_VAPID_KEY`, `PUBLIC_TURNSTILE_SITE_KEY` — mirrored as
   `DYNAMIC_PUBLIC_ENV_VARS` in `web/server.ts`, machine-enforced by
   `server-headers.test.ts`), answered `application/javascript` +
   `cache-control: no-cache` so no cache can pin a previous deploy's env.

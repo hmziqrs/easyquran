@@ -3,7 +3,7 @@ default:
     echo ""
     echo "Development:"
     echo "  just dev          Run development server"
-    echo "  just dev-w        Run with file watching"
+    echo "  just watch        Run with file watching"
     echo "  just debug        Run with debug logging"
     echo ""
     echo "Production:"

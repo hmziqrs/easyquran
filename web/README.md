@@ -1,10 +1,10 @@
-# EasyQuran — web
+# EasyQuran web
 
-SvelteKit 3 + Svelte 5 (runes). TS strict. Tailwind v4. `@hmziqrs/brand-*` 0.7.0. Firebase. Vite + Vitest + `bun fmt` + `bun lint` + `bun check`. `adapter-bun`: Arabic reader routes stay prerendered; translation routes render on demand and use bounded 7-day disk-TTL HTML caching (see `docs/contracts/quran-system.md`). Build and serve both run on Bun — `bun run build` shells out to `bun run --bun vite build` (adapter-bun's `adapt()` calls `Bun.build`) and `bun start` is `bun server.ts`, so builds need bun ≥ 1.5 on PATH even from Node shells.
+SvelteKit 3 + Svelte 5 (runes). TS strict. Tailwind v4. `@hmziqrs/brand-*` 0.7.0. Firebase. Vite + Vitest + `bun fmt` + `bun lint` + `bun check`. `adapter-bun`: Arabic reader routes stay prerendered; translation routes render on demand and use bounded 7-day disk-TTL HTML caching (see `docs/contracts/quran-system.md`). Build and serve both run on Bun: `bun run build` shells out to `bun run --bun vite build` (adapter-bun's `adapt()` calls `Bun.build`) and `bun start` is `bun server.ts`, so builds need bun ≥ 1.5 on PATH even from Node shells.
 
 ## Run
 
-Fresh clone: provision the Quran DBs first — `just quran-fetch` (public R2 base; `just quran-fetch all`
+Fresh clone: provision the Quran DBs first with `just quran-fetch` (public R2 base; `just quran-fetch all`
 also pulls every translation sqlite); `db/` is gitignored and starts empty.
 
 Repo root (`just` picks DB source):
@@ -21,7 +21,7 @@ space as an allowlisted streaming gateway to R2, so OPFS downloads never depend 
 In `web/`:
 
     bun run dev | build | preview
-    bun start       # bun server.ts — production build + static/dynamic header policy
+    bun start       # bun server.ts: production build + static/dynamic header policy
     bun run check   # svelte-check + worker tsconfig
     bun run lint | fmt:check | test   # bun lint | bun fmt | vitest
     bun run brand:check               # hmziq-brand design system & comment checks
@@ -45,7 +45,7 @@ and Discord (1024px), with opaque cobalt backgrounds and padding for circular cr
     │  ├─ layout.css         # design system: @theme + token values
     │  ├─ +layout.svelte     # global: css, JSON-LD, prefs, analytics boot
     │  ├─ (marketing)/       # public, indexable, prerendered
-    │  ├─ (application)/     # product UI, noindex; Arabic prerendered (surah, page, juz, hizb — scheme A: unprefixed en, /ar ar), translated routes SSR + disk-TTL (see `docs/contracts/quran-system.md` Part 5, divergence #1)
+    │  ├─ (application)/     # product UI, noindex; Arabic prerendered (surah, page, juz, hizb; scheme A: unprefixed en, /ar ar), translated routes SSR + disk-TTL (see `docs/contracts/quran-system.md` Part 5, divergence #1)
     │  ├─ sitemap-index.xml/ sitemap-0.xml/ sitemap.xml/ llms.txt/ llms-full.txt/
     │  ├─ [slug=marketingText].md/ [slug].txt/  # marketing text variants (matcher-split from the reader twins)
     │  └─ (application)/[surah=surahSlug].md/   # reader text variants (114 baked slugs)

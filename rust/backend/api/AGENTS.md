@@ -10,7 +10,7 @@ No SHA-256 over Quran data in any automated path — a DB's identity is its id, 
 ## Commands
 
     just dev          # run  (from repo root: just api-dev env=dev)
-    just dev-w        # watch + reload
+    just watch        # watch + reload
     just prod         # release
     just migrate      # sea-orm migrations
     cargo test -- --test-threads=1
@@ -23,8 +23,8 @@ No SHA-256 over Quran data in any automated path — a DB's identity is its id, 
     src/router.rs state.rs docs.rs
     src/modules/*_v1/   # feature routes: auth, quran_v1, device, ...
     src/services/       # auth, mail, rate-limit, acl, image, ...
-    src/middlewares/    # csrf, permissions, status
-    crates/             # rux-auth, rux-fcm, rux-provider-core, rux-request-gate, rux-webhook-crypto, ruxlog-types
+    src/middlewares/    # auth, CORS, CSRF, rate limits, security headers
+    crates/             # rux-auth, rux-fcm, rux-provider-core, rux-request-gate, rux-webhook-crypto
     migration/          # sea-orm, SQLite DDL
 
 ## Gotchas
