@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { successDestination, type SuccessRouteUser } from "../success-destination";
+import { successDestination, type SuccessRouteUser } from "#src/routes/auth/[provider]/success/success-destination.js";
 
 const VERIFIED: SuccessRouteUser = { is_verified: true };
 const UNVERIFIED: SuccessRouteUser = { is_verified: false };

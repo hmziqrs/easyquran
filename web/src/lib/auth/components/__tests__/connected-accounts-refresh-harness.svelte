@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { AccountClient } from "#lib/auth/account-client.js";
-  import ConnectedAccounts from "../ConnectedAccounts.svelte";
+  import ConnectedAccounts from "#lib/auth/components/ConnectedAccounts.svelte";
 
   interface Props {
     client: AccountClient;

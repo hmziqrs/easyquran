@@ -8,7 +8,7 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import { IDLE_MS, MIN_DWELL_MS, ReadTracker, arabicLetterCount, dwellFloorMs } from "../read-tracker";
+import { IDLE_MS, MIN_DWELL_MS, ReadTracker, arabicLetterCount, dwellFloorMs } from "#lib/analytics/read-tracker.js";
 
 function rig(letters = 50) {
   let now = 1_000_000;

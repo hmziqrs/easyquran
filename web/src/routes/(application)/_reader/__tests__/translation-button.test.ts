@@ -98,7 +98,7 @@ vi.mock("#lib/quran/catalogue.js", () => {
 
 import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
 
-import TranslationButton from "../TranslationButton.svelte";
+import TranslationButton from "#src/routes/(application)/_reader/TranslationButton.svelte";
 
 let target: HTMLElement;
 let instance: ReturnType<typeof mount> | null = null;

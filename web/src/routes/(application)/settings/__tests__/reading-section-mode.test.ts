@@ -54,7 +54,7 @@ import { loadArabicFont } from "#lib/fonts/arabic-fonts.js";
 import { getSettingsCopy } from "#lib/i18n/settings-copy.js";
 import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
 
-import ReadingSection from "../_components/ReadingSection.svelte";
+import ReadingSection from "#src/routes/(application)/settings/_components/ReadingSection.svelte";
 
 const readingCopy = getSettingsCopy("en").reading;
 

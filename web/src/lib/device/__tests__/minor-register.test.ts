@@ -6,7 +6,7 @@ vi.mock("$app/env/public", () => ({ PUBLIC_API_BASE_URL: "/api", PUBLIC_FCM_VAPI
 import type { UserProfile } from "#lib/auth/auth-client.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
 
-import { ensureDeviceRegistered } from "../register";
+import { ensureDeviceRegistered } from "#lib/device/register.js";
 
 const fetchMock = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>((input) => {
   if (String(input).endsWith("/csrf/v1/generate")) {

@@ -35,7 +35,7 @@ vi.mock("#lib/stores/storage-report.svelte.js", () => ({
 
 import { searchSelection } from "#lib/stores/search-selection.svelte.js";
 
-import SearchPage from "../+page.svelte";
+import SearchPage from "#src/routes/(application)/search/+page.svelte";
 
 let component: ReturnType<typeof mount> | undefined;
 let target: HTMLDivElement | undefined;

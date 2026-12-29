@@ -14,7 +14,7 @@ import {
   type SpeechResultLike,
   type SpeechResultListLike,
   type VoiceFailure,
-} from "../recognition";
+} from "#lib/search/voice/recognition.js";
 
 class FakeRecognition implements SpeechRecognitionLike {
   static instances: FakeRecognition[] = [];

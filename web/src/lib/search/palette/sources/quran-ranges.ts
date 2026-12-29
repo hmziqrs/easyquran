@@ -1,9 +1,9 @@
-import { JUZ_ALIASES, PAGE_ALIASES, QURAN_ALIASES } from "../aliases";
-import { PaletteGroups } from "../groups";
-import { hasKeyword, residualText } from "../query";
-import { JUZ_COUNT, MUSHAF_PAGE_COUNT, juzHref, pageHref } from "../quran-nav";
-import { juzKeywordFor } from "../surah-aliases";
-import type { PaletteEntry, PaletteQuery, PaletteSource } from "../types";
+import { JUZ_ALIASES, PAGE_ALIASES, QURAN_ALIASES } from "#lib/search/palette/aliases.js";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { hasKeyword, residualText } from "#lib/search/palette/query.js";
+import { JUZ_COUNT, MUSHAF_PAGE_COUNT, juzHref, pageHref } from "#lib/search/palette/quran-nav.js";
+import { juzKeywordFor } from "#lib/search/palette/surah-aliases.js";
+import type { PaletteEntry, PaletteQuery, PaletteSource } from "#lib/search/palette/types.js";
 
 const SOURCE_ID = "quran.ranges";
 

@@ -5,8 +5,8 @@ import type { JsonRecord } from "#lib/storage/decoders.js";
 import type { RegisteredSyncDomain, SyncStatus } from "#lib/sync/index.js";
 import { SyncPausedError, SyncSnapshotTooLargeError } from "#lib/sync/index.js";
 
-import { defaultFolderIdFor } from "../schema";
-import { BookmarksStore, type SyncEngineLike } from "../store.svelte";
+import { defaultFolderIdFor } from "#lib/bookmarks/schema.js";
+import { BookmarksStore, type SyncEngineLike } from "#lib/bookmarks/store.svelte.js";
 
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/env/public", () => ({

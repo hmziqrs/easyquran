@@ -21,7 +21,7 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import AyahResult from "../_components/AyahResult.svelte";
+import AyahResult from "#src/routes/(application)/search/_components/AyahResult.svelte";
 
 const quranData = createQuranData(
   JSON.parse(readFileSync(path.resolve(process.cwd(), "static/quran-meta/quran-data.json"), "utf8")) as Parameters<

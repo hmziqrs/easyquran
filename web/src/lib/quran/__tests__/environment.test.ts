@@ -6,7 +6,7 @@ import {
   QuranDataEnvironment,
   resolveQuranArtifactBase,
   resolveQuranDataEnvironment,
-} from "../environment";
+} from "#lib/quran/environment.js";
 
 describe("Quran data environment", () => {
   it("uses the requested environment or its caller-supplied fallback", () => {

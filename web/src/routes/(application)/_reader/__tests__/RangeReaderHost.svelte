@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import RangeReader from "../RangeReader.svelte";
+  import RangeReader from "#src/routes/(application)/_reader/RangeReader.svelte";
   import type { RangePageData } from "#lib/data/quran-types.js";
 
   let {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createConsent } from "../consent.svelte.js";
+import { createConsent } from "#lib/stores/consent.svelte.js";
 
 describe("consent for a minor account", () => {
   it("keeps analytics and ads off while the flag is set", () => {

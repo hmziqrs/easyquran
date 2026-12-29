@@ -9,7 +9,12 @@ vi.mock("$app/env/public", () => ({
 
 import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
 
-import { batchPlan, partitionSearchable, resolveDefaultSelection, SEARCH_BATCH_SIZE } from "../selection";
+import {
+  batchPlan,
+  partitionSearchable,
+  resolveDefaultSelection,
+  SEARCH_BATCH_SIZE,
+} from "#lib/search/page/selection.js";
 
 const LTR = "en.sahih";
 const LTR_2 = "fr.hamidullah";

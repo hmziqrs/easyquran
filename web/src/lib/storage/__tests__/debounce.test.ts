@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-import { trailingDebounce } from "../debounce";
+import { trailingDebounce } from "#lib/storage/debounce.js";
 
 describe("trailingDebounce", () => {
   beforeEach(() => vi.useFakeTimers());

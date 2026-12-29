@@ -22,7 +22,7 @@ vi.mock("$app/paths", () => ({
 
 const { memIdb } = vi.hoisted(() => ({ memIdb: new Map<string, Map<string, unknown>>() }));
 
-vi.mock("../../../lib/workers/idb", () => ({
+vi.mock("#lib/workers/idb.js", () => ({
   IDB_VERSION: 1,
   openIdb: (db: string, store: string) => Promise.resolve({ db, store }),
   idbGet: (h: { db: string; store: string }, store: string, key: string) =>
@@ -53,7 +53,7 @@ vi.mock("../../../lib/workers/idb", () => ({
   runTxVoid: () => Promise.resolve(),
 }));
 
-import { VERSION_QUERY, VERSION_RESULT } from "../../../lib/offline/messages";
+import { VERSION_QUERY, VERSION_RESULT } from "#lib/offline/messages.js";
 import {
   PRUNE_DEADLINE_KEY,
   PRUNE_GRACE_MS,
@@ -61,7 +61,7 @@ import {
   maybePruneAfterGrace,
   purgeAllDataMeta,
   versionQueryHandler,
-} from "../../../service-worker";
+} from "#src/service-worker.js";
 
 const ORIGIN = "https://easyquran.fyi";
 const SW_META_MAP_KEY = "easyquran-sw-meta meta";

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { parseOklch } from "../../lib/theme/derive.ts";
+import { parseOklch } from "#lib/theme/derive.js";
 
 // why: Vite's asset transform rewrites `new URL(literal, import.meta.url)` for .css targets into a non-file URL.
 const css = readFileSync(resolve(process.cwd(), "src/routes/layout.css"), "utf8");

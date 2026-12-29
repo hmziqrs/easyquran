@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { APPEAL_HEADERS, appealTokenFromInput, isAppealPath } from "../route";
+import { APPEAL_HEADERS, appealTokenFromInput, isAppealPath } from "#lib/appeal/route.js";
 
 const TOKEN = "a".repeat(64);
 

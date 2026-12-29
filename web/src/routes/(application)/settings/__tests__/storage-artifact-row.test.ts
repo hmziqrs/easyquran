@@ -5,7 +5,7 @@ import { getSettingsCopy } from "#lib/i18n/settings-copy.js";
 import type { StorageArtifactInfo } from "#lib/quran/protocol.js";
 import type { DeleteOutcome } from "#lib/stores/storage-report.svelte.js";
 
-import StorageArtifactRow from "../_components/StorageArtifactRow.svelte";
+import StorageArtifactRow from "#src/routes/(application)/settings/_components/StorageArtifactRow.svelte";
 
 const storageCopy = getSettingsCopy("en").storage;
 

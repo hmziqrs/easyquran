@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { guestOnlyRedirect, protectedRouteRedirect } from "../route-guard";
+import { guestOnlyRedirect, protectedRouteRedirect } from "#lib/auth/route-guard.js";
 
 const verified = {
   id: 1,

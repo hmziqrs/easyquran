@@ -6,7 +6,7 @@ vi.mock("$app/paths", () => ({ resolve: (id: string) => `/${id}`, asset: (id: st
 
 const { meta } = vi.hoisted(() => ({ meta: new Map<string, unknown>() }));
 
-vi.mock("../../workers/idb", () => ({
+vi.mock("#lib/workers/idb.js", () => ({
   openIdb: () => Promise.resolve({}),
   idbGet: (_db: unknown, _store: string, key: string) => Promise.resolve(meta.get(key)),
   idbPut: (_db: unknown, _store: string, value: unknown, key: string) => {
@@ -23,7 +23,7 @@ vi.mock("../../workers/idb", () => ({
   },
 }));
 
-import { PRUNE_DEADLINE_KEY, cacheFirstApp, onAppReady } from "../../../service-worker";
+import { PRUNE_DEADLINE_KEY, cacheFirstApp, onAppReady } from "#src/service-worker.js";
 
 const CHUNK = "https://easyquran.fyi/_app/immutable/chunks/dock.old.js";
 const TAB = { id: "tab" } as Client;

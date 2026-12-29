@@ -2,13 +2,13 @@ import type { CatalogEntry } from "#lib/data/quran-types.js";
 import { makeTranslitScorer, surahTranslitKeys, type TranslitKey } from "#lib/quran/search/translit.js";
 import { splitPlaceToken } from "#lib/search/nav/match.js";
 
-import { SURAH_ALIASES } from "../aliases";
-import { PaletteGroups } from "../groups";
-import { arabicTermsFor, referenceNumbers, stripTrailingRef, termsFor } from "../query";
-import { ayahHref, openVerse, surahDetail, surahHref } from "../quran-nav";
-import { byScore, scoreArabic, scoreFields } from "../scoring";
-import { surahAliasKeys } from "../surah-aliases";
-import type { PaletteEntry, PaletteQuery, PaletteSource } from "../types";
+import { SURAH_ALIASES } from "#lib/search/palette/aliases.js";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { arabicTermsFor, referenceNumbers, stripTrailingRef, termsFor } from "#lib/search/palette/query.js";
+import { ayahHref, openVerse, surahDetail, surahHref } from "#lib/search/palette/quran-nav.js";
+import { byScore, scoreArabic, scoreFields } from "#lib/search/palette/scoring.js";
+import { surahAliasKeys } from "#lib/search/palette/surah-aliases.js";
+import type { PaletteEntry, PaletteQuery, PaletteSource } from "#lib/search/palette/types.js";
 
 const SOURCE_ID = "quran.surahs";
 

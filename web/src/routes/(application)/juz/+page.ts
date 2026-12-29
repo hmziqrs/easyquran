@@ -1,6 +1,6 @@
 import { publicHref } from "#lib/i18n/public-href.js";
 
-import { loadIndexRows } from "../surah/load-index-rows";
+import { loadIndexRows } from "#src/routes/(application)/surah/load-index-rows.js";
 import type { PageLoad } from "./$types";
 import { juzRows } from "./juz-rows";
 

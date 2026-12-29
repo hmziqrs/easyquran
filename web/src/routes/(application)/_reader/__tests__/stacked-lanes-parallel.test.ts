@@ -8,7 +8,7 @@ vi.mock("$app/env", () => ({ browser: true, dev: false }));
 import type { StackedTranslation } from "#lib/data/quran-types.js";
 import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
 
-import StackedLanes from "../StackedLanes.svelte";
+import StackedLanes from "#src/routes/(application)/_reader/StackedLanes.svelte";
 
 const lane = (sourceId: string, text: string, languageCode = "en"): StackedTranslation => ({
   sourceId,

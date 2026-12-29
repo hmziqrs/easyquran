@@ -1,6 +1,6 @@
 import { QURAN_DATA } from "#lib/server/quran-data.js";
 
-import { pageRows } from "../page-rows";
+import { pageRows } from "#src/routes/(application)/pages/page-rows.js";
 import type { RequestHandler } from "./$types";
 
 export const prerender = true;

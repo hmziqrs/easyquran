@@ -7,7 +7,15 @@ vi.mock("$app/env", () => ({
   },
 }));
 
-import { isFutureSchema, onPageHide, onStorageKey, readJSON, readRaw, removeJSON, writeJSON } from "../safe-storage";
+import {
+  isFutureSchema,
+  onPageHide,
+  onStorageKey,
+  readJSON,
+  readRaw,
+  removeJSON,
+  writeJSON,
+} from "#lib/storage/safe-storage.js";
 
 describe("safe-storage JSON read/write", () => {
   beforeEach(() => {

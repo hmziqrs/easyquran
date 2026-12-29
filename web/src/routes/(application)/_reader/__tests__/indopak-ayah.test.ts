@@ -5,13 +5,13 @@ vi.mock("$app/state", () => ({ page: { url: { hash: "" }, params: {} } }));
 vi.mock("#lib/stores/reader.svelte.js", () => ({
   reader: { isVerseMode: true, isReadingMode: false },
 }));
-vi.mock("../VerseTools.svelte", () => ({ default: () => {} }));
+vi.mock("#src/routes/(application)/_reader/VerseTools.svelte", () => ({ default: () => {} }));
 
 import { QuranScript } from "#lib/data/quran-types.js";
 import { indopakEnding } from "#lib/quran/view/indopak.js";
 
-import ReadingAyah from "../ReadingAyah.svelte";
-import VerseRow from "../VerseRow.svelte";
+import ReadingAyah from "#src/routes/(application)/_reader/ReadingAyah.svelte";
+import VerseRow from "#src/routes/(application)/_reader/VerseRow.svelte";
 
 const cases = [
   "يَعۡلَمُوۡنَ\uE01A\u200F",
@@ -82,7 +82,9 @@ describe("IndoPak end signs", () => {
 
   it("keeps standalone and ZWSP-joined pause signs with the preceding word", () => {
     const standalone = indopakEnding("السَّمَآءُ\u200B ؕ بَنٰهَا\uE01F");
-    expect(standalone.words.map((word) => word.parts.map((part) => part.text).join(""))).toEqual(["السَّمَآءُ\u200B ؕ"]);
+    expect(standalone.words.map((word) => word.parts.map((part) => part.text).join(""))).toEqual([
+      "السَّمَآءُ\u200B ؕ",
+    ]);
     expect(standalone.words[0]?.stop).toBe(true);
     const joined = indopakEnding("لِاَنۡفُسِكُمۡ\u200B\uE01Eوَاِنۡ اَسَاۡتُمۡ فَلَهَا");
     expect(joined.words.map((word) => word.parts.map((part) => part.text).join(""))).toEqual([

@@ -36,16 +36,16 @@
   import type { ShareVerse } from "#lib/stores/reader-share.svelte.js";
   import { revealVerseMarker, trackReaderThread } from "#lib/sessions/reader-thread.svelte.js";
   import type { ReadingThread } from "#lib/sessions/schema.js";
-  import ReaderShell from "../../_reader/ReaderShell.svelte";
-  import VerseRow from "../../_reader/VerseRow.svelte";
+  import ReaderShell from "#src/routes/(application)/_reader/ReaderShell.svelte";
+  import VerseRow from "#src/routes/(application)/_reader/VerseRow.svelte";
   import {
     createStackedTranslations,
     erroredFor,
     loadingFor,
     stackedFor,
     type StackedController,
-  } from "../../_reader/stacked-translations.svelte.js";
-  import { ayahIndexValidator } from "../../_reader/range-validate.js";
+  } from "#src/routes/(application)/_reader/stacked-translations.svelte.js";
+  import { ayahIndexValidator } from "#src/routes/(application)/_reader/range-validate.js";
   import AddCardInline from "./AddCardInline.svelte";
   import RecitePanel from "./RecitePanel.svelte";
   import type { SnippetRefGroup } from "./+page.server";

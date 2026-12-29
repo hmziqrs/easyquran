@@ -8,7 +8,12 @@ vi.mock("$app/env/public", () => ({
 
 import type { DeviceInfo } from "#lib/auth/account-client.js";
 
-import { deviceIconName, deviceTitle, deviceTypeLabel, normaliseDeviceNameDraft } from "../account-view";
+import {
+  deviceIconName,
+  deviceTitle,
+  deviceTypeLabel,
+  normaliseDeviceNameDraft,
+} from "#src/routes/(account)/account/account-view.js";
 
 function device(overrides: Partial<DeviceInfo>): DeviceInfo {
   return {

@@ -10,10 +10,10 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import { GET as surahMd, entries as surahEntries } from "../[surah=surahSlug].md/+server";
-import { GET as translationSurahMd } from "../[surah]/t/[lang]/[translator].md/+server";
-import { GET as juzMd } from "../juz/[n].md/+server";
-import { GET as pageMd } from "../page/[n].md/+server";
+import { GET as surahMd, entries as surahEntries } from "#src/routes/(application)/[surah=surahSlug].md/+server.js";
+import { GET as translationSurahMd } from "#src/routes/(application)/[surah]/t/[lang]/[translator].md/+server.js";
+import { GET as juzMd } from "#src/routes/(application)/juz/[n].md/+server.js";
+import { GET as pageMd } from "#src/routes/(application)/page/[n].md/+server.js";
 
 vi.mock("#lib/server/quran-translation-page.js", () => ({
   loadTranslationSurahRouteData: vi.fn(),

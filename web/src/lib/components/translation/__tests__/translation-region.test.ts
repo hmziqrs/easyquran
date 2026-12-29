@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { TRANSLATIONS } from "#lib/data/translations.js";
 
-import { REGION_LANGUAGES } from "../region-languages";
-import { COUNTRY_TIMEZONES } from "../region-timezones";
+import { REGION_LANGUAGES } from "#lib/components/translation/region-languages.js";
+import { COUNTRY_TIMEZONES } from "#lib/components/translation/region-timezones.js";
 import {
   baseLanguageCodes,
   countryFromTimeZone,
   languagePriority,
   regionsFromLanguageTags,
-} from "../translation-region";
+} from "#lib/components/translation/translation-region.js";
 
 describe("countryFromTimeZone", () => {
   it("maps both the IANA and the legacy ICU spelling browsers report", () => {

@@ -1,8 +1,8 @@
 import { commandPalette } from "#lib/stores/command-palette.svelte.js";
 import { searchRecents } from "#lib/stores/search-recents.svelte.js";
 
-import { PaletteGroups } from "../groups";
-import type { PaletteEntry, PaletteSource } from "../types";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import type { PaletteEntry, PaletteSource } from "#lib/search/palette/types.js";
 
 const SOURCE_ID = "search.recents";
 const RECENTS_LIMIT = 5;

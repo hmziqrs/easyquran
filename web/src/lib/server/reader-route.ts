@@ -43,11 +43,7 @@ interface TranslatedSnippetReaderRoute {
 }
 
 export type ParsedReaderRoute =
-  | ReaderIndexRoute
-  | ArabicReaderRoute
-  | TranslationReaderRoute
-  | SnippetReaderRoute
-  | TranslatedSnippetReaderRoute;
+  ReaderIndexRoute | ArabicReaderRoute | TranslationReaderRoute | SnippetReaderRoute | TranslatedSnippetReaderRoute;
 
 const SURAH_SEGMENT = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const CONTENT_LANGUAGE_SEGMENT = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;

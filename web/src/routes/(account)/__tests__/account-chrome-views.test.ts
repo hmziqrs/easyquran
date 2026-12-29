@@ -38,7 +38,7 @@ vi.mock("#lib/auth/auth-state.svelte.js", () => ({
 import { footer_read_quran } from "#lib/i18n/m/chrome.js";
 import { marketingReaderHomeHref } from "#lib/i18n/marketing-copy.js";
 
-import AccountLayout from "../+layout.svelte";
+import AccountLayout from "#src/routes/(account)/+layout.svelte";
 
 const EXIT_HREF = marketingReaderHomeHref("en");
 const EXIT_LABEL = footer_read_quran(undefined, { locale: "en" });

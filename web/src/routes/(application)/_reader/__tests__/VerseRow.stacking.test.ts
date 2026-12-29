@@ -14,7 +14,7 @@ const { nav, readerStub, toolsCalls } = vi.hoisted(() => ({
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/state", () => ({ page: nav }));
 vi.mock("#lib/stores/reader.svelte.js", () => ({ reader: readerStub }));
-vi.mock("../VerseTools.svelte", () => ({
+vi.mock("#src/routes/(application)/_reader/VerseTools.svelte", () => ({
   default: (_anchor: Node, props: { text: string; vKey: string }) => {
     toolsCalls.push(props);
   },
@@ -22,7 +22,7 @@ vi.mock("../VerseTools.svelte", () => ({
 
 import type { StackedTranslation } from "#lib/data/quran-types.js";
 
-import VerseRow from "../VerseRow.svelte";
+import VerseRow from "#src/routes/(application)/_reader/VerseRow.svelte";
 
 const stacked = (sourceId: string, overrides: Partial<StackedTranslation> = {}): StackedTranslation => ({
   sourceId,

@@ -3,8 +3,8 @@
   import { hizbPathFor, type SurahRouteContext } from "#lib/data/quran.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { readerHrefFor } from "#lib/i18n/reader.js";
-  import ReaderShell from "../../_reader/ReaderShell.svelte";
-  import RangeReader from "../../_reader/RangeReader.svelte";
+  import ReaderShell from "#src/routes/(application)/_reader/ReaderShell.svelte";
+  import RangeReader from "#src/routes/(application)/_reader/RangeReader.svelte";
 
   let { data } = $props();
   const copy = getReaderUiCopy();

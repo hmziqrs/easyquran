@@ -7,7 +7,7 @@ vi.mock("$app/env", () => ({
   },
 }));
 
-import { SEARCH_RECENTS_MAX, type SearchRecentEntry, SearchRecentsStore } from "../search-recents.svelte";
+import { SEARCH_RECENTS_MAX, type SearchRecentEntry, SearchRecentsStore } from "#lib/stores/search-recents.svelte.js";
 
 const KEY = "easyquran.search.recent";
 

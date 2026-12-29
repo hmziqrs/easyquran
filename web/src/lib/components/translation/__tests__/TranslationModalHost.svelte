@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import TranslationModal from "../TranslationModal.svelte";
+  import TranslationModal from "#lib/components/translation/TranslationModal.svelte";
 
   let {
     expose,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { translationMatchesQuery, translationTokenMatches } from "../translation-search";
+import { translationMatchesQuery, translationTokenMatches } from "#lib/components/translation/translation-search.js";
 
 const fields = {
   name: "Bayan-ul-Quran",

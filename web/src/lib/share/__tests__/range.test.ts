@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SHARE_SPAN_MAX, rangeProblem } from "../range";
+import { SHARE_SPAN_MAX, rangeProblem } from "#lib/share/range.js";
 
 describe("rangeProblem", () => {
   it("accepts an inclusive range inside the surah", () => {

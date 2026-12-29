@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { consent } from "#lib/stores/consent.svelte.js";
 
-import { startAnalytics } from "../analytics";
-import { startCrashReporting } from "../crash-reporting";
+import { startAnalytics } from "#lib/boot/analytics.js";
+import { startCrashReporting } from "#lib/boot/crash-reporting.js";
 
 vi.mock("$app/env", () => ({ browser: true }));
 

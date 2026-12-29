@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { alignSearchText } from "../alignment.ts";
+import { alignSearchText } from "#lib/quran/search/alignment.js";
 
 describe("alignSearchText", () => {
   it("identity path: same match/display text maps offsets directly", () => {

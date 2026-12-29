@@ -23,8 +23,8 @@
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
   import { storageReport, type DeleteOutcome } from "#lib/stores/storage-report.svelte.js";
   import { cn, formatBytes } from "#lib/utils.js";
-  import UsageBar from "../settings/_components/UsageBar.svelte";
-  import StorageArtifactRow from "../settings/_components/StorageArtifactRow.svelte";
+  import UsageBar from "#src/routes/(application)/settings/_components/UsageBar.svelte";
+  import StorageArtifactRow from "#src/routes/(application)/settings/_components/StorageArtifactRow.svelte";
 
   const copy = getDownloadsCopy();
   const settings = getSettingsCopy(copy.locale);

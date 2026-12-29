@@ -15,7 +15,7 @@ import {
   resolveLinkNotice,
   sessionDeviceLabel,
   sessionLastSeenLabel,
-} from "../account-view";
+} from "#src/routes/(account)/account/account-view.js";
 
 const copy = getAuthCopy("en");
 

@@ -30,27 +30,31 @@ import {
 } from "#lib/quran/sql.js";
 import { createWasmQueryRunner } from "#lib/quran/wasm-query-runner.js";
 
-import type { StorageArtifactInfo, WorkerOutbound, WorkerRequest, WorkerStatus } from "../quran/protocol";
-import { buildCanonicalSearchCorpus, searchCanonicalCorpus, type CanonicalSearchUnit } from "../quran/search/corpus";
+import type { StorageArtifactInfo, WorkerOutbound, WorkerRequest, WorkerStatus } from "#lib/quran/protocol.js";
+import {
+  buildCanonicalSearchCorpus,
+  searchCanonicalCorpus,
+  type CanonicalSearchUnit,
+} from "#lib/quran/search/corpus.js";
 import {
   buildTranslationSearchCorpus,
   searchTranslationCorpus,
   type TranslationSearchUnit,
-} from "../quran/search/translation-corpus";
+} from "#lib/quran/search/translation-corpus.js";
 import {
   SearchProvider,
   type SearchOpts,
   type SearchResponse,
   type TranslationSearchResponse,
-} from "../quran/search/types";
-import { resolveSourceProfile } from "../quran/view/source-profiles";
+} from "#lib/quran/search/types.js";
+import { resolveSourceProfile } from "#lib/quran/view/source-profiles.js";
 import {
   loadQuranSource,
   readAllSourceRows,
   readSourceRange,
   readSourceSurah,
   type LoadedQuranSource,
-} from "../quran/view/source-runtime";
+} from "#lib/quran/view/source-runtime.js";
 import {
   deleteCachedArtifact,
   ensureArtifact,

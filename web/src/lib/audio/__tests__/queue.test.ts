@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_QUEUE_ITEMS, buildQueue, currentItem, queueAt, stepQueue, surahBoundary } from "../queue";
+import { MAX_QUEUE_ITEMS, buildQueue, currentItem, queueAt, stepQueue, surahBoundary } from "#lib/audio/queue.js";
 
 describe("buildQueue", () => {
   it("flattens segments in play order", () => {

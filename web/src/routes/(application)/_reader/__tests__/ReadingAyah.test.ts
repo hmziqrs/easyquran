@@ -8,7 +8,7 @@ const { nav } = vi.hoisted(() => ({
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/state", () => ({ page: nav }));
 
-import ReadingAyah from "../ReadingAyah.svelte";
+import ReadingAyah from "#src/routes/(application)/_reader/ReadingAyah.svelte";
 
 let target: HTMLElement;
 

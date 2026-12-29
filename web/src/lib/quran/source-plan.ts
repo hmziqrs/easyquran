@@ -4,7 +4,7 @@ import {
   QuranSourceId,
   type QuranReaderSource,
   type QuranSourceId as QuranSourceIdValue,
-} from "../data/quran-types.ts";
+} from "#lib/data/quran-types.js";
 
 export interface QuranSourcePlan {
   readonly reader: QuranReaderSource;

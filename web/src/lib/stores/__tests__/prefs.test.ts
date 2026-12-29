@@ -8,7 +8,7 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import { prefs } from "../prefs.svelte";
+import { prefs } from "#lib/stores/prefs.svelte.js";
 
 const KEY = "easyquran.prefs";
 

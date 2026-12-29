@@ -12,7 +12,7 @@ import {
   proofMessage,
   thumbprintOf,
   verifyProof,
-} from "../keys";
+} from "#lib/device/keys.js";
 
 interface SignatureVector {
   name: string;

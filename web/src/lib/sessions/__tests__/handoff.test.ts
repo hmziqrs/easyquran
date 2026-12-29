@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { handoffPlace, isThreadHere } from "../handoff";
-import { decodeThread, type ReadingThread } from "../schema";
+import { handoffPlace, isThreadHere } from "#lib/sessions/handoff.js";
+import { decodeThread, type ReadingThread } from "#lib/sessions/schema.js";
 
 const ID = "d5d5d5d5-d5d5-7d5d-8d5d-d5d5d5d5d5a1";
 

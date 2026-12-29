@@ -1,6 +1,6 @@
 import { QURAN_DATA } from "#lib/server/quran-data.js";
 
-import { surahRows } from "../surah-rows";
+import { surahRows } from "#src/routes/(application)/surah/surah-rows.js";
 import type { RequestHandler } from "./$types";
 
 export const prerender = true;

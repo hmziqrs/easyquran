@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { AudioRecording } from "../catalogue";
-import { isAllowedAudioUrl, resolveAyahAudio } from "../url";
+import type { AudioRecording } from "#lib/audio/catalogue.js";
+import { isAllowedAudioUrl, resolveAyahAudio } from "#lib/audio/url.js";
 
 const FAKE_PER_AYAH: AudioRecording = {
   id: "fake-per-ayah",

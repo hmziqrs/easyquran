@@ -11,7 +11,7 @@ import {
   waitMs,
   type RepeatPreset,
   type RepeatStep,
-} from "../repeat";
+} from "#lib/audio/repeat.js";
 
 const range3 = { surah: 1, from: 1, to: 3, ayahRepeat: 1, setRepeat: 2, delayMs: 250 };
 

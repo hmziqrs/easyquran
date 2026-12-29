@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { defaultRecordingId } from "../catalogue";
+import { defaultRecordingId } from "#lib/audio/catalogue.js";
 
 vi.mock("$app/env", () => ({ browser: true }));
 
@@ -67,7 +67,7 @@ class FakeAudio extends EventTarget {
 }
 
 async function engine() {
-  const { audio } = await import("../engine.svelte");
+  const { audio } = await import("#lib/audio/engine.svelte.js");
   return audio;
 }
 

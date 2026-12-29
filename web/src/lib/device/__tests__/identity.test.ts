@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { isUuidV7 } from "#lib/sync/ids.js";
 
-import { deviceIdFor } from "../identity";
+import { deviceIdFor } from "#lib/device/identity.js";
 
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/env/public", () => ({ PUBLIC_API_BASE_URL: "/api", PUBLIC_FCM_VAPID_KEY: "" }));

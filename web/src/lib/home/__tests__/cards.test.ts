@@ -18,7 +18,7 @@ import {
   type CollectionItem,
   type HomeCard,
   type SurahCard,
-} from "../cards.svelte.js";
+} from "#lib/home/cards.svelte.js";
 
 const VALID_TRANSLATION_ID = "en.sahih";
 const KNOWN_SLUG = "ayat-al-kursi";
@@ -255,7 +255,7 @@ describe("decodeCards — event ring and schedule", () => {
 });
 
 describe("homeCards store — hydrate, mutate, persist", () => {
-  let store: (typeof import("../cards.svelte.js"))["homeCards"];
+  let store: (typeof import("#lib/home/cards.svelte.js"))["homeCards"];
 
   beforeEach(async () => {
     vi.resetModules();
@@ -267,7 +267,7 @@ describe("homeCards store — hydrate, mutate, persist", () => {
         envelope([row({ id: "card-1", count: 2 }), card({ id: "card-2", kind: "zikr", text: "Alhamdulillah" })]),
       ),
     );
-    ({ homeCards: store } = await import("../cards.svelte.js"));
+    ({ homeCards: store } = await import("#lib/home/cards.svelte.js"));
     store.hydrate();
   });
 
@@ -347,7 +347,7 @@ describe("homeCards store — hydrate, mutate, persist", () => {
   async function reseed(rows: RawCardRow[]): Promise<void> {
     vi.resetModules();
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(envelope(rows)));
-    ({ homeCards: store } = await import("../cards.svelte.js"));
+    ({ homeCards: store } = await import("#lib/home/cards.svelte.js"));
     store.hydrate();
   }
 

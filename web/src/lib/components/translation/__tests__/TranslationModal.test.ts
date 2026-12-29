@@ -169,8 +169,8 @@ vi.mock("#lib/paraglide/runtime.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/paraglide/runtime.js")>();
   return { ...actual, deLocalizeUrl: (url: URL | string) => new URL(url) };
 });
-vi.mock("../translation-region", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../translation-region")>();
+vi.mock("#lib/components/translation/translation-region.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("#lib/components/translation/translation-region.js")>();
   return { ...actual, detectCountries: () => h.countries };
 });
 vi.mock("#lib/hotkeys.svelte.js", () => ({
@@ -213,7 +213,7 @@ vi.mock("#lib/quran/catalogue.js", () => {
 import { STACKED_MAX_EXTRAS } from "#lib/data/quran-types.js";
 import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
 
-import TranslationModal from "../TranslationModal.svelte";
+import TranslationModal from "#lib/components/translation/TranslationModal.svelte";
 import TranslationModalHost from "./TranslationModalHost.svelte";
 
 const FILLER_IDS = ["en.pickthall", "ur.jalandhry", "ms.basmeih", "quranenc.fr.hamidullah", "tr.diyanet"];

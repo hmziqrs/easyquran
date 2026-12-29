@@ -1,4 +1,4 @@
-import { OpenerKind, type OpenerKind as OpenerKindValue } from "../../data/quran-types.ts";
+import { OpenerKind, type OpenerKind as OpenerKindValue } from "#lib/data/quran-types.js";
 
 export function canonicalOpenerKind(surah: number): OpenerKindValue {
   if (surah === 1) return OpenerKind.Verse;

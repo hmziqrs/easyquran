@@ -1,6 +1,6 @@
 <script lang="ts">
-  import ReaderVirtualList from "../ReaderVirtualList.svelte";
-  import type { ReaderVirtualItem } from "../virtual-reader";
+  import ReaderVirtualList from "#src/routes/(application)/_reader/ReaderVirtualList.svelte";
+  import type { ReaderVirtualItem } from "#src/routes/(application)/_reader/virtual-reader.js";
 
   let { items, preserving = false }: { items: readonly ReaderVirtualItem[]; preserving?: boolean } = $props();
   let list: ReaderVirtualList<ReaderVirtualItem> | undefined = $state();

@@ -18,7 +18,7 @@ import type {
 import { genericTryAgain } from "#lib/auth/auth-copy.js";
 import { getAuthCopy } from "#lib/i18n/auth-copy.js";
 
-import ConnectedAccounts from "../ConnectedAccounts.svelte";
+import ConnectedAccounts from "#lib/auth/components/ConnectedAccounts.svelte";
 import RefreshHarness from "./connected-accounts-refresh-harness.svelte";
 
 const copy = getAuthCopy("en");

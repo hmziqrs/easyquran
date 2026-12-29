@@ -15,14 +15,14 @@ vi.mock("$app/env/public", () => ({
 
 import type { AuthStatus } from "#lib/auth/auth-state.svelte.js";
 
-import { createAnnotations } from "../annotations.svelte";
-import { createReaderCore, type Persisted, READER_SCHEMA_VERSION } from "../reader-core.svelte";
+import { createAnnotations } from "#lib/stores/annotations.svelte.js";
+import { createReaderCore, type Persisted, READER_SCHEMA_VERSION } from "#lib/stores/reader-core.svelte.js";
 import {
   createReaderPersistence,
   decodeNotes,
   decodeReader,
   type NotesOwnerSource,
-} from "../reader-persistence.svelte";
+} from "#lib/stores/reader-persistence.svelte.js";
 
 const KEY = "easyquran.reader";
 const NOTES_KEY_LOCAL = "easyquran.notes.local";

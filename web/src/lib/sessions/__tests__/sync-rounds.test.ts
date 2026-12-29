@@ -6,10 +6,10 @@ import { isUuidV7 } from "#lib/sync/ids.js";
 import type { RegisteredSyncDomain } from "#lib/sync/index.js";
 import { SyncPausedError, SyncRetryAfterError } from "#lib/sync/index.js";
 
-import { noteLeaving } from "../entry";
-import { decodeThread } from "../schema";
-import type { ReaderTarget, SessionsEngineLike } from "../store.svelte";
-import { SessionsStore } from "../store.svelte";
+import { noteLeaving } from "#lib/sessions/entry.js";
+import { decodeThread } from "#lib/sessions/schema.js";
+import type { ReaderTarget, SessionsEngineLike } from "#lib/sessions/store.svelte.js";
+import { SessionsStore } from "#lib/sessions/store.svelte.js";
 
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/env/public", () => ({

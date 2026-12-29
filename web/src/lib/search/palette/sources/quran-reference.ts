@@ -1,6 +1,6 @@
-import { JUZ_ALIASES, PAGE_ALIASES, SURAH_ALIASES } from "../aliases";
-import { PaletteGroups } from "../groups";
-import { hasKeyword, isBareNumber, rangeNumbers, referenceNumbers, type AyahRange } from "../query";
+import { JUZ_ALIASES, PAGE_ALIASES, SURAH_ALIASES } from "#lib/search/palette/aliases.js";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { hasKeyword, isBareNumber, rangeNumbers, referenceNumbers, type AyahRange } from "#lib/search/palette/query.js";
 import {
   JUZ_COUNT,
   MUSHAF_PAGE_COUNT,
@@ -11,8 +11,8 @@ import {
   pageHref,
   surahDetail,
   surahHref,
-} from "../quran-nav";
-import type { PaletteEntry, PaletteQuery, PaletteSource } from "../types";
+} from "#lib/search/palette/quran-nav.js";
+import type { PaletteEntry, PaletteQuery, PaletteSource } from "#lib/search/palette/types.js";
 
 const inRange = (n: number, max: number): boolean => Number.isInteger(n) && n >= 1 && n <= max;
 

@@ -4,9 +4,9 @@ import { sessions } from "#lib/sessions/store.svelte.js";
 import { prefs } from "#lib/stores/prefs.svelte.js";
 import { reader } from "#lib/stores/reader.svelte.js";
 
-import { PaletteGroups } from "../groups";
-import { byScore, scoreFields } from "../scoring";
-import type { PaletteEntry, PaletteQuery, PaletteSource } from "../types";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { byScore, scoreFields } from "#lib/search/palette/scoring.js";
+import type { PaletteEntry, PaletteQuery, PaletteSource } from "#lib/search/palette/types.js";
 
 const SOURCE_ID = "app.actions";
 

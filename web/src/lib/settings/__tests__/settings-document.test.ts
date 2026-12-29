@@ -39,7 +39,7 @@ import {
   toSettingsDoc,
   type SettingsPrefsPort,
   type SettingsReaderPort,
-} from "../settings-document";
+} from "#lib/settings/settings-document.js";
 
 function fakePrefs(initial: Prefs): SettingsPrefsPort & { applied: () => number } {
   let current: Prefs = { ...initial, custom: { ...initial.custom } };

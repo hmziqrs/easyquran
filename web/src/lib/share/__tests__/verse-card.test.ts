@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CARD_WIDTH, isArabicScript, layoutCard, wrapWords, type CardInput } from "../verse-card";
+import { CARD_WIDTH, isArabicScript, layoutCard, wrapWords, type CardInput } from "#lib/share/verse-card.js";
 
 const AYAH = "ٱللَّهُ لَآ إِلَٰهَ إِلَّا هُوَ ٱلْحَىُّ ٱلْقَيُّومُ";
 const measure = (_font: string, text: string) => text.length * 10;

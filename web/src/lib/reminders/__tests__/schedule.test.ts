@@ -8,7 +8,7 @@ import {
   reminderSetBody,
   scheduleProblem,
   type ReminderSchedule,
-} from "../schedule";
+} from "#lib/reminders/schedule.js";
 
 const base: ReminderSchedule = {
   enabled: true,

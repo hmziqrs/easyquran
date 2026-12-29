@@ -5,8 +5,12 @@ import { asString, type JsonRecord, type JsonValue } from "#lib/storage/decoders
 import type { RegisteredSyncDomain } from "#lib/sync/index.js";
 import { SyncPausedError } from "#lib/sync/index.js";
 
-import { currentReadingBookmark, restoreReadingBookmark, setReadingBookmark } from "../reading-bookmark.svelte";
-import { PreferencesStore, READING_BOOKMARK_KEY } from "../store.svelte";
+import {
+  currentReadingBookmark,
+  restoreReadingBookmark,
+  setReadingBookmark,
+} from "#lib/preferences/reading-bookmark.svelte.js";
+import { PreferencesStore, READING_BOOKMARK_KEY } from "#lib/preferences/store.svelte.js";
 
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/env/public", () => ({

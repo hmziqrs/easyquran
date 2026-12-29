@@ -12,8 +12,8 @@ import { cardEntryAttrs, tileCopyFor } from "#lib/home/card-copy.js";
 import { QURAN_DATA } from "#lib/server/quran-data.js";
 import type { ReadingThread } from "#lib/sessions/schema.js";
 
-import { decodeCards, MAX_CARDS, type HomeCard, type SnippetCard } from "../cards.svelte.js";
-import { boundCardFor, isTargetDone, nextZikrCard } from "../next-zikr.js";
+import { decodeCards, MAX_CARDS, type HomeCard, type SnippetCard } from "#lib/home/cards.svelte.js";
+import { boundCardFor, isTargetDone, nextZikrCard } from "#lib/home/next-zikr.js";
 
 const VALID_TRANSLATION_ID = "en.sahih";
 const STORAGE_KEY = "easyquran.home.cards";
@@ -274,13 +274,13 @@ describe("next-zikr navigation — guarded builders and entry attrs", () => {
 });
 
 describe("inline add — snippet card lands in the envelope", () => {
-  let store: (typeof import("../cards.svelte.js"))["homeCards"];
+  let store: (typeof import("#lib/home/cards.svelte.js"))["homeCards"];
 
   beforeEach(async () => {
     vi.resetModules();
     vi.useFakeTimers();
     window.localStorage.clear();
-    ({ homeCards: store } = await import("../cards.svelte.js"));
+    ({ homeCards: store } = await import("#lib/home/cards.svelte.js"));
     store.hydrate();
   });
 

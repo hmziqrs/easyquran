@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { copyIndopakSelection, indopakSelectionText } from "../indopak-copy";
+import { copyIndopakSelection, indopakSelectionText } from "#lib/quran/view/indopak-copy.js";
 
 afterEach(() => {
   document.getSelection()?.removeAllRanges();

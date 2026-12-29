@@ -91,7 +91,7 @@ vi.mock("#lib/auth/passkey-flow.svelte.js", () => ({
 import { rememberLinkProvider } from "#lib/auth/link-attempt.js";
 import { getAuthCopy } from "#lib/i18n/auth-copy.js";
 
-import AccountPage from "../+page.svelte";
+import AccountPage from "#src/routes/(account)/account/+page.svelte";
 
 const copy = getAuthCopy("en");
 

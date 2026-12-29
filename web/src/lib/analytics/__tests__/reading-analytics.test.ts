@@ -30,7 +30,7 @@ import {
   decodeSummary,
   readingAnalytics,
   summarizeRollup,
-} from "../reading-analytics";
+} from "#lib/analytics/reading-analytics.js";
 
 const ROLLUP_KEY = "easyquran.analytics.local";
 const LOCAL_QUEUE = "easyquran.analytics.queue.local";

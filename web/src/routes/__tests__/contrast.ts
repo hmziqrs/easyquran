@@ -1,4 +1,4 @@
-import { contrastRatio, parseColor } from "../../lib/theme/derive.ts";
+import { contrastRatio, parseColor } from "#lib/theme/derive.js";
 
 export const PALETTE_IDS = ["sacred", "ink", "sepia", "sapphire"] as const;
 export const BLOCK_MODES = ["light", "dark"] as const;

@@ -1,4 +1,4 @@
-import { QuranScript, type QuranScript as QuranScriptValue } from "../../data/quran-types.ts";
+import { QuranScript, type QuranScript as QuranScriptValue } from "#lib/data/quran-types.js";
 
 export type TajweedRuleLetter =
   | "h"

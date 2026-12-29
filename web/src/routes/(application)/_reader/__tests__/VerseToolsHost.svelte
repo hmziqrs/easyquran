@@ -1,7 +1,7 @@
 <script lang="ts">
   import { TooltipProvider } from "@hmziqrs/brand-svelte/ui/tooltip";
   import type { StackedTranslation } from "#lib/data/quran-types.js";
-  import VerseTools from "../VerseTools.svelte";
+  import VerseTools from "#src/routes/(application)/_reader/VerseTools.svelte";
 
   let {
     text,

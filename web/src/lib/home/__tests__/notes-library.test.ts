@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { verseKey } from "#lib/data/quran.js";
 import type { NoteEntry } from "#lib/stores/annotations.svelte.js";
 
-import { filterNotes, sortNotes } from "../notes-library.js";
+import { filterNotes, sortNotes } from "#lib/home/notes-library.js";
 
 function note(surah: number, ayah: number, text: string, updatedAt: number | null): NoteEntry {
   return {

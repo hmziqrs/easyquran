@@ -6,7 +6,7 @@ vi.mock("$app/env/public", () => ({ PUBLIC_API_BASE_URL: "/api", PUBLIC_FCM_VAPI
 import type { UserProfile } from "#lib/auth/auth-client.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
 
-import { deviceIdFor, forgetDeviceIdFor, isMinorOwner, setDeviceIdFor } from "../identity";
+import { deviceIdFor, forgetDeviceIdFor, isMinorOwner, setDeviceIdFor } from "#lib/device/identity.js";
 
 function signIn(id: number, isMinor: boolean): void {
   const user: UserProfile = {

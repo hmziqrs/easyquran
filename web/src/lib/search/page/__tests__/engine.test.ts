@@ -59,7 +59,7 @@ vi.mock("#lib/stores/search-recents.svelte.js", () => ({
   searchRecents: { record: h.recentsRecord },
 }));
 
-import { createSearchEngine, type SearchEngine } from "../engine.svelte";
+import { createSearchEngine, type SearchEngine } from "#lib/search/page/engine.svelte.js";
 
 const LTR = "en.sahih";
 const LTR_2 = "fr.hamidullah";

@@ -6,7 +6,7 @@ import { SessionsStore } from "#lib/sessions/store.svelte.js";
 import { asString, type JsonRecord } from "#lib/storage/decoders.js";
 import type { RegisteredSyncDomain } from "#lib/sync/index.js";
 
-import { mergeThread, type JsonObject } from "../merge";
+import { mergeThread, type JsonObject } from "#lib/sync/merge.js";
 
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/env/public", () => ({

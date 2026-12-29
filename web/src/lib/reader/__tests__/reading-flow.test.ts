@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { READING_QUICK_MAX, readingFlowId, readingQuickPicks } from "../reading-flow";
+import { READING_QUICK_MAX, readingFlowId, readingQuickPicks } from "#lib/reader/reading-flow.js";
 
 describe("readingQuickPicks", () => {
   it("offers recent picks, then stacked translations, deduped", () => {

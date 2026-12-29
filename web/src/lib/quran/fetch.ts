@@ -46,12 +46,7 @@ export class MalformedDataError extends Error {
 }
 
 export type JsonDocument =
-  | string
-  | number
-  | boolean
-  | null
-  | readonly JsonDocument[]
-  | { readonly [key: string]: JsonDocument };
+  string | number | boolean | null | readonly JsonDocument[] | { readonly [key: string]: JsonDocument };
 
 export async function fetchJsonWithTimeout(
   url: string,

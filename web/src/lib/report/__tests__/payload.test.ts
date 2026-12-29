@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildReportPayload, REPORT_DETAILS_MAX, type ReportFormInput } from "../payload";
+import { buildReportPayload, REPORT_DETAILS_MAX, type ReportFormInput } from "#lib/report/payload.js";
 
 const base: ReportFormInput = {
   targetKind: "post",

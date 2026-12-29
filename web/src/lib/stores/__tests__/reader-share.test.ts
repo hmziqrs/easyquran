@@ -7,7 +7,7 @@ const pageState = vi.hoisted(() => ({
 vi.mock("$app/state", () => ({ page: pageState }));
 vi.mock("$app/env", () => ({ browser: true }));
 
-import { createReaderShare, rangeShareText } from "../reader-share.svelte";
+import { createReaderShare, rangeShareText } from "#lib/stores/reader-share.svelte.js";
 
 type WriteText = (text: string) => Promise<void>;
 

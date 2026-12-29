@@ -5,9 +5,9 @@ import type { IconName } from "#lib/components/icon/icons.js";
 import { MARKETING_PAGES, type MarketingPageId } from "#lib/config/site-structure.js";
 import { baseEnglishPageCopy } from "#lib/i18n/base-english-copy.js";
 
-import { PaletteGroups } from "../groups";
-import { byScore, scoreFields } from "../scoring";
-import type { PaletteEntry, PaletteSource } from "../types";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { byScore, scoreFields } from "#lib/search/palette/scoring.js";
+import type { PaletteEntry, PaletteSource } from "#lib/search/palette/types.js";
 
 const SOURCE_ID = "site.routes";
 

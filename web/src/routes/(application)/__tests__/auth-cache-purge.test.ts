@@ -22,7 +22,7 @@ vi.mock("$app/paths", () => ({
 
 const { memIdb } = vi.hoisted(() => ({ memIdb: new Map<string, Map<string, unknown>>() }));
 
-vi.mock("../../../lib/workers/idb", () => ({
+vi.mock("#lib/workers/idb.js", () => ({
   IDB_VERSION: 1,
   openIdb: (db: string, store: string) => Promise.resolve({ db, store }),
   idbGet: (h: { db: string; store: string }, store: string, key: string) =>
@@ -53,7 +53,7 @@ vi.mock("../../../lib/workers/idb", () => ({
   runTxVoid: () => Promise.resolve(),
 }));
 
-import { PURGE_ACK, PURGE_USER_CACHES, purgeUserCaches } from "../../../lib/offline/messages";
+import { PURGE_ACK, PURGE_USER_CACHES, purgeUserCaches } from "#lib/offline/messages.js";
 import {
   DATA_CACHE,
   PAGES_CACHE,
@@ -61,7 +61,7 @@ import {
   purgeUserCachesHandler,
   recordDataEntry,
   scanDataMeta,
-} from "../../../service-worker";
+} from "#src/service-worker.js";
 
 class FakeCache {
   readonly entries = new Map<string, Response>();

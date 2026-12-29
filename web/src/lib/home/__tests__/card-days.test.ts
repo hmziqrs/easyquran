@@ -8,8 +8,8 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_ENV: "local",
 }));
 
-import { cardStats } from "../card-stats.js";
-import { decodeCards, EVENTS_CAP, type HomeCard } from "../cards.svelte.js";
+import { cardStats } from "#lib/home/card-stats.js";
+import { decodeCards, EVENTS_CAP, type HomeCard } from "#lib/home/cards.svelte.js";
 
 const STORAGE_KEY = "easyquran.home.cards";
 const NOW = new Date(2026, 11, 24, 12).getTime();
@@ -28,7 +28,7 @@ function reread(raw: string | null): HomeCard {
 async function storeWith(events: number[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, cards: [legacyRow(events)] }));
   vi.resetModules();
-  const { homeCards } = await import("../cards.svelte.js");
+  const { homeCards } = await import("#lib/home/cards.svelte.js");
   homeCards.hydrate();
   return homeCards;
 }

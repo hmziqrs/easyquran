@@ -9,7 +9,7 @@ import {
   clampInt,
   nearestRate,
   retryDelayMs,
-} from "../policy";
+} from "#lib/audio/policy.js";
 
 describe("nearestRate", () => {
   it("snaps to the nearest allowed rate", () => {

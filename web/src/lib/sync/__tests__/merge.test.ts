@@ -17,7 +17,7 @@ import {
   mergeThread,
   roundRatio,
   type JsonObject,
-} from "../merge";
+} from "#lib/sync/merge.js";
 
 interface Vector {
   readonly name: string;

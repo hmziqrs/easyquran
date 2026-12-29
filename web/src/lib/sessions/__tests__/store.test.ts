@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RegisteredSyncDomain } from "#lib/sync/index.js";
 
-import { markEntry, noteLeaving } from "../entry";
-import { STALE_AFTER_MS, decodeEnvelope } from "../schema";
-import { SessionsStore, type ReaderTarget, type SessionsEngineLike } from "../store.svelte";
+import { markEntry, noteLeaving } from "#lib/sessions/entry.js";
+import { STALE_AFTER_MS, decodeEnvelope } from "#lib/sessions/schema.js";
+import { SessionsStore, type ReaderTarget, type SessionsEngineLike } from "#lib/sessions/store.svelte.js";
 
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/env/public", () => ({

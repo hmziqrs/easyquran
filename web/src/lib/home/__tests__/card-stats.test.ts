@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cardStats, dayKeyOf } from "../card-stats.js";
+import { cardStats, dayKeyOf } from "#lib/home/card-stats.js";
 
 function at(year: number, month: number, day: number, hours = 12, minutes = 0): number {
   return new Date(year, month - 1, day, hours, minutes, 0, 0).getTime();

@@ -12,10 +12,10 @@ vi.mock("$app/env/public", () => ({
 
 import { createQuranData, type QuranData } from "#lib/data/quran-data.js";
 
-import { SAJDA_ALIASES, SURAH_ALIASES, placeForAlias } from "../aliases";
-import { isNavCandidate, matchNav, matchSajdas, splitPlaceToken } from "../match";
-import { parseQuery } from "../parse";
-import type { NavMatch } from "../types";
+import { SAJDA_ALIASES, SURAH_ALIASES, placeForAlias } from "#lib/search/nav/aliases.js";
+import { isNavCandidate, matchNav, matchSajdas, splitPlaceToken } from "#lib/search/nav/match.js";
+import { parseQuery } from "#lib/search/nav/parse.js";
+import type { NavMatch } from "#lib/search/nav/types.js";
 
 const DATA_PATH = [
   path.resolve(process.cwd(), "static/quran-meta/quran-data.json"),

@@ -7,7 +7,7 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import { parseSearchUrl, serializeSearchState } from "../query-url";
+import { parseSearchUrl, serializeSearchState } from "#lib/search/page/query-url.js";
 
 const LTR = "en.sahih";
 const LTR_2 = "fr.hamidullah";

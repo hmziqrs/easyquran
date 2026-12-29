@@ -10,7 +10,7 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import { matchMarketingText as marketingText, matchSurahSlug as surahSlug } from "../../params.js";
+import { matchMarketingText as marketingText, matchSurahSlug as surahSlug } from "#src/params.js";
 
 describe("[slug=marketingText] matcher", () => {
   it("admits exactly the marketing text-variant slugs", () => {

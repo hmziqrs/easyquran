@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { memoryKeyStore, ensureDeviceKey, repairDeviceKey } from "../key-store";
+import { memoryKeyStore, ensureDeviceKey, repairDeviceKey } from "#lib/device/key-store.js";
 
 describe("device key store", () => {
   it("two tabs racing a first sign-in end with one key", async () => {

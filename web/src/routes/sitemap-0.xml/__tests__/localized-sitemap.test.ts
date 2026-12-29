@@ -4,7 +4,7 @@ import { HIZB_COUNT } from "#lib/data/mushaf-divisions.js";
 import { RANGE_COUNTS, RangeKind } from "#lib/data/quran-data.js";
 import { QURAN_DATA } from "#lib/server/quran-data.js";
 
-import { GET } from "../+server";
+import { GET } from "#src/routes/sitemap-0.xml/+server.js";
 
 vi.mock("$app/env/public", () => ({
   PUBLIC_API_BASE_URL: undefined,

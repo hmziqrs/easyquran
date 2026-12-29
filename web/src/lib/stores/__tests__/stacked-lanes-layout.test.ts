@@ -7,7 +7,7 @@ vi.mock("$app/env", () => ({
   },
 }));
 
-import { LANE_STEP_MAX, LANE_STEP_MIN, StackedTranslationsStore } from "../stacked-translations.svelte";
+import { LANE_STEP_MAX, LANE_STEP_MIN, StackedTranslationsStore } from "#lib/stores/stacked-translations.svelte.js";
 
 const KEY = "easyquran.reader.stacked";
 

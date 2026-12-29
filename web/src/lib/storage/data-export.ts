@@ -179,8 +179,7 @@ export interface ParsedImport {
 }
 
 export type ParseOutcome =
-  | { readonly ok: true; readonly value: ParsedImport }
-  | { readonly ok: false; readonly reason: ParseFailure };
+  { readonly ok: true; readonly value: ParsedImport } | { readonly ok: false; readonly reason: ParseFailure };
 
 function decodeNote(raw: unknown): ExportNote | undefined {
   const obj = asObject(raw);

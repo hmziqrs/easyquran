@@ -9,11 +9,11 @@ import {
   searchHitText,
 } from "#lib/quran/search/types.js";
 
-import { QURAN_ALIASES } from "../aliases";
-import { PaletteGroups } from "../groups";
-import { residualText } from "../query";
-import { ayahHref, openVerse } from "../quran-nav";
-import type { PaletteEntry, PaletteSource } from "../types";
+import { QURAN_ALIASES } from "#lib/search/palette/aliases.js";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { residualText } from "#lib/search/palette/query.js";
+import { ayahHref, openVerse } from "#lib/search/palette/quran-nav.js";
+import type { PaletteEntry, PaletteSource } from "#lib/search/palette/types.js";
 
 const SOURCE_ID = "quran.text";
 const LIMIT = 8;

@@ -28,12 +28,12 @@
   import { reader } from "#lib/stores/reader.svelte.js";
   import { bookmarks } from "#lib/bookmarks/store.svelte.js";
   import { verseKeyOf, type Bookmark } from "#lib/bookmarks/schema.js";
-  import BookmarkRow from "../bookmarks/_components/BookmarkRow.svelte";
+  import BookmarkRow from "#src/routes/(application)/bookmarks/_components/BookmarkRow.svelte";
   import { openVerseAt } from "#lib/reader/resume.js";
   import { homeLayout, type HomeWidgetId } from "#lib/home/layout.svelte.js";
   import { entryAttrs } from "#lib/sessions/entry.js";
-  import ReaderShell from "../_reader/ReaderShell.svelte";
-  import IndexTabs from "../_reader/IndexTabs.svelte";
+  import ReaderShell from "#src/routes/(application)/_reader/ReaderShell.svelte";
+  import IndexTabs from "#src/routes/(application)/_reader/IndexTabs.svelte";
   import ContinueThreads from "./_components/ContinueThreads.svelte";
   import ReadingBookmarkCard from "./_components/ReadingBookmarkCard.svelte";
   import ThreadHistory from "./_components/ThreadHistory.svelte";

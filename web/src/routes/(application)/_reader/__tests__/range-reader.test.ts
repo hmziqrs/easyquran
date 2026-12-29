@@ -25,7 +25,7 @@ import {
 } from "#lib/quran/worker-client.js";
 import { reader } from "#lib/stores/reader.svelte.js";
 
-import RangeReader from "../RangeReader.svelte";
+import RangeReader from "#src/routes/(application)/_reader/RangeReader.svelte";
 import RangeReaderHost from "./RangeReaderHost.svelte";
 
 const { siteConfig, apiReads, wireMocks } = vi.hoisted(() => ({
@@ -68,7 +68,7 @@ vi.mock("#lib/quran/worker-client.js", async (importOriginal) => {
   workerProxy.whenReady = () => Promise.resolve();
   return { ...real, quranWorker: workerProxy };
 });
-vi.mock("../VerseRow.svelte", () => ({ default: verseRowStub }));
+vi.mock("#src/routes/(application)/_reader/VerseRow.svelte", () => ({ default: verseRowStub }));
 
 function ayah(surahNum: number, n: number, globalIndex: number): Ayah {
   return {

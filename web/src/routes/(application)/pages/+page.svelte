@@ -8,8 +8,8 @@
   import { readerCanonicalEntryPath } from "#lib/i18n/seo.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import type { PageIndexRow } from "./page-rows";
-  import ReaderShell from "../_reader/ReaderShell.svelte";
-  import IndexTabs from "../_reader/IndexTabs.svelte";
+  import ReaderShell from "#src/routes/(application)/_reader/ReaderShell.svelte";
+  import IndexTabs from "#src/routes/(application)/_reader/IndexTabs.svelte";
   import { reader } from "#lib/stores/reader.svelte.js";
 
   let { data } = $props();

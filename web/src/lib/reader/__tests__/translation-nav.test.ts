@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { hrefFor, liveReaderPosition, positionOf } from "../translation-nav";
+import { hrefFor, liveReaderPosition, positionOf } from "#lib/reader/translation-nav.js";
 
 describe("reader position parsing", () => {
   it("parses an arabic surah root — one URL per surah, no page tail", () => {

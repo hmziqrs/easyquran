@@ -8,7 +8,7 @@ const NEXT_DAY = new Date(2026, 11, 25, 8, 0, 0).getTime();
 
 async function openPage() {
   vi.resetModules();
-  const { sunnahCounts } = await import("../sunnah-counts.svelte.js");
+  const { sunnahCounts } = await import("#lib/azkar/sunnah-counts.svelte.js");
   const close = sunnahCounts.watch();
   return { counts: sunnahCounts, close };
 }

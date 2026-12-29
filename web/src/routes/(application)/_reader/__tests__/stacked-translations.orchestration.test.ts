@@ -32,7 +32,7 @@ import {
   loadingFor,
   stackedFor,
   type CreateStackedTranslationsOptions,
-} from "../stacked-translations.svelte";
+} from "#src/routes/(application)/_reader/stacked-translations.svelte.js";
 
 const CATALOGUE: readonly TranslationCatalogueEntry[] = [
   {

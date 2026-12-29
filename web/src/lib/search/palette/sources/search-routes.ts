@@ -1,8 +1,8 @@
 import type { Path } from "$app/types";
 
-import { PaletteGroups } from "../groups";
-import { byScore, scoreFields } from "../scoring";
-import type { PaletteEntry, PaletteSource } from "../types";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { byScore, scoreFields } from "#lib/search/palette/scoring.js";
+import type { PaletteEntry, PaletteSource } from "#lib/search/palette/types.js";
 
 const SOURCE_ID = "search.routes";
 const SEARCH_PATH = "/search";

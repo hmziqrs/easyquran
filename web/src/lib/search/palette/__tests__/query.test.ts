@@ -8,8 +8,8 @@ import {
   referenceNumbers,
   stripTrailingRef,
   termsFor,
-} from "../query";
-import { scoreArabic, scoreFields, scoreText } from "../scoring";
+} from "#lib/search/palette/query.js";
+import { scoreArabic, scoreFields, scoreText } from "#lib/search/palette/scoring.js";
 
 const ALIASES = ["surah", "sura", "s"] as const;
 

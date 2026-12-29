@@ -9,7 +9,7 @@ import {
   isSingleVerseBookmark,
   liveKeyOf,
   type BookmarkFolder,
-} from "../schema";
+} from "#lib/bookmarks/schema.js";
 
 const F = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
 const B = "b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1";

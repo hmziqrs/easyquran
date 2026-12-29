@@ -12,7 +12,7 @@ import type { AuthClient } from "#lib/auth/auth-client.js";
 import { createRegisterFlow } from "#lib/auth/flows.svelte.js";
 import { getAuthValidationCopy } from "#lib/i18n/auth-validation-copy.js";
 
-import RegisterForm from "../RegisterForm.svelte";
+import RegisterForm from "#lib/auth/components/RegisterForm.svelte";
 
 const copy = getAuthValidationCopy("en");
 const PASSWORD = "correct-horse-battery";

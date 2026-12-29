@@ -27,7 +27,7 @@ vi.mock("#lib/bookmarks/store.svelte.js", () => ({ bookmarks: h }));
 
 import { pins, type PinnedVerse } from "#lib/stores/pins.svelte.js";
 
-import PinsDrawer from "../PinsDrawer.svelte";
+import PinsDrawer from "#src/routes/(application)/_reader/PinsDrawer.svelte";
 
 const verse = (key: string, overrides: Partial<PinnedVerse> = {}): PinnedVerse => ({
   key,

@@ -4,7 +4,7 @@ import { authClient, type AuthRequestResult, type UserProfile } from "#lib/auth/
 import { authState } from "#lib/auth/auth-state.svelte.js";
 import { reader_export_account_cached } from "#lib/i18n/m/reader.js";
 
-import { downloadExportFile, parseExportBundle } from "../data-export";
+import { downloadExportFile, parseExportBundle } from "#lib/storage/data-export.js";
 
 vi.mock("$app/env", () => ({ browser: true, dev: false }));
 vi.mock("$app/env/public", () => ({

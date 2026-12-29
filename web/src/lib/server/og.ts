@@ -12,7 +12,7 @@ import { baseEnglishPageCopy } from "#lib/i18n/base-english-copy.js";
 import { STATIC_OG_SLUGS, type StaticOgSlug } from "#lib/seo/og.js";
 import { QURAN_DATA } from "#lib/server/quran-data.js";
 
-import layoutCss from "../../routes/layout.css?raw";
+import layoutCss from "#src/routes/layout.css?raw";
 import paletteCss from "@hmziqrs/brand-core/palette.css?raw";
 import systemCss from "@hmziqrs/brand-core/system.css?raw";
 

@@ -22,7 +22,7 @@ vi.mock("$app/paths", () => ({
 
 const { memIdb } = vi.hoisted(() => ({ memIdb: new Map<string, Map<string, unknown>>() }));
 
-vi.mock("../../../lib/workers/idb", () => ({
+vi.mock("#lib/workers/idb.js", () => ({
   IDB_VERSION: 1,
   openIdb: (db: string, store: string) => Promise.resolve({ db, store }),
   idbGet: (h: { db: string; store: string }, store: string, key: string) =>
@@ -81,7 +81,7 @@ vi.mock("#lib/server/quran-disk-cache.js", () => ({
   },
 }));
 
-import { applyHeaders, handle, hasAuthMarker } from "../../../hooks.server";
+import { applyHeaders, handle, hasAuthMarker } from "#src/hooks.server.js";
 import {
   DATA_CACHE,
   deleteDataMeta,
@@ -91,7 +91,7 @@ import {
   purgeAllDataMeta,
   readDataMeta,
   recordDataEntry,
-} from "../../../service-worker";
+} from "#src/service-worker.js";
 
 function stubHeader(headers: Headers, name: string, value: string): void {
   const realGet = headers.get.bind(headers);

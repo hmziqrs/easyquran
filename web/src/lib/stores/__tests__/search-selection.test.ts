@@ -7,7 +7,7 @@ vi.mock("$app/env", () => ({
   },
 }));
 
-import { SearchSelectionStore } from "../search-selection.svelte";
+import { SearchSelectionStore } from "#lib/stores/search-selection.svelte.js";
 
 const KEY = "easyquran.search.selection";
 

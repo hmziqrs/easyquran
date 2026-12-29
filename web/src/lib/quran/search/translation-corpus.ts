@@ -1,7 +1,7 @@
 import { clamp } from "es-toolkit";
 
-import type { CanonicalQuranRow } from "../sql.ts";
-import { plainTranslationText } from "../text-marks.ts";
+import type { CanonicalQuranRow } from "#lib/quran/sql.js";
+import { plainTranslationText } from "#lib/quran/text-marks.js";
 import { isEligibleLatinQuery, normalizeLatin, normalizeLatinWithMap } from "./normalize-latin.ts";
 import { DEFAULT_LIMIT, DEFAULT_OFFSET, MAX_LIMIT, MAX_OFFSET } from "./normalize.ts";
 import { rankTranslationUnits } from "./ranking.ts";

@@ -1,10 +1,10 @@
 import { matchSajdas } from "#lib/search/nav/match.js";
 
-import { SAJDA_ALIASES } from "../aliases";
-import { PaletteGroups } from "../groups";
-import { hasKeyword } from "../query";
-import { ayahHref, openVerse } from "../quran-nav";
-import type { PaletteEntry, PaletteQuery, PaletteSource } from "../types";
+import { SAJDA_ALIASES } from "#lib/search/palette/aliases.js";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { hasKeyword } from "#lib/search/palette/query.js";
+import { ayahHref, openVerse } from "#lib/search/palette/quran-nav.js";
+import type { PaletteEntry, PaletteQuery, PaletteSource } from "#lib/search/palette/types.js";
 
 const SOURCE_ID = "quran.sajdas";
 

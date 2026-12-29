@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { captureViewportAnchor, restoreViewportAnchor } from "../viewport-anchor";
+import { captureViewportAnchor, restoreViewportAnchor } from "#src/routes/(application)/_reader/viewport-anchor.js";
 
 afterEach(() => {
   vi.restoreAllMocks();

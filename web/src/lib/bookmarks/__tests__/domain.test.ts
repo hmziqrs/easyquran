@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuthRequestResult, UnsafeRequestInit } from "#lib/auth/auth-client.js";
 import { SyncRetryAfterError, SyncSnapshotTooLargeError } from "#lib/sync/index.js";
 
-import { createBookmarksDomain, type BookmarksRoundPort } from "../domain";
-import type { BookmarksWireRow } from "../schema";
+import { createBookmarksDomain, type BookmarksRoundPort } from "#lib/bookmarks/domain.js";
+import type { BookmarksWireRow } from "#lib/bookmarks/schema.js";
 
 const ROW: BookmarksWireRow = {
   kind: "bookmark.upsert",

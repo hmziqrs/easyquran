@@ -11,7 +11,7 @@ import {
   parseOklch,
   tokensToCss,
   toHex,
-} from "../derive";
+} from "#lib/theme/derive.js";
 
 function mustHex(hex: string | undefined) {
   const rgb = hex ? parseHex(hex) : null;

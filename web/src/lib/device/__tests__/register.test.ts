@@ -8,9 +8,9 @@ vi.mock("$app/env/public", () => ({ PUBLIC_API_BASE_URL: "/api", PUBLIC_FCM_VAPI
 
 import { authClient } from "#lib/auth/auth-client.js";
 
-import { deviceIdFor } from "../identity";
-import { memoryKeyStore } from "../key-store";
-import { base64UrlDecode, proofMessage, verifyProof } from "../keys";
+import { deviceIdFor } from "#lib/device/identity.js";
+import { memoryKeyStore } from "#lib/device/key-store.js";
+import { base64UrlDecode, proofMessage, verifyProof } from "#lib/device/keys.js";
 import {
   type DeviceRegistration,
   browserFamily,
@@ -20,7 +20,7 @@ import {
   registrationDue,
   registrationFor,
   setDeviceKeyStore,
-} from "../register";
+} from "#lib/device/register.js";
 
 interface Recorded {
   url: string;

@@ -49,7 +49,7 @@ vi.mock("#lib/stores/storage-report.svelte.js", () => ({
   },
 }));
 
-import TranslationPicker from "../_components/TranslationPicker.svelte";
+import TranslationPicker from "#src/routes/(application)/search/_components/TranslationPicker.svelte";
 
 const copy = getSearchCopy("en");
 

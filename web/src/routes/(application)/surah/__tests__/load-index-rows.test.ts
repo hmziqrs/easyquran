@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resetQuranDataForTests } from "#lib/data/quran-data-client.js";
 
-import { juzRows } from "../../juz/juz-rows";
-import { pageRows } from "../../pages/page-rows";
-import { loadIndexRows } from "../load-index-rows";
-import { surahRows } from "../surah-rows";
+import { juzRows } from "#src/routes/(application)/juz/juz-rows.js";
+import { pageRows } from "#src/routes/(application)/pages/page-rows.js";
+import { loadIndexRows } from "#src/routes/(application)/surah/load-index-rows.js";
+import { surahRows } from "#src/routes/(application)/surah/surah-rows.js";
 
 const snapshot = readFileSync(path.resolve(process.cwd(), "static/quran-meta/quran-data.json"), "utf8");
 

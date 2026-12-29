@@ -7,8 +7,8 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import { decodeConsent } from "../consent.svelte";
-import { decodeFcm } from "../notifications.svelte";
+import { decodeConsent } from "#lib/stores/consent.svelte.js";
+import { decodeFcm } from "#lib/stores/notifications.svelte.js";
 
 describe("decodeConsent", () => {
   it("keeps analytics on whatever is stored, and ads on only for an explicit true", () => {

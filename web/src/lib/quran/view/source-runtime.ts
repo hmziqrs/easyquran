@@ -1,6 +1,6 @@
 import type { CanonicalQuranCoordinates } from "#lib/data/quran-types.js";
 
-import { runOne, runQuery, type CanonicalQuranRow, type QuranQueryRunner } from "../sql.ts";
+import { runOne, runQuery, type CanonicalQuranRow, type QuranQueryRunner } from "#lib/quran/sql.js";
 import { validateCanonicalCoordinates } from "./canonical-coordinates.ts";
 import type { QuranSourceProfile } from "./source-profiles.ts";
 import { createQuranSourceView, type QuranSourceView } from "./source-view.ts";

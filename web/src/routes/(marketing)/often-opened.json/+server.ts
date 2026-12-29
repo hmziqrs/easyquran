@@ -1,6 +1,6 @@
 import { QURAN_DATA } from "#lib/server/quran-data.js";
 
-import { oftenOpenedRows } from "../often-opened";
+import { oftenOpenedRows } from "#src/routes/(marketing)/often-opened.js";
 import type { RequestHandler } from "./$types";
 
 export const prerender = true;

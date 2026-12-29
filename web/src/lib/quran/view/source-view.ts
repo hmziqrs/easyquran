@@ -7,7 +7,7 @@ import {
   type OpenerPackaging as OpenerPackagingValue,
   type PrefixCut,
   type SurahNormalization,
-} from "../../data/quran-types.ts";
+} from "#lib/data/quran-types.js";
 import { canonicalOpenerKind } from "./canonical.ts";
 import type { QuranSourceProfile } from "./source-profiles.ts";
 

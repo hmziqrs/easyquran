@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { failureMessage, isOpaqueFailureCode, OAUTH_FAILURE_HEADING, OAUTH_FAILURE_MESSAGE } from "../oauth-failure";
+import {
+  failureMessage,
+  isOpaqueFailureCode,
+  OAUTH_FAILURE_HEADING,
+  OAUTH_FAILURE_MESSAGE,
+} from "#src/routes/auth/[provider]/failure/oauth-failure.js";
 
 describe("oauth-failure failureMessage is uniform + leak-free", () => {
   const LEAKY = [

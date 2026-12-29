@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { QURAN_DATA } from "#lib/server/quran-data.js";
 
-import { ayahTabSurah } from "../ayah-tab";
+import { ayahTabSurah } from "#src/routes/(application)/_reader/ayah-tab.js";
 
 describe("ayahTabSurah fallback (sidebar Ayah tab on every route)", () => {
   it("prefers the route's surah slug", () => {

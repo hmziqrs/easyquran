@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { resolveLandingCopy } from "../landing-copy";
-import type { LandingResolvedCopy } from "../marketing-copy";
+import { resolveLandingCopy } from "#lib/i18n/landing-copy.js";
+import type { LandingResolvedCopy } from "#lib/i18n/marketing-copy.js";
 
 function source(path: string): string {
   return readFileSync(new URL(path, import.meta.url), "utf8");

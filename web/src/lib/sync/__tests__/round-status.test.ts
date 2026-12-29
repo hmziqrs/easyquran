@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { throwForFailure } from "../round-status";
-import { SyncPausedError } from "../types";
+import { throwForFailure } from "#lib/sync/round-status.js";
+import { SyncPausedError } from "#lib/sync/types.js";
 
 function refuse(error: { readonly message?: string; readonly context?: Record<string, unknown> }) {
   const onAccountMismatch = vi.fn();

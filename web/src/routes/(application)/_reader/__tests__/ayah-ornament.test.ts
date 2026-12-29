@@ -17,11 +17,11 @@ const { nav, readerStub, mountStub } = vi.hoisted(() => ({
 vi.mock("$app/env", () => ({ browser: true }));
 vi.mock("$app/state", () => ({ page: nav }));
 vi.mock("#lib/stores/reader.svelte.js", () => ({ reader: readerStub }));
-vi.mock("../VerseTools.svelte", () => ({ default: mountStub }));
+vi.mock("#src/routes/(application)/_reader/VerseTools.svelte", () => ({ default: mountStub }));
 
 import { toArabicDigits } from "#lib/data/quran.js";
 
-import VerseRow from "../VerseRow.svelte";
+import VerseRow from "#src/routes/(application)/_reader/VerseRow.svelte";
 
 function findWebRoot(): string {
   let dir = process.cwd();

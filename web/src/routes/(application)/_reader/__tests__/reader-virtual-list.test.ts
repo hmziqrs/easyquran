@@ -1,7 +1,7 @@
 import { mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { bufferedIndexes, type ReaderVirtualItem } from "../virtual-reader";
+import { bufferedIndexes, type ReaderVirtualItem } from "#src/routes/(application)/_reader/virtual-reader.js";
 import ReaderVirtualListHost from "./ReaderVirtualListHost.svelte";
 
 const items: ReaderVirtualItem[] = Array.from({ length: 300 }, (_, index) => ({

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 vi.mock("$app/env", () => ({ browser: true }));
 
-import { TRANSLATION_RECENTS_MAX, TranslationRecentsStore } from "../translation-recents.svelte";
+import { TRANSLATION_RECENTS_MAX, TranslationRecentsStore } from "#lib/stores/translation-recents.svelte.js";
 
 const KEY = "easyquran.translations.recent";
 

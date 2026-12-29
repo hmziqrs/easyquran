@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { createClock, type ClockState, type ClockStorage } from "../clock";
-import { compareStamps, mergeRegister, parseStamp } from "../merge";
+import { createClock, type ClockState, type ClockStorage } from "#lib/sync/clock.js";
+import { compareStamps, mergeRegister, parseStamp } from "#lib/sync/merge.js";
 
 const HOUR = 3_600_000;
 const SERVER = 1_800_000_000_000;

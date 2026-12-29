@@ -8,11 +8,11 @@ import { quranWorker } from "#lib/quran/worker-client.js";
 import { reader } from "#lib/stores/reader.svelte.js";
 import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
 
-import { ALL_KEYWORD_ALIASES } from "../aliases";
-import { PaletteGroups } from "../groups";
-import { residualText } from "../query";
-import { ayahHref, openVerse } from "../quran-nav";
-import type { PaletteEntry, PaletteQuery, PaletteSource } from "../types";
+import { ALL_KEYWORD_ALIASES } from "#lib/search/palette/aliases.js";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { residualText } from "#lib/search/palette/query.js";
+import { ayahHref, openVerse } from "#lib/search/palette/quran-nav.js";
+import type { PaletteEntry, PaletteQuery, PaletteSource } from "#lib/search/palette/types.js";
 
 const SOURCE_ID = "translation.text";
 const LIMIT = 8;

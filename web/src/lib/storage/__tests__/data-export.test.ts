@@ -28,7 +28,7 @@ import {
   type ExportNote,
   type ImportPorts,
   type ParsedImport,
-} from "../data-export";
+} from "#lib/storage/data-export.js";
 
 vi.mock("$app/env", () => ({ browser: true, dev: false }));
 vi.mock("$app/env/public", () => ({
@@ -339,10 +339,10 @@ describe("applyImport", () => {
   it("keeps the cards and counts already on a device that never loaded them", async () => {
     window.localStorage.setItem("easyquran.home.cards", JSON.stringify({ v: 1, cards: [surahCard("mine", 40)] }));
     vi.resetModules();
-    const fresh = await import("../data-export");
+    const fresh = await import("#lib/storage/data-export.js");
     expect(fresh.collectExportSources().cards.map((c) => c.id)).toEqual(["mine"]);
     vi.resetModules();
-    const again = await import("../data-export");
+    const again = await import("#lib/storage/data-export.js");
     again.applyImport(parsed(exportRecord({ cards: [surahCard("mine"), surahCard("other")] })), again.livePorts());
     const stored: unknown = JSON.parse(window.localStorage.getItem("easyquran.home.cards") ?? "{}");
     expect(stored).toMatchObject({ cards: [{ id: "mine", count: 40 }, { id: "other" }] });

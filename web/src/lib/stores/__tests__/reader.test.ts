@@ -8,7 +8,7 @@ vi.mock("$app/env/public", () => ({
   PUBLIC_FCM_VAPID_KEY: undefined,
 }));
 
-import { createReader, type ReaderApi } from "../reader.svelte";
+import { createReader, type ReaderApi } from "#lib/stores/reader.svelte.js";
 import { observeVersesFor } from "./reader-reactivity.probe.svelte";
 
 type RemovedReaderMembers = {

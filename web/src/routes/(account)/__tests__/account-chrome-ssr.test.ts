@@ -24,7 +24,7 @@ import { getAccountCopy } from "#lib/i18n/account-copy.js";
 import { footer_read_quran } from "#lib/i18n/m/chrome.js";
 import { marketingReaderHomeHref } from "#lib/i18n/marketing-copy.js";
 
-import AccountLayout from "../+layout.svelte";
+import AccountLayout from "#src/routes/(account)/+layout.svelte";
 
 const SRC = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
 const CHILD = createRawSnippet(() => ({ render: () => "<span>page</span>" }));

@@ -1,9 +1,9 @@
 import { clamp } from "es-toolkit";
 
-import { OpenerKind } from "../../data/quran-types.ts";
-import type { CanonicalQuranRow } from "../sql.ts";
-import type { QuranSourceView } from "../view/source-view.ts";
-import { scalarToUtf16Index } from "../view/source-view.ts";
+import { OpenerKind } from "#lib/data/quran-types.js";
+import type { CanonicalQuranRow } from "#lib/quran/sql.js";
+import type { QuranSourceView } from "#lib/quran/view/source-view.js";
+import { scalarToUtf16Index } from "#lib/quran/view/source-view.js";
 import { alignSearchText } from "./alignment.ts";
 import { DEFAULT_LIMIT, DEFAULT_OFFSET, MAX_LIMIT, MAX_OFFSET, isEligibleQuery, normalizeArabic } from "./normalize.ts";
 import { SearchHitKind, type Highlight, type SearchHit, type SearchOpts } from "./types.ts";

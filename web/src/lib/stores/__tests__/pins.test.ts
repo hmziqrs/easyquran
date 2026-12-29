@@ -15,7 +15,7 @@ import {
   compareSelections,
   decodePins,
   type PinnedVerse,
-} from "../pins.svelte";
+} from "#lib/stores/pins.svelte.js";
 
 const KEY = "easyquran.reader.pins";
 

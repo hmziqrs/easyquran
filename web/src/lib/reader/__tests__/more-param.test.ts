@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 
 import { STACKED_MAX_EXTRAS } from "#lib/stores/stacked-translations.svelte.js";
 
-import { READER_MORE_PARAM, moreParamMatches, parseMoreParam, withMoreParam } from "../more-param";
+import { READER_MORE_PARAM, moreParamMatches, parseMoreParam, withMoreParam } from "#lib/reader/more-param.js";
 
 const url = (pathAndSearch: string): URL => new URL(`https://easyquran.local${pathAndSearch}`);
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseTimeHHMM, SCHEDULE_PRESETS, slotStateFor, type ScheduleSlot } from "../schedule.js";
+import { parseTimeHHMM, SCHEDULE_PRESETS, slotStateFor, type ScheduleSlot } from "#lib/home/schedule.js";
 
 function slot(label: string, time: string): ScheduleSlot {
   return { id: label, label, time };

@@ -8,7 +8,7 @@ import {
   asObject,
   asString,
   asStringRecord,
-} from "../decoders";
+} from "#lib/storage/decoders.js";
 
 describe("asObject", () => {
   it("returns the object for plain objects", () => {

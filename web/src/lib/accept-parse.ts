@@ -7,9 +7,7 @@ export interface AcceptEntry {
 }
 
 export type MdNegotiation =
-  | { kind: "passthrough" }
-  | { kind: "markdown"; mdPath: string }
-  | { kind: "not-acceptable"; accept: string };
+  { kind: "passthrough" } | { kind: "markdown"; mdPath: string } | { kind: "not-acceptable"; accept: string };
 
 const NEGOTIABLE_TYPES = ["text/html", "text/markdown"] as const;
 

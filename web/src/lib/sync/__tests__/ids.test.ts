@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import vectors from "../../../../../contracts/uuid-v7.json";
-import { createUuidV7Generator, encodeUuidV7, isUuidV7, newEntityId, uuidV7FromLegacy } from "../ids";
+import { createUuidV7Generator, encodeUuidV7, isUuidV7, newEntityId, uuidV7FromLegacy } from "#lib/sync/ids.js";
 
 function fixedSource(times: readonly number[]) {
   let tick = 0;

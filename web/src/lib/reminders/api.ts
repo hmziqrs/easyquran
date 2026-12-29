@@ -5,8 +5,7 @@ import { decodeReminder, REMINDER_KIND, reminderSetBody, type ReminderSchedule }
 export type ReminderLoad = { readonly ok: true; readonly schedule: ReminderSchedule | null } | { readonly ok: false };
 
 export type ReminderSave =
-  | { readonly ok: true; readonly schedule: ReminderSchedule }
-  | { readonly ok: false; readonly status: number };
+  { readonly ok: true; readonly schedule: ReminderSchedule } | { readonly ok: false; readonly status: number };
 
 export async function loadReminder(signal?: AbortSignal): Promise<ReminderLoad> {
   try {

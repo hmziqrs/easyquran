@@ -31,9 +31,9 @@ import type { TranslationSearchResponse } from "#lib/quran/search/types.js";
 import { sessions } from "#lib/sessions/store.svelte.js";
 import { reader } from "#lib/stores/reader.svelte.js";
 
-import { PaletteGroups } from "../groups";
-import { BUILTIN_PALETTE_SOURCES } from "../index";
-import { parseQuery } from "../query";
+import { PaletteGroups } from "#lib/search/palette/groups.js";
+import { BUILTIN_PALETTE_SOURCES } from "#lib/search/palette/index.js";
+import { parseQuery } from "#lib/search/palette/query.js";
 import {
   DEFAULT_SOURCE_LIMIT,
   collectSyncEntries,
@@ -42,17 +42,17 @@ import {
   registerPaletteSource,
   sectionsFor,
   unregisterPaletteSource,
-} from "../registry";
-import { quranRangesSource } from "../sources/quran-ranges";
-import { quranReferenceSource } from "../sources/quran-reference";
-import { quranSajdasSource } from "../sources/quran-sajdas";
-import { quranSurahsSource } from "../sources/quran-surahs";
-import { quranTextSource } from "../sources/quran-text";
-import { searchRoutesSource } from "../sources/search-routes";
-import { settingsRoutesSource } from "../sources/settings-routes";
-import { siteRoutesSource } from "../sources/site-routes";
-import { translationTextSource } from "../sources/translation-text";
-import type { PaletteEntry, PaletteQuery, PaletteSource } from "../types";
+} from "#lib/search/palette/registry.js";
+import { quranRangesSource } from "#lib/search/palette/sources/quran-ranges.js";
+import { quranReferenceSource } from "#lib/search/palette/sources/quran-reference.js";
+import { quranSajdasSource } from "#lib/search/palette/sources/quran-sajdas.js";
+import { quranSurahsSource } from "#lib/search/palette/sources/quran-surahs.js";
+import { quranTextSource } from "#lib/search/palette/sources/quran-text.js";
+import { searchRoutesSource } from "#lib/search/palette/sources/search-routes.js";
+import { settingsRoutesSource } from "#lib/search/palette/sources/settings-routes.js";
+import { siteRoutesSource } from "#lib/search/palette/sources/site-routes.js";
+import { translationTextSource } from "#lib/search/palette/sources/translation-text.js";
+import type { PaletteEntry, PaletteQuery, PaletteSource } from "#lib/search/palette/types.js";
 
 const DATA_PATH = [
   path.resolve(process.cwd(), "static/quran-meta/quran-data.json"),

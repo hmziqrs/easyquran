@@ -19,8 +19,8 @@ vi.mock("$app/state", () => ({ page: h.nav }));
 vi.mock("$app/navigation", () => ({ goto: h.goto }));
 vi.mock("#lib/stores/reader.svelte.js", () => ({ reader: h.reader }));
 
-import ReaderModeToggle from "../ReaderModeToggle.svelte";
-import { registerTypographyWrapper } from "../typography-change";
+import ReaderModeToggle from "#src/routes/(application)/_reader/ReaderModeToggle.svelte";
+import { registerTypographyWrapper } from "#src/routes/(application)/_reader/typography-change.js";
 
 let target: HTMLElement;
 let instance: ReturnType<typeof mount> | null = null;

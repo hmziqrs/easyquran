@@ -17,7 +17,7 @@ import {
   windowEnd,
   type ReadingDay,
   type ReadingGoal,
-} from "../goal-progress";
+} from "#lib/goals/goal-progress.js";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const TODAY = "2026-11-06";

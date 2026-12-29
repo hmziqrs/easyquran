@@ -1,4 +1,4 @@
-import { aboutCounts } from "../about-counts";
+import { aboutCounts } from "#src/routes/(marketing)/about/about-counts.js";
 import type { RequestHandler } from "./$types";
 
 export const prerender = true;

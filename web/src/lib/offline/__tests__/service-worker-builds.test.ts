@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { meta } = vi.hoisted(() => ({ meta: new Map<string, unknown>() }));
 
-vi.mock("../../workers/idb", () => ({
+vi.mock("#lib/workers/idb.js", () => ({
   openIdb: () => Promise.resolve({}),
   idbGet: (_db: unknown, _store: string, key: string) => Promise.resolve(meta.get(key)),
   idbPut: (_db: unknown, _store: string, value: unknown, key: string) => {
@@ -65,7 +65,7 @@ async function runBuild(version: string, entry: string) {
   vi.spyOn(self, "addEventListener").mockImplementation((type: string, listener: unknown) => {
     listeners.set(type, listener as Listener);
   });
-  const worker = await import("../../../service-worker");
+  const worker = await import("#src/service-worker.js");
   const run = async (type: string): Promise<void> => {
     let work: Promise<unknown> = Promise.resolve();
     listeners.get(type)?.({

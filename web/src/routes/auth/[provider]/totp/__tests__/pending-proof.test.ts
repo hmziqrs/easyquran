@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { pendingTotpToken } from "../pending-proof";
+import { pendingTotpToken } from "#src/routes/auth/[provider]/totp/pending-proof.js";
 
 describe("OAuth factor continuation", () => {
   it("accepts only the pending factor envelope", () => {

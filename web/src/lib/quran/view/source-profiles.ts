@@ -6,7 +6,7 @@ import {
   type QuranScript as QuranScriptValue,
   type QuranSourceId as QuranSourceIdValue,
   type OpenerPackaging as OpenerPackagingValue,
-} from "../../data/quran-types.ts";
+} from "#lib/data/quran-types.js";
 import {
   TANZIL_QURAN_DATABASE,
   decodeIntegerField,
@@ -15,7 +15,7 @@ import {
   defineQuranQuery,
   type FirstAyahRow,
   type QuranDatabaseAdapter,
-} from "../sql.ts";
+} from "#lib/quran/sql.js";
 
 export interface QuranSourceArtifact {
   readonly repositoryPath: string;

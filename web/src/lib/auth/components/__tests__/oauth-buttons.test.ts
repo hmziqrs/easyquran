@@ -15,7 +15,7 @@ import { authModal } from "#lib/auth/auth-modal.svelte.js";
 import type { OAuthFlow } from "#lib/auth/oauth-flow.svelte.js";
 import { getAuthCopy } from "#lib/i18n/auth-copy.js";
 
-import OAuthButtons from "../OAuthButtons.svelte";
+import OAuthButtons from "#lib/auth/components/OAuthButtons.svelte";
 
 const copy = getAuthCopy("en");
 

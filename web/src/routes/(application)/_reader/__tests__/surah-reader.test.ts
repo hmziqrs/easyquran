@@ -115,13 +115,13 @@ vi.mock("#lib/stores/reader.svelte.js", () => ({
   ReaderMode: { Reading: "reading", Verse: "verse" },
 }));
 
-vi.mock("../ReaderHeader.svelte", () => ({
+vi.mock("#src/routes/(application)/_reader/ReaderHeader.svelte", () => ({
   default: (...args: unknown[]) => {
     headerProps.current = args[args.length - 1] as HeaderStubProps;
   },
 }));
-vi.mock("../ReaderPageNav.svelte", () => ({ default: mountStub }));
-vi.mock("../VerseRow.svelte", () => ({
+vi.mock("#src/routes/(application)/_reader/ReaderPageNav.svelte", () => ({ default: mountStub }));
+vi.mock("#src/routes/(application)/_reader/VerseRow.svelte", () => ({
   default: (...args: unknown[]) => {
     rowProps.push(args[args.length - 1] as (typeof rowProps)[number]);
   },
@@ -183,9 +183,10 @@ function flushRaf(): void {
   }
 }
 
-function propsFor(initial: ReturnType<typeof pageData>): ComponentProps<typeof SurahReader> {
+function propsFor(page: ReturnType<typeof pageData>): ComponentProps<typeof SurahReader> {
+  const initial = page as SurahLocalPageData;
   return {
-    initial: initial as SurahLocalPageData,
+    initial,
     previousPage: null,
     nextPage: null,
     previousSurah: null,
@@ -194,7 +195,7 @@ function propsFor(initial: ReturnType<typeof pageData>): ComponentProps<typeof S
   };
 }
 
-import SurahReader from "../SurahReader.svelte";
+import SurahReader from "#src/routes/(application)/_reader/SurahReader.svelte";
 
 let target: HTMLElement;
 

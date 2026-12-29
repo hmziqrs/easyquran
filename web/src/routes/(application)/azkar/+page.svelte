@@ -31,7 +31,7 @@
   import { publicHref } from "#lib/i18n/public-href.js";
   import { reader } from "#lib/stores/reader.svelte.js";
   import { stackedTranslations } from "#lib/stores/stacked-translations.svelte.js";
-  import ReaderShell from "../_reader/ReaderShell.svelte";
+  import ReaderShell from "#src/routes/(application)/_reader/ReaderShell.svelte";
   import SunnahAzkarSection from "./SunnahAzkarSection.svelte";
 
   let { data } = $props();

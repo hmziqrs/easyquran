@@ -12,7 +12,7 @@ vi.mock("$app/env/public", () => ({
 
 import { reader } from "#lib/stores/reader.svelte.js";
 
-import { PageHeightCache } from "../page-heights";
+import { PageHeightCache } from "#src/routes/(application)/_reader/page-heights.js";
 
 describe("PageHeightCache typography key", () => {
   it("namespaces measured heights by every typography axis", () => {

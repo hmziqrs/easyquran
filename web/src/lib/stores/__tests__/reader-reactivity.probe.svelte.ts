@@ -1,4 +1,4 @@
-import type { ReaderApi } from "../reader.svelte";
+import type { ReaderApi } from "#lib/stores/reader.svelte.js";
 
 export interface VersesObserver {
   runs(): number;
