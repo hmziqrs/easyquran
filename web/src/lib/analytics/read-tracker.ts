@@ -1,5 +1,5 @@
 import { readingAnalytics } from "#lib/analytics/reading-analytics.js";
-import { parseVerseKey } from "#lib/sessions/schema.js";
+import { parseVerseKey } from "#lib/quran/verse-key.js";
 import { sessions } from "#lib/sessions/store.svelte.js";
 import { reader } from "#lib/stores/reader.svelte.js";
 

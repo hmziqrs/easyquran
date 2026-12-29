@@ -1,6 +1,6 @@
 import { browser } from "$app/env";
 
-import { parseVerseKey } from "#lib/bookmarks/schema.js";
+import { parseVerseKey } from "#lib/quran/verse-key.js";
 import { asArray, asObject, asString, isFutureSchema, onStorageKey, readJSON, writeJSON } from "#lib/storage/index.js";
 
 const PINS_STORAGE_KEY = "easyquran.reader.pins";

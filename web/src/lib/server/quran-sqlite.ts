@@ -99,13 +99,6 @@ export function readSurahText(
   };
 }
 
-export function readSurahVerses(
-  num: number,
-  sourceId: QuranSourceIdValue = DEFAULT_QURAN_SOURCE_PLAN.reader,
-): string[] {
-  return readSurahText(num, sourceId).verses;
-}
-
 export function readRangeText(
   from: number,
   to: number,

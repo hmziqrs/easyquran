@@ -31,10 +31,6 @@ export type SwToClientMessage =
   | { type: typeof PURGE_ACK }
   | { type: typeof STORAGE_STATS_ACK; pages: StorageLayerStats; data: StorageLayerStats };
 
-export type ClientToClientMessage = { type: typeof PREPARE_RELOAD };
-
-export type UpdateMessage = SwToClientMessage | ClientToClientMessage;
-
 const DEFAULT_PURGE_TIMEOUT_MS = 5000;
 
 export function purgeUserCaches(timeoutMs: number = DEFAULT_PURGE_TIMEOUT_MS): Promise<void> {

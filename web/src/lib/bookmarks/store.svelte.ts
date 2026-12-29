@@ -4,6 +4,7 @@ import { uniqBy } from "es-toolkit";
 import { authClient } from "#lib/auth/auth-client.js";
 import { authState } from "#lib/auth/auth-state.svelte.js";
 import { deviceIdFor } from "#lib/device/identity.js";
+import { parseVerseKey } from "#lib/quran/verse-key.js";
 import { fittingCount } from "#lib/storage/data-export-room.js";
 import {
   asNumber,
@@ -15,7 +16,7 @@ import {
   tryWriteJSON,
   writeRaw,
 } from "#lib/storage/index.js";
-import { createClock, localClockStorage, type SyncClock } from "#lib/sync/clock.js";
+import { createClock, localClockStorage, nowIso, type SyncClock } from "#lib/sync/clock.js";
 import { newEntityId } from "#lib/sync/ids.js";
 import {
   registerDomain,
@@ -42,7 +43,6 @@ import {
   isAcked,
   isSingleVerseBookmark,
   liveKeyOf,
-  parseVerseKey,
   reimportedFolderId,
   type Bookmark,
   type BookmarkFolder,
@@ -122,10 +122,6 @@ function cacheKeyFor(ownerId: number): string {
 
 function lastFolderKeyFor(owner: string): string {
   return `easyquran.bookmarks.last-folder.${owner}`;
-}
-
-function nowIso(): string {
-  return new Date().toISOString();
 }
 
 function validFolderName(name: string): string | null {

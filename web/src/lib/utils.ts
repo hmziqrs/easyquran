@@ -58,7 +58,7 @@ export function externalLinkAttrs(href?: string, opts: { me?: boolean } = {}): E
   return {};
 }
 
-export type WithElementRef<T, U = HTMLElement> = T & { ref?: U | null; elementref?: U | null };
-export type WithoutChild<T> = T extends { child?: unknown } ? Omit<T, "child"> : T;
-export type WithoutChildren<T> = T extends { children?: unknown } ? Omit<T, "children"> : T;
-export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>;
+export function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((id, i) => id === b[i]);
+}

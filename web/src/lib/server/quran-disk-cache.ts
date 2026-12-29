@@ -22,7 +22,7 @@ export interface QuranDiskCacheOptions {
   now?: () => number;
 }
 
-export interface QuranDiskCacheStats {
+interface QuranDiskCacheStats {
   hits: number;
   misses: number;
   writes: number;
@@ -237,4 +237,3 @@ const defaultCache = new QuranDiskCache({
 export const clearCachedHtml = (): Promise<void> => defaultCache.clear();
 export const getCachedHtml = (key: string): Promise<string | null> => defaultCache.get(key);
 export const setCachedHtml = (key: string, html: string): Promise<void> => defaultCache.set(key, html);
-export const getQuranDiskCacheStats = (): Promise<QuranDiskCacheStats> => defaultCache.stats();

@@ -35,16 +35,3 @@ export class PageHeightCache {
     if (heights.get(localPage) !== rounded) heights.set(localPage, rounded);
   }
 }
-
-export function stablePageHeight(node: HTMLElement, rect?: DOMRect): number {
-  const nodeRect = rect ?? node.getBoundingClientRect();
-  let height = nodeRect.height;
-  for (const note of node.querySelectorAll<HTMLElement>(".verse-note")) {
-    const style = getComputedStyle(note);
-    height -=
-      note.getBoundingClientRect().height +
-      Number.parseFloat(style.marginTop || "0") +
-      Number.parseFloat(style.marginBottom || "0");
-  }
-  return height;
-}

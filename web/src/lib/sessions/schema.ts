@@ -1,3 +1,4 @@
+import { parseVerseKey } from "#lib/quran/verse-key.js";
 import type { JsonRecord, JsonValue } from "#lib/storage/decoders.js";
 import { asArray, asLiteral, asNumber, asObject, asString } from "#lib/storage/index.js";
 import { parseStamp } from "#lib/sync/merge.js";
@@ -161,15 +162,6 @@ export function byNewest(a: ReadingThread, b: ReadingThread): number {
   if (left !== right) return left > right ? -1 : 1;
   if (a.id === b.id) return 0;
   return a.id > b.id ? -1 : 1;
-}
-
-export function parseVerseKey(key: string): { surah: number; ayah: number } | null {
-  const match = /^(\d{1,3}):(\d{1,3})$/u.exec(key);
-  if (match === null) return null;
-  const surah = Number(match[1]);
-  const ayah = Number(match[2]);
-  if (surah < 1 || surah > 114 || ayah < 1 || ayah > 286) return null;
-  return { surah, ayah };
 }
 
 export function compareVerse(a: { surah: number; ayah: number }, b: { surah: number; ayah: number }): number {

@@ -29,17 +29,11 @@ export const PROVENANCE_DOT = {
   tanzil: "bg-success",
 } satisfies Record<TranslationProvenance, string>;
 
-const ARABIC_SCRIPT_CODES = new Set(["ar", "fa", "ku", "ps", "sd", "ug", "ur"]);
-
 export const languageCollator = new Intl.Collator("en", { sensitivity: "base" });
 
 export function scriptFontClass(languageCode: string): string {
   void languageCode;
   return "";
-}
-
-export function isArabicScriptLanguage(languageCode: string): boolean {
-  return ARABIC_SCRIPT_CODES.has(languageCode);
 }
 
 export function buildLanguageGroups(rows: readonly TranslationCatalogueEntry[]): LanguageGroup[] {

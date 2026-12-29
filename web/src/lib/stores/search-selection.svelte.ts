@@ -2,6 +2,7 @@ import { browser } from "$app/env";
 import { uniq } from "es-toolkit";
 
 import { asArray, asObject, asString, isFutureSchema, onStorageKey, readJSON, writeJSON } from "#lib/storage/index.js";
+import { sameIds } from "#lib/utils.js";
 
 const SEARCH_SELECTION_STORAGE_KEY = "easyquran.search.selection";
 const SEARCH_SELECTION_SCHEMA_VERSION = 1;
@@ -17,11 +18,6 @@ function decodeSearchSelection(raw: unknown): PersistedSearchSelection {
   const stored = asObject(raw);
   if (!stored) return fallback;
   return { v: SEARCH_SELECTION_SCHEMA_VERSION, ids: asArray(stored.ids, asString) };
-}
-
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((id, i) => id === b[i]);
 }
 
 export class SearchSelectionStore {

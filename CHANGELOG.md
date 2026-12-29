@@ -6,6 +6,14 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-30
+
+_Stricter verse references_
+
+### Fixed
+
+- A saved pin with an impossible surah or verse number is ignored.
+
 ## [1.2.4] - 2026-12-30
 
 _Arabic pages and faster icons_

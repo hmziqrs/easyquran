@@ -4,7 +4,6 @@ import type { ConsentSettings } from "firebase/analytics";
 import { asObject, readJSON, writeJSON } from "#lib/storage/index.js";
 
 const STORAGE_KEY = "easyquran.consent";
-export { STORAGE_KEY as CONSENT_STORAGE_KEY };
 
 export interface ConsentFlags {
   analytics: boolean;

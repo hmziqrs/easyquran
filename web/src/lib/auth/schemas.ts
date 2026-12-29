@@ -11,7 +11,6 @@ import {
   regex,
   string,
   trim,
-  type InferOutput,
 } from "valibot";
 
 import { getAuthValidationCopy, type AuthValidationCopy } from "#lib/i18n/auth-validation-copy.js";
@@ -136,13 +135,3 @@ export function twoFactorDisableSchema(copy: AuthValidationCopy = getAuthValidat
     ),
   });
 }
-
-export type LoginValues = InferOutput<ReturnType<typeof loginSchema>>;
-export type TotpValues = InferOutput<ReturnType<typeof totpSchema>>;
-export type RegisterValues = InferOutput<ReturnType<typeof registerSchema>>;
-export type ForgotRequestValues = InferOutput<ReturnType<typeof forgotRequestSchema>>;
-export type ForgotVerifyValues = InferOutput<ReturnType<typeof forgotVerifySchema>>;
-export type ResetPasswordValues = InferOutput<ReturnType<typeof resetPasswordSchema>>;
-export type VerifyEmailValues = InferOutput<ReturnType<typeof verifyEmailSchema>>;
-export type TwoFactorVerifyValues = InferOutput<ReturnType<typeof twoFactorVerifySchema>>;
-export type TwoFactorDisableValues = InferOutput<ReturnType<typeof twoFactorDisableSchema>>;

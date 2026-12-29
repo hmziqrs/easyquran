@@ -55,7 +55,7 @@
   import { ReadChainError } from "#lib/quran/fetch.js";
   import { ayahIndexValidator } from "./range-validate";
   import { resumeThread } from "#lib/reader/resume.js";
-  import { parseVerseKey } from "#lib/sessions/schema.js";
+  import { parseVerseKey } from "#lib/quran/verse-key.js";
   import { revealVerseMarker, trackReaderThread } from "#lib/sessions/reader-thread.svelte.js";
   import ResumePill from "./ResumePill.svelte";
 

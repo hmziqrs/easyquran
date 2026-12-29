@@ -26,11 +26,6 @@ export function armCardUndo(card: HomeCard): void {
   scheduleExpiry();
 }
 
-export function dismissCardUndo(): void {
-  clearTimeout(timer);
-  state = null;
-}
-
 export function undoCardRemoval(): void {
   const current = state;
   if (current === null) return;

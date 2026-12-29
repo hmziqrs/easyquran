@@ -1,6 +1,7 @@
 import { tick } from "svelte";
 
 import { stickyNav } from "#lib/stores/sticky-nav.svelte.js";
+import { nextFrame } from "./viewport-anchor";
 
 type TypographyWrapper = (change: () => void) => void;
 
@@ -16,10 +17,6 @@ export function registerTypographyWrapper(next: TypographyWrapper): () => void {
 export function changeTypography(change: () => void): void {
   if (wrapper) wrapper(change);
   else change();
-}
-
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 function firstVisibleVerse(top: number): HTMLElement | null {

@@ -24,8 +24,6 @@
   "nav_juz": "Juz",
   "nav_pages": "Pages",
   "nav_yours": "Yours",
-  "locale_en_endonym": "English",
-  "locale_ar_endonym": "العربية",
   "locale_suggest_title": "Switch to ⁦{locale}⁩?",
   "locale_suggest_body": "EasyQuran is also available in ⁦{locale}⁩.",
   "locale_suggest_accept": "Switch to ⁦{locale}⁩",

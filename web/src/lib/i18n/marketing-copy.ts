@@ -100,8 +100,6 @@ export interface TweaksResolvedCopy {
   accents: Record<AccentId, string>;
 }
 
-export type LandingHue = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-
 export interface LandingResolvedCopy {
   heroTitleFull: string;
   bismillah: string;
@@ -131,18 +129,6 @@ export interface MarketingSeoCopy {
   title: string;
   description: string;
   imageAlt: string;
-}
-
-export interface MarketingResolvedCopy {
-  locale: MarketingLocale;
-  direction: MarketingDirection;
-  skipToContent: string;
-  brand: BrandResolvedCopy;
-  nav: NavResolvedCopy;
-  footer: FooterResolvedCopy;
-  tweaks: TweaksResolvedCopy;
-  landing: LandingResolvedCopy;
-  seo: MarketingSeoCopy;
 }
 
 export function marketingLocaleFromPath(pathname: string): MarketingLocale {

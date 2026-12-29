@@ -1,4 +1,3 @@
-import { createAccountClient, type AccountClient } from "#lib/auth/account-client.js";
 import {
   authClient,
   decodeUserProfile,
@@ -31,7 +30,6 @@ import {
   type OAuthFlowDeps,
   type OAuthProvider,
 } from "#lib/auth/oauth-flow.svelte.js";
-import { createPasskeyFlow, type PasskeyFlow, type PasskeyFlowDeps } from "#lib/auth/passkey-flow.svelte.js";
 import { armSignOutNotice } from "#lib/auth/sign-out-notice.svelte.js";
 import {
   auth_confirm_mismatch_server,
@@ -954,23 +952,6 @@ export class LogoutFlow {
   }
 }
 
-export interface AllFlows {
-  login: LoginFlow;
-  register: RegisterFlow;
-  verifyEmail: VerifyEmailFlow;
-  forgotPassword: ForgotPasswordFlow;
-  twoFactor: TwoFactorFlow;
-  logout: LogoutFlow;
-  oauth: Readonly<Record<OAuthProvider, OAuthFlow>>;
-  passkey: PasskeyFlow;
-  account: AccountClient;
-}
-
-export interface FlowsDeps extends FlowDeps {
-  readonly oauth?: OAuthFlowDeps;
-  readonly passkey?: PasskeyFlowDeps;
-}
-
 export function createLoginFlow(deps: FlowDeps = {}): LoginFlow {
   return new LoginFlow(deps.client ?? authClient, deps.state ?? authState);
 }
@@ -1006,29 +987,4 @@ export function createOAuthFlows(deps: OAuthFlowDeps = {}) {
     out[provider] = createOAuthFlow(provider, deps);
   }
   return out;
-}
-
-export function createFlows(deps: FlowsDeps = {}): AllFlows {
-  const client = deps.client ?? authClient;
-  const state = deps.state ?? authState;
-  return {
-    login: new LoginFlow(client, state),
-    register: new RegisterFlow(client, state, new LoginFlow(client, state)),
-    verifyEmail: new VerifyEmailFlow(client, state),
-    forgotPassword: new ForgotPasswordFlow(client, state),
-    twoFactor: new TwoFactorFlow(client, state),
-    logout: new LogoutFlow(client, state),
-    oauth: createOAuthFlows({
-      client: deps.oauth?.client ?? client,
-      state: deps.oauth?.state ?? state,
-      navigate: deps.oauth?.navigate,
-      openPopup: deps.oauth?.openPopup,
-    }),
-    passkey: createPasskeyFlow({
-      client: deps.passkey?.client ?? client,
-      state: deps.passkey?.state ?? state,
-      credentials: deps.passkey?.credentials,
-    }),
-    account: createAccountClient(client),
-  };
 }

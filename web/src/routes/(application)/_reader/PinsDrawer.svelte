@@ -2,7 +2,7 @@
   import ArrowDownIcon from "@lucide/svelte/icons/arrow-down";
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import { bookmarks } from "#lib/bookmarks/store.svelte.js";
-  import { parseVerseKey } from "#lib/bookmarks/schema.js";
+  import { parseVerseKey } from "#lib/quran/verse-key.js";
   import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";
   import { plainTranslationText } from "#lib/quran/text-marks.js";
   import { ARABIC_SELECTION, compareCell, compareSelections, pins } from "#lib/stores/pins.svelte.js";

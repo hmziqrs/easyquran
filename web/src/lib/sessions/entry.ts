@@ -1,6 +1,7 @@
+import { parseVerseKey } from "#lib/quran/verse-key.js";
 import { asLiteral } from "#lib/storage/index.js";
 
-import { SESSION_ORIGINS, isScope, parseVerseKey, type SessionOrigin } from "./schema";
+import { SESSION_ORIGINS, isScope, type SessionOrigin } from "./schema";
 
 export type EntryOrigin = SessionOrigin | "resume";
 

@@ -1,4 +1,4 @@
-import { parseVerseKey } from "#lib/bookmarks/schema.js";
+import { parseVerseKey } from "#lib/quran/verse-key.js";
 import { peekQuranData } from "#lib/data/quran-data-client.js";
 import type { VerseKey } from "#lib/data/quran.js";
 import { sessions } from "#lib/sessions/store.svelte.js";

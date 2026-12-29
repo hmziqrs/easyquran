@@ -3,16 +3,16 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
-import type { QuranSourceId } from "../src/lib/data/quran-types.ts";
-import { buildCanonicalSearchCorpus, searchCanonicalCorpus } from "../src/lib/quran/search/corpus.ts";
-import { DEFAULT_LIMIT, normalizeArabic, scalarLength } from "../src/lib/quran/search/normalize.ts";
-import { SearchHitKind } from "../src/lib/quran/search/types.ts";
-import { DEFAULT_QURAN_SOURCE_PLAN } from "../src/lib/quran/source-plan.ts";
-import { registeredSourceProfiles, sourceProfile } from "../src/lib/quran/view/source-profiles.ts";
-import { loadQuranSource, readAllSourceRows } from "../src/lib/quran/view/source-runtime.ts";
-import { scalarSlice } from "../src/lib/quran/view/source-view.ts";
-import { QURAN_DATA } from "../src/lib/server/quran-data.ts";
-import { createNodeQueryRunner } from "../src/lib/server/quran-node-query-runner.ts";
+import type { QuranSourceId } from "#lib/data/quran-types.js";
+import { buildCanonicalSearchCorpus, searchCanonicalCorpus } from "#lib/quran/search/corpus.js";
+import { DEFAULT_LIMIT, normalizeArabic, scalarLength } from "#lib/quran/search/normalize.js";
+import { SearchHitKind } from "#lib/quran/search/types.js";
+import { DEFAULT_QURAN_SOURCE_PLAN } from "#lib/quran/source-plan.js";
+import { registeredSourceProfiles, sourceProfile } from "#lib/quran/view/source-profiles.js";
+import { loadQuranSource, readAllSourceRows } from "#lib/quran/view/source-runtime.js";
+import { scalarSlice } from "#lib/quran/view/source-view.js";
+import { QURAN_DATA } from "#lib/server/quran-data.js";
+import { createNodeQueryRunner } from "#lib/server/quran-node-query-runner.js";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const WEB = path.resolve(scriptDir, "..");

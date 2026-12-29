@@ -7,6 +7,7 @@ import { hizbRange } from "#lib/data/mushaf-divisions.js";
 import { peekQuranData } from "#lib/data/quran-data-client.js";
 import { RangeKind } from "#lib/data/quran-data.js";
 import { deviceIdFor } from "#lib/device/identity.js";
+import { parseVerseKey } from "#lib/quran/verse-key.js";
 import { fittingCount } from "#lib/storage/data-export-room.js";
 import {
   asNumber,
@@ -20,7 +21,7 @@ import {
   tryWriteJSON,
   writeRaw,
 } from "#lib/storage/index.js";
-import { createClock, localClockStorage, type SyncClock } from "#lib/sync/clock.js";
+import { createClock, localClockStorage, nowIso, type SyncClock } from "#lib/sync/clock.js";
 import { isUuidV7, newEntityId, uuidV7FromLegacy } from "#lib/sync/ids.js";
 import { registerDomain, unregisterDomain, syncEngine, type RegisteredSyncDomain } from "#lib/sync/index.js";
 import { compareStamps, mergeThread, roundRatio, type JsonObject } from "#lib/sync/merge.js";
@@ -41,7 +42,6 @@ import {
   emptyEnvelope,
   isNewerStore,
   isOpen,
-  parseVerseKey,
   touchedAt,
   type EndReason,
   type ReadingThread,
@@ -193,10 +193,6 @@ function restoreStamp(tombstone: ReadingThread | undefined): string {
 
 function keyFor(owner: string): string {
   return `easyquran.sessions.${owner}`;
-}
-
-function nowIso(): string {
-  return new Date().toISOString();
 }
 
 function registersOf(thread: ReadingThread): JsonObject {

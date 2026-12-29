@@ -20,8 +20,6 @@ import {
   reader_cards_kind_zikr,
   reader_cards_next_hours,
   reader_cards_next_minutes,
-  reader_cards_passes_one,
-  reader_cards_passes_plain,
 } from "#lib/i18n/m/reader.js";
 import { publicHref } from "#lib/i18n/public-href.js";
 import { yoursPageHref } from "#lib/i18n/reader.js";
@@ -53,11 +51,6 @@ export function cardKindLabel(kind: HomeCard["kind"], locale: UiLocale): string 
   if (kind === "zikr") return reader_cards_kind_zikr(undefined, { locale });
   if (kind === "snippet") return reader_cards_kind_snippet(undefined, { locale });
   return reader_cards_kind_collection(undefined, { locale });
-}
-
-export function passesCountLabel(count: number, locale: UiLocale): string {
-  if (count === 1) return reader_cards_passes_one(undefined, { locale });
-  return reader_cards_passes_plain({ count }, { locale });
 }
 
 export function itemsCountLabel(count: number, locale: UiLocale): string {

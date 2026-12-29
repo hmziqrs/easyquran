@@ -26,6 +26,10 @@ export interface SyncClock {
 
 const EMPTY: ClockState = { offset: 0, lastMs: 0, lastCounter: 0 };
 
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
 export function createClock(
   deviceId: string,
   storage: ClockStorage,

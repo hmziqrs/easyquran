@@ -24,6 +24,7 @@
   import { resumeThread } from "#lib/reader/resume.js";
   import { trackReaderThread } from "#lib/sessions/reader-thread.svelte.js";
   import ResumePill from "./ResumePill.svelte";
+  import { nextFrame } from "./viewport-anchor";
   import ReaderShell from "./ReaderShell.svelte";
   import SurahReader from "./SurahReader.svelte";
 
@@ -91,10 +92,6 @@
     return value !== undefined && Number.isSafeInteger(value) && value >= 1 && value <= surah.ayahCount
       ? value
       : null;
-  }
-
-  function nextFrame(): Promise<void> {
-    return new Promise((resolveFrame) => requestAnimationFrame(() => resolveFrame()));
   }
 
   async function ayahRow(ayah: number): Promise<HTMLElement | null> {

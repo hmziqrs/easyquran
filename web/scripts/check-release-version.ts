@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
-import { releaseVersion } from "../release-version.ts";
+import { releaseVersion } from "#root/release-version.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SHIPPED = ["web/src", "web/static", "web/messages"];

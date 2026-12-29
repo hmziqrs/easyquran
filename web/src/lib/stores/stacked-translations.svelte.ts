@@ -12,6 +12,7 @@ import {
   readJSON,
   writeJSON,
 } from "#lib/storage/index.js";
+import { sameIds } from "#lib/utils.js";
 
 export { STACKED_MAX_EXTRAS };
 
@@ -56,11 +57,6 @@ function decodeStacked(raw: unknown): PersistedStacked {
     layout: stored.layout === "parallel" ? "parallel" : "stacked",
     steps: decodeSteps(stored.steps, ids),
   };
-}
-
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  return a.every((id, i) => id === b[i]);
 }
 
 function sameSteps(a: Record<string, number>, b: Record<string, number>): boolean {

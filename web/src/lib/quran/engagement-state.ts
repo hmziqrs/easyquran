@@ -96,17 +96,6 @@ function isEngaged(s: EngagementState): boolean {
   return s.qualified || s.distinctDays >= 2 || s.totalViews >= 4;
 }
 
-export function isEngagedReader(): boolean {
-  if (!browser) return false;
-  const s = decodeEngagement(readJSON(KEY));
-  return s ? isEngaged(s) : false;
-}
-
-export function readerSessionViews(): number {
-  if (!browser) return 0;
-  return Number(readRaw("session", SESSION_KEY) ?? 0);
-}
-
 function seedFromReaderEvidence(s: EngagementState): void {
   const readerRaw = readJSON(READER_KEY);
   if (!isFutureSchema(readerRaw, 1)) {

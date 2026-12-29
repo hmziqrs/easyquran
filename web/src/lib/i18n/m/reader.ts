@@ -2,7 +2,7 @@
 //
 // Reader shell, sidebar, search, sources, verse tools, offline and update notices, reader SEO.
 //
-// 570 messages. Import this barrel, never
+// 560 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { reader_account } from "#lib/paraglide/messages/reader_account.js";
@@ -11,7 +11,6 @@ export { reader_arabic } from "#lib/paraglide/messages/reader_arabic.js";
 export { reader_arabic_text_size } from "#lib/paraglide/messages/reader_arabic_text_size.js";
 export { reader_ayah_by_ayah } from "#lib/paraglide/messages/reader_ayah_by_ayah.js";
 export { reader_ayahs } from "#lib/paraglide/messages/reader_ayahs.js";
-export { reader_blocked } from "#lib/paraglide/messages/reader_blocked.js";
 export { reader_bookmark } from "#lib/paraglide/messages/reader_bookmark.js";
 export { reader_bookmark_range } from "#lib/paraglide/messages/reader_bookmark_range.js";
 export { reader_bookmark_verse } from "#lib/paraglide/messages/reader_bookmark_verse.js";
@@ -176,7 +175,6 @@ export { reader_cards_translation_arabic } from "#lib/paraglide/messages/reader_
 export { reader_cards_translation_offer } from "#lib/paraglide/messages/reader_cards_translation_offer.js";
 export { reader_cards_translation_update } from "#lib/paraglide/messages/reader_cards_translation_update.js";
 export { reader_cards_updated } from "#lib/paraglide/messages/reader_cards_updated.js";
-export { reader_cards_zikr_custom } from "#lib/paraglide/messages/reader_cards_zikr_custom.js";
 export { reader_cards_zikr_text } from "#lib/paraglide/messages/reader_cards_zikr_text.js";
 export { reader_clear_search } from "#lib/paraglide/messages/reader_clear_search.js";
 export { reader_close_note_tafsir } from "#lib/paraglide/messages/reader_close_note_tafsir.js";
@@ -191,7 +189,6 @@ export { reader_dark } from "#lib/paraglide/messages/reader_dark.js";
 export { reader_default } from "#lib/paraglide/messages/reader_default.js";
 export { reader_dir_ltr } from "#lib/paraglide/messages/reader_dir_ltr.js";
 export { reader_dir_rtl } from "#lib/paraglide/messages/reader_dir_rtl.js";
-export { reader_disable } from "#lib/paraglide/messages/reader_disable.js";
 export { reader_dismiss_notification } from "#lib/paraglide/messages/reader_dismiss_notification.js";
 export { reader_dismiss_update } from "#lib/paraglide/messages/reader_dismiss_update.js";
 export { reader_download_details } from "#lib/paraglide/messages/reader_download_details.js";
@@ -203,7 +200,6 @@ export { reader_download_script_translation } from "#lib/paraglide/messages/read
 export { reader_download_script_uthmani } from "#lib/paraglide/messages/reader_download_script_uthmani.js";
 export { reader_downloading_offline_pack } from "#lib/paraglide/messages/reader_downloading_offline_pack.js";
 export { reader_downloading_quran } from "#lib/paraglide/messages/reader_downloading_quran.js";
-export { reader_enable } from "#lib/paraglide/messages/reader_enable.js";
 export { reader_export_account_cached } from "#lib/paraglide/messages/reader_export_account_cached.js";
 export { reader_export_account_unconfirmed } from "#lib/paraglide/messages/reader_export_account_unconfirmed.js";
 export { reader_export_history_incomplete } from "#lib/paraglide/messages/reader_export_history_incomplete.js";
@@ -262,7 +258,6 @@ export { reader_home_move_up } from "#lib/paraglide/messages/reader_home_move_up
 export { reader_home_read_in } from "#lib/paraglide/messages/reader_home_read_in.js";
 export { reader_home_read_in_arabic } from "#lib/paraglide/messages/reader_home_read_in_arabic.js";
 export { reader_home_read_in_with } from "#lib/paraglide/messages/reader_home_read_in_with.js";
-export { reader_home_reading_in } from "#lib/paraglide/messages/reader_home_reading_in.js";
 export { reader_index_ayah_count } from "#lib/paraglide/messages/reader_index_ayah_count.js";
 export { reader_index_juz_title } from "#lib/paraglide/messages/reader_index_juz_title.js";
 export { reader_index_page_sajda_legend } from "#lib/paraglide/messages/reader_index_page_sajda_legend.js";
@@ -335,12 +330,10 @@ export { reader_offline_pack_ready } from "#lib/paraglide/messages/reader_offlin
 export { reader_offline_routes } from "#lib/paraglide/messages/reader_offline_routes.js";
 export { reader_offline_title } from "#lib/paraglide/messages/reader_offline_title.js";
 export { reader_offline_working } from "#lib/paraglide/messages/reader_offline_working.js";
-export { reader_open } from "#lib/paraglide/messages/reader_open.js";
 export { reader_open_note_tafsir } from "#lib/paraglide/messages/reader_open_note_tafsir.js";
 export { reader_open_panel } from "#lib/paraglide/messages/reader_open_panel.js";
 export { reader_opening } from "#lib/paraglide/messages/reader_opening.js";
 export { reader_original } from "#lib/paraglide/messages/reader_original.js";
-export { reader_page } from "#lib/paraglide/messages/reader_page.js";
 export { reader_page_abbreviation } from "#lib/paraglide/messages/reader_page_abbreviation.js";
 export { reader_page_count } from "#lib/paraglide/messages/reader_page_count.js";
 export { reader_page_item } from "#lib/paraglide/messages/reader_page_item.js";
@@ -453,7 +446,6 @@ export { reader_share_range_too_long } from "#lib/paraglide/messages/reader_shar
 export { reader_share_to } from "#lib/paraglide/messages/reader_share_to.js";
 export { reader_share_unavailable } from "#lib/paraglide/messages/reader_share_unavailable.js";
 export { reader_share_verse } from "#lib/paraglide/messages/reader_share_verse.js";
-export { reader_sidebar_description } from "#lib/paraglide/messages/reader_sidebar_description.js";
 export { reader_sidebar_title } from "#lib/paraglide/messages/reader_sidebar_title.js";
 export { reader_sidebar_toggle } from "#lib/paraglide/messages/reader_sidebar_toggle.js";
 export { reader_sign_in } from "#lib/paraglide/messages/reader_sign_in.js";
@@ -542,9 +534,7 @@ export { reader_translations_results_one } from "#lib/paraglide/messages/reader_
 export { reader_translations_with_notes } from "#lib/paraglide/messages/reader_translations_with_notes.js";
 export { reader_transliteration_legend } from "#lib/paraglide/messages/reader_transliteration_legend.js";
 export { reader_unpin_verse } from "#lib/paraglide/messages/reader_unpin_verse.js";
-export { reader_unsupported } from "#lib/paraglide/messages/reader_unsupported.js";
 export { reader_verse_more } from "#lib/paraglide/messages/reader_verse_more.js";
-export { reader_verse_note } from "#lib/paraglide/messages/reader_verse_note.js";
 export { reader_verse_note_close } from "#lib/paraglide/messages/reader_verse_note_close.js";
 export { reader_verse_note_open } from "#lib/paraglide/messages/reader_verse_note_open.js";
 export { reader_version_ready } from "#lib/paraglide/messages/reader_version_ready.js";

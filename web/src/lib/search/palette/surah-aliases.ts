@@ -8,23 +8,6 @@ export const SURAH_KEYWORDS: readonly (readonly [alias: string, surahNum: number
   ["yaroiatak", 75],
 ];
 
-function buildSurahKeywordMap(): ReadonlyMap<string, number> {
-  const map = new Map<string, number>();
-  for (const [alias, surahNum] of SURAH_KEYWORDS) {
-    const key = translitKey(alias);
-    const existing = map.get(key);
-    if (existing !== undefined && existing !== surahNum) {
-      throw new Error(
-        `SURAH_KEYWORDS alias "${alias}" folds to "${key}", already claimed by ${existing} (wanted ${surahNum})`,
-      );
-    }
-    map.set(key, surahNum);
-  }
-  return map;
-}
-
-export const SURAH_KEYWORD_BY_KEY: ReadonlyMap<string, number> = buildSurahKeywordMap();
-
 const NO_KEYS: readonly TranslitKey[] = [];
 const surahAliasesByNum = new Map<number, TranslitKey[]>();
 for (const [alias, surahNum] of SURAH_KEYWORDS) {

@@ -1,6 +1,7 @@
 import type { CatalogEntry } from "#lib/data/quran-types.js";
 import { normalizeArabic } from "#lib/quran/search/normalize.js";
 import { makeTranslitScorer, surahTranslitKeys, translitKey, type TranslitKey } from "#lib/quran/search/translit.js";
+import { scoreArabic } from "#lib/search/palette/scoring.js";
 
 import type { SurahSuggestion } from "./types";
 
@@ -28,15 +29,6 @@ function scoreText(haystack: string, needle: string): number {
   const at = hay.indexOf(q);
   if (at > 0) return /[\s\-'’.]/u.test(hay[at - 1] ?? "") ? 0.8 : 0.6;
   return hay.includes(q) ? 0.6 : 0;
-}
-
-function scoreArabic(haystack: string, normalizedNeedle: string): number {
-  if (normalizedNeedle.length === 0) return 0;
-  const hay = normalizeArabic(haystack);
-  if (hay.length === 0) return 0;
-  if (hay === normalizedNeedle) return 1;
-  if (hay.startsWith(normalizedNeedle)) return 0.9;
-  return hay.includes(normalizedNeedle) ? 0.6 : 0;
 }
 
 export function suggestSurahs(

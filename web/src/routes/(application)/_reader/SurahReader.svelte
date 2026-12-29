@@ -780,10 +780,6 @@
     await virtualList?.reveal(verseKey, localPage);
   }
 
-  export async function ensurePage(localPage: number): Promise<void> {
-    await ensureAyah(localPage, null);
-  }
-
   async function retryInitialPage(): Promise<void> {
     if (initialRetryInFlight) return;
     initialRetryInFlight = true;

@@ -138,12 +138,6 @@ export function verseKeyOf(surah: number, ayah: number): VerseKey {
   return `${surah}:${ayah}`;
 }
 
-export function parseVerseKey(key: string): { surah: number; ayah: number } | null {
-  const match = /^(\d+):(\d+)$/u.exec(key);
-  if (!match) return null;
-  return { surah: Number(match[1]), ayah: Number(match[2]) };
-}
-
 export function isSingleVerseBookmark(bookmark: Pick<Bookmark, "surah" | "ayah" | "endSurah" | "endAyah">): boolean {
   return (
     (bookmark.endSurah ?? bookmark.surah) === bookmark.surah && (bookmark.endAyah ?? bookmark.ayah) === bookmark.ayah

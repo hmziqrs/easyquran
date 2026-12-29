@@ -3,7 +3,7 @@
   import { page } from "$app/state";
   import { bookmarks } from "#lib/bookmarks/store.svelte.js";
   import { toggleBookmark } from "#lib/bookmarks/feedback.svelte.js";
-  import { parseVerseKey } from "#lib/bookmarks/schema.js";
+  import { parseVerseKey } from "#lib/quran/verse-key.js";
   import {
     routeContextFromParams,
     translationIdFromSegments,
