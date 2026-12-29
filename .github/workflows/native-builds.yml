@@ -3,13 +3,21 @@ name: native-builds
 on:
   push:
     branches: [master]
-  pull_request:
-    paths:
+    paths: &native-paths
       - "native/**"
+      - "rust/crates/eq-sync-core/**"
+      - "contracts/**"
+      - "deploy/fetch-quran-db.sh"
       - "web/messages/**"
+      - "web/static/quran-meta/**"
       - "web/src/lib/assets/open-pages.svg"
       - "web/src/lib/components/translation/region-*.ts"
+      - "web/src/lib/data/**"
+      - "web/src/lib/quran/catalogue.ts"
+      - "web/src/lib/quran/view/**"
       - ".github/workflows/native-builds.yml"
+  pull_request:
+    paths: *native-paths
   workflow_dispatch:
 
 concurrency:
@@ -289,7 +297,7 @@ jobs:
           gh release delete latest --repo "$REPO" --cleanup-tag --yes || true
           gh release create latest --repo "$REPO" --target "$SHA" --latest \
             --title "Latest build" \
-            --notes "Builds from master at $SHA, replaced on every push to master. Android APK is signed with the release key; macOS and Windows will warn before opening them; iOS runs only in the simulator."
+            --notes "Builds from master at $SHA, replaced when a push to master changes the native app. Android APK is signed with the release key; macOS and Windows will warn before opening them; iOS runs only in the simulator."
           for attempt in 1 2 3; do
             if gh release upload latest "${files[@]}" --repo "$REPO" --clobber; then
               break
