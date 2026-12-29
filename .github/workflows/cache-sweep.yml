@@ -8,7 +8,7 @@ on:
       days:
         description: "Delete caches unused for this many days"
         type: string
-        default: "3"
+        default: "5"
 
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      DAYS: ${{ inputs.days || '3' }}
+      DAYS: ${{ inputs.days || '5' }}
     steps:
       - run: |
           if [[ ! "$DAYS" =~ ^[0-9]+$ ]]; then

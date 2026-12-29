@@ -18,7 +18,7 @@ env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}
 
 jobs:
-  gate-web:
+  gate-web-lint:
     runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -33,24 +33,9 @@ jobs:
       - name: Release version check
         run: bun web/scripts/check-release-version.ts
 
-      - name: Cache Quran databases
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: db/quran
-          key: quran-db-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts') }}
-
-      - name: Provision Quran databases
-        run: |
-          deploy/fetch-quran-db.sh
-          deploy/fetch-quran-db.sh catalogue
-
       - name: Format check
         working-directory: web
         run: bun run --bun fmt:check
-
-      - name: Check
-        working-directory: web
-        run: bun run --bun check
 
       - name: Lint
         working-directory: web
@@ -64,17 +49,50 @@ jobs:
         working-directory: web
         run: bun run --bun doctor
 
-      - name: Test
-        working-directory: web
-        run: bun run --bun test
-
       # why: accepted dev/build-only advisory (deepmerge via vite-plugin-svelte); any new advisory still fails.
       - name: Audit dependencies
         working-directory: web
         run: bun audit --ignore=GHSA-gcqx-w48m-w2h4
 
+  gate-web-types:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-web
+
+      - name: Check
+        working-directory: web
+        run: bun run --bun check
+
       - name: Check Quran publisher
         run: bun run quran:check
+
+  gate-web-tests:
+    runs-on: ubuntu-26.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-web
+
+      - name: Cache Quran databases
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: db/quran
+          key: quran-db-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts') }}
+
+      - name: Provision Quran databases
+        run: |
+          deploy/fetch-quran-db.sh
+          deploy/fetch-quran-db.sh catalogue
+
+      - name: Test
+        working-directory: web
+        run: bun run --bun test
 
   gate-rust:
     runs-on: ubuntu-26.04-arm
@@ -119,8 +137,9 @@ jobs:
         working-directory: rust
         run: cargo check -p ruxlog --features seed-system --locked
 
-      - name: Install cargo-deny
-        run: cargo install cargo-deny --locked
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
+        with:
+          tool: cargo-deny@0.19.9
 
       - name: Audit dependencies
         working-directory: rust
@@ -165,9 +184,6 @@ jobs:
         run: |
           deploy/fetch-quran-db.sh
           deploy/fetch-quran-db.sh catalogue
-
-      - name: Check Quran publisher
-        run: bun run quran:check
 
       - run: bun run --filter web build
         env:
@@ -275,7 +291,7 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [meta, gate-web, gate-rust, web, api]
+    needs: [meta, gate-web-lint, gate-web-types, gate-web-tests, gate-rust, web, api]
     if: github.event_name != 'pull_request' && needs.meta.outputs.push == 'true'
     runs-on: ubuntu-26.04
     permissions:

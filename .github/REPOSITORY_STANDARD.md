@@ -18,7 +18,7 @@ Baseline for `hmziqrs/easyquran`. Pull-request CI runs automatically, while regi
 | Fork pull requests     | Require approval for first-time contributors                                                                  |
 | Allowed actions        | Selected: GitHub-owned actions plus explicit third-party allowlist; verified marketplace off                  |
 | Environments           | `production` (Dokploy deploy) with custom branch policies allowing only `master`                              |
-| Default-branch ruleset | Block deletion and non-fast-forward, require `gate-web` and `gate-rust` checks, admin bypass for emergencies  |
+| Default-branch ruleset | Block deletion and non-fast-forward, require the `gate-web-*` and `gate-rust` checks, admin bypass for emergencies  |
 | Credentials            | Deploy and signing secrets stored as environment secrets where possible, never exposed to `pull_request` jobs |
 
 For private repositories, set fork pull-request workflows to run, disable sending write tokens, secrets and variables, and enable approval for fork pull-request workflows.
@@ -29,11 +29,11 @@ For private repositories, set fork pull-request workflows to run, disable sendin
 - Set `persist-credentials: false` on every `actions/checkout` step.
 - Never interpolate event fields (`github.event.*`, `github.ref_name`, `inputs.*`) directly into `run:`. Pass them through `env:` so pull-request or tag text cannot become shell syntax.
 - Pin every action (GitHub-owned and third-party) to a full 40-character commit SHA. Keep shared actions (`actions/checkout`, `actions/cache`, `actions/upload-artifact`, `actions/download-artifact`, `oven-sh/setup-bun`, `dtolnay/rust-toolchain`, `Swatinem/rust-cache`, `native-shell/setup-nsh`, `kunobi-ninja/kache-action`) on the exact same SHA across every workflow.
-- Reuse `.github/actions/setup-web` for Node 24, Bun (matching `deploy/Dockerfile.web`), frozen-lockfile install, and Bun cache across web CI/build jobs.
+- Reuse `.github/actions/setup-web` for Bun (the `packageManager` version in `package.json`, matching `deploy/Dockerfile.web`), frozen-lockfile install, and Bun cache across web CI/build jobs.
 - Image build jobs export image tars without registry credentials; only `publish` holds `packages: write`, and it never runs for `pull_request` events.
 - Deploy jobs declare `environment: production`, guard on `refs/heads/master`, share a concurrency group, and verify `$GITHUB_SHA` is still the tip of `master` before firing Dokploy so superseded runs never deploy.
 - Native releases run on maintainer-owned `v*` tags or `workflow_dispatch`, verify `native-ci.yml` passed on the exact `$GITHUB_SHA`, upload all assets to a draft release first, and publish last.
-- Daily `cache-sweep.yml` deletes Actions caches unused for more than 3 days across web, Rust, and native jobs instead of using `pull_request_target`.
+- Daily `cache-sweep.yml` deletes Actions caches unused for more than 5 days across web, Rust, and native jobs instead of using `pull_request_target`.
 
 ## Applying repository settings
 
