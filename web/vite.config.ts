@@ -1,4 +1,4 @@
-import { brandI18n, brandTextures } from "@hmziqrs/brand-core/vite";
+import { brandI18n, brandLucide, brandTextures } from "@hmziqrs/brand-core/vite";
 import adapter from "@sveltejs/adapter-bun";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -19,7 +19,6 @@ export default defineConfig({
       "clsx",
       "es-toolkit",
       "firebase",
-      "simple-icons",
       "tailwind-merge",
       "tailwind-variants",
       "valibot",
@@ -49,6 +48,7 @@ export default defineConfig({
     brandTextures({ emit: false }),
     tailwindcss(),
     brandI18n({ paraglide: paraglideOptions, sources: false }),
+    brandLucide({ packages: ["@lucide/svelte"] }),
     sveltekit({
       version: {
         name: releaseVersion(),

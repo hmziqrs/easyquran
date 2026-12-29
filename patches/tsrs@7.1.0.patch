@@ -1,0 +1,346 @@
+diff --git a/dist/api/syncChannel.js b/dist/api/syncChannel.js
+index a6c04fb011db431381d39e8182c6aecb486cde3c..be39eb639d72e0e7f873e0941cece446da50eee2 100644
+--- a/dist/api/syncChannel.js
++++ b/dist/api/syncChannel.js
+@@ -70,11 +70,168 @@ export function createPipePath() {
+  * This class is **not** thread-safe. All calls must originate from a
+  * single thread — do not share an instance across worker threads.
+  */
++const BUN_DATA_SIZE = 16 * 1024 * 1024;
++const BUN_CTRL_SIZE = 16;
++const BUN_CTRL_STATE = 0;
++const BUN_CTRL_LEN = 1;
++const BUN_CTRL_EXIT = 2;
++const BUN_CTRL_PID = 3;
++const BUN_STATE_IDLE = 0;
++const BUN_STATE_DATA = 1;
++const BUN_STATE_EOF = 2;
++const BUN_STATE_ERROR = 3;
++const BUN_STATE_CLOSED = 4;
++const BUN_WORKER_SOURCE = `
++let child = null;
++let ctrl = null;
++let dataBuf = null;
++let exitCode = -1;
++let stdoutDone = false;
++let closed = false;
++const pendingChunks = [];
++let pendingOffset = 0;
++let pendingTotal = 0;
++
++function writeError(err) {
++    if (!ctrl || !dataBuf || closed) return;
++    const msg = err instanceof Error ? err.message : String(err);
++    const bytes = new TextEncoder().encode(msg);
++    const len = Math.min(bytes.length, dataBuf.length);
++    dataBuf.set(bytes.subarray(0, len), 0);
++    Atomics.store(ctrl, ${BUN_CTRL_LEN}, len);
++    Atomics.store(ctrl, ${BUN_CTRL_STATE}, ${BUN_STATE_ERROR});
++    Atomics.notify(ctrl, ${BUN_CTRL_STATE}, 1);
++}
++
++function flushStdout() {
++    if (closed || !ctrl || !dataBuf) return;
++    if (Atomics.load(ctrl, ${BUN_CTRL_STATE}) !== ${BUN_STATE_IDLE}) return;
++    if (pendingTotal > 0) {
++        let written = 0;
++        const limit = dataBuf.length;
++        while (written < limit && pendingChunks.length > 0) {
++            const head = pendingChunks[0];
++            const avail = head.length - pendingOffset;
++            const take = Math.min(avail, limit - written);
++            dataBuf.set(head.subarray(pendingOffset, pendingOffset + take), written);
++            written += take;
++            pendingOffset += take;
++            pendingTotal -= take;
++            if (pendingOffset >= head.length) {
++                pendingChunks.shift();
++                pendingOffset = 0;
++            }
++        }
++        Atomics.store(ctrl, ${BUN_CTRL_LEN}, written);
++        Atomics.store(ctrl, ${BUN_CTRL_STATE}, ${BUN_STATE_DATA});
++        Atomics.notify(ctrl, ${BUN_CTRL_STATE}, 1);
++        return;
++    }
++    if (stdoutDone) {
++        Atomics.store(ctrl, ${BUN_CTRL_EXIT}, exitCode);
++        Atomics.store(ctrl, ${BUN_CTRL_STATE}, ${BUN_STATE_EOF});
++        Atomics.notify(ctrl, ${BUN_CTRL_STATE}, 1);
++    }
++}
++
++async function pumpStdout(stream) {
++    const reader = stream.getReader();
++    try {
++        for (;;) {
++            if (closed) break;
++            const { value, done } = await reader.read();
++            if (done) break;
++            if (value && value.length > 0) {
++                pendingChunks.push(value);
++                pendingTotal += value.length;
++                flushStdout();
++            }
++        }
++        stdoutDone = true;
++        flushStdout();
++    } catch (err) {
++        writeError(err);
++    } finally {
++        try { reader.releaseLock(); } catch {}
++    }
++}
++
++self.onmessage = (event) => {
++    const msg = event.data;
++    if (!msg) return;
++    if (msg.type === "init") {
++        ctrl = new Int32Array(msg.ctrlSab);
++        dataBuf = new Uint8Array(msg.dataSab);
++        try {
++            child = Bun.spawn([msg.exe, ...msg.args], {
++                stdin: "pipe",
++                stdout: "pipe",
++                stderr: "inherit",
++            });
++            Atomics.store(ctrl, ${BUN_CTRL_PID}, child.pid ?? 0);
++            child.exited.then((code) => {
++                exitCode = typeof code === "number" ? code : -1;
++                if (stdoutDone) flushStdout();
++            }).catch(() => {});
++            pumpStdout(child.stdout);
++        } catch (err) {
++            writeError(err);
++        }
++        return;
++    }
++    if (msg.type === "write") {
++        if (!child || closed) return;
++        try {
++            child.stdin.write(msg.data);
++            child.stdin.flush?.();
++        } catch (err) {
++            writeError(err);
++        }
++        return;
++    }
++    if (msg.type === "drain") {
++        flushStdout();
++        return;
++    }
++    if (msg.type === "close") {
++        closed = true;
++        pendingChunks.length = 0;
++        pendingOffset = 0;
++        pendingTotal = 0;
++        try { child?.kill(); } catch {}
++        if (ctrl) {
++            Atomics.store(ctrl, ${BUN_CTRL_STATE}, ${BUN_STATE_CLOSED});
++            Atomics.notify(ctrl, ${BUN_CTRL_STATE}, 1);
++        }
++        self.close();
++    }
++};
++`;
++
++function createBunRpcWorker(exe, args) {
++    const ctrlSab = new SharedArrayBuffer(BUN_CTRL_SIZE);
++    const dataSab = new SharedArrayBuffer(BUN_DATA_SIZE);
++    const ctrl = new Int32Array(ctrlSab);
++    const data = new Uint8Array(dataSab);
++    const blob = new Blob([BUN_WORKER_SOURCE], { type: "application/javascript" });
++    const url = URL.createObjectURL(blob);
++    const worker = new Worker(url);
++    worker.unref?.();
++    worker.postMessage({ type: "init", exe, args, ctrlSab, dataSab });
++    return { worker, url, ctrl, data };
++}
++
+ export class SyncRpcChannel {
+     child;
+     readFd;
+     writeFd;
+     pipeFd;
++    worker;
++    workerUrl;
++    bunCtrl;
++    bunData;
++    bunReadPos = 0;
++    bunReadLen = 0;
+     callbacks = new Map();
+     callbackFailure;
+     methodBufCache = new Map();
+@@ -140,6 +297,21 @@ export class SyncRpcChannel {
+             this.writeFd = fd;
+             this.pipeFd = fd;
+         }
++        else if (typeof process.versions?.bun === "string") {
++            const { worker, url, ctrl, data } = createBunRpcWorker(exe, args);
++            this.worker = worker;
++            this.workerUrl = url;
++            this.bunCtrl = ctrl;
++            this.bunData = data;
++            this.readFd = 0;
++            this.writeFd = 0;
++            this.child = {
++                exitCode: null,
++                signalCode: null,
++                kill: () => this.terminateBunWorker(process),
++                unref: () => this.worker?.unref?.(),
++            };
++        }
+         else {
+             // POSIX: use stdio pipe file descriptors directly.
+             this.child = spawn(exe, args, {
+@@ -199,6 +371,88 @@ export class SyncRpcChannel {
+         this.callbacks.delete(name);
+     }
+     /** Kill the child process and release resources. */
++    terminateBunWorker(process) {
++        const w = this.worker;
++        const url = this.workerUrl;
++        const ctrl = this.bunCtrl;
++        this.worker = undefined;
++        this.workerUrl = undefined;
++        this.bunCtrl = undefined;
++        this.bunData = undefined;
++        this.bunReadPos = 0;
++        this.bunReadLen = 0;
++        if (ctrl) {
++            const pid = Atomics.load(ctrl, BUN_CTRL_PID);
++            Atomics.store(ctrl, BUN_CTRL_STATE, BUN_STATE_CLOSED);
++            Atomics.notify(ctrl, BUN_CTRL_STATE, 1);
++            if (pid > 0) {
++                try {
++                    process.kill(pid, "SIGTERM");
++                }
++                catch {
++                }
++            }
++        }
++        if (w) {
++            try {
++                w.postMessage({ type: "close" });
++            }
++            catch {
++            }
++            try {
++                w.terminate();
++            }
++            catch {
++            }
++        }
++        if (url) {
++            try {
++                URL.revokeObjectURL(url);
++            }
++            catch {
++            }
++        }
++    }
++    bunReadNextChunk() {
++        const ctrl = this.bunCtrl;
++        const data = this.bunData;
++        const worker = this.worker;
++        if (!ctrl || !data || !worker) {
++            throw new Error("SyncRpcChannel is closed");
++        }
++        if (this.bunReadLen > 0) {
++            this.bunReadPos = 0;
++            this.bunReadLen = 0;
++            Atomics.store(ctrl, BUN_CTRL_STATE, BUN_STATE_IDLE);
++            Atomics.notify(ctrl, BUN_CTRL_STATE, 1);
++            worker.postMessage({ type: "drain" });
++        }
++        for (;;) {
++            const state = Atomics.load(ctrl, BUN_CTRL_STATE);
++            if (state === BUN_STATE_IDLE) {
++                Atomics.wait(ctrl, BUN_CTRL_STATE, BUN_STATE_IDLE);
++                continue;
++            }
++            if (state === BUN_STATE_DATA) {
++                this.bunReadPos = 0;
++                this.bunReadLen = Atomics.load(ctrl, BUN_CTRL_LEN);
++                return;
++            }
++            if (state === BUN_STATE_EOF) {
++                const code = Atomics.load(ctrl, BUN_CTRL_EXIT);
++                if (code >= 0) {
++                    this.child.exitCode = code;
++                }
++                throw this.eofError();
++            }
++            if (state === BUN_STATE_ERROR) {
++                const len = Atomics.load(ctrl, BUN_CTRL_LEN);
++                const msg = Buffer.from(data.subarray(0, len)).toString("utf-8");
++                throw new Error(msg);
++            }
++            throw new Error("SyncRpcChannel is closed");
++        }
++    }
+     close() {
+         try {
+             liveChildren?.delete(this.child);
+@@ -206,6 +460,12 @@ export class SyncRpcChannel {
+                 this.fs.closeSync(this.pipeFd);
+                 this.pipeFd = undefined;
+             }
++            if (this.worker || this.bunCtrl) {
++                this.terminateBunWorker(nodeProcess());
++                this.readFd = -1;
++                this.writeFd = -1;
++                return;
++            }
+             // Destroy the stdio streams so that their pipe handles are closed
+             // and no longer prevent the event loop from draining.
+             this.child.stdout?.destroy();
+@@ -432,6 +692,12 @@ export class SyncRpcChannel {
+     }
+     /** Read a single byte from the buffered read-ahead. */
+     readByte() {
++        if (this.bunCtrl) {
++            if (this.bunReadPos >= this.bunReadLen) {
++                this.bunReadNextChunk();
++            }
++            return this.bunData[this.bunReadPos++];
++        }
+         if (this.readBufPos >= this.readBufLen) {
+             this.fillReadBuffer();
+         }
+@@ -485,6 +751,22 @@ export class SyncRpcChannel {
+      * an extra copy.
+      */
+     readExactInto(buffer, length) {
++        if (this.bunCtrl) {
++            let pos = 0;
++            while (pos < length) {
++                const avail = this.bunReadLen - this.bunReadPos;
++                if (avail > 0) {
++                    const toCopy = Math.min(avail, length - pos);
++                    buffer.set(this.bunData.subarray(this.bunReadPos, this.bunReadPos + toCopy), pos);
++                    this.bunReadPos += toCopy;
++                    pos += toCopy;
++                }
++                else {
++                    this.bunReadNextChunk();
++                }
++            }
++            return;
++        }
+         let pos = 0;
+         while (pos < length) {
+             const avail = this.readBufLen - this.readBufPos;
+@@ -525,6 +807,12 @@ export class SyncRpcChannel {
+      */
+     writeAllBuf(data, length) {
+         const total = length ?? data.length;
++        if (this.worker) {
++            const copy = new Uint8Array(total);
++            copy.set(data.subarray(0, total));
++            this.worker.postMessage({ type: "write", data: copy }, [copy.buffer]);
++            return;
++        }
+         let pos = 0;
+         while (pos < total) {
+             try {

@@ -1,11 +1,38 @@
 [install]
 minimumReleaseAge = 86400
-minimumReleaseAgeExcludes = ["@lucide/svelte", "@hmziqrs/brand-core", "@hmziqrs/brand-svelte", "@hmziqrs/brand-check"]
+minimumReleaseAgeExcludes = [
+  "@lucide/svelte",
+  "@hmziqrs/brand-core",
+  "@hmziqrs/brand-textures",
+  "@hmziqrs/brand-check",
+  "@hmziqrs/brand-astro",
+  "@hmziqrs/brand-svelte",
+]
+
+[fmt]
+printWidth = 120
+tabWidth = 2
+semi = true
+singleQuote = false
+trailingComma = "all"
+sortPackageJson = false
+svelte = false
+ignorePatterns = [
+  "patches/**",
+  "**/build/**",
+  "**/.svelte-kit/**",
+  "**/.cache/**",
+  "web/src/lib/paraglide/**",
+  "web/src/lib/data/**",
+  "web/src/lib/quran/view/**",
+  "web/src/lib/quran/words/**",
+  "web/static/quran-meta/**",
+  "**/__fixtures__/**",
+]
 
 [lint]
 flavor = "oxlint"
 typeAware = true
-typeCheck = true
 denyWarnings = true
 ignorePatterns = ["web/.svelte-kit/**", "web/build/**", "web/src/lib/paraglide/**", "web/src/lib/i18n/m/**"]
 

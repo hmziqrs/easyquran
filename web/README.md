@@ -1,6 +1,6 @@
 # EasyQuran — web
 
-SvelteKit 3 + Svelte 5 (runes). TS strict. Tailwind v4. `@hmziqrs/brand-*` 0.3.0. Firebase. Vite + Vitest + `bun lint` + `bun check` + Oxfmt. `adapter-bun`: Arabic reader routes stay prerendered; translation routes render on demand and use bounded 7-day disk-TTL HTML caching (see `docs/contracts/quran-system.md`). Build and serve both run on Bun — `bun run build` shells out to `bun run --bun vite build` (adapter-bun's `adapt()` calls `Bun.build`) and `bun start` is `bun server.ts`, so builds need bun ≥ 1.5 on PATH even from Node shells.
+SvelteKit 3 + Svelte 5 (runes). TS strict. Tailwind v4. `@hmziqrs/brand-*` 0.7.0. Firebase. Vite + Vitest + `bun fmt` + `bun lint` + `bun check`. `adapter-bun`: Arabic reader routes stay prerendered; translation routes render on demand and use bounded 7-day disk-TTL HTML caching (see `docs/contracts/quran-system.md`). Build and serve both run on Bun — `bun run build` shells out to `bun run --bun vite build` (adapter-bun's `adapt()` calls `Bun.build`) and `bun start` is `bun server.ts`, so builds need bun ≥ 1.5 on PATH even from Node shells.
 
 ## Run
 
@@ -23,7 +23,7 @@ In `web/`:
     bun run dev | build | preview
     bun start       # bun server.ts — production build + static/dynamic header policy
     bun run check   # svelte-check + worker tsconfig
-    bun run lint | fmt:check | test   # bun lint | oxfmt | vitest under the hood
+    bun run lint | fmt:check | test   # bun lint | bun fmt | vitest
     bun run brand:check               # hmziq-brand design system & comment checks
     bun run icons:generate            # regenerate favicon, app, Apple, pinned-tab, badge and logo exports
 
@@ -63,6 +63,6 @@ and Discord (1024px), with opaque cobalt backgrounds and padding for circular cr
 - Firebase config hardcoded `lib/firebase/index.ts` (public by design). Push native in SW, no gstatic `importScripts`.
 - Image CI (`.github/workflows/images.yml`): builds both images on arm64;
   master publication triggers Dokploy redeployment. PRs cannot publish images.
-  `gate-web` and `gate-rust` run check, lint, tests and dependency audits, and publish
-  needs both.
+  The `gate-web-*` and `gate-rust` jobs run check, lint, tests and dependency audits, and publish
+  needs all of them.
 - Sidebar lists virtualized (`@tanstack/svelte-virtual`); only visible rows render.
