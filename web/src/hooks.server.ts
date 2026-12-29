@@ -28,6 +28,7 @@ import {
   tafsirRedirectTarget,
   type ParsedReaderRoute,
 } from "#lib/server/reader-route.js";
+import { buildCsp, HSTS, PERMISSIONS_POLICY, REFERRER_POLICY } from "#lib/server/security-headers.js";
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
@@ -46,54 +47,6 @@ function translationRouteCacheKey(route: ParsedReaderRoute | null, uiLocale: UiL
   }
   if (route?.type !== "translation") return null;
   return `${diskCacheKey(route.sourceId, route.cacheKind, route.index)}__ui-${uiLocale}`;
-}
-
-function withTrailingSlash(value: string): string {
-  return value.endsWith("/") ? value : `${value}/`;
-}
-
-function buildCsp(nonce: string | undefined): string {
-  const api = QURAN.apiBase ? withTrailingSlash(QURAN.apiBase) : "";
-  const connectSrc = [
-    "'self'",
-    "https://*.firebaseio.com",
-    "wss://*.firebaseio.com",
-    "https://firestore.googleapis.com",
-    "https://firebase.googleapis.com",
-    "https://firebaseinstallations.googleapis.com",
-    "https://firebaseremoteconfig.googleapis.com",
-    "https://firebaselogging.googleapis.com",
-    "https://firebaselogging-pa.googleapis.com",
-    "https://fcmregistrations.googleapis.com",
-    "https://play.google.com",
-    "https://www.google-analytics.com",
-    "https://www.google.com",
-  ];
-  if (api) connectSrc.push(api);
-  if (import.meta.env.DEV) {
-    connectSrc.push("http://localhost:*", "ws://localhost:*", "wss://localhost:*");
-  }
-  const scriptSrc = ["'self'", "'wasm-unsafe-eval'"];
-  if (nonce) scriptSrc.push(`'nonce-${nonce}'`);
-  scriptSrc.push("https://www.gstatic.com", "https://www.googletagmanager.com");
-  scriptSrc.push("https://challenges.cloudflare.com");
-  connectSrc.push("https://challenges.cloudflare.com");
-  if (import.meta.env.DEV) {
-    scriptSrc.push("'unsafe-eval'");
-  }
-  return [
-    "default-src 'self'",
-    `script-src ${scriptSrc.join(" ")}`,
-    `connect-src ${connectSrc.join(" ")}`,
-    "media-src 'self' blob: https://verses.quran.foundation https://mirrors.quranicaudio.com",
-    "worker-src 'self' blob:",
-    "img-src 'self' data: https:",
-    "style-src 'self' 'unsafe-inline'",
-    "frame-src 'self' https://challenges.cloudflare.com",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "frame-ancestors 'none'",
-  ].join("; ");
 }
 
 export function hasNoStore(response: Response): boolean {
@@ -133,11 +86,18 @@ function applyCacheControl(response: Response, pathname: string, requestHasAuthC
 }
 
 export function applyHeaders(response: Response, pathname: string, requestHasAuthCookie = false, nonce?: string): void {
-  response.headers.set("Content-Security-Policy", buildCsp(nonce));
+  response.headers.set(
+    "Content-Security-Policy",
+    buildCsp({
+      scriptTokens: nonce === undefined ? [] : [`'nonce-${nonce}'`],
+      apiBase: QURAN.apiBase,
+      dev: import.meta.env.DEV,
+    }),
+  );
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
-  response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  response.headers.set("Referrer-Policy", REFERRER_POLICY);
+  response.headers.set("Permissions-Policy", PERMISSIONS_POLICY);
+  response.headers.set("Strict-Transport-Security", HSTS);
   applyCacheControl(response, pathname, requestHasAuthCookie);
   const textVariant = pathname.endsWith(".md") || pathname.endsWith(".txt");
   if (textVariant) {

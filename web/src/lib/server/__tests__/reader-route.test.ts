@@ -10,7 +10,7 @@ import {
   tafsirRedirectTarget,
 } from "#lib/server/reader-route.js";
 
-import { reroute } from "../../../hooks";
+import { reroute } from "#src/hooks.js";
 
 describe("prefix-less reader semantic route parser", () => {
   it("accepts every canonical Arabic reader shape using Quran-data bounds", () => {

@@ -10,12 +10,12 @@ import {
   parseStaticCsp,
   scriptHashTokens,
 } from "./src/lib/server/preview-headers.ts";
+import { HSTS, PERMISSIONS_POLICY, REFERRER_POLICY } from "./src/lib/server/security-headers.ts";
 
 const WEB_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PAGES_DIR = path.join(WEB_ROOT, ".svelte-kit/output/prerendered/pages");
 const CLIENT_HEADERS_FILE = path.join(WEB_ROOT, ".svelte-kit/output/client/_headers");
 const IMMUTABLE = "public, max-age=31536000, immutable";
-const HSTS = "max-age=31536000; includeSubDomains";
 const packPattern = /^\/offline\/pack\.[A-Za-z0-9_-]+\.json$/u;
 
 const pageTokens = new Map<string, string[]>();
@@ -57,8 +57,8 @@ export function previewSecurityHeaders(): Plugin {
       server.middlewares.use((req, res, next) => {
         const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
         res.setHeader("X-Content-Type-Options", "nosniff");
-        res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-        res.setHeader("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
+        res.setHeader("Referrer-Policy", REFERRER_POLICY);
+        res.setHeader("Permissions-Policy", PERMISSIONS_POLICY);
         res.setHeader("Strict-Transport-Security", HSTS);
         if (!loaded) {
           loaded = true;

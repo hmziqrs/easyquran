@@ -13,12 +13,12 @@ import {
   isMissingModule,
   isStaticMethod,
   scanPageScriptHashes,
-} from "../../../../server";
-import { variables } from "../../../env";
+} from "#root/server.js";
+import { variables } from "#src/env.js";
 
 const THEME_SCRIPT = `const theme = localStorage.getItem("theme");document.dir = "ltr";`;
 
-const HSTS = "max-age=31536000; includeSubDomains";
+const HSTS = "max-age=63072000; includeSubDomains";
 
 const PAGE_HASHES = new Map<string, string[]>([
   ["/", [hash(THEME_SCRIPT)]],
@@ -116,7 +116,9 @@ describe("OG image caching", () => {
   it("caches /og.png and /og/* for a day with week-long stale-while-revalidate", () => {
     for (const path of ["/og.png", "/og/al-fatihah.png"]) {
       const response = pageResponse(200, { "Content-Type": "image/png" }, PAGE_HASHES, path);
-      expect(response.headers.get("cache-control")).toBe("public, max-age=86400, stale-while-revalidate=604800");
+      expect(response.headers.get("cache-control")).toBe(
+        "public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800",
+      );
     }
   });
 });

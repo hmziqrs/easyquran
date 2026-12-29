@@ -23,7 +23,7 @@ import {
   preferredType,
 } from "#lib/server/markdown-negotiation.js";
 
-import { handle } from "../../../hooks.server";
+import { handle } from "#src/hooks.server.js";
 
 const ORIGIN = "https://easyquran.fyi";
 

@@ -15,6 +15,7 @@ import { APPEAL_HEADERS, isAppealPath } from "./src/lib/appeal/route";
 import { trustedClientIp } from "./src/lib/server/client-identity";
 import { assertInternalQuranEnv } from "./src/lib/server/internal-quran-env";
 import { OfflinePackBudget } from "./src/lib/server/offline-pack-budget";
+import { buildCsp, HSTS, PERMISSIONS_POLICY, REFERRER_POLICY } from "./src/lib/server/security-headers";
 import {
   hasLoggedInMarker,
   isHealthPath,
@@ -127,7 +128,6 @@ try {
 const kitServer = handoff?.server ?? null;
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
-const HSTS = "max-age=31536000; includeSubDomains";
 const packPattern = /^\/offline\/pack\.[A-Za-z0-9_.-]+\.json$/u;
 const versionedIndopakFontPattern = /^\/fonts\/indopak-reader-compat-v[1-9]\d*\.(?:woff2|ttf)$/u;
 const scriptPattern = /<script>([\s\S]*?)<\/script>/gu;
@@ -175,50 +175,6 @@ export async function scanPageScriptHashes(root: string = prerenderedDir): Promi
 
 const pageScriptHashes = await scanPageScriptHashes();
 
-function apiOrigin(): string {
-  const base = (process.env.PUBLIC_QURAN_API_BASE ?? "").replace(/\/+$/, "");
-  return base ? `${base}/` : "";
-}
-
-function buildCsp(scriptTokens: readonly string[]): string {
-  const connectSrc = [
-    "'self'",
-    "https://*.firebaseio.com",
-    "wss://*.firebaseio.com",
-    "https://firestore.googleapis.com",
-    "https://firebase.googleapis.com",
-    "https://firebaseinstallations.googleapis.com",
-    "https://firebaseremoteconfig.googleapis.com",
-    "https://firebaselogging.googleapis.com",
-    "https://firebaselogging-pa.googleapis.com",
-    "https://fcmregistrations.googleapis.com",
-    "https://play.google.com",
-    "https://www.google-analytics.com",
-    "https://www.google.com",
-  ];
-  const api = apiOrigin();
-  if (api) connectSrc.push(api);
-  const scriptSrc = [
-    "'self'",
-    "'wasm-unsafe-eval'",
-    ...scriptTokens,
-    "https://www.gstatic.com",
-    "https://www.googletagmanager.com",
-  ];
-  return [
-    "default-src 'self'",
-    `script-src ${scriptSrc.join(" ")}`,
-    `connect-src ${connectSrc.join(" ")}`,
-    "media-src 'self' blob: https://verses.quran.foundation https://mirrors.quranicaudio.com",
-    "worker-src 'self' blob:",
-    "img-src 'self' data: https:",
-    "style-src 'self' 'unsafe-inline'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "frame-ancestors 'none'",
-  ].join("; ");
-}
-
 function appendHeaderToken(response: Response, name: string, token: string): void {
   const existing = response.headers.get(name);
   if (existing !== null && existing.includes(token)) return;
@@ -242,7 +198,7 @@ function resolveCacheControl(pathname: string, status: number): string {
     return IMMUTABLE;
   }
   if (pathname === "/og.png" || pathname.startsWith("/og/")) {
-    return "public, max-age=86400, stale-while-revalidate=604800";
+    return "public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800";
   }
   return "no-cache";
 }
@@ -261,7 +217,10 @@ function applyCspIfMissing(
   if (!hasBody(response.status) || contentType === null) return;
   if (response.headers.get("content-security-policy") !== null) return;
   const hashes = isHtml ? pageHashes.get(pathname) : undefined;
-  response.headers.set("Content-Security-Policy", buildCsp(hashes ?? []));
+  response.headers.set(
+    "Content-Security-Policy",
+    buildCsp({ scriptTokens: hashes, apiBase: process.env.PUBLIC_QURAN_API_BASE }),
+  );
 }
 
 export function applyHeaders(
@@ -273,8 +232,8 @@ export function applyHeaders(
     if (response.headers.get(name) === null) response.headers.set(name, value);
   };
   setIfAbsent("X-Content-Type-Options", "nosniff");
-  setIfAbsent("Referrer-Policy", "strict-origin-when-cross-origin");
-  setIfAbsent("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
+  setIfAbsent("Referrer-Policy", REFERRER_POLICY);
+  setIfAbsent("Permissions-Policy", PERMISSIONS_POLICY);
   setIfAbsent("Strict-Transport-Security", HSTS);
   const contentType = response.headers.get("content-type");
   const isHtml = contentType !== null && contentType.includes("text/html");

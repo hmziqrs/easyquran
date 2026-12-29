@@ -8,9 +8,9 @@
   import { marketingLocaleFromPath } from "#lib/i18n/marketing-copy.js";
   import { publicHref } from "#lib/i18n/public-href.js";
   import { readerHrefFor } from "#lib/i18n/reader.js";
-  import type { PageData } from "../$types";
+  import type { OftenOpenedSurah } from "#src/routes/(marketing)/often-opened.js";
 
-  let { oftenOpened }: { oftenOpened: NonNullable<PageData["oftenOpened"]> } = $props();
+  let { oftenOpened }: { oftenOpened: readonly OftenOpenedSurah[] } = $props();
 
   const arabicCtx = { kind: "arabic" } as const;
   const locale = $derived(marketingLocaleFromPath(page.url.pathname));
@@ -30,7 +30,7 @@
   >
     <h1 class="sr-only">{landing.heroTitleFull}</h1>
     <Bismillah class="w-64 sm:w-96" title={landing.bismillah} />
-    <p class="mt-4 text-sm font-medium">{landing.bismillahMeaning}</p>
+    <p lang="en" dir="ltr" class="mt-4 text-sm font-medium">{landing.bismillahMeaning}</p>
     <p
       lang="ar"
       dir="rtl"
@@ -39,7 +39,7 @@
     >
       {landing.iqra}
     </p>
-    <p class="mt-4 text-body-l font-medium">{landing.iqraMeaning}</p>
+    <p lang="en" dir="ltr" class="mt-4 text-body-l font-medium">{landing.iqraMeaning}</p>
 
     <SearchTrigger
       variant="pill"

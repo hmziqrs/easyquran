@@ -11,7 +11,7 @@ const REFERRER_POLICY: &str = "strict-origin-when-cross-origin";
 const PERMISSIONS_POLICY: &str = "camera=(), microphone=(), geolocation=()";
 const XSS_PROTECTION: &str = "0";
 
-const DEFAULT_HSTS: &str = "max-age=31536000; includeSubDomains";
+const DEFAULT_HSTS: &str = "max-age=63072000; includeSubDomains";
 
 const DEFAULT_CSP: &str = "default-src 'self'; \
     script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; \
@@ -100,7 +100,7 @@ mod tests {
             .expect("HSTS header present")
             .to_str()
             .unwrap();
-        assert!(hsts.contains("max-age=31536000"));
+        assert!(hsts.contains("max-age=63072000"));
         assert!(hsts.contains("includeSubDomains"));
         let csp = h
             .get(header::CONTENT_SECURITY_POLICY)

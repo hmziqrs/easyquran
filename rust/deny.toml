@@ -4,7 +4,6 @@ yanked = "deny"
 unmaintained = "all"
 unsound = "all"
 ignore = [
-  { id = "RUSTSEC-2023-0071", reason = "RSA is absent from the compiled Linux workspace graph; [bans].deny rejects it if enabled. No patched upstream version exists." },
   { id = "RUSTSEC-2026-0429", reason = "utoipa-swagger-ui build script unpacks its own pinned asset, never user input." },
   { id = "RUSTSEC-2026-0367", reason = "utoipa-swagger-ui build script unpacks its own pinned asset, never user input." },
   { id = "RUSTSEC-2026-0368", reason = "utoipa-swagger-ui build script unpacks its own pinned asset, never user input." },

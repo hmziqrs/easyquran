@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyHeaders } from "../../../../server";
+import { applyHeaders } from "#root/server.js";
 
 const TOKEN = "b".repeat(64);
 

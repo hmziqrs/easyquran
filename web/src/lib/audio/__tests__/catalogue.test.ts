@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { AUDIO_CATALOGUE, AUDIO_ENABLED, defaultRecordingId, recordingById } from "../catalogue";
-import { cacheAudioFile, cachedAudioObjectUrl, offlineAllowed } from "../offline";
-import { isAllowedAudioUrl, resolveAyahAudio } from "../url";
+import { AUDIO_CATALOGUE, AUDIO_ENABLED, defaultRecordingId, recordingById } from "#lib/audio/catalogue.js";
+import { cacheAudioFile, cachedAudioObjectUrl, offlineAllowed } from "#lib/audio/offline.js";
+import { isAllowedAudioUrl, resolveAyahAudio } from "#lib/audio/url.js";
+import { buildCsp } from "#lib/server/security-headers.js";
 
 const EXPECTED_FIRST_AYAH_URLS = new Map([
   ["qf-alafasy", "https://verses.quran.foundation/Alafasy/mp3/001001.mp3"],
@@ -45,8 +46,7 @@ describe("shipped audio catalogue", () => {
 
   it("allows every recording origin in each CSP media-src, with no wildcard", () => {
     const media = `media-src 'self' blob: ${recordingOrigins().join(" ")}`;
-    for (const path of ["../../../../static/_headers", "../../../hooks.server.ts", "../../../../server.ts"]) {
-      const text = source(path);
+    for (const text of [source("../../../../static/_headers"), buildCsp()]) {
       expect(text).toContain(media);
       expect(/media-src[^;"]*\*/u.test(text)).toBe(false);
     }

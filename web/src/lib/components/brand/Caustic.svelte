@@ -28,6 +28,10 @@
     mask-image: linear-gradient(to bottom, black 78%, transparent);
   }
 
+  .caustic :global([data-shader-static]) {
+    display: none;
+  }
+
   .caustic :global([data-status="ready"] canvas) {
     animation: surface 1.2s ease-out;
   }

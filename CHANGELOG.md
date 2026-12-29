@@ -6,6 +6,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-30
+
+_Sign-up and Arabic fixes_
+
+### Changed
+
+- Every page uses `@hmziqrs/brand-*` 0.7.0.
+
+### Fixed
+
+- The verification box on the sign-up page loads when you open that page directly.
+- On the Arabic home page, the English translations read from left to right.
+- The home page no longer shows a "Static preset preview" label in browsers that cannot draw the live background.
+
 ## [1.2.2] - 2026-12-25
 
 _A steadier header_

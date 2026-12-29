@@ -45,8 +45,8 @@ vi.mock("#lib/server/quran-disk-cache.js", async (importOriginal) => {
 
 import { parseReaderPath, parseReaderRoute } from "#lib/server/reader-route.js";
 
-import { reroute } from "../../../hooks";
-import { handle } from "../../../hooks.server";
+import { reroute } from "#src/hooks.js";
+import { handle } from "#src/hooks.server.js";
 
 const ROUTE_ID = "/(application)/[surah]/t/[lang]/[translator]";
 const PARAMS = { surah: "al-fatihah", lang: "en", translator: "sahih.int" };

@@ -21,7 +21,7 @@ vi.mock("#lib/server/quran-disk-cache.js", async (importOriginal) => {
 
 import { QURAN_DATA } from "#lib/server/quran-data.js";
 
-import { handle } from "../../../hooks.server";
+import { handle } from "#src/hooks.server.js";
 
 const ORIGIN = "https://easyquran.fyi";
 
