@@ -13,7 +13,7 @@ Load skills `caveman`, `nsh`, `nsh-design-guides`, `nsh-native-ux` (where presen
 - Do not invent features `web/` lacks; do not drop ones it has. Mirror the web behaviour named in PARITY.md.
 - No nested ternaries / no nested `if … else` expressions used as a ternary chain: use a named function with early returns or a `match`.
 - No raw colours (`rgb(`, hex) outside `themes/` and `src/ui/tokens.rs`. Screens import controls from `src/ui` only, never `nsh_base` directly.
-- User-facing strings come from the web catalogues through `eq_core::i18n` (`tr!`). No hard-coded English in screens.
+- User-facing strings come from the web catalogues through `eq_core::i18n` (`stores::locale::tr`). No hard-coded English in screens.
 - Session value (`x-eq-session`), CSRF token and device key never appear in logs, traces, analytics or error reports.
 - Subagents do not commit, branch, stash or reset. The lead commits.
 - Other agents build on this Mac. Never `killall`, never kill a process you did not start, never erase simulators.

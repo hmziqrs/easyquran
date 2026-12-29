@@ -173,7 +173,7 @@ that path — a relative or name-like value is read as a volume name, not a path
 ### 3. Wire auto-redeploy (push-based from GitHub Actions)
 
 No Dokploy Schedule Job. A successful master run builds both images, publishes
-both `:latest` tags, then calls `POST /api/compose.redeploy`. Dokploy's
+both `:latest` tags, then calls `POST /api/compose.deploy`. Dokploy's
 `pull_policy: always` fetches those tags during redeploy.
 
 1. Settings → Profile → API/CLI → **Generate Token**.

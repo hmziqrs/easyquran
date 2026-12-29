@@ -26,8 +26,8 @@ databases from R2. From `native/`, run `just quran-bundle` before `nsh run`. Set
 `EQ_QURAN_DIR` to use an already provisioned `db/quran` tree elsewhere.
 
 `just package` runs `quran-bundle` before packaging. It copies
-`quran-uthmani-annotated.sqlite` into gitignored `assets/quran/`. NSH ships it
-as an asset, and first launch installs it by source ID for offline reading.
+the Quran databases listed in that recipe into gitignored `assets/quran/`. NSH ships them
+as assets, and first launch installs them by source ID for offline reading.
 For direct desktop development, `EQ_QURAN_DIR=../db/quran cargo run` reads the
 provisioned databases in place.
 
@@ -69,7 +69,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`just check` and `just test` run the same.
+`just check` runs the first two. `just test` runs the third, then `nsh test`, which needs the `nsh` CLI 0.10.1.
 
 ## macOS keychain prompts
 

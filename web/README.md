@@ -50,14 +50,14 @@ and Discord (1024px), with opaque cobalt backgrounds and padding for circular cr
     │  ├─ [slug=marketingText].md/ [slug].txt/  # marketing text variants (matcher-split from the reader twins)
     │  └─ (application)/[surah=surahSlug].md/   # reader text variants (114 baked slugs)
     └─ lib/
-       ├─ config/site.ts     # source of truth: nav, meta, QURAN config
+       ├─ config/site.ts     # site identity, themes, QURAN config
        ├─ quran/             # canonical view, offline engine, worker client, search
        ├─ firebase/ boot/ stores/
        └─ components/        # @hmziqrs/brand-svelte + layout/text/nav/footer/seo/status
 
 ## Rules
 
-- `site.ts` drives nav/meta/sitemap/llms/Seo. Add page -> `MARKETING_PAGES` + `PAGE_META`.
+- `lib/config/site-structure.ts` drives nav/sitemap/llms/Seo. Add page -> `MARKETING_ROUTES` + `MARKETING_PAGES` there, `MARKETING_PUBLICATIONS` in `lib/i18n/marketing.ts`, copy in `lib/i18n/base-english-copy.ts`.
 - tokens live in `@hmziqrs/brand-*` + `layout.css`; check components with `bunx hmziq-brand find "<need>"` and `bunx hmziq-brand show <Name>`.
 - no FOUC: `app.html` inline script applies theme pre-paint.
 - Firebase config hardcoded `lib/firebase/index.ts` (public by design). Push native in SW, no gstatic `importScripts`.

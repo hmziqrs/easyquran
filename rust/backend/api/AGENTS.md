@@ -9,7 +9,7 @@ No SHA-256 over Quran data in any automated path — a DB's identity is its id, 
 
 ## Commands
 
-    just dev          # run  (from repo root: just api-dev env=dev)
+    just dev          # run  (from repo root: just api-dev)
     just watch        # watch + reload
     just prod         # release
     just migrate      # sea-orm migrations
