@@ -36,11 +36,6 @@ sea-orm = { version = "1.1.2", features = [
 ] }
 fake = { version = "4.3.0", features = ["derive"] }
 validator = { version = "0.20.0", features = ["derive"] }
-axum-valid = { version = "0.23.0", default-features = false, features = [
-  "basic",
-  "validator",
-  "into_json",
-] }
 serde_json = "1.0.130"
 tokio = { version = "1.45", features = ["full"] }
 serde = { version = "1.0.225", features = ["derive"] }
@@ -60,7 +55,6 @@ opentelemetry-otlp = { version = "0.31.0", features = [
 ] }
 tracing-opentelemetry = "0.32.0"
 opentelemetry-appender-tracing = "0.31.1"
-opentelemetry-semantic-conventions = "0.31.0"
 dotenvy = "0.15.7"
 chrono = { version = "0.4.40", features = ["serde"] }
 chrono-tz = "0.9.0"
@@ -98,7 +92,6 @@ aws-sdk-s3 = { version = "1.152.0", default-features = false, features = [
   "default-https-client",
 ] }
 uuid = { version = "1.17", features = ["v4", "v5", "fast-rng"] }
-base32 = "0.5.1"
 hmac = "0.12.1"
 sha1 = "0.10.6"
 aes-gcm = "0.10.3"

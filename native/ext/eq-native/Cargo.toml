@@ -46,9 +46,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"
 futures-channel = "0.3"
-sha2 = "0.10"
-base64 = "0.22"
-getrandom = "0.2"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 nsh-secure-storage = "0.3.0"
@@ -90,7 +87,3 @@ ndk-context = "0.1"
 version = "3.6"
 default-features = false
 features = ["windows-native"]
-
-[dev-dependencies]
-nsh-engine = "0.10.1"
-nsh-testing = { version = "0.10.1", default-features = false }

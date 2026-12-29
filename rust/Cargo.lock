@@ -831,24 +831,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "axum-valid"
-version = "0.23.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f0315c61f53843466eb1e7eeaf702a5e6a8aee507c5f7d72a7f35a8fc2e2753"
-dependencies = [
- "axum",
- "garde",
- "serde",
- "validator",
-]
-
-[[package]]
-name = "base32"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "022dfe9eb35f19ebbcb51e0b40a5ab759f46ad60cadf7297e0bd085afb50e076"
-
-[[package]]
 name = "base64"
 version = "0.21.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1203,21 +1185,6 @@ name = "colorchoice"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
-
-[[package]]
-name = "compact_str"
-version = "0.8.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7fd622ebbb56a5b2ccb651b32b911cdeb2a9b4b11776b2473bf26a26a286244e"
-dependencies = [
- "castaway",
- "cfg-if",
- "itoa",
- "rustversion",
- "ryu",
- "serde",
- "static_assertions",
-]
 
 [[package]]
 name = "compact_str"
@@ -2208,17 +2175,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "garde"
-version = "0.22.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a74b56a4039a46e8c91cc9d84e8a7df4e1f8b24239ca57d1304b3263cb599b9"
-dependencies = [
- "compact_str 0.8.2",
- "serde",
- "smallvec",
-]
-
-[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3160,7 +3116,6 @@ dependencies = [
 name = "migration"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "clap",
  "dotenvy",
  "sea-orm",
@@ -3602,12 +3557,6 @@ dependencies = [
  "tonic",
  "tonic-prost",
 ]
-
-[[package]]
-name = "opentelemetry-semantic-conventions"
-version = "0.31.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e62e29dfe041afb8ed2a6c9737ab57db4907285d999ef8ad3a59092a36bdc846"
 
 [[package]]
 name = "opentelemetry_sdk"
@@ -4367,7 +4316,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cbb175c433c8e28a809d1f5773a2ae96e68c0ce40db865cbab1020bf33ae479c"
 dependencies = [
  "bitflags 2.13.2",
- "compact_str 0.9.1",
+ "compact_str",
  "critical-section",
  "hashbrown 0.17.2",
  "itertools 0.14.0",
@@ -4743,18 +4692,11 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "axum-core",
  "chrono",
- "futures-util",
  "http",
- "pin-project-lite",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
  "tokio",
- "tower",
- "tower-layer",
- "tower-service",
  "tower-sessions",
  "tracing",
 ]
@@ -4771,7 +4713,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -4794,8 +4735,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tower",
- "tower-layer",
- "tower-service",
  "tracing",
  "tracing-subscriber",
 ]
@@ -4827,8 +4766,6 @@ dependencies = [
  "axum-client-ip",
  "axum-extra",
  "axum-macros",
- "axum-valid",
- "base32",
  "base64 0.22.1",
  "bytes",
  "chrono",
@@ -4859,7 +4796,6 @@ dependencies = [
  "opentelemetry",
  "opentelemetry-appender-tracing",
  "opentelemetry-otlp",
- "opentelemetry-semantic-conventions",
  "opentelemetry_sdk",
  "password-auth",
  "rand 0.9.5",
@@ -4916,7 +4852,6 @@ dependencies = [
  "serde",
  "serde_json",
  "strum 0.26.3",
- "validator",
 ]
 
 [[package]]
