@@ -89,12 +89,12 @@ fn popover_body(entry: &WordEntry, source: WordSource) -> String {
         "{} · {}",
         i18n::tr_args(
             lang,
-            keys::READER_WORD_ATTRIBUTION,
+            keys::NATIVE_READER_WORD_ATTRIBUTION,
             &[("attribution", source.attribution.into())]
         ),
         i18n::tr_args(
             lang,
-            keys::READER_WORD_LICENCE,
+            keys::NATIVE_READER_WORD_LICENCE,
             &[("licence", source.licence.into())]
         ),
     ));

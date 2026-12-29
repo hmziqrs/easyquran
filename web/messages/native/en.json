@@ -41,14 +41,12 @@
   "native_exit_title": "Exit EasyQuran?",
   "native_exit_body": "This closes the app.",
   "native_exit_confirm": "Exit",
-  "native_toast_swipe_dismiss": "Swipe to dismiss",
   "native_not_built": "Not built yet",
   "settings_dark_ground": "Dark background",
   "settings_dark_ground_black": "Black",
   "settings_dark_ground_system": "System gray",
   "native_menu_more": "More",
   "native_insights_failed": "Couldn't load your insights.",
-  "native_reader_script_fallback": "This script isn't on the device yet — showing Uthmani (annotated) until you're online.",
   "native_reader_online_only": "Reading online — not on this device",
   "native_reader_script_fallback_short": "Showing Uthmani (annotated) for now",
   "native_downloads_included": "Included",
@@ -68,5 +66,9 @@
   "native_search_idle": "Search the Quran and the translations you pick.",
   "native_search_remove_translation": "Remove {name}",
   "native_page_jump_placeholder": "Page 1–604",
-  "native_session_not_saved": "Your sign-in couldn't be saved on this device. You'll need to sign in again after closing the app."
+  "native_session_not_saved": "Your sign-in couldn't be saved on this device. You'll need to sign in again after closing the app.",
+  "native_palette_group_settings": "Settings",
+  "native_palette_group_app_pages": "Pages",
+  "native_reader_word_attribution": "Source: {attribution}",
+  "native_reader_word_licence": "Licence: {licence}"
 }

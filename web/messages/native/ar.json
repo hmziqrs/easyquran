@@ -41,14 +41,12 @@
   "native_exit_title": "الخروج من إيزي قرآن؟",
   "native_exit_body": "سيؤدي هذا إلى إغلاق التطبيق.",
   "native_exit_confirm": "خروج",
-  "native_toast_swipe_dismiss": "اسحب للإغلاق",
   "native_not_built": "لم يُبنَ بعد",
   "settings_dark_ground": "الخلفية الداكنة",
   "settings_dark_ground_black": "أسود",
   "settings_dark_ground_system": "رمادي النظام",
   "native_menu_more": "المزيد",
   "native_insights_failed": "تعذّر تحميل إحصاءاتك.",
-  "native_reader_script_fallback": "هذا الرسم غير محفوظ على الجهاز بعد — يُعرض الرسم العثماني (المشكول) حتى تتصل بالإنترنت.",
   "native_reader_online_only": "قراءة عبر الإنترنت — غير محفوظ على هذا الجهاز",
   "native_reader_script_fallback_short": "يُعرض الرسم العثماني (المشكول) مؤقتًا",
   "native_downloads_included": "مضمَّن",
@@ -68,5 +66,9 @@
   "native_search_idle": "ابحث في القرآن وفي الترجمات التي تختارها.",
   "native_search_remove_translation": "إزالة {name}",
   "native_page_jump_placeholder": "صفحة 1–604",
-  "native_session_not_saved": "تعذّر حفظ تسجيل دخولك على هذا الجهاز. ستحتاج إلى تسجيل الدخول مجددًا بعد إغلاق التطبيق."
+  "native_session_not_saved": "تعذّر حفظ تسجيل دخولك على هذا الجهاز. ستحتاج إلى تسجيل الدخول مجددًا بعد إغلاق التطبيق.",
+  "native_palette_group_settings": "الإعدادات",
+  "native_palette_group_app_pages": "الصفحات",
+  "native_reader_word_attribution": "المصدر: {attribution}",
+  "native_reader_word_licence": "الترخيص: {licence}"
 }
