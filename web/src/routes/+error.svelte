@@ -117,7 +117,7 @@
     {indexLinks}
     direction={chrome.direction}
   />
-  <main id="main" tabindex="-1" class="flex-1">
+  <main id="main" tabindex="-1" class="flex-1 pt-(--nav-h)">
     {#if isNotFound}
       <NotFoundPage data={notFoundData} art="dots" seed="easyquran-404" />
     {:else}

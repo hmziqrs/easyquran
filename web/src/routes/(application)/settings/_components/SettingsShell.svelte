@@ -39,44 +39,47 @@
   }
 </script>
 
-<header
-  style:top={headerTop}
-  class="sticky z-30 bg-transparent transition-[top] duration-200 ease-out"
->
-  <div class="mx-auto flex h-14 w-full max-w-[82rem] items-center px-6">
-    <h1 class="sr-only">{copy.title}</h1>
-    <nav
-      aria-label={copy.sectionsLabel}
-      class="flex h-14 min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      <ul class="flex flex-none items-stretch gap-6">
-        {#each sections as section (section.id)}
-          <li class="flex shrink-0 items-stretch">
-            <a
-              href={"#" + section.id}
-              aria-current={section.id === active ? "page" : undefined}
-              class={navItemClass(section.id === active)}
-              onclick={(event) => {
-                event.preventDefault();
-                onSelect(section.id);
-              }}
-            >
-              <Icon
-                name={section.icon}
-                size={16}
-                class={cn(
-                  "shrink-0 transition-colors",
-                  section.id === active ? "text-brand-ink" : "text-muted-foreground",
-                )}
-              />
-              {section.label}
-            </a>
-          </li>
-        {/each}
-      </ul>
-    </nav>
-  </div>
-</header>
+<div class="h-(--nav-h)">
+  <header
+    style:top={headerTop}
+    style:padding-right="var(--scrollbar-width, 0px)"
+    class="fixed inset-x-0 z-50 transition-[top] duration-200 ease-out"
+  >
+    <div class="mx-auto flex h-14 w-full max-w-[82rem] items-center px-6">
+      <h1 class="sr-only">{copy.title}</h1>
+      <nav
+        aria-label={copy.sectionsLabel}
+        class="flex h-14 min-w-0 flex-1 items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <ul class="flex flex-none items-stretch gap-6">
+          {#each sections as section (section.id)}
+            <li class="flex shrink-0 items-stretch">
+              <a
+                href={"#" + section.id}
+                aria-current={section.id === active ? "page" : undefined}
+                class={navItemClass(section.id === active)}
+                onclick={(event) => {
+                  event.preventDefault();
+                  onSelect(section.id);
+                }}
+              >
+                <Icon
+                  name={section.icon}
+                  size={16}
+                  class={cn(
+                    "shrink-0 transition-colors",
+                    section.id === active ? "text-brand-ink" : "text-muted-foreground",
+                  )}
+                />
+                {section.label}
+              </a>
+            </li>
+          {/each}
+        </ul>
+      </nav>
+    </div>
+  </header>
+</div>
 
 <Container class="py-8 md:py-12">
   <div aria-live="polite">

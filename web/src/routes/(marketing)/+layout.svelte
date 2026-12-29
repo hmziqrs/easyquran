@@ -50,7 +50,11 @@
     direction={chrome.direction}
     {overHero}
   />
-  <main id="main" tabindex="-1" class="flex flex-1 flex-col outline-none">{@render children()}</main>
+  <main
+    id="main"
+    tabindex="-1"
+    class={cn("flex flex-1 flex-col outline-none", !overHero && "pt-(--nav-h)")}
+  >{@render children()}</main>
   <Footer year={data.year} copy={chrome.footer} links={footerLinks} homeHref={marketingHomeHref(locale)} />
   <Tweaks {locale} triggerLabel={chrome.appearanceTrigger} loadCopy={loadAppearanceCopy} showReaderTools={false} />
 </div>

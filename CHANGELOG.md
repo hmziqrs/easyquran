@@ -6,6 +6,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-25
+
+_A steadier header_
+
+### Changed
+
+- The name in the header and footer sparkles when you point at it, and the large footer name fills with blue caustic glass too.
+
+### Fixed
+
+- The header and its blurred background stay in place together when you scroll past the top or bottom of a page.
+- Pointing at the large footer name no longer shows a text cursor.
+- Screen readers say the name in the footer once.
+
 ## [1.2.1] - 2026-12-25
 
 _A better search panel_

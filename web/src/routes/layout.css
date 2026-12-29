@@ -862,6 +862,19 @@
   --brand-ink: color-mix(in oklab, var(--primary) 62%, white);
 }
 
+:root [data-slot="wordmark"][data-glint] {
+  --glint-image: url("../lib/assets/caustic/logo-deep.webp");
+  user-select: none;
+}
+
+:is(.dark, [data-mode="dark"]) [data-slot="wordmark"][data-glint] {
+  --glint-image: url("../lib/assets/caustic/logo-lit.webp");
+}
+
+[data-slot="fit-wordmark"] {
+  cursor: default;
+}
+
 @layer base {
   * {
     border-color: var(--border);

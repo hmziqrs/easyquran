@@ -127,9 +127,6 @@
 
   let hidden = $derived(collapsible && stickyNav.collapsed && !open);
   let navTop = $derived(hidden ? `-${stickyNav.height}px` : "0px");
-  let backdropHeight = $derived(
-    stickyNav.hasSubHeader && !hidden ? `${stickyNav.height * 2}px` : `${stickyNav.height}px`,
-  );
 
   function isCurrent(href: string): boolean {
     const path = page.url.pathname.replace(/\/+$/, "");
@@ -181,19 +178,14 @@
 
 <svelte:window onscroll={onScroll} />
 
-<div
-  {...waterTheme}
-  aria-hidden="true"
-  style:height={backdropHeight}
-  class="pointer-events-none fixed inset-x-0 top-0 z-20 bg-background/40 backdrop-blur-sm backdrop-saturate-150 transition-[height] duration-200 ease-out"
-></div>
-
 <nav
   {...waterTheme}
   aria-label={copy.primaryLabel}
   style:top={navTop}
+  style:padding-right="var(--scrollbar-width, 0px)"
   class={cn(
-    "sticky z-50 bg-transparent",
+    "fixed inset-x-0 z-50 bg-background/40 backdrop-blur-md backdrop-saturate-150",
+    stickyNav.hasSubHeader && "pb-(--nav-h)",
     collapsible && "transition-[top] duration-200 ease-out",
     overWater && "dark frost-ink",
   )}

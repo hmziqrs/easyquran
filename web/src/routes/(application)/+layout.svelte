@@ -206,7 +206,7 @@
     tabindex="-1"
     inert={menuOpen || undefined}
     aria-hidden={menuOpen || undefined}
-    class="flex-1 pb-32"
+    class="flex-1 pt-(--nav-h) pb-32"
   >{@render children()}</main>
   <Footer
     year={footerYear}

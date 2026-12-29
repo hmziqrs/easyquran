@@ -21,7 +21,7 @@
   data-water
   data-palette="sacred"
   data-mode="dark"
-  class="hero dark mb-12 relative isolate flex min-h-svh flex-col overflow-hidden">
+  class="dark mb-12 relative isolate flex min-h-svh flex-col overflow-hidden">
   <Caustic />
   <div aria-hidden="true" class="calm pointer-events-none absolute inset-0"></div>
 
@@ -63,10 +63,6 @@
 </section>
 
 <style>
-  .hero {
-    margin-top: -3.5rem;
-  }
-
   .ayah {
     line-height: 1.5;
   }
