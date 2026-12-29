@@ -128,6 +128,8 @@ try {
 const kitServer = handoff?.server ?? null;
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
+const DAILY = "public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800";
+const dailyAssetPattern = /^\/(?:og\.png|og\/.+|icons\/.+|favicon\.(?:ico|svg)|apple-touch-icon\.png|logo\.png)$/u;
 const packPattern = /^\/offline\/pack\.[A-Za-z0-9_.-]+\.json$/u;
 const versionedIndopakFontPattern = /^\/fonts\/indopak-reader-compat-v[1-9]\d*\.(?:woff2|ttf)$/u;
 const scriptPattern = /<script>([\s\S]*?)<\/script>/gu;
@@ -188,18 +190,19 @@ function hasBody(statusCode: number): boolean {
   return true;
 }
 
-function resolveCacheControl(pathname: string, status: number): string {
-  if (status >= 500) return "no-store";
-  if (
+function isImmutablePath(pathname: string): boolean {
+  return (
     pathname.startsWith("/_app/immutable/") ||
     pathname.startsWith("/_quran/tanzil/") ||
-    ((status === 200 || status === 304) && versionedIndopakFontPattern.test(pathname))
-  ) {
-    return IMMUTABLE;
-  }
-  if (pathname === "/og.png" || pathname.startsWith("/og/")) {
-    return "public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800";
-  }
+    versionedIndopakFontPattern.test(pathname)
+  );
+}
+
+function resolveCacheControl(pathname: string, status: number): string {
+  if (status >= 500) return "no-store";
+  if (status >= 400) return "no-cache";
+  if (isImmutablePath(pathname)) return IMMUTABLE;
+  if (dailyAssetPattern.test(pathname)) return DAILY;
   return "no-cache";
 }
 

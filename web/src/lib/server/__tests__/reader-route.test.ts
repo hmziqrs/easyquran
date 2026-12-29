@@ -205,6 +205,11 @@ describe("reroute table (scheme A)", () => {
     expect(await route("/ar/")).toBe("/");
   });
 
+  it("leaves marketing pages without an Arabic publication to 404", async () => {
+    expect(await route("/ar/about")).toBe("/ar/about");
+    expect(await route("/ar/faq")).toBe("/ar/faq");
+  });
+
   it("leaves unprefixed reader and marketing paths untouched", async () => {
     expect(await route("/al-fatihah")).toBe("/al-fatihah");
     expect(await route("/surah")).toBe("/surah");

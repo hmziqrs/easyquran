@@ -75,7 +75,7 @@ function applyCacheControl(response: Response, pathname: string, requestHasAuthC
   const readerCacheable = response.headers.has("x-easyquran-quran-cache");
   const privateMode = (requestHasAuthCookie && !readerCacheable) || responseSetsCookie(response);
   const isRedirect = response.status >= 300 && response.status < 400;
-  const isImmutableAsset = isImmutableAssetPath(pathname);
+  const isImmutableAsset = response.status < 400 && isImmutableAssetPath(pathname);
   if (privateMode && !isImmutableAsset) {
     response.headers.set("Cache-Control", "private, no-store");
   } else if (response.status >= 500 || hasNoStore(response) || translationPending) {

@@ -32,6 +32,7 @@
     analytics_notice_policy,
     analytics_notice_title,
   } from "#lib/i18n/m/analytics-notice.js";
+  import { skip_to_content } from "#lib/i18n/m/chrome.js";
   import { startMinorGate } from "#lib/boot/minor-gate.svelte.js";
   import { startNotesOwnerSync } from "#lib/boot/notes-owner.svelte.js";
   import { startPreferenceSync } from "#lib/preferences/sources.svelte.js";
@@ -239,7 +240,7 @@
   class={cn(
     "sr-only rounded-control border bg-background text-sm text-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:start-2 focus-visible:top-2 focus-visible:z-[100] focus-visible:m-0",
     focusRing,
-  )}><span class="block px-3 py-2">Skip to content</span></a
+  )}><span class="block px-3 py-2">{skip_to_content(undefined, noticeOptions)}</span></a
 >
 <NotificationToast />
 <UpdateToast />

@@ -12,6 +12,8 @@ const TMP_SUFFIX = ".tmp";
 const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const DEFAULT_BUDGET_BYTES = 256 * 1024 * 1024;
 const ORPHAN_TMP_AGE_MS = 60 * 60 * 1000;
+const PRUNE_INTERVAL_MS = 60 * 1000;
+const PRUNE_BUDGET_SHARE = 1 / 16;
 
 export interface QuranDiskCacheOptions {
   directory: string;
@@ -64,6 +66,8 @@ export class QuranDiskCache {
   #evictions = 0;
   #errors = 0;
   #tmpSequence = 0;
+  #prunedAt = Number.NEGATIVE_INFINITY;
+  #bytesSincePrune = 0;
 
   constructor(options: QuranDiskCacheOptions) {
     this.#directory = options.directory;
@@ -124,7 +128,8 @@ export class QuranDiskCache {
       const written = new Date(this.#now());
       await fs.utimes(final, written, written);
       this.#writes += 1;
-      await this.#prune();
+      this.#bytesSincePrune += Buffer.byteLength(html);
+      if (this.#isPruneDue()) await this.#prune();
     } catch (error) {
       this.#errors += 1;
       await fs.rm(tmp, { force: true }).catch(() => {});
@@ -162,7 +167,16 @@ export class QuranDiskCache {
     return entries;
   }
 
+  #isPruneDue(): boolean {
+    return (
+      this.#now() - this.#prunedAt >= PRUNE_INTERVAL_MS ||
+      this.#bytesSincePrune > this.#budgetBytes * PRUNE_BUDGET_SHARE
+    );
+  }
+
   async #prune(): Promise<void> {
+    this.#prunedAt = this.#now();
+    this.#bytesSincePrune = 0;
     const names = await fs.readdir(this.#directory).catch((): string[] => []);
     const now = this.#now();
     const survivors: { name: string; mtime: number; size: number }[] = [];

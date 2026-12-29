@@ -73,6 +73,15 @@ describe("path predicates", () => {
 });
 
 describe("SsrMissLimiter", () => {
+  it("keeps the global ceiling when more addresses arrive than it tracks", () => {
+    const limiter = new SsrMissLimiter(
+      parseSsrLimitConfig({ WEB_SSR_IP_PER_MINUTE: "5", WEB_SSR_GLOBAL_PER_MINUTE: "10500" }),
+      clock().now,
+    );
+    for (let i = 0; i < 10_500; i += 1) expect(limiter.check(`client-${i}`, false)).toBeNull();
+    expect(limiter.check("one-more", false)).not.toBeNull();
+  });
+
   it("never blocks while every ceiling is off", () => {
     const limiter = new SsrMissLimiter(parseSsrLimitConfig({}), clock().now);
     for (let i = 0; i < 1000; i += 1) expect(limiter.check("203.0.113.1", false)).toBeNull();

@@ -1,8 +1,10 @@
 import type { Reroute } from "@sveltejs/kit/hooks";
 
+import { MARKETING_ROUTES } from "#lib/config/site-structure.js";
 import { deLocalizeUrl } from "#lib/paraglide/runtime.js";
 import { isLocalizedTextVariant } from "#lib/seo/text-variant-route.js";
 
+const MARKETING_PATHS: ReadonlySet<string> = new Set(Object.values(MARKETING_ROUTES));
 const SURAH_SEGMENT = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
 const CONTENT_LANGUAGE_SEGMENT = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
 const TRANSLATOR_SEGMENT = "[a-z0-9]+(?:[._-][a-z0-9]+)*";
@@ -30,6 +32,7 @@ function isReaderRoute(pathname: string): boolean {
     pathname.length <= 256 &&
     !pathname.includes("%") &&
     !pathname.includes("//") &&
+    !MARKETING_PATHS.has(pathname) &&
     READER_ROUTE_PATTERNS.some((pattern) => pattern.test(pathname))
   );
 }

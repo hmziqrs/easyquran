@@ -78,6 +78,7 @@
 
 <svelte:head>
   {#if pageTitle}<title>{pageTitle}</title>{/if}
+  <meta name="robots" content="noindex, follow" />
 </svelte:head>
 
 <div

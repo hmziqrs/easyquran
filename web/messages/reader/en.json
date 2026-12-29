@@ -314,7 +314,20 @@
   "reader_bookmarks_local_only": "Saved on this device",
   "reader_bookmarks_loading": "Loading your bookmarks…",
   "reader_bookmarks_move_label": "Move {reference} to a folder",
-  "reader_index_ayah_count": "{count} ayahs",
+  "reader_index_ayah_count": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=zero": "0 ayahs",
+        "countPlural=one": "1 ayah",
+        "countPlural=two": "{count} ayahs",
+        "countPlural=few": "{count} ayahs",
+        "countPlural=many": "{count} ayahs",
+        "countPlural=other": "{count} ayahs"
+      }
+    }
+  ],
   "reader_index_juz_title": "Juz",
   "reader_index_surahs_title": "Surahs",
   "reader_index_pages_title": "Pages",

@@ -60,7 +60,6 @@
 </div>
 
 <style>
-  /* why: root +layout renders a sibling a[href="#main"] before [data-marketing-root], so hide it when this layout renders its localized skip link. */
   :global(a[href="#main"]:has(~ [data-marketing-root])) {
     display: none;
   }

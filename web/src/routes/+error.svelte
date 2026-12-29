@@ -119,7 +119,7 @@
   />
   <main id="main" tabindex="-1" class="flex-1 pt-(--nav-h)">
     {#if isNotFound}
-      <NotFoundPage data={notFoundData} art="dots" seed="easyquran-404" />
+      <NotFoundPage data={notFoundData} art="dots" seed="easyquran-404" class="pt-12 md:pt-0" />
     {:else}
       <div
         class="mx-auto flex min-h-[60vh] max-w-2xl flex-col items-center justify-center gap-4 px-6 py-24 text-center"
@@ -138,7 +138,6 @@
 </div>
 
 <style>
-  /* why: root layout's skip link is a sibling of [data-marketing-root], not a direct child of body. */
   :global(a[href="#main"]:has(~ [data-marketing-root])) {
     display: none;
   }

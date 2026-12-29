@@ -55,7 +55,8 @@ export class FixedWindowCounter {
   hit(key: string, max: number, now: number): LimitDecision | null {
     const current = this.#windows.get(key);
     if (current === undefined || now - current.start >= WINDOW_MS) {
-      if (this.#windows.size >= MAX_TRACKED_KEYS) this.#sweep(now);
+      this.#windows.delete(key);
+      if (this.#windows.size >= MAX_TRACKED_KEYS) this.#evictOldest();
       this.#windows.set(key, { start: now, count: 1 });
       return null;
     }
@@ -66,16 +67,16 @@ export class FixedWindowCounter {
     return null;
   }
 
-  #sweep(now: number): void {
-    for (const [key, window] of this.#windows) {
-      if (now - window.start >= WINDOW_MS) this.#windows.delete(key);
-    }
+  #evictOldest(): void {
+    const oldest = this.#windows.keys().next();
+    if (oldest.done !== true) this.#windows.delete(oldest.value);
   }
 }
 
 export class SsrMissLimiter {
   readonly #config: SsrLimitConfig;
-  readonly #counter = new FixedWindowCounter();
+  readonly #global = new FixedWindowCounter();
+  readonly #perClient = new FixedWindowCounter();
   readonly #now: () => number;
 
   constructor(config: SsrLimitConfig, now: () => number = Date.now) {
@@ -90,13 +91,13 @@ export class SsrMissLimiter {
   check(ip: string, loggedIn: boolean): LimitDecision | null {
     const now = this.#now();
     if (this.#config.global !== null) {
-      const blocked = this.#counter.hit("global", this.#config.global, now);
+      const blocked = this.#global.hit("global", this.#config.global, now);
       if (blocked !== null) return blocked;
     }
     if (loggedIn) return null;
     const shared = this.isShared(ip);
     const max = shared ? this.#config.perSharedIp : this.#config.perIp;
     if (max === null) return null;
-    return this.#counter.hit(`${shared ? "shared" : "ip"}:${ip}`, max, now);
+    return this.#perClient.hit(`${shared ? "shared" : "ip"}:${ip}`, max, now);
   }
 }

@@ -1,10 +1,13 @@
 <script lang="ts">
   import Tag from "@hmziqrs/brand-svelte/components/tag.svelte";
-  import { surahMeta, type SurahLocalPageData } from "#lib/data/quran.js";
+  import type { SurahLocalPageData } from "#lib/data/quran.js";
   import { ReadingTextPicker } from "#lib/components/translation/index.js";
   import { reader } from "#lib/stores/reader.svelte.js";
   import type { ReadingText } from "#lib/stores/reading-text.svelte.js";
   import { AUDIO_ENABLED } from "#lib/audio/catalogue.js";
+  import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
+  import { getSearchCopy } from "#lib/i18n/search-copy.js";
+  import { surahSummary } from "./surah-label";
 
   let {
     initial,
@@ -25,6 +28,9 @@
     onReadTranslation: () => void;
     onPickTranslation: () => void;
   } = $props();
+
+  const copy = getReaderUiCopy();
+  const searchCopy = getSearchCopy();
 </script>
 
 <div class="flex flex-wrap items-center gap-4 border-b border-reader-divider py-6">
@@ -44,7 +50,7 @@
       </span>
     </div>
     <div class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      <span>{surahMeta(initial.surah)}</span>
+      <span>{surahSummary(copy, searchCopy, initial.surah)}</span>
       {#if routeTranslationName}
         <Tag tone="brand" marker class="min-w-0 max-w-full"><span class="truncate">{routeTranslationName}</span></Tag>
       {/if}

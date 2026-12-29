@@ -35,6 +35,7 @@
 
 <svelte:head>
   <title>{copy.pageTitle}</title>
+  <meta name="robots" content="noindex, follow" />
 </svelte:head>
 
 <div class="flex min-h-dvh flex-col bg-background" lang={copy.locale} dir={copy.direction}>

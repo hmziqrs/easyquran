@@ -1,12 +1,13 @@
 <script lang="ts">
   import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { parseKey, toArabicDigits, toEasternDigits } from "#lib/data/quran.js";
-  import type { CatalogEntry, Place, SajdaEntry } from "#lib/data/quran-types.js";
+  import type { CatalogEntry, SajdaEntry } from "#lib/data/quran-types.js";
   import { peekQuranData } from "#lib/data/quran-data-client.js";
   import { positionForGlobal, type ReaderPositionState } from "#lib/data/mushaf-divisions.js";
   import { getReaderUiCopy } from "#lib/i18n/reader-copy.js";
   import { getSearchCopy } from "#lib/i18n/search-copy.js";
   import { positionLabel } from "./position-label";
+  import { placeLabel } from "./surah-label";
 
   let {
     vKey,
@@ -41,11 +42,6 @@
       position: positionForGlobal(data, global),
       sajda: data.sajdaAt(surah, ayah),
     };
-  }
-
-  function placeLabel(place: Place): string {
-    if (place === "medinan") return searchCopy.navPlaceMedinan;
-    return searchCopy.navPlaceMeccan;
   }
 
   function sajdaLabel(kind: SajdaEntry["kind"]): string {
@@ -84,7 +80,7 @@
           >{m.entry.arabic} · {toArabicDigits(m.entry.num)}:{toArabicDigits(n)}</span
         >
         <span class="text-xs text-muted-foreground">
-          {placeLabel(m.entry.place)} · {positionLabel(copy, m.position)}
+          {placeLabel(searchCopy, m.entry.place)} · {positionLabel(copy, m.position)}
         </span>
         {#if m.sajda}
           <span

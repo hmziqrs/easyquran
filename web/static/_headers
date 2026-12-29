@@ -6,9 +6,6 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(self), geolocation=()
 
-/_app/immutable/*
-  Cache-Control: public, max-age=31536000, immutable
-
 /_app/version.json
   Cache-Control: no-cache
 
@@ -47,18 +44,23 @@
 /*.txt
   X-Robots-Tag: noindex, follow
 
+/og.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800
+
+/og/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800
+
 /icons/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800
 
-# why: on Cloudflare Pages and Netlify the last matching rule wins, so these must stay below /icons/*.
-/icons/icon-16.png
-  Cache-Control: public, max-age=604800
-
-/icons/icon-32.png
-  Cache-Control: public, max-age=604800
-
-/icons/safari-pinned-tab.svg
-  Cache-Control: public, max-age=604800
+/favicon.*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800
 
 /apple-touch-icon.png
-  Cache-Control: public, max-age=604800
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800
+
+/logo.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800
+
+/_app/immutable/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -6,6 +6,21 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-30
+
+_Arabic pages and faster icons_
+
+### Changed
+
+- Search engines no longer index the sign-in, sign-up and account pages.
+- Browsers keep the site icons for a day instead of checking them on every visit.
+
+### Fixed
+
+- On Arabic surah pages, the line under the surah name and the "Skip to content" link are in Arabic.
+- Arabic addresses for pages that exist only in English, such as `/ar/about`, show "Page not found".
+- On phones, the "Page not found" heading no longer touches the header.
+
 ## [1.2.3] - 2026-12-30
 
 _Sign-up and Arabic fixes_

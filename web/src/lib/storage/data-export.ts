@@ -304,7 +304,6 @@ export function applyImport(parsed: ParsedImport, ports: ImportPorts): ImportSum
   const notes = pickNotes(ports.notes, parsed.notes);
   const cards = importCards(ports.cards, parsed.cards);
   ports.sessions.importProgress(parsed.progress);
-  // why: note writes are debounced, so the history import must not take the room they are about to use.
   const threads = holdingRoomFor(notes.fitting, () => importThreadRows(ports.sessions, parsed.threads));
   for (const note of notes.fitting) {
     ports.notes.setNote(verseKeyOf(note.surah, note.ayah), note.text, note.sourceId);
