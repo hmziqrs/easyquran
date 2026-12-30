@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-const sources = import.meta.glob("../../../**/*.{svelte,ts}", {
+const sources = import.meta.glob("#src/**/*.{svelte,ts}", {
   query: "?raw",
   import: "default",
   eager: true,

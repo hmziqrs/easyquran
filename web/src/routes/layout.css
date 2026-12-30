@@ -863,12 +863,12 @@
 }
 
 :root [data-slot="wordmark"][data-glint] {
-  --glint-image: url("../lib/assets/caustic/logo-deep.webp");
+  --glint-image: url("#lib/assets/caustic/logo-deep.webp");
   user-select: none;
 }
 
 :is(.dark, [data-mode="dark"]) [data-slot="wordmark"][data-glint] {
-  --glint-image: url("../lib/assets/caustic/logo-lit.webp");
+  --glint-image: url("#lib/assets/caustic/logo-lit.webp");
 }
 
 [data-slot="fit-wordmark"] {

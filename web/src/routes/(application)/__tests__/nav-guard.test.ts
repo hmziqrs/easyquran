@@ -20,27 +20,27 @@ const HAND_BUILT_APP_LITERAL = /\/app(?!lication)(?!\/\$\{string\})/u;
 const HAND_BUILT_RESERVED_SEGMENT = /(?:^|["'`+\s(])\/(?:page|juz|hizb|rub|t|azkar)\/(?!page\/)(?![a-z0-9-]*\/t\/)/u;
 
 const components: Record<string, string> = {
-  ...import.meta.glob<string>("../**/*.svelte", {
+  ...import.meta.glob<string>("#src/routes/\\(application\\)/**/*.svelte", {
     query: "?raw",
     import: "default",
     eager: true,
   }),
-  ...import.meta.glob<string>("../../../lib/components/**/*.svelte", {
+  ...import.meta.glob<string>("#lib/components/**/*.svelte", {
     query: "?raw",
     import: "default",
     eager: true,
   }),
-  ...import.meta.glob<string>("../../../lib/search/**/*.ts", {
+  ...import.meta.glob<string>("#lib/search/**/*.ts", {
     query: "?raw",
     import: "default",
     eager: true,
   }),
-  ...import.meta.glob<string>("../../../lib/home/**/*.{svelte,ts}", {
+  ...import.meta.glob<string>("#lib/home/**/*.{svelte,ts}", {
     query: "?raw",
     import: "default",
     eager: true,
   }),
-  ...import.meta.glob<string>("../../../lib/sessions/**/*.{svelte,ts}", {
+  ...import.meta.glob<string>("#lib/sessions/**/*.{svelte,ts}", {
     query: "?raw",
     import: "default",
     eager: true,
@@ -76,6 +76,7 @@ describe("reader navigation regression guard", () => {
   });
 
   it("no component or palette source references the Arabic-only path helpers directly", () => {
+    expect(Object.keys(components).filter((path) => path.includes("/routes/(application)/"))).not.toEqual([]);
     for (const [path, src] of Object.entries(components)) {
       expect(src, `Arabic-only helper used in ${path} -> use a *For(ctx, ...) helper instead`).not.toMatch(
         ARABIC_ONLY_HELPERS,

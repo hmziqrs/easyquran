@@ -70,7 +70,11 @@ describe("appearance panel loaded on first open", () => {
   });
 
   it("is never imported statically by the always-mounted trigger", () => {
-    const sources = import.meta.glob("../Tweaks.svelte", { query: "?raw", import: "default", eager: true });
+    const sources = import.meta.glob("#lib/components/tweaks/Tweaks.svelte", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    });
     const trigger = String(Object.values(sources)[0]);
     expect(trigger).toContain('import("./TweaksPanel.svelte")');
     expect(trigger).not.toMatch(/^\s*import\s+(?!type\b)[^(\n]*TweaksPanel/m);
