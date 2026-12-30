@@ -20,6 +20,7 @@ env:
 jobs:
   gate-web-lint:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -56,6 +57,7 @@ jobs:
 
   gate-web-types:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -72,6 +74,7 @@ jobs:
 
   gate-web-tests:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -96,6 +99,7 @@ jobs:
 
   gate-rust:
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -147,6 +151,7 @@ jobs:
 
   meta:
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
       push: ${{ github.event_name != 'pull_request' }}
@@ -167,6 +172,7 @@ jobs:
     needs: meta
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -175,7 +181,7 @@ jobs:
       - uses: ./.github/actions/setup-web
 
       - name: Cache Quran databases
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: db/quran
           key: quran-db-${{ hashFiles('web/src/lib/quran/view/source-profiles.ts') }}
@@ -228,6 +234,7 @@ jobs:
     needs: meta
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
     runs-on: ubuntu-26.04-arm
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -294,6 +301,7 @@ jobs:
     needs: [meta, gate-web-lint, gate-web-types, gate-web-tests, gate-rust, web, api]
     if: github.event_name != 'pull_request' && needs.meta.outputs.push == 'true'
     runs-on: ubuntu-26.04
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -323,6 +331,7 @@ jobs:
     needs: publish
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     environment: production
     concurrency:
       group: production

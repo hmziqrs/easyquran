@@ -33,7 +33,8 @@ For private repositories, set fork pull-request workflows to run, disable sendin
 - Image build jobs export image tars without registry credentials; only `publish` holds `packages: write`, and it never runs for `pull_request` events.
 - Deploy jobs declare `environment: production`, guard on `refs/heads/master`, share a concurrency group, and verify `$GITHUB_SHA` is still the tip of `master` before firing Dokploy so superseded runs never deploy.
 - Native releases run on maintainer-owned `v*` tags or `workflow_dispatch`, verify `native-ci.yml` passed on the exact `$GITHUB_SHA`, upload all assets to a draft release first, and publish last.
-- Daily `cache-sweep.yml` deletes Actions caches unused for more than 5 days across web, Rust, and native jobs instead of using `pull_request_target`.
+- Set `timeout-minutes` on every job.
+- Daily `cache-sweep.yml` deletes Actions caches unused for more than 5 days, keeps the newest 3 Bun install caches and the newest Rust and kache cache per job, and fails when a delete fails. It replaces any need for `pull_request_target`.
 
 ## Applying repository settings
 

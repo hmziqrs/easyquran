@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version to release, equal to native/nsh.json's (1.2.0); the tag v1.2.0 is made at this commit
+        description: Version to release, equal to the version in native/nsh.json; its v tag is made at this commit
         required: true
         type: string
       draft:
@@ -145,8 +145,14 @@ jobs:
         if: contains(matrix.flags, 'appimage')
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
+          case "$(uname -m)" in
+            x86_64) digest=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 ;;
+            aarch64) digest=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158 ;;
+            *) echo "::error::no appimagetool digest for $(uname -m)"; exit 1 ;;
+          esac
           curl -fsSL -o "$RUNNER_TEMP/bin/appimagetool" \
             "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$(uname -m).AppImage"
+          echo "$digest  $RUNNER_TEMP/bin/appimagetool" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/bin/appimagetool"
           echo "NSH_APPIMAGETOOL=$RUNNER_TEMP/bin/appimagetool" >> "$GITHUB_ENV"
       - name: Install Inno Setup

@@ -29,7 +29,7 @@ get_optional() {
     return 0
   fi
   rm -f "$out.part"
-  echo "  skip $key (not published yet)"
+  echo "  skip $key (optional, download failed)"
   return 1
 }
 
