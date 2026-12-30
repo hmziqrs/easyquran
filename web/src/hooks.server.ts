@@ -437,7 +437,7 @@ function applyMarkdownFallbackAndLink(
       headers: { "content-type": "text/markdown; charset=utf-8", vary: "Accept" },
     });
   }
-  if (mdSibling !== null && !negotiated) {
+  if (mdSibling !== null && !negotiated && response.status < 400) {
     appendVaryAccept(response.headers);
     if ((response.headers.get("content-type") ?? "").includes("text/html")) {
       const link = `<${mdSibling.mdPath}>; rel="alternate"; type="text/markdown"`;

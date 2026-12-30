@@ -51,7 +51,6 @@ export const HOME_WIDGET_SPECS: readonly WidgetSpec[] = [
 
 const RECENTS_COUNT_MIN = 1;
 const RECENTS_COUNT_MAX = 8;
-export const RECENTS_COUNT_CHOICES = [3, 5, 8] as const;
 
 function defaultEntry(spec: WidgetSpec): HomeWidgetEntry {
   const settings: HomeWidgetSettings = spec.defaultCount === undefined ? {} : { count: spec.defaultCount };

@@ -6,6 +6,19 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-30
+
+_Private pages stay out of search engines_
+
+### Changed
+
+- Every page uses `@hmziqrs/brand-*` 0.7.1.
+- Search engines no longer index the search, settings, bookmarks, downloads and Yours pages.
+
+### Fixed
+
+- Pages that do not exist no longer point to a Markdown version.
+
 ## [1.2.6] - 2026-12-30
 
 _Labels for the card editor_

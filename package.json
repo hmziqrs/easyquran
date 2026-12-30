@@ -40,7 +40,7 @@
     "typescript": "catalog:"
   },
   "overrides": {
-    "@grpc/grpc-js": "1.13.6",
+    "@grpc/grpc-js": "1.13.7",
     "nanoid": "3.3.18",
     "protobufjs": ">=7.6.6",
     "semver": "^7.8.6",

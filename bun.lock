@@ -19,9 +19,9 @@
         "@fontsource-variable/onest": "^5.3.1",
         "@fontsource/amiri": "^5.2.5",
         "@fontsource/noto-sans-arabic": "^5.3.0",
-        "@hmziqrs/brand-core": "0.7.0",
-        "@hmziqrs/brand-svelte": "0.7.0",
-        "@hmziqrs/brand-textures": "0.7.0",
+        "@hmziqrs/brand-core": "0.7.1",
+        "@hmziqrs/brand-svelte": "0.7.1",
+        "@hmziqrs/brand-textures": "0.7.1",
         "@sqlite.org/sqlite-wasm": "3.53.0-build1",
         "@tanstack/hotkeys": "0.50.0",
         "@tanstack/svelte-form": "^1.33.6",
@@ -37,7 +37,7 @@
       "devDependencies": {
         "@fontsource/noto-naskh-arabic": "^5.3.0",
         "@fontsource/scheherazade-new": "^5.3.0",
-        "@hmziqrs/brand-check": "0.7.0",
+        "@hmziqrs/brand-check": "0.7.1",
         "@inlang/paraglide-js": "^3.5.1",
         "@lucide/svelte": "^1.56.0",
         "@resvg/resvg-js": "2.6.2",
@@ -70,7 +70,7 @@
     "tsrs@7.1.0": "patches/tsrs@7.1.0.patch",
   },
   "overrides": {
-    "@grpc/grpc-js": "1.13.6",
+    "@grpc/grpc-js": "1.13.7",
     "@tanstack/svelte-store": "^0.12.4",
     "nanoid": "3.3.18",
     "protobufjs": ">=7.6.6",
@@ -259,17 +259,17 @@
 
     "@fontsource/scheherazade-new": ["@fontsource/scheherazade-new@5.3.0", "", {}, "sha512-ITPWHoj0LLfikl6X4XS4nEQpP9p6iByRoUypqlAyO4NvgLbYpHTVdo7K199Alc+Uhm3xAnYtXvqRcuVAz2zBBw=="],
 
-    "@grpc/grpc-js": ["@grpc/grpc-js@1.13.6", "", { "dependencies": { "@grpc/proto-loader": "0.7.15", "@js-sdsl/ordered-map": "4.4.2" } }, "sha512-S9U8ioEds9fo8zCt4K8CyWHLJPg63FBgZo/hYUPVTiKppwsx/ykTnFg4g4/70beoa/DYao9uROQRcoahVH8PVQ=="],
+    "@grpc/grpc-js": ["@grpc/grpc-js@1.13.7", "", { "dependencies": { "@grpc/proto-loader": "^0.7.13", "@js-sdsl/ordered-map": "^4.4.2" } }, "sha512-Q6KuzM6QCvNbVWOxf9gHCedUUByhVWsfg6QTN/Jk0KJooG5WfJC3HkHDiVGjCmQFo6mhovEX+8B4phpIOaCr/A=="],
 
     "@grpc/proto-loader": ["@grpc/proto-loader@0.7.15", "", { "dependencies": { "lodash.camelcase": "4.3.0", "long": "5.3.2", "protobufjs": "7.6.5", "yargs": "17.7.3" }, "bin": { "proto-loader-gen-types": "build/bin/proto-loader-gen-types.js" } }, "sha512-tMXdRCfYVixjuFK+Hk0Q1s38gV9zDiDJfWL3h1rv4Qc39oILCu1TRTDt7+fGUI8K4G1Fj125Hx/ru3azECWTyQ=="],
 
-    "@hmziqrs/brand-check": ["@hmziqrs/brand-check@0.7.0", "", { "dependencies": { "htmlparser2": "^12.0.0", "picomatch": "^4.0.2" }, "peerDependencies": { "@hmziqrs/brand-core": "^0.7.0", "oxfmt": ">=0.82.0", "oxlint": ">=1.85.0", "oxlint-tsgolint": ">=7.0.2009" }, "optionalPeers": ["@hmziqrs/brand-core", "oxfmt", "oxlint", "oxlint-tsgolint"], "bin": { "hmziq-brand": "dist/bin/hmziq-brand.js" } }, "sha512-EuD+PnD913MJ2IQj92Z4bV9esUHWZi+EKo3gWXAG9DR8mRUFgZMw2Q8U0z6t3hP46qy/aB6BPdC6qC8He6u1rg=="],
+    "@hmziqrs/brand-check": ["@hmziqrs/brand-check@0.7.1", "", { "dependencies": { "htmlparser2": "^12.0.0", "picomatch": "^4.0.2" }, "peerDependencies": { "@hmziqrs/brand-core": "^0.7.1", "oxfmt": ">=0.82.0", "oxlint": ">=1.85.0", "oxlint-tsgolint": ">=7.0.2009" }, "optionalPeers": ["@hmziqrs/brand-core", "oxfmt", "oxlint", "oxlint-tsgolint"], "bin": { "hmziq-brand": "dist/bin/hmziq-brand.js" } }, "sha512-36xtgxebXV3M5z4baVwBU3NAMMXAIE737L1t7AkfrAgLl1XV9TO0npHfatI2OL8lHJomrLU6visz3symA0pqww=="],
 
-    "@hmziqrs/brand-core": ["@hmziqrs/brand-core@0.7.0", "", { "dependencies": { "rehype-sanitize": "^6.0.0", "remark-directive": "^4.0.0", "remark-gfm": "^4.0.1", "remark-parse": "^11.0.0", "remark-rehype": "^11.1.2", "shiki": "^4.6.1", "unified": "^11.0.5", "unist-util-visit": "^5.1.0", "zod": "^4.6.7" }, "peerDependencies": { "@inlang/paraglide-js": "^2.23.0 || ^3.0.0", "@solana/spl-token": "^0.4.15", "@solana/web3.js": "^1.98.4", "buffer": "^6.0.3", "three": "^0.184.0", "uqr": "^0.1.3" }, "optionalPeers": ["@inlang/paraglide-js", "@solana/spl-token", "@solana/web3.js", "buffer", "three", "uqr"] }, "sha512-IfFu+4GxHRumYkLOmp8wLgot8BtWbPQrhfUw9uOQFKPBkwhK5rnMFSvsEPH8eRDnpbBPisKaw82RprhKN9wfJA=="],
+    "@hmziqrs/brand-core": ["@hmziqrs/brand-core@0.7.1", "", { "dependencies": { "rehype-sanitize": "^6.0.0", "remark-directive": "^4.0.0", "remark-gfm": "^4.0.1", "remark-parse": "^11.0.0", "remark-rehype": "^11.1.2", "shiki": "^4.6.1", "unified": "^11.0.5", "unist-util-visit": "^5.1.0", "zod": "^4.6.7" }, "peerDependencies": { "@inlang/paraglide-js": "^2.23.0 || ^3.0.0", "@solana/spl-token": "^0.4.15", "@solana/web3.js": "^1.98.4", "buffer": "^6.0.3", "three": "^0.184.0", "uqr": "^0.1.3" }, "optionalPeers": ["@inlang/paraglide-js", "@solana/spl-token", "@solana/web3.js", "buffer", "three", "uqr"] }, "sha512-+BLyoUTCwg4y+t+1Bp33OaHN4Aw1eq6Hk0+ATLm5n4dYjqBAV9dB5KYRFihWkRPyy0/pIqYIjrv570NlYYLaUw=="],
 
-    "@hmziqrs/brand-svelte": ["@hmziqrs/brand-svelte@0.7.0", "", { "dependencies": { "@fontsource/doto": "^5.3.0", "@hmziqrs/brand-core": "^0.7.0", "@internationalized/date": "^3.12.0", "@lucide/svelte": "^1.52.0", "bits-ui": "^2.18.0", "cn": "^0.4.0", "svelte-sonner": "^1.2.1", "tailwind-variants": "^3.3.1", "tw-animate-css": "^1.4.0" }, "peerDependencies": { "@inlang/paraglide-js": "^2.23.0 || ^3.0.0", "@solana/spl-token": "^0.4.15", "@solana/web3.js": "^1.98.4", "@sveltejs/kit": "^3.0.0", "buffer": "^6.0.3", "embla-carousel-svelte": "^8.6.0", "paneforge": "^1.0.2", "svelte": "^5.0.0", "tailwindcss": "^4.1.0", "three": "^0.184.0", "uqr": "^0.1.3", "vaul-svelte": "1.0.0-next.7" }, "optionalPeers": ["@solana/spl-token", "@solana/web3.js", "@sveltejs/kit", "buffer", "embla-carousel-svelte", "paneforge", "three", "uqr", "vaul-svelte"] }, "sha512-mV5F9oOn6r1x/NFukTzzj7gix/Y6fdRrkuRUpr35jdWl8GnwPzm7g6ikIJtvbnPb3dvCe1E5Y62GSEcrMi5Igg=="],
+    "@hmziqrs/brand-svelte": ["@hmziqrs/brand-svelte@0.7.1", "", { "dependencies": { "@fontsource/doto": "^5.3.0", "@hmziqrs/brand-core": "^0.7.1", "@internationalized/date": "^3.12.0", "@lucide/svelte": "^1.52.0", "bits-ui": "^2.18.0", "cn": "^0.4.0", "svelte-sonner": "^1.2.1", "tailwind-variants": "^3.3.1", "tw-animate-css": "^1.4.0" }, "peerDependencies": { "@inlang/paraglide-js": "^2.23.0 || ^3.0.0", "@solana/spl-token": "^0.4.15", "@solana/web3.js": "^1.98.4", "@sveltejs/kit": "^3.0.0", "buffer": "^6.0.3", "embla-carousel-svelte": "^8.6.0", "paneforge": "^1.0.2", "svelte": "^5.0.0", "tailwindcss": "^4.1.0", "three": "^0.184.0", "uqr": "^0.1.3", "vaul-svelte": "1.0.0-next.7" }, "optionalPeers": ["@solana/spl-token", "@solana/web3.js", "@sveltejs/kit", "buffer", "embla-carousel-svelte", "paneforge", "three", "uqr", "vaul-svelte"] }, "sha512-RKDSyLrhVSrp/c/SIQkdsN9Lx2dyZawTLIBLkNUH3ZGlyCJWEuZjWVyrKwWlEidvJWQaN4kUiNsfhU4rqR0WGw=="],
 
-    "@hmziqrs/brand-textures": ["@hmziqrs/brand-textures@0.7.0", "", {}, "sha512-piwkWah4mOvA0DhdW8hgof+YaDsqoZtRUWVR/jaZaxCPmE9Nr33EzWmqX+KdRqnZQLR0Q90giE46WXR8/HIFgw=="],
+    "@hmziqrs/brand-textures": ["@hmziqrs/brand-textures@0.7.1", "", {}, "sha512-+M0lKcMFwwOBQlMBNh5lZb7ksDcHGAxmiyUvFsTp+YwxA6HgbGs7kYKBWLdn2qeX+OkZt7Fx+scd6Omk+WVEIA=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

@@ -2,7 +2,7 @@ import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
 // why: tailwind-merge files unknown `text-<word>` classes as colours, so a size merged after `text-primary` deletes it.
-export const RAMP_TEXT_ROLES = [
+const RAMP_TEXT_ROLES = [
   "display-xl",
   "display-l",
   "h1",
@@ -23,7 +23,7 @@ export const RAMP_TEXT_ROLES = [
   "display",
 ] as const;
 
-export const rampTwMergeConfig = {
+const rampTwMergeConfig = {
   extend: {
     classGroups: {
       "font-size": [{ text: [...RAMP_TEXT_ROLES] }],

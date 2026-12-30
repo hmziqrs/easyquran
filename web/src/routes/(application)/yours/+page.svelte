@@ -285,11 +285,7 @@
     "inline-flex size-9 items-center justify-center rounded-control border border-border text-xs text-foreground-secondary transition-colors hover:border-border-strong hover:bg-brand/5 hover:text-foreground disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 </script>
 
-<svelte:head>
-  <title>{copy.index.yoursTitle} · EasyQuran</title>
-</svelte:head>
-
-<Seo path={yoursPageHref()} title={copy.seo.yoursTitle} description={copy.seo.yoursDescription} />
+<Seo path={yoursPageHref()} title={copy.seo.yoursTitle} description={copy.seo.yoursDescription} noindex />
 
 {#snippet editControls(id: HomeWidgetId)}
   {#if editing}

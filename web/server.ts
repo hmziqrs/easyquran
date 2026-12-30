@@ -242,7 +242,7 @@ export function applyHeaders(
   const isHtml = contentType !== null && contentType.includes("text/html");
   applyCspIfMissing(response, pathname, contentType, isHtml, pageHashes);
   const mdPath = mdSiblingPathFor(pathname);
-  if (isHtml && mdPath !== null) {
+  if (isHtml && mdPath !== null && response.status < 400) {
     appendHeaderToken(response, "Link", `<${mdPath}>; rel="alternate"; type="text/markdown"`);
   }
   setIfAbsent("Cache-Control", resolveCacheControl(pathname, response.status));

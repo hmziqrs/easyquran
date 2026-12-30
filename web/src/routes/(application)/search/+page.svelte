@@ -123,6 +123,7 @@
 
 <svelte:head>
   <title>{copy.title} · EasyQuran</title>
+  <meta name="robots" content="noindex, follow" />
 </svelte:head>
 
 <div lang={copy.locale} dir={copy.direction}>

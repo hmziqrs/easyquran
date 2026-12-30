@@ -53,7 +53,7 @@ export function cardKindLabel(kind: HomeCard["kind"], locale: UiLocale): string 
   return reader_cards_kind_collection(undefined, { locale });
 }
 
-export function itemsCountLabel(count: number, locale: UiLocale): string {
+function itemsCountLabel(count: number, locale: UiLocale): string {
   if (count === 1) return reader_cards_items_one(undefined, { locale });
   return reader_cards_items_many({ count }, { locale });
 }
@@ -106,7 +106,7 @@ function localizedSnippetTitle(slug: string, locale: UiLocale): string {
   return snippet.title.en;
 }
 
-export function collectionTitleFor(card: CollectionCard, quranData: QuranData | undefined, locale: UiLocale): string {
+function collectionTitleFor(card: CollectionCard, quranData: QuranData | undefined, locale: UiLocale): string {
   const first = card.items[0];
   if (first === undefined) return cardKindLabel("collection", locale);
   if ("slug" in first) return localizedSnippetTitle(first.slug, locale);
@@ -129,7 +129,7 @@ export function collectionItemHref(item: CollectionItem, quranData: QuranData | 
   return surahPathFor(ctx, surah);
 }
 
-export function collectionItemLabel(item: CollectionItem, quranData: QuranData | undefined, locale: UiLocale): string {
+function collectionItemLabel(item: CollectionItem, quranData: QuranData | undefined, locale: UiLocale): string {
   if ("slug" in item) return localizedSnippetTitle(item.slug, locale);
   const surah = quranData?.surahByNum(item.surah);
   const name = surah === undefined ? `Surah ${item.surah}` : surah.name;

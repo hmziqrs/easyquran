@@ -184,6 +184,7 @@
 
 <svelte:head>
   <title>{copy.title} · EasyQuran</title>
+  <meta name="robots" content="noindex, follow" />
 </svelte:head>
 
 {#snippet progressBar(pct: number, label: string)}
