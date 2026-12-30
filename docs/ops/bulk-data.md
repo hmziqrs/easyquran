@@ -28,7 +28,8 @@ Otherwise the socket peer is used.
 
 Quran bytes are served from the app's baked id maps. Bulk files publish no checksums, and
 the service does not verify one at runtime. SHA-256 is a manual audit step only, run by the
-owner (`just quran-audit`, `bun run audit:arabic`, `bun run verify`).
+owner (`just quran-audit` in `rust/backend/api`, `bun run audit:arabic` in `web`, `bun run verify` in
+`db/quran/translations`).
 
 ## Owner actions
 

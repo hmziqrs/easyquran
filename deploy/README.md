@@ -15,16 +15,16 @@ easyquran.fyi → [external Traefik] → web:8080   (Host)
 
 ## Images are packaging-only — built in CI or on a dev machine, never in the deploy
 
-Both Dockerfiles are **packaging-only**: they compile nothing, install no toolchain, and make
-no network calls. Everything is built outside the deploy and COPYed in.
+Both Dockerfiles are **packaging-only**: they compile nothing and install no toolchain.
+Everything is built outside the deploy and COPYed in. The API image also installs
+`ca-certificates`, `curl` and `jq` from Debian.
 
 **Primary publisher + deploy trigger: CI** (`.github/workflows/images.yml`). On every master push and `v*`
 tag (PRs build without pushing) it builds both images natively on `ubuntu-26.04-arm`
 runners — no zig, no qemu anywhere: web = `deploy/fetch-quran-db.sh` + `bun run --filter web
-build` (PUBLIC_ENV=prod, Node 24 + bun 1.5), api = `cargo build --release --locked
+build` (PUBLIC_ENV=prod, bun 1.5), api = `cargo build --release --locked
 -p ruxlog --features vendored-openssl --target aarch64-unknown-linux-gnu`. It pushes
-`ghcr.io/hmziqrs/easyquran-{web,api}` tagged `latest` + short sha (plus `v*` on tags,
-`pr-N` on PRs). After both images from a master push publish, CI calls Dokploy's
+`ghcr.io/hmziqrs/easyquran-{web,api}` tagged `latest` + short sha (plus `v*` on tags). After both images from a master push publish, CI calls Dokploy's
 redeploy API; Dokploy pulls `:latest` during that redeploy (see `Deploying with
 Dokploy` → step 3).
 
@@ -59,7 +59,7 @@ What the fallback recipes do — the same steps CI runs on the runner:
 the dev-machine cross-build it additionally works around pkg-config being unable to resolve
 a target libssl (`webauthn-rs` pulls `openssl-sys` unconditionally). A plain host `cargo
 build`/`cargo run` for local dev is unaffected. `.2.36` pins the glibc floor (Debian 12 /
-Ubuntu 22.04+).
+Ubuntu 22.10+).
 
 Registry coordinates are `${REGISTRY:-ghcr.io/hmziqrs}/easyquran-{web,api}:${VERSION:-latest}`,
 as `docker-compose.yml` resolves them. The justfile reads `REGISTRY` the same way and takes the
@@ -100,7 +100,7 @@ fails on pull.
   newly published translations only.
 - `../web/scripts/assert-headers.sh` — asserts the HTTP delivery contract
   against a running origin; run it before shipping (see checklist).
-- `.env.example` — config (copy to `.env`).
+- `../.env.example` — config (copy to `../.env`).
 
 ## First deploy (on the VPS)
 
@@ -111,7 +111,7 @@ $EDITOR .env                 # DOMAIN, COOKIE_KEY, FIELD_ENC_KEY, INTERNAL_QURAN
 # Proxy topology defaults to stock Dokploy (PROXY_NETWORK/HTTPS_ENTRYPOINT/ACME_RESOLVER
 # in docker-compose.yml) — override in .env only if your Traefik is non-stock.
 docker login ghcr.io          # only if the packages are private
-docker compose up -d
+docker compose --env-file .env -f deploy/docker-compose.yml up -d
 ```
 
 The server builds nothing — it pulls the images CI pushed (`pull_policy: always`). The Quran
@@ -242,8 +242,8 @@ them, then triggers Dokploy. Tag pushes ship `v*` tags but do not redeploy the
 production configuration — review changes with prod eyes. The write side is deliberately narrow: CI's registry writes
 happen only in a `publish` job that never runs for `pull_request` events, so a
 PR can build and validate but can never move `latest` (a same-repo collaborator
-PR included — it executes its own copy of the workflow); fork PRs don't build
-at all.
+PR included — it executes its own copy of the workflow); fork PRs skip
+the image jobs and run only the gate jobs.
 
 The web image runs the adapter-bun server on bun. `hooks.server.ts` owns
 translated-page disk caching and dynamic response headers; `server.ts` applies
@@ -302,7 +302,8 @@ just push v1.0.0                  # host build → both images → registry
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
-then redeploy in Dokploy (or `docker compose pull && docker compose up -d` on the box). Set
+then redeploy in Dokploy (or, on the box, `docker compose --env-file .env -f deploy/docker-compose.yml pull`, then the
+same command with `up -d`). Set
 `VERSION=v1.0.0` in the environment to pin a release.
 
 ### Header checklist (before each release)
@@ -311,14 +312,17 @@ Run against the running web origin to confirm the delivery contract holds:
 
 ```bash
 just docker-up local          # builds both images on the host, then `compose up`
-web/scripts/assert-headers.sh http://localhost:8080 http://localhost:8888
-# same thing via the wired script: cd web && bun run assert:headers http://localhost:8080 http://localhost:8888
+web/scripts/assert-headers.sh http://localhost:8080
+# same thing via the wired script: cd web && bun run assert:headers http://localhost:8080
 ```
+
+A second argument, the API origin, adds the client identity checks. They need an API that runs with
+`IP_SOURCE=CfConnectingIp`; the local compose file uses `ConnectInfo`, so leave it out there.
 
 It verifies: `/_app/immutable/*` and allowlisted `/_quran/*` artifacts are `immutable`; `_app/version.json`, HTML
 pages, and `__data.json` are `no-cache`; `*.md`/`*.txt` carry `X-Robots-Tag`;
 brotli/gzip is offered; translated SSR goes cold → warm through the disk cache;
-the API exposes Quran pool metrics; an unknown URL returns the branded 404; and
+an unknown URL returns the branded 404; and
 the offline pack + manifest are served correctly. Exits non-zero on any hard failure.
 
 ## API URL resolution
@@ -346,7 +350,7 @@ on the proxy's TCP address. Three isolated, non-escalating identities:
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------- |
 | External client            | `CF-Connecting-IP` header (parsed `IpAddr`)                                                                                   | `ratelimit:{ip}:…`               | content ceiling (600/min) — the only one that can enter W3a escalation |
 | Trusted internal SSR (Bun) | server-only `X-EasyQuran-Internal-Token`, constant-time match                                                                 | `ratelimit:internal-webssr:…`    | `QURAN_INTERNAL_REQUESTS_PER_MINUTE` (default 600)                     |
-| Public readiness           | exempt from identity resolution                                                                                               | `ratelimit:unknown:quran-health` | `QURAN_HEALTH_REQUESTS_PER_MINUTE` (default 120)                       |
+| Public readiness           | TCP peer address (`ConnectInfo`)                                                                                              | `ratelimit:{peer}:quran-health`  | `QURAN_HEALTH_REQUESTS_PER_MINUTE` (default 120)                       |
 | Docker health (`/healthz`) | exempt from identity, route blocker, and all limiters; **not on the public host router** (Docker-network / in-container only) | —                                | —                                                                      |
 
 `IP_SOURCE` is hardcoded to `CfConnectingIp` in `docker-compose.yml` (exact PascalCase; `connect-info`
@@ -687,7 +691,7 @@ Extend it by a normal code change.
 1. Automated gate. Exit code 0 is required:
 
    ```bash
-   deploy/smoke-register.sh https://<api-host>
+   deploy/smoke-register.sh https://easyquran.fyi/api
    ```
 
    The script bootstraps CSRF, then posts a register request with an empty

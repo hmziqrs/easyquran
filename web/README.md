@@ -14,7 +14,7 @@ Repo root (`just` picks DB source):
     just web-build prod    # SvelteKit 3 build under bun (adapter-bun) + Arabic prerender output
     just docker-up local   # Bun web + Axum API, localhost:8080 / :8888
 
-`PUBLIC_ENV` = `local|prod`. Selects DB origin only. `bun run dev`->local, `bun run build`->prod, Docker always prod.
+`PUBLIC_ENV` = `local|prod`. Selects DB origin only. It comes from the shell or `web/.env`; without either, `bun run dev` uses local and `bun run build` uses prod. Docker always uses prod.
 Local development serves SQLite from the gitignored `db/quran/` at `/_quran`; production uses the same URL
 space as an allowlisted streaming gateway to R2, so OPFS downloads never depend on cross-origin bucket CORS.
 

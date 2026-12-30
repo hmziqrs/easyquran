@@ -1,6 +1,6 @@
 # EasyQuran native
 
-The EasyQuran app for macOS, iOS and Android (Linux and Windows from the same crate), built on [Native Shell](https://nsh.dev) 0.10.1 with SuperNSH libraries from crates.io (`nsh-firebase-*` stays pinned by commit in `ext/eq-native/Cargo.toml` until its NSH 0.10 release is published). `nsh run` and `nsh package` need an `nsh` CLI of 0.10.1. It is the native counterpart of `web/` and aims at 1:1 feature parity.
+The EasyQuran app for macOS, iOS and Android (Linux and Windows from the same crate), built on [Native Shell](https://nsh.dev) with SuperNSH libraries. The app crate uses NSH 0.9.0 and `ext/eq-native` uses 0.10.1; each `Cargo.toml` pins the SuperNSH libraries it needs, some of them by commit. `nsh run` and `nsh package` need an `nsh` CLI of 0.10.1. It is the native counterpart of `web/` and aims at 1:1 feature parity.
 
 - What must be built, and its state: [PARITY.md](PARITY.md)
 - Rules, layout and gates for anyone working here: [AGENTS.md](AGENTS.md)
@@ -21,8 +21,8 @@ nsh run --target android        # first adb device
 
 ### Offline Quran
 
-From a fresh clone, run `just quran-fetch` at the repo root to provision the Arabic
-databases from R2. From `native/`, run `just quran-bundle` before `nsh run`. Set
+From a fresh clone, run `just quran-fetch all` at the repo root to download the
+Arabic and translation databases from R2. From `native/`, run `just quran-bundle` before `nsh run`. Set
 `EQ_QURAN_DIR` to use an already provisioned `db/quran` tree elsewhere.
 
 `just package` runs `quran-bundle` before packaging. It copies

@@ -34,7 +34,7 @@ The billing system uses a trait-based provider pattern. Each payment provider im
    pub mod yourprovider;
    ```
 
-4. **Add env vars** to `.env.example` and `src/config.rs`.
+4. **Add env vars** to `.env.example` and `src/config/settings.rs`.
 
 5. **Wire into** `billing_v1::controller::create_checkout` to route to the new provider.
 
