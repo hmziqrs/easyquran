@@ -2,7 +2,7 @@
 //
 // Reader shell, sidebar, search, sources, verse tools, offline and update notices, reader SEO.
 //
-// 560 messages. Import this barrel, never
+// 558 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { reader_account } from "#lib/paraglide/messages/reader_account.js";
@@ -128,8 +128,6 @@ export { reader_cards_next_hours } from "#lib/paraglide/messages/reader_cards_ne
 export { reader_cards_next_minutes } from "#lib/paraglide/messages/reader_cards_next_minutes.js";
 export { reader_cards_not_found } from "#lib/paraglide/messages/reader_cards_not_found.js";
 export { reader_cards_open } from "#lib/paraglide/messages/reader_cards_open.js";
-export { reader_cards_passes_one } from "#lib/paraglide/messages/reader_cards_passes_one.js";
-export { reader_cards_passes_plain } from "#lib/paraglide/messages/reader_cards_passes_plain.js";
 export { reader_cards_pick_snippet } from "#lib/paraglide/messages/reader_cards_pick_snippet.js";
 export { reader_cards_pick_surah } from "#lib/paraglide/messages/reader_cards_pick_surah.js";
 export { reader_cards_plus_one } from "#lib/paraglide/messages/reader_cards_plus_one.js";

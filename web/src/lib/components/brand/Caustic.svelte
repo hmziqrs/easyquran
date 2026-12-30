@@ -8,7 +8,8 @@
     src={CAUSTIC.poster}
     alt=""
     aria-hidden="true"
-    loading="lazy"
+    loading="eager"
+    fetchpriority="high"
     decoding="async"
     class="absolute inset-0 size-full object-cover"
   />

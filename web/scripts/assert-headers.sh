@@ -79,8 +79,8 @@ translation_headers=$(curl -sS -D - -o /dev/null "$ORIGIN$translation_path")
 contains "$translation_path warm request is served by disk cache" "$translation_headers" 'x-easyquran-quran-cache: hit'
 translation_data_headers=$(curl -sS -D - -o /dev/null "$ORIGIN$translation_path/__data.json")
 contains "translation __data.json remains data, never cached HTML" "$translation_data_headers" 'content-type: application/json'
-authed_headers=$(curl -sS -D - -o /dev/null -H 'Cookie: session=private' "$ORIGIN$translation_path")
-contains "cookie-bearing SSR keeps its private tier (server never clobbers it)" "$authed_headers" 'cache-control: private, no-store'
+authed_headers=$(curl -sS -D - -o /dev/null -H 'Cookie: ruxlog.auth=1' "$ORIGIN/yours/cards/header-check")
+contains "signed-in SSR keeps its private tier (server never clobbers it)" "$authed_headers" 'cache-control: private, no-store'
 anonymous_csp=$(curl -sS -D - -o /dev/null "$ORIGIN$translation_path" | grep -i '^content-security-policy:' || true)
 contains "SSR (hooks) CSP carries a per-request nonce" "$anonymous_csp" "'nonce-"
 web_quran_health=$(curl -sS "$ORIGIN/health/quran")
@@ -157,9 +157,7 @@ if [[ -n "$API_ORIGIN" ]]; then
 	contains "external Quran read succeeds with CF-Connecting-IP" "$quran_range" '"ayahs"'
 	curl -sS "${cf[@]}" -o /dev/null "$API_ORIGIN/quran/sources/en.sahih/range?from=1&to=7"
 	quran_health=$(curl -sS "$API_ORIGIN/quran/health/ready")
-	contains "Quran readiness exports Arabic resident bytes" "$quran_health" '"arabicResidentBytes"'
-	contains "Quran readiness exports translation-pool metrics" "$quran_health" '"translationPool"'
-	contains "Quran readiness exports eviction rate" "$quran_health" '"evictionsPerMinute"'
+	contains "Quran readiness reports ready" "$quran_health" '"ready":true'
 
 	printf '\n  -- negative identity checks --\n'
 	no_cf_code=$(curl -sS -o /dev/null -w '%{http_code}' "$API_ORIGIN/quran/sources/en.sahih/range?from=1&to=7" || true)

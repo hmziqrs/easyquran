@@ -2,7 +2,7 @@
 //
 // Reader appearance panel. Lazy: only downloaded once the panel is opened.
 //
-// 43 messages. Import this barrel, never
+// 40 messages. Import this barrel, never
 // #lib/paraglide/messages.js — see docs/contracts/quran-system.md (Part 2, Message chunking).
 
 export { reader_accent } from "#lib/paraglide/messages/reader_accent.js";
@@ -18,7 +18,6 @@ export { reader_clear } from "#lib/paraglide/messages/reader_clear.js";
 export { reader_close_appearance } from "#lib/paraglide/messages/reader_close_appearance.js";
 export { reader_copy_css } from "#lib/paraglide/messages/reader_copy_css.js";
 export { reader_custom_colours } from "#lib/paraglide/messages/reader_custom_colours.js";
-export { reader_data_privacy } from "#lib/paraglide/messages/reader_data_privacy.js";
 export { reader_mode } from "#lib/paraglide/messages/reader_mode.js";
 export { reader_notifications } from "#lib/paraglide/messages/reader_notifications.js";
 export { reader_notifications_blocked } from "#lib/paraglide/messages/reader_notifications_blocked.js";
@@ -31,8 +30,6 @@ export { reader_notifications_on } from "#lib/paraglide/messages/reader_notifica
 export { reader_notifications_unavailable } from "#lib/paraglide/messages/reader_notifications_unavailable.js";
 export { reader_off } from "#lib/paraglide/messages/reader_off.js";
 export { reader_on } from "#lib/paraglide/messages/reader_on.js";
-export { reader_performance } from "#lib/paraglide/messages/reader_performance.js";
-export { reader_performance_reload } from "#lib/paraglide/messages/reader_performance_reload.js";
 export { reader_pop } from "#lib/paraglide/messages/reader_pop.js";
 export { reader_reset } from "#lib/paraglide/messages/reader_reset.js";
 export { reader_settings } from "#lib/paraglide/messages/reader_settings.js";

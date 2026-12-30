@@ -35,6 +35,7 @@
   import { Input } from "@hmziqrs/brand-svelte/ui/input";
   import * as Select from "@hmziqrs/brand-svelte/ui/select";
   import { IconButton } from "@hmziqrs/brand-svelte/ui/icon-button";
+  import { Tooltip, TooltipContent, TooltipTrigger } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { Icon } from "#lib/components/index.js";
   import { ReadingTextPicker, TranslationModal } from "#lib/components/translation/index.js";
   import { readingQuickPicks, type ReadPick } from "#lib/reader/reading-flow.js";
@@ -561,32 +562,56 @@
               </Select.Content>
             </Select.Root>
             <span class="flex-1"></span>
-            <IconButton
-              label={h.itemUp}
-              variant="secondary"
-              size="icon-sm"
-              disabled={index === 0}
-              onclick={() => moveItem(index, -1)}
-            >
-              ↑
-            </IconButton>
-            <IconButton
-              label={h.itemDown}
-              variant="secondary"
-              size="icon-sm"
-              disabled={index === builderItems.length - 1}
-              onclick={() => moveItem(index, 1)}
-            >
-              ↓
-            </IconButton>
-            <IconButton
-              label={h.itemRemove}
-              variant="secondary"
-              size="icon-sm"
-              onclick={() => removeItem(index)}
-            >
-              <Icon name="x" size={16} />
-            </IconButton>
+            <Tooltip>
+              <TooltipTrigger>
+                {#snippet child({ props })}
+                  <IconButton
+                    {...props}
+                    label={h.itemUp}
+                    variant="secondary"
+                    size="icon-sm"
+                    disabled={index === 0}
+                    onclick={() => moveItem(index, -1)}
+                  >
+                    ↑
+                  </IconButton>
+                {/snippet}
+              </TooltipTrigger>
+              <TooltipContent>{h.itemUp}</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger>
+                {#snippet child({ props })}
+                  <IconButton
+                    {...props}
+                    label={h.itemDown}
+                    variant="secondary"
+                    size="icon-sm"
+                    disabled={index === builderItems.length - 1}
+                    onclick={() => moveItem(index, 1)}
+                  >
+                    ↓
+                  </IconButton>
+                {/snippet}
+              </TooltipTrigger>
+              <TooltipContent>{h.itemDown}</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger>
+                {#snippet child({ props })}
+                  <IconButton
+                    {...props}
+                    label={h.itemRemove}
+                    variant="secondary"
+                    size="icon-sm"
+                    onclick={() => removeItem(index)}
+                  >
+                    <Icon name="x" size={16} />
+                  </IconButton>
+                {/snippet}
+              </TooltipTrigger>
+              <TooltipContent>{h.itemRemove}</TooltipContent>
+            </Tooltip>
           </div>
 
           {#if row.mode === "ref"}
@@ -633,15 +658,23 @@
                 class="flex h-9 items-center justify-between gap-2 rounded-pill border border-border px-3"
               >
                 <span class="truncate text-sm text-foreground">{row.surahName}</span>
-                <IconButton
-                  label={h.pickSurah}
-                  variant="secondary"
-                  size="icon-sm"
-                  class="size-6 [&_svg]:size-3"
-                  onclick={() => clearItemSurah(index)}
-                >
-                  <Icon name="x" size={12} />
-                </IconButton>
+                <Tooltip>
+                  <TooltipTrigger>
+                    {#snippet child({ props })}
+                      <IconButton
+                        {...props}
+                        label={h.pickSurah}
+                        variant="secondary"
+                        size="icon-sm"
+                        class="size-6 [&_svg]:size-3"
+                        onclick={() => clearItemSurah(index)}
+                      >
+                        <Icon name="x" size={12} />
+                      </IconButton>
+                    {/snippet}
+                  </TooltipTrigger>
+                  <TooltipContent>{h.pickSurah}</TooltipContent>
+                </Tooltip>
               </span>
             {/if}
             {#if row.surahNum !== null}
@@ -740,15 +773,23 @@
           class="flex h-9 items-center justify-between gap-2 rounded-pill border border-border px-3"
         >
           <span class="truncate text-sm text-foreground">{pickedSurahName}</span>
-          <IconButton
-            label={h.pickSurah}
-            variant="secondary"
-            size="icon-sm"
-            class="size-6 [&_svg]:size-3"
-            onclick={clearPickedSurah}
-          >
-            <Icon name="x" size={12} />
-          </IconButton>
+          <Tooltip>
+            <TooltipTrigger>
+              {#snippet child({ props })}
+                <IconButton
+                  {...props}
+                  label={h.pickSurah}
+                  variant="secondary"
+                  size="icon-sm"
+                  class="size-6 [&_svg]:size-3"
+                  onclick={clearPickedSurah}
+                >
+                  <Icon name="x" size={12} />
+                </IconButton>
+              {/snippet}
+            </TooltipTrigger>
+            <TooltipContent>{h.pickSurah}</TooltipContent>
+          </Tooltip>
         </span>
       {/if}
     </div>

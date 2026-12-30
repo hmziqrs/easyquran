@@ -18,8 +18,10 @@ turndown.addRule("stripSvg", {
   filter: (node) => node.nodeName.toLowerCase() === "svg",
   replacement: () => "",
 });
-turndown.addRule("stripAriaHidden", {
-  filter: (node) => typeof node.getAttribute === "function" && node.getAttribute("aria-hidden") === "true",
+turndown.addRule("stripDecoration", {
+  filter: (node) =>
+    typeof node.getAttribute === "function" &&
+    (node.getAttribute("aria-hidden") === "true" || node.getAttribute("data-slot") === "shader-material"),
   replacement: () => "",
 });
 turndown.addRule("cleanHeading", {

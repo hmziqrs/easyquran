@@ -6,6 +6,20 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-30
+
+_Labels for the card editor_
+
+### Changed
+
+- The home page background picture loads before other images.
+
+### Fixed
+
+- The icon buttons in the card and schedule editors show their name on hover and focus.
+- Screen readers find one main area on reader pages instead of two.
+- The Markdown version of the home page leaves out the background's button labels.
+
 ## [1.2.5] - 2026-12-30
 
 _Stricter verse references_
@@ -26,7 +40,7 @@ _Arabic pages and faster icons_
 ### Fixed
 
 - On Arabic surah pages, the line under the surah name and the "Skip to content" link are in Arabic.
-- Arabic addresses for pages that exist only in English, such as `/ar/about`, show "Page not found".
+- Arabic addresses for pages that exist only in English, such as `/ar/about`, return a "Not found" error.
 - On phones, the "Page not found" heading no longer touches the header.
 
 ## [1.2.3] - 2026-12-30

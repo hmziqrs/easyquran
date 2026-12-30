@@ -22,6 +22,7 @@
   import { SCHEDULE_PRESETS, type ScheduleSlot } from "#lib/home/schedule.js";
   import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { IconButton } from "@hmziqrs/brand-svelte/ui/icon-button";
+  import { Tooltip, TooltipContent, TooltipTrigger } from "@hmziqrs/brand-svelte/ui/tooltip";
   import { Input } from "@hmziqrs/brand-svelte/ui/input";
   import { Icon } from "#lib/components/index.js";
   import TimeSelect from "./TimeSelect.svelte";
@@ -108,14 +109,22 @@
         hourLabel={reader_cards_schedule_hour(undefined, msgOptions)}
         minuteLabel={reader_cards_schedule_minute(undefined, msgOptions)}
       />
-      <IconButton
-        label={reader_cards_schedule_remove(undefined, msgOptions)}
-        variant="secondary"
-        size="icon-sm"
-        onclick={() => removeSlot(slot.id)}
-      >
-        <Icon name="x" size={16} />
-      </IconButton>
+      <Tooltip>
+        <TooltipTrigger>
+          {#snippet child({ props })}
+            <IconButton
+              {...props}
+              label={reader_cards_schedule_remove(undefined, msgOptions)}
+              variant="secondary"
+              size="icon-sm"
+              onclick={() => removeSlot(slot.id)}
+            >
+              <Icon name="x" size={16} />
+            </IconButton>
+          {/snippet}
+        </TooltipTrigger>
+        <TooltipContent>{reader_cards_schedule_remove(undefined, msgOptions)}</TooltipContent>
+      </Tooltip>
     </div>
   {/each}
 </div>

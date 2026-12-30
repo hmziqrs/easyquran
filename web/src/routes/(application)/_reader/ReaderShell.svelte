@@ -3,7 +3,7 @@
   import { mergeProps } from "bits-ui";
   import SlidersHorizontalIcon from "@lucide/svelte/icons/sliders-horizontal";
   import { page } from "$app/state";
-  import { SidebarProvider, SidebarInset, SidebarTrigger } from "@hmziqrs/brand-svelte/ui/sidebar";
+  import { SidebarProvider, SidebarTrigger } from "@hmziqrs/brand-svelte/ui/sidebar";
   import { Popover, PopoverContent, PopoverTrigger } from "@hmziqrs/brand-svelte/ui/popover";
   import {
     Tooltip,
@@ -81,7 +81,7 @@
     <AppSidebar />
   {/if}
 
-  <SidebarInset>
+  <div class="relative flex w-full flex-1 flex-col bg-background">
     <div class="h-(--nav-h)">
       <header
         style:top={headerTop}
@@ -242,6 +242,6 @@
       {/if}
       {@render children()}
     </Container>
-  </SidebarInset>
+  </div>
 </SidebarProvider>
 </section>
