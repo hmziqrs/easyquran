@@ -6,12 +6,7 @@ The billing system uses a trait-based provider pattern. Each payment provider im
 
 ## Adding a New Provider
 
-1. **Create feature flag** in `Cargo.toml`:
-   ```toml
-   billing-yourprovider = []
-   ```
-
-2. **Create provider file** at `src/services/billing/yourprovider.rs`:
+1. **Create provider file** at `src/services/billing/yourprovider.rs`:
    ```rust
    use async_trait::async_trait;
    use super::provider::{BillingProvider, BillingError, ...};
@@ -29,24 +24,18 @@ The billing system uses a trait-based provider pattern. Each payment provider im
    }
    ```
 
-3. **Register in** `src/services/billing/mod.rs`:
+2. **Declare the module** in `src/services/billing/mod.rs`:
    ```rust
    pub mod yourprovider;
    ```
 
-4. **Add env vars** to `.env.example` and `src/config/settings.rs`.
+3. **Register it** in `src/main.rs` with `try_init`, which reads its env vars and skips the provider when one is missing.
 
-5. **Wire into** `billing_v1::controller::create_checkout` to route to the new provider.
+`BillingRouter` then picks a provider per request from `BILLING_GEO_RULES`, `BILLING_GEO_RULES_FILE` or `BILLING_PROVIDER` (default `stripe`).
 
 ## Existing Providers
 
-| Provider | Feature | Auth | Webhook | Portal |
-|----------|---------|------|---------|--------|
-| Stripe | `billing-stripe` | Secret key | HMAC-SHA256 | Customer Portal |
-| Polar.sh | `billing-polar` | Access token | Payload parse | N/A (Polar portal) |
-| LemonSqueezy | `billing-lemonsqueezy` | API key | X-Signature | N/A (LemonSqueezy portal) |
-| Paddle | `billing-paddle` | Client token | Event type | N/A (Paddle portal) |
-| Crypto | `billing-crypto` | Wallet + API key | Confirmations | N/A |
+Stripe, Polar, LemonSqueezy, Paddle, PayPal, Razorpay, Mercado Pago, Airwallex, Revolut and crypto (single-chain and multi-chain). All are always compiled in.
 
 ## Pricing
 
@@ -61,25 +50,30 @@ The billing system uses a trait-based provider pattern. Each payment provider im
 - `payments` — Payment records (append-only for audit trail)
 - `invoices` — Invoice documents with PDF URLs
 - `payout_accounts` — Provider-specific payout configuration per user
-- `payout_ledger` — Immutable financial ledger (credit/debit/payout entries)
+- `payout_ledgers` — Immutable financial ledger (credit/debit/payout entries)
 - `discount_codes` — Promotional codes with redemption limits
 - `post_access` — Per-post paywall rules (free/paid/subscriber_only)
 
+No migration creates `payout_accounts` or `payout_ledgers` yet.
+
 ## API Endpoints
 
-All billing endpoints are at `/billing/v1/`:
+The billing routes are not mounted in `src/router.rs`, and `tests/billing_unmounted.rs` checks that. `billing_v1::routes()` defines these under `/billing/v1/`:
 
 **Admin** (requires admin role):
 - `POST /plan/list`, `/plan/create`, `/plan/update/{id}`, `/plan/delete/{id}`
 - `POST /subscription/list`, `/subscription/cancel/{id}`
 - `POST /payment/list`, `/invoice/list`
 - `POST /discount/list`, `/discount/create`, `/discount/delete/{id}`
+- `POST /post/access/{post_id}`
 
 **Consumer** (requires authentication):
 - `POST /checkout` — Initiate checkout for a plan
+- `POST /checkout/post` — Initiate checkout for a post
 - `GET /subscriptions` — List user's subscriptions
 - `GET /payments` — List user's payment history
 
 **Public**:
 - `GET /plans` — List active plans
+- `GET /access/{post_id}` — Check access to a post
 - `POST /webhook/{provider}` — Receive provider webhooks
