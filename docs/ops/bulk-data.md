@@ -33,5 +33,5 @@ owner (`just quran-audit` in `rust/backend/api`, `bun run audit:arabic` in `web`
 
 ## Owner actions
 
-- Cloudflare Cache Rule for `/offline/*` is not set (O14). Until it is, every pack download reaches origin.
-- Translated-reader SSR ceilings (`WEB_SSR_*`) stay off until measured (O4).
+- Cloudflare Cache Rule for `/offline/*` is not set. Until it is, every pack download reaches origin.
+- Translated-reader SSR ceilings (`WEB_SSR_*`) stay off until the production abuse base rate is measured (`just abuse-report`).

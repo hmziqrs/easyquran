@@ -1,6 +1,6 @@
 # EasyQuran
 
-Quran reading, translation, tafsir, and multi-device sync across web, API, and native clients.
+Quran reading, translation, tafsir, and multi-device sync across web, API, and native clients. Free and without ads at [easyquran.fyi](https://easyquran.fyi).
 
 ## Layout
 
@@ -18,12 +18,21 @@ Quran SQLite databases are immutable and live in R2 (`easyquran`). They are prov
 
 - [Bun](https://bun.sh) 1.5 or newer
 - Rust toolchain (for `rust/` and `native/crates/`)
-- `just` (optional, for the task recipes in `justfile`)
+- [just](https://just.systems), for the task recipes in `justfile`
+
+## Quick start
+
+```sh
+bun install
+just quran-fetch
+just web-dev local
+```
+
+`just quran-fetch` downloads the Arabic databases into `db/`; `just quran-fetch all` adds every translation. The site runs at `http://localhost:5173`. Run `just api-dev` for the API.
 
 ## Common commands
 
 ```sh
-bun install
 bun run lint
 bun run fmt:check
 bun run brand:check
@@ -33,3 +42,7 @@ bun run build
 ```
 
 Root scripts delegate web checks to `web/`. See `web/README.md`, `rust/backend/api/README.md`, `native/README.md`, and `deploy/README.md` for area-specific commands.
+
+## License
+
+The API in `rust/backend/api/` is under the [MIT License](rust/backend/api/LICENSE). The rest of the repository has no license yet. Quran data and fonts keep their own licenses.
