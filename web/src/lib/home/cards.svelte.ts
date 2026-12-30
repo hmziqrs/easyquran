@@ -15,9 +15,9 @@ import {
 } from "#lib/storage/index.js";
 
 import { dayKeyOf, daysOf, type DayCounts } from "./card-stats.js";
+import { HOME_CARDS_STORAGE_KEY, noteCardsSave } from "./cards-presence.js";
 import { parseTimeHHMM, type ScheduleSlot } from "./schedule.js";
 
-const STORAGE_KEY = "easyquran.home.cards";
 export const SCHEMA_VERSION = 1;
 
 export const CARD_KINDS = ["surah", "ayah", "range", "zikr", "snippet", "collection"] as const;
@@ -327,8 +327,8 @@ class HomeCardsStore {
 
   constructor() {
     if (!browser) return;
-    this.#teardown = onStorageKey(STORAGE_KEY, () => {
-      const next = decodeCards(readJSON(STORAGE_KEY));
+    this.#teardown = onStorageKey(HOME_CARDS_STORAGE_KEY, () => {
+      const next = decodeCards(readJSON(HOME_CARDS_STORAGE_KEY));
       if (JSON.stringify(next) !== JSON.stringify(this.#cards)) this.#cards = next;
     });
   }
@@ -412,13 +412,16 @@ class HomeCardsStore {
 
   #latest(): readonly HomeCard[] {
     if (!browser || this.#unsaved) return this.#cards;
-    const stored = readJSON(STORAGE_KEY);
+    const stored = readJSON(HOME_CARDS_STORAGE_KEY);
     return stored === undefined ? this.#cards : decodeCards(stored);
   }
 
   #commit(change: (cards: readonly HomeCard[]) => readonly HomeCard[]): void {
     this.#cards = change(this.#latest());
-    if (browser) this.#unsaved = !tryWriteJSON(STORAGE_KEY, { v: SCHEMA_VERSION, cards: this.#cards });
+    if (!browser) return;
+    const saved = tryWriteJSON(HOME_CARDS_STORAGE_KEY, { v: SCHEMA_VERSION, cards: this.#cards });
+    this.#unsaved = !saved;
+    noteCardsSave(saved);
   }
 }
 

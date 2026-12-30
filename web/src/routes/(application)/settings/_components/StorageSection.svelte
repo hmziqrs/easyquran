@@ -7,7 +7,7 @@
   import { tick } from "svelte";
   import { browser } from "$app/env";
   import { getLocale } from "#lib/paraglide/runtime.js";
-  import { OfflinePack } from "#lib/components/index.js";
+  import OfflinePack from "#lib/components/status/OfflinePack.svelte";
   import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { isArabicSourceId, QuranSourceId } from "#lib/data/quran-types.js";
   import { TRANSLATION_CATALOGUE_BY_ID } from "#lib/quran/catalogue.js";

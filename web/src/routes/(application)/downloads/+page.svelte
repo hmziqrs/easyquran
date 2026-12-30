@@ -8,7 +8,7 @@
   import { Button } from "@hmziqrs/brand-svelte/ui/button";
   import { QURAN } from "#lib/config/site.js";
   import { isArabicSourceId, QuranSourceId } from "#lib/data/quran-types.js";
-  import { OfflinePack } from "#lib/components/status/index.js";
+  import OfflinePack from "#lib/components/status/OfflinePack.svelte";
   import { downloadDismissal } from "#lib/components/status/download-dismissal.svelte.js";
   import { quranRunFraction, toPercent } from "#lib/components/status/download-progress.js";
   import { getDownloadsCopy, type DownloadRowState } from "#lib/i18n/downloads-copy.js";
