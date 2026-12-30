@@ -6,6 +6,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semanti
 
 ## [Unreleased]
 
+## [1.2.8] - 2026-12-30
+
+_A lighter home page_
+
 ### Changed
 
 - The home page preloads less JavaScript. Your saved cards load only when you have some, and the appearance panel loads when you first open it.
