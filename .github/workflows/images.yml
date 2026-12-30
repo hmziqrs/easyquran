@@ -311,6 +311,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push images
+        shell: bash
         run: |
           docker load -i /tmp/easyquran-web.tar
           docker load -i /tmp/easyquran-api.tar

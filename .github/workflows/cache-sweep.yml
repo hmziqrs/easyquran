@@ -28,7 +28,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       DAYS: ${{ inputs.days || '5' }}
     steps:
-      - run: |
+      - shell: bash
+        run: |
           if [[ ! "$DAYS" =~ ^[0-9]+$ ]]; then
             echo "Invalid days value: $DAYS" >&2
             exit 1
@@ -37,5 +38,5 @@ jobs:
             jq -r --argjson days "$DAYS" '.[] | select((.lastAccessedAt | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) < (now - $days * 86400)) | [.id, .key] | @tsv' |
             while IFS=$'\t' read -r id key; do
               echo "Deleting $key"
-              gh cache delete "$id" || true
+              gh cache delete "$id" || echo "::warning::could not delete $key"
             done

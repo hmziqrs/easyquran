@@ -123,12 +123,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, target: macos, name: macos-aarch64 }
+          - { os: macos-latest, target: macos, name: macos-arm64 }
           - { os: macos-15-intel, target: macos, name: macos-x86_64 }
           - { os: ubuntu-latest, target: linux, name: linux-x86_64, flags: --format appimage }
-          - { os: ubuntu-24.04-arm, target: linux, name: linux-aarch64, flags: --format appimage }
+          - { os: ubuntu-24.04-arm, target: linux, name: linux-arm64, flags: --format appimage }
           - { os: windows-latest, target: windows, name: windows-x86_64 }
-          - { os: windows-11-arm, target: windows, name: windows-aarch64 }
+          - { os: windows-11-arm, target: windows, name: windows-arm64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
